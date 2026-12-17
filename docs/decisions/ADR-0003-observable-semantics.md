@@ -1,6 +1,6 @@
 # ADR-0003: Observable semantics and their limits in M1
 
-Status: proposed and in use; pending owner review.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16.
 
 ## Context
 "Same behavior" needs a precise meaning before it can be tested. M1 has no output, heap, exceptions or trapping operations.
@@ -33,3 +33,8 @@ Fixtures `wraparound`, `comparisons`, `evaluation_order`, `short_circuit`, `shor
 - The output facility for later milestones.
 - A stack-depth contract that would allow recursion.
 - Trap behavior for division, required before `/` and `%` are accepted.
+
+## Changes since M1
+- The observable result of a program is also what it writes to standard output, see [ADR-0011](ADR-0011-text-and-console.md).
+- Recursion is accepted, see [ADR-0010](ADR-0010-recursion.md). MIR verification no longer proves its absence, and stack use has no bound.
+- [ADR-0007](ADR-0007-arrays.md) and [ADR-0008](ADR-0008-values-and-control-flow.md) define how failing operations end a program.

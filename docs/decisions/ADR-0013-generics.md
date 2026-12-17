@@ -1,0 +1,32 @@
+# ADR-0013: Generics
+
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M5.
+
+## Context
+Without generics, every collection must be written once for each element type.
+
+## Decision
+- Classes, structs and methods can have type parameters. Every type parameter must have exactly the constraint `unmanaged`.
+- `unmanaged` is what C# calls a type without references: numbers, `bool`, `char`, enums and structs of these. Such values can be copied and have a default value, so generic code needs no rules of its own for ownership.
+- Generic code can copy, store, compare nothing, create arrays of `T`, use `default`, and pass `T` by `ref`, `in` and `out`. C# allows no operators on `T`.
+- Each combination of type arguments gets its own copy of the MIR and native code. Analysis and verification run on every copy.
+- A program can have at most 1,000 combinations (SS103). A method can call itself with ever larger types, such as `F<Pair<T>>`, which .NET only notices at run time.
+- Generic code that nothing uses is checked once, with a placeholder type.
+
+## Alternatives
+- Constraints such as `class` or no constraint: `T` could then be an owner. Generic code would have to move values of type `T` instead of copying them, while C# copies the reference. Deferred until arrays of owners exist.
+- One shared copy of the code, as .NET does for reference types: needs type information at run time.
+
+## Consequences
+- Generic code cannot compare, add or order values of type `T`. The caller must do that, or the code must be written for a type.
+- The size of the program grows with the number of combinations.
+
+## Invariants
+- MIR contains no type parameters.
+
+## Test coverage
+Fixtures `generic_*` in `tests/fixtures/{differential,failing,negative}/m5`, and `examples/m5/WordCount.cs`.
+
+## Open questions
+- Owners as type arguments.
+- `IComparable<T>` and numeric interfaces as constraints.

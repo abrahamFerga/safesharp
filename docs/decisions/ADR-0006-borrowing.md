@@ -1,6 +1,6 @@
 # ADR-0006: Lexical borrowing
 
-Status: proposed and in use; pending owner review. Implements M3.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M3.
 
 ## Context
 C# lets any number of references and direct accesses to the same variable coexist. docs/01 asks for exclusive mutable loans and shared read-only loans that last until the end of a lexical scope or call, and leaves the exact rules to this decision.
@@ -62,3 +62,10 @@ SS203 (LoanEscapes) stays reserved. Nothing can trigger it while references cann
 ## Open questions
 - Whether reborrowing for calls should come before arrays.
 - Whether field-level loans should come before non-lexical lifetimes.
+
+## Changes since M3
+[ADR-0009](ADR-0009-nested-and-borrowed-owners.md) extends this decision:
+- References can refer to every type, including owners, and to places behind other references.
+- A loan covers one place instead of the whole root variable. Different fields do not overlap.
+- `out` parameters exist, see [ADR-0012](ADR-0012-structs-and-classes.md).
+- Loans still last until the end of the block or call. Rebinding and returning references are still rejected.

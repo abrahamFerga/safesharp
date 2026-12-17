@@ -1,6 +1,6 @@
 # ADR-0001: Scope and compilation contract
 
-Status: proposed and in use; pending owner review.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16.
 
 ## Context
 SafeSharp compiles a strict subset of standard C# to native code. The same source must also build with the official C# compiler. The specification (docs/01) leaves some M1 boundaries open.
@@ -35,3 +35,7 @@ Many ordinary C# programs are rejected. Every rejection names the construct and 
 ## Open questions
 - Which rejected constructs should enter M1.x, and in what order.
 - License of this repository.
+
+## Changes since M1
+- M5 accepts most of the constructs that this decision rejected. [ADR-0008](ADR-0008-values-and-control-flow.md) to [ADR-0013](ADR-0013-generics.md) describe the language now. The contract, the limit of 250 levels and the invariants still apply.
+- The license is still open. Only the owner can choose it.

@@ -11,3 +11,9 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0005](ADR-0005-ownership.md) | Ownership, moves and drops |
 | [ADR-0006](ADR-0006-borrowing.md) | Lexical borrowing |
 | [ADR-0007](ADR-0007-arrays.md) | Arrays and failing operations |
+| [ADR-0008](ADR-0008-values-and-control-flow.md) | Numbers, operators and control flow |
+| [ADR-0009](ADR-0009-nested-and-borrowed-owners.md) | Nested, replaced and borrowed owners |
+| [ADR-0010](ADR-0010-recursion.md) | Recursion and running out of stack |
+| [ADR-0011](ADR-0011-text-and-console.md) | Strings, the console and other methods of .NET |
+| [ADR-0012](ADR-0012-structs-and-classes.md) | Structs, classes and their members |
+| [ADR-0013](ADR-0013-generics.md) | Generics |

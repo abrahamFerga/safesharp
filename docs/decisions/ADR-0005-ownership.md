@@ -1,6 +1,6 @@
 # ADR-0005: Ownership, moves and drops
 
-Status: proposed and in use; pending owner review. Implements M2.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M2.
 
 ## Context
 Native programs have no garbage collector, so every allocated object must be freed exactly once, and no program may use an object after that. C# copies references freely. docs/01 requires that the accepted programs behave the same on both targets.
@@ -58,3 +58,10 @@ Native programs have no garbage collector, so every allocated object must be fre
 ## Open questions
 - Whether overwriting a live owner should be accepted, and with what evaluation order.
 - Owner fields inside owner types, which need partial moves and recursive drops.
+
+## Changes since M2
+[ADR-0009](ADR-0009-nested-and-borrowed-owners.md) and [ADR-0012](ADR-0012-structs-and-classes.md) extend this decision:
+- Classes can have constructors, methods, properties and fields of any supported type, including owners.
+- Assigning to a variable that has an object frees the old one. SS207 no longer exists. MIR has a `Replace` statement for this, because an ordinary assignment still requires a variable without an object.
+- Freeing an object frees what it owns. The decision against drop flags stands.
+- Objects can be used directly as results of calls and creations, for example `new Box(3).Get()`. They are freed at the end of the statement or earlier.

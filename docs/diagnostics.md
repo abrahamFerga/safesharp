@@ -8,22 +8,36 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS001 | The source file cannot be read. | 3 |
 | SS002 | The source file is not valid UTF-8, or UTF-16 with a byte order mark. | 1 |
 | SS100 | Valid C# that is outside the supported subset. | 1 |
-| SS101 | The entry point is not `static int Main()` in a class named `Program`. | 1 |
-| SS102 | A call closes a cycle in the call graph (recursion). | 1 |
-| SS103 | The program exceeds a size limit: 250 nested syntax levels, 1,024 fields per class, or 1,024 parameters per method. | 1 |
+| SS101 | The entry point is not `static int Main()` or `static void Main()` in a class named `Program`. | 1 |
+| SS103 | The program exceeds a size limit: 250 nested syntax levels, 1,024 fields in a type including those of structs inside it, 1,024 parameters per method, or 1,000 combinations of type arguments. | 1 |
 | SS200 | An owner is used after it was moved. | 1 |
 | SS201 | An owner is moved while it is borrowed. | 1 |
 | SS202 | A new reference conflicts with an existing one to the same variable. | 1 |
 | SS204 | An owner is used although it was moved on some path to this point. | 1 |
-| SS206 | Call to a method that is not declared in the program, such as a BCL method. | 1 |
-| SS207 | An owner is assigned while it still owns an object, including `a = a`. | 1 |
+| SS206 | Call to a method that is neither declared in the program nor listed in [ADR-0011](decisions/ADR-0011-text-and-console.md). | 1 |
 | SS208 | A variable is read or assigned while a reference to it forbids that. | 1 |
+| SS209 | Something is changed through a shared reference (`in` or `ref readonly`). | 1 |
+| SS210 | An owner is moved out of a field or a reference. | 1 |
+| SS211 | A constructor does not give a value to a field that has no default value, or uses it before. | 1 |
 | SS300 | The native toolchain is missing, has the wrong version or failed, or the output cannot be written. | 3 |
 | SS900 | Internal compiler error. Always a SafeSharp bug. | 3 |
 
-A native program that fails at run time writes `safesharp: ` and the reason to standard error and ends with exit status 134. See [ADR-0007](decisions/ADR-0007-arrays.md).
+A native program that fails at run time writes `safesharp: ` and the reason to standard error and ends with exit status 134. See [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
 
-SS203 and SS205 are reserved for escaping loans and drops (docs/02).
+| Message | Cause |
+| --- | --- |
+| `index out of range` | An index of an array or string is negative or not below the length. |
+| `negative array length` | `new T[n]` with a negative `n`. |
+| `out of memory` | An allocation failed or is too large. |
+| `division by zero` | `/` or `%` of integers with a zero divisor. |
+| `arithmetic overflow` | The smallest `int` or `long` divided by -1. |
+| `character outside of ASCII` | Such a character is written or read. .NET does not fail here, see [ADR-0011](decisions/ADR-0011-text-and-console.md). |
+
+A program that runs out of stack ends with status 0xC00000FD and without a message, see [ADR-0010](decisions/ADR-0010-recursion.md).
+
+SS203 and SS205 are reserved for escaping loans and drops (docs/02). SS102 (recursion) and SS207 (replacing an owner) are no longer used, because M5 accepts both.
+
+SS209 and SS210 are found before ownership and loans are checked. A program with one of them can have more errors that only appear after it is corrected.
 
 Files with tens of thousands of nesting levels can end the compiler with a stack overflow and without a diagnostic, see [ADR-0001](decisions/ADR-0001-scope.md).
 

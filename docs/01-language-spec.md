@@ -1,4 +1,4 @@
-# 01 — Language specification (draft 0.1)
+# 01 — Language specification (draft 0.2)
 
 ## 1. Product vision and contract
 SafeSharp is a systems programming language written using valid C# syntax, not a replacement for .NET. A developer can use ordinary C# IDEs, build/run/test identical accepted sources on .NET, and compile them independently to native machine code. Native runtime has no CLR, JIT, tracing GC, managed object system or dynamic assembly loader. Compiler itself runs on .NET and is written in C#.
@@ -14,8 +14,11 @@ Priority: 1) soundness of supported subset, 2) semantics/compatibility, 3) debug
 - M2 Ownership: restricted sealed heap classes, integer fields, affine ownership, deterministic internal memory cleanup.
 - M3 Borrowing: scoped exclusive mutable/shared read-only loans to primitive places; lexical lifetimes initially.
 - M4 Arrays: owned one-dimensional int arrays, indexing, length, bounds; optional slices later.
-- M5+: NLL (non-lexical lifetimes), field-sensitive moves, generics, richer types, library and safe concurrency. Separate acceptance gates.
-- No undefined behaviour should be reachable from supported well-defined programs through compiler/runtime defects; this is a design goal, not established guarantee. M1-M4 are experimental.
+- M5 Realistic programs: all numeric types and operators, control flow, structs, enums, members of classes, nested and borrowed owners, generics over copyable types, strings, the console and recursion.
+- Later: nullable owners, owners in arrays, NLL (non-lexical lifetimes), field-sensitive moves, a library and safe concurrency. Separate acceptance gates.
+- No undefined behaviour should be reachable from supported well-defined programs through compiler/runtime defects; this is a design goal, not established guarantee. M1-M5 are experimental.
+
+The sections for M1 to M4 describe what each milestone started with. Where the section for M5 says something else, it applies.
 
 ## 3. Initial language surface (whitelist, expand only with tests)
 Use fixed C# language version (proposed C# 12 or later stable version recorded in ADR), nullable enabled and overflow options explicitly pinned. Prefer supported stable LTS SDK; pin exact SDK after inspecting VM. Avoid floating latest/preview settings. Explicit Program.Main entrypoint. M1 single-file single static class; later multi-file. C# keywords retain meaning.
@@ -50,6 +53,44 @@ Use fixed C# language version (proposed C# 12 or later stable version recorded i
 - Preserve zero init, negative length / allocation overflow handling, signed bounds checks, evaluate index exactly once, correct ordering relative to effects. Do not access before check. Unknown indices overlap; prove disjointness later.
 - Native header pointer + length is valid if length/values/effects match .NET; no reliance on managed array layout.
 - Future Span<T>/ReadOnlySpan<T> must have specified managed/native representation/escape rules and originate in verified storage; Span does not enforce exclusivity by itself.
+
+### M5 realistic programs
+The decisions have the reasons and details: [ADR-0008](decisions/ADR-0008-values-and-control-flow.md) to [ADR-0013](decisions/ADR-0013-generics.md). Everything that this section does not list is rejected.
+
+Program:
+- One file with namespaces, `using` directives, static classes, sealed classes, structs and enums. The entry point is `static int Main()` or `static void Main()` in a class named `Program`.
+
+Types:
+
+| Kind | Types | Assignment |
+| --- | --- | --- |
+| Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters | copies |
+| Text | `string`, only from literals with ASCII characters | copies |
+| Owners | sealed classes, `T[]` with values as elements | moves |
+
+- Struct fields, elements of arrays and type arguments are values. Fields of classes can have any of these types.
+- Nothing can be `null`. A field of type `string`, class or array gets its value from its initializer or from every constructor (SS211).
+
+Members:
+- Static and instance methods, constructors, fields, constants, properties, indexers and operators.
+- Parameters by value, `ref`, `in` or `out` (`out` only for values and strings); optional parameters and named arguments. `ref`, `in` and `out` are written at the argument.
+- Type parameters of classes, structs and methods, with the constraint `unmanaged`.
+
+Statements and expressions:
+- `if`, `while`, `do`, `for`, `foreach` over arrays and strings, `switch` with constants, `break`, `continue`, `return`.
+- All operators on numbers, `bool` and enums, conversions between them, `?:`, assignments and increments as expressions, object and array initializers, `default`, and interpolated strings as an argument of `Console.Write` and `Console.WriteLine`.
+- Recursion. Running out of stack is outside of the equivalence contract, like running out of memory.
+
+Ownership:
+- Assigning to a place that has an owner frees the old object (SS207 no longer exists).
+- An owner can be moved out of a variable, but not out of a field or a reference (SS210).
+- `ref`, `in` and `ref readonly` can borrow owners, and places behind other references. Nothing behind a shared reference can change (SS209). This is stricter than C#, where `in` only protects the variable.
+- Loans cover one place. Different fields do not overlap. All elements of an array do.
+- A method call borrows its object for the duration of the call, exclusively if the method can change it.
+
+Methods of .NET: `Console.Write`, `Console.WriteLine`, `Console.Read` and `Math.Sqrt`, with the signatures in [ADR-0011](decisions/ADR-0011-text-and-console.md).
+
+Size limits (SS103): 250 nested syntax levels, 1,024 fields in a type including those of structs inside it, 1,024 parameters, and 1,000 combinations of type arguments.
 
 ## 4. Illustrative code (valid only after corresponding features pass)
 
@@ -129,12 +170,56 @@ static class Program
 ~~~
 Reject reading/writing x directly within inner scope during mutable loan. Reject mutable borrow during shared ref readonly local lifetime even if future NLL would permit after last use.
 
+M5 accepted:
+~~~csharp
+using System;
+
+sealed class Samples<T> where T : unmanaged
+{
+    private T[] _items = new T[2];
+    public int Count { get; private set; }
+    public T this[int index] => _items[index];
+
+    public void Add(T item)
+    {
+        if (Count == _items.Length)
+        {
+            var larger = new T[Count * 2];
+            for (int i = 0; i < Count; i++) larger[i] = _items[i];
+            _items = larger; // Frees the old array.
+        }
+
+        _items[Count++] = item;
+    }
+}
+
+static class Program
+{
+    static long Sum(in Samples<int> samples)
+    {
+        long sum = 0;
+        for (int i = 0; i < samples.Count; i++) sum += samples[i];
+        return sum;
+    }
+
+    static void Main()
+    {
+        var samples = new Samples<int>();
+        for (int i = 1; i <= 10; i++) samples.Add(i * i);
+        Console.WriteLine($"{samples.Count} samples, sum {Sum(in samples)}");
+    }
+}
+~~~
+Writes `10 samples, sum 385`. If `Sum` called `samples.Add(0)`, SafeSharp would reject it, because `samples` is a shared reference. C# accepts that.
+
+Longer programs are in [examples/m5](../examples/m5).
+
 ## 5. Errors, exceptions and observability
-Memory safety requires bounds, null/proven initialization, arithmetic/allocation overflow and ABI checks. M1 has no explicit exception constructs and no operations requiring recoverable exceptions. M4 native checked failure may initially terminate predictably with nonzero status/diagnostic while managed execution throws. This is a documented prototype limitation, not full equivalence for failing programs. Test positive-domain equivalence and negative failures separately. Later decide precise supported error/unwind semantics or constrain to proven non-trapping operations / explicit Result APIs. No catch, throw, finally, using, async cancellation or unwinding until designed. Abrupt process termination may rely on OS reclamation; no claim drops execute on termination. Normal scope exits/return must clean up.
+Memory safety requires bounds, null/proven initialization, arithmetic/allocation overflow and ABI checks. M1 has no explicit exception constructs and no operations requiring recoverable exceptions. A failed check ends the native program with a message and status 134, while managed execution throws ([ADR-0007](decisions/ADR-0007-arrays.md)). What the program wrote before that is the same on both targets. Characters outside of ASCII are a check of the native target only ([ADR-0011](decisions/ADR-0011-text-and-console.md)). This is a documented prototype limitation, not full equivalence for failing programs. Test positive-domain equivalence and negative failures separately. Later decide precise supported error/unwind semantics or constrain to proven non-trapping operations / explicit Result APIs. No catch, throw, finally, using, async cancellation or unwinding until designed. Abrupt process termination may rely on OS reclamation; no claim drops execute on termination. Normal scope exits/return must clean up.
 
 ## 6. Deferred features and rationale
-Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable types, destructors, pattern matching, operator overloads and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
+Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable types, destructors, pattern matching and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): copyable structs, byte/numerics, generic monomorphization/constraints, Option<T>/Result<T,E>, enums/closed sum representations in C#, UTF-16 strings or explicit UTF-8 byte API (never pretend C# string is UTF-8), vectors/slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): nullable owners and arrays of owners, other generic constraints, Option<T>/Result<T,E>, closed sum representations in C#, strings created at run time or an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.

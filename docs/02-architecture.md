@@ -64,6 +64,12 @@ Before drop elaboration represent scope-exit edges and logical lifetime actions 
 
 MIR verifier must validate type consistency, valid blocks/targets, terminators, initialization, local scope, legal operations, reachable exits, no use of references outside loan permissions, allocation/drop contracts. Validate before and after transformations; no backend access for an invalid graph. Produce deterministic MIR dumps and JSON diagnostics for tests.
 
+State after M5:
+- A place is a local with any number of projections: field, element, or the referent of a reference. `Replace` stores an owner in a place that already has one. `CheckIndex` checks an index earlier than the access, where C# does.
+- MIR has no enums, properties, constructors or type parameters. Lowering turns enums into integers, members into methods, and every combination of type arguments into its own classes and methods.
+- Whether a method changes its object, and whether an expression can replace an owner, is inferred over the call graph in the frontend (`MethodEffects`). The MIR verifier checks the first: a method that has a shared reference to its object cannot change it. It cannot check the second. An error there could give a program another result than on .NET, but no access to freed memory, because MIR computes every place at the moment of the access.
+- SS209 and SS210 are reported during lowering, because the MIR verifier rejects such programs. The analyses only run if there are none.
+
 ## Ownership analysis
 Forward fixed-point over CFG, worklist to convergence. Track per ownership root may/must initialization or states Uninit, Live, Moved, MaybeLive plus separate possible active loans. Model copyable scalar values separately. At joins a value usable only if definitely initialized on every reachable predecessor; maybe moved is not usable. Track reachability and loops (including back edges); reject unsupported cases or prove all paths sound. A naive visited set or tree walk is unsound.
 

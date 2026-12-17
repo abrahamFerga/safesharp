@@ -1,6 +1,6 @@
 # ADR-0007: Arrays and failing operations
 
-Status: proposed; pending owner review. For M4.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M4.
 
 ## Context
 Arrays bring the first operations that can fail at run time: an index out of range, a negative length, and an allocation that is too large. .NET throws an exception for each. SafeSharp has no exceptions, and docs/01 allows a native program to end with a documented status instead.
@@ -55,3 +55,10 @@ Arrays bring the first operations that can fail at run time: an index out of ran
 - Borrowing a whole array as a parameter. Without it, most array functions must return their argument.
 - Whether the failure message should contain the source location.
 - Other element types.
+
+## Changes since M4
+- Elements can have every type that can be copied and has a default value: numbers, `bool`, `char`, enums, structs and type parameters. Initializers and `foreach` are supported, and arrays can be fields of classes.
+- `ref int[]` and `in int[]` borrow a whole array, see [ADR-0009](ADR-0009-nested-and-borrowed-owners.md).
+- The message for a wrong index is now `index out of range`, because it is also used for strings.
+- `a[i] += v` and calls on `a[i]` check the index before they evaluate what follows. MIR has a `CheckIndex` statement for this. It only fixes the order; every access is still checked by itself.
+- Divisions and characters outside of ASCII can also fail, see [ADR-0008](ADR-0008-values-and-control-flow.md) and [ADR-0011](ADR-0011-text-and-console.md).

@@ -1,0 +1,54 @@
+# ADR-0008: Numbers, operators and control flow
+
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M5.
+
+## Context
+M1 to M4 only had `int`, `bool`, `+ - *`, `if` and `while`. Realistic programs need the other numeric types, all operators and the usual loops. docs/01 requires exact semantics before any of them is accepted.
+
+## Decision
+### Types
+- `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `char`, `float`, `double` and `bool`, and enums with any underlying type.
+- Rejected: `decimal`, `nint`, `nuint`, `Half`, `Int128`, `object`, `dynamic`, nullable types and tuples.
+
+### Operators
+- Arithmetic: `+ - * / %`, unary `+` and `-`, `++` and `--`. Integers wrap. Types smaller than `int` are calculated as `int`, as C# requires.
+- Bits: `& | ^ ~` for integers, enums and (without `~`) `bool`; `<< >> >>>` for integers. A shift uses only the lowest 5 or 6 bits of its count.
+- Comparisons, `! && ||`, `?:` and every compound assignment. Enums can be compared and combined, but not added to.
+- `/` and `%` fail if the divisor is zero, and for the smallest `int` or `long` divided by -1. .NET throws `DivideByZeroException` or `OverflowException`; the native messages are `division by zero` and `arithmetic overflow`. [ADR-0007](ADR-0007-arrays.md) describes how a native program fails.
+- `float` and `double` follow IEEE 754. Nothing is contracted or reordered, so results have the same bits as on .NET. The bits of a NaN are not part of the contract.
+
+### Conversions
+- All implicit and explicit conversions between numbers, `char` and enums.
+- A conversion from floating point to an integer that cannot hold the value is unspecified in C#. SafeSharp does what .NET does since version 9: the result is the nearest value of `int`, `uint`, `long` or `ulong`, and zero for NaN. Types smaller than `int` take the lowest bits of the result for `int`.
+
+### Statements
+- `if`, `while`, `do`, `for`, `switch`, `break`, `continue`, `return`, empty statements and blocks.
+- `foreach` over an array or a string. The variable is a copy of the element.
+- `switch` with constant cases and `default`. A variable that one section declares cannot be used in another.
+- `const` fields and locals.
+- `unchecked(…)` as an expression changes nothing and is accepted.
+- Rejected: `checked`, `goto`, patterns, switch expressions, `when`, local functions, lambdas, top-level statements and everything about exceptions.
+
+### Order of evaluation
+As C# requires, and tested with programs that write text in every operand:
+- `a[i] = v` evaluates `a`, `i` and `v`, and then checks the index.
+- `a[i] += v`, `a[i].X = v`, `ref a[i]` and a call on `a[i]` check the index before they evaluate what follows.
+
+## Alternatives
+- Accepting `checked`: useful, but it needs a failure for every operator. Deferred.
+- Leaving conversions that do not fit unspecified: LLVM would return an arbitrary value, which can differ between two uses. Rejected.
+
+## Consequences
+- Numbers behave like on .NET 9 or later. Older versions of .NET convert floating point to integers differently.
+- A constant expression that overflows or divides by zero is an error of the official compiler.
+
+## Invariants
+- No LLVM instruction gets an operand for which it is undefined or returns poison: shift counts are masked, divisions are checked, and conversions use the saturating instructions.
+- No fast-math flags, `nsw` or `nuw`.
+
+## Test coverage
+Fixtures in `tests/fixtures/{differential,failing,negative}/m5`; `RandomProgramTests` with every type, operator and statement.
+
+## Open questions
+- `checked` arithmetic.
+- `switch` expressions and constant patterns.

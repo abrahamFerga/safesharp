@@ -1,6 +1,6 @@
 # ADR-0002: Target, toolchain and backend
 
-Status: proposed and in use; pending owner review.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16.
 
 ## Context
 docs/04 prefers Linux x86-64 if the machine is Linux. This machine is Windows 11 x64, and its only WSL distribution belongs to Docker Desktop. LLVM and Clang are not installed. Global installation requires owner approval.

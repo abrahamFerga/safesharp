@@ -42,6 +42,16 @@ static class Program
 - Optional lightweight IDE analyzer using shared verifier once CLI stable (avoid divergent implementations).
 
 ## M5 — Expressiveness and validation
+Done: copyable structs, all numeric types, generic monomorphization, strings, reborrowing, loans of fields, owners inside of owners, recursion and the console. ADR-0008 to ADR-0013 describe them, and `examples/m5` has the example programs that decided what was needed.
+
+Proposed next, by value for realistic programs:
+1. Nullable owners (`Node?`) with checks for `null`, for lists and trees. Freeing a long list must not recurse.
+2. Arrays of owners and owners as type arguments.
+3. Strings that are created at run time.
+4. Non-lexical loans.
+
+The original list of candidates:
+
 Candidates ordered by value: copyable structs, more numeric types, generic monomorphization, Option/Result, vector, borrowed slices, strings, native library/FFI ABI with explicit contracts; advanced lifetime inference/reborrowing planned independently. Choose based on real example program, design docs and tests. NLL needs formal constraint/CFG design. Concurrency only once single-threaded safety and ownership of captured state established.
 A practical v0.1 demo can be a library/kernel with unchanged managed/native source. Do not delay release until a complete standard library; describe limitations honestly.
 

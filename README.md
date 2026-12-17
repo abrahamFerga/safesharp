@@ -2,59 +2,63 @@
 
 An experimental compiler that turns a strict subset of standard C# into native executables without a CLR or garbage collector. Every accepted source file is also an ordinary C# program with the same behavior under .NET.
 
-> **Experimental.** The current milestone (M4) supports `int`, `bool`, `int[]`, static methods, heap objects and arrays with a single owner, and references that last until the end of a block or call. Nothing here is a claim of production readiness, memory safety or performance.
+> **Experimental.** The current milestone (M5) can compile realistic programs of one file, such as those in [examples/m5](examples/m5). Nothing here is a claim of production readiness, memory safety or performance.
 
 ## What works today
-One file with a `static class Program`, a `static int Main()` and other non-recursive static methods, using `int` and `bool` locals and parameters, `+ - *`, comparisons, `! && ||`, assignment, `if`/`else`, `while`, `return` and calls. Everything else is rejected with a diagnostic.
+- **Values:** all integer types, `float`, `double`, `bool`, `char`, enums, structs and strings.
+- **Objects:** sealed classes and arrays. Each object has exactly one owner.
+- **Members:** constructors, methods, properties, indexers, operators, and generic classes, structs and methods over types without references (`where T : unmanaged`).
+- **Control flow:** every loop, `switch`, recursion and all operators.
+- **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals.
+- **Console:** reading characters, and writing text, numbers and interpolated strings.
 
-The file can also declare sealed classes with `int` and `bool` fields. Each object has exactly one owner. Assigning, passing or returning it moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away, without a garbage collector.
+Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) has the complete list.
+
+Not supported yet: `null`, arrays of objects, strings that are created at run time, inheritance and interfaces, exceptions, delegates, threads, and most of the .NET library. Without `null` there are no linked lists or trees; programs use indexes into arrays instead.
+
+### Ownership
+Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.
 
 ~~~csharp
-sealed class Box
+sealed class Buffer
 {
-    public int Value;
-}
+    private int[] _items = new int[4];
+    public int Count { get; private set; }
 
-static class Program
-{
-    static int Take(Box box) { return box.Value; }   // frees the object
-
-    static int Main()
+    public void Add(int item)
     {
-        var a = new Box();
-        a.Value = 42;
-        var b = a;          // moves
-        return Take(b);     // using a or b after this is an error
+        if (Count == _items.Length)
+        {
+            var larger = new int[Count * 2];
+            for (int i = 0; i < Count; i++) larger[i] = _items[i];
+            _items = larger;             // moves the new array in and frees the old one
+        }
+
+        _items[Count++] = item;
     }
 }
+
+static void Consume(Buffer buffer) { }   // frees the object
+
+var a = new Buffer();
+var b = a;                               // moves
+Consume(b);
+a.Add(1);                                // error SS200: a was moved
 ~~~
 
-`ref` and `in` borrow an `int` or `bool` variable or field. While a `ref` to a variable exists, nothing else can use that variable. Any number of `in` references can exist together, but the variable cannot change meanwhile. C# allows both; SafeSharp rejects them.
+### Borrowing
+`ref` and `in` borrow a variable, field or element for one call or until the end of the block. While a `ref` to something exists, nothing else can use it. Any number of `in` references can exist together, but nothing can change behind them. C# allows more; SafeSharp rejects it.
 
 ~~~csharp
-static void Add(scoped ref int a, scoped ref int b) { a = a + b; }
+static void Move(ref int from, ref int to, int amount) { from -= amount; to += amount; }
+static int Size(in Buffer buffer) => buffer.Count;      // buffer.Add(1) would be error SS209
 
-Add(ref x, ref y);   // fine
-Add(ref x, ref x);   // error SS202: both references would reach x
+Move(ref account.Savings, ref account.Checking, 10);    // fine: different fields
+Move(ref x, ref x, 10);                                 // error SS202: both references would reach x
 ~~~
 
-An `int[]` has one owner, like an object. Every index is checked. Where .NET would throw an exception, the native program writes a message and ends with exit status 134.
-
-~~~csharp
-static int[] Fill(int[] values, int value)
-{
-    int i = 0;
-    while (i < values.Length) { values[i] = value; i = i + 1; }
-    return values;                       // gives the array back
-}
-
-int[] values = Fill(new int[3], 7);
-Add(ref values[0], ref other[0]);        // fine: two arrays
-Add(ref values[0], ref values[1]);       // error SS202: a reference to an element borrows the whole array
-int x = values[3];                       // "safesharp: array index out of range"
-~~~
-
-[examples/m4](examples/m4) has two small complete programs: a sieve for primes and a simulation of moving entities.
+### Failures
+Every index, division and array length is checked. Where .NET would throw an exception, the native program writes a message such as `safesharp: index out of range` and ends with exit status 134.
 
 ## Requirements
 - Windows x64
@@ -80,6 +84,8 @@ $safesharp = "src/SafeSharp.Cli/bin/Debug/net10.0/safesharp.exe"
 & $safesharp emit-llvm examples/m1/Sum.cs -o artifacts/sum.ll
 & $safesharp build examples/m1/Sum.cs -o artifacts/sum.exe --opt 3
 & artifacts/sum.exe; $LASTEXITCODE   # 55
+& $safesharp build examples/m5/Calculator.cs -o artifacts/calculator.exe --opt 3
+"1 + 2 * 3" | & artifacts/calculator.exe
 ~~~
 
 The output directory must exist.

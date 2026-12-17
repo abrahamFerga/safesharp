@@ -48,6 +48,10 @@ M3:
 - conservative precision test (NLL would accept after last use but lexical POC rejects), classify as planned limitation.
 M4:
 - array length zero, element zero init/read/write, move, last valid index; negative/out-of-range index and negative length, length overflow/allocator failure; no alias/use-after-move. Bounds before memory access. Reject unsupported array types/covariance. Unknown index alias conservative.
+M5:
+- every numeric type, operator and conversion, with the edge values of each type; every statement; order of evaluation with calls that write text; members, structs and the copies that C# makes; generics; console input and output; recursion and the end of the stack.
+- owners in owners: replacing, borrowing and reborrowing at every level, constructors that forget or use a field, arguments that replace the object of their own call.
+- failing programs: output before the failure is the same as on .NET.
 Later:
 - structs deep Copy, non-copy owner fields, partial initialization; nested/drop paths; generics, reborrows, NLL region constraints, FFI validation, exception cleanup, concurrency/capability tests.
 
