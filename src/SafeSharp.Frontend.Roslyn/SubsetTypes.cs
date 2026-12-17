@@ -1,0 +1,99 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+/// <summary>Which types of C# belong to the subset. Everything else is rejected.</summary>
+internal static class SubsetTypes
+{
+    /// <summary>A number, char, bool, or enum of the program.</summary>
+    public static bool IsScalar(ITypeSymbol? type) =>
+        type?.SpecialType is SpecialType.System_Boolean || IsNumeric(type) || IsEnum(type);
+
+    /// <summary>Includes char, which converts like a number.</summary>
+    public static bool IsNumeric(ITypeSymbol? type) => IsInteger(type) || IsFloating(type);
+
+    public static bool IsInteger(ITypeSymbol? type) => type?.SpecialType is
+        SpecialType.System_Char or SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_Int16
+        or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64
+        or SpecialType.System_UInt64;
+
+    public static bool IsFloating(ITypeSymbol? type) => type?.SpecialType is SpecialType.System_Single or SpecialType.System_Double;
+
+    public static bool IsString(ITypeSymbol? type) => type?.SpecialType == SpecialType.System_String;
+
+    public static bool IsEnum(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Enum } && IsDeclaredHere(type);
+
+    /// <summary>The validation of its declaration guarantees that its fields can be copied.</summary>
+    public static bool IsStruct(ITypeSymbol? type) =>
+        type is INamedTypeSymbol
+        {
+            TypeKind: TypeKind.Struct,
+            IsRecord: false,
+            IsRefLikeType: false,
+            IsFileLocal: false,
+            ContainingType: null,
+            AllInterfaces.IsEmpty: true,
+        } && IsDeclaredHere(type) && HasSupportedArguments(type);
+
+    public static bool IsOwnerClass(ITypeSymbol? type) =>
+        type is INamedTypeSymbol
+        {
+            TypeKind: TypeKind.Class,
+            IsSealed: true,
+            IsStatic: false,
+            IsAbstract: false,
+            IsRecord: false,
+            IsFileLocal: false,
+            ContainingType: null,
+            BaseType.SpecialType: SpecialType.System_Object,
+            AllInterfaces.IsEmpty: true,
+        } && IsDeclaredHere(type) && HasSupportedArguments(type);
+
+    public static bool IsArray(ITypeSymbol? type) => type is IArrayTypeSymbol { IsSZArray: true } array && HasDefault(array.ElementType);
+
+    public static bool IsOwner(ITypeSymbol? type) => IsOwnerClass(type) || IsArray(type);
+
+    /// <summary>
+    /// Whether zero is a value of the type. C# gives it to new elements, struct fields and class fields. For strings it
+    /// would be null.
+    /// </summary>
+    public static bool HasDefault(ITypeSymbol? type) => IsScalar(type) || IsStruct(type) || IsTypeParameter(type);
+
+    /// <summary>C# guarantees that the values of an unmanaged type contain no references.</summary>
+    public static bool IsTypeParameter(ITypeSymbol? type) => type is ITypeParameterSymbol parameter && IsSupported(parameter);
+
+    public static bool IsSupported(ITypeParameterSymbol parameter) =>
+        parameter is { HasUnmanagedTypeConstraint: true, ConstraintTypes.IsEmpty: true, HasConstructorConstraint: false, Variance: VarianceKind.None };
+
+    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type);
+
+    /// <summary>A type of by-value variables, return values and expressions.</summary>
+    public static bool IsValue(ITypeSymbol? type) => IsCopy(type) || IsOwner(type);
+
+    /// <summary>The field behind a property without accessor bodies, or null.</summary>
+    public static IFieldSymbol? BackingField(IPropertySymbol property) => property.ContainingType.GetMembers()
+        .OfType<IFieldSymbol>()
+        .FirstOrDefault(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, property));
+
+    /// <summary>The fields of an object in declaration order, with those behind properties.</summary>
+    public static IEnumerable<IFieldSymbol> InstanceFields(INamedTypeSymbol type) =>
+        type.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic);
+
+    /// <summary>The initializer in the declaration of a field or property, or null.</summary>
+    public static EqualsValueClauseSyntax? InitializerOf(ISymbol member) => member.DeclaringSyntaxReferences[0].GetSyntax() switch
+    {
+        VariableDeclaratorSyntax declarator => declarator.Initializer,
+        PropertyDeclarationSyntax property => property.Initializer,
+        var other => throw new InvalidOperationException($"'{member.Name}' is declared by {other.GetType().Name}."),
+    };
+
+    /// <summary>An operator of a class or struct of the program. Using it is a call, with the operands as arguments.</summary>
+    public static bool IsOperator(IMethodSymbol? method) => method is { MethodKind: MethodKind.UserDefinedOperator }
+        && IsDeclaredHere(method)
+        && method.Parameters.All(p => p.RefKind == RefKind.None);
+
+    public static bool IsDeclaredHere(ISymbol symbol) => symbol.OriginalDefinition.DeclaringSyntaxReferences.Length == 1;
+
+    private static bool HasSupportedArguments(ITypeSymbol type) => ((INamedTypeSymbol)type).TypeArguments.All(HasDefault);
+}

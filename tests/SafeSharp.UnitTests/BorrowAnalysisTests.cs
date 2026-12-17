@@ -30,9 +30,9 @@ public class BorrowAnalysisTests
     [InlineData("ref int a = ref n; ref readonly int b = ref n; return 0;",
         "SS202 1:45 'n' cannot be borrowed again; the exclusive loan from line 1, column 17 lasts until the end of the block that declares 'a'")]
     [InlineData("return Add(ref n, n);",
-        "SS208 1:19 'n' cannot be read; the exclusive loan from line 1, column 16 lasts until the call returns")]
+        "SS208 1:19 'n' cannot be read; the exclusive loan from line 1, column 16 lasts until the end of the call, assignment or loop that needs it")]
     [InlineData("ref int a = ref p.Value; Take(p); return 0;",
-        "SS201 1:31 'p' cannot be moved; the exclusive loan from line 1, column 17 lasts until the end of the block that declares 'a'")]
+        "SS201 1:31 'p' cannot be moved; the exclusive loan of 'p.Value' from line 1, column 17 lasts until the end of the block that declares 'a'")]
 
     // An exclusive loan forbids more, so it is the one to report even if a shared loan is older.
     [InlineData("ref readonly int a = ref n; ref int b = ref n; return n;",
@@ -55,9 +55,28 @@ public class BorrowAnalysisTests
     [InlineData("ref bool a = ref c; if (!c) { return 1; } return 0;", "SS208")]
     [InlineData("ref bool a = ref p.Flag; if (p.Flag) { return 1; } return 0;", "SS208")]
     [InlineData("ref int a = ref p.Value; return p.Value;", "SS208")]
-    [InlineData("ref int a = ref p.Value; p.Flag = true; return 0;", "SS208")]
-    [InlineData("ref readonly int a = ref p.Value; p.Flag = true; return 0;", "SS208")]
-    [InlineData("ref int a = ref p.Value; p = new Box(); return 0;", "SS207", "SS208")]
+    [InlineData("ref int a = ref p.Value; p.Value = 1; return 0;", "SS208")]
+    [InlineData("ref readonly int a = ref p.Value; p.Value++; return 0;", "SS208")]
+    [InlineData("ref int a = ref p.Value; p = new Box(); return 0;", "SS208")]
+
+    // Borrowing an owner borrows everything it owns, and the other way around.
+    [InlineData("ref Box a = ref p; return p.Value;", "SS208")]
+    [InlineData("ref Box a = ref p; ref int b = ref p.Value; return 0;", "SS202")]
+    [InlineData("ref int a = ref p.Value; ref Box b = ref p; return 0;", "SS202")]
+    [InlineData("ref readonly Box a = ref p; p.Value = 1; return a.Value;", "SS208")]
+    [InlineData("ref readonly Box a = ref p; return Take(p);", "SS201")]
+    [InlineData("ref Box a = ref p; p = new Box(); return 0;", "SS208")]
+
+    // A reference is out of use while something is borrowed through it.
+    [InlineData("ref int a = ref r; r = 1; return 0;", "SS208")]
+    [InlineData("ref int a = ref r; return r;", "SS208")]
+    [InlineData("ref int a = ref n; ref int b = ref a; a = 1; return b;", "SS208")]
+    [InlineData("ref int a = ref n; ref int b = ref a; return Read(in a);", "SS202")]
+    [InlineData("ref Box a = ref p; ref int b = ref a.Value; return a.Value;", "SS208")]
+    [InlineData("ref Box a = ref p; ref int b = ref a.Value; a = new Box(); return 0;", "SS208")]
+
+    // The second operand would change the first one after C# evaluated it.
+    [InlineData("int[] b = new int[3]; b[Add(ref n, 1)] = n; { ref int[] a = ref b; b[0] = 1; } return 0;", "SS208")]
     [InlineData("var b = new int[3]; ref int a = ref n; return b[n];", "SS208")]
     [InlineData("var b = new int[3]; ref int a = ref n; b[n] = 1; return 0;", "SS208")]
     [InlineData("ref int a = ref n; var b = new int[n]; return 0;", "SS208")]
@@ -67,13 +86,13 @@ public class BorrowAnalysisTests
     [InlineData("var b = new int[3]; ref readonly int a = ref b[0]; b[1] = b.Length; return 0;", "SS208")]
     [InlineData("var b = new int[3]; ref int a = ref b[0]; ref int d = ref b[1]; return 0;", "SS202")]
     [InlineData("var b = new int[3]; ref int a = ref b[0]; var d = b; return 0;", "SS201")]
-    [InlineData("ref int a = ref p.Value; p = p; return 0;", "SS201", "SS207", "SS208")]
+    [InlineData("ref int a = ref p.Value; p = p; return 0;", "SS201", "SS208")]
 
     // Loans of arguments.
     [InlineData("return Add(ref n, Add(ref n, 1));", "SS202")]
     [InlineData("return Add(ref n, Read(in n));", "SS202")]
     [InlineData("return Add(ref n, n = 4);", "SS208")]
-    [InlineData("return Add(ref n, c && n > 1 ? 1 : 0);", "SS100")]
+    [InlineData("return Add(ref n, c && n > 1 ? 1 : 0);", "SS208")]
     [InlineData("return Add(ref p.Value, Take(p));", "SS201")]
     [InlineData("return Add(ref p.Value, p.Value);", "SS208")]
 
@@ -102,6 +121,13 @@ public class BorrowAnalysisTests
     [InlineData("if (c) { Take(p); p = new Box(); } ref int a = ref p.Value; return a;")]
     [InlineData("ref int a = ref n; if (false) { n = 1; } return a;")]
     [InlineData("ref int a = ref n; return a; n = 1;")]
+    [InlineData("ref int a = ref p.Value; p.Flag = true; return a;")]
+    [InlineData("ref int a = ref p.Value; ref bool b = ref p.Flag; b = a > 1; return a;")]
+    [InlineData("{ ref Box a = ref p; a.Value = 1; a = new Box(); } return Take(p);")]
+    [InlineData("ref readonly Box a = ref p; ref readonly int b = ref p.Value; return a.Value + b + p.Value;")]
+    [InlineData("ref int a = ref r; a = 1; return a;")]
+    [InlineData("ref int a = ref n; { ref int b = ref a; b = 1; } a = 2; return Add(ref a, 1);")]
+    [InlineData("ref int a = ref n; ref readonly int b = ref a; return a + b;")]
     public void Accepts(string body)
     {
         var result = Compile(body);

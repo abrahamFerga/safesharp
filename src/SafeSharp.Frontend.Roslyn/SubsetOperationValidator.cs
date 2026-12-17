@@ -7,9 +7,10 @@ using SafeSharp.IR;
 namespace SafeSharp.Frontend.Roslyn;
 
 /// <summary>
-/// Second allowlist: every class, method signature and bound operation, including compiler-synthesized ones, must have a
-/// supported shape and only scalar or owner types. References must borrow a scalar variable, field or element directly.
-/// Syntax alone cannot see implicit conversions, the meaning of type names, user-defined operators or overflow contexts.
+/// Second allowlist: every type, signature and bound operation, including compiler-synthesized ones, must have a
+/// supported shape and only types of <see cref="SubsetTypes"/>. Syntax alone cannot see implicit conversions, the meaning
+/// of type names, user-defined operators or overflow contexts. What depends on the place an operation refers to is
+/// checked while lowering.
 /// </summary>
 internal sealed class SubsetOperationValidator(Compilation compilation, DiagnosticSink sink)
 {
@@ -22,58 +23,74 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <inheritdoc cref="MaxFields"/>
     public const int MaxParameters = 1_024;
 
-    /// <summary>Checks a class that is used as an owner type, see ADR-0005.</summary>
-    public void Validate(ClassDeclarationSyntax syntax, INamedTypeSymbol type)
+    /// <summary>Checks a class, struct or enum, except for the bodies of its members.</summary>
+    public void Validate(BaseTypeDeclarationSyntax syntax, INamedTypeSymbol type)
     {
-        if (!IsOwnerClass(type))
+        if (!CheckTypeParameters(type.TypeParameters))
         {
-            Unsupported($"this form of class '{type.Name}'", syntax.Identifier.GetLocation());
+            return;
         }
 
-        CheckLimit($"class '{type.Name}'", type.GetMembers().OfType<IFieldSymbol>().Count(), MaxFields, "fields", syntax.Identifier);
+        bool supported = type.TypeKind == TypeKind.Enum || SubsetTypes.IsStruct(type) || SubsetTypes.IsOwnerClass(type)
+            || (type is { IsStatic: true, TypeKind: TypeKind.Class, IsFileLocal: false } && SubsetTypes.IsDeclaredHere(type));
+        if (!supported)
+        {
+            Unsupported($"this form of type '{type.Name}'", syntax.Identifier.GetLocation());
+            return;
+        }
+
+        CheckLimit($"type '{type.Name}'", SubsetTypes.InstanceFields(type).Count(), MaxFields, "fields", syntax.Identifier);
+        if (type.TypeKind == TypeKind.Enum)
+        {
+            return;
+        }
+
         foreach (var member in type.GetMembers())
         {
-            switch (member)
+            string? reason = member switch
             {
-                case IFieldSymbol field when !IsSupported(field):
-                    Unsupported($"field '{field.Name}' of type '{field.Type.ToDisplayString()}' in this form", field.Locations[0]);
-                    break;
-                case IFieldSymbol:
-                case IMethodSymbol { MethodKind: MethodKind.Constructor, IsImplicitlyDeclared: true, Parameters.IsEmpty: true }:
-                    break;
-                default:
-                    Unsupported($"member '{member.Name}' of class '{type.Name}'", member.Locations[0]);
-                    break;
+                IFieldSymbol { AssociatedSymbol: IPropertySymbol } => null, // Checked as a property.
+                IFieldSymbol field => RejectField(field),
+                IPropertySymbol property => RejectProperty(property),
+                IMethodSymbol { IsImplicitlyDeclared: true, MethodKind: MethodKind.Constructor, Parameters.IsEmpty: true } => null,
+                IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.Constructor or MethodKind.UserDefinedOperator or MethodKind.PropertyGet or MethodKind.PropertySet } => null,
+                _ => $"member '{member.Name}' of type '{type.Name}'",
+            };
+            if (reason is not null)
+            {
+                Unsupported(reason, member.Locations[0]);
             }
         }
     }
 
-    public void Validate(MethodDeclarationSyntax syntax, IMethodSymbol method, IOperation body)
+    /// <summary>Checks a method, constructor or accessor, except for its body.</summary>
+    public void Validate(IMethodSymbol method)
     {
-        bool supported = method is
+        var location = method.Locations[0];
+        if (method is not
+            {
+                IsAbstract: false,
+                IsVirtual: false,
+                IsOverride: false,
+                IsAsync: false,
+                IsExtern: false,
+                IsPartialDefinition: false,
+                IsVararg: false,
+                RefKind: RefKind.None,
+                PartialDefinitionPart: null,
+            }
+            || (method.MethodKind == MethodKind.Constructor && method.IsStatic))
         {
-            MethodKind: MethodKind.Ordinary,
-            IsStatic: true,
-            IsAbstract: false,
-            IsAsync: false,
-            IsExtern: false,
-            IsGenericMethod: false,
-            IsPartialDefinition: false,
-            IsVararg: false,
-            RefKind: RefKind.None,
-            PartialDefinitionPart: null,
-        };
-        if (!supported)
-        {
-            Unsupported($"this form of method '{method.Name}'", syntax.Identifier.GetLocation());
+            Unsupported($"this form of method '{method.Name}'", location);
         }
 
-        if (!IsValue(method.ReturnType) && !method.ReturnsVoid)
+        CheckTypeParameters(method.TypeParameters);
+        if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid)
         {
-            Unsupported($"return type '{method.ReturnType.ToDisplayString()}'", syntax.ReturnType.GetLocation());
+            Unsupported($"return type '{method.ReturnType.ToDisplayString()}'", location);
         }
 
-        CheckLimit($"method '{method.Name}'", method.Parameters.Length, MaxParameters, "parameters", syntax.Identifier);
+        CheckLimit($"method '{method.Name}'", method.Parameters.Length, MaxParameters, "parameters", location);
         foreach (var parameter in method.Parameters)
         {
             if (RejectParameter(parameter) is { } reason)
@@ -81,79 +98,119 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 Unsupported(reason, parameter.Locations[0]);
             }
         }
-
-        Validate(body);
     }
 
-    private void CheckLimit(string what, int count, int limit, string items, SyntaxToken identifier)
+    /// <summary>Checks an operation and everything in it.</summary>
+    public void Validate(IOperation operation)
     {
-        if (count > limit)
+        if (operation.ConstantValue is { HasValue: true, Value: var constant } && operation is not IDeclarationExpressionOperation)
         {
-            sink.Error(DiagnosticCodes.ProgramTooComplex, $"{what} has {count} {items}; the limit is {limit}", identifier.GetLocation());
+            // Constants have no effects, so it does not matter how they are written.
+            if (constant is null || !SubsetTypes.IsCopy(operation.Type))
+            {
+                Unsupported(constant is null ? "null" : $"a constant of type '{operation.Type?.ToDisplayString()}'", operation.Syntax.GetLocation());
+            }
+            else if (constant is string text && !text.All(char.IsAscii))
+            {
+                Unsupported("a string with characters outside of ASCII", operation.Syntax.GetLocation());
+            }
+
+            return;
         }
-    }
 
-    private void Unsupported(string what, Location location) => sink.Unsupported(what, location);
-
-    private void Validate(IOperation operation)
-    {
         if (Reject(operation) is { } reason)
         {
             Unsupported(reason, operation.Syntax.GetLocation());
             return;
         }
 
-        foreach (var child in operation.ChildOperations)
+        foreach (var child in Children(operation))
         {
             Validate(child);
         }
     }
 
-    private static bool IsScalar(ITypeSymbol? type) =>
-        type?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Boolean;
+    private void CheckLimit(string what, int count, int limit, string items, SyntaxToken identifier) =>
+        CheckLimit(what, count, limit, items, identifier.GetLocation());
 
-    /// <summary>Only types declared in the program have declaring syntax.</summary>
-    private static bool IsOwnerClass(ITypeSymbol? type) =>
-        type is INamedTypeSymbol
+    private void CheckLimit(string what, int count, int limit, string items, Location location)
+    {
+        if (count > limit)
         {
-            TypeKind: TypeKind.Class,
-            IsSealed: true,
-            IsStatic: false,
-            IsAbstract: false,
-            IsRecord: false,
-            IsGenericType: false,
-            IsFileLocal: false,
-            ContainingType: null,
-            BaseType.SpecialType: SpecialType.System_Object,
-            AllInterfaces.IsEmpty: true,
-            DeclaringSyntaxReferences.Length: 1,
-        };
+            sink.Error(DiagnosticCodes.ProgramTooComplex, $"{what} has {count} {items}; the limit is {limit}", location);
+        }
+    }
 
-    private static bool IsArray(ITypeSymbol? type) =>
-        type is IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Int32 };
-
-    private static bool IsOwner(ITypeSymbol? type) => IsOwnerClass(type) || IsArray(type);
-
-    public static bool IsArrayLength(ISymbol? member) =>
-        member is IPropertySymbol { Name: "Length", IsIndexer: false, ContainingType.SpecialType: SpecialType.System_Array };
-
-    private static bool IsVariable(IOperation operation) => operation is ILocalReferenceOperation or IParameterReferenceOperation;
-
-    /// <summary>A type of locals, parameters, return values and expressions.</summary>
-    private static bool IsValue(ITypeSymbol? type) => IsScalar(type) || IsOwner(type);
-
-    private static bool IsSupported(IFieldSymbol field) =>
-        field is
+    private bool CheckTypeParameters(IEnumerable<ITypeParameterSymbol> parameters)
+    {
+        ITypeParameterSymbol[] unsupported = [.. parameters.Where(p => !SubsetTypes.IsSupported(p))];
+        foreach (var parameter in unsupported)
         {
-            IsStatic: false,
-            IsConst: false,
-            IsReadOnly: false,
+            Unsupported($"type parameter '{parameter.Name}' without exactly the constraint 'unmanaged'", parameter.Locations[0]);
+        }
+
+        return unsupported.Length == 0;
+    }
+
+    private void Unsupported(string what, Location location) => sink.Unsupported(what, location);
+
+    private static string? RejectField(IFieldSymbol field)
+    {
+        bool supported = field is
+        {
             IsVolatile: false,
             IsRequired: false,
             IsFixedSizeBuffer: false,
             IsImplicitlyDeclared: false,
             RefKind: RefKind.None,
-        } && IsScalar(field.Type) && IsOwnerClass(field.ContainingType);
+        } && (field.IsConst ? SubsetTypes.IsCopy(field.Type) : !field.IsStatic && IsFieldType(field, field.Type));
+        return supported ? null : $"field '{field.Name}' of type '{field.Type.ToDisplayString()}' in this form";
+    }
+
+    private static string? RejectProperty(IPropertySymbol property)
+    {
+        bool isSupported = property is
+        {
+            IsStatic: false,
+            IsAbstract: false,
+            IsVirtual: false,
+            IsOverride: false,
+            IsExtern: false,
+            IsRequired: false,
+            IsPartialDefinition: false,
+            RefKind: RefKind.None,
+            ExplicitInterfaceImplementations.IsEmpty: true,
+        };
+        bool hasSupportedType = SubsetTypes.BackingField(property) is null
+            ? SubsetTypes.IsCopy(property.Type)
+            : IsFieldType(property, property.Type) && HasNoBodies(property);
+        return isSupported && hasSupportedType ? null : $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' in this form";
+    }
+
+    private static bool HasNoBodies(IPropertySymbol property) =>
+        property.DeclaringSyntaxReferences[0].GetSyntax() is PropertyDeclarationSyntax { ExpressionBody: null, AccessorList: { } accessors }
+            && accessors.Accessors.All(a => a is { Body: null, ExpressionBody: null });
+
+    /// <summary>
+    /// Without an initializer, a string would start as null. Owners start without a value too, but ownership analysis
+    /// checks that constructors assign them.
+    /// </summary>
+    /// <param name="member">The field or property.</param>
+    private static bool IsFieldType(ISymbol member, ITypeSymbol type) =>
+        SubsetTypes.HasDefault(type)
+        || (member.ContainingType.TypeKind == TypeKind.Class
+            && (SubsetTypes.IsOwner(type) || (SubsetTypes.IsString(type) && SubsetTypes.InitializerOf(member) is not null)));
+
+    /// <summary>The children to validate. Skips conversions that only exist in the operation tree.</summary>
+    private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
+    {
+        IForEachLoopOperation loop => [CollectionOf(loop), loop.Body],
+        _ => operation.ChildOperations,
+    };
+
+    /// <summary>The official compiler shows an array as converted to a collection interface, but does not convert it.</summary>
+    public static IOperation CollectionOf(IForEachLoopOperation loop) =>
+        loop.Collection is IConversionOperation { IsImplicit: true, OperatorMethod: null } conversion ? conversion.Operand : loop.Collection;
 
     private static bool IsInt(IOperation operation) => operation.Type?.SpecialType == SpecialType.System_Int32;
 
@@ -162,76 +219,113 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>Returns why the operation itself is unsupported, or null. Children are validated separately.</summary>
     private string? Reject(IOperation operation)
     {
-        if (operation.Type is { } type && !IsValue(type) && type.SpecialType != SpecialType.System_Void)
+        if (operation.Type is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
         {
             return $"type '{type.ToDisplayString()}'";
         }
 
         switch (operation)
         {
-            case IMethodBodyOperation { ExpressionBody: null, BlockBody: not null }:
-            case IBlockOperation:
-            case IExpressionStatementOperation { Operation: IInvocationOperation or ISimpleAssignmentOperation or IObjectCreationOperation }:
+            case IBlockOperation or IEmptyOperation:
+            case IExpressionStatementOperation
+            {
+                Operation: IInvocationOperation or ISimpleAssignmentOperation or ICompoundAssignmentOperation
+                    or IIncrementOrDecrementOperation or IObjectCreationOperation,
+            }:
             case IVariableDeclarationGroupOperation:
             case IVariableDeclarationOperation { IgnoredDimensions.IsEmpty: true, Initializer: null }:
             case IVariableInitializerOperation:
             case IReturnOperation { Kind: OperationKind.Return }:
+            case IBranchOperation { BranchKind: BranchKind.Break or BranchKind.Continue }:
+            case ISwitchOperation or ISwitchCaseOperation or IDefaultCaseClauseOperation:
+            case IForLoopOperation:
                 return null;
+
+            case ISingleValueCaseClauseOperation clause:
+                return clause.Value.ConstantValue.HasValue ? null : "this form of switch case";
 
             case IVariableDeclaratorOperation { IgnoredArguments.IsEmpty: true } declarator:
                 return RejectLocal(declarator.Symbol)
                     ?? (declarator.Symbol.RefKind == RefKind.None ? null : RejectBorrow(declarator.Initializer?.Value));
 
-            case ILiteralOperation { ConstantValue: { HasValue: true, Value: int or bool } }:
-                return null;
-
             case ILocalReferenceOperation { IsDeclaration: false } local:
                 return RejectLocal(local.Local);
+
+            case IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { IsDeclaration: true } declared, Parent: IArgumentOperation { Parameter.RefKind: RefKind.Out } }:
+                return RejectLocal(declared.Local);
+
+            case ILocalReferenceOperation { IsDeclaration: true, Parent: IDeclarationExpressionOperation }:
+                return null;
 
             case IParameterReferenceOperation parameter:
                 return RejectParameter(parameter.Parameter);
 
+            case IDiscardOperation:
+                return null;
+
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance or InstanceReferenceKind.ImplicitReceiver }:
+                return null;
+
+            case IDefaultValueOperation:
+                return SubsetTypes.HasDefault(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
+
             case IObjectCreationOperation creation:
-                return creation is { Initializer: null, Arguments.IsEmpty: true, Constructor: { IsImplicitlyDeclared: true, Parameters.IsEmpty: true } }
-                    && IsOwnerClass(creation.Type)
+                return creation.Constructor is { } constructor && SubsetTypes.IsDeclaredHere(constructor.ContainingType)
+                    && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsStruct(creation.Type))
                         ? null
                         : $"this form of creating '{creation.Type?.ToDisplayString()}'";
 
+            case IObjectOrCollectionInitializerOperation initializer:
+                return initializer.Initializers.All(i => i is ISimpleAssignmentOperation { Target: IFieldReferenceOperation or IPropertyReferenceOperation { Arguments.IsEmpty: true } })
+                    ? null
+                    : "this form of initializer";
+
             case IArrayCreationOperation creation:
-                return creation is not { Initializer: null, DimensionSizes: [var length] } || !IsArray(creation.Type)
+                return creation is not { DimensionSizes: [var length] } || !SubsetTypes.IsArray(creation.Type)
                     ? $"this form of creating '{creation.Type?.ToDisplayString()}'"
                     : IsInt(length) ? null : $"array length of type '{length.Type?.ToDisplayString()}'";
 
+            case IArrayInitializerOperation { Parent: IArrayCreationOperation }:
+                return null;
+
             case IArrayElementReferenceOperation element:
-                return element is not { Indices: [var index] } || !IsVariable(element.ArrayReference)
-                    ? "element access on anything other than a local or parameter"
+                return element is not { Indices: [var index] } ? "this form of element access"
                     : IsInt(index) ? null : $"array index of type '{index.Type?.ToDisplayString()}'";
 
             case IPropertyReferenceOperation property:
-                return IsArrayLength(property.Property) && property is { Arguments.IsEmpty: true, Instance: { } array } && IsVariable(array)
-                    ? null
-                    : $"property '{property.Property.ToDisplayString()}'";
+                return RejectPropertyReference(property);
 
             case IFieldReferenceOperation field:
-                if (field is not { IsDeclaration: false, Instance: { } instance } || !IsSupported(field.Field))
-                {
-                    return $"field '{field.Field.ToDisplayString()}'";
-                }
-
-                return IsVariable(instance)
+                return field is { IsDeclaration: false, Instance: not null } && SubsetTypes.IsDeclaredHere(field.Field)
                     ? null
-                    : "field access on anything other than a local or parameter";
+                    : $"field '{field.Field.ToDisplayString()}'";
 
             case ISimpleAssignmentOperation assignment:
                 return RejectAssignment(assignment);
 
+            case ICompoundAssignmentOperation assignment:
+                return assignment is { IsChecked: false, IsLifted: false }
+                    && IsNumeric(assignment.GetInConversion())
+                    && IsNumeric(assignment.GetOutConversion())
+                    && (assignment.OperatorMethod is { } method
+                        ? SubsetTypes.IsOperator(method) && SubsetTypes.IsCopy(assignment.Target.Type)
+                        : AreOperands(assignment.OperatorKind, assignment.Target.Type, assignment.Value.Type, isCompound: true))
+                        ? null
+                        : $"compound assignment '{assignment.OperatorKind}' in this form";
+
+            case IIncrementOrDecrementOperation increment:
+                return increment is { IsChecked: false, IsLifted: false, OperatorMethod: null } && SubsetTypes.IsNumeric(increment.Target.Type)
+                    ? null
+                    : "increment or decrement in this form";
+
             case IConditionalOperation conditional:
-                return conditional is { Type: null, IsRef: false } ? null : "conditional expressions";
+                return conditional.IsRef ? "conditional references" : null;
 
             case IWhileLoopOperation loop:
-                return loop is { ConditionIsTop: true, ConditionIsUntil: false, IgnoredCondition: null, Condition: not null }
-                    ? null
-                    : "this loop form";
+                return loop is { ConditionIsUntil: false, IgnoredCondition: null, Condition: not null } ? null : "this loop form";
+
+            case IForEachLoopOperation loop:
+                return RejectForEach(loop);
 
             case IBinaryOperation binary:
                 return RejectBinary(binary);
@@ -239,53 +333,100 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IUnaryOperation unary:
                 return RejectUnary(unary);
 
+            case IConversionOperation conversion:
+                return conversion is { IsTryCast: false, IsChecked: false } && IsNumeric(conversion.GetConversion())
+                    && IsConvertible(conversion.Operand.Type) && IsConvertible(conversion.Type)
+                        ? null
+                        : $"conversion from '{conversion.Operand.Type?.ToDisplayString() ?? "null"}' to '{conversion.Type?.ToDisplayString()}'";
+
             case IInvocationOperation invocation:
                 return RejectInvocation(invocation);
 
             case IArgumentOperation argument:
-                return argument is { ArgumentKind: ArgumentKind.Explicit, Parameter: { } parameterSymbol }
+                return argument is { ArgumentKind: ArgumentKind.Explicit or ArgumentKind.DefaultValue, Parameter: { } parameterSymbol }
                     && argument.InConversion.IsIdentity
                     && argument.OutConversion.IsIdentity
                         ? RejectParameter(parameterSymbol) ?? RejectPassing(parameterSymbol, argument)
                         : "implicit, converted or expanded arguments";
 
-            case IConversionOperation conversion:
-                return $"conversion from '{conversion.Operand.Type?.ToDisplayString() ?? "null"}' to '{conversion.Type?.ToDisplayString()}'";
+            case IInterpolatedStringOperation { Parent: IArgumentOperation { Parent: IInvocationOperation invocation } }
+                when PlatformMethods.IsVerified(invocation.TargetMethod):
+            case IInterpolatedStringTextOperation:
+                return null;
+
+            case IInterpolationOperation interpolation:
+                return interpolation is { Alignment: null, FormatString: null } && IsFormattable(interpolation.Expression.Type)
+                    ? null
+                    : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string";
 
             default:
                 return $"operation '{operation.Kind}'";
         }
     }
 
+    /// <summary>The types that .NET writes the same way in every culture, except for the minus sign, see ADR-0011.</summary>
+    private static bool IsFormattable(ITypeSymbol? type) =>
+        SubsetTypes.IsInteger(type) || SubsetTypes.IsString(type) || type?.SpecialType == SpecialType.System_Boolean;
+
+    private static bool IsConvertible(ITypeSymbol? type) => SubsetTypes.IsNumeric(type) || SubsetTypes.IsEnum(type);
+
+    private static bool IsNumeric(Conversion conversion) =>
+        conversion is { Exists: true, IsUserDefined: false } && (conversion.IsIdentity || conversion.IsNumeric || conversion.IsEnumeration);
+
     /// <summary>
     /// The value of an owner assignment would be a second reference to the object. Without it, an owner is only assigned
-    /// by a whole statement, so no expression can replace the object of a variable that it has already evaluated.
+    /// by a whole statement.
     /// </summary>
     private static string? RejectAssignment(ISimpleAssignmentOperation assignment)
     {
-        bool isVariable = IsVariable(assignment.Target);
-        if (assignment.IsRef || !(isVariable || assignment.Target is IFieldReferenceOperation or IArrayElementReferenceOperation))
+        if (assignment.IsRef)
         {
-            return "assignment to anything other than a local, parameter, field or element";
+            return "assignment of a reference";
         }
 
-        if (IsOwner(assignment.Type))
-        {
-            return !isVariable
-                ? "assignment of an owner to a field"
-                : assignment.Parent is IExpressionStatementOperation ? null : "use of an owner assignment as a value";
-        }
+        return SubsetTypes.IsOwner(assignment.Type) && assignment.Parent is not (IExpressionStatementOperation or IObjectOrCollectionInitializerOperation)
+            ? "use of an owner assignment as a value"
+            : null;
+    }
 
-        return null;
+    private static string? RejectPropertyReference(IPropertyReferenceOperation reference)
+    {
+        var property = reference.Property;
+        bool supported = reference.Instance is not null && (property switch
+        {
+            { Name: "Length", IsIndexer: false, ContainingType.SpecialType: SpecialType.System_Array or SpecialType.System_String } => true,
+            { IsIndexer: true, ContainingType.SpecialType: SpecialType.System_String } => reference.Arguments is [{ Value: var index }] && IsInt(index),
+            _ => SubsetTypes.IsDeclaredHere(property),
+        });
+        return supported ? null : $"property '{property.ToDisplayString()}'";
+    }
+
+    private static string? RejectForEach(IForEachLoopOperation loop)
+    {
+        var element = CollectionOf(loop).Type switch
+        {
+            IArrayTypeSymbol array when SubsetTypes.IsArray(array) => array.ElementType,
+            { SpecialType: SpecialType.System_String } => ((IVariableDeclaratorOperation)loop.LoopControlVariable).Symbol.Type,
+            _ => null,
+        };
+        return loop is { IsAsynchronous: false, LoopControlVariable: IVariableDeclaratorOperation { Symbol: { RefKind: RefKind.None } variable } }
+            && SymbolEqualityComparer.Default.Equals(element, variable.Type)
+            && (SubsetTypes.IsArray(CollectionOf(loop).Type) || variable.Type.SpecialType == SpecialType.System_Char)
+                ? null
+                : "foreach over anything other than the elements of an array or the characters of a string";
     }
 
     private static string? RejectUnary(IUnaryOperation unary)
     {
-        bool plain = unary is { IsChecked: false, IsLifted: false, OperatorMethod: null };
-        bool supported = plain && unary.OperatorKind switch
+        bool isPlain = unary is { IsChecked: false, IsLifted: false };
+        bool supported = isPlain && unary.OperatorKind switch
         {
-            UnaryOperatorKind.Minus => IsInt(unary) && IsInt(unary.Operand),
-            UnaryOperatorKind.Not => IsBool(unary) && IsBool(unary.Operand),
+            UnaryOperatorKind.True or UnaryOperatorKind.False => false,
+            _ when unary.OperatorMethod is { } method => SubsetTypes.IsOperator(method),
+            _ when !SymbolEqualityComparer.Default.Equals(unary.Type, unary.Operand.Type) => false,
+            UnaryOperatorKind.Minus or UnaryOperatorKind.Plus => SubsetTypes.IsNumeric(unary.Type),
+            UnaryOperatorKind.BitwiseNegation => SubsetTypes.IsInteger(unary.Type) || SubsetTypes.IsEnum(unary.Type),
+            UnaryOperatorKind.Not => IsBool(unary),
             _ => false,
         };
         return supported ? null : $"unary operator '{unary.OperatorKind}' in this form";
@@ -293,29 +434,47 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     private static string? RejectBinary(IBinaryOperation binary)
     {
-        bool plain = binary is { IsChecked: false, IsLifted: false, IsCompareText: false, OperatorMethod: null };
-        bool ints = IsInt(binary.LeftOperand) && IsInt(binary.RightOperand);
-        bool bools = IsBool(binary.LeftOperand) && IsBool(binary.RightOperand);
-        bool supported = plain && binary.OperatorKind switch
+        bool strings = SubsetTypes.IsString(binary.LeftOperand.Type) && SubsetTypes.IsString(binary.RightOperand.Type)
+            && binary.OperatorKind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals
+            && binary.OperatorMethod is null or { ContainingType.SpecialType: SpecialType.System_String };
+        bool calls = SubsetTypes.IsOperator(binary.OperatorMethod)
+            && binary.OperatorKind is not (BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr);
+        bool supported = binary is { IsChecked: false, IsLifted: false, IsCompareText: false }
+            && (strings || calls || (binary.OperatorMethod is null && AreOperands(binary.OperatorKind, binary.LeftOperand.Type, binary.RightOperand.Type, isCompound: false)));
+        return supported ? null : $"binary operator '{binary.OperatorKind}' in this form";
+    }
+
+    /// <param name="isCompound">The target of a compound assignment is only converted to the type of the value later.</param>
+    private static bool AreOperands(BinaryOperatorKind kind, ITypeSymbol? left, ITypeSymbol? right, bool isCompound)
+    {
+        bool sameType = isCompound || SymbolEqualityComparer.Default.Equals(left, right);
+        bool numbers = SubsetTypes.IsNumeric(left) && SubsetTypes.IsNumeric(right) && sameType;
+        bool integers = SubsetTypes.IsInteger(left) && SubsetTypes.IsInteger(right);
+        bool enums = SubsetTypes.IsEnum(left) && SymbolEqualityComparer.Default.Equals(left, right);
+        bool bools = left?.SpecialType == SpecialType.System_Boolean && right?.SpecialType == SpecialType.System_Boolean;
+        return kind switch
         {
-            BinaryOperatorKind.Add or BinaryOperatorKind.Subtract or BinaryOperatorKind.Multiply => ints && IsInt(binary),
+            BinaryOperatorKind.Add or BinaryOperatorKind.Subtract or BinaryOperatorKind.Multiply
+                or BinaryOperatorKind.Divide or BinaryOperatorKind.Remainder => numbers,
+            BinaryOperatorKind.LeftShift or BinaryOperatorKind.RightShift or BinaryOperatorKind.UnsignedRightShift =>
+                integers && right?.SpecialType == SpecialType.System_Int32,
+            BinaryOperatorKind.And or BinaryOperatorKind.Or or BinaryOperatorKind.ExclusiveOr => (integers && sameType) || enums || bools,
             BinaryOperatorKind.LessThan or BinaryOperatorKind.LessThanOrEqual
-                or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual => ints && IsBool(binary),
-            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => (ints || bools) && IsBool(binary),
-            BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr => bools && IsBool(binary),
+                or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual => numbers || enums,
+            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => numbers || enums || bools,
+            BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr => bools,
             _ => false,
         };
-        return supported ? null : $"binary operator '{binary.OperatorKind}' in this form";
     }
 
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
-        bool supported = invocation is { Instance: null, IsVirtual: false, ConstrainedToType: null }
-            && method is { IsStatic: true, MethodKind: MethodKind.Ordinary, IsGenericMethod: false, RefKind: RefKind.None }
-            && SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly)
-            && invocation.Arguments.Length == method.Parameters.Length
-            && invocation.Arguments.Select((a, i) => a.Parameter?.Ordinal == i).All(inOrder => inOrder);
+        bool supported = invocation is { IsVirtual: false, ConstrainedToType: null }
+            && method is { MethodKind: MethodKind.Ordinary, RefKind: RefKind.None }
+            && method.TypeArguments.All(SubsetTypes.HasDefault)
+            && (PlatformMethods.IsVerified(method) || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
+            && invocation.Arguments.Length == method.Parameters.Length;
         return supported ? null : $"this form of call to '{method.ToDisplayString()}'";
     }
 
@@ -324,13 +483,28 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// </summary>
     private static string? RejectPassing(IParameterSymbol parameter, IArgumentOperation argument)
     {
-        // If the value is in parentheses, the operation refers to the expression inside them.
-        var syntax = argument.Syntax.FirstAncestorOrSelf<ArgumentSyntax>()
-            ?? throw new InvalidOperationException($"No syntax for an argument of '{parameter.ContainingSymbol.ToDisplayString()}'.");
+        if (argument.ArgumentKind == ArgumentKind.DefaultValue)
+        {
+            return parameter.RefKind == RefKind.None && argument.Value.ConstantValue.HasValue ? null : $"the default value of parameter '{parameter.Name}'";
+        }
+
+        var node = argument.Syntax;
+        while (node is ExpressionSyntax && node.Parent is ParenthesizedExpressionSyntax parenthesized)
+        {
+            node = parenthesized;
+        }
+
+        if ((node as ArgumentSyntax ?? node.Parent as ArgumentSyntax) is not { } syntax)
+        {
+            // The value of a property setter.
+            return parameter.RefKind == RefKind.None ? null : $"this argument for parameter '{parameter.Name}'";
+        }
+
         return (parameter.RefKind, syntax.RefKindKeyword.Kind()) switch
         {
             (RefKind.None, SyntaxKind.None) => null,
             (RefKind.Ref, SyntaxKind.RefKeyword) or (RefKind.In, SyntaxKind.InKeyword) => RejectBorrow(argument.Value),
+            (RefKind.Out, SyntaxKind.OutKeyword) => argument.Value is IDeclarationExpressionOperation or IDiscardOperation ? null : RejectBorrow(argument.Value),
             (RefKind.In, SyntaxKind.None) => "an argument for an 'in' parameter without 'in'",
             var (_, keyword) => $"a '{SyntaxFacts.GetText(keyword)}' argument for an '{SyntaxFacts.GetText(RefKeyword(parameter.RefKind))}' parameter",
         };
@@ -341,27 +515,29 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>The place itself is validated like every other operation.</summary>
     private static string? RejectBorrow(IOperation? place) => place switch
     {
-        ILocalReferenceOperation { Local.RefKind: not RefKind.None }
-            or IParameterReferenceOperation { Parameter.RefKind: not RefKind.None } => "borrowing through another reference",
         ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation => null,
         _ => "borrowing anything other than a local, parameter, field or element",
     };
 
-    private static string? RejectLocal(ILocalSymbol local) =>
-        local is { IsConst: false, IsFixed: false, IsUsing: false, IsForEach: false }
-            && IsVariable(local.Type, local.RefKind, local.ScopedKind)
-                ? null
-                : $"local '{local.Name}' of type '{local.Type.ToDisplayString()}' in this form";
+    private static string? RejectLocal(ILocalSymbol local)
+    {
+        bool supported = local is { IsFixed: false, IsUsing: false }
+            && (local.IsConst
+                ? SubsetTypes.IsCopy(local.Type)
+                : IsVariable(local.Type, local.RefKind, local.ScopedKind));
+        return supported ? null : $"local '{local.Name}' of type '{local.Type.ToDisplayString()}' in this form";
+    }
 
     private static bool IsVariable(ITypeSymbol type, RefKind kind, ScopedKind scope) => kind switch
     {
-        RefKind.None => scope == ScopedKind.None && IsValue(type),
-        RefKind.Ref or RefKind.In => scope is ScopedKind.None or ScopedKind.ScopedRef && IsScalar(type),
+        RefKind.None => scope == ScopedKind.None && SubsetTypes.IsValue(type),
+        RefKind.Ref or RefKind.In => scope is ScopedKind.None or ScopedKind.ScopedRef && SubsetTypes.IsValue(type),
+        RefKind.Out => SubsetTypes.IsCopy(type),
         _ => false,
     };
 
     private static string? RejectParameter(IParameterSymbol parameter) =>
-        parameter is { IsParams: false, IsOptional: false }
+        parameter is { IsParams: false }
             && IsVariable(parameter.Type, parameter.RefKind, parameter.ScopedKind)
                 ? null
                 : $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}' in this form";

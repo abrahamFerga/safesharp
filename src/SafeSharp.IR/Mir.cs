@@ -19,60 +19,123 @@ public readonly record struct BlockId(int Index)
 
 public readonly record struct MethodId(int Index);
 
+/// <summary>Identifies a class or struct.</summary>
 public readonly record struct ClassId(int Index);
 
-/// <summary>Position of a field in its class, in declaration order.</summary>
+/// <summary>Position of a field in its class or struct, in declaration order.</summary>
 public readonly record struct FieldId(int Index);
 
 public enum MirTypeKind
 {
     Void,
-    Int32,
     Bool,
+
+    // Integers, from Char to UInt64.
+    Char,
+    SByte,
+    Byte,
+    Int16,
+    UInt16,
+    Int32,
+    UInt32,
+    Int64,
+    UInt64,
+    Single,
+    Double,
+
+    /// <summary>Text that exists for the whole run of the program, so a copy of it is as good as the original.</summary>
+    String,
+
+    /// <summary>A struct whose fields can all be copied.</summary>
+    Struct,
 
     /// <summary>Unique ownership of one object of a class.</summary>
     Owner,
 
-    /// <summary>Unique ownership of one array of ints.</summary>
+    /// <summary>Unique ownership of one array.</summary>
     Array,
 
-    /// <summary>Reads a borrowed scalar.</summary>
+    /// <summary>Reads a borrowed place.</summary>
     SharedReference,
 
-    /// <summary>Reads and writes a borrowed scalar that nothing else can access meanwhile.</summary>
+    /// <summary>Reads and writes a borrowed place that nothing else can access meanwhile.</summary>
     ExclusiveReference,
 }
 
-/// <param name="Class">The class of the owned object; meaningful only for <see cref="MirTypeKind.Owner"/>.</param>
-/// <param name="ReferentKind">The type of the borrowed scalar; meaningful only for references.</param>
-public readonly record struct MirType(MirTypeKind Kind, ClassId Class = default, MirTypeKind ReferentKind = MirTypeKind.Void)
+/// <param name="Class">Meaningful only for <see cref="MirTypeKind.Struct"/> and <see cref="MirTypeKind.Owner"/>.</param>
+/// <param name="Element">The type of the elements of an array or of the borrowed place of a reference, otherwise null.</param>
+public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType? Element = null)
 {
     public static readonly MirType Void = new(MirTypeKind.Void);
-    public static readonly MirType Int32 = new(MirTypeKind.Int32);
     public static readonly MirType Bool = new(MirTypeKind.Bool);
-    public static readonly MirType Int32Array = new(MirTypeKind.Array);
+    public static readonly MirType Char = new(MirTypeKind.Char);
+    public static readonly MirType SByte = new(MirTypeKind.SByte);
+    public static readonly MirType Byte = new(MirTypeKind.Byte);
+    public static readonly MirType Int16 = new(MirTypeKind.Int16);
+    public static readonly MirType UInt16 = new(MirTypeKind.UInt16);
+    public static readonly MirType Int32 = new(MirTypeKind.Int32);
+    public static readonly MirType UInt32 = new(MirTypeKind.UInt32);
+    public static readonly MirType Int64 = new(MirTypeKind.Int64);
+    public static readonly MirType UInt64 = new(MirTypeKind.UInt64);
+    public static readonly MirType Single = new(MirTypeKind.Single);
+    public static readonly MirType Double = new(MirTypeKind.Double);
+    public static readonly MirType String = new(MirTypeKind.String);
+    public static readonly MirType Int32Array = Array(Int32);
 
-    public bool IsScalar => Kind is MirTypeKind.Int32 or MirTypeKind.Bool;
+    public bool IsInteger => Kind is >= MirTypeKind.Char and <= MirTypeKind.UInt64;
+
+    public bool IsFloating => Kind is MirTypeKind.Single or MirTypeKind.Double;
+
+    public bool IsScalar => Kind == MirTypeKind.Bool || IsInteger || IsFloating;
+
+    /// <summary>Whether reading a value leaves the original usable.</summary>
+    public bool IsCopy => IsScalar || Kind is MirTypeKind.String or MirTypeKind.Struct;
+
+    /// <summary>Whether a new variable, field or element can start as zero.</summary>
+    public bool HasDefault => IsScalar || Kind == MirTypeKind.Struct;
 
     /// <summary>Whether a value owns heap memory: an object of a class or an array.</summary>
     public bool IsOwner => Kind is MirTypeKind.Owner or MirTypeKind.Array;
 
     public bool IsReference => Kind is MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference;
 
-    public MirType Referent => new(ReferentKind);
+    public bool IsSigned => Kind is MirTypeKind.SByte or MirTypeKind.Int16 or MirTypeKind.Int32 or MirTypeKind.Int64;
+
+    /// <summary>The size of an integer.</summary>
+    public int Bits => Kind switch
+    {
+        MirTypeKind.SByte or MirTypeKind.Byte => 8,
+        MirTypeKind.Char or MirTypeKind.Int16 or MirTypeKind.UInt16 => 16,
+        MirTypeKind.Int32 or MirTypeKind.UInt32 => 32,
+        MirTypeKind.Int64 or MirTypeKind.UInt64 => 64,
+        _ => throw new InvalidOperationException($"{this} is not an integer type."),
+    };
+
+    /// <summary>The type of the borrowed place of a reference.</summary>
+    public MirType Referent => IsReference && Element is { } referent
+        ? referent
+        : throw new InvalidOperationException($"{this} is not a reference type.");
+
+    public static MirType Struct(ClassId id) => new(MirTypeKind.Struct, id);
 
     public static MirType Owner(ClassId id) => new(MirTypeKind.Owner, id);
 
-    public static MirType Reference(MirType referent, bool isExclusive) =>
-        new(isExclusive ? MirTypeKind.ExclusiveReference : MirTypeKind.SharedReference, ReferentKind: referent.Kind);
+    public static MirType Array(MirType element) => new(MirTypeKind.Array, Element: element);
 
-    public override string ToString() =>
-        Kind == MirTypeKind.Owner ? $"Owner({Class.Index})" : IsReference ? $"{Kind}({ReferentKind})" : Kind.ToString();
+    public static MirType Reference(MirType referent, bool isExclusive) =>
+        new(isExclusive ? MirTypeKind.ExclusiveReference : MirTypeKind.SharedReference, Element: referent);
+
+    public override string ToString() => Kind switch
+    {
+        MirTypeKind.Struct or MirTypeKind.Owner => $"{Kind}({Class.Index})",
+        _ => Element is null ? Kind.ToString() : $"{Kind}({Element})",
+    };
 }
 
 public sealed record MirField(string Name, MirType Type);
 
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields);
+/// <param name="IsStruct">A struct is copied; an object of a class has one owner.</param>
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false);
 
 public enum MirLocalKind
 {
@@ -84,27 +147,79 @@ public enum MirLocalKind
 
 public sealed record MirLocal(LocalId Id, MirType Type, MirLocalKind Kind, string? Name);
 
-/// <summary>
-/// A storage location: a whole local, a field or array element that the local owns, or the scalar that it refers to.
-/// </summary>
-/// <param name="Index">
-/// The local that holds the index of an element. Every use of the place checks it against the length, so no MIR can
-/// express an unchecked access.
-/// </param>
-public readonly record struct Place(LocalId Root, FieldId? Field = null, bool IsReferent = false, LocalId? Index = null)
+/// <summary>One step from a place to a part of it.</summary>
+public abstract record MirProjection
 {
-    /// <summary>Whether the place is in the memory that the local owns.</summary>
-    public bool IsOwned => Field is not null || Index is not null;
+    private MirProjection() { }
 
-    public override string ToString() =>
-        $"{(IsReferent ? "*" : "")}{Root}{(Field is { } field ? $".{field.Index}" : "")}{(Index is { } index ? $"[{index}]" : "")}";
+    /// <summary>From a reference to the borrowed place.</summary>
+    public sealed record Referent : MirProjection
+    {
+        public static readonly Referent Instance = new();
+    }
+
+    /// <summary>From an object or struct to one of its fields.</summary>
+    public sealed record Field(FieldId Id) : MirProjection;
+
+    /// <summary>
+    /// From an array or string to one of its elements. Every use of the place checks the index against the length, so no
+    /// MIR can express an unchecked access.
+    /// </summary>
+    /// <param name="Local">The local that holds the index.</param>
+    public sealed record Index(LocalId Local) : MirProjection;
+}
+
+/// <summary>A storage location: a local, or a part of what the local holds, owns or refers to.</summary>
+public readonly struct Place(LocalId root, ImmutableArray<MirProjection> path) : IEquatable<Place>
+{
+    private readonly ImmutableArray<MirProjection> _path = path;
+
+    public Place(LocalId root)
+        : this(root, [])
+    {
+    }
+
+    public LocalId Root { get; } = root;
+
+    public ImmutableArray<MirProjection> Path => _path.IsDefault ? [] : _path;
+
+    public bool IsLocal => Path.IsEmpty;
+
+    /// <summary>Whether the place is reached through the reference that the root holds.</summary>
+    public bool IsReferent => Path is [MirProjection.Referent, ..];
+
+    public IEnumerable<LocalId> Indexes => Path.OfType<MirProjection.Index>().Select(i => i.Local);
+
+    public Place Referent() => new(Root, Path.Add(MirProjection.Referent.Instance));
+
+    public Place Field(FieldId field) => new(Root, Path.Add(new MirProjection.Field(field)));
+
+    public Place Element(LocalId index) => new(Root, Path.Add(new MirProjection.Index(index)));
+
+    public bool Equals(Place other) => Root == other.Root && Path.SequenceEqual(other.Path);
+
+    public override bool Equals(object? obj) => obj is Place other && Equals(other);
+
+    public override int GetHashCode() => Path.Aggregate(Root.GetHashCode(), HashCode.Combine);
+
+    public static bool operator ==(Place left, Place right) => left.Equals(right);
+
+    public static bool operator !=(Place left, Place right) => !left.Equals(right);
+
+    public override string ToString() => Path.Aggregate(Root.ToString(), (text, projection) => projection switch
+    {
+        MirProjection.Referent => $"*{text}",
+        MirProjection.Field field => $"{text}.{field.Id.Index}",
+        MirProjection.Index index => $"{text}[{index.Local}]",
+        _ => throw new InvalidOperationException($"Unknown projection {projection}."),
+    });
 }
 
 public abstract record MirOperand
 {
     private MirOperand() { }
 
-    /// <summary>Reads a scalar.</summary>
+    /// <summary>Reads a value that can be copied.</summary>
     public sealed record Copy(Place Place) : MirOperand;
 
     /// <summary>
@@ -113,21 +228,59 @@ public abstract record MirOperand
     /// </summary>
     public sealed record Move(LocalId Source) : MirOperand;
 
-    public sealed record ConstInt32(int Value) : MirOperand;
+    /// <param name="Value">In the range of the type; a ulong above the range of long has the same bits.</param>
+    public sealed record ConstInteger(MirType Type, long Value) : MirOperand;
+
+    public sealed record ConstFloating(MirType Type, double Value) : MirOperand;
 
     public sealed record ConstBool(bool Value) : MirOperand;
+
+    public sealed record ConstString(string Value) : MirOperand;
+
+    /// <summary>A struct with every field zero.</summary>
+    public sealed record ConstZero(MirType Type) : MirOperand;
+
+    public static MirOperand ConstInt32(int value) => new ConstInteger(MirType.Int32, value);
+
+    /// <summary>Zero, for a type with <see cref="MirType.HasDefault"/>.</summary>
+    public static MirOperand DefaultOf(MirType type) => type switch
+    {
+        { Kind: MirTypeKind.Bool } => new ConstBool(false),
+        { IsInteger: true } => new ConstInteger(type, 0),
+        { IsFloating: true } => new ConstFloating(type, 0),
+        { Kind: MirTypeKind.Struct } => new ConstZero(type),
+        _ => throw new InvalidOperationException($"{type} has no default value."),
+    };
 }
 
 public enum MirBinaryOperator
 {
-    /// <summary>Two's-complement wrapping addition.</summary>
+    /// <summary>Two's-complement wrapping addition for integers.</summary>
     Add,
 
-    /// <summary>Two's-complement wrapping subtraction.</summary>
+    /// <summary>Two's-complement wrapping subtraction for integers.</summary>
     Subtract,
 
-    /// <summary>Two's-complement wrapping multiplication.</summary>
+    /// <summary>Two's-complement wrapping multiplication for integers.</summary>
     Multiply,
+
+    /// <summary>For integers, a zero divisor or a result that does not fit ends the program.</summary>
+    Divide,
+
+    /// <inheritdoc cref="Divide"/>
+    Remainder,
+    And,
+    Or,
+    Xor,
+
+    /// <summary>The right operand is an int, and only its lowest 5 or 6 bits count.</summary>
+    ShiftLeft,
+
+    /// <summary>Copies the sign bit for signed types. See <see cref="ShiftLeft"/>.</summary>
+    ShiftRight,
+
+    /// <summary>Shifts in zeros. See <see cref="ShiftLeft"/>.</summary>
+    UnsignedShiftRight,
     Equal,
     NotEqual,
     LessThan,
@@ -138,9 +291,17 @@ public enum MirBinaryOperator
 
 public enum MirUnaryOperator
 {
-    /// <summary>Two's-complement wrapping negation.</summary>
+    /// <summary>Two's-complement wrapping negation for integers.</summary>
     Negate,
+
+    /// <summary>Of a bool.</summary>
     Not,
+
+    /// <summary>Inverts every bit of an integer.</summary>
+    Complement,
+
+    /// <summary>Correctly rounded, of a double.</summary>
+    SquareRoot,
 }
 
 public abstract record MirRvalue
@@ -149,24 +310,34 @@ public abstract record MirRvalue
 
     public sealed record Use(MirOperand Operand) : MirRvalue;
 
+    /// <summary>The operands have the same type, except for shifts.</summary>
     public sealed record Binary(MirBinaryOperator Operator, MirOperand Left, MirOperand Right) : MirRvalue;
 
     public sealed record Unary(MirUnaryOperator Operator, MirOperand Operand) : MirRvalue;
 
-    /// <summary>A new object with every field zero.</summary>
-    public sealed record Allocate(ClassId Class) : MirRvalue;
+    /// <summary>
+    /// Converts between numeric types. Integers are truncated or extended; a floating-point number that is out of the
+    /// range of the integer becomes the nearest one, and NaN becomes zero.
+    /// </summary>
+    public sealed record Convert(MirOperand Operand, MirType Type) : MirRvalue;
 
-    /// <summary>A new array of ints with every element zero. A negative or excessive length ends the program.</summary>
-    public sealed record AllocateArray(MirOperand Length) : MirRvalue;
+    /// <summary>A new object or struct with the given value for every field.</summary>
+    public sealed record Construct(ClassId Class, ImmutableArray<MirOperand> Fields) : MirRvalue;
 
-    /// <summary>The number of elements of an array.</summary>
-    public sealed record ArrayLength(LocalId Array) : MirRvalue;
+    /// <summary>A new array with every element zero. A negative or excessive length ends the program.</summary>
+    public sealed record AllocateArray(MirType Element, MirOperand Length) : MirRvalue;
+
+    /// <summary>The number of elements of an array or characters of a string.</summary>
+    public sealed record LengthOf(Place Place) : MirRvalue;
 
     /// <summary>
-    /// A reference to a scalar variable, field or element. It starts a loan of the whole root variable, see ADR-0006. The
-    /// reference local that receives it identifies the loan.
+    /// A reference to a place. It starts a loan of that place, see ADR-0006 and ADR-0009. The reference local that
+    /// receives it identifies the loan.
     /// </summary>
     public sealed record Borrow(Place Place, bool IsExclusive) : MirRvalue;
+
+    /// <summary>The next character of the input as an int, or -1 at its end.</summary>
+    public sealed record ReadInput : MirRvalue;
 }
 
 public abstract record MirStatement
@@ -177,12 +348,24 @@ public abstract record MirStatement
     public sealed record Assign(Place Destination, MirRvalue Value, SourceSpan? Span = null) : MirStatement;
 
     /// <summary>
+    /// Stores an owner in a field or behind a reference, and frees the one that was there. Such a place always has one,
+    /// so a plain assignment to it would leak.
+    /// </summary>
+    public sealed record Replace(Place Destination, MirOperand Value, SourceSpan? Span = null) : MirStatement;
+
+    /// <summary>Checks the indexes of a place without accessing it, where C# checks them before evaluating more.</summary>
+    public sealed record CheckIndex(Place Place, SourceSpan? Span = null) : MirStatement;
+
+    /// <summary>Writes a value to the standard output as text.</summary>
+    public sealed record Write(MirOperand Value) : MirStatement;
+
+    /// <summary>
     /// The scope of an owner or reference ends, and with it the loan of the reference. For owners, it is only present
     /// before ownership analysis, which replaces it with a drop or with nothing.
     /// </summary>
     public sealed record StorageDead(LocalId Local) : MirStatement;
 
-    /// <summary>Frees the object or array that the local owns.</summary>
+    /// <summary>Frees the object or array that the local owns, and everything that this owns in turn.</summary>
     public sealed record Drop(LocalId Owner) : MirStatement;
 }
 

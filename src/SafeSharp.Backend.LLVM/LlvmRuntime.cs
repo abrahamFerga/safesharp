@@ -1,0 +1,392 @@
+using System.Text;
+
+namespace SafeSharp.Backend.LLVM;
+
+/// <summary>
+/// The runtime functions of native programs, as LLVM IR on top of the C runtime. A module only gets the ones that it
+/// uses. They belong to the trusted code, because no analysis checks them.
+/// </summary>
+internal sealed class LlvmRuntime
+{
+    /// <summary>The address of the elements and their number. The length is not in memory, so no store can change it.</summary>
+    public const string ArrayType = "{ ptr, i32 }";
+
+    /// <summary>The address of the UTF-16 characters and their number.</summary>
+    public const string StringType = ArrayType;
+
+    public const string Allocate = "allocate";
+    public const string AllocateArray = "allocate_array";
+    public const string Free = "free";
+    public const string CheckIndex = "check_index";
+    public const string CheckDivisor = "check_divisor";
+    public const string CheckDivision32 = "check_division_32";
+    public const string CheckDivision64 = "check_division_64";
+    public const string AreEqual = "are_equal";
+    public const string WriteText = "write_text";
+    public const string WriteCharacter = "write_character";
+    public const string WriteBool = "write_bool";
+    public const string WriteSigned = "write_signed";
+    public const string WriteUnsigned = "write_unsigned";
+    public const string ReadInput = "read_input";
+    public const string SetBinaryMode = "set_binary_mode";
+
+    private const string CAllocate = "c_allocate";
+    private const string CWrite = "c_write";
+    private const string CRead = "c_read";
+    private const string CExit = "c_exit";
+    private const string Fail = "fail";
+    private const string WriteBytes = "write_bytes";
+
+    /// <summary>The largest length that .NET supports for an array.</summary>
+    private const int MaxArrayLength = 0x7FFF_FFC7;
+
+    private static readonly Function[] Functions =
+    [
+        // calloc provides the zero initialization of C#.
+        new(CAllocate, [], "declare ptr @calloc(i64, i64)"),
+        new(Free, [], "declare void @free(ptr)"),
+        new(CWrite, [], "declare i32 @_write(i32, ptr, i32)"),
+        new(CRead, [], "declare i32 @_read(i32, ptr, i32)"),
+        new(CExit, [], "declare void @_exit(i32)"),
+
+        // 0x8000 is _O_BINARY. Otherwise the C runtime changes line ends, which .NET does not.
+        new(SetBinaryMode, [], """
+            declare i32 @_setmode(i32, i32)
+
+            define internal void @safesharp_set_binary_mode() {
+            entry:
+              %input = call i32 @_setmode(i32 0, i32 32768)
+              %output = call i32 @_setmode(i32 1, i32 32768)
+              ret void
+            }
+            """),
+
+        // The loop keeps the block terminated without assuming that _exit does not return. The same holds for the
+        // callers of this function.
+        new(Fail, [CWrite, CExit], $$"""
+            define internal void @safesharp_fail(ptr %message, i32 %length) {
+            entry:
+              %written = call i32 @_write(i32 2, ptr %message, i32 %length)
+              br label %exit
+            exit:
+              call void @_exit(i32 {{LlvmEmitter.FailureStatus}})
+              br label %exit
+            }
+            """),
+        Message("out_of_memory", "out of memory"),
+        Message("negative_length", "negative array length"),
+        Message("index_out_of_range", "index out of range"),
+        Message("division_by_zero", "division by zero"),
+        Message("arithmetic_overflow", "arithmetic overflow"),
+        new(Allocate, [CAllocate, "out_of_memory"], $$"""
+            define internal ptr @safesharp_allocate(i64 %size) {
+            entry:
+              %object = call ptr @calloc(i64 1, i64 %size)
+              %failed = icmp eq ptr %object, null
+              br i1 %failed, label %out_of_memory, label %done
+            out_of_memory:
+              call void @safesharp_fail_out_of_memory()
+              br label %out_of_memory
+            done:
+              ret ptr %object
+            }
+            """),
+
+        // The size of the largest array of the largest struct fits in an i64.
+        new(AllocateArray, [Allocate, "negative_length", "out_of_memory"], $$"""
+            define internal {{ArrayType}} @safesharp_allocate_array(i32 %length, i64 %element_size) {
+            entry:
+              %negative = icmp slt i32 %length, 0
+              br i1 %negative, label %invalid, label %check_maximum
+            invalid:
+              call void @safesharp_fail_negative_length()
+              br label %invalid
+            check_maximum:
+              %excessive = icmp sgt i32 %length, {{MaxArrayLength}}
+              br i1 %excessive, label %out_of_memory, label %allocate
+            out_of_memory:
+              call void @safesharp_fail_out_of_memory()
+              br label %out_of_memory
+            allocate:
+              %count = zext i32 %length to i64
+              %bytes = mul i64 %count, %element_size
+              %empty = icmp eq i64 %bytes, 0
+              %size = select i1 %empty, i64 1, i64 %bytes
+              %elements = call ptr @safesharp_allocate(i64 %size)
+              %address = insertvalue {{ArrayType}} zeroinitializer, ptr %elements, 0
+              %array = insertvalue {{ArrayType}} %address, i32 %length, 1
+              ret {{ArrayType}} %array
+            }
+            """),
+
+        // Compared as unsigned, so that a negative index is above every length.
+        new(CheckIndex, ["index_out_of_range"], """
+            define internal i64 @safesharp_check_index(i32 %length, i32 %index) {
+            entry:
+              %valid = icmp ult i32 %index, %length
+              br i1 %valid, label %done, label %invalid
+            invalid:
+              call void @safesharp_fail_index_out_of_range()
+              br label %invalid
+            done:
+              %offset = zext i32 %index to i64
+              ret i64 %offset
+            }
+            """),
+        new(CheckDivisor, ["division_by_zero"], """
+            define internal void @safesharp_check_divisor(i1 %is_zero) {
+            entry:
+              br i1 %is_zero, label %invalid, label %done
+            invalid:
+              call void @safesharp_fail_division_by_zero()
+              br label %invalid
+            done:
+              ret void
+            }
+            """),
+        CheckDivision(CheckDivision32, 32, int.MinValue),
+        CheckDivision(CheckDivision64, 64, long.MinValue),
+        new(AreEqual, [], $$"""
+            define internal i1 @safesharp_are_equal({{StringType}} %left, {{StringType}} %right) {
+            entry:
+              %left_length = extractvalue {{StringType}} %left, 1
+              %right_length = extractvalue {{StringType}} %right, 1
+              %same_length = icmp eq i32 %left_length, %right_length
+              br i1 %same_length, label %start, label %different
+            start:
+              %left_characters = extractvalue {{StringType}} %left, 0
+              %right_characters = extractvalue {{StringType}} %right, 0
+              %length = zext i32 %left_length to i64
+              br label %next
+            next:
+              %index = phi i64 [ 0, %start ], [ %following, %compare ]
+              %done = icmp eq i64 %index, %length
+              br i1 %done, label %equal, label %compare
+            compare:
+              %left_address = getelementptr i16, ptr %left_characters, i64 %index
+              %right_address = getelementptr i16, ptr %right_characters, i64 %index
+              %left_character = load i16, ptr %left_address
+              %right_character = load i16, ptr %right_address
+              %following = add i64 %index, 1
+              %same = icmp eq i16 %left_character, %right_character
+              br i1 %same, label %next, label %different
+            equal:
+              ret i1 true
+            different:
+              ret i1 false
+            }
+            """),
+        new(WriteBytes, [CWrite, SetBinaryMode], """
+            define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) {
+            entry:
+              %empty = icmp eq i32 %length, 0
+              br i1 %empty, label %done, label %write
+            write:
+              %written = call i32 @_write(i32 1, ptr %bytes, i32 %length)
+              br label %done
+            done:
+              ret void
+            }
+            """),
+
+        // 63 is '?', which replaces every character outside of ASCII.
+        new(WriteText, [WriteBytes], $$"""
+            define internal void @safesharp_write_text({{StringType}} %text) {
+            entry:
+              %buffer = alloca [256 x i8]
+              %characters = extractvalue {{StringType}} %text, 0
+              %text_length = extractvalue {{StringType}} %text, 1
+              %length = zext i32 %text_length to i64
+              br label %next
+            next:
+              %index = phi i64 [ 0, %entry ], [ %following, %convert ], [ %following, %flush ]
+              %count = phi i32 [ 0, %entry ], [ %more, %convert ], [ 0, %flush ]
+              %done = icmp eq i64 %index, %length
+              br i1 %done, label %finish, label %convert
+            convert:
+              %source = getelementptr i16, ptr %characters, i64 %index
+              %character = load i16, ptr %source
+              %ascii = icmp ult i16 %character, 128
+              %known = select i1 %ascii, i16 %character, i16 63
+              %byte = trunc i16 %known to i8
+              %offset = zext i32 %count to i64
+              %target = getelementptr i8, ptr %buffer, i64 %offset
+              store i8 %byte, ptr %target
+              %following = add i64 %index, 1
+              %more = add i32 %count, 1
+              %full = icmp eq i32 %more, 256
+              br i1 %full, label %flush, label %next
+            flush:
+              call void @safesharp_write_bytes(ptr %buffer, i32 256)
+              br label %next
+            finish:
+              call void @safesharp_write_bytes(ptr %buffer, i32 %count)
+              ret void
+            }
+            """),
+        new(WriteCharacter, [WriteBytes], """
+            define internal void @safesharp_write_character(i16 %character) {
+            entry:
+              %buffer = alloca i8
+              %ascii = icmp ult i16 %character, 128
+              %known = select i1 %ascii, i16 %character, i16 63
+              %byte = trunc i16 %known to i8
+              store i8 %byte, ptr %buffer
+              call void @safesharp_write_bytes(ptr %buffer, i32 1)
+              ret void
+            }
+            """),
+        new(WriteBool, [WriteBytes], """
+            @safesharp_true = private constant [4 x i8] c"True"
+            @safesharp_false = private constant [5 x i8] c"False"
+
+            define internal void @safesharp_write_bool(i1 %value) {
+            entry:
+              %bytes = select i1 %value, ptr @safesharp_true, ptr @safesharp_false
+              %length = select i1 %value, i32 4, i32 5
+              call void @safesharp_write_bytes(ptr %bytes, i32 %length)
+              ret void
+            }
+            """),
+
+        // From the last digit to the first. The largest number has 20 digits.
+        new(WriteUnsigned, [WriteBytes], """
+            define internal void @safesharp_write_unsigned(i64 %value) {
+            entry:
+              %buffer = alloca [20 x i8]
+              br label %next
+            next:
+              %position = phi i64 [ 20, %entry ], [ %previous, %next ]
+              %remaining = phi i64 [ %value, %entry ], [ %quotient, %next ]
+              %quotient = udiv i64 %remaining, 10
+              %digit = urem i64 %remaining, 10
+              %digit_byte = trunc i64 %digit to i8
+              %byte = add i8 %digit_byte, 48
+              %previous = sub i64 %position, 1
+              %target = getelementptr i8, ptr %buffer, i64 %previous
+              store i8 %byte, ptr %target
+              %more = icmp ne i64 %quotient, 0
+              br i1 %more, label %next, label %done
+            done:
+              %count = sub i64 20, %previous
+              %length = trunc i64 %count to i32
+              call void @safesharp_write_bytes(ptr %target, i32 %length)
+              ret void
+            }
+            """),
+        new(WriteSigned, [WriteUnsigned, WriteCharacter], """
+            define internal void @safesharp_write_signed(i64 %value) {
+            entry:
+              %negative = icmp slt i64 %value, 0
+              br i1 %negative, label %minus, label %positive
+            minus:
+              call void @safesharp_write_character(i16 45)
+              %magnitude = sub i64 0, %value
+              call void @safesharp_write_unsigned(i64 %magnitude)
+              ret void
+            positive:
+              call void @safesharp_write_unsigned(i64 %value)
+              ret void
+            }
+            """),
+
+        // Returns -1 at the end of the input, and also if it cannot be read.
+        new(ReadInput, [CRead, SetBinaryMode], """
+            @safesharp_input = internal global [4096 x i8] zeroinitializer
+            @safesharp_input_position = internal global i32 0
+            @safesharp_input_length = internal global i32 0
+
+            define internal i32 @safesharp_read_input() {
+            entry:
+              %position = load i32, ptr @safesharp_input_position
+              %length = load i32, ptr @safesharp_input_length
+              %available = icmp ult i32 %position, %length
+              br i1 %available, label %take, label %fill
+            fill:
+              %count = call i32 @_read(i32 0, ptr @safesharp_input, i32 4096)
+              %any = icmp sgt i32 %count, 0
+              br i1 %any, label %filled, label %end
+            filled:
+              store i32 %count, ptr @safesharp_input_length
+              br label %take
+            end:
+              ret i32 -1
+            take:
+              %index = phi i32 [ %position, %entry ], [ 0, %filled ]
+              %next = add i32 %index, 1
+              store i32 %next, ptr @safesharp_input_position
+              %offset = zext i32 %index to i64
+              %source = getelementptr i8, ptr @safesharp_input, i64 %offset
+              %byte = load i8, ptr %source
+              %ascii = icmp sge i8 %byte, 0
+              %known = select i1 %ascii, i8 %byte, i8 63
+              %character = zext i8 %known to i32
+              ret i32 %character
+            }
+            """),
+    ];
+
+    private static readonly Dictionary<string, Function> ByName = Functions.ToDictionary(f => f.Name);
+
+    private readonly HashSet<string> _used = [];
+
+    /// <summary>Adds a function and everything that it needs, and returns its symbol.</summary>
+    public string Use(string name)
+    {
+        if (_used.Add(name))
+        {
+            foreach (string needed in ByName[name].Needs)
+            {
+                Use(needed);
+            }
+        }
+
+        return name == Free ? "@free" : $"@safesharp_{name}";
+    }
+
+    public bool IsUsed(string name) => _used.Contains(name);
+
+    public void Emit(StringBuilder text)
+    {
+        foreach (var function in Functions.Where(f => _used.Contains(f.Name)))
+        {
+            text.Append('\n').Append(function.Text.ReplaceLineEndings("\n")).Append('\n');
+        }
+    }
+
+    /// <summary>A function that ends the program with a message.</summary>
+    private static Function Message(string name, string message)
+    {
+        string line = $"safesharp: {message}\\0A";
+        int length = line.Length - 2; // The escape sequence is one byte.
+        return new Function(name, [Fail], $$"""
+            @safesharp_message_{{name}} = private constant [{{length}} x i8] c"{{line}}"
+
+            define internal void @safesharp_fail_{{name}}() {
+            entry:
+              call void @safesharp_fail(ptr @safesharp_message_{{name}}, i32 {{length}})
+              ret void
+            }
+            """);
+    }
+
+    /// <summary>LLVM leaves a signed division undefined if the divisor is zero or if the result does not fit.</summary>
+    private static Function CheckDivision(string name, int bits, long minimum) => new(name, [CheckDivisor, "arithmetic_overflow"], $$"""
+        define internal void @safesharp_{{name}}(i{{bits}} %dividend, i{{bits}} %divisor) {
+        entry:
+          %is_zero = icmp eq i{{bits}} %divisor, 0
+          call void @safesharp_check_divisor(i1 %is_zero)
+          %is_minimum = icmp eq i{{bits}} %dividend, {{minimum}}
+          %is_minus_one = icmp eq i{{bits}} %divisor, -1
+          %overflows = and i1 %is_minimum, %is_minus_one
+          br i1 %overflows, label %invalid, label %done
+        invalid:
+          call void @safesharp_fail_arithmetic_overflow()
+          br label %invalid
+        done:
+          ret void
+        }
+        """);
+
+    private sealed record Function(string Name, string[] Needs, string Text);
+}

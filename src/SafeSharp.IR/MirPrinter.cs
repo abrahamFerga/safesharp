@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 
 namespace SafeSharp.IR;
 
@@ -12,7 +13,7 @@ public static class MirPrinter
         var text = new StringBuilder();
         foreach (var type in program.Classes)
         {
-            text.Append($"class {type.Name}\n");
+            text.Append($"{(type.IsStruct ? "struct" : "class")} {type.Name}\n");
             for (int i = 0; i < type.Fields.Length; i++)
             {
                 text.Append($"  {i}: {TypeName(program.Classes, type.Fields[i].Type)} {type.Fields[i].Name}\n");
@@ -35,10 +36,16 @@ public static class MirPrinter
     public static string TypeName(ImmutableArray<MirClass> classes, MirType type) => type.Kind switch
     {
         MirTypeKind.Void => "void",
-        MirTypeKind.Int32 => "i32",
         MirTypeKind.Bool => "bool",
-        MirTypeKind.Owner => $"Own<{classes[type.Class.Index].Name}>", // Distinct from scalars: a class can be named i32.
-        MirTypeKind.Array => "Own<i32[]>",
+        MirTypeKind.Char => "char",
+        MirTypeKind.SByte or MirTypeKind.Int16 or MirTypeKind.Int32 or MirTypeKind.Int64 => $"i{type.Bits}",
+        MirTypeKind.Byte or MirTypeKind.UInt16 or MirTypeKind.UInt32 or MirTypeKind.UInt64 => $"u{type.Bits}",
+        MirTypeKind.Single => "f32",
+        MirTypeKind.Double => "f64",
+        MirTypeKind.String => "str",
+        MirTypeKind.Struct => $"Val<{classes[type.Class.Index].Name}>", // Distinct from scalars: a type can be named i32.
+        MirTypeKind.Owner => $"Own<{classes[type.Class.Index].Name}>",
+        MirTypeKind.Array => $"Own<{TypeName(classes, type.Element!)}[]>",
         MirTypeKind.SharedReference => $"in {TypeName(classes, type.Referent)}",
         MirTypeKind.ExclusiveReference => $"ref {TypeName(classes, type.Referent)}",
         _ => throw new InvalidOperationException($"Unknown type {type}."),
@@ -76,6 +83,9 @@ public static class MirPrinter
     private static string Format(MirProgram program, MirStatement statement) => statement switch
     {
         MirStatement.Assign a => $"{a.Destination} = {Format(program, a.Value)}",
+        MirStatement.Replace r => $"replace {r.Destination} = {Format(program, r.Value)}",
+        MirStatement.CheckIndex c => $"check {c.Place}",
+        MirStatement.Write w => $"write {Format(program, w.Value)}",
         MirStatement.StorageDead s => $"storage_dead {s.Local}",
         MirStatement.Drop d => $"drop {d.Owner}",
         _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}."),
@@ -83,21 +93,30 @@ public static class MirPrinter
 
     private static string Format(MirProgram program, MirRvalue value) => value switch
     {
-        MirRvalue.Allocate a => $"allocate {program.Classes[a.Class.Index].Name}",
-        MirRvalue.AllocateArray a => $"allocate i32[{Format(a.Length)}]",
-        MirRvalue.ArrayLength l => $"length {l.Array}",
+        MirRvalue.Construct c => $"new {program.Classes[c.Class.Index].Name}({string.Join(", ", c.Fields.Select(f => Format(program, f)))})",
+        MirRvalue.AllocateArray a => $"new {TypeName(program.Classes, a.Element)}[{Format(program, a.Length)}]",
+        MirRvalue.LengthOf l => $"length {l.Place}",
+        MirRvalue.Convert c => $"convert {Format(program, c.Operand)} to {TypeName(program.Classes, c.Type)}",
+        MirRvalue.ReadInput => "read input",
         MirRvalue.Borrow b => $"borrow {(b.IsExclusive ? "exclusive" : "shared")} {b.Place}",
-        MirRvalue.Use u => Format(u.Operand),
-        MirRvalue.Binary b => $"{b.Operator}({Format(b.Left)}, {Format(b.Right)})",
-        MirRvalue.Unary u => $"{u.Operator}({Format(u.Operand)})",
+        MirRvalue.Use u => Format(program, u.Operand),
+        MirRvalue.Binary b => $"{b.Operator}({Format(program, b.Left)}, {Format(program, b.Right)})",
+        MirRvalue.Unary u => $"{u.Operator}({Format(program, u.Operand)})",
         _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
     };
 
-    private static string Format(MirOperand operand) => operand switch
+    private static string Integer(MirOperand.ConstInteger constant) => constant.Type == MirType.UInt64
+        ? ((ulong)constant.Value).ToString(CultureInfo.InvariantCulture)
+        : constant.Value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Format(MirProgram program, MirOperand operand) => operand switch
     {
         MirOperand.Copy c => $"copy {c.Place}",
         MirOperand.Move m => $"move {m.Source}",
-        MirOperand.ConstInt32 c => $"const {c.Value.ToString(CultureInfo.InvariantCulture)}",
+        MirOperand.ConstInteger c => $"const {Integer(c)}{(c.Type == MirType.Int32 ? "" : $" {TypeName(program.Classes, c.Type)}")}",
+        MirOperand.ConstFloating c => $"const {c.Value.ToString("R", CultureInfo.InvariantCulture)} {TypeName(program.Classes, c.Type)}",
+        MirOperand.ConstString c => $"const \"{JsonEncodedText.Encode(c.Value)}\"",
+        MirOperand.ConstZero c => $"zero {TypeName(program.Classes, c.Type)}",
         MirOperand.ConstBool c => c.Value ? "const true" : "const false",
         _ => throw new InvalidOperationException($"Unknown operand {operand.GetType().Name}."),
     };
@@ -105,10 +124,10 @@ public static class MirPrinter
     private static string Format(MirProgram program, MirTerminator terminator) => terminator switch
     {
         MirTerminator.Goto g => $"goto {g.Target}",
-        MirTerminator.CondBranch b => $"branch {Format(b.Condition)} ? {b.IfTrue} : {b.IfFalse}",
+        MirTerminator.CondBranch b => $"branch {Format(program, b.Condition)} ? {b.IfTrue} : {b.IfFalse}",
         MirTerminator.Call c =>
             (c.Destination is { } destination ? $"{destination} = " : "")
-            + $"call {program.Methods[c.Callee.Index].Name} [{string.Join(", ", c.Arguments.Select(Format))}] then {c.Next}",
+            + $"call {program.Methods[c.Callee.Index].Name} [{string.Join(", ", c.Arguments.Select(a => Format(program, a)))}] then {c.Next}",
         MirTerminator.Return => "return",
         _ => throw new InvalidOperationException($"Unknown terminator {terminator.GetType().Name}."),
     };

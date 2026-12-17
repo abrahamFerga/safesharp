@@ -16,11 +16,8 @@ internal sealed class MirOwnershipVerifier
     /// <summary>Owners that own an object and references that are bound.</summary>
     private ImmutableSortedSet<int> _live = [];
 
-    /// <summary>The borrowed variable of every live reference, except for parameters: their loans belong to the caller.</summary>
-    private ImmutableSortedDictionary<int, int> _borrowedBy = ImmutableSortedDictionary<int, int>.Empty;
-
-    /// <summary>The number of shared loans of every borrowed variable, or -1 for an exclusive loan.</summary>
-    private ImmutableSortedDictionary<int, int> _loans = ImmutableSortedDictionary<int, int>.Empty;
+    /// <summary>The loan of every live reference, except for parameters: their loans belong to the caller.</summary>
+    private ImmutableDictionary<int, MirRvalue.Borrow> _loans = ImmutableDictionary<int, MirRvalue.Borrow>.Empty;
     private string _where = "";
 
     private MirOwnershipVerifier(MirMethod method, List<string> errors)
@@ -42,19 +39,19 @@ internal sealed class MirOwnershipVerifier
 
     private void Run()
     {
-        var atEntry = new (ImmutableSortedSet<int> Live, ImmutableSortedDictionary<int, int> BorrowedBy, ImmutableSortedDictionary<int, int> Loans)?[_method.Blocks.Length];
-        atEntry[0] = ([.. Enumerable.Range(1, _method.ParameterCount).Where(i => IsTracked(_method.Locals[i].Type))], _borrowedBy, _loans);
+        var atEntry = new (ImmutableSortedSet<int> Live, ImmutableDictionary<int, MirRvalue.Borrow> Loans)?[_method.Blocks.Length];
+        atEntry[0] = ([.. Enumerable.Range(1, _method.ParameterCount).Where(i => IsTracked(_method.Locals[i].Type))], _loans);
         var pending = new Stack<int>([0]);
         while (pending.TryPop(out int index))
         {
-            (_live, _borrowedBy, _loans) = atEntry[index]!.Value;
+            (_live, _loans) = atEntry[index]!.Value;
             _where = $"{_method.Name} {new BlockId(index)}";
             Visit(_method.Blocks[index]);
             foreach (var successor in _method.Blocks[index].Terminator.Successors)
             {
                 if (atEntry[successor.Index] is not { } expected)
                 {
-                    atEntry[successor.Index] = (_live, _borrowedBy, _loans);
+                    atEntry[successor.Index] = (_live, _loans);
                     pending.Push(successor.Index);
                 }
                 else if (!ReferenceEquals(expected.Live, _live) && !expected.Live.SetEquals(_live))
@@ -79,6 +76,16 @@ internal sealed class MirOwnershipVerifier
                 case MirStatement.Assign assign:
                     Visit(assign.Value);
                     Write(assign.Destination);
+                    break;
+                case MirStatement.Replace replace:
+                    Visit(replace.Value);
+                    Write(replace.Destination);
+                    break;
+                case MirStatement.CheckIndex check:
+                    Read(check.Place, "check of");
+                    break;
+                case MirStatement.Write write:
+                    Visit(write.Value);
                     break;
                 case MirStatement.Drop drop:
                     Consume(drop.Owner, "drop of");
@@ -152,14 +159,23 @@ internal sealed class MirOwnershipVerifier
                 Visit(binary.Left);
                 Visit(binary.Right);
                 break;
+            case MirRvalue.Convert convert:
+                Visit(convert.Operand);
+                break;
+            case MirRvalue.Construct construct:
+                foreach (var field in construct.Fields)
+                {
+                    Visit(field);
+                }
+
+                break;
             case MirRvalue.AllocateArray allocate:
                 Visit(allocate.Length);
                 break;
-            case MirRvalue.ArrayLength length:
-                RequireLive(length.Array, "length of");
-                RequireNoExclusiveLoan(length.Array, $"length of {length.Array}");
+            case MirRvalue.LengthOf length:
+                Read(length.Place, "length of");
                 break;
-            case MirRvalue.Allocate:
+            case MirRvalue.ReadInput:
                 break;
             default:
                 throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}.");
@@ -174,17 +190,25 @@ internal sealed class MirOwnershipVerifier
                 Consume(move.Source, "move from");
                 break;
             case MirOperand.Copy copy:
-                RequireAccess(copy.Place, "read");
-                RequireNoExclusiveLoan(copy.Place.Root, $"read of {copy.Place}");
+                Read(copy.Place, "read of");
                 break;
+        }
+    }
+
+    private void Read(Place place, string what)
+    {
+        RequireAccess(place, what, isContent: true);
+        foreach (var loan in LoansOf(place).Where(l => l.IsExclusive))
+        {
+            Error($"{what} {place} during an exclusive loan of {loan.Place}");
         }
     }
 
     private void Write(Place place)
     {
-        RequireAccess(place, "write");
-        RequireNoLoan(place.Root, "write to");
-        if (!place.IsOwned && _method.Locals[place.Root.Index].Type.IsOwner)
+        RequireAccess(place, "write to", isContent: !place.IsLocal);
+        RequireNoLoan(place, "write to");
+        if (place.IsLocal && _method.Locals[place.Root.Index].Type.IsOwner)
         {
             if (_live.Contains(place.Root.Index))
             {
@@ -197,55 +221,36 @@ internal sealed class MirOwnershipVerifier
 
     private void Borrow(MirRvalue.Borrow borrow, LocalId reference)
     {
-        int root = borrow.Place.Root.Index;
-        RequireAccess(borrow.Place, "borrow");
-        int loans = _loans.GetValueOrDefault(root);
-        if (borrow.IsExclusive ? loans != 0 : loans < 0)
+        RequireAccess(borrow.Place, "borrow of", isContent: true);
+        foreach (var loan in LoansOf(borrow.Place).Where(l => l.IsExclusive || borrow.IsExclusive))
         {
-            Error($"loan of {borrow.Place} conflicts with another one");
+            Error($"loan of {borrow.Place} conflicts with the one of {loan.Place}");
         }
 
         _live = _live.Add(reference.Index);
-        _borrowedBy = _borrowedBy.SetItem(reference.Index, root);
-        _loans = _loans.SetItem(root, borrow.IsExclusive ? -1 : loans + 1);
+        _loans = _loans.SetItem(reference.Index, borrow);
     }
 
-    private void EndLoan(LocalId reference)
-    {
-        if (_borrowedBy.TryGetValue(reference.Index, out int root))
-        {
-            int loans = _loans.GetValueOrDefault(root); // Absent only if an error was already reported.
-            _borrowedBy = _borrowedBy.Remove(reference.Index);
-            _loans = loans > 1 ? _loans.SetItem(root, loans - 1) : _loans.Remove(root);
-        }
-    }
+    private void EndLoan(LocalId reference) => _loans = _loans.Remove(reference.Index);
 
     private void Consume(LocalId local, string what)
     {
         RequireLive(local, what);
-        RequireNoLoan(local, what);
+        RequireNoLoan(new Place(local), what);
         _live = _live.Remove(local.Index);
     }
 
-    /// <summary>A field or element needs a live owner, and a referent needs a bound reference.</summary>
-    private void RequireAccess(Place place, string what)
+    /// <param name="isContent">Whether the place must already hold something: only assigning a whole variable needs nothing.</param>
+    private void RequireAccess(Place place, string what, bool isContent)
     {
-        if (place.Index is { } index)
+        foreach (var index in place.Indexes)
         {
-            Visit(new MirOperand.Copy(new Place(index)));
+            Read(new Place(index), "index by");
         }
 
-        if (place.IsOwned || place.IsReferent)
+        if (isContent && IsTracked(_method.Locals[place.Root.Index].Type))
         {
-            RequireLive(place.Root, $"{what} through");
-        }
-    }
-
-    private void RequireNoExclusiveLoan(LocalId root, string what)
-    {
-        if (_loans.GetValueOrDefault(root.Index) < 0)
-        {
-            Error($"{what} during an exclusive loan");
+            RequireLive(place.Root, what);
         }
     }
 
@@ -257,12 +262,33 @@ internal sealed class MirOwnershipVerifier
         }
     }
 
-    private void RequireNoLoan(LocalId root, string what)
+    private void RequireNoLoan(Place place, string what)
     {
-        if (_loans.ContainsKey(root.Index))
+        foreach (var loan in LoansOf(place))
         {
-            Error($"{what} {root} during a loan");
+            Error($"{what} {place} during a loan of {loan.Place}");
         }
+    }
+
+    private IEnumerable<MirRvalue.Borrow> LoansOf(Place place) => _loans.IsEmpty ? [] : _loans.Values.Where(l => MayOverlap(l.Place, place));
+
+    /// <summary>Two places are separate only if they go through different fields of the same object.</summary>
+    private static bool MayOverlap(Place a, Place b)
+    {
+        if (a.Root != b.Root)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < Math.Min(a.Path.Length, b.Path.Length); i++)
+        {
+            if (a.Path[i] is MirProjection.Field first && b.Path[i] is MirProjection.Field second && first.Id != second.Id)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void Error(string message) => _errors.Add($"{_where}: {message}");

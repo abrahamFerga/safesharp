@@ -22,9 +22,9 @@ public class OwnershipAnalysisTests
         Assert.Equal(
             """
               bb0:
-                _5 = allocate Box
+                _5 = new Box(const 0, const false)
                 _4 = move _5
-                _7 = allocate Box
+                _7 = new Box(const 0, const false)
                 _6 = move _7
                 drop _6
                 _0 = const 0
@@ -60,6 +60,26 @@ public class OwnershipAnalysisTests
             ignoreLineEndingDifferences: true);
 
     [Fact]
+    public void Frees_an_overwritten_owner_after_evaluating_the_new_one() =>
+        Assert.Equal(
+            """
+              bb0:
+                _4 = new Box(const 0, const false)
+                drop _1
+                _1 = move _4
+                _0 = const 0
+                drop _2
+                drop _1
+                return
+            """,
+            Blocks("p = new Box(); return 0;"),
+            ignoreLineEndingDifferences: true);
+
+    [Fact]
+    public void Frees_an_overwritten_owner_only_on_the_paths_where_it_is_live() =>
+        Assert.Equal(1, Blocks("if (c) Take(p); p = q; return 0;").Split("drop _1\n    goto").Length - 1);
+
+    [Fact]
     public void Frees_several_owners_on_one_edge_in_reverse_order() =>
         Assert.EndsWith("drop _2\n    drop _1\n    goto bb2", Blocks("if (c) { Take(p); Take(q); } return 0;"));
 
@@ -71,15 +91,17 @@ public class OwnershipAnalysisTests
                 goto bb1
               bb1:
                 _5 = copy _3
-                branch copy _5 ? bb2 : bb3
+                branch copy _5 ? bb2 : bb4
               bb2:
-                _6 = allocate Box
+                _6 = new Box(const 0, const false)
                 _4 = move _6
                 _7 = copy _4.1
                 _3 = copy _7
+                goto bb3
+              bb3:
                 drop _4
                 goto bb1
-              bb3:
+              bb4:
                 _0 = const 0
                 drop _2
                 drop _1
@@ -109,12 +131,8 @@ public class OwnershipAnalysisTests
         "SS204 1:21 'p' may not own an object here; it can be moved at line 1, column 21")]
     // The location is the first move in source order, not the last one found.
     [InlineData("Take(p); while (c) { p = new Box(); Take(p); } return p.Value;", "SS200 1:55 'p' no longer owns an object; it was moved at line 1, column 6")]
-    // Overwriting.
-    [InlineData("p = q; return 0;", "SS207 1:1 'p' still owns an object here; move it before assigning another one")]
-    [InlineData("p = p; return 0;", "SS207 1:1 'p' is assigned to itself")]
-    [InlineData("Take(p); p = (p); return 0;", "SS200 1:10 'p' no longer owns an object; it was moved at line 1, column 6")]
-    [InlineData("if (c) Take(p); p = p; return 0;", "SS204 1:17 'p' may not own an object here; it can be moved at line 1, column 13")]
-    [InlineData("Box a = new Box(); while (c) a = new Box(); return 0;", "SS207 1:30 'a' still owns an object here; move it before assigning another one")]
+    [InlineData("Take(p); p = (p); return 0;", "SS200 1:15 'p' no longer owns an object; it was moved at line 1, column 6")]
+    [InlineData("if (c) Take(p); p = p; return 0;", "SS204 1:21 'p' may not own an object here; it can be moved at line 1, column 13")]
     public void Rejects(string body, params string[] expected)
     {
         var result = Compile(body);
@@ -126,6 +144,10 @@ public class OwnershipAnalysisTests
 
     [Theory]
     [InlineData("Take(p); p = q; return p.Value;")]
+    [InlineData("p = q; return 0;")]
+    [InlineData("p = p; return p.Value;")]
+    [InlineData("Box a = new Box(); while (c) a = new Box(); return a.Value;")]
+    [InlineData("if (c) Take(p); p = q; return p.Value;")]
     [InlineData("if (c) Take(p); p = new Box(); return p.Value;")]
     [InlineData("if (c) { Take(p); p = q; } else { Take(q); } return p.Value;")]
     [InlineData("while (c) { c = Take(p) > 0; p = new Box(); } return p.Value;")]
@@ -159,7 +181,7 @@ public class OwnershipAnalysisTests
         var box = MirType.Owner(new ClassId(0));
         var temporary = new LocalId(1);
         var program = new MirProgram(
-            [new MirClass(new ClassId(0), "Box", [])],
+            [new MirClass(new ClassId(0), "Box", [new MirField("Value", MirType.Int32)])],
             [
                 new MirMethod(
                     new MethodId(0),
@@ -175,10 +197,10 @@ public class OwnershipAnalysisTests
                     [
                         new MirBlock(
                             [
-                                new MirStatement.Assign(new Place(temporary), new MirRvalue.Allocate(new ClassId(0))),
+                                new MirStatement.Assign(new Place(temporary), new MirRvalue.Construct(new ClassId(0), [MirOperand.ConstInt32(0)])),
                                 new MirStatement.Assign(new Place(new LocalId(2)), new MirRvalue.Use(new MirOperand.Move(temporary))),
                                 new MirStatement.Assign(new Place(new LocalId(3)), new MirRvalue.Use(new MirOperand.Move(temporary))),
-                                new MirStatement.Assign(new Place(LocalId.Return), new MirRvalue.Use(new MirOperand.ConstInt32(0))),
+                                new MirStatement.Assign(new Place(LocalId.Return), new MirRvalue.Use(MirOperand.ConstInt32(0))),
                             ],
                             new MirTerminator.Return()),
                     ]),

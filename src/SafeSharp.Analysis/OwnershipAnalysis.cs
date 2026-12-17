@@ -8,7 +8,7 @@ public sealed record OwnershipResult(MirProgram? Program, ImmutableArray<Compile
 
 /// <summary>
 /// Move checking and drop elaboration, as specified in ADR-0005. Computes which locals own an object at every point,
-/// reports uses of moved owners and overwritten owners, and makes every free explicit.
+/// reports uses of moved owners, and makes every free explicit.
 /// </summary>
 public static class OwnershipAnalysis
 {
@@ -158,10 +158,24 @@ public static class OwnershipAnalysis
                 switch (statement)
                 {
                     case MirStatement.Assign assign:
-                        CheckSelfAssignment(assign);
                         Visit(assign.Value, assign.Span);
                         Write(assign.Destination, assign.Span);
                         _output?.Add(assign);
+                        break;
+
+                    case MirStatement.Replace replace:
+                        Visit(replace.Value, replace.Span);
+                        CheckUse(replace.Destination, replace.Span);
+                        _output?.Add(replace);
+                        break;
+
+                    case MirStatement.CheckIndex check:
+                        CheckUse(check.Place, check.Span);
+                        _output?.Add(check);
+                        break;
+
+                    case MirStatement.Write:
+                        _output?.Add(statement); // Never an owner.
                         break;
 
                     case MirStatement.StorageDead dead when method.Locals[dead.Local.Index].Type.IsReference:
@@ -207,18 +221,6 @@ public static class OwnershipAnalysis
             }
         }
 
-        /// <summary>docs/01 rejects it. If there is no object, the move itself reports the error.</summary>
-        private void CheckSelfAssignment(MirStatement.Assign assign)
-        {
-            if (_output is not null
-                && assign is { Destination: { IsOwned: false, Root: var root }, Value: MirRvalue.Use { Operand: MirOperand.Move move } }
-                && move.Source == root
-                && _state.GetValueOrDefault(root.Index).Live)
-            {
-                Report(DiagnosticCodes.OverwrittenOwner, root, $"'{method.Locals[root.Index].Name}' is assigned to itself", assign.Span);
-            }
-        }
-
         private void Visit(MirRvalue value, SourceSpan? span)
         {
             switch (value)
@@ -233,16 +235,26 @@ public static class OwnershipAnalysis
                     Visit(binary.Left, span);
                     Visit(binary.Right, span);
                     break;
+                case MirRvalue.Convert convert:
+                    Visit(convert.Operand, span);
+                    break;
+                case MirRvalue.Construct construct:
+                    foreach (var field in construct.Fields)
+                    {
+                        Visit(field, span);
+                    }
+
+                    break;
                 case MirRvalue.AllocateArray allocate:
                     Visit(allocate.Length, span);
                     break;
-                case MirRvalue.ArrayLength length:
-                    CheckUse(length.Array, span);
+                case MirRvalue.LengthOf length:
+                    CheckUse(length.Place, span);
                     break;
-                case MirRvalue.Borrow { Place: { IsOwned: true } place }:
-                    CheckUse(place.Root, span);
+                case MirRvalue.Borrow borrow:
+                    CheckUse(borrow.Place, span);
                     break;
-                case MirRvalue.Borrow or MirRvalue.Allocate:
+                case MirRvalue.ReadInput:
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}.");
@@ -256,15 +268,15 @@ public static class OwnershipAnalysis
                 case MirOperand.Move move when method.Locals[move.Source.Index].Type.IsOwner:
                     Move(move.Source, span);
                     break;
-                case MirOperand.Copy { Place: { IsOwned: true } place }:
-                    CheckUse(place.Root, span);
+                case MirOperand.Copy copy:
+                    CheckUse(copy.Place, span);
                     break;
             }
         }
 
         private void Move(LocalId source, SourceSpan? span)
         {
-            CheckUse(source, span);
+            CheckUse(new Place(source), span);
 
             // Only variables can be named again. Forgetting temporaries keeps the state small.
             _state = IsVariable(source)
@@ -275,37 +287,46 @@ public static class OwnershipAnalysis
         private void Write(Place destination, SourceSpan? span)
         {
             var root = destination.Root;
-            if (destination.IsOwned)
+            if (!destination.IsLocal)
             {
-                CheckUse(root, span);
+                CheckUse(destination, span);
             }
             else if (method.Locals[root.Index].Type.IsOwner)
             {
-                if (_output is not null && _state.GetValueOrDefault(root.Index).Live)
+                // The value was already evaluated, so nothing needs the previous object any more.
+                if (_state.GetValueOrDefault(root.Index).Live)
                 {
-                    Report(
-                        DiagnosticCodes.OverwrittenOwner,
-                        root,
-                        $"'{method.Locals[root.Index].Name}' still owns an object here; move it before assigning another one",
-                        span);
+                    _output?.Add(new MirStatement.Drop(root));
                 }
 
                 _state = _state.SetItem(root.Index, new OwnerState(Live: true));
             }
         }
 
-        private void CheckUse(LocalId owner, SourceSpan? span)
+        private void CheckUse(Place place, SourceSpan? span)
         {
+            var owner = place.Root;
+            if (_output is null || !method.Locals[owner.Index].Type.IsOwner)
+            {
+                return;
+            }
+
             var state = _state.GetValueOrDefault(owner.Index);
-            if (_output is null || state.Live)
+            if (state.Live)
             {
                 return;
             }
 
             string name = method.Locals[owner.Index].Name ?? owner.ToString();
-            string move = state.MovedAt is { } at
-                ? $"moved at line {at.StartLine}, column {at.StartColumn}"
-                : throw new InvalidOperationException($"{method.Name}: '{name}' is used but was never assigned or moved.");
+            if (state.MovedAt is not { } at)
+            {
+                // The official compiler reports this for locals, but only warns about fields.
+                string when = state.Partial ? "on every path" : "yet";
+                Report(DiagnosticCodes.UnassignedField, owner, $"the field '{name}' has not been assigned {when}", span);
+                return;
+            }
+
+            string move = $"moved at line {at.StartLine}, column {at.StartColumn}";
             if (state.Partial)
             {
                 Report(DiagnosticCodes.MaybeMoved, owner, $"'{name}' may not own an object here; it can be {move}", span);

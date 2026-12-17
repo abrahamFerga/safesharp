@@ -16,10 +16,35 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     private static readonly FrozenSet<SyntaxKind> AllowedKinds = new[]
     {
         SyntaxKind.CompilationUnit,
+        SyntaxKind.UsingDirective,
+        SyntaxKind.NamespaceDeclaration,
+        SyntaxKind.FileScopedNamespaceDeclaration,
+        SyntaxKind.QualifiedName,
         SyntaxKind.ClassDeclaration,
+        SyntaxKind.StructDeclaration,
+        SyntaxKind.EnumDeclaration,
+        SyntaxKind.EnumMemberDeclaration,
+        SyntaxKind.BaseList,
+        SyntaxKind.SimpleBaseType,
+        SyntaxKind.TypeParameterList,
+        SyntaxKind.TypeParameter,
+        SyntaxKind.TypeParameterConstraintClause,
+        SyntaxKind.TypeConstraint,
+        SyntaxKind.GenericName,
+        SyntaxKind.TypeArgumentList,
         SyntaxKind.MethodDeclaration,
+        SyntaxKind.ConstructorDeclaration,
+        SyntaxKind.OperatorDeclaration,
         SyntaxKind.FieldDeclaration,
+        SyntaxKind.PropertyDeclaration,
+        SyntaxKind.IndexerDeclaration,
+        SyntaxKind.AccessorList,
+        SyntaxKind.GetAccessorDeclaration,
+        SyntaxKind.SetAccessorDeclaration,
+        SyntaxKind.InitAccessorDeclaration,
+        SyntaxKind.ArrowExpressionClause,
         SyntaxKind.ParameterList,
+        SyntaxKind.BracketedParameterList,
         SyntaxKind.Parameter,
         SyntaxKind.PredefinedType,
         SyntaxKind.ArrayType,
@@ -30,6 +55,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.ScopedType,
         SyntaxKind.RefExpression,
         SyntaxKind.Block,
+        SyntaxKind.EmptyStatement,
         SyntaxKind.LocalDeclarationStatement,
         SyntaxKind.VariableDeclaration,
         SyntaxKind.VariableDeclarator,
@@ -39,23 +65,75 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.IfStatement,
         SyntaxKind.ElseClause,
         SyntaxKind.WhileStatement,
+        SyntaxKind.DoStatement,
+        SyntaxKind.ForStatement,
+        SyntaxKind.ForEachStatement,
+        SyntaxKind.BreakStatement,
+        SyntaxKind.ContinueStatement,
+        SyntaxKind.SwitchStatement,
+        SyntaxKind.SwitchSection,
+        SyntaxKind.CaseSwitchLabel,
+        SyntaxKind.DefaultSwitchLabel,
         SyntaxKind.InvocationExpression,
         SyntaxKind.ObjectCreationExpression,
+        SyntaxKind.ImplicitObjectCreationExpression,
+        SyntaxKind.ObjectInitializerExpression,
         SyntaxKind.ArrayCreationExpression,
+        SyntaxKind.ImplicitArrayCreationExpression,
+        SyntaxKind.ArrayInitializerExpression,
         SyntaxKind.ElementAccessExpression,
         SyntaxKind.BracketedArgumentList,
         SyntaxKind.SimpleMemberAccessExpression,
+        SyntaxKind.ThisExpression,
         SyntaxKind.ArgumentList,
         SyntaxKind.Argument,
+        SyntaxKind.NameColon,
+        SyntaxKind.DeclarationExpression,
+        SyntaxKind.SingleVariableDesignation,
         SyntaxKind.ParenthesizedExpression,
+        SyntaxKind.CastExpression,
+        SyntaxKind.UncheckedExpression,
+        SyntaxKind.ConditionalExpression,
+        SyntaxKind.DefaultExpression,
+        SyntaxKind.DefaultLiteralExpression,
         SyntaxKind.SimpleAssignmentExpression,
+        SyntaxKind.AddAssignmentExpression,
+        SyntaxKind.SubtractAssignmentExpression,
+        SyntaxKind.MultiplyAssignmentExpression,
+        SyntaxKind.DivideAssignmentExpression,
+        SyntaxKind.ModuloAssignmentExpression,
+        SyntaxKind.AndAssignmentExpression,
+        SyntaxKind.OrAssignmentExpression,
+        SyntaxKind.ExclusiveOrAssignmentExpression,
+        SyntaxKind.LeftShiftAssignmentExpression,
+        SyntaxKind.RightShiftAssignmentExpression,
+        SyntaxKind.UnsignedRightShiftAssignmentExpression,
+        SyntaxKind.PreIncrementExpression,
+        SyntaxKind.PreDecrementExpression,
+        SyntaxKind.PostIncrementExpression,
+        SyntaxKind.PostDecrementExpression,
         SyntaxKind.NumericLiteralExpression,
+        SyntaxKind.CharacterLiteralExpression,
+        SyntaxKind.StringLiteralExpression,
         SyntaxKind.TrueLiteralExpression,
         SyntaxKind.FalseLiteralExpression,
+        SyntaxKind.InterpolatedStringExpression,
+        SyntaxKind.InterpolatedStringText,
+        SyntaxKind.Interpolation,
         SyntaxKind.AddExpression,
         SyntaxKind.SubtractExpression,
         SyntaxKind.MultiplyExpression,
+        SyntaxKind.DivideExpression,
+        SyntaxKind.ModuloExpression,
+        SyntaxKind.BitwiseAndExpression,
+        SyntaxKind.BitwiseOrExpression,
+        SyntaxKind.ExclusiveOrExpression,
+        SyntaxKind.LeftShiftExpression,
+        SyntaxKind.RightShiftExpression,
+        SyntaxKind.UnsignedRightShiftExpression,
+        SyntaxKind.UnaryPlusExpression,
         SyntaxKind.UnaryMinusExpression,
+        SyntaxKind.BitwiseNotExpression,
         SyntaxKind.LogicalNotExpression,
         SyntaxKind.LogicalAndExpression,
         SyntaxKind.LogicalOrExpression,
@@ -71,26 +149,64 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     {
         SyntaxKind.IdentifierToken,
         SyntaxKind.NumericLiteralToken,
+        SyntaxKind.CharacterLiteralToken,
+        SyntaxKind.StringLiteralToken,
         SyntaxKind.EndOfFileToken,
+        SyntaxKind.OmittedArraySizeExpressionToken,
+        SyntaxKind.InterpolatedStringStartToken,
+        SyntaxKind.InterpolatedStringEndToken,
+        SyntaxKind.InterpolatedStringTextToken,
         SyntaxKind.PublicKeyword,
         SyntaxKind.InternalKeyword,
         SyntaxKind.PrivateKeyword,
         SyntaxKind.StaticKeyword,
         SyntaxKind.SealedKeyword,
+        SyntaxKind.ReadOnlyKeyword,
+        SyntaxKind.ConstKeyword,
+        SyntaxKind.UsingKeyword,
+        SyntaxKind.NamespaceKeyword,
         SyntaxKind.ClassKeyword,
+        SyntaxKind.StructKeyword,
+        SyntaxKind.EnumKeyword,
+        SyntaxKind.WhereKeyword,
+        SyntaxKind.GetKeyword,
+        SyntaxKind.SetKeyword,
+        SyntaxKind.InitKeyword,
         SyntaxKind.NewKeyword,
+        SyntaxKind.OperatorKeyword,
+        SyntaxKind.ThisKeyword,
+        SyntaxKind.DefaultKeyword,
+        SyntaxKind.UncheckedKeyword,
         SyntaxKind.RefKeyword,
         SyntaxKind.InKeyword,
-        SyntaxKind.ReadOnlyKeyword,
+        SyntaxKind.OutKeyword,
         SyntaxKind.ScopedKeyword,
-        SyntaxKind.IntKeyword,
         SyntaxKind.BoolKeyword,
+        SyntaxKind.CharKeyword,
+        SyntaxKind.SByteKeyword,
+        SyntaxKind.ByteKeyword,
+        SyntaxKind.ShortKeyword,
+        SyntaxKind.UShortKeyword,
+        SyntaxKind.IntKeyword,
+        SyntaxKind.UIntKeyword,
+        SyntaxKind.LongKeyword,
+        SyntaxKind.ULongKeyword,
+        SyntaxKind.FloatKeyword,
+        SyntaxKind.DoubleKeyword,
+        SyntaxKind.StringKeyword,
         SyntaxKind.VoidKeyword,
         SyntaxKind.TrueKeyword,
         SyntaxKind.FalseKeyword,
         SyntaxKind.IfKeyword,
         SyntaxKind.ElseKeyword,
         SyntaxKind.WhileKeyword,
+        SyntaxKind.DoKeyword,
+        SyntaxKind.ForKeyword,
+        SyntaxKind.ForEachKeyword,
+        SyntaxKind.BreakKeyword,
+        SyntaxKind.ContinueKeyword,
+        SyntaxKind.SwitchKeyword,
+        SyntaxKind.CaseKeyword,
         SyntaxKind.ReturnKeyword,
         SyntaxKind.OpenBraceToken,
         SyntaxKind.CloseBraceToken,
@@ -98,14 +214,38 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.CloseParenToken,
         SyntaxKind.OpenBracketToken,
         SyntaxKind.CloseBracketToken,
-        SyntaxKind.OmittedArraySizeExpressionToken,
         SyntaxKind.SemicolonToken,
         SyntaxKind.CommaToken,
         SyntaxKind.DotToken,
+        SyntaxKind.ColonToken,
+        SyntaxKind.QuestionToken,
+        SyntaxKind.EqualsGreaterThanToken,
         SyntaxKind.EqualsToken,
+        SyntaxKind.PlusEqualsToken,
+        SyntaxKind.MinusEqualsToken,
+        SyntaxKind.AsteriskEqualsToken,
+        SyntaxKind.SlashEqualsToken,
+        SyntaxKind.PercentEqualsToken,
+        SyntaxKind.AmpersandEqualsToken,
+        SyntaxKind.BarEqualsToken,
+        SyntaxKind.CaretEqualsToken,
+        SyntaxKind.LessThanLessThanEqualsToken,
+        SyntaxKind.GreaterThanGreaterThanEqualsToken,
+        SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken,
+        SyntaxKind.PlusPlusToken,
+        SyntaxKind.MinusMinusToken,
         SyntaxKind.PlusToken,
         SyntaxKind.MinusToken,
         SyntaxKind.AsteriskToken,
+        SyntaxKind.SlashToken,
+        SyntaxKind.PercentToken,
+        SyntaxKind.AmpersandToken,
+        SyntaxKind.BarToken,
+        SyntaxKind.CaretToken,
+        SyntaxKind.TildeToken,
+        SyntaxKind.LessThanLessThanToken,
+        SyntaxKind.GreaterThanGreaterThanToken,
+        SyntaxKind.GreaterThanGreaterThanGreaterThanToken,
         SyntaxKind.ExclamationToken,
         SyntaxKind.AmpersandAmpersandToken,
         SyntaxKind.BarBarToken,
@@ -117,17 +257,25 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.GreaterThanEqualsToken,
     }.ToFrozenSet();
 
-    private static readonly FrozenSet<SyntaxKind> ClassModifiers =
-        new[] { SyntaxKind.StaticKeyword, SyntaxKind.SealedKeyword, SyntaxKind.PublicKeyword, SyntaxKind.InternalKeyword }.ToFrozenSet();
-
-    private static readonly FrozenSet<SyntaxKind> FieldModifiers =
+    private static readonly FrozenSet<SyntaxKind> Accessibility =
         new[] { SyntaxKind.PublicKeyword, SyntaxKind.InternalKeyword, SyntaxKind.PrivateKeyword }.ToFrozenSet();
 
-    private static readonly FrozenSet<SyntaxKind> MethodModifiers =
-        new[] { SyntaxKind.StaticKeyword, SyntaxKind.PublicKeyword, SyntaxKind.InternalKeyword, SyntaxKind.PrivateKeyword }.ToFrozenSet();
+    private static readonly FrozenSet<SyntaxKind> ClassModifiers = With(SyntaxKind.StaticKeyword, SyntaxKind.SealedKeyword);
+
+    private static readonly FrozenSet<SyntaxKind> StructModifiers = With(SyntaxKind.ReadOnlyKeyword);
+
+    private static readonly FrozenSet<SyntaxKind> FieldModifiers = With(SyntaxKind.ReadOnlyKeyword, SyntaxKind.ConstKeyword);
+
+    private static readonly FrozenSet<SyntaxKind> MethodModifiers = With(SyntaxKind.StaticKeyword, SyntaxKind.ReadOnlyKeyword);
+
+    private static readonly FrozenSet<SyntaxKind> PropertyModifiers = With(SyntaxKind.ReadOnlyKeyword);
+
+    private static readonly FrozenSet<SyntaxKind> LocalModifiers = new[] { SyntaxKind.ConstKeyword }.ToFrozenSet();
 
     private static readonly FrozenSet<SyntaxKind> ParameterModifiers =
-        new[] { SyntaxKind.RefKeyword, SyntaxKind.InKeyword, SyntaxKind.ScopedKeyword }.ToFrozenSet();
+        new[] { SyntaxKind.RefKeyword, SyntaxKind.InKeyword, SyntaxKind.OutKeyword, SyntaxKind.ScopedKeyword }.ToFrozenSet();
+
+    private static FrozenSet<SyntaxKind> With(params SyntaxKind[] kinds) => Accessibility.Concat(kinds).ToFrozenSet();
 
     public void Validate(CompilationUnitSyntax root)
     {
@@ -164,17 +312,23 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         bool descend = node switch
         {
+            UsingDirectiveSyntax directive => VisitUsing(directive),
             ClassDeclarationSyntax type => VisitClass(type),
+            StructDeclarationSyntax type => VisitType("struct", type, type.ParameterList, StructModifiers),
+            EnumDeclarationSyntax type => VisitType("enum", type, null, Accessibility),
             MethodDeclarationSyntax method => VisitMethod(method),
-            FieldDeclarationSyntax field => VisitField(field),
-            ParameterSyntax parameter => VisitParameter(parameter),
+            ConstructorDeclarationSyntax constructor => VisitConstructor(constructor),
+            OperatorDeclarationSyntax @operator => CheckModifiers("operator", @operator.Modifiers, MethodModifiers),
+            FieldDeclarationSyntax field => CheckModifiers("field", field.Modifiers, FieldModifiers),
+            BasePropertyDeclarationSyntax property => VisitProperty(property),
+            AccessorDeclarationSyntax accessor => CheckModifiers("accessor", accessor.Modifiers, PropertyModifiers),
+            ParameterSyntax parameter => CheckModifiers("parameter", parameter.Modifiers, ParameterModifiers),
             PredefinedTypeSyntax type => VisitPredefinedType(type),
             RefExpressionSyntax reference => VisitRefExpression(reference),
             LocalDeclarationStatementSyntax local => VisitLocalDeclaration(local),
+            ForEachStatementSyntax loop => VisitForEach(loop),
+            InterpolationSyntax interpolation => VisitInterpolation(interpolation),
             InvocationExpressionSyntax invocation => VisitInvocation(invocation),
-            ObjectCreationExpressionSyntax creation => VisitObjectCreation(creation),
-            MemberAccessExpressionSyntax access => VisitMemberAccess(access),
-            ElementAccessExpressionSyntax access => CheckReceiver(access, access.Expression, "element access on"),
             _ => true,
         };
 
@@ -187,32 +341,48 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
     }
 
-    private bool VisitClass(ClassDeclarationSyntax type)
+    private bool VisitUsing(UsingDirectiveSyntax directive)
     {
-        if (type.Parent is not CompilationUnitSyntax)
+        if (directive.Alias is null && directive.StaticKeyword.IsKind(SyntaxKind.None)
+            && directive.GlobalKeyword.IsKind(SyntaxKind.None) && directive.UnsafeKeyword.IsKind(SyntaxKind.None))
+        {
+            return true;
+        }
+
+        Unsupported("this form of using directive", directive.GetLocation());
+        return false;
+    }
+
+    private bool VisitType(string what, BaseTypeDeclarationSyntax type, ParameterListSyntax? parameters, FrozenSet<SyntaxKind> modifiers)
+    {
+        if (type.Parent is BaseTypeDeclarationSyntax)
         {
             Unsupported("nested types", type.Identifier.GetLocation());
             return false;
         }
 
-        if (!CheckModifiers("class", type.Modifiers, ClassModifiers))
+        if (!CheckModifiers(what, type.Modifiers, modifiers))
         {
             return false;
         }
 
-        if (type.ParameterList is not null)
+        if (parameters is not null)
         {
-            Unsupported("primary constructors", type.ParameterList.GetLocation());
+            Unsupported("primary constructors", parameters.GetLocation());
             return false;
         }
 
-        if (IsStatic(type) && type.Identifier.ValueText != RoslynFrontend.EntryPointClass)
+        return true;
+    }
+
+    private bool VisitClass(ClassDeclarationSyntax type)
+    {
+        if (!VisitType("class", type, type.ParameterList, ClassModifiers))
         {
-            Unsupported($"a static class other than '{RoslynFrontend.EntryPointClass}'", type.Identifier.GetLocation());
             return false;
         }
 
-        if (!IsStatic(type) && !type.Modifiers.Any(SyntaxKind.SealedKeyword))
+        if (!type.Modifiers.Any(SyntaxKind.StaticKeyword) && !type.Modifiers.Any(SyntaxKind.SealedKeyword))
         {
             Unsupported("a class that is neither static nor sealed", type.Identifier.GetLocation());
             return false;
@@ -221,17 +391,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return true;
     }
 
-    private static bool IsStatic(SyntaxNode? type) =>
-        type is ClassDeclarationSyntax declaration && declaration.Modifiers.Any(SyntaxKind.StaticKeyword);
-
     private bool VisitMethod(MethodDeclarationSyntax method)
     {
-        if (!IsStatic(method.Parent))
-        {
-            Unsupported("methods outside the entry point class", method.Identifier.GetLocation());
-            return false;
-        }
-
         if (method.ReturnType is RefTypeSyntax reference)
         {
             Unsupported("reference return types", reference.GetLocation());
@@ -241,26 +402,26 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return CheckModifiers("method", method.Modifiers, MethodModifiers);
     }
 
-    private bool VisitField(FieldDeclarationSyntax field)
+    private bool VisitConstructor(ConstructorDeclarationSyntax constructor)
     {
-        if (IsStatic(field.Parent))
+        if (constructor.Initializer is { } initializer)
         {
-            Unsupported("fields in a static class", field.GetLocation());
+            Unsupported("a call to another constructor", initializer.GetLocation());
             return false;
         }
 
-        if (!CheckModifiers("field", field.Modifiers, FieldModifiers))
+        return CheckModifiers("constructor", constructor.Modifiers, Accessibility);
+    }
+
+    private bool VisitProperty(BasePropertyDeclarationSyntax property)
+    {
+        if (property.Type is RefTypeSyntax reference)
         {
+            Unsupported("reference return types", reference.GetLocation());
             return false;
         }
 
-        if (field.Declaration.Variables.FirstOrDefault(v => v.Initializer is not null) is { } initialized)
-        {
-            Unsupported("field initializers", initialized.GetLocation());
-            return false;
-        }
-
-        return true;
+        return CheckModifiers("property", property.Modifiers, PropertyModifiers);
     }
 
     private bool CheckModifiers(string what, SyntaxTokenList modifiers, FrozenSet<SyntaxKind> allowed)
@@ -278,25 +439,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return valid;
     }
 
-    private bool VisitParameter(ParameterSyntax parameter)
-    {
-        if (!CheckModifiers("parameter", parameter.Modifiers, ParameterModifiers))
-        {
-            return false;
-        }
-
-        if (parameter.Default is { } defaultValue)
-        {
-            Unsupported("optional parameters", defaultValue.GetLocation());
-            return false;
-        }
-
-        return true;
-    }
-
     private bool VisitPredefinedType(PredefinedTypeSyntax type)
     {
-        if (type.Keyword.Kind() is SyntaxKind.IntKeyword or SyntaxKind.BoolKeyword or SyntaxKind.VoidKeyword)
+        if (AllowedTokens.Contains(type.Keyword.Kind()))
         {
             return true;
         }
@@ -308,7 +453,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     /// <summary>A reference is bound by its declaration only, never by an assignment.</summary>
     private bool VisitRefExpression(RefExpressionSyntax reference)
     {
-        if (reference.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax })
+        if (reference.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent.Parent: LocalDeclarationStatementSyntax } })
         {
             return true;
         }
@@ -319,15 +464,36 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitLocalDeclaration(LocalDeclarationStatementSyntax local)
     {
-        if (local.Modifiers.Count > 0)
+        if (!CheckModifiers("local", local.Modifiers, LocalModifiers))
         {
-            Unsupported($"local modifier '{local.Modifiers[0].ValueText}'", local.Modifiers[0].GetLocation());
             return false;
         }
 
         if (!local.UsingKeyword.IsKind(SyntaxKind.None) || !local.AwaitKeyword.IsKind(SyntaxKind.None))
         {
             Unsupported("using declarations", local.GetLocation());
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool VisitForEach(ForEachStatementSyntax loop)
+    {
+        if (loop.Type is not RefTypeSyntax && loop.AwaitKeyword.IsKind(SyntaxKind.None))
+        {
+            return true;
+        }
+
+        Unsupported("this form of foreach", loop.ForEachKeyword.GetLocation());
+        return false;
+    }
+
+    private bool VisitInterpolation(InterpolationSyntax interpolation)
+    {
+        if (((SyntaxNode?)interpolation.AlignmentClause ?? interpolation.FormatClause) is { } format)
+        {
+            Unsupported("alignment or format in an interpolated string", format.GetLocation());
             return false;
         }
 
@@ -342,61 +508,12 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
-        if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly))
+        if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly) && !PlatformMethods.IsVerified(target))
         {
             sink.Error(
                 DiagnosticCodes.UnverifiedCall,
-                $"call to '{target.ToDisplayString()}' is not verified; only methods declared in this program can be called",
+                $"call to '{target.ToDisplayString()}' is not verified; only methods of this program and a few of System.Console and System.Math can be called",
                 invocation.GetLocation());
-            return false;
-        }
-
-        return true;
-    }
-
-    private bool VisitObjectCreation(ObjectCreationExpressionSyntax creation)
-    {
-        if (creation.Initializer is { } initializer)
-        {
-            Unsupported("object initializers", initializer.GetLocation());
-            return false;
-        }
-
-        // A qualified name can only refer to a library type, because the program has no namespaces or nested types.
-        if (creation.Type is not (IdentifierNameSyntax or PredefinedTypeSyntax))
-        {
-            Unsupported($"type '{creation.Type}'", creation.Type.GetLocation());
-            return false;
-        }
-
-        return true;
-    }
-
-    private bool VisitMemberAccess(MemberAccessExpressionSyntax access)
-    {
-        var member = model.GetSymbolInfo(access).Symbol;
-        bool isOwnField = member is IFieldSymbol { IsStatic: false }
-            && SymbolEqualityComparer.Default.Equals(member.ContainingAssembly, model.Compilation.Assembly);
-        if (!isOwnField && !SubsetOperationValidator.IsArrayLength(member))
-        {
-            Unsupported($"C# syntax '{access.Kind()}'", access.GetLocation());
-            return false;
-        }
-
-        return CheckReceiver(access, access.Expression, isOwnField ? "field access on" : "length of");
-    }
-
-    private bool CheckReceiver(ExpressionSyntax access, ExpressionSyntax receiver, string what)
-    {
-        while (receiver is ParenthesizedExpressionSyntax parenthesized)
-        {
-            receiver = parenthesized.Expression;
-        }
-
-        // An unsupported kind of expression is reported for what it is when it is visited.
-        if (receiver is not IdentifierNameSyntax && AllowedKinds.Contains(receiver.Kind()))
-        {
-            Unsupported($"{what} anything other than a local or parameter", access.GetLocation());
             return false;
         }
 

@@ -4,58 +4,217 @@ using SafeSharp.IR;
 
 namespace SafeSharp.Frontend.Roslyn;
 
-/// <summary>MIR identifiers of the classes, fields and methods of one validated program.</summary>
+/// <summary>
+/// MIR identifiers of the types, fields and methods of one validated program. A generic type or method gets one
+/// identifier for each combination of type arguments, when something first uses it.
+/// </summary>
 internal sealed class ProgramSymbols
 {
-    private readonly Dictionary<ITypeSymbol, ClassId> _classes = new(SymbolEqualityComparer.Default);
+    /// <summary>A method can call itself with ever larger types, which C# only instantiates when it gets there.</summary>
+    public const int MaxInstances = 1_000;
+
+    private readonly Compilation _compilation;
+    private readonly Dictionary<ISymbol, MethodBody> _bodies;
+    private readonly Dictionary<ITypeSymbol, ClassId> _classIds = new(SymbolEqualityComparer.Default);
+    private readonly List<MirClass> _classes = [];
     private readonly Dictionary<IFieldSymbol, FieldId> _fields = new(SymbolEqualityComparer.Default);
-    private readonly Dictionary<IMethodSymbol, MethodId> _methods = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<IMethodSymbol, MethodId> _methodIds = new(SymbolEqualityComparer.Default);
+    private readonly List<IMethodSymbol> _methods = [];
+    private int _instances;
 
-    public ProgramSymbols(IEnumerable<INamedTypeSymbol> owners, IEnumerable<IMethodSymbol> methods)
+    public ProgramSymbols(Compilation compilation, IReadOnlyCollection<INamedTypeSymbol> types, IReadOnlyCollection<MethodBody> bodies)
     {
-        var classes = ImmutableArray.CreateBuilder<MirClass>();
-        foreach (var owner in owners)
+        _compilation = compilation;
+        _bodies = bodies.ToDictionary(b => (ISymbol)b.Symbol, SymbolEqualityComparer.Default);
+        Effects = new MethodEffects(bodies);
+        foreach (var type in types)
         {
-            var fields = owner.GetMembers().OfType<IFieldSymbol>().ToArray();
-            for (int i = 0; i < fields.Length; i++)
+            int next = 0;
+            foreach (var field in SubsetTypes.InstanceFields(type))
             {
-                _fields.Add(fields[i], new FieldId(i));
+                _fields.Add(field, new FieldId(next++));
             }
-
-            var id = new ClassId(classes.Count);
-            _classes.Add(owner, id);
-            classes.Add(new MirClass(id, owner.Name, [.. fields.Select(f => new MirField(f.Name, ToMirType(f.Type)))]));
         }
 
-        Classes = classes.ToImmutable();
-        foreach (var method in methods)
+        // In source order, whether or not something uses them.
+        foreach (var type in types.Where(t => t is { IsGenericType: false, IsStatic: false, TypeKind: not TypeKind.Enum }))
         {
-            _methods.Add(method, new MethodId(_methods.Count));
+            ToMirType(type);
+        }
+
+        foreach (var body in bodies.Where(b => b.Symbol is { IsGenericMethod: false, ContainingType.IsGenericType: false }))
+        {
+            GetMethod(body.Symbol);
         }
     }
 
-    public ImmutableArray<MirClass> Classes { get; }
+    public MethodEffects Effects { get; }
 
-    public IReadOnlyDictionary<IFieldSymbol, FieldId> Fields => _fields;
+    public ImmutableArray<MirClass> Classes => [.. _classes];
 
-    public IReadOnlyDictionary<IMethodSymbol, MethodId> Methods => _methods;
+    /// <summary>Whether there were more instances than supported. Everything that was lowered is then useless.</summary>
+    public bool HasTooManyInstances => _instances > MaxInstances;
 
-    /// <summary>The type of a local or parameter.</summary>
-    public MirType ToMirType(ITypeSymbol type, RefKind kind) => kind switch
+    /// <summary>Every method found so far. Lowering a method can add more.</summary>
+    public IReadOnlyList<IMethodSymbol> Methods => _methods;
+
+    public MethodBody BodyOf(IMethodSymbol method) => _bodies[method.OriginalDefinition];
+
+    public bool HasBody(IMethodSymbol method) => _bodies.ContainsKey(method.OriginalDefinition);
+
+    public FieldId GetField(IFieldSymbol field) => _fields[field.OriginalDefinition];
+
+    /// <param name="method">With type arguments, not type parameters.</param>
+    public MethodId GetMethod(IMethodSymbol method)
     {
-        RefKind.None => ToMirType(type),
-        RefKind.Ref => MirType.Reference(ToMirType(type), isExclusive: true),
-        RefKind.In => MirType.Reference(ToMirType(type), isExclusive: false),
-        _ => throw new InvalidOperationException($"Validation should have rejected reference kind {kind}."),
+        if (!_methodIds.TryGetValue(method, out var id))
+        {
+            id = new MethodId(_methods.Count);
+            _methodIds.Add(method, id);
+            if (method.IsGenericMethod || method.ContainingType.IsGenericType)
+            {
+                _instances++;
+            }
+
+            if (!HasTooManyInstances)
+            {
+                _methods.Add(method);
+            }
+        }
+
+        return id;
+    }
+
+    /// <summary>
+    /// Adds an instance of every generic method that nothing uses, so that no code of the program remains unchecked. The
+    /// choice of type does not matter: code can only copy the values of a type parameter.
+    /// </summary>
+    public void AddUnusedGenericMethods()
+    {
+        var used = _methods.Select(m => m.OriginalDefinition).ToHashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+        var argument = _compilation.GetSpecialType(SpecialType.System_Int32);
+        foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => !used.Contains(m)).OrderBy(m => m.Locations[0].SourceSpan.Start))
+        {
+            var type = definition.ContainingType;
+            var container = type.IsGenericType ? type.Construct([.. type.TypeParameters.Select(_ => argument)]) : type;
+            var method = MemberOf(container, definition);
+            GetMethod(method.IsGenericMethod ? method.Construct([.. method.TypeParameters.Select(_ => argument)]) : method);
+        }
+    }
+
+    /// <summary>The member of a type with type arguments that corresponds to one of the same type with others.</summary>
+    public static T MemberOf<T>(INamedTypeSymbol type, T member)
+        where T : class, ISymbol => type.GetMembers(member.Name)
+        .OfType<T>()
+        .Single(m => SymbolEqualityComparer.Default.Equals(m.OriginalDefinition, member.OriginalDefinition));
+
+    public ITypeSymbol ArrayOf(ITypeSymbol element) => _compilation.CreateArrayTypeSymbol(element);
+
+    public MirType ToMirType(ITypeSymbol type)
+    {
+        switch (type)
+        {
+            case IArrayTypeSymbol { IsSZArray: true } array:
+                return MirType.Array(ToMirType(array.ElementType));
+            case INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying }:
+                return ToMirType(underlying);
+        }
+
+        return type.SpecialType switch
+        {
+            SpecialType.System_Void => MirType.Void,
+            SpecialType.System_Boolean => MirType.Bool,
+            SpecialType.System_Char => MirType.Char,
+            SpecialType.System_SByte => MirType.SByte,
+            SpecialType.System_Byte => MirType.Byte,
+            SpecialType.System_Int16 => MirType.Int16,
+            SpecialType.System_UInt16 => MirType.UInt16,
+            SpecialType.System_Int32 => MirType.Int32,
+            SpecialType.System_UInt32 => MirType.UInt32,
+            SpecialType.System_Int64 => MirType.Int64,
+            SpecialType.System_UInt64 => MirType.UInt64,
+            SpecialType.System_Single => MirType.Single,
+            SpecialType.System_Double => MirType.Double,
+            SpecialType.System_String => MirType.String,
+            _ when type is INamedTypeSymbol { TypeKind: TypeKind.Struct } @struct && SubsetTypes.IsDeclaredHere(type) => MirType.Struct(GetClass(@struct)),
+            _ when type is INamedTypeSymbol { TypeKind: TypeKind.Class } @class && SubsetTypes.IsDeclaredHere(type) => MirType.Owner(GetClass(@class)),
+            _ => throw new InvalidOperationException($"Validation should have rejected type {type.ToDisplayString()}."),
+        };
+    }
+
+    /// <summary>The type of a local inferred by <c>var</c> is annotated as nullable.</summary>
+    public static string NameOf(ITypeSymbol type) => type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
+
+    private ClassId GetClass(INamedTypeSymbol type)
+    {
+        if (_classIds.TryGetValue(type, out var id))
+        {
+            return id;
+        }
+
+        // Added before its fields are known, because a class can contain itself.
+        id = new ClassId(_classes.Count);
+        _classIds.Add(type, id);
+        bool isStruct = type.TypeKind == TypeKind.Struct;
+        _classes.Add(new MirClass(id, NameOf(type), [], isStruct));
+        if (type.IsGenericType)
+        {
+            _instances++;
+        }
+
+        if (!HasTooManyInstances)
+        {
+            var fields = SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)));
+            _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
+        }
+
+        return id;
+    }
+}
+
+/// <summary>The type arguments of one instance of a generic method or of a method of a generic type.</summary>
+internal sealed class TypeArguments
+{
+    private readonly ProgramSymbols _symbols;
+    private readonly Dictionary<ITypeSymbol, ITypeSymbol> _arguments = new(SymbolEqualityComparer.Default);
+
+    public TypeArguments(ProgramSymbols symbols, IMethodSymbol method)
+    {
+        _symbols = symbols;
+        Add(method.ContainingType.OriginalDefinition.TypeParameters, method.ContainingType.TypeArguments);
+        Add(method.OriginalDefinition.TypeParameters, method.TypeArguments);
+
+        void Add(ImmutableArray<ITypeParameterSymbol> parameters, ImmutableArray<ITypeSymbol> arguments)
+        {
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                _arguments.Add(parameters[i], arguments[i]);
+            }
+        }
+    }
+
+    /// <summary>Replaces the type parameters in a type that is written inside the method.</summary>
+    public ITypeSymbol Apply(ITypeSymbol type) => type switch
+    {
+        _ when _arguments.Count == 0 => type,
+        ITypeParameterSymbol => _arguments[type],
+        IArrayTypeSymbol array => _symbols.ArrayOf(Apply(array.ElementType)),
+        INamedTypeSymbol { IsGenericType: true } named => named.OriginalDefinition.Construct([.. named.TypeArguments.Select(Apply)]),
+        _ => type,
     };
 
-    public MirType ToMirType(ITypeSymbol type) => type.SpecialType switch
+    public IMethodSymbol Apply(IMethodSymbol method)
     {
-        SpecialType.System_Int32 => MirType.Int32,
-        SpecialType.System_Boolean => MirType.Bool,
-        SpecialType.System_Void => MirType.Void,
-        _ when _classes.TryGetValue(type, out var id) => MirType.Owner(id),
-        _ when type is IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Int32 } => MirType.Int32Array,
-        _ => throw new InvalidOperationException($"Validation should have rejected type {type.ToDisplayString()}."),
-    };
+        if (method is { IsGenericMethod: false, ContainingType.IsGenericType: false })
+        {
+            return method;
+        }
+
+        var member = ProgramSymbols.MemberOf((INamedTypeSymbol)Apply(method.ContainingType), method);
+        return method.IsGenericMethod ? member.Construct([.. method.TypeArguments.Select(Apply)]) : member;
+    }
+
+    public IPropertySymbol Apply(IPropertySymbol property) => property.ContainingType.IsGenericType
+        ? ProgramSymbols.MemberOf((INamedTypeSymbol)Apply(property.ContainingType), property)
+        : property;
 }

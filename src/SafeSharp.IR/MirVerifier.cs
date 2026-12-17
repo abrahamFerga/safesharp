@@ -14,14 +14,14 @@ public sealed class VerifiedMirProgram
 }
 
 /// <summary>
-/// Independent consistency check of MIR: identifiers, types, control flow, definite initialization of every read, exact
-/// ownership and loans, and an acyclic call graph. A failure is a compiler bug, never a user error.
+/// Independent consistency check of MIR: identifiers, types, control flow, definite initialization of every read, and
+/// exact ownership and loans. A failure is a compiler bug, never a user error.
 /// </summary>
 public static class MirVerifier
 {
     /// <summary>
-    /// Checks MIR as produced by lowering, before ownership analysis: everything except ownership, loans and recursion,
-    /// which can still be errors in the source program. Returns the problems found.
+    /// Checks MIR as produced by lowering, before ownership analysis: everything except ownership and loans, which can
+    /// still be errors in the source program. Returns the problems found.
     /// </summary>
     public static ImmutableArray<string> CheckLowered(MirProgram program)
     {
@@ -58,6 +58,11 @@ public static class MirVerifier
             }
 
             VerifyClasses();
+            if (Errors.Count > 0)
+            {
+                return;
+            }
+
             var names = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < program.Methods.Length; i++)
             {
@@ -85,9 +90,9 @@ public static class MirVerifier
             {
                 Errors.Add($"entry point {program.EntryPoint.Index} does not exist");
             }
-            else if (program.Methods[program.EntryPoint.Index] is not { ReturnType.Kind: MirTypeKind.Int32, ParameterCount: 0 })
+            else if (program.Methods[program.EntryPoint.Index] is not { ReturnType.Kind: MirTypeKind.Int32 or MirTypeKind.Void, ParameterCount: 0 })
             {
-                Errors.Add($"{program.Methods[program.EntryPoint.Index].Name}: entry point must return i32 and take no parameters");
+                Errors.Add($"{program.Methods[program.EntryPoint.Index].Name}: entry point must return i32 or void and take no parameters");
             }
 
             if (Errors.Count > 0)
@@ -110,21 +115,15 @@ public static class MirVerifier
                 }
             }
 
-            if (Errors.Count == 0 && isElaborated)
-            {
-                foreach (var (caller, call) in CallGraph.FindRecursiveCalls(program))
-                {
-                    Errors.Add($"{program.Methods[caller.Index].Name}: recursive call to {program.Methods[call.Callee.Index].Name}");
-                }
-            }
         }
 
         private static bool HasMissingParts(MirClass? type) =>
-            type?.Name is null || type.Fields.IsDefault || type.Fields.Any(f => f?.Name is null);
+            type?.Name is null || type.Fields.IsDefault || type.Fields.Any(f => f?.Name is null || f.Type is null);
 
         private static bool HasMissingParts(MirMethod? method) =>
             method?.Name is null
-            || (!method.Locals.IsDefault && method.Locals.Any(l => l is null))
+            || method.ReturnType is null
+            || (!method.Locals.IsDefault && method.Locals.Any(l => l?.Type is null))
             || (!method.Blocks.IsDefault && method.Blocks.Any(b => b is null));
 
         private void VerifyClasses()
@@ -143,18 +142,54 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: empty or duplicate class name");
                 }
 
-                foreach (var field in type.Fields.Where(f => !f.Type.IsScalar))
+                foreach (var field in type.Fields)
                 {
-                    Errors.Add($"{type.Name}: field {field.Name} has invalid type {field.Type}");
+                    // Structs and arrays start as zero, so nothing in them may lack such a value.
+                    if (!IsValue(field.Type) || (type.IsStruct && !field.Type.HasDefault))
+                    {
+                        Errors.Add($"{type.Name}: field {field.Name} has invalid type {field.Type}");
+                    }
                 }
+            }
+
+            if (Errors.Count == 0)
+            {
+                VerifyStructsAreFinite();
             }
         }
 
-        private bool IsClass(ClassId id) => id.Index >= 0 && id.Index < program.Classes.Length;
+        /// <summary>Removes structs that contain only finished ones until none is left.</summary>
+        private void VerifyStructsAreFinite()
+        {
+            var structs = program.Classes.Where(c => c.IsStruct).ToList();
+            var finished = new HashSet<ClassId>();
+            while (structs.RemoveAll(s => s.Fields.All(f => f.Type.Kind != MirTypeKind.Struct || finished.Contains(f.Type.Class)) && finished.Add(s.Id)) > 0)
+            {
+            }
 
-        private bool IsValue(MirType type) => type.IsScalar || type == MirType.Int32Array || (type.Kind == MirTypeKind.Owner && IsClass(type.Class));
+            foreach (var type in structs)
+            {
+                Errors.Add($"{type.Name}: struct contains itself");
+            }
+        }
 
-        private bool IsVariable(MirType type) => IsValue(type) || (type.IsReference && type.Referent.IsScalar);
+        private bool IsClass(ClassId id, bool isStruct) =>
+            id.Index >= 0 && id.Index < program.Classes.Length && program.Classes[id.Index].IsStruct == isStruct;
+
+        /// <summary>A type of fields, elements, return values and by-value variables.</summary>
+        private bool IsValue(MirType? type) => type switch
+        {
+            null => false,
+            { IsScalar: true } or { Kind: MirTypeKind.String } => true,
+            { Kind: MirTypeKind.Struct } => IsClass(type.Class, isStruct: true),
+            { Kind: MirTypeKind.Owner } => IsClass(type.Class, isStruct: false),
+            { Kind: MirTypeKind.Array } => IsElement(type.Element),
+            _ => false,
+        };
+
+        private bool IsElement(MirType? type) => type is { HasDefault: true } && IsValue(type);
+
+        private bool IsVariable(MirType type) => IsValue(type) || (type.IsReference && IsValue(type.Element));
 
         private bool IsMethod(MethodId id) => id.Index >= 0 && id.Index < program.Methods.Length;
 
@@ -228,6 +263,19 @@ public static class MirVerifier
                             }
 
                             break;
+                        case MirStatement.Replace replace:
+                            Expect(where, "replacement", TypeOfTarget(method, where, replace.Destination, isReplaced: true), TypeOf(method, where, replace.Value));
+                            break;
+                        case MirStatement.CheckIndex check:
+                            TypeOf(method, where, check.Place);
+                            break;
+                        case MirStatement.Write write:
+                            if (TypeOf(method, where, write.Value) is { } written && !IsWritable(written))
+                            {
+                                Errors.Add($"{where}: writes a value of type {written}");
+                            }
+
+                            break;
                         case MirStatement.Drop drop when isElaborated:
                             Require(method, where, drop.Owner, t => t.IsOwner, "an owner");
                             break;
@@ -246,6 +294,10 @@ public static class MirVerifier
                 VerifyTerminator(method, where, block.Terminator);
             }
         }
+
+        private static bool IsWritable(MirType type) =>
+            type.Kind is MirTypeKind.Bool or MirTypeKind.Char or MirTypeKind.String or MirTypeKind.Int32 or MirTypeKind.UInt32
+                or MirTypeKind.Int64 or MirTypeKind.UInt64;
 
         private void VerifyTerminator(MirMethod method, string where, MirTerminator? terminator)
         {
@@ -328,61 +380,81 @@ public static class MirVerifier
         }
 
         /// <summary>The type of a place that is written.</summary>
-        private MirType? TypeOfTarget(MirMethod method, string where, Place place)
+        /// <param name="isReplaced">Whether the previous value is freed, which a part of a place needs exactly if it is an owner.</param>
+        private MirType? TypeOfTarget(MirMethod method, string where, Place place, bool isReplaced = false)
         {
             var type = TypeOf(method, where, place);
-            if (type is not null && place.IsReferent && method.Locals[place.Root.Index].Type.Kind != MirTypeKind.ExclusiveReference)
+            if (type is not null && !IsMutable(method, place))
             {
-                Errors.Add($"{where}: writes through shared reference {place.Root}");
+                Errors.Add($"{where}: writes to {place}, which is read-only");
+            }
+
+            if (type is not null && isReplaced != (type.IsOwner && !place.IsLocal))
+            {
+                Errors.Add($"{where}: {(isReplaced ? "replaces" : "overwrites")} {place} of type {type}");
             }
 
             return type;
         }
 
+        /// <summary>Requires a valid place.</summary>
+        private bool IsMutable(MirMethod method, Place place) =>
+            !(place.IsReferent && method.Locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference) && !IsCharacter(method, place);
+
+        private bool IsCharacter(MirMethod method, Place place) =>
+            place.Path is [.. var container, MirProjection.Index] && Project(method, new Place(place.Root, [.. container]))?.Kind == MirTypeKind.String;
+
         private MirType? TypeOf(MirMethod method, string where, Place place)
         {
-            if (place.Root.Index < 0 || place.Root.Index >= method.Locals.Length)
+            if (!IsLocal(method, place.Root))
             {
                 Errors.Add($"{where}: unknown local {place.Root}");
                 return null;
             }
 
-            var type = method.Locals[place.Root.Index].Type;
-            if (place.IsReferent)
+            foreach (var index in place.Indexes)
             {
-                if (type.IsReference && !place.IsOwned)
+                Expect(where, $"index of {place}", MirType.Int32, IsLocal(method, index) ? method.Locals[index.Index].Type : MirType.Void);
+            }
+
+            var type = Project(method, place);
+            if (type is null)
+            {
+                Errors.Add($"{where}: {place} does not exist");
+            }
+
+            return type;
+        }
+
+        private static bool IsLocal(MirMethod method, LocalId local) => local.Index >= 0 && local.Index < method.Locals.Length;
+
+        /// <summary>The type of a place with a valid root, or null if a projection does not fit the type before it.</summary>
+        private MirType? Project(MirMethod method, Place place)
+        {
+            MirType? type = method.Locals[place.Root.Index].Type;
+            foreach (var projection in place.Path)
+            {
+                type = (projection, type.Kind) switch
                 {
-                    return type.Referent;
-                }
-
-                Errors.Add($"{where}: {place} is not the referent of a reference");
-                return null;
-            }
-
-            if (place.Index is { } index)
-            {
-                Expect(where, $"index of {place}", MirType.Int32, TypeOf(method, where, new Place(index)));
-                if (type.Kind == MirTypeKind.Array && place.Field is null)
+                    (MirProjection.Referent, MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference) => type.Element,
+                    (MirProjection.Field field, MirTypeKind.Owner or MirTypeKind.Struct) => FieldType(type.Class, field.Id),
+                    (MirProjection.Index, MirTypeKind.Array) => type.Element,
+                    (MirProjection.Index, MirTypeKind.String) => MirType.Char,
+                    _ => null,
+                };
+                if (type is null)
                 {
-                    return MirType.Int32;
+                    return null;
                 }
-
-                Errors.Add($"{where}: {place} is not an array element");
-                return null;
             }
 
-            if (place.Field is not { } field)
-            {
-                return type;
-            }
+            return type;
+        }
 
-            if (type.Kind == MirTypeKind.Owner && field.Index >= 0 && field.Index < program.Classes[type.Class.Index].Fields.Length)
-            {
-                return program.Classes[type.Class.Index].Fields[field.Index].Type;
-            }
-
-            Errors.Add($"{where}: {place} is not a field");
-            return null;
+        private MirType? FieldType(ClassId type, FieldId field)
+        {
+            var fields = program.Classes[type.Index].Fields;
+            return field.Index >= 0 && field.Index < fields.Length ? fields[field.Index].Type : null;
         }
 
         private MirType? TypeOf(MirMethod method, string where, MirOperand? operand, bool isArgument = false)
@@ -391,9 +463,9 @@ public static class MirVerifier
             {
                 case MirOperand.Copy copy:
                     var copied = TypeOf(method, where, copy.Place);
-                    if (copied is { IsScalar: false })
+                    if (copied is { IsCopy: false })
                     {
-                        Errors.Add($"{where}: copies {copy.Place}, which is not a scalar");
+                        Errors.Add($"{where}: copies {copy.Place} of type {copied}");
                     }
 
                     return copied;
@@ -405,10 +477,22 @@ public static class MirVerifier
                         t => t.IsOwner || (isArgument && t.IsReference),
                         isArgument ? "an owner or a reference" : "an owner");
                     return TypeOf(method, where, new Place(move.Source));
-                case MirOperand.ConstInt32:
-                    return MirType.Int32;
+                case MirOperand.ConstInteger constant:
+                    if (constant.Type is not { IsInteger: true } || !IsInRange(constant))
+                    {
+                        Errors.Add($"{where}: {constant.Value} is not a value of type {constant.Type}");
+                        return null;
+                    }
+
+                    return constant.Type;
+                case MirOperand.ConstFloating { Type: { IsFloating: true } floating } constant when floating != MirType.Single || IsSingle(constant.Value):
+                    return floating;
                 case MirOperand.ConstBool:
                     return MirType.Bool;
+                case MirOperand.ConstString { Value: not null }:
+                    return MirType.String;
+                case MirOperand.ConstZero { Type: { Kind: MirTypeKind.Struct } zero } when IsValue(zero):
+                    return zero;
                 default:
                     Errors.Add($"{where}: unknown operand");
                     return null;
@@ -422,21 +506,28 @@ public static class MirVerifier
                 case MirRvalue.Use use:
                     return TypeOf(method, where, use.Operand);
 
-                case MirRvalue.Allocate allocate:
-                    if (IsClass(allocate.Class))
-                    {
-                        return MirType.Owner(allocate.Class);
-                    }
-
-                    Errors.Add($"{where}: allocation of unknown class {allocate.Class.Index}");
-                    return null;
+                case MirRvalue.Construct construct:
+                    return TypeOf(method, where, construct);
 
                 case MirRvalue.AllocateArray allocate:
                     Expect(where, "array length", MirType.Int32, TypeOf(method, where, allocate.Length));
-                    return MirType.Int32Array;
+                    if (IsElement(allocate.Element))
+                    {
+                        return MirType.Array(allocate.Element);
+                    }
 
-                case MirRvalue.ArrayLength length:
-                    Require(method, where, length.Array, t => t.Kind == MirTypeKind.Array, "an array");
+                    Errors.Add($"{where}: allocates an array of {allocate.Element}");
+                    return null;
+
+                case MirRvalue.LengthOf length:
+                    if (TypeOf(method, where, length.Place) is { Kind: not (MirTypeKind.Array or MirTypeKind.String) } measured)
+                    {
+                        Errors.Add($"{where}: length of {length.Place} of type {measured}");
+                    }
+
+                    return MirType.Int32;
+
+                case MirRvalue.ReadInput:
                     return MirType.Int32;
 
                 case MirRvalue.Borrow borrow:
@@ -445,9 +536,7 @@ public static class MirVerifier
                         return null;
                     }
 
-                    // Every other local has no name, so no diagnostic could explain a conflicting access to it.
-                    bool isVariable = method.Locals[borrow.Place.Root.Index].Kind is MirLocalKind.Parameter or MirLocalKind.User;
-                    if (borrow.Place.IsReferent || !referent.IsScalar || !isVariable)
+                    if (!IsValue(referent) || IsCharacter(method, borrow.Place) || (borrow.IsExclusive && !IsMutable(method, borrow.Place)))
                     {
                         Errors.Add($"{where}: {borrow.Place} cannot be borrowed");
                         return null;
@@ -455,47 +544,28 @@ public static class MirVerifier
 
                     return MirType.Reference(referent, borrow.IsExclusive);
 
-                case MirRvalue.Unary unary:
-                    MirType? operandType = unary.Operator switch
+                case MirRvalue.Convert convert:
+                    var converted = TypeOf(method, where, convert.Operand);
+                    if (converted is { IsInteger: false, IsFloating: false } || convert.Type is not ({ IsInteger: true } or { IsFloating: true }))
                     {
-                        MirUnaryOperator.Negate => MirType.Int32,
-                        MirUnaryOperator.Not => MirType.Bool,
-                        _ => null,
-                    };
-                    if (operandType is null)
-                    {
-                        Errors.Add($"{where}: unknown unary operator");
+                        Errors.Add($"{where}: converts {converted} to {convert.Type}");
+                        return null;
                     }
 
-                    Expect(where, $"{unary.Operator} operand", operandType, TypeOf(method, where, unary.Operand));
+                    return convert.Type;
+
+                case MirRvalue.Unary unary:
+                    var operandType = TypeOf(method, where, unary.Operand);
+                    if (operandType is not null && !IsValid(unary.Operator, operandType))
+                    {
+                        Errors.Add($"{where}: {unary.Operator} of {operandType}");
+                        return null;
+                    }
+
                     return operandType;
 
                 case MirRvalue.Binary binary:
-                    var left = TypeOf(method, where, binary.Left);
-                    var right = TypeOf(method, where, binary.Right);
-                    switch (binary.Operator)
-                    {
-                        case MirBinaryOperator.Add or MirBinaryOperator.Subtract or MirBinaryOperator.Multiply:
-                            Expect(where, $"{binary.Operator} left operand", MirType.Int32, left);
-                            Expect(where, $"{binary.Operator} right operand", MirType.Int32, right);
-                            return MirType.Int32;
-                        case MirBinaryOperator.Equal or MirBinaryOperator.NotEqual:
-                            Expect(where, $"{binary.Operator} operands", left, right);
-                            if (left is { IsOwner: true })
-                            {
-                                Errors.Add($"{where}: {binary.Operator} compares owners");
-                            }
-
-                            return MirType.Bool;
-                        case MirBinaryOperator.LessThan or MirBinaryOperator.LessThanOrEqual
-                            or MirBinaryOperator.GreaterThan or MirBinaryOperator.GreaterThanOrEqual:
-                            Expect(where, $"{binary.Operator} left operand", MirType.Int32, left);
-                            Expect(where, $"{binary.Operator} right operand", MirType.Int32, right);
-                            return MirType.Bool;
-                        default:
-                            Errors.Add($"{where}: unknown binary operator");
-                            return null;
-                    }
+                    return TypeOf(method, where, binary);
 
                 default:
                     Errors.Add($"{where}: unknown rvalue");
@@ -503,8 +573,87 @@ public static class MirVerifier
             }
         }
 
+        private MirType? TypeOf(MirMethod method, string where, MirRvalue.Construct construct)
+        {
+            bool isStruct = IsClass(construct.Class, isStruct: true);
+            if (!isStruct && !IsClass(construct.Class, isStruct: false))
+            {
+                Errors.Add($"{where}: creation of unknown class {construct.Class.Index}");
+                return null;
+            }
+
+            var type = program.Classes[construct.Class.Index];
+            if (construct.Fields.IsDefault || construct.Fields.Length != type.Fields.Length)
+            {
+                Errors.Add($"{where}: wrong number of field values for {type.Name}");
+                return null;
+            }
+
+            for (int i = 0; i < type.Fields.Length; i++)
+            {
+                Expect(where, $"field {type.Fields[i].Name} of {type.Name}", type.Fields[i].Type, TypeOf(method, where, construct.Fields[i]));
+            }
+
+            return isStruct ? MirType.Struct(type.Id) : MirType.Owner(type.Id);
+        }
+
+        private static bool IsInRange(MirOperand.ConstInteger constant)
+        {
+            int unused = 64 - constant.Type.Bits;
+            long truncated = constant.Type.IsSigned
+                ? constant.Value << unused >> unused
+                : (long)((ulong)constant.Value << unused >> unused);
+            return truncated == constant.Value;
+        }
+
+        private static bool IsSingle(double value) => double.IsNaN(value) || (float)value == value;
+
+        private static bool IsValid(MirUnaryOperator @operator, MirType type) => @operator switch
+        {
+            MirUnaryOperator.Negate => IsArithmetic(type) && type != MirType.UInt64 && type != MirType.UInt32,
+            MirUnaryOperator.Not => type == MirType.Bool,
+            MirUnaryOperator.Complement => type.IsInteger,
+            MirUnaryOperator.SquareRoot => type == MirType.Double,
+            _ => false,
+        };
+
+        /// <summary>C# converts smaller integers to int first.</summary>
+        private static bool IsArithmetic(MirType type) => type.IsFloating || (type.IsInteger && type.Bits >= 32);
+
+        private MirType? TypeOf(MirMethod method, string where, MirRvalue.Binary binary)
+        {
+            var left = TypeOf(method, where, binary.Left);
+            var right = TypeOf(method, where, binary.Right);
+            bool isShift = binary.Operator is MirBinaryOperator.ShiftLeft or MirBinaryOperator.ShiftRight or MirBinaryOperator.UnsignedShiftRight;
+            Expect(where, isShift ? "shift count" : $"{binary.Operator} operands", isShift ? MirType.Int32 : left, right);
+            if (left is null || right is null)
+            {
+                return null;
+            }
+
+            var (isValid, result) = binary.Operator switch
+            {
+                MirBinaryOperator.Add or MirBinaryOperator.Subtract or MirBinaryOperator.Multiply
+                    or MirBinaryOperator.Divide or MirBinaryOperator.Remainder => (IsArithmetic(left), left),
+                MirBinaryOperator.And or MirBinaryOperator.Or or MirBinaryOperator.Xor => (left.IsInteger || left == MirType.Bool, left),
+                MirBinaryOperator.ShiftLeft or MirBinaryOperator.ShiftRight or MirBinaryOperator.UnsignedShiftRight =>
+                    (left.IsInteger && left.Bits >= 32, left),
+                MirBinaryOperator.Equal or MirBinaryOperator.NotEqual => (left.IsScalar || left.Kind == MirTypeKind.String, MirType.Bool),
+                MirBinaryOperator.LessThan or MirBinaryOperator.LessThanOrEqual
+                    or MirBinaryOperator.GreaterThan or MirBinaryOperator.GreaterThanOrEqual => (left.IsInteger || left.IsFloating, MirType.Bool),
+                _ => (false, left),
+            };
+            if (isValid)
+            {
+                return result;
+            }
+
+            Errors.Add($"{where}: {binary.Operator} of {left}");
+            return null;
+        }
+
         /// <summary>
-        /// Forward must-analysis of scalar locals: each is readable only if it is initialized on every path from entry.
+        /// Forward must-analysis of locals that can be copied: each is readable only if it is initialized on every path from entry.
         /// Owners and references have their own, stricter check. State is kept only for locals that some block reads before writing.
         /// Every other read follows a write in its own block, and tracking those temporaries would need memory
         /// proportional to blocks times locals.
@@ -613,62 +762,50 @@ public static class MirVerifier
             return initialized;
         }
 
-        /// <summary>Every read and write of a scalar local in execution order.</summary>
+        /// <summary>Every read and write of a local that can be copied, in execution order.</summary>
         private static IEnumerable<(LocalId Local, bool IsWrite)> Accesses(MirMethod method, MirBlock block)
         {
-            // An element is in an array, which is not a scalar, so a place has at most one scalar local.
-            LocalId? ScalarOf(Place place) =>
-                place.Index ?? (method.Locals[place.Root.Index].Type.IsScalar ? place.Root : null);
+            IEnumerable<(LocalId, bool)> Read(Place place) =>
+                method.Locals[place.Root.Index].Type.IsCopy ? [.. place.Indexes.Select(i => (i, false)), (place.Root, false)] : place.Indexes.Select(i => (i, false));
 
-            IEnumerable<(LocalId, bool)> Reads(IEnumerable<MirOperand> operands) =>
-                operands.OfType<MirOperand.Copy>().Select(c => ScalarOf(c.Place)).OfType<LocalId>().Select(l => (l, false));
+            // Writing a part of a struct needs the rest of it.
+            IEnumerable<(LocalId, bool)> Write(Place place) =>
+                !place.IsLocal ? Read(place) : method.Locals[place.Root.Index].Type.IsCopy ? [(place.Root, true)] : [];
 
-            foreach (var assign in block.Statements.OfType<MirStatement.Assign>())
+            IEnumerable<(LocalId, bool)> ReadAll(IEnumerable<MirOperand> operands) =>
+                operands.OfType<MirOperand.Copy>().SelectMany(c => Read(c.Place));
+
+            IEnumerable<(LocalId, bool)> ReadValue(MirRvalue value) => value switch
             {
-                MirOperand[] operands = assign.Value switch
-                {
-                    MirRvalue.Borrow borrow => [new MirOperand.Copy(borrow.Place)],
-                    MirRvalue.Use use => [use.Operand],
-                    MirRvalue.Unary unary => [unary.Operand],
-                    MirRvalue.Binary binary => [binary.Left, binary.Right],
-                    MirRvalue.AllocateArray allocate => [allocate.Length],
-                    MirRvalue.Allocate or MirRvalue.ArrayLength => [],
-                    _ => throw new InvalidOperationException($"Unknown rvalue {assign.Value.GetType().Name}."),
-                };
-                foreach (var read in Reads(operands))
-                {
-                    yield return read;
-                }
+                MirRvalue.Use use => ReadAll([use.Operand]),
+                MirRvalue.Unary unary => ReadAll([unary.Operand]),
+                MirRvalue.Convert convert => ReadAll([convert.Operand]),
+                MirRvalue.Binary binary => ReadAll([binary.Left, binary.Right]),
+                MirRvalue.Construct construct => ReadAll(construct.Fields),
+                MirRvalue.AllocateArray allocate => ReadAll([allocate.Length]),
+                MirRvalue.LengthOf length => Read(length.Place),
+                MirRvalue.Borrow borrow => Read(borrow.Place),
+                MirRvalue.ReadInput => [],
+                _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
+            };
 
-                if (ScalarOf(assign.Destination) is { } written)
-                {
-                    yield return (written, assign.Destination.Index is null);
-                }
-            }
-
-            switch (block.Terminator)
+            var statements = block.Statements.SelectMany(statement => statement switch
             {
-                case MirTerminator.CondBranch { Condition: MirOperand.Copy condition } when ScalarOf(condition.Place) is { } tested:
-                    yield return (tested, false);
-                    break;
-
-                case MirTerminator.Call call:
-                    foreach (var read in Reads(call.Arguments))
-                    {
-                        yield return read;
-                    }
-
-                    if (call.Destination is { } destination && ScalarOf(destination) is { } result)
-                    {
-                        yield return (result, destination.Index is null);
-                    }
-
-                    break;
-
-                case MirTerminator.Return when method.ReturnType.IsScalar:
-                    yield return (LocalId.Return, false);
-                    break;
-            }
+                MirStatement.Assign assign => ReadValue(assign.Value).Concat(Write(assign.Destination)),
+                MirStatement.Replace replace => ReadAll([replace.Value]).Concat(Write(replace.Destination)),
+                MirStatement.CheckIndex check => Read(check.Place),
+                MirStatement.Write write => ReadAll([write.Value]),
+                MirStatement.StorageDead or MirStatement.Drop => [],
+                _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}."),
+            });
+            return statements.Concat(block.Terminator switch
+            {
+                MirTerminator.CondBranch branch => ReadAll([branch.Condition]),
+                MirTerminator.Call call => ReadAll(call.Arguments).Concat(call.Destination is { } destination ? Write(destination) : []),
+                MirTerminator.Return when method.ReturnType.IsCopy => [(LocalId.Return, false)],
+                MirTerminator.Return or MirTerminator.Goto => [],
+                _ => throw new InvalidOperationException($"Unknown terminator {block.Terminator.GetType().Name}."),
+            });
         }
     }
 }

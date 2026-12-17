@@ -12,7 +12,7 @@ namespace SafeSharp.Frontend.Roslyn;
 
 /// <summary>
 /// Source text to verified MIR: official C# compilation, entry point check, syntax allowlist, operation allowlist,
-/// lowering, recursion and ownership checks, and MIR verification. A stage runs only if the previous ones reported no
+/// lowering, ownership and borrowing checks, and MIR verification. A stage runs only if the previous ones reported no
 /// errors.
 /// </summary>
 public static class RoslynFrontend
@@ -133,34 +133,27 @@ public static class RoslynFrontend
             return null;
         }
 
-        var owners = new List<INamedTypeSymbol>();
-        var bodies = new List<(IMethodSymbol Symbol, IBlockOperation Body)>();
         var operations = new SubsetOperationValidator(compilation, sink);
-        foreach (var syntax in root.Members.Cast<ClassDeclarationSyntax>())
+        var types = new List<INamedTypeSymbol>();
+        foreach (var syntax in root.DescendantNodes(n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<BaseTypeDeclarationSyntax>())
         {
-            var symbol = model.GetDeclaredSymbol(syntax)
-                ?? throw new InvalidOperationException($"No symbol for class '{syntax.Identifier.ValueText}'.");
-            if (!symbol.IsStatic)
+            var type = model.GetDeclaredSymbol(syntax)
+                ?? throw new InvalidOperationException($"No symbol for type '{syntax.Identifier.ValueText}'.");
+            operations.Validate(syntax, type);
+            types.Add(type);
+        }
+
+        var bodies = new MemberReader(model).Read(types);
+        foreach (var (method, body, initializers) in bodies)
+        {
+            operations.Validate(method);
+            foreach (var code in initializers.Select(i => i.Value).Append(body).OfType<IOperation>())
             {
-                operations.Validate(syntax, symbol);
-                owners.Add(symbol);
+                operations.Validate(code);
             }
         }
 
-        foreach (var syntax in root.Members.SelectMany(m => ((ClassDeclarationSyntax)m).Members).OfType<MethodDeclarationSyntax>())
-        {
-            var symbol = model.GetDeclaredSymbol(syntax)
-                ?? throw new InvalidOperationException($"No symbol for method '{syntax.Identifier.ValueText}'.");
-            var operation = model.GetOperation(syntax) as IMethodBodyOperation
-                ?? throw new InvalidOperationException($"No operation tree for method '{syntax.Identifier.ValueText}'.");
-            operations.Validate(syntax, symbol, operation);
-            if (operation.BlockBody is { } body)
-            {
-                bodies.Add((symbol, body));
-            }
-        }
-
-        return sink.HasErrors ? null : Lower(entryPoint, owners, bodies, sink);
+        return sink.HasErrors ? null : Lower(entryPoint, new ProgramSymbols(compilation, types, bodies), sink);
     }
 
     /// <summary>Returns a node at the first level beyond the limit. Uses its own stack, so any depth is safe.</summary>
@@ -225,39 +218,48 @@ public static class RoslynFrontend
                 $"the entry point must be declared in a class named '{EntryPointClass}', not '{entryPoint.ContainingType.Name}'",
                 entryPoint.ContainingType.Locations[0]);
         }
-        else if (entryPoint.Parameters.Length > 0 || entryPoint.ReturnType.SpecialType != SpecialType.System_Int32)
+        else if (entryPoint.Parameters.Length > 0 || entryPoint.ReturnType.SpecialType is not (SpecialType.System_Int32 or SpecialType.System_Void))
         {
             sink.Error(
                 DiagnosticCodes.InvalidEntryPoint,
-                "the entry point must be 'static int Main()'",
+                "the entry point must be 'static int Main()' or 'static void Main()'",
                 syntax.Identifier.GetLocation());
         }
     }
 
-    private static VerifiedMirProgram? Lower(
-        IMethodSymbol entryPoint,
-        List<INamedTypeSymbol> owners,
-        List<(IMethodSymbol Symbol, IBlockOperation Body)> bodies,
-        DiagnosticSink sink)
+    private static VerifiedMirProgram? Lower(IMethodSymbol entryPoint, ProgramSymbols symbols, DiagnosticSink sink)
     {
-        var symbols = new ProgramSymbols(owners, bodies.Select(b => b.Symbol));
-        var program = new MirProgram(
-            symbols.Classes,
-            [.. bodies.Select(b => MethodLowerer.Lower(b.Symbol, b.Body, symbols, sink))],
-            symbols.Methods[entryPoint]);
+        // Lowering a method adds the instances of generic methods that it calls.
+        var methods = new List<MirMethod>();
+        LowerRemaining();
+        symbols.AddUnusedGenericMethods();
+        LowerRemaining();
+        if (symbols.HasTooManyInstances)
+        {
+            sink.Error(
+                DiagnosticCodes.ProgramTooComplex,
+                $"the program uses generic types and methods with more than {ProgramSymbols.MaxInstances} combinations of type arguments",
+                entryPoint.Locations[0]);
+        }
+
+        if (sink.HasErrors)
+        {
+            return null;
+        }
+
+        void LowerRemaining()
+        {
+            while (methods.Count < symbols.Methods.Count && !symbols.HasTooManyInstances)
+            {
+                methods.Add(MethodLowerer.Lower(symbols.Methods[methods.Count], symbols, sink));
+            }
+        }
+
+        var program = new MirProgram(symbols.Classes, [.. methods], symbols.GetMethod(entryPoint));
         var problems = MirVerifier.CheckLowered(program);
         if (!problems.IsEmpty)
         {
             throw new InvalidOperationException($"Lowering produced invalid MIR:\n{string.Join('\n', problems)}");
-        }
-
-        foreach (var (caller, call) in CallGraph.FindRecursiveCalls(program))
-        {
-            sink.Error(
-                DiagnosticCodes.RecursiveCall,
-                $"recursive call from '{program.Methods[caller.Index].Name}' to '{program.Methods[call.Callee.Index].Name}' "
-                + "is not supported until stack overflow behavior is specified",
-                call.Span);
         }
 
         var ownership = OwnershipAnalysis.Run(program);

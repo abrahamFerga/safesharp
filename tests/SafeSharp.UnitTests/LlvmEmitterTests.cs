@@ -75,11 +75,68 @@ public class LlvmEmitterTests
         }
         """;
 
+    private const string EveryNumber = """
+        static class Program
+        {
+            static long Wide(long a, long b, int n) { return (a / b) ^ (a % b) | (a << n) & (a >> n) + (a >>> n) - ~a; }
+            static ulong Unsigned(ulong a, uint b) { return a / b + a % b + (a >> 3) + b / 7u; }
+            static double Floating(double a, float b) { return -a * b + a / b - a % b + System.Math.Sqrt(a); }
+            static bool Compare(double a, double b) { return a == b | a != b ^ a < b & a <= b | a > b | a >= b; }
+            static bool Order(uint a, ulong b) { return a < 3u & b >= 4ul; }
+            static int Convert(double a, float b, long c, int d, uint e, char f)
+            {
+                return (int)a + (int)b + (int)(uint)a + (int)(ulong)b + (int)c + (sbyte)d + (byte)d + (int)(float)d + (int)(double)e + (int)(long)d + f;
+            }
+            static int Main()
+            {
+                System.Console.WriteLine($"{Wide(1, 2, 3)} {Unsigned(1, 2)} {Compare(1, 2)}{'x'}");
+                System.Console.Write(System.Console.Read());
+                return (int)Floating(1.5, 2) + Convert(1, 2, 3, 4, 5, 'a') + (Order(1, 2) ? 1 : 0);
+            }
+        }
+        """;
+
+    private const string EveryTypeDeclaration = """
+        enum Color : byte { Red, Green }
+        struct Point { public double X; public bool Flag; public Color Color; }
+        struct Segment { public Point From, To; public int Length; }
+        sealed class Shape
+        {
+            public Segment[] Segments = new Segment[4];
+            public string Name = "shape";
+            public Box Box { get; set; }
+            public Shape(Box box) { Box = box; }
+            public int Count => Segments.Length + Name.Length;
+            public Segment this[int i] { get { return Segments[i]; } set { Segments[i] = value; } }
+        }
+        sealed class Box { public bool Value; }
+        static class Program
+        {
+            static T Last<T>(in T[] items) where T : unmanaged { return items[items.Length - 1]; }
+            static int Main()
+            {
+                var shape = new Shape(new Box { Value = true });
+                var segment = shape[1];
+                segment.To.Color = Color.Green;
+                segment.Length = 3;
+                segment.From = new Point { X = 1.5, Flag = shape.Box.Value };
+                shape[2] = segment;
+                shape.Box = new Box();
+                shape.Segments = new Segment[5];
+                if (shape.Name == "other" && shape.Name[0] == 's') { return 1; }
+                foreach (var item in shape.Segments) { if (item.From.Flag) { return 2; } }
+                return shape.Count + Last(in shape.Segments).Length;
+            }
+        }
+        """;
+
     [Theory]
     [InlineData(EveryOperation)]
     [InlineData(EveryOwnerOperation)]
     [InlineData(EveryReferenceOperation)]
     [InlineData(EveryArrayOperation)]
+    [InlineData(EveryNumber)]
+    [InlineData(EveryTypeDeclaration)]
     public void Never_emits_unjustified_optimizer_assumptions(string source)
     {
         string module = Emit(source);
@@ -88,6 +145,7 @@ public class LlvmEmitterTests
         [
             "nsw", "nuw", "exact", "inbounds", "noalias", "readonly", "readnone", "nonnull", "dereferenceable", "align",
             "noundef", "undef", "poison", "unreachable", "mustprogress", "willreturn", "nounwind", "attributes", "!",
+            "fast", "nnan", "ninf", "nsz", "arcp", "contract", "afn", "reassoc", "disjoint", "nneg", "samesign", "nusw", "tail", "musttail", "immarg",
         ];
         Assert.All(forbidden, word => Assert.DoesNotMatch($@"(?<![\w.]){Regex.Escape(word)}(?![\w])", module));
     }
@@ -105,6 +163,58 @@ public class LlvmEmitterTests
     }
 
     [Fact]
+    public void Emits_numeric_operations_without_undefined_results()
+    {
+        string module = Emit(EveryNumber);
+
+        // Every signed division follows its check, on the same operands.
+        Assert.Equal(2, Regex.Count(module, @"call void @safesharp_check_division_64\((i64 %r\d+), i64 (%r\d+)\)\n  %r\d+ = s(div|rem) \1, \2\n"));
+        Assert.Equal(2, Regex.Count(module, " s(div|rem) i(32|64) "));
+        Assert.Equal(3, Regex.Count(
+            module, @"(%r\d+) = icmp eq i\d+ (%r\d+|7), 0\n  call void @safesharp_check_divisor\(i1 \1\)\n  %r\d+ = u(div|rem) i\d+ %r\d+, \2\n"));
+
+        // Shift counts are masked.
+        Assert.Equal(3, Regex.Count(module, @"(%r\d+) = and i32 %r\d+, 63\n  (%r\d+) = zext i32 \1 to i64\n  %r\d+ = (shl|ashr|lshr) i64 %r\d+, \2\n"));
+        Assert.Contains(" = and i32 3, 63\n", module);
+
+        // Conversions to integers saturate.
+        Assert.All(
+            ["call i32 @llvm.fptosi.sat.i32.f64(double", "call i32 @llvm.fptosi.sat.i32.f32(float", "call i32 @llvm.fptoui.sat.i32.f64(double",
+             "call i64 @llvm.fptoui.sat.i64.f32(float", "fcmp oeq double", "fcmp une double", "fcmp olt double", "fcmp ole double",
+             "fcmp ogt double", "fcmp oge double", "icmp ult i32", "icmp uge i64", "fneg double", "frem double", "fpext float", "sitofp i32", "uitofp i32",
+             "xor i64 %", "call double @llvm.sqrt.f64(double"],
+            instruction => Assert.Contains(instruction, module));
+        Assert.DoesNotMatch("fpto[su]i ", module);
+        Assert.DoesNotMatch("fcmp u[^n]", module);
+    }
+
+    [Fact]
+    public void Lays_out_structs_like_memory()
+    {
+        string module = Emit(EveryTypeDeclaration);
+
+        Assert.Contains("%\"Point\" = type { double, i8, i8 }\n%\"Segment\" = type { %\"Point\", %\"Point\", i32 }\n", module);
+        Assert.Contains("%\"Shape\" = type { { ptr, i32 }, { ptr, i32 }, ptr }\n", module);
+        Assert.Contains("i64 ptrtoint (ptr getelementptr (%\"Segment\", ptr null, i32 1) to i64))", module);
+    }
+
+    [Fact]
+    public void Frees_what_an_object_owns_before_the_object()
+    {
+        string module = Emit(EveryTypeDeclaration);
+
+        string drop = Regex.Match(module, @"define internal void @""drop Shape""\(.*?\n}\n", RegexOptions.Singleline).Value;
+        Assert.Equal(["%elements0", "%owner2", "%object"], Regex.Matches(drop, @"call void @free\(ptr (.*)\)").Select(m => m.Groups[1].Value));
+        Assert.DoesNotContain("@\"drop Box\"", module);
+
+        // The setter and the assignment to the array store the new owner before they free the old one.
+        Assert.Matches(@"(%r\d+) = load ptr, ptr (%r\d+)\n  store ptr %r\d+, ptr \2\n  call void @free\(ptr \1\)\n", module);
+        Assert.Matches(
+            @"(%r\d+) = load { ptr, i32 }, ptr (%r\d+)\n  store { ptr, i32 } %r\d+, ptr \2\n  (%r\d+) = extractvalue { ptr, i32 } \1, 0\n  call void @free\(ptr \3\)\n",
+            module);
+    }
+
+    [Fact]
     public void Declares_no_external_functions()
     {
         string module = Emit(EveryOperation);
@@ -114,13 +224,16 @@ public class LlvmEmitterTests
     }
 
     [Fact]
-    public void Declares_only_the_heap_functions_if_there_are_classes()
+    public void Declares_only_what_the_program_uses()
     {
         string module = Emit(EveryOwnerOperation);
 
         Assert.Equal(
             ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare void @_exit(i32)"],
             module.Split('\n').Where(l => l.StartsWith("declare", StringComparison.Ordinal)));
+        Assert.Equal(
+            ["declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)"],
+            Emit(EveryNumber).Split('\n').Where(l => l.StartsWith("declare", StringComparison.Ordinal)));
         Assert.Contains("%\"Empty\" = type { i8 }\n", module);
         Assert.Contains("%\"Mixed\" = type { i8, i32, i8 }\n", module);
     }
@@ -142,13 +255,12 @@ public class LlvmEmitterTests
     {
         string module = Emit(EveryArrayOperation);
 
-        // The only address computation on elements is in the function that checks the index.
-        string element = Regex.Match(module, @"define internal ptr @safesharp_element\(.*?\n}\n", RegexOptions.Singleline).Value;
-        Assert.Equal(1, Regex.Count(module, "getelementptr i32"));
-        Assert.Matches(@"%valid = icmp ult i32 %index, %length\n  br i1 %valid, label %done, label %invalid\n(.*\n)*done:\n(.*\n)*  %element = getelementptr i32", element);
+        string check = Regex.Match(module, @"define internal i64 @safesharp_check_index\(.*?\n}\n", RegexOptions.Singleline).Value;
+        Assert.Matches(@"%valid = icmp ult i32 %index, %length\n  br i1 %valid, label %done, label %invalid\n(.*\n)*done:\n(.*\n)*  ret i64 %offset", check);
 
         // One for the store in Fill, one for the loan and one for the last read.
-        Assert.Equal(3, Regex.Count(module, "call ptr @safesharp_element\\("));
+        Assert.Equal(3, Regex.Count(module, "getelementptr i32"));
+        Assert.Equal(3, Regex.Count(module, @"(%r\d+) = call i64 @safesharp_check_index\(i32 %r\d+, i32 %r\d+\)\n  %r\d+ = getelementptr i32, ptr %r\d+, i64 \1\n"));
     }
 
     /// <summary>
@@ -157,7 +269,7 @@ public class LlvmEmitterTests
     /// </summary>
     [Theory]
     [InlineData("%excessive = icmp sgt i32 %length, 2147483591")] // Array.MaxLength
-    [InlineData("%count = zext i32 %length to i64\n  %bytes = mul i64 %count, 4\n")]
+    [InlineData("%count = zext i32 %length to i64\n  %bytes = mul i64 %count, %element_size\n")]
     [InlineData("%size = select i1 %empty, i64 1, i64 %bytes\n  %elements = call ptr @safesharp_allocate(i64 %size)")]
     [InlineData("call void @_exit(i32 134)")]
     public void Array_allocation_uses_the_documented_limits(string instructions)
@@ -195,6 +307,15 @@ public class LlvmEmitterTests
 
         Assert.Contains(@"source_filename = ""a\22b\5Cc.cs""", module);
         Assert.Contains(@"define internal i32 @""Program.\CE\94()""()", module);
+    }
+
+    [Fact]
+    public void Shares_equal_texts()
+    {
+        string module = Emit("static class Program { static int Main() { System.Console.Write(\"ab\"); return \"ab\" == \"c\" ? 1 : 0; } }");
+
+        Assert.Contains("@text.0 = private constant [2 x i16] [i16 97, i16 98]\n", module);
+        Assert.DoesNotContain("@text.1 =", module); // The comparison is constant.
     }
 
     private static string Emit(string source, string fileName = "p.cs")

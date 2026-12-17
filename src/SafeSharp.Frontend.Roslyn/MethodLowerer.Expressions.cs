@@ -1,0 +1,372 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+using SafeSharp.IR;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+internal sealed partial class MethodLowerer
+{
+    private MirOperand LowerValue(IOperation operation) =>
+        LowerExpression(operation) ?? throw Unexpected($"{operation.Kind} without a value");
+
+    /// <summary>
+    /// Returns null for an expression without a value. Otherwise a constant or a temporary, which nothing changes later;
+    /// it is a <see cref="MirOperand.Move"/> if the caller now owns an object.
+    /// </summary>
+    private MirOperand? LowerExpression(IOperation operation)
+    {
+        if (operation.ConstantValue is { HasValue: true, Value: { } constant })
+        {
+            return Constant(constant, TypeOf(operation));
+        }
+
+        switch (operation)
+        {
+            case IPropertyReferenceOperation { Property: var property } reference when IsLength(property):
+                return LowerLength(reference);
+
+            case IPropertyReferenceOperation { Property: var property } reference when IsComputed(property):
+                return LowerPropertyRead(reference);
+
+            case ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation
+                or IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation:
+                return LowerRead(operation);
+
+            case IDefaultValueOperation:
+                return MirOperand.DefaultOf(TypeOf(operation));
+
+            case ISimpleAssignmentOperation assignment:
+                return LowerAssignment(assignment);
+
+            case ICompoundAssignmentOperation assignment:
+                return LowerCompoundAssignment(assignment);
+
+            case IIncrementOrDecrementOperation increment:
+                return LowerIncrement(increment);
+
+            case IObjectCreationOperation creation:
+                return LowerObjectCreation(creation);
+
+            case IArrayCreationOperation creation:
+                return LowerArrayCreation(creation);
+
+            case IConditionalOperation conditional:
+                return LowerConditionalValue(conditional);
+
+            case IConversionOperation conversion:
+                return ConvertTo(LowerValue(conversion.Operand), TypeOf(conversion.Operand), TypeOf(conversion));
+
+            case IUnaryOperation unary:
+                return LowerUnary(unary);
+
+            case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }:
+                return LowerShortCircuitValue(operation);
+
+            case IBinaryOperation binary:
+                var left = LowerValue(binary.LeftOperand);
+                var right = LowerValue(binary.RightOperand);
+                return SubsetTypes.IsOperator(binary.OperatorMethod)
+                    ? Call(binary, _arguments.Apply(binary.OperatorMethod!), [left, right])
+                    : Evaluate(TypeOf(binary), new MirRvalue.Binary(ToMirOperator(binary.OperatorKind), left, right));
+
+            case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) is { } method:
+                return LowerPlatformCall(method, invocation);
+
+            case IInvocationOperation invocation:
+                return LowerCall(invocation, invocation.TargetMethod, invocation.Instance, invocation.Arguments);
+
+            default:
+                throw Unexpected($"expression {operation.Kind}");
+        }
+    }
+
+    /// <param name="value">As the official compiler represents it: boxed, with the underlying type of an enum.</param>
+    private static MirOperand Constant(object value, MirType type) => value switch
+    {
+        bool constant => new MirOperand.ConstBool(constant),
+        string constant => new MirOperand.ConstString(constant),
+        char constant => new MirOperand.ConstInteger(type, constant),
+        ulong constant => new MirOperand.ConstInteger(type, unchecked((long)constant)),
+        sbyte or byte or short or ushort or int or uint or long => new MirOperand.ConstInteger(type, Convert.ToInt64(value, null)),
+        float constant => new MirOperand.ConstFloating(type, constant),
+        double constant => new MirOperand.ConstFloating(type, constant),
+        _ => throw Unexpected($"a constant of type {value.GetType().Name}"),
+    };
+
+    private MirOperand LowerRead(IOperation operation)
+    {
+        int mark = _open.Count;
+        var type = TypeOf(operation);
+        var place = LowerPlace(operation);
+        if (!type.IsCopy && !place.IsLocal)
+        {
+            Report(
+                DiagnosticCodes.MoveOutOfBorrow,
+                $"'{operation.Syntax}' cannot be moved, because the place that owns the object would be left without one; borrow it instead",
+                operation);
+        }
+
+        MirOperand source = type.IsCopy ? new MirOperand.Copy(place) : new MirOperand.Move(place.Root);
+        var value = Evaluate(type, new MirRvalue.Use(source), SpanOf(operation));
+        EndTemporaries(mark);
+        return value;
+    }
+
+    private MirOperand LowerLength(IPropertyReferenceOperation reference)
+    {
+        int mark = _open.Count;
+        var measured = LowerPlace(reference.Instance!);
+        var length = Evaluate(MirType.Int32, new MirRvalue.LengthOf(measured), SpanOf(reference));
+        EndTemporaries(mark);
+        return length;
+    }
+
+    /// <summary>
+    /// C# evaluates the receiver of a field or element and the index before the assigned value, and checks the index of
+    /// an element itself after it. The place here is only used after the value, so a guard ensures that the value does
+    /// not replace an object on the way to the place.
+    /// </summary>
+    private MirOperand? LowerAssignment(ISimpleAssignmentOperation assignment)
+    {
+        if (assignment.Target is IDiscardOperation)
+        {
+            return LowerExpression(assignment.Value);
+        }
+
+        int mark = _open.Count;
+        if (assignment.Target is IPropertyReferenceOperation { Property: var property } reference && IsComputed(property))
+        {
+            var access = PrepareAccess(reference, assignment.Value);
+            var assigned = LowerValue(assignment.Value);
+            EndGuards(mark);
+            CallAccessor(access, access.Property.SetMethod!, assigned);
+            EndTemporaries(mark);
+            return assigned;
+        }
+
+        var type = TypeOf(assignment.Target);
+        var target = LowerPlace(assignment.Target);
+        RequireWritable(target, assignment.Target);
+        if (target.Path is not [.., MirProjection.Index])
+        {
+            CheckIndex(target, assignment.Target);
+        }
+
+        Guard(target, assignment.Target, isItself: false, assignment.Value);
+        var value = LowerValue(assignment.Value);
+        EndGuards(mark);
+        var span = SpanOf(assignment.Target);
+        _current.Statements.Add(type.IsOwner && !target.IsLocal
+            ? new MirStatement.Replace(target, value, span)
+            : new MirStatement.Assign(target, new MirRvalue.Use(value), span));
+        EndTemporaries(mark);
+        return type.IsOwner ? null : value;
+    }
+
+    /// <summary>C# reads the target before it evaluates the value, and evaluates the parts of the target only once.</summary>
+    private MirOperand LowerCompoundAssignment(ICompoundAssignmentOperation assignment)
+    {
+        if (assignment.OperatorMethod is { } method)
+        {
+            return Modify(assignment.Target, assignment.Value, old =>
+                Call(assignment, _arguments.Apply(method), [old, LowerValue(assignment.Value)])!).New;
+        }
+
+        var type = TypeOf(assignment.Target);
+        bool isShift = assignment.OperatorKind is BinaryOperatorKind.LeftShift or BinaryOperatorKind.RightShift or BinaryOperatorKind.UnsignedRightShift;
+        var operationType = isShift ? Promote(type) : TypeOf(assignment.Value);
+        return Modify(assignment.Target, assignment.Value, old =>
+        {
+            var left = ConvertTo(old, type, operationType);
+            var right = LowerValue(assignment.Value);
+            var result = Evaluate(operationType, new MirRvalue.Binary(ToMirOperator(assignment.OperatorKind), left, right));
+            return ConvertTo(result, operationType, type);
+        }).New;
+    }
+
+    private MirOperand LowerIncrement(IIncrementOrDecrementOperation increment)
+    {
+        var type = TypeOf(increment.Target);
+        var operationType = Promote(type);
+        MirOperand one = operationType.IsFloating ? new MirOperand.ConstFloating(operationType, 1) : new MirOperand.ConstInteger(operationType, 1);
+        var @operator = increment.Kind == OperationKind.Increment ? MirBinaryOperator.Add : MirBinaryOperator.Subtract;
+        var (before, after) = Modify(increment.Target, value: null, old =>
+            ConvertTo(Evaluate(operationType, new MirRvalue.Binary(@operator, ConvertTo(old, type, operationType), one)), operationType, type));
+        return increment.IsPostfix ? before : after;
+    }
+
+    /// <summary>Reads a place or property, and stores what <paramref name="compute"/> returns for it.</summary>
+    /// <param name="value">An expression that <paramref name="compute"/> evaluates.</param>
+    private (MirOperand Old, MirOperand New) Modify(IOperation operation, IOperation? value, Func<MirOperand, MirOperand> compute)
+    {
+        int mark = _open.Count;
+        MirOperand before;
+        MirOperand after;
+        if (operation is IPropertyReferenceOperation { Property: var property } reference && IsComputed(property))
+        {
+            var access = PrepareAccess(reference, value);
+            before = CallAccessor(access, access.Property.GetMethod!)!;
+            after = compute(before);
+            EndGuards(mark);
+            CallAccessor(access, access.Property.SetMethod!, after);
+        }
+        else
+        {
+            var target = LowerPlace(operation);
+            RequireWritable(target, operation);
+            Guard(target, operation, isItself: false, value);
+            before = Evaluate(TypeOf(operation), new MirRvalue.Use(new MirOperand.Copy(target)), SpanOf(operation));
+            after = compute(before);
+            EndGuards(mark);
+            Assign(target, new MirRvalue.Use(after), SpanOf(operation));
+        }
+
+        EndTemporaries(mark);
+        return (before, after);
+    }
+
+    private MirOperand LowerObjectCreation(IObjectCreationOperation creation)
+    {
+        var constructor = creation.Constructor ?? throw Unexpected("a creation without a constructor");
+        var type = TypeOf(creation);
+        MirOperand created;
+        if (_symbols.HasBody(constructor))
+        {
+            created = LowerCall(creation, constructor, instance: null, creation.Arguments)!;
+        }
+        else if (type.IsOwner)
+        {
+            // Every field has a default value; otherwise there would be a constructor that reports the missing owner.
+            var fields = _symbols.Classes[type.Class.Index].Fields.Select(f => MirOperand.DefaultOf(f.Type));
+            created = Evaluate(type, new MirRvalue.Construct(type.Class, [.. fields]));
+        }
+        else
+        {
+            created = MirOperand.DefaultOf(type);
+        }
+
+        if (creation.Initializer is not { } initializer)
+        {
+            return created;
+        }
+
+        var outer = _initialized;
+        _initialized = new Place(ToLocal(created, type));
+        foreach (var assignment in initializer.Initializers.Cast<ISimpleAssignmentOperation>())
+        {
+            LowerAssignment(assignment);
+        }
+
+        var result = Read(_initialized, type);
+        _initialized = outer;
+        return result;
+    }
+
+    private MirOperand LowerArrayCreation(IArrayCreationOperation creation)
+    {
+        var type = TypeOf(creation);
+        var array = NewTemporary(type);
+        Assign(array, new MirRvalue.AllocateArray(type.Element!, LowerValue(creation.DimensionSizes[0])));
+        if (creation.Initializer is { } initializer)
+        {
+            var index = NewTemporary(MirType.Int32);
+            for (int i = 0; i < initializer.ElementValues.Length; i++)
+            {
+                var value = LowerValue(initializer.ElementValues[i]);
+                Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(i)));
+                Assign(array.Element(index.Root), new MirRvalue.Use(value));
+            }
+        }
+
+        return Read(array, type);
+    }
+
+    private MirOperand LowerConditionalValue(IConditionalOperation conditional)
+    {
+        var type = TypeOf(conditional);
+        return Select(
+            conditional.Condition,
+            type,
+            () => LowerValue(conditional.WhenTrue),
+            () => LowerValue(conditional.WhenFalse ?? throw Unexpected("a conditional expression without a second value")));
+    }
+
+    private MirOperand LowerShortCircuitValue(IOperation condition) =>
+        Select(condition, MirType.Bool, () => new MirOperand.ConstBool(true), () => new MirOperand.ConstBool(false));
+
+    private MirOperand Select(IOperation condition, MirType type, Func<MirOperand> lowerWhenTrue, Func<MirOperand> lowerWhenFalse)
+    {
+        var result = NewTemporary(type);
+        var whenTrue = NewBlock();
+        var whenFalse = NewBlock();
+        var join = NewBlock();
+        LowerCondition(condition, whenTrue.Id, whenFalse.Id);
+
+        _current = whenTrue;
+        Assign(result, new MirRvalue.Use(lowerWhenTrue()));
+        GoTo(join);
+
+        _current = whenFalse;
+        Assign(result, new MirRvalue.Use(lowerWhenFalse()));
+        GoTo(join);
+
+        _current = join;
+        return Read(result, type);
+    }
+
+    private MirOperand LowerUnary(IUnaryOperation unary)
+    {
+        var type = TypeOf(unary);
+        var operand = LowerValue(unary.Operand);
+        return unary.OperatorKind switch
+        {
+            _ when unary.OperatorMethod is { } method => Call(unary, _arguments.Apply(method), [operand])!,
+            UnaryOperatorKind.Plus => operand,
+            UnaryOperatorKind.Minus => Evaluate(type, new MirRvalue.Unary(MirUnaryOperator.Negate, operand)),
+            UnaryOperatorKind.BitwiseNegation => Evaluate(type, new MirRvalue.Unary(MirUnaryOperator.Complement, operand)),
+            UnaryOperatorKind.Not => Evaluate(type, new MirRvalue.Unary(MirUnaryOperator.Not, operand)),
+            _ => throw Unexpected($"unary operator {unary.OperatorKind}"),
+        };
+    }
+
+    /// <summary>The type in which C# calculates with a single value of a type.</summary>
+    private static MirType Promote(MirType type) => type is { IsInteger: true, Bits: < 32 } ? MirType.Int32 : type;
+
+    private MirOperand ConvertTo(MirOperand value, MirType from, MirType to)
+    {
+        if (from == to)
+        {
+            return value;
+        }
+
+        if (from.IsFloating && Promote(to) is var intermediate && intermediate != to)
+        {
+            // .NET converts to int and then drops the upper bits. C# leaves the result open if it is out of range.
+            value = Evaluate(intermediate, new MirRvalue.Convert(value, intermediate));
+        }
+
+        return Evaluate(to, new MirRvalue.Convert(value, to));
+    }
+
+    private static MirBinaryOperator ToMirOperator(BinaryOperatorKind kind) => kind switch
+    {
+        BinaryOperatorKind.Add => MirBinaryOperator.Add,
+        BinaryOperatorKind.Subtract => MirBinaryOperator.Subtract,
+        BinaryOperatorKind.Multiply => MirBinaryOperator.Multiply,
+        BinaryOperatorKind.Divide => MirBinaryOperator.Divide,
+        BinaryOperatorKind.Remainder => MirBinaryOperator.Remainder,
+        BinaryOperatorKind.And => MirBinaryOperator.And,
+        BinaryOperatorKind.Or => MirBinaryOperator.Or,
+        BinaryOperatorKind.ExclusiveOr => MirBinaryOperator.Xor,
+        BinaryOperatorKind.LeftShift => MirBinaryOperator.ShiftLeft,
+        BinaryOperatorKind.RightShift => MirBinaryOperator.ShiftRight,
+        BinaryOperatorKind.UnsignedRightShift => MirBinaryOperator.UnsignedShiftRight,
+        BinaryOperatorKind.Equals => MirBinaryOperator.Equal,
+        BinaryOperatorKind.NotEquals => MirBinaryOperator.NotEqual,
+        BinaryOperatorKind.LessThan => MirBinaryOperator.LessThan,
+        BinaryOperatorKind.LessThanOrEqual => MirBinaryOperator.LessThanOrEqual,
+        BinaryOperatorKind.GreaterThan => MirBinaryOperator.GreaterThan,
+        BinaryOperatorKind.GreaterThanOrEqual => MirBinaryOperator.GreaterThanOrEqual,
+        _ => throw Unexpected($"binary operator {kind}"),
+    };
+}

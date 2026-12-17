@@ -1,0 +1,68 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+/// <summary>Finds the code of every member of the types of a program that passed the syntax allowlist.</summary>
+internal sealed class MemberReader(SemanticModel model)
+{
+    /// <summary>In source order, with the accessors of a property in place of the property.</summary>
+    public ImmutableArray<MethodBody> Read(IEnumerable<INamedTypeSymbol> types)
+    {
+        var bodies = ImmutableArray.CreateBuilder<MethodBody>();
+        foreach (var type in types.Where(t => t.TypeKind != TypeKind.Enum))
+        {
+            var initializers = ReadInitializers(type);
+            foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
+            {
+                bool isConstructor = method.MethodKind == MethodKind.Constructor;
+                if (!method.IsImplicitlyDeclared)
+                {
+                    if (ReadBody(method) is { } body)
+                    {
+                        bodies.Add(new MethodBody(method, body, isConstructor ? initializers : []));
+                    }
+                }
+                else if (isConstructor && type.TypeKind == TypeKind.Class && (!initializers.IsEmpty || HasOwners(type)))
+                {
+                    bodies.Add(new MethodBody(method, Body: null, initializers));
+                }
+            }
+        }
+
+        return bodies.ToImmutable();
+    }
+
+    private static bool HasOwners(INamedTypeSymbol type) => SubsetTypes.InstanceFields(type).Any(f => SubsetTypes.IsOwner(f.Type));
+
+    /// <summary>Returns null for the accessors of a property that is a field.</summary>
+    private IBlockOperation? ReadBody(IMethodSymbol method)
+    {
+        var syntax = method.DeclaringSyntaxReferences[0].GetSyntax();
+        return model.GetOperation(syntax) switch
+        {
+            IMethodBodyBaseOperation body => body.BlockBody ?? body.ExpressionBody,
+            IBlockOperation body => body, // The expression of a property without accessors.
+            null when syntax is AccessorDeclarationSyntax { Body: null, ExpressionBody: null } => null,
+            var other => throw new InvalidOperationException($"No body for method '{method.Name}' but {other?.Kind.ToString() ?? "nothing"}."),
+        };
+    }
+
+    private ImmutableArray<(IFieldSymbol Field, IOperation Value)> ReadInitializers(INamedTypeSymbol type)
+    {
+        var initializers = ImmutableArray.CreateBuilder<(IFieldSymbol, IOperation)>();
+        foreach (var field in SubsetTypes.InstanceFields(type))
+        {
+            if (SubsetTypes.InitializerOf(field.AssociatedSymbol ?? field) is { } syntax)
+            {
+                var initializer = model.GetOperation(syntax) as ISymbolInitializerOperation
+                    ?? throw new InvalidOperationException($"No operation tree for the initializer of '{field.Name}'.");
+                initializers.Add((field, initializer.Value));
+            }
+        }
+
+        return initializers.ToImmutable();
+    }
+}
