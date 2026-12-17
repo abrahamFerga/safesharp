@@ -1,0 +1,9 @@
+{
+  "id": "evaluation_order_of_expressions",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "7\r\n4\r\n17\r\nc a b 123\r\n1 20 3 3 \r\nindex value index 25 4\r\n1:7 2:8 set7=8 \r\n3:1 get1 4:2 set1=10 \r\n5:3 get3 set3=11 10\r\nget0 set0=10 10\r\n6:3 130\r\na c d True\r\na b c d True\r\ne False\r\ncondition first 1\r\n1 3\r\n",
+  "expectedReason": "operands, arguments, receivers and indexes are evaluated once, from left to right"
+}

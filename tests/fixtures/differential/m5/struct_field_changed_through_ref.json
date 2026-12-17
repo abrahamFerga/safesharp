@@ -1,0 +1,9 @@
+{
+  "id": "struct_field_changed_through_ref",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 66,
+  "rustExpected": "accept",
+  "expectedReason": "the reference reaches the variable and not a copy"
+}

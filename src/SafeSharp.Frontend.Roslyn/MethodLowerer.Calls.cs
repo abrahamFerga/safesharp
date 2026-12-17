@@ -103,15 +103,19 @@ internal sealed partial class MethodLowerer
         return Evaluate(type, new MirRvalue.Borrow(receiver, isExclusive), SpanOf(instance));
     }
 
-    /// <summary>Whether C# does not allow an assignment to a place.</summary>
+    /// <summary>
+    /// Whether the official compiler protects a place from the methods that are called on it. For the variable of a
+    /// foreach loop, it only protects the fields, not the variable itself.
+    /// </summary>
     private bool IsReadOnly(IOperation place) => place switch
     {
-        ILocalReferenceOperation { Local: var local } => local.IsForEach || local.RefKind == RefKind.In,
+        ILocalReferenceOperation { Local: var local } => local.RefKind == RefKind.In,
         IParameterReferenceOperation { Parameter: var parameter } => parameter.RefKind == RefKind.In,
         IInstanceReferenceOperation => _method is { IsReadOnly: true, ContainingType.TypeKind: TypeKind.Struct },
         IFieldReferenceOperation { Instance: { } container, Field: var field } =>
-            (field.IsReadOnly && !(_fields is not null && container is IInstanceReferenceOperation))
-                || (container.Type?.TypeKind == TypeKind.Struct && IsReadOnly(container)),
+            (field.IsReadOnly && !(_method is { MethodKind: MethodKind.Constructor } or { IsInitOnly: true } && container is IInstanceReferenceOperation))
+                || (container.Type?.TypeKind == TypeKind.Struct
+                    && (IsReadOnly(container) || container is ILocalReferenceOperation { Local.IsForEach: true })),
         _ => false,
     };
 

@@ -1,0 +1,10 @@
+{
+  "id": "syntax_format",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "alignment or format in an interpolated string",
+  "expectedReason": "formats depend on the culture"
+}

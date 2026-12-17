@@ -1,0 +1,9 @@
+{
+  "id": "array_overwritten",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "rustExpected": "accept",
+  "expectedReason": "the first array is freed when the second replaces it"
+}

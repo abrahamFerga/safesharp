@@ -1,0 +1,10 @@
+{
+  "id": "syntax_case_when",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "C# syntax 'CasePatternSwitchLabel'",
+  "expectedReason": "conditions of switch sections"
+}

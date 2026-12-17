@@ -1,0 +1,10 @@
+{
+  "id": "syntax_goto_case",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "C# syntax 'GotoDefaultStatement'",
+  "expectedReason": "goto between switch sections"
+}

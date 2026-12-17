@@ -1,0 +1,9 @@
+{
+  "id": "string_field_read_early",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS211",
+  "diagnosticLine": 6,
+  "expectedReason": "without a value the field would be null"
+}

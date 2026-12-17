@@ -1,0 +1,10 @@
+{
+  "id": "owner_and_field_borrowed_together",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "an object and its field overlap"
+}

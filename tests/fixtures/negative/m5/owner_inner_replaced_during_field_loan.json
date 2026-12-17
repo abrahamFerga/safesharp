@@ -1,0 +1,10 @@
+{
+  "id": "owner_inner_replaced_during_field_loan",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "the loan of a part also protects the objects around it"
+}

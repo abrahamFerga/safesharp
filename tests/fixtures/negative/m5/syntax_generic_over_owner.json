@@ -1,0 +1,10 @@
+{
+  "id": "syntax_generic_over_owner",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "type parameter 'T' without exactly the constraint 'unmanaged'",
+  "expectedReason": "generics over owners"
+}

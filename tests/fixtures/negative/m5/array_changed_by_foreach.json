@@ -1,0 +1,10 @@
+{
+  "id": "array_changed_by_foreach",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 9,
+  "rustExpected": "reject",
+  "expectedReason": "foreach borrows the array until the loop ends"
+}

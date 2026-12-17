@@ -1,0 +1,9 @@
+{
+  "id": "struct_assigned_on_every_path",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 25,
+  "rustExpected": "accept",
+  "expectedReason": "initialized after the join"
+}

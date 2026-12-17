@@ -1,0 +1,9 @@
+{
+  "id": "syntax_math_sin",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 5,
+  "expectedReason": "library methods without verified results"
+}

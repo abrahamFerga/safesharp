@@ -1,0 +1,10 @@
+{
+  "id": "divide_long_by_zero",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before ",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedReason": "the divisor is checked"
+}

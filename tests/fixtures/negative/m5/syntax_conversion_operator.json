@@ -1,0 +1,10 @@
+{
+  "id": "syntax_conversion_operator",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "C# syntax 'ConversionOperatorDeclaration'",
+  "expectedReason": "user-defined conversions"
+}

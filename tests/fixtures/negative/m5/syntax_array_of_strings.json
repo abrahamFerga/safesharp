@@ -1,0 +1,10 @@
+{
+  "id": "syntax_array_of_strings",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "local 'a' of type 'string[]' in this form",
+  "expectedReason": "arrays of strings start with null"
+}

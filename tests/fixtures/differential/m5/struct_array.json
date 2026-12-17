@@ -1,0 +1,8 @@
+{
+  "id": "struct_array",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedReason": "struct array behaves as in C#"
+}

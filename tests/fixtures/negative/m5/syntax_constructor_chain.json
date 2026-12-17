@@ -1,0 +1,10 @@
+{
+  "id": "syntax_constructor_chain",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "a call to another constructor",
+  "expectedReason": "constructors that call constructors"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "owner_fields_borrowed_separately",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 12,
+  "rustExpected": "accept",
+  "expectedReason": "loans of different fields do not conflict, also inside of objects"
+}

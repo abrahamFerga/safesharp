@@ -1,0 +1,10 @@
+{
+  "id": "owner_moved_before_method_call",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 11,
+  "rustExpected": "reject",
+  "expectedReason": "a moved object has no methods to call"
+}

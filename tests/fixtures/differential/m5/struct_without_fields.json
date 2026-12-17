@@ -1,0 +1,8 @@
+{
+  "id": "struct_without_fields",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 6,
+  "expectedReason": "an empty struct can be used without a value"
+}

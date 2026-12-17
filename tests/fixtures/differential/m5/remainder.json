@@ -1,0 +1,8 @@
+{
+  "id": "remainder",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 41,
+  "expectedReason": "remainder behaves as in C#"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "borrow_other_field_is_read",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "rustExpected": "accept",
+  "expectedReason": "a loan of one field leaves the others usable"
+}

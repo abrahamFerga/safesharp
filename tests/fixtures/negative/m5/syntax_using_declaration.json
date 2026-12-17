@@ -1,0 +1,10 @@
+{
+  "id": "syntax_using_declaration",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "using declarations",
+  "expectedReason": "IDisposable"
+}

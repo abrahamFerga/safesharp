@@ -1,0 +1,8 @@
+{
+  "id": "struct_assigned_field_by_field",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 43,
+  "expectedReason": "C# allows this without a value for the whole struct"
+}

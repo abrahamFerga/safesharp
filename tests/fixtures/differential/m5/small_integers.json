@@ -1,0 +1,9 @@
+{
+  "id": "small_integers",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4\r\n255\r\n-128\r\n128\r\n-128\r\n32767\r\n-131071\r\n0\r\n{\r\n124\r\nx\r\ny\r\n300\r\n44\r\n-201\r\n3200\r\n128\r\n-32\r\n-64\r\n15\r\n4294967295\r\n-1\r\n-4\r\n0\r\n2\r\n8589934592\r\n-1\r\n",
+  "expectedReason": "small types are calculated as int and stored without the upper bits"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "named_argument",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedReason": "named argument behaves as in C#"
+}

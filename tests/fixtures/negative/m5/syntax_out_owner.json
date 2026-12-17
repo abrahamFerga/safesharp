@@ -1,0 +1,10 @@
+{
+  "id": "syntax_out_owner",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "parameter 'box' of type 'Box' in this form",
+  "expectedReason": "owners as out parameters"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "fails_in_deep_recursion",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before ",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedReason": "a failure ends every call"
+}

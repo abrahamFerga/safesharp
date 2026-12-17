@@ -1,0 +1,9 @@
+{
+  "id": "struct_fields_borrowed_in_sequence",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 34,
+  "rustExpected": "accept",
+  "expectedReason": "a loan of a call ends with the call"
+}

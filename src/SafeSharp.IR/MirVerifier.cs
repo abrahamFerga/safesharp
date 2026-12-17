@@ -20,8 +20,8 @@ public sealed class VerifiedMirProgram
 public static class MirVerifier
 {
     /// <summary>
-    /// Checks MIR as produced by lowering, before ownership analysis: everything except ownership and loans, which can
-    /// still be errors in the source program. Returns the problems found.
+    /// Checks MIR as produced by lowering, before ownership analysis: everything except ownership, loans and strings
+    /// without a value, which can still be errors in the source program. Returns the problems found.
     /// </summary>
     public static ImmutableArray<string> CheckLowered(MirProgram program)
     {
@@ -483,14 +483,15 @@ public static class MirVerifier
                         isArgument ? "an owner or a reference" : "an owner");
                     return TypeOf(method, where, new Place(move.Source));
                 case MirOperand.ConstInteger constant:
-                    if (constant.Type is not { IsInteger: true } || !IsInRange(constant))
+                    if (constant.Type is not { IsInteger: true } || !IsValue(constant.Type) || !IsInRange(constant))
                     {
                         Errors.Add($"{where}: {constant.Value} is not a value of type {constant.Type}");
                         return null;
                     }
 
                     return constant.Type;
-                case MirOperand.ConstFloating { Type: { IsFloating: true } floating } constant when floating != MirType.Single || IsSingle(constant.Value):
+                case MirOperand.ConstFloating { Type: { IsFloating: true } floating } constant
+                    when IsValue(floating) && (floating != MirType.Single || IsSingle(constant.Value)):
                     return floating;
                 case MirOperand.ConstBool:
                     return MirType.Bool;
@@ -551,7 +552,9 @@ public static class MirVerifier
 
                 case MirRvalue.Convert convert:
                     var converted = TypeOf(method, where, convert.Operand);
-                    if (converted is { IsInteger: false, IsFloating: false } || convert.Type is not ({ IsInteger: true } or { IsFloating: true }))
+                    if (converted is { IsInteger: false, IsFloating: false }
+                        || convert.Type is not ({ IsInteger: true } or { IsFloating: true })
+                        || !IsValue(convert.Type))
                     {
                         Errors.Add($"{where}: converts {converted} to {convert.Type}");
                         return null;
@@ -758,7 +761,7 @@ public static class MirVerifier
                 {
                     initialized[slot] = true;
                 }
-                else if (report && !initialized[slot])
+                else if (report && !initialized[slot] && (isElaborated || method.Locals[local.Index].Type.Kind != MirTypeKind.String))
                 {
                     Errors.Add($"{method.Name} {new BlockId(blockIndex)}: {local} may be read before initialization");
                 }

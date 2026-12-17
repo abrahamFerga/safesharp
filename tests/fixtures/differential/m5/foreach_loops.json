@@ -1,0 +1,9 @@
+{
+  "id": "foreach_loops",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 213,
+  "expectedOutput": "make 00\r\n4 5 6 bag\r\nabcchanged\r\n550\r\n",
+  "expectedReason": "foreach over arrays and strings works on the collection that it started with"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "struct_ref_return",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "reference return types",
+  "expectedReason": "reference return types"
+}

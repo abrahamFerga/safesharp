@@ -1,0 +1,10 @@
+{
+  "id": "struct_copied_by_later_argument",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "the loan of an argument lasts until the call returns"
+}

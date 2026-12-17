@@ -1,0 +1,10 @@
+{
+  "id": "owner_changing_method_through_shared",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 5,
+  "rustExpected": "reject",
+  "expectedReason": "a method that changes its object needs an exclusive reference"
+}

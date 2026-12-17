@@ -1,0 +1,10 @@
+{
+  "id": "owner_captured_by_constructor",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "a constructor takes its arguments like every method"
+}

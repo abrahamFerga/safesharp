@@ -1,0 +1,10 @@
+{
+  "id": "syntax_ref_reassigned",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "C# syntax 'RefExpression' outside a reference declaration",
+  "expectedReason": "references that change their target"
+}

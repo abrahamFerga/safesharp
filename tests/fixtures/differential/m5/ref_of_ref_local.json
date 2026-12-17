@@ -1,0 +1,8 @@
+{
+  "id": "ref_of_ref_local",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedReason": "ref of ref local behaves as in C#"
+}

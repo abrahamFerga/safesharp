@@ -1,0 +1,9 @@
+{
+  "id": "struct_assigned_to_itself",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 34,
+  "rustExpected": "accept",
+  "expectedReason": "copying a struct to itself changes nothing"
+}

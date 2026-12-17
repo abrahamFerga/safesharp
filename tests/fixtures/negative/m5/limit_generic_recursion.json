@@ -1,0 +1,9 @@
+{
+  "id": "limit_generic_recursion",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS103",
+  "diagnosticLine": 5,
+  "expectedReason": "a method that needs ever larger types"
+}

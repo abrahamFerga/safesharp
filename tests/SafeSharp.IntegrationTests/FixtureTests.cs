@@ -74,10 +74,7 @@ internal sealed class FixtureRun<TResult>(IReadOnlyDictionary<string, Fixture> f
     private readonly Lazy<ConcurrentDictionary<string, TResult>> _results = new(() =>
     {
         var results = new ConcurrentDictionary<string, TResult>();
-        Parallel.ForEach(
-            fixtures.Values,
-            new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) },
-            fixture => results[fixture.Id] = run(fixture));
+        Load.ForEach(fixtures.Values, fixture => results[fixture.Id] = run(fixture));
         return results;
     });
 

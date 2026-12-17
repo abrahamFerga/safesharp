@@ -1,0 +1,10 @@
+{
+  "id": "struct_boxed",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "type 'object'",
+  "expectedReason": "boxing"
+}

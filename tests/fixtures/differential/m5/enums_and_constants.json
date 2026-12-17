@@ -1,0 +1,9 @@
+{
+  "id": "enums_and_constants",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 16,
+  "expectedOutput": "1 10 11\r\nTrue False True\r\nTrue\r\n6\r\n1\r\n4294967294\r\nTrue -1 128 18446744073709551615\r\n0 4 8 \r\nTrue\r\n16 16000000000 True b limits True 5\r\n-2147483648\r\n44\r\n",
+  "expectedReason": "enums with every kind of base type, and constant expressions"
+}

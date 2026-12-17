@@ -1,0 +1,10 @@
+{
+  "id": "out_argument_past_the_end",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before index ",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedReason": "an out argument is checked before the next argument"
+}

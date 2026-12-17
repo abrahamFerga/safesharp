@@ -1,0 +1,10 @@
+{
+  "id": "syntax_foreach_ref",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "this form of foreach",
+  "expectedReason": "references to elements in a loop"
+}

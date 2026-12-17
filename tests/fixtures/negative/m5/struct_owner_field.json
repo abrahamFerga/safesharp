@@ -1,0 +1,10 @@
+{
+  "id": "struct_owner_field",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "field 'Inner' of type 'Box' in this form",
+  "expectedReason": "a struct with an owner could not be copied"
+}

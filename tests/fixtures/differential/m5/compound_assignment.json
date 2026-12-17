@@ -1,0 +1,8 @@
+{
+  "id": "compound_assignment",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "expectedReason": "compound assignment behaves as in C#"
+}

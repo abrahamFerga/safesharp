@@ -1,0 +1,9 @@
+{
+  "id": "struct_field_read_during_loan_of_another",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "rustExpected": "accept",
+  "expectedReason": "struct field read during loan of another behaves as in C#"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "owner_overwrite_live",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "rustExpected": "accept",
+  "expectedReason": "the first object is freed when the second replaces it"
+}

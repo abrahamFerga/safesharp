@@ -1,0 +1,9 @@
+{
+  "id": "struct_fields_borrowed_together",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "rustExpected": "accept",
+  "expectedReason": "struct fields borrowed together behaves as in C#"
+}

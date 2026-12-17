@@ -1,0 +1,10 @@
+{
+  "id": "struct_replaced_during_shared_loan",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "assigning the whole struct changes every field"
+}

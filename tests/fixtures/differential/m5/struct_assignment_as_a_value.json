@@ -1,0 +1,9 @@
+{
+  "id": "struct_assignment_as_a_value",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 87,
+  "rustExpected": "accept",
+  "expectedReason": "the value of an assignment is a copy"
+}

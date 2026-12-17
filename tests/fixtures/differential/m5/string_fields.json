@@ -1,0 +1,9 @@
+{
+  "id": "string_fields",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedOutput": "[Dr.] [Ada] 36 - Dr.\r\n[Prof.] [Ada] 36 renamed promoted\r\n[Elder] [Bob] 70 x new\r\n[] [Cy] 5 - new\r\n",
+  "expectedReason": "constructors give strings their first value, as initializers do"
+}

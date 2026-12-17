@@ -1,0 +1,9 @@
+{
+  "id": "out_parameters",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "3 2\r\nFalse\r\n0\r\n0 0 14\r\n3 2 40\r\n8\r\n",
+  "expectedReason": "results through out parameters, into new and existing variables"
+}

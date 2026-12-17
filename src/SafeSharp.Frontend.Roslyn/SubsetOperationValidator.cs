@@ -163,7 +163,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             IsFixedSizeBuffer: false,
             IsImplicitlyDeclared: false,
             RefKind: RefKind.None,
-        } && (field.IsConst ? SubsetTypes.IsCopy(field.Type) : !field.IsStatic && IsFieldType(field, field.Type));
+        } && (field.IsConst ? SubsetTypes.IsCopy(field.Type) : !field.IsStatic && IsFieldType(field.ContainingType, field.Type));
         return supported ? null : $"field '{field.Name}' of type '{field.Type.ToDisplayString()}' in this form";
     }
 
@@ -183,7 +183,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         };
         bool hasSupportedType = SubsetTypes.BackingField(property) is null
             ? SubsetTypes.IsCopy(property.Type)
-            : IsFieldType(property, property.Type) && HasNoBodies(property);
+            : IsFieldType(property.ContainingType, property.Type) && HasNoBodies(property);
         return isSupported && hasSupportedType ? null : $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' in this form";
     }
 
@@ -192,14 +192,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             && accessors.Accessors.All(a => a is { Body: null, ExpressionBody: null });
 
     /// <summary>
-    /// Without an initializer, a string would start as null. Owners start without a value too, but ownership analysis
-    /// checks that constructors assign them.
+    /// Strings and owners would start as null. Ownership analysis checks that the constructors of a class assign them,
+    /// but a struct can always be created without calling a constructor.
     /// </summary>
-    /// <param name="member">The field or property.</param>
-    private static bool IsFieldType(ISymbol member, ITypeSymbol type) =>
-        SubsetTypes.HasDefault(type)
-        || (member.ContainingType.TypeKind == TypeKind.Class
-            && (SubsetTypes.IsOwner(type) || (SubsetTypes.IsString(type) && SubsetTypes.InitializerOf(member) is not null)));
+    private static bool IsFieldType(INamedTypeSymbol container, ITypeSymbol type) =>
+        SubsetTypes.HasDefault(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type));
 
     /// <summary>The children to validate. Skips conversions that only exist in the operation tree.</summary>
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
@@ -333,6 +330,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IUnaryOperation unary:
                 return RejectUnary(unary);
 
+            case IConversionOperation conversion when KeepsValue(conversion):
+                return null;
+
             case IConversionOperation conversion:
                 return conversion is { IsTryCast: false, IsChecked: false } && IsNumeric(conversion.GetConversion())
                     && IsConvertible(conversion.Operand.Type) && IsConvertible(conversion.Type)
@@ -367,6 +367,16 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>The types that .NET writes the same way in every culture, except for the minus sign, see ADR-0011.</summary>
     private static bool IsFormattable(ITypeSymbol? type) =>
         SubsetTypes.IsInteger(type) || SubsetTypes.IsString(type) || type?.SpecialType == SpecialType.System_Boolean;
+
+    /// <summary>
+    /// Whether the conversion only gives <c>new(…)</c> or <c>default</c> its type, or leaves a copy as it is. A cast of an
+    /// owner to its own type is not supported, because it would look like an access without a move.
+    /// </summary>
+    private static bool KeepsValue(IConversionOperation conversion) =>
+        conversion is { IsTryCast: false, IsChecked: false, OperatorMethod: null }
+        && SymbolEqualityComparer.Default.Equals(conversion.Type, conversion.Operand.Type)
+        && conversion.GetConversion() is { Exists: true, IsUserDefined: false } kind
+        && (kind.IsObjectCreation || kind.IsDefaultLiteral || (kind.IsIdentity && SubsetTypes.IsCopy(conversion.Type)));
 
     private static bool IsConvertible(ITypeSymbol? type) => SubsetTypes.IsNumeric(type) || SubsetTypes.IsEnum(type);
 

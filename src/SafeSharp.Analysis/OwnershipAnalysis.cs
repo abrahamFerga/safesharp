@@ -8,7 +8,8 @@ public sealed record OwnershipResult(MirProgram? Program, ImmutableArray<Compile
 
 /// <summary>
 /// Move checking and drop elaboration, as specified in ADR-0005. Computes which locals own an object at every point,
-/// reports uses of moved owners, and makes every free explicit.
+/// reports uses of moved owners, and makes every free explicit. It also reports string fields that a constructor reads
+/// before it assigns them, because these would be null.
 /// </summary>
 public static class OwnershipAnalysis
 {
@@ -17,12 +18,15 @@ public static class OwnershipAnalysis
     {
         var diagnostics = ImmutableArray.CreateBuilder<CompilerDiagnostic>();
         var methods = program.Methods
-            .Select(m => m.Locals.Any(l => l.Type.IsOwner) ? new MethodAnalysis(m, diagnostics).Run() : m)
+            .Select(m => m.Locals.Any(IsTracked) ? new MethodAnalysis(m, diagnostics).Run() : m)
             .ToImmutableArray();
         return diagnostics.Count > 0
             ? new OwnershipResult(null, diagnostics.ToImmutable())
             : new OwnershipResult(program with { Methods = methods }, []);
     }
+
+    /// <summary>A string parameter always has a value, and so has a temporary local.</summary>
+    private static bool IsTracked(MirLocal local) => local.Type.IsOwner || local is { Kind: MirLocalKind.User, Type.Kind: MirTypeKind.String };
 
     /// <summary>What is known about one owner. The default value means that it never owned an object on any path.</summary>
     /// <param name="Live">Owns an object on every path.</param>
@@ -118,7 +122,7 @@ public static class OwnershipAnalysis
             MirStatement[] DropsFor(BlockId successor) => ReferenceEquals(_state, atEntry[successor.Index]) ? [] :
             [
                 .. _state
-                    .Where(s => s.Value.Live && !atEntry[successor.Index].GetValueOrDefault(s.Key).Live)
+                    .Where(s => s.Value.Live && method.Locals[s.Key].Type.IsOwner && !atEntry[successor.Index].GetValueOrDefault(s.Key).Live)
                     .Reverse()
                     .Select(s => new MirStatement.Drop(new LocalId(s.Key))),
             ];
@@ -291,10 +295,10 @@ public static class OwnershipAnalysis
             {
                 CheckUse(destination, span);
             }
-            else if (method.Locals[root.Index].Type.IsOwner)
+            else if (IsTracked(method.Locals[root.Index]))
             {
                 // The value was already evaluated, so nothing needs the previous object any more.
-                if (_state.GetValueOrDefault(root.Index).Live)
+                if (method.Locals[root.Index].Type.IsOwner && _state.GetValueOrDefault(root.Index).Live)
                 {
                     _output?.Add(new MirStatement.Drop(root));
                 }
@@ -306,7 +310,7 @@ public static class OwnershipAnalysis
         private void CheckUse(Place place, SourceSpan? span)
         {
             var owner = place.Root;
-            if (_output is null || !method.Locals[owner.Index].Type.IsOwner)
+            if (_output is null || !IsTracked(method.Locals[owner.Index]))
             {
                 return;
             }

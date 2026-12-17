@@ -1,0 +1,9 @@
+{
+  "id": "limit_struct_size",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS103",
+  "diagnosticLine": 1,
+  "expectedReason": "nested structs grow exponentially"
+}

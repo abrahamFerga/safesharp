@@ -1,0 +1,10 @@
+{
+  "id": "syntax_async",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "method modifier 'async'",
+  "expectedReason": "asynchronous methods"
+}

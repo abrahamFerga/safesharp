@@ -1,0 +1,8 @@
+{
+  "id": "struct_object_initializer",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedReason": "struct object initializer behaves as in C#"
+}

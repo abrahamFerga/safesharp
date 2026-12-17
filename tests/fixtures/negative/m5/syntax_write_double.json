@@ -1,0 +1,9 @@
+{
+  "id": "syntax_write_double",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 5,
+  "expectedReason": "the shortest text of a floating-point number"
+}

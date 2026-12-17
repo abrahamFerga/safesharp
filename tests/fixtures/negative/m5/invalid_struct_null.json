@@ -1,0 +1,9 @@
+{
+  "id": "invalid_struct_null",
+  "stage": "M5",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0037",
+  "diagnosticLine": 13,
+  "expectedReason": "the official compiler reports it"
+}

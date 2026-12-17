@@ -1,0 +1,8 @@
+{
+  "id": "array_ref_parameter",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedReason": "array ref parameter behaves as in C#"
+}

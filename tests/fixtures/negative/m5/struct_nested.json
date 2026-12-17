@@ -1,0 +1,10 @@
+{
+  "id": "struct_nested",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "nested types",
+  "expectedReason": "nested types"
+}

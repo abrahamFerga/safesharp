@@ -1,0 +1,8 @@
+{
+  "id": "ref_parameter_passed_on",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedReason": "ref parameter passed on behaves as in C#"
+}

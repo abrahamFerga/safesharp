@@ -1,0 +1,9 @@
+{
+  "id": "floating_point",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "False False False False False True\r\nFalse False False False False True\r\nFalse True False True True False\r\nTrue True False False False True\r\nFalse True False True True False\r\nFalse False False False False True\r\nFalse True False True True False\r\nFalse\r\nFalse\r\nTrue\r\nTrue\r\nTrue\r\n1500000\r\n-1500000\r\n1500000\r\nTrue\r\n5000000\r\nTrue\r\n1414213\r\nTrue\r\n16777216\r\n16777217\r\nFalse False 100000011 99999999999999984\r\n3333333432\r\n10000000000\r\nTrue\r\nnot less\r\nnegated\r\n",
+  "expectedReason": "IEEE comparison, rounding and remainder of float and double"
+}

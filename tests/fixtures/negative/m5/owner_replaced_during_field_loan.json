@@ -1,0 +1,10 @@
+{
+  "id": "owner_replaced_during_field_loan",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 9,
+  "rustExpected": "reject",
+  "expectedReason": "the object with the borrowed field would be freed"
+}

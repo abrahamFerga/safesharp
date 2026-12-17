@@ -1,0 +1,9 @@
+{
+  "id": "invalid_struct_field_of_call_assigned",
+  "stage": "M5",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS1612",
+  "diagnosticLine": 13,
+  "expectedReason": "the official compiler reports it"
+}

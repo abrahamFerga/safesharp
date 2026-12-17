@@ -1,0 +1,9 @@
+{
+  "id": "arrays_of_everything",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 0 0 0 9223372036854775806\r\n7 5 113 -3 9223372036854775807\r\n7 5 113 -4 9223372036854775807\r\n2 ok 35 -5 0\r\n0\r\n4\r\n.....\r\n..#..\r\n..#..\r\n..#..\r\n.....\r\n",
+  "expectedReason": "arrays of every element type, also inside of objects"
+}

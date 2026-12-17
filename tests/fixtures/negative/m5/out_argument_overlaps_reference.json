@@ -1,0 +1,10 @@
+{
+  "id": "out_argument_overlaps_reference",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 8,
+  "rustExpected": "reject",
+  "expectedReason": "two parameters must not refer to the same variable"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "struct_declared_again_in_every_iteration",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 36,
+  "expectedReason": "the variable of an iteration does not keep the values of the last one"
+}

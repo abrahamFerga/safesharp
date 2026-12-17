@@ -1,0 +1,10 @@
+{
+  "id": "syntax_list",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "local 'list' of type 'System.Collections.Generic.List<int>?' in this form",
+  "expectedReason": "the .NET collections"
+}

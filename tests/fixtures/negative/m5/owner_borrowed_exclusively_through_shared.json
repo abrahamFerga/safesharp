@@ -1,0 +1,10 @@
+{
+  "id": "owner_borrowed_exclusively_through_shared",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 6,
+  "rustExpected": "reject",
+  "expectedReason": "a shared reference does not become an exclusive one"
+}

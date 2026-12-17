@@ -1,0 +1,8 @@
+{
+  "id": "mutual_recursion",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedReason": "mutual recursion behaves as in C#"
+}

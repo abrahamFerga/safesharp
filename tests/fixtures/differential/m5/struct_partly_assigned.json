@@ -1,0 +1,8 @@
+{
+  "id": "struct_partly_assigned",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 9,
+  "expectedReason": "only the fields that are read need a value"
+}

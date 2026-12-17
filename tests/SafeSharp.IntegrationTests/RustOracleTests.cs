@@ -15,6 +15,9 @@ internal sealed record RustError(int Line, string Code)
         ["E0503"] = ["SS208"], // Use while mutably borrowed.
         ["E0505"] = ["SS201"], // Move while borrowed.
         ["E0506"] = ["SS208"], // Assignment while borrowed.
+        ["E0507"] = ["SS210"], // Move out of something borrowed.
+        ["E0594"] = ["SS209"], // Assignment through a shared reference.
+        ["E0596"] = ["SS209"], // Mutable borrow through a shared reference.
     };
 
     /// <summary>Whether SafeSharp reports the same mistake with this code.</summary>

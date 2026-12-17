@@ -1,0 +1,10 @@
+{
+  "id": "struct_attribute",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "C# syntax 'AttributeList'",
+  "expectedReason": "attributes can change the layout"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "fails_in_constructor",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before constructor ",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedReason": "a constructor can fail before the object exists"
+}

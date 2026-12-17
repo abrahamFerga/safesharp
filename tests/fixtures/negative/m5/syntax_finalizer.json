@@ -1,0 +1,10 @@
+{
+  "id": "syntax_finalizer",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "C# syntax 'DestructorDeclaration'",
+  "expectedReason": "finalizers"
+}

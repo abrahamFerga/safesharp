@@ -1,9 +1,0 @@
-{
-  "id": "unsupported_recursion",
-  "stage": "M1",
-  "csharpExpected": "accept",
-  "safeSharpExpected": "reject",
-  "diagnostic": "SS102",
-  "diagnosticLine": 3,
-  "expectedReason": "direct recursion needs a documented stack contract"
-}

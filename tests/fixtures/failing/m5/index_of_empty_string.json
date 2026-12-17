@@ -1,0 +1,10 @@
+{
+  "id": "index_of_empty_string",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before ",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedReason": "an empty string has no characters"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "syntax_throw",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "C# syntax 'ThrowStatement'",
+  "expectedReason": "exceptions"
+}

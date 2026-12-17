@@ -1,0 +1,8 @@
+{
+  "id": "for",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedReason": "for behaves as in C#"
+}

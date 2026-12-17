@@ -1,0 +1,9 @@
+{
+  "id": "control_flow",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "minus one\r\nmany\r\none\r\nfew\r\nfew\r\nmany\r\n0 1 2 3 -1\r\nABCB\r\n5 0 400\r\n134\r\n0:10 2:9 4:8 6:7 \r\n4\r\n1 2 10 12 20 21 30 31 32 \r\nyes\r\ndefault\r\n0\r\n",
+  "expectedReason": "every kind of loop, switch and jump"
+}

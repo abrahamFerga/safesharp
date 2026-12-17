@@ -1,0 +1,9 @@
+{
+  "id": "syntax_unsafe_api",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 6,
+  "expectedReason": "unsafe library methods"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "struct_native_int_field",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "field 'A' of type 'nint' in this form",
+  "expectedReason": "other numeric types"
+}

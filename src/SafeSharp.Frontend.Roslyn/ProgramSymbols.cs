@@ -17,6 +17,8 @@ internal sealed class ProgramSymbols
     private readonly Dictionary<ISymbol, MethodBody> _bodies;
     private readonly Dictionary<ITypeSymbol, ClassId> _classIds = new(SymbolEqualityComparer.Default);
     private readonly List<MirClass> _classes = [];
+    private readonly Dictionary<ClassId, int> _sizes = [];
+    private readonly List<INamedTypeSymbol> _largeTypes = [];
     private readonly Dictionary<IFieldSymbol, FieldId> _fields = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<IMethodSymbol, MethodId> _methodIds = new(SymbolEqualityComparer.Default);
     private readonly List<IMethodSymbol> _methods = [];
@@ -54,6 +56,12 @@ internal sealed class ProgramSymbols
 
     /// <summary>Whether there were more instances than supported. Everything that was lowered is then useless.</summary>
     public bool HasTooManyInstances => _instances > MaxInstances;
+
+    /// <summary>
+    /// The types with more fields than supported, counting those of structs inside them. Nested generic structs grow so
+    /// fast that a short program can exceed every limit of the runtime.
+    /// </summary>
+    public IReadOnlyList<INamedTypeSymbol> LargeTypes => _largeTypes;
 
     /// <summary>Every method found so far. Lowering a method can add more.</summary>
     public IReadOnlyList<IMethodSymbol> Methods => _methods;
@@ -164,8 +172,14 @@ internal sealed class ProgramSymbols
 
         if (!HasTooManyInstances)
         {
-            var fields = SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)));
+            MirField[] fields = [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];
             _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
+            long size = fields.Sum(f => f.Type.Kind == MirTypeKind.Struct ? (long)_sizes[f.Type.Class] : 1);
+            _sizes[id] = (int)Math.Min(size, SubsetOperationValidator.MaxFields + 1);
+            if (size > SubsetOperationValidator.MaxFields)
+            {
+                _largeTypes.Add(type);
+            }
         }
 
         return id;

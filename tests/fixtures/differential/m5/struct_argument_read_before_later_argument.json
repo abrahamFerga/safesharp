@@ -1,0 +1,9 @@
+{
+  "id": "struct_argument_read_before_later_argument",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 29,
+  "rustExpected": "accept",
+  "expectedReason": "the copy is made before the next argument changes the variable"
+}

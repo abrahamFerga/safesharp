@@ -1,0 +1,9 @@
+{
+  "id": "struct_parameter_is_a_copy",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 123,
+  "rustExpected": "accept",
+  "expectedReason": "a call cannot change the variable of the caller"
+}

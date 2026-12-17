@@ -1,0 +1,10 @@
+{
+  "id": "syntax_string_concatenation",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "binary operator 'Add' in this form",
+  "expectedReason": "new strings at run time"
+}

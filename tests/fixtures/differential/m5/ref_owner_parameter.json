@@ -1,0 +1,8 @@
+{
+  "id": "ref_owner_parameter",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedReason": "ref owner parameter behaves as in C#"
+}

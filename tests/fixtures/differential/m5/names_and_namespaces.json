@@ -1,0 +1,9 @@
+{
+  "id": "names_and_namespaces",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 12,
+  "expectedOutput": "16\r\n15\r\n7\r\n",
+  "expectedReason": "names are resolved by the official compiler, also with namespaces and overloads"
+}

@@ -242,6 +242,14 @@ public static class RoslynFrontend
                 entryPoint.Locations[0]);
         }
 
+        foreach (var type in symbols.LargeTypes)
+        {
+            sink.Error(
+                DiagnosticCodes.ProgramTooComplex,
+                $"type '{ProgramSymbols.NameOf(type)}' has more than {SubsetOperationValidator.MaxFields} fields, including those of structs inside it",
+                type.Locations[0]);
+        }
+
         if (sink.HasErrors)
         {
             return null;

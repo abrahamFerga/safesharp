@@ -1,0 +1,10 @@
+{
+  "id": "owner_moved_in_for_loop",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 13,
+  "rustExpected": "reject",
+  "expectedReason": "the next iteration would use a moved object"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "invalid_struct_comparison",
+  "stage": "M5",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0019",
+  "diagnosticLine": 14,
+  "expectedReason": "the official compiler reports it"
+}

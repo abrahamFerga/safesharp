@@ -1,0 +1,8 @@
+{
+  "id": "ref_compound_assignment",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedReason": "ref compound assignment behaves as in C#"
+}

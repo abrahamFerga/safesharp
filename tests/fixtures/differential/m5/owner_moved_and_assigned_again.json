@@ -1,0 +1,9 @@
+{
+  "id": "owner_moved_and_assigned_again",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1235,
+  "rustExpected": "accept",
+  "expectedReason": "a variable can get a new object after its old one has moved away"
+}

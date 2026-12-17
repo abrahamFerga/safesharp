@@ -1,0 +1,9 @@
+{
+  "id": "console_output",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True\r\nFalse\r\nc\r\n0\r\n0\r\n-2147483648\r\n2147483647\r\n4294967295\r\n-9223372036854775808\r\n9223372036854775807\r\n18446744073709551615\r\n255\r\n-128\r\n-32768\r\n65535\r\n255-128-3276865535Truexy-112\r\n255-128-3276865535Truexy-112\r\n\r\na1bonly text\r\n",
+  "expectedReason": "every supported type of value is written like .NET does"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "struct_equals",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 14,
+  "expectedReason": "methods of System.ValueType"
+}

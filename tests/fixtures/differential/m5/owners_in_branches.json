@@ -1,0 +1,9 @@
+{
+  "id": "owners_in_branches",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedOutput": "10\r\n40\r\n30\r\n21\r\n6\r\n2\r\n8\r\n2\r\n82\r\n",
+  "expectedReason": "owners move through conditions, switches, loops and operators"
+}

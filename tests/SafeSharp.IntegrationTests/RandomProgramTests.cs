@@ -18,10 +18,8 @@ public class RandomProgramTests
         var failures = new ConcurrentBag<string>();
         var managedResults = new ConcurrentBag<string>();
 
-        Parallel.For(
-            firstSeed,
-            firstSeed + count,
-            new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) },
+        Load.ForEach(
+            Enumerable.Range(firstSeed, count),
             seed =>
             {
                 string source = new ProgramGenerator(seed).Generate();

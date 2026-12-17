@@ -1,0 +1,9 @@
+{
+  "id": "struct_copy_is_independent",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 57,
+  "rustExpected": "accept",
+  "expectedReason": "assigning a struct copies it"
+}

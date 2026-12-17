@@ -1,0 +1,10 @@
+{
+  "id": "syntax_static_readonly",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "field modifier 'static'",
+  "expectedReason": "global state"
+}

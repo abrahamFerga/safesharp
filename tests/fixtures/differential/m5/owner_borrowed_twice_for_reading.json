@@ -1,0 +1,9 @@
+{
+  "id": "owner_borrowed_twice_for_reading",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 357,
+  "rustExpected": "accept",
+  "expectedReason": "several shared references to one object and its fields"
+}

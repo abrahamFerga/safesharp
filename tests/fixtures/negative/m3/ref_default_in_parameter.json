@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticLine": 5,
-  "diagnosticConstruct": "optional parameters",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "the default value of parameter 'p'",
   "expectedReason": "optional reference parameter"
 }

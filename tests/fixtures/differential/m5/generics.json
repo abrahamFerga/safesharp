@@ -1,0 +1,9 @@
+{
+  "id": "generics",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 7,
+  "expectedOutput": "5 40000000000 5\r\n-1\r\ny 25\r\n3\r\n98\r\nFalse True\r\n200\r\n255\r\n",
+  "expectedReason": "generic structs, classes and methods over copyable types"
+}

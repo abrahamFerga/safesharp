@@ -1,0 +1,10 @@
+{
+  "id": "field_of_element_past_the_end",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before index ",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedReason": "the address of the element is checked before the value is evaluated"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "syntax_null_coalescing",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "C# syntax 'CoalesceExpression'",
+  "expectedReason": "null"
+}

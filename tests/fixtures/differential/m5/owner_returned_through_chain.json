@@ -1,0 +1,9 @@
+{
+  "id": "owner_returned_through_chain",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 94,
+  "rustExpected": "accept",
+  "expectedReason": "a call can consume an object and return it changed"
+}

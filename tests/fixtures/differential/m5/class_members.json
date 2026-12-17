@@ -1,0 +1,9 @@
+{
+  "id": "class_members",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[field 8][property 100][constructor 0] none: 8 of 100 from 0 False\r\n[field 8][property 100][constructor 90] second: 90 of 99 from 90 False\r\n second: 95 of 99 from 90 False\r\n second: 99 of 99 from 90 True\r\n second: 90 of 99 from 90 False\r\n[field 8][property 100][constructor 90] third: 90 of 99 from 90 False\r\n13\r\n",
+  "expectedReason": "fields, initializers, constructors, properties and overloads of a class"
+}

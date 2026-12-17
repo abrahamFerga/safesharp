@@ -1,0 +1,9 @@
+{
+  "id": "owner_reborrowed_at_every_level",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 106,
+  "rustExpected": "accept",
+  "expectedReason": "references are passed on through several calls"
+}

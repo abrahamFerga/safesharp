@@ -1,0 +1,10 @@
+{
+  "id": "struct_with_expression",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "C# syntax 'WithExpression'",
+  "expectedReason": "with expressions"
+}

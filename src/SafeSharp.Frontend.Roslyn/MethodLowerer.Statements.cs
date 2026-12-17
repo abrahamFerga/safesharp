@@ -120,9 +120,9 @@ internal sealed partial class MethodLowerer
             var type = ToMirType(field.Type);
             var local = NewVariable(type, MirLocalKind.User, field.AssociatedSymbol?.Name ?? field.Name);
             fields.Add(field, local);
-            if (type.IsCopy)
+            if (type.HasDefault)
             {
-                Assign(new Place(local), new MirRvalue.Use(InitialValue(type)));
+                Assign(new Place(local), new MirRvalue.Use(MirOperand.DefaultOf(type)));
             }
         }
 

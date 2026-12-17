@@ -1,0 +1,10 @@
+{
+  "id": "struct_generic",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "type parameter 'T' without exactly the constraint 'unmanaged'",
+  "expectedReason": "generics"
+}

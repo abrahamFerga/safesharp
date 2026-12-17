@@ -1,0 +1,10 @@
+{
+  "id": "syntax_array_of_objects",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "local 'a' of type 'Box[]' in this form",
+  "expectedReason": "arrays of owners start with null"
+}

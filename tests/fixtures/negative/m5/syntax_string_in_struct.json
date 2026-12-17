@@ -1,0 +1,10 @@
+{
+  "id": "syntax_string_in_struct",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "field 'Text' of type 'string' in this form",
+  "expectedReason": "the default value of a struct would contain null"
+}

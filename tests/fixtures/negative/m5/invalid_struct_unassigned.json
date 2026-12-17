@@ -1,0 +1,9 @@
+{
+  "id": "invalid_struct_unassigned",
+  "stage": "M5",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0165",
+  "diagnosticLine": 15,
+  "expectedReason": "the official compiler reports it"
+}

@@ -25,7 +25,7 @@ internal sealed class MemberReader(SemanticModel model)
                         bodies.Add(new MethodBody(method, body, isConstructor ? initializers : []));
                     }
                 }
-                else if (isConstructor && type.TypeKind == TypeKind.Class && (!initializers.IsEmpty || HasOwners(type)))
+                else if (isConstructor && type.TypeKind == TypeKind.Class && (!initializers.IsEmpty || NeedsValues(type)))
                 {
                     bodies.Add(new MethodBody(method, Body: null, initializers));
                 }
@@ -35,7 +35,8 @@ internal sealed class MemberReader(SemanticModel model)
         return bodies.ToImmutable();
     }
 
-    private static bool HasOwners(INamedTypeSymbol type) => SubsetTypes.InstanceFields(type).Any(f => SubsetTypes.IsOwner(f.Type));
+    /// <summary>Whether a field would start as null, which the analysis of the constructor reports.</summary>
+    private static bool NeedsValues(INamedTypeSymbol type) => SubsetTypes.InstanceFields(type).Any(f => !SubsetTypes.HasDefault(f.Type));
 
     /// <summary>Returns null for the accessors of a property that is a field.</summary>
     private IBlockOperation? ReadBody(IMethodSymbol method)

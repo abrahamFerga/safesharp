@@ -1,0 +1,10 @@
+{
+  "id": "fails_with_owners_alive",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "21",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedReason": "owners are still alive when the program fails"
+}

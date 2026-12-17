@@ -1,0 +1,10 @@
+{
+  "id": "struct_array_field",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "field 'A' of type 'int[]' in this form",
+  "expectedReason": "a struct with an owner could not be copied"
+}

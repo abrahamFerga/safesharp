@@ -117,7 +117,6 @@ public class SubsetOperationValidatorTests
     [InlineData("RecordStruct", "this form of type 'RecordStruct'")]
     [InlineData("WithOwner",
         "field 'Box' of type 'Box' in this form", "field 'Items' of type 'int[]' in this form", "field 'Text' of type 'string' in this form")]
-    [InlineData("WithText", "property 'Other' of type 'string?' in this form")]
     [InlineData("WithReferenceProperty", "property 'X' of type 'int' in this form", "this form of method 'get_X'")]
     [InlineData("Fields", "field 'Static' of type 'int' in this form", "field 'Volatile' of type 'int' in this form")]
     public void Rejects_classes(string name, params string[] expected)
@@ -137,6 +136,7 @@ public class SubsetOperationValidatorTests
         Assert.Empty(ValidateClass("Box"));
         Assert.Empty(ValidateClass("Empty"));
         Assert.Empty(ValidateClass("WithMembers"));
+        Assert.Empty(ValidateClass("WithText"));
         Assert.Empty(ValidateClass("Point"));
         Assert.Empty(ValidateClass("Pair"));
         Assert.Empty(Validate(
@@ -321,7 +321,7 @@ public class SubsetOperationValidatorTests
                 public int G() { return 1; }
                 public static bool operator !(WithMembers m) { return false; }
             }
-            sealed class WithText { public string Text = null!; public string? Other { get; set; } }
+            sealed class WithText { public string Text; public string Other { get; set; } }
             sealed class WithReferenceProperty { int x; public ref int X => ref x; }
             struct Point
             {

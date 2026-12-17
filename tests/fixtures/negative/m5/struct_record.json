@@ -1,0 +1,10 @@
+{
+  "id": "struct_record",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "C# syntax 'RecordStructDeclaration'",
+  "expectedReason": "record structs have synthesized members"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "syntax_this_as_argument",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "use of an object in its own constructor, other than of its fields",
+  "expectedReason": "an object that is not complete yet"
+}

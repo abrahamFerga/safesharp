@@ -1,0 +1,8 @@
+{
+  "id": "array_return_of_bool",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedReason": "array return of bool behaves as in C#"
+}

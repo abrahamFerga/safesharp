@@ -1,0 +1,9 @@
+{
+  "id": "constructor_field_unassigned",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS211",
+  "diagnosticLine": 5,
+  "expectedReason": "without a value the field would be null"
+}

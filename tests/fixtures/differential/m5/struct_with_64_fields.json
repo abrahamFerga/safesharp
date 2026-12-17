@@ -1,0 +1,8 @@
+{
+  "id": "struct_with_64_fields",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 200,
+  "expectedReason": "the largest struct, passed and returned by value"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "divide_smallest_long_by_minus_one",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before ",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "arithmetic overflow",
+  "expectedReason": "the quotient does not fit"
+}

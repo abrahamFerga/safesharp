@@ -1,0 +1,9 @@
+{
+  "id": "array_borrowed_by_functions",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 256,
+  "rustExpected": "accept",
+  "expectedReason": "arrays are borrowed by functions and loops, and changed in place"
+}

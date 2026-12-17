@@ -1,0 +1,10 @@
+{
+  "id": "syntax_jagged_array",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "local 'a' of type 'int[][]?' in this form",
+  "expectedReason": "arrays of owners start with null"
+}

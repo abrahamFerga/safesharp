@@ -1,0 +1,9 @@
+{
+  "id": "struct_zero_initialized",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "rustExpected": "accept",
+  "expectedReason": "every field starts at zero"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "syntax_iterator",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "C# syntax 'YieldReturnStatement'",
+  "expectedReason": "iterators"
+}

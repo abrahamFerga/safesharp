@@ -1,0 +1,9 @@
+{
+  "id": "console",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1\r\n",
+  "expectedReason": "console behaves as in C#"
+}

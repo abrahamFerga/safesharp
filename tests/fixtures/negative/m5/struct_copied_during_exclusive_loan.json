@@ -1,0 +1,10 @@
+{
+  "id": "struct_copied_during_exclusive_loan",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "copying reads every field"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "array_replaced_during_element_loan",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 7,
+  "rustExpected": "reject",
+  "expectedReason": "the array with the borrowed element would be freed"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "syntax_unicode_string",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "a string with characters outside of ASCII",
+  "expectedReason": "characters outside of ASCII"
+}

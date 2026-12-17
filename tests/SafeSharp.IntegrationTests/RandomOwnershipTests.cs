@@ -27,10 +27,8 @@ public class RandomOwnershipTests
         var failures = new ConcurrentBag<string>();
         var verdicts = new ConcurrentBag<string>();
 
-        Parallel.For(
-            firstSeed,
-            firstSeed + count,
-            new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) },
+        Load.ForEach(
+            Enumerable.Range(firstSeed, count),
             seed =>
             {
                 var program = new OwnershipProgramGenerator(seed, hasArrays).Generate();

@@ -1,0 +1,10 @@
+{
+  "id": "divide_after_operands",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "left right ",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedReason": "both operands are evaluated first"
+}

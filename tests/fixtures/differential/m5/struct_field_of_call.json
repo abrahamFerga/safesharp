@@ -1,0 +1,8 @@
+{
+  "id": "struct_field_of_call",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedReason": "struct field of call behaves as in C#"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "owner_receiver_used_by_its_arguments",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 85,
+  "rustExpected": "accept",
+  "expectedReason": "a method only borrows its object when the call starts"
+}

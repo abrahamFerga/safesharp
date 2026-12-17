@@ -1,0 +1,10 @@
+{
+  "id": "syntax_inheritance",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "a class that is neither static nor sealed",
+  "expectedReason": "inheritance"
+}

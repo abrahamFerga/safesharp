@@ -1,0 +1,8 @@
+{
+  "id": "char_literal",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 97,
+  "expectedReason": "char literal behaves as in C#"
+}

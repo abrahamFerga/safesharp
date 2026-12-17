@@ -1,4 +1,4 @@
-sealed class C : System.ICloneable { public object Clone() { return this; } }
+sealed class C : System.IDisposable { public void Dispose() { } }
 static class Program
 {
     static int Main() { return 0; }

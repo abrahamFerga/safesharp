@@ -1,0 +1,8 @@
+{
+  "id": "switch",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "expectedReason": "switch behaves as in C#"
+}

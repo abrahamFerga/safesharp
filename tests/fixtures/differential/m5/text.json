@@ -1,0 +1,9 @@
+{
+  "id": "text",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 4,
+  "expectedOutput": "hello, world\r\n12\r\nzero, negative, positive\r\n4 True False True\r\nFalse True True True True\r\ntab\tquote\"backslash\\brace{}\r\n{ab} bc '\r\nno newline\r\nline\nbreak\r\nzero\u0000byte\r\n[initial] []\r\n[] [abc] 3\r\nabc\r\nverbatim \\n\r\n",
+  "expectedReason": "strings are compared, indexed, measured and passed around"
+}

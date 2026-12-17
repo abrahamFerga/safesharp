@@ -1,0 +1,8 @@
+{
+  "id": "ref_out_parameter",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedReason": "ref out parameter behaves as in C#"
+}

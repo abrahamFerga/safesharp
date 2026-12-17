@@ -1,0 +1,8 @@
+{
+  "id": "struct_discarded",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 4,
+  "expectedReason": "values that nobody uses"
+}

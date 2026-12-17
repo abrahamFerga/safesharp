@@ -1,0 +1,10 @@
+{
+  "id": "store_struct_past_the_end",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before ",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedReason": "the index of a struct is checked"
+}

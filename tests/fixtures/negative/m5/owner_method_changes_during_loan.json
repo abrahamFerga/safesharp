@@ -1,0 +1,10 @@
+{
+  "id": "owner_method_changes_during_loan",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 9,
+  "rustExpected": "reject",
+  "expectedReason": "a method that changes its object conflicts with a loan of a field"
+}

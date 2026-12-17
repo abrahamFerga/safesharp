@@ -1,0 +1,10 @@
+{
+  "id": "syntax_top_level_statements",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "C# syntax 'GlobalStatement'",
+  "expectedReason": "top-level statements"
+}

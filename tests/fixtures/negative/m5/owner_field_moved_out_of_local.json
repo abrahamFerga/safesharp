@@ -1,0 +1,11 @@
+{
+  "id": "owner_field_moved_out_of_local",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 11,
+  "rustExpected": "accept",
+  "conservative": true,
+  "expectedReason": "Rust tracks partly moved objects, SafeSharp does not"
+}

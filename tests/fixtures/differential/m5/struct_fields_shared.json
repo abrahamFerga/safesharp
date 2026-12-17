@@ -1,0 +1,9 @@
+{
+  "id": "struct_fields_shared",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 15,
+  "rustExpected": "accept",
+  "expectedReason": "several shared loans of one struct, which can also be read"
+}

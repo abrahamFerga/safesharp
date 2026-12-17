@@ -1,0 +1,10 @@
+{
+  "id": "struct_primary_constructor",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "primary constructors",
+  "expectedReason": "primary constructors"
+}

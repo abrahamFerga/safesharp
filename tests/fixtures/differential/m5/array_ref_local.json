@@ -1,0 +1,8 @@
+{
+  "id": "array_ref_local",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "array ref local behaves as in C#"
+}

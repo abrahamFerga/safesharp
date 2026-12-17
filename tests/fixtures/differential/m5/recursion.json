@@ -1,0 +1,9 @@
+{
+  "id": "recursion",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 4,
+  "expectedOutput": "6765 9 True False\r\n1 29 45 51 52 65 87 96 113 166 234 236 244 264 344 350 364 368 410 427 429 471 479 498 509 514 549 550 601 621 643 650 661 683 695 701 751 756 758 791 865 875 880 885 890 959 980 980 992 992 \r\n",
+  "expectedReason": "direct, indirect and deep recursion with values and references"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "array_field_moved_out",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 5,
+  "rustExpected": "reject",
+  "expectedReason": "an array in a field stays with its object"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "struct_semantics",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "(1, 2) calls 0 length 5\r\n(10, 2) calls 0 length 104\r\n(22, 8) calls 2 length 548\r\n(48, 16) calls 0 length 2560\r\n(24, 8) calls 4 length 640\r\n(24, 8) calls 4 length 640\r\n(200, 16) calls 5 length 40256\r\n(200, 16) calls 5 length 40256\r\n(200, 16) calls 5 length 40256\r\n(5, 5) calls 0 length 50\r\n(7, 7) calls 1 length 98\r\n(200, 16) calls 5 length 40256\r\n(-200, -16) calls 0 length 40256\r\n(0, 0) calls 1 length 0\r\n(8, 8) calls 2 length 128\r\n(8, 18) calls 2 length 388\r\n(8, 13) calls 0 length 233\r\nTrue False False\r\n(0, 0) calls 0 length 0\r\n(-3, 7) calls 0 length 58\r\n(2, 2) calls 0 length 8\r\n",
+  "expectedReason": "structs are copied, and methods change the variable they are called on"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "remainder_of_smallest_int_by_minus_one",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before ",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "arithmetic overflow",
+  "expectedReason": ".NET also fails for the remainder"
+}

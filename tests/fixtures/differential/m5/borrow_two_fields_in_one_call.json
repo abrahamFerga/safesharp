@@ -1,0 +1,9 @@
+{
+  "id": "borrow_two_fields_in_one_call",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "rustExpected": "accept",
+  "expectedReason": "two fields can be borrowed together"
+}

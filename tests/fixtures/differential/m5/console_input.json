@@ -1,0 +1,10 @@
+{
+  "id": "console_input",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 24,
+  "input": "12 3\r\n\r\nabc 4\n5",
+  "expectedOutput": "<32><13><13><97><98><99><32>\r\n3 24 -1\r\n",
+  "expectedReason": "reads every character until the end of the input"
+}

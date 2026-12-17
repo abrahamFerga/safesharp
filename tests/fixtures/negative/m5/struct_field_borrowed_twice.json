@@ -1,0 +1,10 @@
+{
+  "id": "struct_field_borrowed_twice",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "two exclusive references to one field"
+}

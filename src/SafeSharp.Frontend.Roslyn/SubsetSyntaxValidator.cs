@@ -372,6 +372,12 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
+        if (type is TypeDeclarationSyntax { BaseList: { } bases })
+        {
+            Unsupported("base classes and interfaces", bases.GetLocation());
+            return false;
+        }
+
         return true;
     }
 

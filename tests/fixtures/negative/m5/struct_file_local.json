@@ -1,0 +1,10 @@
+{
+  "id": "struct_file_local",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "struct modifier 'file'",
+  "expectedReason": "file-local types"
+}

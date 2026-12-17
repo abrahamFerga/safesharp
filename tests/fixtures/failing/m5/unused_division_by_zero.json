@@ -1,0 +1,10 @@
+{
+  "id": "unused_division_by_zero",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before ",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedReason": "an unused result does not remove the check"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "syntax_static_constructor",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "constructor modifier 'static'",
+  "expectedReason": "static constructors"
+}

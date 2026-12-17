@@ -1,0 +1,10 @@
+{
+  "id": "syntax_stackalloc",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "C# syntax 'StackAllocArrayCreationExpression'",
+  "expectedReason": "spans"
+}

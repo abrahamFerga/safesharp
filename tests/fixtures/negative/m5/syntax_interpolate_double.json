@@ -1,0 +1,10 @@
+{
+  "id": "syntax_interpolate_double",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "a value of type 'double' in an interpolated string",
+  "expectedReason": "the shortest text of a floating-point number"
+}

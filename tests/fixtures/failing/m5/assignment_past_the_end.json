@@ -1,0 +1,10 @@
+{
+  "id": "assignment_past_the_end",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "before index value ",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedReason": "the value is evaluated before the index is checked"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "implicit_widening",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedReason": "implicit widening behaves as in C#"
+}

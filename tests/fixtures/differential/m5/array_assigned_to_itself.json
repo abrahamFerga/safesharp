@@ -1,0 +1,9 @@
+{
+  "id": "array_assigned_to_itself",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "rustExpected": "accept",
+  "expectedReason": "assigning an owner to itself keeps the array"
+}
