@@ -90,10 +90,12 @@ public class RandomOwnershipTests
             {
                 foreach (var level in new[] { OptimizationLevel.O0, OptimizationLevel.O3 })
                 {
-                    var run = CheckedHeap.Run(source, level);
-                    Assert.Equal(
-                        (LlvmEmitter.FailureStatus, "", $"safesharp: {Failures[exception]}\r\n"),
-                        (run.Process.ExitCode, run.Process.StandardOutput, run.Process.StandardError));
+                    foreach (var run in new[] { CheckedHeap.Run(source, level).Process, CheckedHeap.Execute(CheckedHeap.EmitModule(source), level) })
+                    {
+                        Assert.Equal(
+                            (LlvmEmitter.FailureStatus, "", $"safesharp: {Failures[exception]}\r\n"),
+                            (run.ExitCode, run.StandardOutput, run.StandardError));
+                    }
                 }
 
                 return "fails";

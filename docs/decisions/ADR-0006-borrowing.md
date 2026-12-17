@@ -55,7 +55,7 @@ SS203 (LoanEscapes) stays reserved. Nothing can trigger it while references cann
 - If every reference in the Rust program is used once more at the end of its scope, both compilers give the same verdict for programs that use one field per object, have no constant conditions, reach the end of every scope, and do not replace live owners (SS207).
 
 ## Test coverage
-- `tests/fixtures/differential/m3` and `tests/fixtures/negative/m3`, with Rust equivalents.
+- `tests/fixtures/differential/m3` and `tests/fixtures/negative/m3`, with Rust equivalents for the programs about ownership and loans.
 - `BorrowAnalysisTests`, `MirVerifierTests` with hand-built MIR, and `RandomMirTests` with loans.
 - `RandomOwnershipTests`: random programs with references, compared with rustc for every function, with .NET, and on the checked heap.
 

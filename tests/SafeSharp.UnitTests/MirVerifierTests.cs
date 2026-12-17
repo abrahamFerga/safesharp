@@ -555,6 +555,38 @@ public class MirVerifierTests
         }) });
     }
 
+    /// <summary>The backend compares whole types, so a part that does not belong to the kind could change the storage.</summary>
+    [Fact]
+    public void Rejects_types_with_parts_that_do_not_belong_to_their_kind()
+    {
+        var id = new ClassId(1);
+        var program = ArrayProgram(true, Block(Return));
+        program = program with { Classes = [.. program.Classes, new MirClass(id, "Other", [])] };
+        var main = program.Methods[0];
+        Assert.True(MirVerifier.TryVerify(program, out _, out var errors), string.Join('\n', errors));
+        foreach (var type in new[]
+        {
+            new MirType(MirTypeKind.Int32, id),
+            new MirType(MirTypeKind.Bool, id),
+            new MirType(MirTypeKind.Bool, ReferentKind: MirTypeKind.Bool),
+            new MirType(MirTypeKind.Owner, id, MirTypeKind.Bool),
+            new MirType(MirTypeKind.Array, ReferentKind: MirTypeKind.Int32),
+            new MirType(MirTypeKind.SharedReference, id, MirTypeKind.Bool),
+        })
+        {
+            AssertRejected($"local _2 has invalid type {type}", program with { Methods = program.Methods.SetItem(0, main with
+            {
+                Locals = main.Locals.SetItem(2, main.Locals[2] with { Type = type }),
+            }) });
+            AssertRejected($"invalid return type {type}", program with { Methods = program.Methods.SetItem(0, main with
+            {
+                ReturnType = type,
+                Locals = main.Locals.SetItem(0, main.Locals[0] with { Type = type }),
+            }) });
+            AssertRejected($"field F has invalid type {type}", program with { Classes = program.Classes.SetItem(1, program.Classes[1] with { Fields = [new MirField("F", type)] }) });
+        }
+    }
+
     [Fact]
     public void Rejects_array_accesses_without_a_live_array()
     {

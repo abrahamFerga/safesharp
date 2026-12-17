@@ -143,7 +143,7 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: empty or duplicate class name");
                 }
 
-                foreach (var field in type.Fields.Where(f => !f.Type.IsScalar))
+                foreach (var field in type.Fields.Where(f => !IsScalar(f.Type)))
                 {
                     Errors.Add($"{type.Name}: field {field.Name} has invalid type {field.Type}");
                 }
@@ -152,9 +152,17 @@ public static class MirVerifier
 
         private bool IsClass(ClassId id) => id.Index >= 0 && id.Index < program.Classes.Length;
 
-        private bool IsValue(MirType type) => type.IsScalar || type == MirType.Int32Array || (type.Kind == MirTypeKind.Owner && IsClass(type.Class));
+        // Whole types are compared, so that a type with a part that does not belong to its kind is never valid.
+        private static bool IsScalar(MirType type) => type == MirType.Int32 || type == MirType.Bool;
 
-        private bool IsVariable(MirType type) => IsValue(type) || (type.IsReference && type.Referent.IsScalar);
+        private bool IsValue(MirType type) =>
+            IsScalar(type) || type == MirType.Int32Array || (type == MirType.Owner(type.Class) && IsClass(type.Class));
+
+        private bool IsVariable(MirType type) =>
+            IsValue(type)
+            || (type.IsReference
+                && type.Referent.IsScalar
+                && type == MirType.Reference(type.Referent, type.Kind == MirTypeKind.ExclusiveReference));
 
         private bool IsMethod(MethodId id) => id.Index >= 0 && id.Index < program.Methods.Length;
 
