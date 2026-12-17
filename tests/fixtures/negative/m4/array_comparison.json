@@ -1,0 +1,10 @@
+{
+  "id": "array_comparison",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 19,
+  "diagnosticConstruct": "binary operator 'Equals' in this form",
+  "expectedReason": "reference comparison"
+}

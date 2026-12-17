@@ -1,0 +1,10 @@
+{
+  "id": "array_length_during_exclusive",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "the length is part of the array"
+}

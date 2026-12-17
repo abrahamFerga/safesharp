@@ -1,0 +1,9 @@
+{
+  "id": "array_resize",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 18,
+  "expectedReason": "a library method would replace the array"
+}

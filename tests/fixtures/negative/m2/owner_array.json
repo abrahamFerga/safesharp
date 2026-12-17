@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 6,
-  "diagnosticConstruct": "C# syntax 'ArrayCreationExpression'",
+  "diagnosticConstruct": "local 'a' of type 'Box[]?' in this form",
   "expectedReason": "array of owners"
 }

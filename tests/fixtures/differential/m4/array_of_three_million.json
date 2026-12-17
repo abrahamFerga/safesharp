@@ -1,0 +1,8 @@
+{
+  "id": "array_of_three_million",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedReason": "an allocation of several megabytes"
+}

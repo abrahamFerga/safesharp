@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.Loader;
 using System.Text;
 using System.Text.Json;
 using SafeSharp.Backend.LLVM;
@@ -109,6 +110,29 @@ internal static class ManagedOracle
 
     public static ProcessResult Execute(string assembly) =>
         NativeProgram.RequireFinished(assembly, ProcessRunner.Run(DotNet, ["exec", assembly], NativeProgram.TimeLimit));
+
+    /// <summary>
+    /// The type of the exception that ends the program, or null. Runs in this process, because Windows records an unhandled
+    /// exception of any other process in its event log.
+    /// </summary>
+    public static string? ExceptionOf(string assembly)
+    {
+        var context = new AssemblyLoadContext(name: null, isCollectible: true);
+        try
+        {
+            using var content = new MemoryStream(File.ReadAllBytes(assembly));
+            context.LoadFromStream(content).EntryPoint!.Invoke(null, BindingFlags.DoNotWrapExceptions, null, null, null);
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception.GetType().FullName;
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
 
     private static string Metadata(string key) =>
         typeof(ManagedOracle).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == key).Value!;

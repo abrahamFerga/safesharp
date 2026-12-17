@@ -152,6 +152,13 @@ internal sealed class MirOwnershipVerifier
                 Visit(binary.Left);
                 Visit(binary.Right);
                 break;
+            case MirRvalue.AllocateArray allocate:
+                Visit(allocate.Length);
+                break;
+            case MirRvalue.ArrayLength length:
+                RequireLive(length.Array, "length of");
+                RequireNoExclusiveLoan(length.Array, $"length of {length.Array}");
+                break;
             case MirRvalue.Allocate:
                 break;
             default:
@@ -168,11 +175,7 @@ internal sealed class MirOwnershipVerifier
                 break;
             case MirOperand.Copy copy:
                 RequireAccess(copy.Place, "read");
-                if (_loans.GetValueOrDefault(copy.Place.Root.Index) < 0)
-                {
-                    Error($"read of {copy.Place} during an exclusive loan");
-                }
-
+                RequireNoExclusiveLoan(copy.Place.Root, $"read of {copy.Place}");
                 break;
         }
     }
@@ -181,7 +184,7 @@ internal sealed class MirOwnershipVerifier
     {
         RequireAccess(place, "write");
         RequireNoLoan(place.Root, "write to");
-        if (place.Field is null && _method.Locals[place.Root.Index].Type.IsOwner)
+        if (!place.IsOwned && _method.Locals[place.Root.Index].Type.IsOwner)
         {
             if (_live.Contains(place.Root.Index))
             {
@@ -224,12 +227,25 @@ internal sealed class MirOwnershipVerifier
         _live = _live.Remove(local.Index);
     }
 
-    /// <summary>A field needs a live owner, and a referent needs a bound reference.</summary>
+    /// <summary>A field or element needs a live owner, and a referent needs a bound reference.</summary>
     private void RequireAccess(Place place, string what)
     {
-        if (place.Field is not null || place.IsReferent)
+        if (place.Index is { } index)
+        {
+            Visit(new MirOperand.Copy(new Place(index)));
+        }
+
+        if (place.IsOwned || place.IsReferent)
         {
             RequireLive(place.Root, $"{what} through");
+        }
+    }
+
+    private void RequireNoExclusiveLoan(LocalId root, string what)
+    {
+        if (_loans.GetValueOrDefault(root.Index) < 0)
+        {
+            Error($"{what} during an exclusive loan");
         }
     }
 

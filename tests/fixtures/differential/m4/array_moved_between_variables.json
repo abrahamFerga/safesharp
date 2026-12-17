@@ -1,0 +1,9 @@
+{
+  "id": "array_moved_between_variables",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "rustExpected": "accept",
+  "expectedReason": "assignment moves the array"
+}

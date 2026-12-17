@@ -1,0 +1,10 @@
+{
+  "id": "array_maybe_moved",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "moved on one path"
+}

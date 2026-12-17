@@ -1,0 +1,10 @@
+{
+  "id": "array_of_arrays",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 17,
+  "diagnosticConstruct": "local 'b' of type 'int[][]' in this form",
+  "expectedReason": "jagged array"
+}

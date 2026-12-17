@@ -1,0 +1,10 @@
+{
+  "id": "array_moved_by_assigned_value",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 18,
+  "rustExpected": "reject",
+  "expectedReason": "the value moves the array that is written"
+}

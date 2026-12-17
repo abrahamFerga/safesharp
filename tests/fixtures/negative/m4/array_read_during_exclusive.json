@@ -1,0 +1,10 @@
+{
+  "id": "array_read_during_exclusive",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "read of another element"
+}

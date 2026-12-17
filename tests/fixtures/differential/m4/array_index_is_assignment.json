@@ -1,0 +1,8 @@
+{
+  "id": "array_index_is_assignment",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 72,
+  "expectedReason": "the value reads the variable that the index assigned"
+}

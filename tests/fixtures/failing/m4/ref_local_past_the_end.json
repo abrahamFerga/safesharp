@@ -1,0 +1,9 @@
+{
+  "id": "ref_local_past_the_end",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "array index out of range",
+  "expectedReason": "the reference is checked although it is not used"
+}

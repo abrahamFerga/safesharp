@@ -1,0 +1,10 @@
+{
+  "id": "array_borrowed_after_move",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "reference to an element of a moved array"
+}

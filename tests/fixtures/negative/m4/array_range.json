@@ -1,0 +1,10 @@
+{
+  "id": "array_range",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "C# syntax 'RangeExpression'",
+  "expectedReason": "a range copies the array"
+}

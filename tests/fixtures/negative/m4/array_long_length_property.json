@@ -1,0 +1,10 @@
+{
+  "id": "array_long_length_property",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "C# syntax 'SimpleMemberAccessExpression'",
+  "expectedReason": "other member of System.Array"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "array_passed_without_being_used",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "rustExpected": "accept",
+  "expectedReason": "the callee frees the array"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "array_assignment_as_value",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 21,
+  "expectedReason": "the value of an element assignment"
+}

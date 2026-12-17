@@ -1,0 +1,10 @@
+{
+  "id": "array_moved_twice",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 18,
+  "rustExpected": "reject",
+  "expectedReason": "the same array as two arguments"
+}

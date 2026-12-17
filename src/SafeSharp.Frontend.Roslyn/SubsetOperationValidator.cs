@@ -8,8 +8,8 @@ namespace SafeSharp.Frontend.Roslyn;
 
 /// <summary>
 /// Second allowlist: every class, method signature and bound operation, including compiler-synthesized ones, must have a
-/// supported shape and only scalar or owner types. References must borrow a scalar variable or field directly. Syntax
-/// alone cannot see implicit conversions, the meaning of type names, user-defined operators or overflow contexts.
+/// supported shape and only scalar or owner types. References must borrow a scalar variable, field or element directly.
+/// Syntax alone cannot see implicit conversions, the meaning of type names, user-defined operators or overflow contexts.
 /// </summary>
 internal sealed class SubsetOperationValidator(Compilation compilation, DiagnosticSink sink)
 {
@@ -25,7 +25,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>Checks a class that is used as an owner type, see ADR-0005.</summary>
     public void Validate(ClassDeclarationSyntax syntax, INamedTypeSymbol type)
     {
-        if (!IsOwner(type))
+        if (!IsOwnerClass(type))
         {
             Unsupported($"this form of class '{type.Name}'", syntax.Identifier.GetLocation());
         }
@@ -113,7 +113,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         type?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Boolean;
 
     /// <summary>Only types declared in the program have declaring syntax.</summary>
-    private static bool IsOwner(ITypeSymbol? type) =>
+    private static bool IsOwnerClass(ITypeSymbol? type) =>
         type is INamedTypeSymbol
         {
             TypeKind: TypeKind.Class,
@@ -129,6 +129,16 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             DeclaringSyntaxReferences.Length: 1,
         };
 
+    private static bool IsArray(ITypeSymbol? type) =>
+        type is IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Int32 };
+
+    private static bool IsOwner(ITypeSymbol? type) => IsOwnerClass(type) || IsArray(type);
+
+    public static bool IsArrayLength(ISymbol? member) =>
+        member is IPropertySymbol { Name: "Length", IsIndexer: false, ContainingType.SpecialType: SpecialType.System_Array };
+
+    private static bool IsVariable(IOperation operation) => operation is ILocalReferenceOperation or IParameterReferenceOperation;
+
     /// <summary>A type of locals, parameters, return values and expressions.</summary>
     private static bool IsValue(ITypeSymbol? type) => IsScalar(type) || IsOwner(type);
 
@@ -143,7 +153,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             IsFixedSizeBuffer: false,
             IsImplicitlyDeclared: false,
             RefKind: RefKind.None,
-        } && IsScalar(field.Type) && IsOwner(field.ContainingType);
+        } && IsScalar(field.Type) && IsOwnerClass(field.ContainingType);
 
     private static bool IsInt(IOperation operation) => operation.Type?.SpecialType == SpecialType.System_Int32;
 
@@ -183,9 +193,24 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case IObjectCreationOperation creation:
                 return creation is { Initializer: null, Arguments.IsEmpty: true, Constructor: { IsImplicitlyDeclared: true, Parameters.IsEmpty: true } }
-                    && IsOwner(creation.Type)
+                    && IsOwnerClass(creation.Type)
                         ? null
                         : $"this form of creating '{creation.Type?.ToDisplayString()}'";
+
+            case IArrayCreationOperation creation:
+                return creation is not { Initializer: null, DimensionSizes: [var length] } || !IsArray(creation.Type)
+                    ? $"this form of creating '{creation.Type?.ToDisplayString()}'"
+                    : IsInt(length) ? null : $"array length of type '{length.Type?.ToDisplayString()}'";
+
+            case IArrayElementReferenceOperation element:
+                return element is not { Indices: [var index] } || !IsVariable(element.ArrayReference)
+                    ? "element access on anything other than a local or parameter"
+                    : IsInt(index) ? null : $"array index of type '{index.Type?.ToDisplayString()}'";
+
+            case IPropertyReferenceOperation property:
+                return IsArrayLength(property.Property) && property is { Arguments.IsEmpty: true, Instance: { } array } && IsVariable(array)
+                    ? null
+                    : $"property '{property.Property.ToDisplayString()}'";
 
             case IFieldReferenceOperation field:
                 if (field is not { IsDeclaration: false, Instance: { } instance } || !IsSupported(field.Field))
@@ -193,7 +218,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                     return $"field '{field.Field.ToDisplayString()}'";
                 }
 
-                return instance is ILocalReferenceOperation or IParameterReferenceOperation
+                return IsVariable(instance)
                     ? null
                     : "field access on anything other than a local or parameter";
 
@@ -238,10 +263,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// </summary>
     private static string? RejectAssignment(ISimpleAssignmentOperation assignment)
     {
-        bool isVariable = assignment.Target is ILocalReferenceOperation or IParameterReferenceOperation;
-        if (assignment.IsRef || !(isVariable || assignment.Target is IFieldReferenceOperation))
+        bool isVariable = IsVariable(assignment.Target);
+        if (assignment.IsRef || !(isVariable || assignment.Target is IFieldReferenceOperation or IArrayElementReferenceOperation))
         {
-            return "assignment to anything other than a local, parameter or field";
+            return "assignment to anything other than a local, parameter, field or element";
         }
 
         if (IsOwner(assignment.Type))
@@ -318,8 +343,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         ILocalReferenceOperation { Local.RefKind: not RefKind.None }
             or IParameterReferenceOperation { Parameter.RefKind: not RefKind.None } => "borrowing through another reference",
-        ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation => null,
-        _ => "borrowing anything other than a local, parameter or field",
+        ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation => null,
+        _ => "borrowing anything other than a local, parameter, field or element",
     };
 
     private static string? RejectLocal(ILocalSymbol local) =>

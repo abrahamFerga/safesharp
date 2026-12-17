@@ -129,6 +129,7 @@ public static class BorrowAnalysis
 
         private void Borrow(MirRvalue.Borrow borrow, MirStatement.Assign assign)
         {
+            ReadIndex(borrow.Place, assign.Span);
             if (FirstLoan(borrow.Place.Root) is { } existing && (borrow.IsExclusive || !existing.IsShared))
             {
                 string how = borrow.IsExclusive ? "exclusively" : "again";
@@ -152,6 +153,12 @@ public static class BorrowAnalysis
                     Read(binary.Left, span);
                     Read(binary.Right, span);
                     break;
+                case MirRvalue.AllocateArray allocate:
+                    Read(allocate.Length, span);
+                    break;
+                case MirRvalue.ArrayLength length:
+                    ReadVariable(length.Array, span);
+                    break;
                 case MirRvalue.Allocate:
                     break;
                 default:
@@ -163,8 +170,9 @@ public static class BorrowAnalysis
         {
             switch (operand)
             {
-                case MirOperand.Copy { Place: { IsReferent: false } place } when FirstLoan(place.Root) is { IsShared: false } loan:
-                    Report(DiagnosticCodes.AccessWhileBorrowed, "cannot be read", loan, span);
+                case MirOperand.Copy { Place: { IsReferent: false } place }:
+                    ReadIndex(place, span);
+                    ReadVariable(place.Root, span);
                     break;
                 case MirOperand.Move move when FirstLoan(move.Source) is { } loan:
                     Report(DiagnosticCodes.MoveWhileBorrowed, "cannot be moved", loan, span);
@@ -172,8 +180,25 @@ public static class BorrowAnalysis
             }
         }
 
+        private void ReadIndex(Place place, SourceSpan? span)
+        {
+            if (place.Index is { } index)
+            {
+                ReadVariable(index, span);
+            }
+        }
+
+        private void ReadVariable(LocalId root, SourceSpan? span)
+        {
+            if (FirstLoan(root) is { IsShared: false } loan)
+            {
+                Report(DiagnosticCodes.AccessWhileBorrowed, "cannot be read", loan, span);
+            }
+        }
+
         private void Write(Place destination, SourceSpan? span)
         {
+            ReadIndex(destination, span);
             if (!destination.IsReferent && FirstLoan(destination.Root) is { } loan)
             {
                 Report(DiagnosticCodes.AccessWhileBorrowed, "cannot be assigned", loan, span);

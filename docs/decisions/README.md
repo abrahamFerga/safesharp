@@ -10,3 +10,4 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0004](ADR-0004-self-hosting.md) | Self-hosting direction (post-M5) |
 | [ADR-0005](ADR-0005-ownership.md) | Ownership, moves and drops |
 | [ADR-0006](ADR-0006-borrowing.md) | Lexical borrowing |
+| [ADR-0007](ADR-0007-arrays.md) | Arrays and failing operations |

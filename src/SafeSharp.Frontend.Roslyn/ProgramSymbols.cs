@@ -55,6 +55,7 @@ internal sealed class ProgramSymbols
         SpecialType.System_Boolean => MirType.Bool,
         SpecialType.System_Void => MirType.Void,
         _ when _classes.TryGetValue(type, out var id) => MirType.Owner(id),
+        _ when type is IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Int32 } => MirType.Int32Array,
         _ => throw new InvalidOperationException($"Validation should have rejected type {type.ToDisplayString()}."),
     };
 }

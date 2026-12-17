@@ -1,0 +1,10 @@
+{
+  "id": "array_assignment_as_a_value",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 19,
+  "diagnosticConstruct": "use of an owner assignment as a value",
+  "expectedReason": "the value would be a second owner"
+}

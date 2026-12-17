@@ -1,0 +1,10 @@
+{
+  "id": "array_in_parameter",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "parameter 'p' of type 'int[]' in this form",
+  "expectedReason": "in on an array is not deep immutability"
+}

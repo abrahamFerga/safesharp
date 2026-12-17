@@ -1,0 +1,8 @@
+{
+  "id": "array_with_class_owner",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 9,
+  "expectedReason": "arrays and objects of classes in one program"
+}

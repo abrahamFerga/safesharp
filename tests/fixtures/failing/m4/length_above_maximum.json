@@ -1,0 +1,9 @@
+{
+  "id": "length_above_maximum",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OutOfMemoryException",
+  "nativeFailure": "out of memory",
+  "expectedReason": "one more than .NET supports"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "array_first_and_last_element",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 79,
+  "rustExpected": "accept",
+  "expectedReason": "both ends are valid"
+}

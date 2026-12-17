@@ -58,6 +58,15 @@ public class BorrowAnalysisTests
     [InlineData("ref int a = ref p.Value; p.Flag = true; return 0;", "SS208")]
     [InlineData("ref readonly int a = ref p.Value; p.Flag = true; return 0;", "SS208")]
     [InlineData("ref int a = ref p.Value; p = new Box(); return 0;", "SS207", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref n; return b[n];", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref n; b[n] = 1; return 0;", "SS208")]
+    [InlineData("ref int a = ref n; var b = new int[n]; return 0;", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref n; ref int d = ref b[n]; return 0;", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref b[0]; return b.Length;", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref b[0]; return b[1];", "SS208")]
+    [InlineData("var b = new int[3]; ref readonly int a = ref b[0]; b[1] = b.Length; return 0;", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref b[0]; ref int d = ref b[1]; return 0;", "SS202")]
+    [InlineData("var b = new int[3]; ref int a = ref b[0]; var d = b; return 0;", "SS201")]
     [InlineData("ref int a = ref p.Value; p = p; return 0;", "SS201", "SS207", "SS208")]
 
     // Loans of arguments.

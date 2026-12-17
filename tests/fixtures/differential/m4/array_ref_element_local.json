@@ -1,0 +1,9 @@
+{
+  "id": "array_ref_element_local",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 15,
+  "rustExpected": "accept",
+  "expectedReason": "the loan of an element ends with its block"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "array_write_during_shared",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "write to another element"
+}

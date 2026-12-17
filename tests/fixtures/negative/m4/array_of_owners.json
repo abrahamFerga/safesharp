@@ -1,0 +1,10 @@
+{
+  "id": "array_of_owners",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 19,
+  "diagnosticConstruct": "local 'b' of type 'Box[]' in this form",
+  "expectedReason": "element type"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "array_clone",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 18,
+  "expectedReason": "a library method would copy the array"
+}

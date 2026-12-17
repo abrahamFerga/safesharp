@@ -1,0 +1,9 @@
+{
+  "id": "array_index_borrows_the_same_array",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 31,
+  "rustExpected": "accept",
+  "expectedReason": "the loan ends before the element is read"
+}

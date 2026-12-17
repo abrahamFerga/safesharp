@@ -1,0 +1,10 @@
+{
+  "id": "array_element_read_in_later_argument",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 18,
+  "rustExpected": "reject",
+  "expectedReason": "the array is loaned until the call returns"
+}

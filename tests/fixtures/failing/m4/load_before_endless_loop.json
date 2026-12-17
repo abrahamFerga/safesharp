@@ -1,0 +1,9 @@
+{
+  "id": "load_before_endless_loop",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "array index out of range",
+  "expectedReason": "the failure happens before the loop"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "array_index_during_loan",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "the index variable is loaned exclusively"
+}

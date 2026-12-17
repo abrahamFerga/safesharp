@@ -1,0 +1,9 @@
+{
+  "id": "array_two_arguments",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "rustExpected": "accept",
+  "expectedReason": "two arrays in one call"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "minimum_length",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "negative array length",
+  "expectedReason": "the smallest length"
+}

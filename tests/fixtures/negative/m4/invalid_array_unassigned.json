@@ -1,0 +1,9 @@
+{
+  "id": "invalid_array_unassigned",
+  "stage": "M4",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0165",
+  "diagnosticLine": 18,
+  "expectedReason": "the official compiler reports it"
+}

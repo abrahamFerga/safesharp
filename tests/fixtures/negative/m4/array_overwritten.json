@@ -1,0 +1,10 @@
+{
+  "id": "array_overwritten",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS207",
+  "diagnosticLine": 18,
+  "rustExpected": "accept",
+  "expectedReason": "the old array would have to be freed"
+}

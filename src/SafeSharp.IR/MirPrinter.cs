@@ -38,6 +38,7 @@ public static class MirPrinter
         MirTypeKind.Int32 => "i32",
         MirTypeKind.Bool => "bool",
         MirTypeKind.Owner => $"Own<{classes[type.Class.Index].Name}>", // Distinct from scalars: a class can be named i32.
+        MirTypeKind.Array => "Own<i32[]>",
         MirTypeKind.SharedReference => $"in {TypeName(classes, type.Referent)}",
         MirTypeKind.ExclusiveReference => $"ref {TypeName(classes, type.Referent)}",
         _ => throw new InvalidOperationException($"Unknown type {type}."),
@@ -83,6 +84,8 @@ public static class MirPrinter
     private static string Format(MirProgram program, MirRvalue value) => value switch
     {
         MirRvalue.Allocate a => $"allocate {program.Classes[a.Class.Index].Name}",
+        MirRvalue.AllocateArray a => $"allocate i32[{Format(a.Length)}]",
+        MirRvalue.ArrayLength l => $"length {l.Array}",
         MirRvalue.Borrow b => $"borrow {(b.IsExclusive ? "exclusive" : "shared")} {b.Place}",
         MirRvalue.Use u => Format(u.Operand),
         MirRvalue.Binary b => $"{b.Operator}({Format(b.Left)}, {Format(b.Right)})",

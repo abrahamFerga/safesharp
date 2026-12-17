@@ -1,0 +1,8 @@
+{
+  "id": "array_in_short_circuit",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedReason": "the right operand is not evaluated past the end"
+}

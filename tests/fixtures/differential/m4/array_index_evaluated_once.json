@@ -1,0 +1,9 @@
+{
+  "id": "array_index_evaluated_once",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 15,
+  "rustExpected": "accept",
+  "expectedReason": "the index has a side effect"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "array_of_native_int",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 17,
+  "diagnosticConstruct": "local 'b' of type 'nint[]' in this form",
+  "expectedReason": "element type with an ordinary name"
+}

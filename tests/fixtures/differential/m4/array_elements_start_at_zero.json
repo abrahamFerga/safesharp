@@ -1,0 +1,8 @@
+{
+  "id": "array_elements_start_at_zero",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "expectedReason": "zero initialization"
+}

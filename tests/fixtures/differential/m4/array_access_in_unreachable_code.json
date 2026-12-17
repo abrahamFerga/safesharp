@@ -1,0 +1,8 @@
+{
+  "id": "array_access_in_unreachable_code",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedReason": "code that never runs cannot fail"
+}

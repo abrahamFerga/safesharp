@@ -1,0 +1,8 @@
+{
+  "id": "array_index_wraps",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 9,
+  "expectedReason": "index arithmetic wraps at 32 bits"
+}

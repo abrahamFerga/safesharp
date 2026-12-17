@@ -59,10 +59,27 @@ public class LlvmEmitterTests
         }
         """;
 
+    private const string EveryArrayOperation = """
+        static class Program
+        {
+            static int[] Fill(int[] a, int value) { a[a.Length - 1] = value; return a; }
+            static void Add(ref int x, in int y) { x = x + y; }
+            static int Main()
+            {
+                int n = 4;
+                var a = Fill(new int[n], 7);
+                var b = new int[0];
+                Add(ref a[n - 1], in n);
+                return a[3];
+            }
+        }
+        """;
+
     [Theory]
     [InlineData(EveryOperation)]
     [InlineData(EveryOwnerOperation)]
     [InlineData(EveryReferenceOperation)]
+    [InlineData(EveryArrayOperation)]
     public void Never_emits_unjustified_optimizer_assumptions(string source)
     {
         string module = Emit(source);
@@ -102,7 +119,7 @@ public class LlvmEmitterTests
         string module = Emit(EveryOwnerOperation);
 
         Assert.Equal(
-            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @abort()"],
+            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare void @_exit(i32)"],
             module.Split('\n').Where(l => l.StartsWith("declare", StringComparison.Ordinal)));
         Assert.Contains("%\"Empty\" = type { i8 }\n", module);
         Assert.Contains("%\"Mixed\" = type { i8, i32, i8 }\n", module);
@@ -118,6 +135,44 @@ public class LlvmEmitterTests
 
         // Otherwise a reference to a local would read or write memory next to it.
         Assert.All([module, Emit(EveryOperation), Emit(EveryReferenceOperation)], m => Assert.DoesNotMatch("(alloca|load|store) i1 ?", m));
+    }
+
+    [Fact]
+    public void Computes_element_addresses_only_after_the_bounds_check()
+    {
+        string module = Emit(EveryArrayOperation);
+
+        // The only address computation on elements is in the function that checks the index.
+        string element = Regex.Match(module, @"define internal ptr @safesharp_element\(.*?\n}\n", RegexOptions.Singleline).Value;
+        Assert.Equal(1, Regex.Count(module, "getelementptr i32"));
+        Assert.Matches(@"%valid = icmp ult i32 %index, %length\n  br i1 %valid, label %done, label %invalid\n(.*\n)*done:\n(.*\n)*  %element = getelementptr i32", element);
+
+        // One for the store in Fill, one for the loan and one for the last read.
+        Assert.Equal(3, Regex.Count(module, "call ptr @safesharp_element\\("));
+    }
+
+    /// <summary>
+    /// Tests at run time cannot tell these details from slightly wrong ones without allocating many gigabytes, or
+    /// because the C runtime of this platform is more lenient than the C standard.
+    /// </summary>
+    [Theory]
+    [InlineData("%excessive = icmp sgt i32 %length, 2147483591")] // Array.MaxLength
+    [InlineData("%count = zext i32 %length to i64\n  %bytes = mul i64 %count, 4\n")]
+    [InlineData("%size = select i1 %empty, i64 1, i64 %bytes\n  %elements = call ptr @safesharp_allocate(i64 %size)")]
+    [InlineData("call void @_exit(i32 134)")]
+    public void Array_allocation_uses_the_documented_limits(string instructions)
+    {
+        Assert.Equal(2_147_483_591, System.Array.MaxLength);
+        Assert.Contains(instructions, Emit(EveryArrayOperation));
+    }
+
+    [Fact]
+    public void Contains_the_runtime_only_if_the_program_owns_memory()
+    {
+        Assert.Contains("@calloc", Emit(EveryArrayOperation));
+        Assert.Contains("@calloc", Emit(EveryOwnerOperation));
+        Assert.DoesNotContain("@calloc", Emit(EveryOperation));
+        Assert.DoesNotContain("@safesharp", Emit(EveryOperation));
     }
 
     [Fact]

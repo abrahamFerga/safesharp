@@ -1,0 +1,9 @@
+{
+  "id": "invalid_array_size_in_type",
+  "stage": "M4",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0270",
+  "diagnosticLine": 17,
+  "expectedReason": "the official compiler reports it"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "load_at_minimum",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "array index out of range",
+  "expectedReason": "the smallest index"
+}

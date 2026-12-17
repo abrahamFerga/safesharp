@@ -1,0 +1,8 @@
+{
+  "id": "array_neighbors_are_independent",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 123,
+  "expectedReason": "element addresses do not overlap"
+}

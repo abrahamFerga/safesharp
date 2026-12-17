@@ -30,8 +30,11 @@ public enum MirTypeKind
     Int32,
     Bool,
 
-    /// <summary>Unique ownership of one heap object.</summary>
+    /// <summary>Unique ownership of one object of a class.</summary>
     Owner,
+
+    /// <summary>Unique ownership of one array of ints.</summary>
+    Array,
 
     /// <summary>Reads a borrowed scalar.</summary>
     SharedReference,
@@ -40,17 +43,19 @@ public enum MirTypeKind
     ExclusiveReference,
 }
 
-/// <param name="Class">The class of the owned object; meaningful only if <paramref name="Kind"/> is Owner.</param>
+/// <param name="Class">The class of the owned object; meaningful only for <see cref="MirTypeKind.Owner"/>.</param>
 /// <param name="ReferentKind">The type of the borrowed scalar; meaningful only for references.</param>
 public readonly record struct MirType(MirTypeKind Kind, ClassId Class = default, MirTypeKind ReferentKind = MirTypeKind.Void)
 {
     public static readonly MirType Void = new(MirTypeKind.Void);
     public static readonly MirType Int32 = new(MirTypeKind.Int32);
     public static readonly MirType Bool = new(MirTypeKind.Bool);
+    public static readonly MirType Int32Array = new(MirTypeKind.Array);
 
     public bool IsScalar => Kind is MirTypeKind.Int32 or MirTypeKind.Bool;
 
-    public bool IsOwner => Kind == MirTypeKind.Owner;
+    /// <summary>Whether a value owns heap memory: an object of a class or an array.</summary>
+    public bool IsOwner => Kind is MirTypeKind.Owner or MirTypeKind.Array;
 
     public bool IsReference => Kind is MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference;
 
@@ -62,7 +67,7 @@ public readonly record struct MirType(MirTypeKind Kind, ClassId Class = default,
         new(isExclusive ? MirTypeKind.ExclusiveReference : MirTypeKind.SharedReference, ReferentKind: referent.Kind);
 
     public override string ToString() =>
-        IsOwner ? $"Owner({Class.Index})" : IsReference ? $"{Kind}({ReferentKind})" : Kind.ToString();
+        Kind == MirTypeKind.Owner ? $"Owner({Class.Index})" : IsReference ? $"{Kind}({ReferentKind})" : Kind.ToString();
 }
 
 public sealed record MirField(string Name, MirType Type);
@@ -80,11 +85,19 @@ public enum MirLocalKind
 public sealed record MirLocal(LocalId Id, MirType Type, MirLocalKind Kind, string? Name);
 
 /// <summary>
-/// A storage location: a whole local, a field of the object that the local owns, or the scalar that it refers to.
+/// A storage location: a whole local, a field or array element that the local owns, or the scalar that it refers to.
 /// </summary>
-public readonly record struct Place(LocalId Root, FieldId? Field = null, bool IsReferent = false)
+/// <param name="Index">
+/// The local that holds the index of an element. Every use of the place checks it against the length, so no MIR can
+/// express an unchecked access.
+/// </param>
+public readonly record struct Place(LocalId Root, FieldId? Field = null, bool IsReferent = false, LocalId? Index = null)
 {
-    public override string ToString() => $"{(IsReferent ? "*" : "")}{Root}{(Field is { } field ? $".{field.Index}" : "")}";
+    /// <summary>Whether the place is in the memory that the local owns.</summary>
+    public bool IsOwned => Field is not null || Index is not null;
+
+    public override string ToString() =>
+        $"{(IsReferent ? "*" : "")}{Root}{(Field is { } field ? $".{field.Index}" : "")}{(Index is { } index ? $"[{index}]" : "")}";
 }
 
 public abstract record MirOperand
@@ -143,8 +156,14 @@ public abstract record MirRvalue
     /// <summary>A new object with every field zero.</summary>
     public sealed record Allocate(ClassId Class) : MirRvalue;
 
+    /// <summary>A new array of ints with every element zero. A negative or excessive length ends the program.</summary>
+    public sealed record AllocateArray(MirOperand Length) : MirRvalue;
+
+    /// <summary>The number of elements of an array.</summary>
+    public sealed record ArrayLength(LocalId Array) : MirRvalue;
+
     /// <summary>
-    /// A reference to a scalar variable or field. It starts a loan of the whole root variable, see ADR-0006. The
+    /// A reference to a scalar variable, field or element. It starts a loan of the whole root variable, see ADR-0006. The
     /// reference local that receives it identifies the loan.
     /// </summary>
     public sealed record Borrow(Place Place, bool IsExclusive) : MirRvalue;
@@ -163,7 +182,7 @@ public abstract record MirStatement
     /// </summary>
     public sealed record StorageDead(LocalId Local) : MirStatement;
 
-    /// <summary>Frees the object that the local owns.</summary>
+    /// <summary>Frees the object or array that the local owns.</summary>
     public sealed record Drop(LocalId Owner) : MirStatement;
 }
 

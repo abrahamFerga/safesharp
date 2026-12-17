@@ -1,0 +1,8 @@
+{
+  "id": "array_in_parentheses",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 6,
+  "expectedReason": "parentheses around the array"
+}

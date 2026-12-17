@@ -1,0 +1,9 @@
+{
+  "id": "array_index_of_reference_is_fixed",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 60,
+  "rustExpected": "accept",
+  "expectedReason": "changing the index variable does not move the reference"
+}

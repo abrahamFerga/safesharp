@@ -1,0 +1,10 @@
+{
+  "id": "array_two_exclusive_elements",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 18,
+  "rustExpected": "reject",
+  "expectedReason": "all elements of an array overlap"
+}

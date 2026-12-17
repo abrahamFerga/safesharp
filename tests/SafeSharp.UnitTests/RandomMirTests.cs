@@ -17,20 +17,21 @@ public class RandomMirTests
     private const int Integer = FirstOwner + OwnerCount;
     private const int FirstReference = Integer + 1;
     private const int ReferenceCount = 2;
-    private static readonly MirType Box = MirType.Owner(new ClassId(0));
     private static readonly MirOperand Condition = new MirOperand.Copy(new Place(new LocalId(1)));
     private static readonly MirRvalue One = new MirRvalue.Use(new MirOperand.ConstInt32(1));
 
     [Theory]
-    [InlineData(false, 400)]
-    [InlineData(true, 100)]
-    public void Analysis_is_exact_and_accepted_programs_are_memory_safe(bool hasReferences, int minimumAccepted)
+    [InlineData(false, false, 400)]
+    [InlineData(true, false, 100)]
+    [InlineData(false, true, 400)]
+    [InlineData(true, true, 80)]
+    public void Analysis_is_exact_and_accepted_programs_are_memory_safe(bool hasReferences, bool hasArrays, int minimumAccepted)
     {
         int accepted = 0;
         for (int seed = 0; seed < 4_000; seed++)
         {
             var random = new Random(seed);
-            var program = Generate(random, hasReferences);
+            var program = Generate(random, hasReferences, hasArrays);
             Assert.Empty(MirVerifier.CheckLowered(program));
 
             var result = OwnershipAnalysis.Run(program);
@@ -68,17 +69,21 @@ public class RandomMirTests
 
     /// <summary>
     /// <c>int Main()</c> with a bool, an int, three owners and two references. All but the references are initialized at
-    /// the start, as C# definite assignment guarantees for everything that is used.
+    /// the start, as C# definite assignment guarantees for everything that is used. The owners own either objects of a
+    /// class or arrays, whose elements are accessed with the int as the index.
     /// </summary>
-    private static MirProgram Generate(Random random, bool hasReferences)
+    private static MirProgram Generate(Random random, bool hasReferences, bool hasArrays)
     {
+        var owned = hasArrays ? MirType.Int32Array : MirType.Owner(new ClassId(0));
+        var integer = new Place(new LocalId(Integer));
         int line = 0;
         SourceSpan NextSpan() => new("random", ++line, 1, line, 2);
         MirStatement Assign(Place destination, MirRvalue value) => new MirStatement.Assign(destination, value, NextSpan());
         MirStatement Read(Place source) => Assign(new Place(LocalId.Return), new MirRvalue.Use(new MirOperand.Copy(source)));
         LocalId AnyOwner() => new(FirstOwner + random.Next(OwnerCount));
-        Place AnyField() => new(AnyOwner(), new FieldId(0));
-        MirStatement New(LocalId owner) => Assign(new Place(owner), new MirRvalue.Allocate(new ClassId(0)));
+        Place AnyField() => hasArrays ? new(AnyOwner(), Index: integer.Root) : new(AnyOwner(), new FieldId(0));
+        MirStatement New(LocalId owner) => Assign(
+            new Place(owner), hasArrays ? new MirRvalue.AllocateArray(new MirOperand.Copy(integer)) : new MirRvalue.Allocate(new ClassId(0)));
 
         int blockCount = random.Next(1, 9);
         var bodies = new List<MirStatement>[blockCount];
@@ -92,9 +97,10 @@ public class RandomMirTests
                     0 => New(AnyOwner()),
                     1 => Assign(new Place(AnyOwner()), new MirRvalue.Use(new MirOperand.Move(AnyOwner()))),
                     2 => Assign(AnyField(), One),
+                    3 when hasArrays && random.Next(2) == 0 => Assign(new Place(LocalId.Return), new MirRvalue.ArrayLength(AnyOwner())),
                     3 => Read(AnyField()),
-                    4 => Assign(new Place(new LocalId(Integer)), One),
-                    _ => Read(new Place(new LocalId(Integer))),
+                    4 => Assign(integer, One),
+                    _ => Read(integer),
                 });
             }
         }
@@ -103,7 +109,7 @@ public class RandomMirTests
         for (int i = 0; hasReferences && i < ReferenceCount; i++)
         {
             var reference = new LocalId(FirstReference + i);
-            var borrowed = random.Next(3) == 0 ? new Place(new LocalId(Integer)) : AnyField();
+            var borrowed = random.Next(3) == 0 ? integer : AnyField();
             MirStatement borrow = Assign(new Place(reference), new MirRvalue.Borrow(borrowed, isExclusive[i]));
             var referent = new Place(reference, IsReferent: true);
             var use = isExclusive[i] && random.Next(2) == 0 ? Assign(referent, One) : Read(referent);
@@ -138,7 +144,7 @@ public class RandomMirTests
                 _ => new MirTerminator.Call(
                     new MethodId(2),
                     [new MirOperand.Move(new LocalId(FirstReference)), new MirOperand.Move(AnyOwner())],
-                    random.Next(2) == 0 ? new Place(new LocalId(Integer)) : AnyField(),
+                    random.Next(2) == 0 ? integer : AnyField(),
                     AnyBlock(),
                     NextSpan()),
             };
@@ -146,7 +152,7 @@ public class RandomMirTests
             [
                 new MirStatement.Assign(new Place(LocalId.Return), One),
                 new MirStatement.Assign(new Place(new LocalId(1)), new MirRvalue.Use(new MirOperand.ConstBool(true))),
-                new MirStatement.Assign(new Place(new LocalId(Integer)), One),
+                new MirStatement.Assign(integer, One),
                 .. Enumerable.Range(FirstOwner, OwnerCount).Select(o => New(new LocalId(o))),
             ];
             IEnumerable<MirStatement> scopeEnds = terminator is MirTerminator.Return
@@ -167,13 +173,13 @@ public class RandomMirTests
                     [
                         new MirLocal(LocalId.Return, MirType.Int32, MirLocalKind.Return, null),
                         new MirLocal(new LocalId(1), MirType.Bool, MirLocalKind.User, "c"),
-                        .. Enumerable.Range(0, OwnerCount).Select(i => new MirLocal(new LocalId(FirstOwner + i), Box, MirLocalKind.User, $"o{i}")),
+                        .. Enumerable.Range(0, OwnerCount).Select(i => new MirLocal(new LocalId(FirstOwner + i), owned, MirLocalKind.User, $"o{i}")),
                         new MirLocal(new LocalId(Integer), MirType.Int32, MirLocalKind.User, "n"),
                         .. references.Select((type, i) => new MirLocal(new LocalId(FirstReference + i), type, MirLocalKind.User, $"r{i}")),
                     ],
                     KeepReachable(blocks)),
-                Callee(1, "Program.Take(Own<Box>)", MirType.Void, Box),
-                Callee(2, "Program.Use(ref i32,Own<Box>)", MirType.Int32, references[0], Box),
+                Callee(1, "Program.Take(owner)", MirType.Void, owned),
+                Callee(2, "Program.Use(reference,owner)", MirType.Int32, references[0], owned),
             ],
             new MethodId(0));
     }
@@ -251,7 +257,7 @@ public class RandomMirTests
                 continue;
             }
 
-            if (assign is { Destination: { Field: null } self, Value: MirRvalue.Use { Operand: MirOperand.Move own } } && own.Source == self.Root)
+            if (assign is { Destination: { IsOwned: false } self, Value: MirRvalue.Use { Operand: MirOperand.Move own } } && own.Source == self.Root)
             {
                 yield return new Step(Effect.AssignToItself, self.Root.Index, line);
                 continue;
@@ -260,20 +266,39 @@ public class RandomMirTests
             switch (assign.Value)
             {
                 case MirRvalue.Borrow borrow:
+                    foreach (var step in IndexReads(borrow.Place, line))
+                    {
+                        yield return step;
+                    }
+
                     var effect = borrow.IsExclusive ? Effect.BorrowExclusive : Effect.BorrowShared;
-                    yield return new Step(effect, borrow.Place.Root.Index, line, borrow.Place.Field is not null, assign.Destination.Root.Index);
+                    yield return new Step(effect, borrow.Place.Root.Index, line, borrow.Place.IsOwned, assign.Destination.Root.Index);
                     continue;
                 case MirRvalue.Use { Operand: MirOperand.Move move }:
                     yield return new Step(Effect.Move, move.Source.Index, line);
                     break;
                 case MirRvalue.Use { Operand: MirOperand.Copy copy }:
-                    yield return Access(copy.Place, Effect.Read, line);
+                    foreach (var step in Accesses(copy.Place, Effect.Read, line))
+                    {
+                        yield return step;
+                    }
+
+                    break;
+                case MirRvalue.AllocateArray { Length: MirOperand.Copy length }:
+                    foreach (var step in Accesses(length.Place, Effect.Read, line))
+                    {
+                        yield return step;
+                    }
+
+                    break;
+                case MirRvalue.ArrayLength length:
+                    yield return new Step(Effect.Read, length.Array.Index, line, IsField: true);
                     break;
             }
 
-            if (assign.Destination.Root != LocalId.Return)
+            foreach (var step in assign.Destination.Root == LocalId.Return ? [] : Accesses(assign.Destination, Effect.Write, line))
             {
-                yield return Access(assign.Destination, Effect.Write, line);
+                yield return step;
             }
         }
 
@@ -290,25 +315,28 @@ public class RandomMirTests
                 yield return new Step(Effect.EndReference, argument.Source.Index, line);
             }
 
-            if (call.Destination is { } destination)
+            foreach (var step in call.Destination is { } destination ? Accesses(destination, Effect.Write, line) : [])
             {
-                yield return Access(destination, Effect.Write, line);
+                yield return step;
             }
         }
     }
 
-    private static Step Access(Place place, Effect effect, int line)
+    private static IEnumerable<Step> IndexReads(Place place, int line) =>
+        place.Index is { } index ? [new Step(Effect.Read, index.Index, line)] : [];
+
+    private static IEnumerable<Step> Accesses(Place place, Effect effect, int line)
     {
         if (place.IsReferent)
         {
             effect = Effect.UseReference;
         }
-        else if (effect == Effect.Write && place is { Field: null, Root.Index: < Integer })
+        else if (effect == Effect.Write && place is { IsOwned: false, Root.Index: < Integer })
         {
             effect = Effect.Replace;
         }
 
-        return new Step(effect, place.Root.Index, line, place.Field is not null);
+        return IndexReads(place, line).Append(new Step(effect, place.Root.Index, line, place.IsOwned));
     }
 
     /// <param name="IsExact">
@@ -460,12 +488,20 @@ public class RandomMirTests
                 case MirStatement.StorageDead dead:
                     Assert.True(_targets.Remove(dead.Local.Index), $"{dead.Local} is not bound");
                     break;
-                case MirStatement.Assign { Value: MirRvalue.Allocate } allocation:
+                case MirStatement.Assign { Value: MirRvalue.Allocate or MirRvalue.AllocateArray } allocation:
+                    if (allocation.Value is MirRvalue.AllocateArray { Length: MirOperand.Copy length })
+                    {
+                        Access(length.Place, isWrite: false);
+                    }
+
                     Assert.True(_held.TryAdd(allocation.Destination.Root.Index, ++_allocated), "a live owner is overwritten");
                     _alive.Add(_allocated);
                     break;
                 case MirStatement.Assign { Value: MirRvalue.Use { Operand: MirOperand.Move move } } transfer:
                     Assert.True(_held.TryAdd(transfer.Destination.Root.Index, Take(move.Source)), "a live owner is overwritten");
+                    break;
+                case MirStatement.Assign { Value: MirRvalue.ArrayLength measured }:
+                    Access(new Place(measured.Array, new FieldId(0)), isWrite: false);
                     break;
                 case MirStatement.Assign { Value: MirRvalue.Borrow borrow } assign:
                     int target = Access(borrow.Place, isWrite: borrow.IsExclusive);
@@ -504,12 +540,17 @@ public class RandomMirTests
         /// </summary>
         private int Access(Place place, bool isWrite)
         {
+            if (place.Index is { } index)
+            {
+                Access(new Place(index), isWrite: false);
+            }
+
             int storage;
             if (place.IsReferent)
             {
                 Assert.True(_targets.TryGetValue(place.Root.Index, out storage), $"{place.Root} is not bound");
             }
-            else if (place.Field is not null)
+            else if (place.IsOwned)
             {
                 Assert.True(_held.TryGetValue(place.Root.Index, out storage), $"{place.Root} owns nothing");
             }

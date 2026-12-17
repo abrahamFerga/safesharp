@@ -1,0 +1,9 @@
+{
+  "id": "ref_argument_past_the_end",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "array index out of range",
+  "expectedReason": "the reference is checked when it is created"
+}

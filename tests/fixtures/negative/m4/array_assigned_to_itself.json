@@ -1,0 +1,10 @@
+{
+  "id": "array_assigned_to_itself",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS207",
+  "diagnosticLine": 18,
+  "rustExpected": "accept",
+  "expectedReason": "self-assignment"
+}

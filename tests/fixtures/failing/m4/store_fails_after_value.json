@@ -1,0 +1,9 @@
+{
+  "id": "store_fails_after_value",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "negative array length",
+  "expectedReason": "the value is evaluated before the check"
+}

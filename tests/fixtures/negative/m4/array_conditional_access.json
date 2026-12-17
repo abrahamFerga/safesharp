@@ -1,0 +1,10 @@
+{
+  "id": "array_conditional_access",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "C# syntax 'ConditionalAccessExpression'",
+  "expectedReason": "null-conditional access"
+}

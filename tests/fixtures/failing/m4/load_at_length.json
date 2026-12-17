@@ -1,0 +1,9 @@
+{
+  "id": "load_at_length",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "array index out of range",
+  "expectedReason": "the first index past the end"
+}

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SafeSharp.Frontend.Roslyn/SafeSharp.Frontend.Roslyn.csproj" />
+    <ProjectReference Include="../../src/SafeSharp.Backend.LLVM/SafeSharp.Backend.LLVM.csproj" />
+    <Compile Remove="programs/**/*.cs" />
+    <None Include="programs/**/*;../../examples/m4/*.cs" LinkBase="programs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

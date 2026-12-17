@@ -1,0 +1,9 @@
+{
+  "id": "array_passed_and_returned",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 25,
+  "rustExpected": "accept",
+  "expectedReason": "ownership goes into a method and back"
+}

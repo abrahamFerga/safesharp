@@ -9,5 +9,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/SafeSharp.UnitTests/SafeSharp.UnitTests.csproj" />
     <Project Path="tests/SafeSharp.IntegrationTests/SafeSharp.IntegrationTests.csproj" />
+    <Project Path="tests/SafeSharp.Benchmarks/SafeSharp.Benchmarks.csproj" />
   </Folder>
 </Solution>

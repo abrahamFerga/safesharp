@@ -1,0 +1,9 @@
+{
+  "id": "array_moved_on_one_path",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "rustExpected": "accept",
+  "expectedReason": "freed on the path that does not move it"
+}

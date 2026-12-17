@@ -1,0 +1,9 @@
+{
+  "id": "largest_length",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OutOfMemoryException",
+  "nativeFailure": "out of memory",
+  "expectedReason": "the largest int"
+}

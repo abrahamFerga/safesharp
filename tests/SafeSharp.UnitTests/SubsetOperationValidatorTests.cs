@@ -23,9 +23,8 @@ public class SubsetOperationValidatorTests
     [InlineData("int x = 1; ref int y = ref x; ref int z = ref y; return z;", "borrowing through another reference")]
     [InlineData("int x = 1; ref int y = ref x; return ByIn(in y);", "borrowing through another reference")]
     [InlineData("int x = 1; ref readonly int y = ref x; return ByIn(in (y));", "borrowing through another reference")]
-    [InlineData("int[] x = new int[1]; ref int y = ref x[0]; return y;", "borrowing anything other than a local, parameter or field")]
-    [InlineData("ref int y = ref Plain2(); return y;", "borrowing anything other than a local, parameter or field")]
-    [InlineData("int x = 1; ref int y = ref x; y = ref x; return y;", "assignment to anything other than a local, parameter or field")]
+    [InlineData("ref int y = ref Plain2(); return y;", "borrowing anything other than a local, parameter, field or element")]
+    [InlineData("int x = 1; ref int y = ref x; y = ref x; return y;", "assignment to anything other than a local, parameter, field or element")]
     [InlineData("long x = 1; ref long y = ref x; return 0;", "local 'y' of type 'long' in this form")]
     [InlineData("int x = 4; return x / 2;", "binary operator 'Divide'")]
     [InlineData("return 4 % 3;", "binary operator 'Remainder'")]
@@ -40,7 +39,7 @@ public class SubsetOperationValidatorTests
     [InlineData("int x = 4; x++; return x;", "operation 'ExpressionStatement'")]
     [InlineData("int x = 4; do { x = 0; } while (x > 0); return x;", "this loop form")]
     [InlineData("while (true) { break; } return 0;", "operation 'Branch'")]
-    [InlineData("_ = Plain(1, 2); return 0;", "assignment to anything other than a local, parameter or field")]
+    [InlineData("_ = Plain(1, 2); return 0;", "assignment to anything other than a local, parameter, field or element")]
     [InlineData("return System.Math.Abs(-1);", "this form of call to 'System.Math.Abs(int)'")]
     [InlineData("return Plain(y: 1, x: 2);", "this form of call to 'Program.Plain(int, int)'")]
     [InlineData("return Plain('a', 2);", "implicit, converted or expanded arguments|conversion from 'char' to 'int'")]
@@ -166,6 +165,46 @@ public class SubsetOperationValidatorTests
 
         Assert.Equal(expected is null ? [] : [(DiagnosticCodes.ProgramTooComplex, expected)], errors.Select(d => (d.Code, d.Message)));
     }
+
+    [Theory]
+    [InlineData("var a = new int[1] { 1 }; return 0;", "this form of creating 'int[]'")]
+    [InlineData("int[] a = { 1 }; return 0;", "this form of creating 'int[]'")]
+    [InlineData("var a = new[] { 1 }; return 0;", "this form of creating 'int[]'")]
+    [InlineData("int[] a = [1]; return 0;", "operation 'CollectionExpression'|conversion")]
+    [InlineData("var a = new bool[1]; return 0;", "local 'a' of type 'bool[]?' in this form")]
+    [InlineData("var a = new Box[1]; return 0;", "local 'a' of type 'Box[]?' in this form")]
+    [InlineData("var a = new int[1][]; return 0;", "local 'a' of type 'int[][]?' in this form")]
+    [InlineData("var a = new int[1, 1]; return 0;", "local 'a' of type 'int[*,*]?' in this form")]
+    [InlineData("return new int[1, 2].Length;", "property 'System.Array.Length'")]
+    [InlineData("var a = new int[1L]; return 0;", "array length of type 'long'")]
+    [InlineData("var a = new int['a']; return 0;", "conversion from 'char' to 'int'")]
+    [InlineData("var a = new int[1]; return a[0L];", "array index of type 'long'")]
+    [InlineData("var a = new int[1]; return a['a'];", "conversion from 'char' to 'int'")]
+    [InlineData("var a = new int[1]; return a[^1];", "element|index|operation")]
+    [InlineData("return PassArray(new int[1])[0];", "element access on anything other than a local or parameter")]
+    [InlineData("return PassArray(new int[1]).Length;", "property 'System.Array.Length'")]
+    [InlineData("return SharedArray[0];", "element access on anything other than a local or parameter")]
+    [InlineData("SharedArray = new int[1]; return 0;", "assignment of an owner to a field")]
+    [InlineData("var a = new int[1]; return a.Rank;", "property 'System.Array.Rank'")]
+    [InlineData("return \"text\".Length;", "property 'string.Length'")]
+    [InlineData("var a = new int[1]; a[0]++; return 0;", "operation 'ExpressionStatement'")]
+    [InlineData("var a = new int[1]; var b = a; if (a == b) return 1; return 0;", "binary operator 'Equals'")]
+    [InlineData("int[] a, b; a = b = new int[1]; return 0;", "use of an owner assignment as a value")]
+    [InlineData("var a = new int[1]; ref int[] b = ref a; return 0;", "local 'b' of type 'int[]?' in this form|local 'b' of type 'int[]' in this form")]
+    [InlineData("var a = new int[1]; foreach (int x in a) { } return 0;", "this loop form|operation")]
+    [InlineData("System.Collections.IEnumerable a = new int[1]; return 0;", "local 'a' of type 'System.Collections.IEnumerable'")]
+    public void Rejects_array_operations(string body, string expectedReasons)
+    {
+        string[] messages = Validate(body, "static int[] SharedArray = new int[1]; static int[] PassArray(int[] a) { return a; }");
+
+        Assert.Contains(messages, m => expectedReasons.Split('|').Any(r => m.Contains(r, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Accepts_supported_array_operations() =>
+        Assert.Empty(Validate(
+            "int n = 3; var a = new int[n + 1]; int[] b; a[n] = a[0] = n; b = F(a, ref n); ref int r = ref (b)[n]; ref readonly int s = ref n; return (b).Length;",
+            "static int[] F(int[] p, ref int q) { p[q] = p.Length; q = p[p[0]]; return p; }"));
 
     [Fact]
     public void Accepts_supported_references() =>

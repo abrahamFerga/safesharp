@@ -1,0 +1,8 @@
+{
+  "id": "array_overloads",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 12,
+  "expectedReason": "overloads that differ by array and element"
+}

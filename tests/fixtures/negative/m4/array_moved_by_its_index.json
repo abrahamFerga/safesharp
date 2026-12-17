@@ -1,0 +1,10 @@
+{
+  "id": "array_moved_by_its_index",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 18,
+  "rustExpected": "reject",
+  "expectedReason": "the index expression moves the array"
+}

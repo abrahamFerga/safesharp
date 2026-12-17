@@ -1,0 +1,8 @@
+{
+  "id": "array_freed_on_early_return",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 14,
+  "expectedReason": "every return frees the live arrays"
+}

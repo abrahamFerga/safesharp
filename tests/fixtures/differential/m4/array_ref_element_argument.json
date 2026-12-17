@@ -1,0 +1,9 @@
+{
+  "id": "array_ref_element_argument",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 8,
+  "rustExpected": "accept",
+  "expectedReason": "exclusive reference to an element"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "array_moved_in_loop",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 21,
+  "rustExpected": "reject",
+  "expectedReason": "moved by an earlier iteration"
+}

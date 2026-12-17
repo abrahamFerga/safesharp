@@ -1,0 +1,9 @@
+{
+  "id": "store_at_minus_one",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "array index out of range",
+  "expectedReason": "a negative index"
+}

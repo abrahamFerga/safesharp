@@ -22,6 +22,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.ParameterList,
         SyntaxKind.Parameter,
         SyntaxKind.PredefinedType,
+        SyntaxKind.ArrayType,
+        SyntaxKind.ArrayRankSpecifier,
+        SyntaxKind.OmittedArraySizeExpression,
         SyntaxKind.IdentifierName,
         SyntaxKind.RefType,
         SyntaxKind.ScopedType,
@@ -38,6 +41,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.WhileStatement,
         SyntaxKind.InvocationExpression,
         SyntaxKind.ObjectCreationExpression,
+        SyntaxKind.ArrayCreationExpression,
+        SyntaxKind.ElementAccessExpression,
+        SyntaxKind.BracketedArgumentList,
         SyntaxKind.SimpleMemberAccessExpression,
         SyntaxKind.ArgumentList,
         SyntaxKind.Argument,
@@ -90,6 +96,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.CloseBraceToken,
         SyntaxKind.OpenParenToken,
         SyntaxKind.CloseParenToken,
+        SyntaxKind.OpenBracketToken,
+        SyntaxKind.CloseBracketToken,
+        SyntaxKind.OmittedArraySizeExpressionToken,
         SyntaxKind.SemicolonToken,
         SyntaxKind.CommaToken,
         SyntaxKind.DotToken,
@@ -165,6 +174,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             InvocationExpressionSyntax invocation => VisitInvocation(invocation),
             ObjectCreationExpressionSyntax creation => VisitObjectCreation(creation),
             MemberAccessExpressionSyntax access => VisitMemberAccess(access),
+            ElementAccessExpressionSyntax access => CheckReceiver(access, access.Expression, "element access on"),
             _ => true,
         };
 
@@ -364,15 +374,20 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitMemberAccess(MemberAccessExpressionSyntax access)
     {
-        bool isOwnField = model.GetSymbolInfo(access).Symbol is IFieldSymbol { IsStatic: false } field
-            && SymbolEqualityComparer.Default.Equals(field.ContainingAssembly, model.Compilation.Assembly);
-        if (!isOwnField)
+        var member = model.GetSymbolInfo(access).Symbol;
+        bool isOwnField = member is IFieldSymbol { IsStatic: false }
+            && SymbolEqualityComparer.Default.Equals(member.ContainingAssembly, model.Compilation.Assembly);
+        if (!isOwnField && !SubsetOperationValidator.IsArrayLength(member))
         {
             Unsupported($"C# syntax '{access.Kind()}'", access.GetLocation());
             return false;
         }
 
-        var receiver = access.Expression;
+        return CheckReceiver(access, access.Expression, isOwnField ? "field access on" : "length of");
+    }
+
+    private bool CheckReceiver(ExpressionSyntax access, ExpressionSyntax receiver, string what)
+    {
         while (receiver is ParenthesizedExpressionSyntax parenthesized)
         {
             receiver = parenthesized.Expression;
@@ -381,7 +396,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         // An unsupported kind of expression is reported for what it is when it is visited.
         if (receiver is not IdentifierNameSyntax && AllowedKinds.Contains(receiver.Kind()))
         {
-            Unsupported("field access on anything other than a local or parameter", access.GetLocation());
+            Unsupported($"{what} anything other than a local or parameter", access.GetLocation());
             return false;
         }
 

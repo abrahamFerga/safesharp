@@ -321,8 +321,8 @@ internal sealed class MethodLowerer
 
         switch (operation)
         {
-            case ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation:
-                var place = ToPlace(operation);
+            case ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation:
+                var place = LowerPlace(operation);
                 var type = _symbols.ToMirType(operation.Type!);
                 return Evaluate(type, new MirRvalue.Use(Read(place, type)), SpanOf(operation));
 
@@ -332,6 +332,12 @@ internal sealed class MethodLowerer
             case IObjectCreationOperation creation:
                 var created = _symbols.ToMirType(creation.Type!);
                 return Evaluate(created, new MirRvalue.Allocate(created.Class));
+
+            case IArrayCreationOperation array:
+                return Evaluate(MirType.Int32Array, new MirRvalue.AllocateArray(LowerValue(array.DimensionSizes[0])));
+
+            case IPropertyReferenceOperation { Instance: { } measured }: // Validation allows only the length of an array.
+                return Evaluate(MirType.Int32, new MirRvalue.ArrayLength(LowerPlace(measured).Root), SpanOf(operation));
 
             case IUnaryOperation unary:
                 var operand = LowerValue(unary.Operand);
@@ -360,9 +366,10 @@ internal sealed class MethodLowerer
     }
 
     /// <summary>
-    /// C# evaluates the receiver of a field before the assigned value. Using the variable afterwards is equivalent,
-    /// because validation guarantees that the value cannot assign another object to the variable. References are never
-    /// rebound, so the same holds for them.
+    /// C# evaluates the receiver of a field or element and the index before the assigned value, and checks the index
+    /// after it. Using the variable that owns the object only afterwards is equivalent, because validation guarantees
+    /// that the value cannot assign another object to the variable. References are never rebound, so the same holds for
+    /// them.
     /// </summary>
     private MirOperand? LowerAssignment(ISimpleAssignmentOperation assignment)
     {
@@ -370,13 +377,14 @@ internal sealed class MethodLowerer
             && SymbolEqualityComparer.Default.Equals(VariableOf(assignment.Target), VariableOf(assignment.Value)))
         {
             // Without a temporary, ownership analysis can recognize and reject it.
-            var self = ToPlace(assignment.Target);
+            var self = LowerPlace(assignment.Target);
             Assign(self, new MirRvalue.Use(new MirOperand.Move(self.Root)), SpanOf(assignment));
             return null;
         }
 
+        var target = LowerPlace(assignment.Target);
         var value = LowerValue(assignment.Value);
-        Assign(ToPlace(assignment.Target), new MirRvalue.Use(value), SpanOf(assignment.Target));
+        Assign(target, new MirRvalue.Use(value), SpanOf(assignment.Target));
         return value is MirOperand.Move ? null : value;
     }
 
@@ -388,13 +396,21 @@ internal sealed class MethodLowerer
     };
 
     private MirRvalue.Borrow Borrow(IOperation variable, MirType reference) =>
-        new(ToPlace(variable), reference.Kind == MirTypeKind.ExclusiveReference);
+        new(LowerPlace(variable), reference.Kind == MirTypeKind.ExclusiveReference);
 
-    private Place ToPlace(IOperation operation)
+    /// <summary>Evaluates the index of an element; every other place has nothing to evaluate.</summary>
+    private Place LowerPlace(IOperation operation)
     {
-        if (operation is IFieldReferenceOperation { Instance: { } instance } field)
+        switch (operation)
         {
-            return new Place(ToPlace(instance).Root, _symbols.Fields[field.Field]);
+            case IFieldReferenceOperation { Instance: { } instance } field:
+                return new Place(LowerPlace(instance).Root, _symbols.Fields[field.Field]);
+
+            case IArrayElementReferenceOperation element:
+                // The value of an expression is a constant or a temporary that nothing else changes.
+                var index = LowerValue(element.Indices[0]);
+                var temporary = index as MirOperand.Copy ?? (MirOperand.Copy)Evaluate(MirType.Int32, new MirRvalue.Use(index));
+                return new Place(LowerPlace(element.ArrayReference).Root, Index: temporary.Place.Root);
         }
 
         var local = _variables[VariableOf(operation) ?? throw Unexpected($"place {operation.Kind}")];

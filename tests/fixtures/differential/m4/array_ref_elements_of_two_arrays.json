@@ -1,0 +1,9 @@
+{
+  "id": "array_ref_elements_of_two_arrays",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 21,
+  "rustExpected": "accept",
+  "expectedReason": "different arrays do not overlap"
+}

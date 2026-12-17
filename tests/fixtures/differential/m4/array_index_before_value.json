@@ -1,0 +1,9 @@
+{
+  "id": "array_index_before_value",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 101,
+  "rustExpected": "accept",
+  "expectedReason": "the value changes the variable that was the index"
+}

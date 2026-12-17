@@ -1,0 +1,10 @@
+{
+  "id": "array_move_during_loan",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "the reference would dangle"
+}

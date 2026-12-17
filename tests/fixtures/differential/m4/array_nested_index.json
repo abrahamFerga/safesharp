@@ -1,0 +1,9 @@
+{
+  "id": "array_nested_index",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 8,
+  "rustExpected": "accept",
+  "expectedReason": "an element as an index"
+}

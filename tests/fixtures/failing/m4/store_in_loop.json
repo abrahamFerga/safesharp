@@ -1,0 +1,9 @@
+{
+  "id": "store_in_loop",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "array index out of range",
+  "expectedReason": "one iteration too many"
+}

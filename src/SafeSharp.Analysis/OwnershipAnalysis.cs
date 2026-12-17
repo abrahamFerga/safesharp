@@ -211,7 +211,7 @@ public static class OwnershipAnalysis
         private void CheckSelfAssignment(MirStatement.Assign assign)
         {
             if (_output is not null
-                && assign is { Destination: { Field: null, Root: var root }, Value: MirRvalue.Use { Operand: MirOperand.Move move } }
+                && assign is { Destination: { IsOwned: false, Root: var root }, Value: MirRvalue.Use { Operand: MirOperand.Move move } }
                 && move.Source == root
                 && _state.GetValueOrDefault(root.Index).Live)
             {
@@ -233,7 +233,13 @@ public static class OwnershipAnalysis
                     Visit(binary.Left, span);
                     Visit(binary.Right, span);
                     break;
-                case MirRvalue.Borrow { Place: { Field: not null } place }:
+                case MirRvalue.AllocateArray allocate:
+                    Visit(allocate.Length, span);
+                    break;
+                case MirRvalue.ArrayLength length:
+                    CheckUse(length.Array, span);
+                    break;
+                case MirRvalue.Borrow { Place: { IsOwned: true } place }:
                     CheckUse(place.Root, span);
                     break;
                 case MirRvalue.Borrow or MirRvalue.Allocate:
@@ -250,7 +256,7 @@ public static class OwnershipAnalysis
                 case MirOperand.Move move when method.Locals[move.Source.Index].Type.IsOwner:
                     Move(move.Source, span);
                     break;
-                case MirOperand.Copy { Place: { Field: not null } place }:
+                case MirOperand.Copy { Place: { IsOwned: true } place }:
                     CheckUse(place.Root, span);
                     break;
             }
@@ -269,7 +275,7 @@ public static class OwnershipAnalysis
         private void Write(Place destination, SourceSpan? span)
         {
             var root = destination.Root;
-            if (destination.Field is not null)
+            if (destination.IsOwned)
             {
                 CheckUse(root, span);
             }

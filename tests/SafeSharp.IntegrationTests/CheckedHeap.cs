@@ -20,7 +20,6 @@ internal static class CheckedHeap
         declare ptr @VirtualAlloc(ptr, i64, i32, i32)
         declare i32 @VirtualFree(ptr, i64, i32)
         declare i32 @SetErrorMode(i32)
-        declare i32 @_write(i32, ptr, i32)
         declare ptr @_ui64toa(i64, ptr, i32)
         declare i64 @strlen(ptr)
 

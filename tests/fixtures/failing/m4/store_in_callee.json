@@ -1,0 +1,9 @@
+{
+  "id": "store_in_callee",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "array index out of range",
+  "expectedReason": "failure inside a call"
+}

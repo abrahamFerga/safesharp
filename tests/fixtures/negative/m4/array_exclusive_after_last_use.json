@@ -1,0 +1,11 @@
+{
+  "id": "array_exclusive_after_last_use",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 20,
+  "conservative": true,
+  "rustExpected": "accept",
+  "expectedReason": "the loan lasts until the end of the block"
+}

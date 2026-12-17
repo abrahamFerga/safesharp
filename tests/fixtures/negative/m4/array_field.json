@@ -1,0 +1,10 @@
+{
+  "id": "array_field",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "field 'Values' of type 'int[]' in this form",
+  "expectedReason": "an owner inside an owner"
+}

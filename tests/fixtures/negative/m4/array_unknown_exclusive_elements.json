@@ -1,0 +1,10 @@
+{
+  "id": "array_unknown_exclusive_elements",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "the indices may be equal"
+}

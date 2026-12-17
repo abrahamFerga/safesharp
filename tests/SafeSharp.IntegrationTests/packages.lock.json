@@ -173,28 +173,28 @@
       "safesharp": {
         "type": "Project",
         "dependencies": {
-          "SafeSharp.Backend.LLVM": "[0.1.0-m3, )",
-          "SafeSharp.Frontend.Roslyn": "[0.1.0-m3, )"
+          "SafeSharp.Backend.LLVM": "[0.1.0-m4, )",
+          "SafeSharp.Frontend.Roslyn": "[0.1.0-m4, )"
         }
       },
       "safesharp.analysis": {
         "type": "Project",
         "dependencies": {
-          "SafeSharp.IR": "[0.1.0-m3, )"
+          "SafeSharp.IR": "[0.1.0-m4, )"
         }
       },
       "safesharp.backend.llvm": {
         "type": "Project",
         "dependencies": {
-          "SafeSharp.IR": "[0.1.0-m3, )"
+          "SafeSharp.IR": "[0.1.0-m4, )"
         }
       },
       "safesharp.frontend.roslyn": {
         "type": "Project",
         "dependencies": {
           "Microsoft.CodeAnalysis.CSharp": "[5.9.0, 5.9.0]",
-          "SafeSharp.Analysis": "[0.1.0-m3, )",
-          "SafeSharp.IR": "[0.1.0-m3, )"
+          "SafeSharp.Analysis": "[0.1.0-m4, )",
+          "SafeSharp.IR": "[0.1.0-m4, )"
         }
       },
       "safesharp.ir": {

@@ -11,8 +11,12 @@ namespace SafeSharp.IntegrationTests;
 /// and every reference is used once more at the end of its scope.
 /// </para>
 /// </summary>
-internal sealed class OwnershipProgramGenerator(int seed)
+/// <param name="hasArrays">Whether owners own an array instead of an object. Such a program can fail at run time.</param>
+internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
 {
+    /// <summary>One in this many indexes may be out of range.</summary>
+    private const int IndexMistakeRate = 60;
+
     /// <summary>One in this many choices ignores what is usable.</summary>
     private const int MistakeRate = 110;
 
@@ -58,18 +62,35 @@ internal sealed class OwnershipProgramGenerator(int seed)
         _random.Shuffle(classes);
         foreach (string name in classes)
         {
-            Class(name);
+            if (hasArrays && name == "Box")
+            {
+                Line(0, "", "type Owner = Box<[i32]>;");
+            }
+            else
+            {
+                Class(name);
+            }
         }
 
-        Line(0, "static class Program", "fn ValueOf(b: &mut Owner) -> &mut i32 { &mut b.Value } fn FlagOf(b: &mut Owner) -> &mut bool { &mut b.Flag }");
-        Line(0, "{", "fn ValueIn(b: &Owner) -> &i32 { &b.Value } fn FlagIn(b: &Owner) -> &bool { &b.Flag }");
-        Line(1, "static int Take(Box box) { return box.Value; }", "fn Take(b: Owner) -> i32 { return b.Value; }");
-        Line(1, "static void Drop(Box box) { }", "fn Drop(b: Owner) { }");
-        Line(1, "static Box Pass(Box box) { return box; }", "fn Pass(b: Owner) -> Owner { return b; }");
-        Line(1, "static Box Pick(bool first, Box a, Box b) { if (first) { return a; } return b; }",
+        Line(0, "static class Program", hasArrays ? "" : "fn ValueOf(b: &mut Owner) -> &mut i32 { &mut b.Value } fn FlagOf(b: &mut Owner) -> &mut bool { &mut b.Flag }");
+        Line(0, "{", hasArrays ? "" : "fn ValueIn(b: &Owner) -> &i32 { &b.Value } fn FlagIn(b: &Owner) -> &bool { &b.Flag }");
+        Line(1, Typed("static void Drop(Box box) { }"), "fn Drop(b: Owner) { }");
+        Line(1, Typed("static Box Pass(Box box) { return box; }"), "fn Pass(b: Owner) -> Owner { return b; }");
+        Line(1, Typed("static Box Pick(bool first, Box a, Box b) { if (first) { return a; } return b; }"),
             "fn Pick(first: bool, a: Owner, b: Owner) -> Owner { if first { return a; } return b; }");
-        Line(1, "static Box Make(int value) { var box = new Box(); box.Value = value; box.Flag = value > 3; return box; }",
-            "fn Make(value: i32) -> Owner { let mut b = Owner::default(); b.Value = value; b.Flag = value > 3; return b; }");
+        if (hasArrays)
+        {
+            ArrayFunctions();
+        }
+        else
+        {
+            Line(1, "static int Take(Box box) { return box.Value; }", "fn Take(b: Owner) -> i32 { return b.Value; }");
+            Line(1, "static Box Make(int value) { var box = new Box(); box.Value = value; box.Flag = value > 3; return box; }",
+                "fn Make(value: i32) -> Owner { let mut b = Owner::default(); b.Value = value; b.Flag = value > 3; return b; }");
+            Line(1, "static int Put(ref int x, Box box) { x = x * 5 + box.Value; return x; }",
+                "fn Put(x: &mut i32, b: Owner) -> i32 { *x = *x * 5 + b.Value; return *x; }");
+        }
+
         Line(1, "static int Other(int x) { var t = new Tiny(); var l = new Large(); l.Last = x; t.Last = x > 2; if (t.Last) { return l.Last; } return l.First + 1; }",
             "fn Other(x: i32) -> i32 { let mut t = Tiny::default(); let mut l = Large::default(); l.Last = x; t.Last = x > 2; if t.Last { return l.Last; } return l.First + 1; }");
         Line(1, "static int Bump(scoped ref int x) { x = x * 3 + 1; return x; }", "fn Bump(x: &mut i32) -> i32 { *x = *x * 3 + 1; return *x; }");
@@ -78,12 +99,10 @@ internal sealed class OwnershipProgramGenerator(int seed)
         Line(1, "static bool Test(scoped in bool x) { return x; }", "fn Test(x: &bool) -> bool { return *x; }");
         Line(1, "static int Mix(ref int x, in int y, int z) { x = x - y * z; return x + y; }",
             "fn Mix(x: &mut i32, y: &i32, z: i32) -> i32 { *x = *x - *y * z; return *x + *y; }");
-        Line(1, "static int Put(ref int x, Box box) { x = x * 5 + box.Value; return x; }",
-            "fn Put(x: &mut i32, b: Owner) -> i32 { *x = *x * 5 + b.Value; return *x; }");
-        Function("static int First(Box p, Box q, int n)", "fn First(mut p: Owner, mut q: Owner, mut n: i32) -> i32", "int", ["p", "q"], hasReferences: false);
-        Function("static Box Second(Box p, int n)", "fn Second(mut p: Owner, mut n: i32) -> Owner", "Box", ["p"], hasReferences: false);
+        Function(Typed("static int First(Box p, Box q, int n)"), "fn First(mut p: Owner, mut q: Owner, mut n: i32) -> i32", "int", ["p", "q"], hasReferences: false);
+        Function(Typed("static Box Second(Box p, int n)"), "fn Second(mut p: Owner, mut n: i32) -> Owner", "Box", ["p"], hasReferences: false);
         Function(
-            "static int Third(ref int a, scoped in int b, ref bool c, Box p, int n)",
+            Typed("static int Third(ref int a, scoped in int b, ref bool c, Box p, int n)"),
             "fn Third(a: &mut i32, b: &i32, c: &mut bool, mut p: Owner, mut n: i32) -> i32",
             "int",
             ["p"],
@@ -104,6 +123,46 @@ internal sealed class OwnershipProgramGenerator(int seed)
         Line(1, "}", "}");
         Line(0, "}", "");
         return new OwnershipProgram(_csharp.ToString(), _rust.ToString(), [.. _functionStarts]);
+    }
+
+    /// <summary>C# source for objects, or the same for arrays.</summary>
+    private string Typed(string csharp) => hasArrays ? csharp.Replace("Box ", "int[] ", StringComparison.Ordinal) : csharp;
+
+    private void ArrayFunctions()
+    {
+        Line(1, "static int Take(int[] a) { int t = a.Length; int i = 0; while (i < a.Length) { t = t * 3 + a[i]; i = i + 1; } return t; }",
+            "fn Take(a: Owner) -> i32 { let mut t = a.len() as i32; let mut i = 0; while i < a.len() as i32 { t = t * 3 + a[i as usize]; i = i + 1; } return t; }");
+        Line(1, "static int Low(int x) { if (x > 3) { return 3; } return x; }", "fn Low(x: i32) -> i32 { if x > 3 { return 3; } return x; }");
+        Line(1, "static int[] Make(int value) { int n = Low(value); if (n < 1) { n = 1; } var a = new int[n]; a[0] = value; a[n - 1] = a[0] * 5 + n; return a; }",
+            "fn Make(value: i32) -> Owner { let mut n = Low(value); if n < 1 { n = 1; } let mut a = vec![0; n as usize].into_boxed_slice(); a[0] = value; a[(n - 1) as usize] = a[0] * 5 + n; return a; }");
+        Line(1, "static int Put(ref int x, int[] a) { x = x * 5 + a[a.Length - 1]; return x; }",
+            "fn Put(x: &mut i32, a: Owner) -> i32 { *x = *x * 5 + a[a.len() - 1]; return *x; }");
+        Line(1, "static int At(int i, int n) { if (i >= n) { return n - 1; } if (i < 0) { return 0; } return i; }",
+            "fn At(i: i32, n: i32) -> i32 { if i >= n { return n - 1; } if i < 0 { return 0; } return i; }");
+    }
+
+    /// <summary>An index into the array: usually valid, unless the array is empty.</summary>
+    private Code Index(string array, Code value) => _random.Next(IndexMistakeRate) == 0
+        ? value
+        : new Code($"At({value.CSharp}, {array}.Length)", $"At({value.Rust}, {array}.len() as i32)");
+
+    private Code Element(string array, Code value)
+    {
+        var index = Index(array, value);
+        return new Code($"{array}[{index.CSharp}]", $"{array}[({index.Rust}) as usize]");
+    }
+
+    /// <summary>C# evaluates the index before the value, Rust after it.</summary>
+    private void ElementAssignment(int indent)
+    {
+        var position = Integer(1);
+        var value = Integer(0);
+        string array = OwnerVariable(CanWrite);
+        var index = Index(array, position);
+        Line(
+            indent,
+            $"{array}[{index.CSharp}] = {value.CSharp};",
+            $"{{ let index = ({index.Rust}) as usize; {array}[index] = {value.Rust}; }}");
     }
 
     /// <summary>The fields that the program uses, in random order between random unused ones.</summary>
@@ -234,7 +293,7 @@ internal sealed class OwnershipProgramGenerator(int seed)
             case 0 or 1:
                 string declared = $"v{_nextName++}";
                 var initial = Owner(0);
-                Line(indent, $"{(_random.Next(2) == 0 ? "var" : "Box")} {declared} = {initial.CSharp};", $"let mut {declared}: Owner = {initial.Rust};");
+                Line(indent, $"{(_random.Next(2) == 0 ? "var" : hasArrays ? "int[]" : "Box")} {declared} = {initial.CSharp};", $"let mut {declared}: Owner = {initial.Rust};");
                 _owners.Add(declared);
                 _usable.Add(declared);
                 break;
@@ -256,13 +315,17 @@ internal sealed class OwnershipProgramGenerator(int seed)
 
                 break;
 
-            case 5 when HasOwner(CanWrite):
+            case 5 or 6 when hasArrays && HasOwner(CanWrite):
+                ElementAssignment(indent);
+                break;
+
+            case 5 when !hasArrays && HasOwner(CanWrite):
                 var written = Integer(0);
                 string owner = OwnerVariable(CanWrite);
                 Line(indent, $"{owner}.Value = {written.CSharp};", $"{owner}.Value = {written.Rust};");
                 break;
 
-            case 6 when HasOwner(CanWrite):
+            case 6 when !hasArrays && HasOwner(CanWrite):
                 var flag = Condition(0);
                 string flagged = OwnerVariable(CanWrite);
                 Line(indent, $"{flagged}.Flag = {flag.CSharp};", $"{flagged}.Flag = {flag.Rust};");
@@ -292,7 +355,7 @@ internal sealed class OwnershipProgramGenerator(int seed)
                 var onOnePath = Condition(1);
                 var early = Owner(1);
                 var late = Owner(1);
-                Line(indent, $"Box {partial};", $"let mut {partial}: Owner;");
+                Line(indent, Typed($"Box {partial};"), $"let mut {partial}: Owner;");
                 Line(indent, $"if ({onOnePath.CSharp}) {{ {partial} = {early.CSharp}; }}", $"if {onOnePath.Rust} {{ {partial} = {early.Rust}; }}");
                 Line(indent, $"{partial} = {late.CSharp};", $"{partial} = {late.Rust};");
                 _owners.Add(partial);
@@ -352,9 +415,15 @@ internal sealed class OwnershipProgramGenerator(int seed)
     private Loanable? Place(bool isInt, bool isExclusive)
     {
         Func<string, bool> canBorrow = isExclusive ? CanWrite : CanRead;
-        if (_random.Next(2) == 0 && HasOwner(canBorrow))
+        if (_random.Next(2) == 0 && (isInt || !hasArrays) && HasOwner(canBorrow))
         {
             string owner = OwnerVariable(canBorrow);
+            if (hasArrays)
+            {
+                var element = Element(owner, IntegerVariable());
+                return new Loanable(element.CSharp, $"&{(isExclusive ? "mut " : "")}{element.Rust}", owner, isExclusive);
+            }
+
             string field = isInt ? "Value" : "Flag";
             return new Loanable($"{owner}.{field}", isExclusive ? $"{field}Of(&mut {owner})" : $"{field}In(&{owner})", owner, isExclusive);
         }
@@ -374,7 +443,7 @@ internal sealed class OwnershipProgramGenerator(int seed)
     private void DeferredDeclaration(int indent)
     {
         string name = $"v{_nextName++}";
-        Line(indent, $"Box {name};", $"let mut {name}: Owner;");
+        Line(indent, Typed($"Box {name};"), $"let mut {name}: Owner;");
         var condition = Condition(0);
         var first = Owner(1);
         var second = Owner(1);
@@ -439,6 +508,12 @@ internal sealed class OwnershipProgramGenerator(int seed)
     {
         switch (_random.Next(depth > 2 ? 4 : 6))
         {
+            case 0 when hasArrays:
+                var size = IntegerVariable();
+                var length = _random.Next(IndexMistakeRate / 2) == 0
+                    ? new Code($"Low({size.CSharp})", $"Low({size.Rust})")
+                    : $"{_random.Next(1, 4)}";
+                return new Code($"new int[{length.CSharp}]", $"vec![0; ({length.Rust}) as usize].into_boxed_slice()");
             case 0:
                 return new Code("new Box()", "Owner::default()");
             case 1:
@@ -470,7 +545,11 @@ internal sealed class OwnershipProgramGenerator(int seed)
                 return $"{_random.Next(0, 10)}";
             case 1:
                 return IntegerVariable();
-            case 2 when HasOwner(CanRead):
+            case 2 when hasArrays && HasOwner(CanRead):
+                var position = depth < 2 ? Integer(depth + 2) : IntegerVariable();
+                string array = OwnerVariable(CanRead);
+                return _random.Next(4) == 0 ? new Code($"{array}.Length", $"({array}.len() as i32)") : Element(array, position);
+            case 2 when !hasArrays && HasOwner(CanRead):
                 return $"{OwnerVariable(CanRead)}.Value";
             case 3 when Place(isInt: true, isExclusive: false) is { } read:
                 return new Code($"Read(in {read.CSharp})", $"Read({read.Rust})");
@@ -518,7 +597,10 @@ internal sealed class OwnershipProgramGenerator(int seed)
                 var compared = IntegerVariable();
                 int limit = _random.Next(0, 6);
                 return new Code($"{compared.CSharp} > {limit}", $"{compared.Rust} > {limit}");
-            case 1 when HasOwner(CanRead):
+            case 1 when hasArrays && HasOwner(CanRead):
+                string measured = OwnerVariable(CanRead);
+                return new Code($"{measured}.Length > 1", $"(({measured}.len() as i32) > 1)");
+            case 1 when !hasArrays && HasOwner(CanRead):
                 return $"{OwnerVariable(CanRead)}.Flag";
             case 2 when Place(isInt: false, isExclusive: _random.Next(2) == 0) is { } flag:
                 return flag.IsExclusive

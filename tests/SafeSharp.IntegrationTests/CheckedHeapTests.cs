@@ -103,6 +103,23 @@ public class CheckedHeapTests
         AssertCrashes(ReplaceOnce(module, @"ptr (%r\d+), i32 0, i32 0(?=\n  %r\d+ = zext i1 true to i8\n  store i8 )", $"ptr $1, i32 {offset}, i32 0"), level);
     }
 
+    /// <summary>Without the check, the accesses just outside an array are the ones that the heap must detect.</summary>
+    [Theory]
+    [InlineData(OptimizationLevel.O0, 3)]
+    [InlineData(OptimizationLevel.O3, 3)]
+    [InlineData(OptimizationLevel.O0, 2000000)]
+    [InlineData(OptimizationLevel.O3, 2000000)]
+    public void The_checked_heap_detects_an_unchecked_index(OptimizationLevel level, int index)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", $"static class Program {{ static int Main() {{ var a = new int[3]; a[{index}] = 1; return 9; }} }}");
+        string module = CheckedHeap.EmitModule(source);
+
+        var run = CheckedHeap.RunModule(module, level);
+        Assert.Equal((LlvmEmitter.FailureStatus, "safesharp: array index out of range\r\n"), (run.Process.ExitCode, run.Process.StandardError));
+        AssertCrashes(ReplaceOnce(module, "%valid = icmp ult i32 %index, %length", "%valid = icmp eq i32 0, 0"), level);
+    }
+
     [Theory]
     [MemberData(nameof(Levels))]
     public void Running_out_of_memory_ends_the_program(OptimizationLevel level)
@@ -112,16 +129,10 @@ public class CheckedHeapTests
             @"declare ptr @calloc\(i64, i64\)\n",
             "define internal ptr @calloc(i64 %count, i64 %size) {\n  ret ptr null\n}\n");
 
-        // The real abort starts Windows Error Reporting, which writes to the system log and can take over a minute.
-        module = ReplaceOnce(
-            module,
-            @"declare void @abort\(\)\n",
-            "declare void @_exit(i32)\ndefine internal void @abort() {\n  call void @_exit(i32 77)\n  ret void\n}\n");
-
         var result = CheckedHeap.Execute(module, level);
 
         // An access violation would mean that the null pointer was used.
-        Assert.Equal(77, result.ExitCode);
+        Assert.Equal((LlvmEmitter.FailureStatus, "", "safesharp: out of memory\r\n"), (result.ExitCode, result.StandardOutput, result.StandardError));
     }
 
     private static void AssertCrashes(string module, OptimizationLevel level)

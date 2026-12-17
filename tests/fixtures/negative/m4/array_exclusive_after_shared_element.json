@@ -1,0 +1,10 @@
+{
+  "id": "array_exclusive_after_shared_element",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "conflicting loans of different elements"
+}

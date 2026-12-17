@@ -516,6 +516,134 @@ public class MirVerifierTests
         }) });
     }
 
+    [Fact]
+    public void Accepts_arrays_that_are_used_and_freed()
+    {
+        AssertArraysAccepted(Block(
+            Return, NewArray(Array, new MirOperand.Copy(N)), Set(Element, One), Set(N, new MirOperand.Copy(Element)), SetLength(N), FreeArray));
+        AssertArraysAccepted(Block(Return, NewArray(Array, One), MoveTo(3, 2), new MirStatement.Drop(Owner(3))));
+        AssertArraysAccepted(Block(Return, NewArray(Array, One), Borrow(D, Element, true), Set(Referent(D), One), Set(N, One), End(D), FreeArray));
+    }
+
+    [Fact]
+    public void Rejects_invalid_array_types()
+    {
+        AssertArraysRejected("index of _2[_5] expected Int32 but found Bool", Block(Return, NewArray(Array, One), Set(new Place(Array, Index: new LocalId(5)), One), FreeArray));
+        AssertArraysRejected("index of _2[_3] expected Int32 but found Array", Block(Return, NewArray(Array, One), Set(new Place(Array, Index: new LocalId(3)), One), FreeArray));
+        AssertArraysRejected("unknown local _99", Block(Return, NewArray(Array, One), Set(new Place(Array, Index: new LocalId(99)), One), FreeArray));
+        AssertArraysRejected("_6[_1] is not an array element", Block(Return, New(6), Set(new Place(Owner(6), Index: N.Root), One), new MirStatement.Drop(Owner(6))));
+        AssertArraysRejected("_1[_1] is not an array element", Block(Return, Set(new Place(N.Root, Index: N.Root), One)));
+        AssertArraysRejected("_2.0[_1] is not an array element", Block(Return, NewArray(Array, One), Set(new Place(Array, new FieldId(0), Index: N.Root), One), FreeArray));
+        AssertArraysRejected("*_4[_1] is not the referent of a reference", Block(
+            Return, NewArray(Array, One), Borrow(D, Element, true), Set(new Place(D, IsReferent: true, Index: N.Root), One), End(D), FreeArray));
+        AssertArraysRejected("_2.0 is not a field", Block(Return, NewArray(Array, One), Set(FieldOf(2), One), FreeArray));
+        AssertArraysRejected("assignment expected Int32 but found Bool", Block(Return, NewArray(Array, One), Set(Element, True), FreeArray));
+        AssertArraysRejected("array length expected Int32 but found Bool", Block(Return, NewArray(Array, True), FreeArray));
+        AssertArraysRejected("_6 is not an array", Block(Return, New(6), new MirStatement.Assign(N, new MirRvalue.ArrayLength(Owner(6))), new MirStatement.Drop(Owner(6))));
+        AssertArraysRejected("assignment expected Owner(0) but found Array", Block(Return, NewArray(Owner(6), One), new MirStatement.Drop(Owner(6))));
+        AssertArraysRejected("assignment expected Array but found Owner(0)", Block(Return, New(2), FreeArray));
+        AssertArraysRejected("copies _2, which is not a scalar", Block(
+            Return, NewArray(Array, One), new MirStatement.Assign(new Place(Owner(3)), new MirRvalue.Use(new MirOperand.Copy(new Place(Array)))), FreeArray));
+        AssertArraysRejected("_2 cannot be borrowed", Block(Return, NewArray(Array, One), Borrow(D, new Place(Array), true), End(D), FreeArray));
+
+        var program = ArrayProgram(true, Block(Return));
+        AssertRejected("field F has invalid type Array", program with { Classes = [new MirClass(new ClassId(0), "Box", [new MirField("F", MirType.Int32Array)])] });
+        var main = program.Methods[0];
+        AssertRejected("local _2 has invalid type Array", program with { Methods = program.Methods.SetItem(0, main with
+        {
+            Locals = main.Locals.SetItem(2, main.Locals[2] with { Type = new MirType(MirTypeKind.Array, new ClassId(1)) }),
+        }) });
+    }
+
+    [Fact]
+    public void Rejects_array_accesses_without_a_live_array()
+    {
+        AssertArraysRejected("write through _2, which is not live", Block(Return, Set(Element, One)));
+        AssertArraysRejected("read through _2, which is not live", Block(Return, NewArray(Array, One), FreeArray, Set(N, new MirOperand.Copy(Element))));
+        AssertArraysRejected("length of _2, which is not live", Block(Return, NewArray(Array, One), FreeArray, SetLength(N)));
+        AssertArraysRejected("borrow through _2, which is not live", Block(Return, Borrow(D, Element, true), End(D)));
+        AssertArraysRejected("drop of _2, which is not live", Block(Return, NewArray(Array, One), FreeArray, FreeArray));
+        AssertArraysRejected("returns without ending [_2]", Block(Return, NewArray(Array, One)));
+        AssertArraysRejected("assignment to live owner _2", Block(Return, NewArray(Array, One), NewArray(Array, One), FreeArray));
+        AssertArraysRejected("write through _2, which is not live", Block(Return, NewArray(Array, One), MoveTo(3, 2), Set(Element, One), new MirStatement.Drop(Owner(3))));
+    }
+
+    [Fact]
+    public void Rejects_array_accesses_that_violate_a_loan()
+    {
+        AssertArraysRejected("read of _2[_1] during an exclusive loan", Block(
+            Return, NewArray(Array, One), Borrow(D, Element, true), Set(N, new MirOperand.Copy(Element)), End(D), FreeArray));
+        AssertArraysRejected("length of _2 during an exclusive loan", Block(
+            Return, NewArray(Array, One), Borrow(D, Element, true), SetLength(N), End(D), FreeArray));
+        AssertArraysRejected("write to _2 during a loan", Block(Return, NewArray(Array, One), Borrow(D, Element, true), Set(Element, One), End(D), FreeArray));
+        AssertArraysRejected("drop of _2 during a loan", Block(Return, NewArray(Array, One), Borrow(D, Element, true), FreeArray, End(D)));
+        AssertArraysRejected("read of _1 during an exclusive loan", Block(Return, NewArray(Array, One), Borrow(D, N, true), Set(Element, One), End(D), FreeArray));
+        AssertArraysRejected("read of _1 during an exclusive loan", Block(
+            Return, NewArray(Array, One), Borrow(D, N, true), Set(Result, new MirOperand.Copy(Element)), End(D), FreeArray));
+        AssertArraysRejected("read of _1 during an exclusive loan", Block(
+            Return, Borrow(D, N, true), NewArray(Array, new MirOperand.Copy(N)), End(D), FreeArray));
+    }
+
+    [Fact]
+    public void Rejects_uninitialized_array_indexes_and_lengths()
+    {
+        string expected = "_1 may be read before initialization";
+        AssertRejected(expected, ArrayProgram(false, Block(Return, NewArray(Array, One), Set(Element, One), FreeArray)));
+        AssertRejected(expected, ArrayProgram(false, Block(Return, NewArray(Array, One), Set(Result, new MirOperand.Copy(Element)), FreeArray)));
+        AssertRejected(expected, ArrayProgram(false, Block(Return, NewArray(Array, new MirOperand.Copy(N)), FreeArray)));
+        AssertRejected(expected, ArrayProgram(false, Block(Return, NewArray(Array, One), Borrow(D, Element, true), End(D), FreeArray)));
+
+        // An element does not count as a write of the index or the array.
+        AssertRejected(expected, ArrayProgram(false, Block(Return, NewArray(Array, One), Set(Element, new MirOperand.Copy(N)), FreeArray)));
+        AssertRejected(expected, ArrayProgram(false, Call(0, [], Element) with { Statements = [NewArray(Array, One)] }, Block(Return, FreeArray)));
+    }
+
+    private static readonly LocalId Array = new(2);
+    private static readonly Place Element = new(Array, Index: new LocalId(1));
+    private static readonly MirStatement FreeArray = new MirStatement.Drop(Array);
+
+    private static MirStatement NewArray(LocalId array, MirOperand length) =>
+        new MirStatement.Assign(new Place(array), new MirRvalue.AllocateArray(length));
+
+    private static MirStatement SetLength(Place destination) => new MirStatement.Assign(destination, new MirRvalue.ArrayLength(Array));
+
+    private static void AssertArraysAccepted(params MirBlock[] blocks) =>
+        Assert.True(MirVerifier.TryVerify(ArrayProgram(true, blocks), out _, out var errors), string.Join('\n', errors));
+
+    private static void AssertArraysRejected(string expectedError, params MirBlock[] blocks) =>
+        AssertRejected(expectedError, ArrayProgram(true, blocks));
+
+    /// <summary>
+    /// Main with an int <c>_1</c>, arrays <c>_2</c> and <c>_3</c>, an exclusive reference <c>_4</c>, a bool <c>_5</c> and
+    /// an owner of an object <c>_6</c>.
+    /// </summary>
+    private static MirProgram ArrayProgram(bool initializeInteger, params MirBlock[] blocks)
+    {
+        var owners = OwnerProgram();
+        MirType[] types =
+        [
+            MirType.Int32, MirType.Int32Array, MirType.Int32Array, MirType.Reference(MirType.Int32, isExclusive: true), MirType.Bool,
+            owners.Methods[0].Locals[1].Type,
+        ];
+        MirStatement[] first = initializeInteger ? [Zero, Set(N, One)] : [Zero];
+        blocks[0] = blocks[0] with { Statements = [.. first, .. blocks[0].Statements] };
+        return owners with
+        {
+            Methods =
+            [
+                owners.Methods[0] with
+                {
+                    Locals =
+                    [
+                        new MirLocal(LocalId.Return, MirType.Int32, MirLocalKind.Return, null),
+                        .. types.Select((type, i) => new MirLocal(new LocalId(i + 1), type, MirLocalKind.User, $"v{i + 1}")),
+                    ],
+                    Blocks = [.. blocks],
+                },
+            ],
+        };
+    }
+
     private static readonly Place N = new(new LocalId(1));
     private static readonly LocalId A = new(2);
     private static readonly LocalId B = new(3);

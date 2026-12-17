@@ -1,0 +1,9 @@
+{
+  "id": "array_parameter_is_assigned",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 12,
+  "rustExpected": "accept",
+  "expectedReason": "a parameter owns its array"
+}

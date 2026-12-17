@@ -1,0 +1,9 @@
+{
+  "id": "ref_argument_fails_before_next_argument",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "array index out of range",
+  "expectedReason": "arguments are evaluated from left to right"
+}

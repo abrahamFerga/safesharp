@@ -1,0 +1,9 @@
+{
+  "id": "load_fails_before_next_operand",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "array index out of range",
+  "expectedReason": "operands are evaluated from left to right"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "array_length_zero",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 7,
+  "expectedReason": "an empty array has a length and no elements"
+}

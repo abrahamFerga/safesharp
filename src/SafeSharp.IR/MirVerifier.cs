@@ -152,7 +152,7 @@ public static class MirVerifier
 
         private bool IsClass(ClassId id) => id.Index >= 0 && id.Index < program.Classes.Length;
 
-        private bool IsValue(MirType type) => type.IsScalar || (type.IsOwner && IsClass(type.Class));
+        private bool IsValue(MirType type) => type.IsScalar || type == MirType.Int32Array || (type.Kind == MirTypeKind.Owner && IsClass(type.Class));
 
         private bool IsVariable(MirType type) => IsValue(type) || (type.IsReference && type.Referent.IsScalar);
 
@@ -350,7 +350,7 @@ public static class MirVerifier
             var type = method.Locals[place.Root.Index].Type;
             if (place.IsReferent)
             {
-                if (type.IsReference && place.Field is null)
+                if (type.IsReference && !place.IsOwned)
                 {
                     return type.Referent;
                 }
@@ -359,12 +359,24 @@ public static class MirVerifier
                 return null;
             }
 
+            if (place.Index is { } index)
+            {
+                Expect(where, $"index of {place}", MirType.Int32, TypeOf(method, where, new Place(index)));
+                if (type.Kind == MirTypeKind.Array && place.Field is null)
+                {
+                    return MirType.Int32;
+                }
+
+                Errors.Add($"{where}: {place} is not an array element");
+                return null;
+            }
+
             if (place.Field is not { } field)
             {
                 return type;
             }
 
-            if (type.IsOwner && field.Index >= 0 && field.Index < program.Classes[type.Class.Index].Fields.Length)
+            if (type.Kind == MirTypeKind.Owner && field.Index >= 0 && field.Index < program.Classes[type.Class.Index].Fields.Length)
             {
                 return program.Classes[type.Class.Index].Fields[field.Index].Type;
             }
@@ -418,6 +430,14 @@ public static class MirVerifier
 
                     Errors.Add($"{where}: allocation of unknown class {allocate.Class.Index}");
                     return null;
+
+                case MirRvalue.AllocateArray allocate:
+                    Expect(where, "array length", MirType.Int32, TypeOf(method, where, allocate.Length));
+                    return MirType.Int32Array;
+
+                case MirRvalue.ArrayLength length:
+                    Require(method, where, length.Array, t => t.Kind == MirTypeKind.Array, "an array");
+                    return MirType.Int32;
 
                 case MirRvalue.Borrow borrow:
                     if (TypeOf(method, where, borrow.Place) is not { } referent)
@@ -596,7 +616,12 @@ public static class MirVerifier
         /// <summary>Every read and write of a scalar local in execution order.</summary>
         private static IEnumerable<(LocalId Local, bool IsWrite)> Accesses(MirMethod method, MirBlock block)
         {
-            bool IsScalarLocal(Place place) => place.Field is null && method.Locals[place.Root.Index].Type.IsScalar;
+            // An element is in an array, which is not a scalar, so a place has at most one scalar local.
+            LocalId? ScalarOf(Place place) =>
+                place.Index ?? (method.Locals[place.Root.Index].Type.IsScalar ? place.Root : null);
+
+            IEnumerable<(LocalId, bool)> Reads(IEnumerable<MirOperand> operands) =>
+                operands.OfType<MirOperand.Copy>().Select(c => ScalarOf(c.Place)).OfType<LocalId>().Select(l => (l, false));
 
             foreach (var assign in block.Statements.OfType<MirStatement.Assign>())
             {
@@ -606,35 +631,36 @@ public static class MirVerifier
                     MirRvalue.Use use => [use.Operand],
                     MirRvalue.Unary unary => [unary.Operand],
                     MirRvalue.Binary binary => [binary.Left, binary.Right],
-                    MirRvalue.Allocate => [],
+                    MirRvalue.AllocateArray allocate => [allocate.Length],
+                    MirRvalue.Allocate or MirRvalue.ArrayLength => [],
                     _ => throw new InvalidOperationException($"Unknown rvalue {assign.Value.GetType().Name}."),
                 };
-                foreach (var read in operands.OfType<MirOperand.Copy>().Where(c => IsScalarLocal(c.Place)))
+                foreach (var read in Reads(operands))
                 {
-                    yield return (read.Place.Root, false);
+                    yield return read;
                 }
 
-                if (IsScalarLocal(assign.Destination))
+                if (ScalarOf(assign.Destination) is { } written)
                 {
-                    yield return (assign.Destination.Root, true);
+                    yield return (written, assign.Destination.Index is null);
                 }
             }
 
             switch (block.Terminator)
             {
-                case MirTerminator.CondBranch { Condition: MirOperand.Copy condition } when IsScalarLocal(condition.Place):
-                    yield return (condition.Place.Root, false);
+                case MirTerminator.CondBranch { Condition: MirOperand.Copy condition } when ScalarOf(condition.Place) is { } tested:
+                    yield return (tested, false);
                     break;
 
                 case MirTerminator.Call call:
-                    foreach (var read in call.Arguments.OfType<MirOperand.Copy>().Where(c => IsScalarLocal(c.Place)))
+                    foreach (var read in Reads(call.Arguments))
                     {
-                        yield return (read.Place.Root, false);
+                        yield return read;
                     }
 
-                    if (call.Destination is { } destination && IsScalarLocal(destination))
+                    if (call.Destination is { } destination && ScalarOf(destination) is { } result)
                     {
-                        yield return (destination.Root, true);
+                        yield return (result, destination.Index is null);
                     }
 
                     break;

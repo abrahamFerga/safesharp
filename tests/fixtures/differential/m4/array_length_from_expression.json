@@ -1,0 +1,9 @@
+{
+  "id": "array_length_from_expression",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 43,
+  "rustExpected": "accept",
+  "expectedReason": "the length has a side effect"
+}

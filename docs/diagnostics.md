@@ -21,6 +21,8 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS300 | The native toolchain is missing, has the wrong version or failed, or the output cannot be written. | 3 |
 | SS900 | Internal compiler error. Always a SafeSharp bug. | 3 |
 
+A native program that fails at run time writes `safesharp: ` and the reason to standard error and ends with exit status 134. See [ADR-0007](decisions/ADR-0007-arrays.md).
+
 SS203 and SS205 are reserved for escaping loans and drops (docs/02).
 
 Files with tens of thousands of nesting levels can end the compiler with a stack overflow and without a diagnostic, see [ADR-0001](decisions/ADR-0001-scope.md).

@@ -23,6 +23,8 @@ public class NestingTests
         { "x = ", "x + (", "2", ")", ";" },
         { "x = ", "- ", "x", "", ";" },
         { "c = ", "!", "c", "", ";" },
+        { "x = ", "a[", "0", "]", ";" },
+        { "", "a[", "0", "]", " = 1;" },
         { "c = ", "c && (", "c", ")", ";" },
         { "c = ", "(", "c", " == true)", ";" },
         { "x = ", "F(", "x", ")", ";" },
@@ -83,6 +85,7 @@ public class NestingTests
                 int x = 1;
                 int y = 2;
                 bool c = x == 1;
+                var a = new int[1];
                 {{statement}}
                 if (c) { return x; }
                 return x + 100;

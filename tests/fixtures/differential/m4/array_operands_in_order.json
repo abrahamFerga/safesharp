@@ -1,0 +1,9 @@
+{
+  "id": "array_operands_in_order",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 57,
+  "rustExpected": "accept",
+  "expectedReason": "an element is read before a call changes it"
+}

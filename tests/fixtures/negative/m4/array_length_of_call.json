@@ -1,0 +1,10 @@
+{
+  "id": "array_length_of_call",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 17,
+  "diagnosticConstruct": "length of anything other than a local or parameter",
+  "expectedReason": "the array would have no owner"
+}

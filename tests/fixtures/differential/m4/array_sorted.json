@@ -1,0 +1,8 @@
+{
+  "id": "array_sorted",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedReason": "nested loops that read and write elements"
+}

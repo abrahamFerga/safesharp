@@ -5,6 +5,8 @@ using SafeSharp.Backend.LLVM;
 namespace SafeSharp.IntegrationTests;
 
 /// <param name="IsConservative">Sound and accepted by Rust, but rejected by the lexical rules of ADR-0006.</param>
+/// <param name="ManagedException">The type of the exception that ends the program on .NET.</param>
+/// <param name="NativeFailure">The message of the native program when it fails.</param>
 internal sealed record Fixture(
     string Id,
     string Stage,
@@ -16,7 +18,9 @@ internal sealed record Fixture(
     int? DiagnosticLine,
     string? DiagnosticConstruct,
     string? RustExpected,
-    bool IsConservative)
+    bool IsConservative,
+    string? ManagedException,
+    string? NativeFailure)
 {
     public required string SourcePath { get; init; }
 
@@ -46,7 +50,9 @@ internal sealed record Fixture(
             root.TryGetProperty("diagnosticLine", out var line) ? line.GetInt32() : null,
             root.TryGetProperty("diagnosticConstruct", out var construct) ? construct.GetString() : null,
             root.TryGetProperty("rustExpected", out var rust) ? rust.GetString() : null,
-            root.TryGetProperty("conservative", out var conservative) && conservative.GetBoolean())
+            root.TryGetProperty("conservative", out var conservative) && conservative.GetBoolean(),
+            root.TryGetProperty("managedException", out var managed) ? managed.GetString() : null,
+            root.TryGetProperty("nativeFailure", out var native) ? native.GetString() : null)
         {
             SourcePath = Path.ChangeExtension(metadataPath, ".cs"),
         };
@@ -92,6 +98,46 @@ public class DifferentialFixtureTests
 
         string expected = $"exit {fixture.ExpectedExitCode}, output ''";
         Assert.Equal(new DifferentialResult(expected, expected, expected), Run.Result(id));
+    }
+}
+
+/// <summary>Programs that .NET ends with an exception. The native program must end with the matching failure of ADR-0007.</summary>
+public class FailingFixtureTests
+{
+    private static readonly IReadOnlyDictionary<string, Fixture> Fixtures = Fixture.Load("failing");
+
+    private static readonly FixtureRun<(string? Managed, ProcessResult[] Native)> Run = new(Fixtures, Execute);
+
+    public static TheoryData<string> Ids => [.. Fixtures.Keys.Order(StringComparer.Ordinal)];
+
+    [Theory]
+    [MemberData(nameof(Ids))]
+    public void Fails_for_the_same_reason_on_both_targets(string id)
+    {
+        var fixture = Run.Fixture(id);
+        var (managed, native) = Run.Result(id);
+
+        Assert.Equal(fixture.ManagedException, managed);
+        Assert.All(native, run => Assert.Equal(
+            (LlvmEmitter.FailureStatus, "", $"safesharp: {fixture.NativeFailure}\r\n"),
+            (run.ExitCode, run.StandardOutput, run.StandardError)));
+    }
+
+    private static (string?, ProcessResult[]) Execute(Fixture fixture)
+    {
+        using var directory = new TempDirectory();
+        string assembly = directory.PathOf("managed.dll");
+        var compilation = ManagedOracle.Compile(fixture.SourcePath, assembly);
+        Assert.True(compilation.Succeeded, compilation.AllOutput);
+        return (ManagedOracle.ExceptionOf(assembly), [Native(0), Native(3)]);
+
+        ProcessResult Native(int optimization)
+        {
+            string executable = directory.PathOf($"native{optimization}.exe");
+            var build = SafeSharpCli.RunInProcess("build", fixture.SourcePath, "-o", executable, "--opt", $"{optimization}");
+            Assert.True(build.Succeeded, build.AllOutput);
+            return NativeProgram.Execute(executable);
+        }
     }
 }
 

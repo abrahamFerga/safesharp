@@ -1,0 +1,8 @@
+{
+  "id": "array_reused_memory_is_zero",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "zero initialization of memory that was freed before"
+}

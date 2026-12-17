@@ -1,0 +1,9 @@
+{
+  "id": "array_shared_elements",
+  "stage": "M4",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 33,
+  "rustExpected": "accept",
+  "expectedReason": "shared loans of the same array"
+}
