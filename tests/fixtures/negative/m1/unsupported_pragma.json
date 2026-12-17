@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_pragma",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "preprocessor directives",
+  "expectedReason": "compiler directives are never silently ignored"
+}

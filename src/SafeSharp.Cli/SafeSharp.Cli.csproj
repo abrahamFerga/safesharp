@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>safesharp</AssemblyName>
+    <RootNamespace>SafeSharp.Cli</RootNamespace>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SafeSharp.Frontend.Roslyn/SafeSharp.Frontend.Roslyn.csproj" />
+    <ProjectReference Include="../SafeSharp.Backend.LLVM/SafeSharp.Backend.LLVM.csproj" />
+    <InternalsVisibleTo Include="SafeSharp.IntegrationTests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+{
+  "id": "ref_compound_assignment",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "C# syntax 'AddAssignmentExpression'",
+  "expectedReason": "compound assignment through a reference"
+}

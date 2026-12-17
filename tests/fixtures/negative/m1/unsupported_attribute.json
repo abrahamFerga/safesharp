@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_attribute",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "C# syntax 'AttributeList'",
+  "expectedReason": "attributes are never silently ignored"
+}

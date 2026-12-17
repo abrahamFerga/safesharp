@@ -1,0 +1,10 @@
+{
+  "id": "owner_maybe_moved_by_branch",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 13,
+  "rustExpected": "reject",
+  "expectedReason": "moved on one path"
+}

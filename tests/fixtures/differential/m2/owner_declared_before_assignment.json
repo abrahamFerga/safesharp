@@ -1,0 +1,9 @@
+{
+  "id": "owner_declared_before_assignment",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 21,
+  "rustExpected": "accept",
+  "expectedReason": "deferred and conditional initialization"
+}

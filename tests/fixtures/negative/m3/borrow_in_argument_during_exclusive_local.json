@@ -1,0 +1,10 @@
+{
+  "id": "borrow_in_argument_during_exclusive_local",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "a shared call loan during an exclusive local one"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_static_field",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "fields in a static class",
+  "expectedReason": "mutable global state"
+}

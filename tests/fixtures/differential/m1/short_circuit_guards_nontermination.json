@@ -1,0 +1,8 @@
+{
+  "id": "short_circuit_guards_nontermination",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 7,
+  "expectedReason": "a right operand that never terminates must not be evaluated"
+}

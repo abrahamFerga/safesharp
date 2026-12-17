@@ -1,0 +1,9 @@
+{
+  "id": "ref_early_return",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 6,
+  "rustExpected": "accept",
+  "expectedReason": "a return inside the block ends the loan"
+}

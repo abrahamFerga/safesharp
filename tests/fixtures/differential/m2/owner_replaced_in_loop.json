@@ -1,0 +1,9 @@
+{
+  "id": "owner_replaced_in_loop",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 15,
+  "rustExpected": "accept",
+  "expectedReason": "a loop that consumes and replaces its owner"
+}

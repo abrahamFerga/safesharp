@@ -1,0 +1,10 @@
+{
+  "id": "owner_read_in_condition_after_loop_move",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 12,
+  "rustExpected": "reject",
+  "expectedReason": "the loop condition runs again after the move"
+}

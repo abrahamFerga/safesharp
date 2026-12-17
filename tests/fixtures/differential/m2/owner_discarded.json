@@ -1,0 +1,9 @@
+{
+  "id": "owner_discarded",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 7,
+  "rustExpected": "accept",
+  "expectedReason": "discarded objects are freed"
+}

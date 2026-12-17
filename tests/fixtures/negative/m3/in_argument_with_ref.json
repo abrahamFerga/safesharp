@@ -1,0 +1,10 @@
+{
+  "id": "in_argument_with_ref",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "a 'ref' argument for an 'in' parameter",
+  "expectedReason": "the keyword must match the parameter"
+}

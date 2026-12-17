@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../SafeSharp.IR/SafeSharp.IR.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,8 @@
+{
+  "id": "loops",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "nested loops, zero iterations, early return from loop, loop-local variables"
+}

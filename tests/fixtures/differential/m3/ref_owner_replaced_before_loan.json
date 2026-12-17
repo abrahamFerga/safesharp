@@ -1,0 +1,9 @@
+{
+  "id": "ref_owner_replaced_before_loan",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 11,
+  "rustExpected": "accept",
+  "expectedReason": "the reference reaches the new object"
+}

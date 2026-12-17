@@ -1,0 +1,9 @@
+{
+  "id": "unsupported_entry_class_name",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS101",
+  "diagnosticLine": 1,
+  "expectedReason": "entry class must be named Program"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "class_generic",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "C# syntax 'TypeParameterList'",
+  "expectedReason": "generic class"
+}

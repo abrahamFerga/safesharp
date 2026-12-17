@@ -1,0 +1,9 @@
+{
+  "id": "ref_in_loop",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 30,
+  "rustExpected": "accept",
+  "expectedReason": "every iteration starts and ends its own loan"
+}

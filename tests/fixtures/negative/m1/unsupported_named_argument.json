@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_named_argument",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "C# syntax 'NameColon'",
+  "expectedReason": "named arguments change evaluation order"
+}

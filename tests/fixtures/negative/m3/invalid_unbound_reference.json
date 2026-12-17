@@ -1,0 +1,9 @@
+{
+  "id": "invalid_unbound_reference",
+  "stage": "M3",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS8174",
+  "diagnosticLine": 10,
+  "expectedReason": "the official compiler reports it"
+}

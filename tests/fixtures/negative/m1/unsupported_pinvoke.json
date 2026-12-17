@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_pinvoke",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "method modifier 'extern'",
+  "expectedReason": "P/Invoke"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "fields_zero_initialized",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "default field values, also in memory that was used before"
+}

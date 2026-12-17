@@ -1,0 +1,8 @@
+{
+  "id": "large_frame",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "stack frame larger than one page must probe the stack at O0"
+}

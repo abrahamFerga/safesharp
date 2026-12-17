@@ -1,0 +1,10 @@
+{
+  "id": "owner_overwrite_live_in_loop",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS207",
+  "diagnosticLine": 15,
+  "rustExpected": "accept",
+  "expectedReason": "every iteration would overwrite a live owner"
+}

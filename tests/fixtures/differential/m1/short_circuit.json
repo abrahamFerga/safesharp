@@ -1,0 +1,8 @@
+{
+  "id": "short_circuit",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "right operand of && and || runs only when required; observed through nested assignment"
+}

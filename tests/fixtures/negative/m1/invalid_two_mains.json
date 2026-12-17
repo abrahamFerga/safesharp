@@ -1,0 +1,9 @@
+{
+  "id": "invalid_two_mains",
+  "stage": "M1",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0017",
+  "diagnosticLine": 3,
+  "expectedReason": "ambiguous entry point"
+}

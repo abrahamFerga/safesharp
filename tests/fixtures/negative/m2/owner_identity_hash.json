@@ -1,0 +1,9 @@
+{
+  "id": "owner_identity_hash",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 7,
+  "expectedReason": "identity hash code"
+}

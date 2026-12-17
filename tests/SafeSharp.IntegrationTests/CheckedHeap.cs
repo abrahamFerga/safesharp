@@ -1,0 +1,128 @@
+using System.Globalization;
+using SafeSharp.Backend.LLVM;
+
+namespace SafeSharp.IntegrationTests;
+
+/// <param name="Allocated">Number of objects allocated, or null if the program did not reach its end.</param>
+internal sealed record CheckedRun(ProcessResult Process, long? Allocated, long? Freed);
+
+/// <summary>
+/// Runs a module produced by the compiler with a diagnostic allocator in place of the C runtime heap. Every object gets
+/// its own pages, ends at the last committed byte, and its pages are decommitted when it is freed. An access after the
+/// free, a second free or an access past the end therefore crashes the process. Address space is never reused. Fresh
+/// pages are always zero, so missing zero initialization must be tested on the normal heap. At exit
+/// the program prints how many objects were allocated and freed.
+/// </summary>
+internal static class CheckedHeap
+{
+    private const string Runtime = """
+
+        declare ptr @VirtualAlloc(ptr, i64, i32, i32)
+        declare i32 @VirtualFree(ptr, i64, i32)
+        declare i32 @SetErrorMode(i32)
+        declare i32 @_write(i32, ptr, i32)
+        declare ptr @_ui64toa(i64, ptr, i32)
+        declare i64 @strlen(ptr)
+
+        @checked_allocated = internal global i64 0
+        @checked_freed = internal global i64 0
+        @checked_separator = internal constant [1 x i8] c"/"
+
+        define internal ptr @checked_calloc(i64 %count, i64 %size) {
+          %bytes = mul i64 %count, %size
+          %with_header = add i64 %bytes, 4111
+          %committed = and i64 %with_header, -4096
+          %reserved = add i64 %committed, 4096
+          %base = call ptr @VirtualAlloc(ptr null, i64 %reserved, i32 8192, i32 1)
+          %first = call ptr @VirtualAlloc(ptr %base, i64 %committed, i32 4096, i32 4)
+          %offset = sub i64 %committed, %bytes
+          %object = getelementptr i8, ptr %first, i64 %offset
+          %base_slot = getelementptr i8, ptr %object, i64 -16
+          store volatile ptr %base, ptr %base_slot, align 1
+          %size_slot = getelementptr i8, ptr %object, i64 -8
+          store volatile i64 %committed, ptr %size_slot, align 1
+          %n = load i64, ptr @checked_allocated
+          %next = add i64 %n, 1
+          store i64 %next, ptr @checked_allocated
+          ret ptr %object
+        }
+
+        define internal void @checked_free(ptr %object) {
+          %base_slot = getelementptr i8, ptr %object, i64 -16
+          %base = load volatile ptr, ptr %base_slot, align 1
+          %size_slot = getelementptr i8, ptr %object, i64 -8
+          %committed = load volatile i64, ptr %size_slot, align 1
+          %ignored = call i32 @VirtualFree(ptr %base, i64 %committed, i32 16384)
+          %n = load i64, ptr @checked_freed
+          %next = add i64 %n, 1
+          store i64 %next, ptr @checked_freed
+          ret void
+        }
+
+        define internal void @checked_print(i64 %value) {
+          %buffer = alloca [32 x i8]
+          %text = call ptr @_ui64toa(i64 %value, ptr %buffer, i32 10)
+          %length = call i64 @strlen(ptr %text)
+          %length32 = trunc i64 %length to i32
+          %ignored = call i32 @_write(i32 1, ptr %text, i32 %length32)
+          ret void
+        }
+
+        define i32 @main() {
+          %mode = call i32 @SetErrorMode(i32 3)
+          %status = call i32 @checked_program()
+          %allocated = load i64, ptr @checked_allocated
+          call void @checked_print(i64 %allocated)
+          %ignored = call i32 @_write(i32 1, ptr @checked_separator, i32 1)
+          %freed = load i64, ptr @checked_freed
+          call void @checked_print(i64 %freed)
+          ret i32 %status
+        }
+        """;
+
+    private static readonly Lazy<NativeToolchain> Toolchain = new(NativeToolchain.Locate);
+
+    public static CheckedRun Run(string source, OptimizationLevel level) => RunModule(EmitModule(source), level);
+
+    /// <summary>The module exactly as the command line writes it.</summary>
+    public static string EmitModule(string source)
+    {
+        using var directory = new TempDirectory();
+        string module = directory.PathOf("program.ll");
+        var result = SafeSharpCli.RunInProcess("emit-llvm", source, "-o", module);
+        Assert.True(result.Succeeded, result.AllOutput);
+        return File.ReadAllText(module);
+    }
+
+    public static CheckedRun RunModule(string module, OptimizationLevel level)
+    {
+        // The functions are renamed so that LLVM does not apply what it knows about the real ones.
+        string instrumented = module;
+        Replace("declare ptr @calloc(i64, i64)\n", "");
+        Replace("declare void @free(ptr)\n", "");
+        Replace("define i32 @main()", "define internal i32 @checked_program()");
+        instrumented = instrumented
+            .Replace("@calloc(", "@checked_calloc(", StringComparison.Ordinal)
+            .Replace("@free(", "@checked_free(", StringComparison.Ordinal);
+
+        var process = Execute(instrumented + Runtime, level);
+        long[] counts = process.StandardOutput.Split('/') is [var allocated, var freed]
+            ? [long.Parse(allocated, CultureInfo.InvariantCulture), long.Parse(freed, CultureInfo.InvariantCulture)]
+            : [];
+        return counts.Length == 2 ? new CheckedRun(process, counts[0], counts[1]) : new CheckedRun(process, null, null);
+
+        void Replace(string oldText, string newText)
+        {
+            Assert.Equal(2, instrumented.Split(oldText).Length);
+            instrumented = instrumented.Replace(oldText, newText, StringComparison.Ordinal);
+        }
+    }
+
+    public static ProcessResult Execute(string module, OptimizationLevel level)
+    {
+        using var directory = new TempDirectory();
+        string executable = directory.PathOf("program.exe");
+        new NativeBackend(Toolchain.Value).Build(module, level, executable);
+        return NativeProgram.Execute(executable);
+    }
+}

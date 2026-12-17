@@ -1,0 +1,10 @@
+{
+  "id": "borrow_same_argument_twice",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "identical exclusive arguments"
+}

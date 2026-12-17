@@ -1,0 +1,10 @@
+{
+  "id": "ref_rebound",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "C# syntax 'RefExpression' outside a reference declaration",
+  "expectedReason": "a reference is bound once"
+}

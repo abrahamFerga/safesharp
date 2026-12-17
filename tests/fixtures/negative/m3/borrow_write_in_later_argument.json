@@ -1,0 +1,10 @@
+{
+  "id": "borrow_write_in_later_argument",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "the loan of the first argument covers the second one"
+}

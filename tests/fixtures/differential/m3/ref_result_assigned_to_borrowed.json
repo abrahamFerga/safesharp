@@ -1,0 +1,9 @@
+{
+  "id": "ref_result_assigned_to_borrowed",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 13,
+  "rustExpected": "accept",
+  "expectedReason": "the loan ends before the result is stored"
+}

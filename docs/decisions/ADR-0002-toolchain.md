@@ -1,0 +1,42 @@
+# ADR-0002: Target, toolchain and backend
+
+Status: proposed and in use; pending owner review.
+
+## Context
+docs/04 prefers Linux x86-64 if the machine is Linux. This machine is Windows 11 x64, and its only WSL distribution belongs to Docker Desktop. LLVM and Clang are not installed. Global installation requires owner approval.
+
+The .NET SDK's Mono AOT cross-compiler packs, already installed as a workload dependency, contain `opt.exe` and `llc.exe` 19.1.0 signed by Microsoft. They include the X86 target, default to `x86_64-pc-windows-msvc` and produce COFF objects. The MSVC linker and the Windows SDK are installed with Visual Studio.
+
+## Decision
+- Single target: `x86_64-pc-windows-msvc`, baseline x86-64 (no host CPU features).
+- SDK 10.0.401 through `global.json`. Roslyn package 5.9.0, the same version as that SDK's `csc`. Package versions are exact and lock files are committed.
+- Application sources use C# 12, the version proposed in docs/01. The compiler itself uses C# 14. Managed options: nullable enabled, overflow checking off, unsafe off.
+- The backend is textual LLVM IR written by C# code. Pipeline: `opt -passes=verify`; for O3, `opt -passes=default<O3>` and verify again; `llc`; `link.exe` with the static C runtime (`libcmt.lib`).
+- Discovery probes known locations and requires LLVM 19.1.0 exactly. `SAFESHARP_LLVM_BIN`, `SAFESHARP_MSVC_DIR` and `SAFESHARP_WINSDK_LIB` override it. A wrong override is an error; there is no fallback.
+- Observed versions and hashes are recorded in `docs/toolchain-lock.json`.
+
+## Alternatives
+- Installing LLVM/Clang globally: not needed, and it would need approval.
+- LLVMSharp with libLLVM: typed module building, but it adds a large native dependency and makes output harder to inspect. Reconsider when IR construction becomes error-prone.
+- Linux x86-64 in a container: closer to the original preference, but requires downloading a toolchain image.
+- Generating C or Rust: excluded by the project instructions.
+
+## Consequences
+- The LLVM build is an implementation detail of a .NET workload. Removing the workload or a future LLVM update breaks discovery with diagnostic SS300; the override variable is the remedy.
+- The pack has no `clang`, `llvm-as` or sanitizer runtimes, so ASan/UBSan builds are not available yet.
+- MSVC and Windows SDK versions are discovered (highest usable version), not pinned.
+
+## Invariants
+- Only `VerifiedMirProgram` can be given to the emitter.
+- No module reaches `llc` without passing the LLVM verifier.
+- Tools are started without a shell, in a private temporary directory. `link.exe` searches the current directory for libraries first, so running it in the caller's directory would let a local `libcmt.lib` or `libucrt.lib` replace the C runtime.
+- `LINK`, `_LINK_`, `LIB` and `LINK_REPRO` are removed from the environment of the tools.
+- Output is written to a temporary file and renamed only on success. The source file stays open without write or delete sharing until then, so no spelling of the output path can replace it.
+- Every external process has a time limit that also covers descendants holding its output open.
+
+## Test coverage
+`LlvmToolchainTests` (verifier rejects bad modules, data layout matches), `LlvmEmitterTests` (no unjustified attributes or flags), `CliTests` (determinism, unusable toolchain, linker variables), `ReviewRegressionTests` (library search, optimizer use, temporary files, time limits), `GateTests` (PE header, imports and image contents).
+
+## Open questions
+- Whether to add Linux x86-64, and with which LLVM distribution.
+- Whether a sanitizer-capable toolchain should be installed before M2 introduces heap memory.

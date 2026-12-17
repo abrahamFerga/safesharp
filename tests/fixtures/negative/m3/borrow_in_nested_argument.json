@@ -1,0 +1,10 @@
+{
+  "id": "borrow_in_nested_argument",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "the outer loan covers a nested call"
+}

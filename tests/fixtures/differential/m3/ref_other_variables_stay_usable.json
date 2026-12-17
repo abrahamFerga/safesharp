@@ -1,0 +1,9 @@
+{
+  "id": "ref_other_variables_stay_usable",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 33,
+  "rustExpected": "accept",
+  "expectedReason": "a loan restricts only its own root"
+}

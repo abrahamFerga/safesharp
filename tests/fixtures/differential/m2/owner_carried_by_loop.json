@@ -1,0 +1,9 @@
+{
+  "id": "owner_carried_by_loop",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 10,
+  "rustExpected": "accept",
+  "expectedReason": "a loop may move an owner that it reinitializes"
+}

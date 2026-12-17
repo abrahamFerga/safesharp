@@ -1,0 +1,8 @@
+{
+  "id": "arithmetic",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "signed arithmetic, precedence, unary minus, literals"
+}

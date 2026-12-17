@@ -1,0 +1,74 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+using SafeSharp.IR;
+using Severity = SafeSharp.IR.DiagnosticSeverity;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+internal sealed class DiagnosticSink(string displayPath)
+{
+    private readonly List<CompilerDiagnostic> _diagnostics = [];
+
+    public bool HasErrors { get; private set; }
+
+    public void Error(string code, string message, Location location) => Error(code, message, ToSpan(location));
+
+    public void Error(string code, string message, SourceSpan? span)
+    {
+        HasErrors = true;
+        _diagnostics.Add(new CompilerDiagnostic(code, Severity.Error, message, span));
+    }
+
+    /// <summary>Reports valid C# that is outside the subset.</summary>
+    public void Unsupported(string what, Location location) =>
+        Error(DiagnosticCodes.UnsupportedFeature, $"not supported: {what}", location);
+
+    public void Add(CompilerDiagnostic diagnostic)
+    {
+        HasErrors |= diagnostic.Severity == Severity.Error;
+        _diagnostics.Add(diagnostic);
+    }
+
+    /// <summary>Forwards errors and warnings of the official C# compiler under their own code.</summary>
+    public void Add(Diagnostic diagnostic)
+    {
+        bool isError = diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error;
+        if (!isError && diagnostic.Severity != Microsoft.CodeAnalysis.DiagnosticSeverity.Warning)
+        {
+            return;
+        }
+
+        HasErrors |= isError;
+        _diagnostics.Add(new CompilerDiagnostic(
+            diagnostic.Id,
+            isError ? Severity.Error : Severity.Warning,
+            diagnostic.GetMessage(CultureInfo.InvariantCulture),
+            ToSpan(diagnostic.Location)));
+    }
+
+    public SourceSpan? ToSpan(Location location)
+    {
+        if (!location.IsInSource)
+        {
+            return null;
+        }
+
+        var span = location.GetLineSpan().Span;
+        return new SourceSpan(
+            displayPath,
+            span.Start.Line + 1,
+            span.Start.Character + 1,
+            span.End.Line + 1,
+            span.End.Character + 1);
+    }
+
+    /// <summary>Source order, independent of the order in which analysis stages ran.</summary>
+    public ImmutableArray<CompilerDiagnostic> ToSorted() =>
+        [.. _diagnostics
+            .OrderBy(d => d.Span?.StartLine ?? 0)
+            .ThenBy(d => d.Span?.StartColumn ?? 0)
+            .ThenBy(d => d.Code, StringComparer.Ordinal)
+            .ThenBy(d => d.Message, StringComparer.Ordinal)
+            .Distinct()];
+}

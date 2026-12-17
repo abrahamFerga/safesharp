@@ -1,0 +1,10 @@
+{
+  "id": "owner_move_then_read_in_expression",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 12,
+  "rustExpected": "reject",
+  "expectedReason": "left operand moves the object before the right one reads it"
+}

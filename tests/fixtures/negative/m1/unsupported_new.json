@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_new",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "type 'object'",
+  "expectedReason": "object is not an owner type"
+}

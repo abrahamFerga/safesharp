@@ -1,0 +1,9 @@
+{
+  "id": "invalid_missing_ref",
+  "stage": "M3",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS1620",
+  "diagnosticLine": 10,
+  "expectedReason": "the official compiler reports it"
+}

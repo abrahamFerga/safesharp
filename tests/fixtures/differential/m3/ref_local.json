@@ -1,0 +1,9 @@
+{
+  "id": "ref_local",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "rustExpected": "accept",
+  "expectedReason": "the loan ends with its block"
+}

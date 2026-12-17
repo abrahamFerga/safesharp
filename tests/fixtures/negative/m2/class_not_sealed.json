@@ -1,0 +1,10 @@
+{
+  "id": "class_not_sealed",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "a class that is neither static nor sealed",
+  "expectedReason": "inheritance is possible"
+}

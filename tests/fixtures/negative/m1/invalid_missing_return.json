@@ -1,0 +1,9 @@
+{
+  "id": "invalid_missing_return",
+  "stage": "M1",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0161",
+  "diagnosticLine": 3,
+  "expectedReason": "not all paths return"
+}

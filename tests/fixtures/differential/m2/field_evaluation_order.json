@@ -1,0 +1,8 @@
+{
+  "id": "field_evaluation_order",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "field reads, writes and calls run in C# order"
+}

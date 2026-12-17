@@ -1,0 +1,8 @@
+{
+  "id": "wraparound",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "default unchecked 32-bit wraparound on runtime values"
+}

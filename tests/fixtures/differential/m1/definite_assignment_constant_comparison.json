@@ -1,0 +1,8 @@
+{
+  "id": "definite_assignment_constant_comparison",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "definite assignment flows through comparison with a constant bool"
+}

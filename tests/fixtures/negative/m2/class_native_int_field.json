@@ -1,0 +1,10 @@
+{
+  "id": "class_native_int_field",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "field 'Value' of type 'nint' in this form",
+  "expectedReason": "unsupported field type with an ordinary name"
+}

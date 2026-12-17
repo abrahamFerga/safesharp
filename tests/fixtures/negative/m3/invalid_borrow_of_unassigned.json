@@ -1,0 +1,9 @@
+{
+  "id": "invalid_borrow_of_unassigned",
+  "stage": "M3",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0165",
+  "diagnosticLine": 10,
+  "expectedReason": "the official compiler reports it"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_in_dead_code",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "type 'object'",
+  "expectedReason": "unreachable code is still checked"
+}

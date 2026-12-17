@@ -1,0 +1,10 @@
+{
+  "id": "borrow_exclusive_then_shared",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "a shared loan during an exclusive one"
+}

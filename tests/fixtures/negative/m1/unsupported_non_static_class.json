@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_non_static_class",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "a class that is neither static nor sealed",
+  "expectedReason": "Program must be a static class"
+}

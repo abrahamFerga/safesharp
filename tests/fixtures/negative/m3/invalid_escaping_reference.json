@@ -1,0 +1,9 @@
+{
+  "id": "invalid_escaping_reference",
+  "stage": "M3",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS8168",
+  "diagnosticLine": 5,
+  "expectedReason": "the official compiler reports it"
+}

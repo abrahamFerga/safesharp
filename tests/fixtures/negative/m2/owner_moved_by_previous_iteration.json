@@ -1,0 +1,10 @@
+{
+  "id": "owner_moved_by_previous_iteration",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 16,
+  "rustExpected": "reject",
+  "expectedReason": "the back edge carries the move"
+}

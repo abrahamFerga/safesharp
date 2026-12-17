@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_shift",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "C# syntax 'LeftShiftExpression'",
+  "expectedReason": "shift is deferred"
+}

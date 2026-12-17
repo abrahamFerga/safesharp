@@ -1,0 +1,8 @@
+{
+  "id": "return_42",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "expectedReason": "constant return (M1 gate program)"
+}

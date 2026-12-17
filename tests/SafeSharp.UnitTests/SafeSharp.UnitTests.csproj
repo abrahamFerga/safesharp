@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/SafeSharp.Frontend.Roslyn/SafeSharp.Frontend.Roslyn.csproj" />
+    <ProjectReference Include="../../src/SafeSharp.Backend.LLVM/SafeSharp.Backend.LLVM.csproj" />
+  </ItemGroup>
+</Project>

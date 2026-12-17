@@ -1,0 +1,9 @@
+{
+  "id": "unsupported_main_recursion",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS102",
+  "diagnosticLine": 4,
+  "expectedReason": "Main participates in a cycle"
+}

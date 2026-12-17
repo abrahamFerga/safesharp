@@ -1,0 +1,9 @@
+{
+  "id": "owner_assigned_by_every_iteration",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "rustExpected": "accept",
+  "expectedReason": "the back edge frees the object of the previous iteration"
+}

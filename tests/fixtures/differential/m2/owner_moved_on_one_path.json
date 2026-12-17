@@ -1,0 +1,9 @@
+{
+  "id": "owner_moved_on_one_path",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 6,
+  "rustExpected": "accept",
+  "expectedReason": "an object moved on one path is freed on the other"
+}

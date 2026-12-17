@@ -1,0 +1,10 @@
+{
+  "id": "borrow_after_move_in_same_call",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "the owner is moved by an earlier argument"
+}

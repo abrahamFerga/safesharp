@@ -1,0 +1,10 @@
+{
+  "id": "borrow_field_read_during_exclusive",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "the borrowed field is read through the owner"
+}

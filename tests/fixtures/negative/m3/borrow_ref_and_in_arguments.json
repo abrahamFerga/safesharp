@@ -1,0 +1,10 @@
+{
+  "id": "borrow_ref_and_in_arguments",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "exclusive and shared loans in one call"
+}

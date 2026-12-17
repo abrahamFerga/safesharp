@@ -1,0 +1,8 @@
+{
+  "id": "locals_var",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "expectedReason": "explicit and implicit typed locals, several declarators, deferred initialization"
+}

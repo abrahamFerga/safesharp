@@ -1,0 +1,9 @@
+{
+  "id": "ref_shared_loans_coexist",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 35,
+  "rustExpected": "accept",
+  "expectedReason": "shared loans allow reads and more shared loans"
+}

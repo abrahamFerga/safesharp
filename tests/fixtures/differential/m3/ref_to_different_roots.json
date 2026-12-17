@@ -1,0 +1,9 @@
+{
+  "id": "ref_to_different_roots",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 97,
+  "rustExpected": "accept",
+  "expectedReason": "loans of different variables do not conflict"
+}

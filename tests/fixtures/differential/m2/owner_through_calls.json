@@ -1,0 +1,9 @@
+{
+  "id": "owner_through_calls",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 12,
+  "rustExpected": "accept",
+  "expectedReason": "arguments and return values transfer ownership"
+}

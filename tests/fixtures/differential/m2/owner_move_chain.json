@@ -1,0 +1,9 @@
+{
+  "id": "owner_move_chain",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "rustExpected": "accept",
+  "expectedReason": "a moved object is used only through its last owner"
+}

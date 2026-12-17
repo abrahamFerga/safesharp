@@ -1,0 +1,10 @@
+{
+  "id": "ref_default_in_parameter",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "optional parameters",
+  "expectedReason": "optional reference parameter"
+}

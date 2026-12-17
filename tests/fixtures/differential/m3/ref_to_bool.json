@@ -1,0 +1,9 @@
+{
+  "id": "ref_to_bool",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 21,
+  "rustExpected": "accept",
+  "expectedReason": "the same reference type reaches bool locals and bool fields"
+}

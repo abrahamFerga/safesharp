@@ -1,0 +1,9 @@
+{
+  "id": "owner_short_circuit_move",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "rustExpected": "accept",
+  "expectedReason": "a move behind && happens only if it is evaluated"
+}

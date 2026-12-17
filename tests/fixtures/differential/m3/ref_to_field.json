@@ -1,0 +1,9 @@
+{
+  "id": "ref_to_field",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 12,
+  "rustExpected": "accept",
+  "expectedReason": "a field of a live owner can be borrowed"
+}

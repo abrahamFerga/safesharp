@@ -1,0 +1,9 @@
+{
+  "id": "ref_and_in_arguments",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "rustExpected": "accept",
+  "expectedReason": "call loans end when the call returns"
+}

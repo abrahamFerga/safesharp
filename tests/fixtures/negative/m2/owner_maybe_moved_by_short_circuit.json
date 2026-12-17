@@ -1,0 +1,10 @@
+{
+  "id": "owner_maybe_moved_by_short_circuit",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "the move may have been skipped"
+}

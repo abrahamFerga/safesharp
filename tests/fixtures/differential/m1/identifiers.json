@@ -1,0 +1,8 @@
+{
+  "id": "identifiers",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "expectedReason": "unicode, verbatim and native-looking identifiers must not collide with runtime symbols"
+}

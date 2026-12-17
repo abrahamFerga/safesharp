@@ -1,0 +1,9 @@
+{
+  "id": "invalid_no_main",
+  "stage": "M1",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS5001",
+  "diagnosticLine": 0,
+  "expectedReason": "missing entry point"
+}

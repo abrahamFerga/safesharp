@@ -1,0 +1,10 @@
+{
+  "id": "borrow_condition_reads_exclusive",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "the loop condition reads a borrowed variable"
+}

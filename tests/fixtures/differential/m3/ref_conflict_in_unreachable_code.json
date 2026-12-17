@@ -1,0 +1,8 @@
+{
+  "id": "ref_conflict_in_unreachable_code",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedReason": "loans are checked only on paths that C# considers reachable"
+}

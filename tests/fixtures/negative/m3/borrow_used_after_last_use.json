@@ -1,0 +1,11 @@
+{
+  "id": "borrow_used_after_last_use",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 21,
+  "rustExpected": "accept",
+  "conservative": true,
+  "expectedReason": "the loan lasts until the end of the block"
+}

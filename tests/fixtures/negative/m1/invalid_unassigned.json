@@ -1,0 +1,9 @@
+{
+  "id": "invalid_unassigned",
+  "stage": "M1",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0165",
+  "diagnosticLine": 7,
+  "expectedReason": "use of unassigned local"
+}

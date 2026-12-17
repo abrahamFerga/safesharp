@@ -1,0 +1,10 @@
+{
+  "id": "class_static_method",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "methods outside the entry point class",
+  "expectedReason": "static methods of other classes"
+}

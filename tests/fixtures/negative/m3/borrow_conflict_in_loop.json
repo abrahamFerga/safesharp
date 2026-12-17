@@ -1,0 +1,10 @@
+{
+  "id": "borrow_conflict_in_loop",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 24,
+  "rustExpected": "reject",
+  "expectedReason": "a conflict inside a loop"
+}

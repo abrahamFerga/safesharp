@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_dynamic_parameter",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "parameter 'x' of type 'dynamic' in this form",
+  "expectedReason": "dynamic typing in a signature"
+}

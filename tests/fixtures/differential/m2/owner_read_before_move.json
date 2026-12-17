@@ -1,0 +1,9 @@
+{
+  "id": "owner_read_before_move",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 14,
+  "rustExpected": "accept",
+  "expectedReason": "a field is read before the same expression moves the object"
+}

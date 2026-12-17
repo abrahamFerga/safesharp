@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <ProjectReference Include="../SafeSharp.Analysis/SafeSharp.Analysis.csproj" />
+    <ProjectReference Include="../SafeSharp.IR/SafeSharp.IR.csproj" />
+    <InternalsVisibleTo Include="SafeSharp.UnitTests" />
+  </ItemGroup>
+</Project>

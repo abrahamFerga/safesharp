@@ -1,0 +1,150 @@
+using System.Text.RegularExpressions;
+using SafeSharp.Backend.LLVM;
+
+namespace SafeSharp.IntegrationTests;
+
+/// <summary>Accepted programs free every object exactly once and never touch an object after its free.</summary>
+public class CheckedHeapTests
+{
+    private const int AccessViolation = unchecked((int)0xC0000005);
+
+    private static readonly IReadOnlyDictionary<string, Fixture> Fixtures =
+        Fixture.Load("differential").Where(f => f.Value.Stage != "M1").ToDictionary();
+
+    private static readonly FixtureRun<(CheckedRun O0, CheckedRun O3)> Run = new(
+        Fixtures,
+        f => (CheckedHeap.Run(f.SourcePath, OptimizationLevel.O0), CheckedHeap.Run(f.SourcePath, OptimizationLevel.O3)));
+
+    public static TheoryData<string> Ids => [.. Fixtures.Keys.Order(StringComparer.Ordinal)];
+
+    [Theory]
+    [MemberData(nameof(Ids))]
+    public void Every_object_is_freed_exactly_once(string id)
+    {
+        var (unoptimized, optimized) = Run.Result(id);
+
+        Assert.All([unoptimized, optimized], run =>
+        {
+            Assert.Equal(Run.Fixture(id).ExpectedExitCode, run.Process.ExitCode);
+            Assert.True(run.Allocated > 0 || Run.Fixture(id).Stage != "M2", "the fixture allocates nothing");
+            Assert.Equal(run.Allocated, run.Freed);
+        });
+        Assert.Equal(unoptimized.Allocated, optimized.Allocated);
+    }
+
+    public static TheoryData<OptimizationLevel> Levels => [OptimizationLevel.O0, OptimizationLevel.O3];
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void The_acceptance_example_frees_its_object(OptimizationLevel level)
+    {
+        var run = CheckedHeap.RunModule(BoxModule(), level);
+
+        Assert.Equal((42, 1, 1), (run.Process.ExitCode, run.Allocated, run.Freed));
+    }
+
+    // The remaining tests inject memory errors into a correct module, to prove that the checked heap detects them.
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void The_checked_heap_detects_a_leak(OptimizationLevel level)
+    {
+        var run = CheckedHeap.RunModule(ReplaceFree(_ => ""), level);
+
+        Assert.Equal((42, 1, 0), (run.Process.ExitCode, run.Allocated, run.Freed));
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void The_checked_heap_detects_a_double_free(OptimizationLevel level) =>
+        AssertCrashes(ReplaceFree(free => free + free), level);
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void The_checked_heap_detects_a_use_after_free(OptimizationLevel level) =>
+        AssertCrashes(
+            ReplaceOnce(BoxModule(), @"(  %r\d+ = getelementptr %""Box"", ptr (%r\d+), i32 0, i32 0\n)(?=  store i32 41)", "$1  call void @free(ptr $2)\n"),
+            level);
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void The_checked_heap_detects_a_reference_to_a_freed_object(OptimizationLevel level)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write(
+            "p.cs",
+            "sealed class C { public int X; } static class Program { static int Main() { var c = new C(); ref int r = ref c.X; r = 41; return r - 32; } }");
+        string module = CheckedHeap.EmitModule(source);
+
+        Assert.Equal((9, 1L, 1L), CheckedHeap.RunModule(module, level) is var run ? (run.Process.ExitCode, run.Allocated, run.Freed) : default);
+
+        // The only field is at the address of the object.
+        AssertCrashes(ReplaceOnce(module, @"(?=  store i32 41, ptr (%r\d+)\n)", "  call void @free(ptr $1)\n"), level);
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void The_checked_heap_detects_an_access_past_the_end(OptimizationLevel level) =>
+        AssertCrashes(ReplaceOnce(BoxModule(), @"i32 0, i32 0(?=\n  store i32 41)", "i32 1, i32 0"), level);
+
+    [Theory]
+    [InlineData(OptimizationLevel.O0, 1)]
+    [InlineData(OptimizationLevel.O0, 2)]
+    [InlineData(OptimizationLevel.O0, 3)]
+    [InlineData(OptimizationLevel.O3, 1)]
+    [InlineData(OptimizationLevel.O3, 2)]
+    [InlineData(OptimizationLevel.O3, 3)]
+    public void The_checked_heap_detects_a_single_byte_past_a_one_byte_object(OptimizationLevel level, int offset)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", "sealed class D { public bool F; } static class Program { static int Main() { var d = new D(); d.F = true; return 9; } }");
+        string module = CheckedHeap.EmitModule(source);
+
+        Assert.Equal((9, 1L, 1L), CheckedHeap.RunModule(module, level) is var run ? (run.Process.ExitCode, run.Allocated, run.Freed) : default);
+        AssertCrashes(ReplaceOnce(module, @"ptr (%r\d+), i32 0, i32 0(?=\n  %r\d+ = zext i1 true to i8\n  store i8 )", $"ptr $1, i32 {offset}, i32 0"), level);
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Running_out_of_memory_ends_the_program(OptimizationLevel level)
+    {
+        string module = ReplaceOnce(
+            BoxModule(),
+            @"declare ptr @calloc\(i64, i64\)\n",
+            "define internal ptr @calloc(i64 %count, i64 %size) {\n  ret ptr null\n}\n");
+
+        // The real abort starts Windows Error Reporting, which writes to the system log and can take over a minute.
+        module = ReplaceOnce(
+            module,
+            @"declare void @abort\(\)\n",
+            "declare void @_exit(i32)\ndefine internal void @abort() {\n  call void @_exit(i32 77)\n  ret void\n}\n");
+
+        var result = CheckedHeap.Execute(module, level);
+
+        // An access violation would mean that the null pointer was used.
+        Assert.Equal(77, result.ExitCode);
+    }
+
+    private static void AssertCrashes(string module, OptimizationLevel level)
+    {
+        var run = CheckedHeap.RunModule(module, level);
+
+        Assert.Equal(AccessViolation, run.Process.ExitCode);
+        Assert.Null(run.Allocated);
+    }
+
+    private static string BoxModule() =>
+        CheckedHeap.EmitModule(Path.Combine(AppContext.BaseDirectory, "examples", "m2", "Box.cs"));
+
+    private static string ReplaceFree(Func<string, string> replacement)
+    {
+        const string Free = @"  call void @free\(ptr %r\d+\)\n";
+        string module = BoxModule();
+        return ReplaceOnce(module, Free, replacement(Assert.Single(Regex.Matches(module, Free)).Value));
+    }
+
+    private static string ReplaceOnce(string text, string pattern, string replacement)
+    {
+        Assert.Single(Regex.Matches(text, pattern));
+        return Regex.Replace(text, pattern, replacement);
+    }
+}

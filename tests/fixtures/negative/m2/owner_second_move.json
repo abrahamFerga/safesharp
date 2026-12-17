@@ -1,0 +1,10 @@
+{
+  "id": "owner_second_move",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 13,
+  "rustExpected": "reject",
+  "expectedReason": "the same object moved twice"
+}

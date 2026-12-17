@@ -1,0 +1,8 @@
+{
+  "id": "sum_loop",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 55,
+  "expectedReason": "spec section 4 example: call, parameter mutation, while"
+}

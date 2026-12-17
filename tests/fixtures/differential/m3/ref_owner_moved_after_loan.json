@@ -1,0 +1,9 @@
+{
+  "id": "ref_owner_moved_after_loan",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 9,
+  "rustExpected": "accept",
+  "expectedReason": "an owner can be moved when its loan has ended"
+}

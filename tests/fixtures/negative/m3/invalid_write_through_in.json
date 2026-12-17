@@ -1,0 +1,9 @@
+{
+  "id": "invalid_write_through_in",
+  "stage": "M3",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS8331",
+  "diagnosticLine": 5,
+  "expectedReason": "the official compiler reports it"
+}

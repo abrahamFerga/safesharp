@@ -1,0 +1,8 @@
+{
+  "id": "several_owner_types",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "types with equal layout, no fields, and names used by the backend"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "fields_are_independent",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "writing one field never changes another"
+}

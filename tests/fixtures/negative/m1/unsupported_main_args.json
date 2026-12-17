@@ -1,0 +1,9 @@
+{
+  "id": "unsupported_main_args",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS101",
+  "diagnosticLine": 3,
+  "expectedReason": "entry point must not take arguments"
+}

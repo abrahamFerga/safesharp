@@ -1,0 +1,32 @@
+{
+  "comment": "Versions and hashes observed on the machine that produced the results in docs/STATUS.md. See ADR-0002.",
+  "recorded": "2026-12-16",
+  "host": { "os": "Windows 11 Pro 10.0.26300", "architecture": "x64" },
+  "target": "x86_64-pc-windows-msvc",
+  "dotnetSdk": { "version": "10.0.401", "runtime": "10.0.12", "referencePack": "Microsoft.NETCore.App.Ref 10.0.12", "csc": "5.9.0-1.26423.113" },
+  "sourceLanguageVersion": "12.0",
+  "llvm": {
+    "version": "19.1.0",
+    "origin": "Microsoft.NETCore.App.Runtime.AOT.win-x64.Cross.android-arm 10.0.12 (.NET SDK workload pack)",
+    "sha256": {
+      "opt.exe": "11346723BE36D5BE88943A804004570C430D3DADD69BC5857195C9B9EEA9DCBB",
+      "llc.exe": "EA42AB185D6651ED417CC3E94A2AF2DBB26604A15AE37621927C4FB44E7EA2F7"
+    }
+  },
+  "msvc": {
+    "toolset": "14.51.36231",
+    "linkerFileVersion": "14.51.36257.0",
+    "sha256": {
+      "link.exe": "610AAE3D74A66FA5EF54CAC5DF8EA8BCBB1FDD2A3DB9087EB92088BD395EAF34",
+      "libcmt.lib": "B0D63342D47BE1F3F5C2A5F7EE1BEA1F1E81ACE5ADFC3CA68282A863D7C47D27"
+    }
+  },
+  "windowsSdk": {
+    "version": "10.0.26100.0",
+    "sha256": {
+      "libucrt.lib": "EA2FFA5D9B1EBC3FA76F34C364471750DB8951B341DBCCBC1BEF628EF1A20E39",
+      "kernel32.lib": "341C7D56125A03B458E4D5093E4C79B33123CCFDFD610FE236937B8E6F3134BB"
+    }
+  },
+  "rustOracle": { "rustc": "1.92.0", "commit": "ded5c06cf21d2b93bffd5d884aa6e96934ee4234", "usedBy": "RustOracleTests and RandomOwnershipTests; type and borrow checking only" }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "class_field_initializer",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "field initializers",
+  "expectedReason": "field initializers"
+}

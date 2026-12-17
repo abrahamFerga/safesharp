@@ -1,0 +1,9 @@
+{
+  "id": "invalid_unsafe",
+  "stage": "M1",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0227",
+  "diagnosticLine": 3,
+  "expectedReason": "unsafe code is disabled"
+}

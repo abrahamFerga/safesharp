@@ -1,0 +1,8 @@
+{
+  "id": "constant_conditions",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 35,
+  "expectedReason": "reachability through constant conditions and code after return"
+}

@@ -1,0 +1,140 @@
+# 01 — Language specification (draft 0.1)
+
+## 1. Product vision and contract
+SafeSharp is a systems programming language written using valid C# syntax, not a replacement for .NET. A developer can use ordinary C# IDEs, build/run/test identical accepted sources on .NET, and compile them independently to native machine code. Native runtime has no CLR, JIT, tracing GC, managed object system or dynamic assembly loader. Compiler itself runs on .NET and is written in C#.
+
+Intent: accepted(SafeSharp) ⊆ valid(C# at pinned language version + supplied reference SDK). For supported programs and inputs preserve observable semantics (results, side effects, ordering and supported errors); storage representations, reclamation timing without observable effects, performance, process memory and allocation failure are excluded. Define environment contract (target ABI, locale, architecture, OS, overflow flags). No preprocessor/source rewriting to execute different application logic on each target. A restricted API may have managed/native implementations if contracts match. Never claim arbitrary C# or arbitrary .NET assemblies are supported. Native target does not need full BCL compatibility.
+
+Official C# compiler is syntax and basic type-checking oracle. SafeSharp adds restrictions; valid C# can fail SafeSharp check. An optional Roslyn analyzer can surface errors in IDE/managed build; stock dotnet does not enforce ownership. No safety guarantee for arbitrary managed callers of a verified library.
+
+Priority: 1) soundness of supported subset, 2) semantics/compatibility, 3) debuggability/diagnostics, 4) performance, 5) scope and ergonomics. Simplicity is a feature.
+
+## 2. Profiles / maturity
+- M1 Scalar: single-threaded static computations; no heap, no references.
+- M2 Ownership: restricted sealed heap classes, integer fields, affine ownership, deterministic internal memory cleanup.
+- M3 Borrowing: scoped exclusive mutable/shared read-only loans to primitive places; lexical lifetimes initially.
+- M4 Arrays: owned one-dimensional int arrays, indexing, length, bounds; optional slices later.
+- M5+: NLL (non-lexical lifetimes), field-sensitive moves, generics, richer types, library and safe concurrency. Separate acceptance gates.
+- No undefined behaviour should be reachable from supported well-defined programs through compiler/runtime defects; this is a design goal, not established guarantee. M1-M4 are experimental.
+
+## 3. Initial language surface (whitelist, expand only with tests)
+Use fixed C# language version (proposed C# 12 or later stable version recorded in ADR), nullable enabled and overflow options explicitly pinned. Prefer supported stable LTS SDK; pin exact SDK after inspecting VM. Avoid floating latest/preview settings. Explicit Program.Main entrypoint. M1 single-file single static class; later multi-file. C# keywords retain meaning.
+
+### M1 scalars
+- int (signed 32-bit), bool, void; literals, expressions and assignments; locals, var, primitive parameters, return.
+- int literals representable in C# int; +, -, *, unary -, comparisons, bool !, &&, ||, if/else, while; later break/continue. Short-circuit and left-to-right evaluation MUST match C#.
+- ordinary invocation of supported statically bound methods; no optional args, params, method groups or dynamic/virtual dispatch. Initially restrict signatures; recursion only after stack/resource behaviour documented/tested.
+- Default unchecked 32-bit wraparound for +,-,*; never mark signed overflow as impossible. checked, division/remainder, shifts, casts, floating point initially rejected until exact semantics implemented. For shifts mask count as C# does; guard division zero and int.MinValue/-1 per spec/runtime rather than invoke LLVM UB.
+- int Main() yields exit status. On Linux compare only 0..255 if using process exit status; do NOT test arbitrary int values via exit status alone. Add a recognized output/harness facility later (Console.WriteLine(int) with invariant culture contract or pure-function test harness). Do not silently implement arbitrary Console/BCL.
+
+### M2 ownership
+- sealed classes with no inheritance (other than implicit object), interfaces/virtual methods, static mutable fields, finalizers, reflection, identity hash or weak refs. Instances only scalar fields, simple parameterless constructors or explicitly supported trivial constructors; zero-initialize as C# does.
+- Class references owning values unless later explicit verified borrowing signature applies. Non-null; only allocated objects and proven valid moves/parameters. No null literal, nullable reference, default(class), nullable suppression, arrays of owners, owner fields, nested ownership, owner equality, object conversion, boxing, or copying an owner to another usable alias.
+- Every initialized live owner owns exactly one allocation. Assignment A to B is a move IN VERIFIER; stock C# copies reference. Accepted programs cannot observe old source until independently reinitialized, so behavior equivalent.
+- Move on by-value owning argument, returning owner, initializing owner from another owner or assignment. No implicit sharing through calls, heap storage, closures or external functions. Call consumes owner argument; callee owns it. Call/return must not double-drop.
+- Scalar assignments copy; later restrict structs to recursively Copy fields before ordinary value copies. Never assign move semantics indiscriminately to reference-containing structs.
+- Conservatively reject overwriting live owner, self-move, partial moves, conditional initialization/complex control-flow ownership if not yet checked. Allow reinitialization of definitely moved/uninitialized owner when safe. Later implement overwrite evaluation order and dropping old value exactly once.
+- No finalizers or observable implicit destructors. Internal native Drop only frees memory (invisible to supported C# programs). Do not call user Dispose implicitly unless equivalent to explicit using semantics (future).
+- Native layout internal; no CLR headers needed. Preserve field reads/writes. Checked allocation-size arithmetic, null/OOM guard; OOM behavior outside equivalence domain but fail safely.
+
+### M3 borrowing
+- Shared/mutable loans of initialized primitive places: local int/bool or primitive field of live owner. Place = local root + supported projections; later indexing.
+- C# ref T values/parameters express exclusive mutable borrows; ref readonly T / in T shared borrows, with explicit in arguments restricted to addressable places (no implicit temporaries). Ref parameters cannot be reassigned to alias another place; ref reassignment/return excluded. scoped ref and scoped in useful syntax; they alone do NOT imply exclusivity.
+- Reject refs to class handle slots, borrowing whole reference types by in/ref readonly, arbitrary ref structs/external spans, delegates, ref returns, and reference storage in heap/static fields. in on class is not deep immutability. Ref locals cannot be copied, reborrowed, returned, captured or passed further until explicitly implemented. Call loans last entire call; argument eval order and overlap matter.
+- Mutable loan: exactly one exclusive loan to overlapping place; owner cannot be read/mutated/moved/dropped via overlapping paths during loan, except access through reference itself. Shared loans: multiple allowed; no mutation/move/drop or exclusive loan to overlapping places. Shared refs cannot write. Whole owner overlaps fields; initially conservatively treat all projections of one root as overlapping (later prove disjoint).
+- Lexical loans end at scope of ref local; call loans end after call unless future contract permits escape. Loan never outlives referent. At control-flow joins treat possible active loans conservatively. Reborrowing, path sensitivity, signature lifetimes, NLL and ref returns require separate milestones.
+- Callee with scoped ref/int or scoped in/int parameters uses parameter respecting contract, no escape. Owner argument must not overlap borrow in same call. Check ALL argument access contracts simultaneously, not only independently. Reject unknown callees.
+
+### M4 arrays
+- one-dimensional zero-based int[] owners, new int[n] where n int; length/index access. Copies are moves in verifier; no covariance, multidimensional/jagged arrays, owner elements or CLR array methods.
+- Preserve zero init, negative length / allocation overflow handling, signed bounds checks, evaluate index exactly once, correct ordering relative to effects. Do not access before check. Unknown indices overlap; prove disjointness later.
+- Native header pointer + length is valid if length/values/effects match .NET; no reliance on managed array layout.
+- Future Span<T>/ReadOnlySpan<T> must have specified managed/native representation/escape rules and originate in verified storage; Span does not enforce exclusivity by itself.
+
+## 4. Illustrative code (valid only after corresponding features pass)
+
+M1 accepted:
+~~~csharp
+static class Program
+{
+    static int Sum(int n)
+    {
+        int x = 0;
+        while (n > 0) { x = x + n; n = n - 1; }
+        return x;
+    }
+    static int Main() { return Sum(10); }
+}
+~~~
+Expected exit status 55.
+
+M2 accepted:
+~~~csharp
+sealed class Box { public int Value; }
+static class Program
+{
+    static int Main()
+    {
+        var a = new Box();
+        a.Value = 41;
+        var b = a;
+        b.Value = b.Value + 1;
+        return b.Value;
+    }
+}
+~~~
+Expected 42 both targets. Reject if a.Value subsequently read/written before reinitialization. Branch that might move a prevents later use at join.
+
+M3 accepted:
+~~~csharp
+static class Program
+{
+    static void Increment(scoped ref int value) { value = value + 1; }
+    static int Read(scoped in int value) { return value; }
+    static int Main()
+    {
+        int x = 41;
+        Increment(ref x);
+        return Read(in x);
+    }
+}
+~~~
+M3 rejected despite C# accepting:
+~~~csharp
+static class Program
+{
+    static void Add(scoped ref int a, scoped ref int b) { a = a + b; }
+    static int Main()
+    {
+        int x = 21;
+        Add(ref x, ref x); // conflicting exclusive loans
+        return x;
+    }
+}
+~~~
+M3 accepted:
+~~~csharp
+static class Program
+{
+    static int Main()
+    {
+        int x = 40;
+        {
+            ref int loan = ref x;
+            loan = loan + 2;
+        }
+        return x;
+    }
+}
+~~~
+Reject reading/writing x directly within inner scope during mutable loan. Reject mutable borrow during shared ref readonly local lifetime even if future NLL would permit after last use.
+
+## 5. Errors, exceptions and observability
+Memory safety requires bounds, null/proven initialization, arithmetic/allocation overflow and ABI checks. M1 has no explicit exception constructs and no operations requiring recoverable exceptions. M4 native checked failure may initially terminate predictably with nonzero status/diagnostic while managed execution throws. This is a documented prototype limitation, not full equivalence for failing programs. Test positive-domain equivalence and negative failures separately. Later decide precise supported error/unwind semantics or constrain to proven non-trapping operations / explicit Result APIs. No catch, throw, finally, using, async cancellation or unwinding until designed. Abrupt process termination may rely on OS reclamation; no claim drops execute on termination. Normal scope exits/return must clean up.
+
+## 6. Deferred features and rationale
+Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable types, destructors, pattern matching, operator overloads and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
+
+Future expressive surface (not commitments): copyable structs, byte/numerics, generic monomorphization/constraints, Option<T>/Result<T,E>, enums/closed sum representations in C#, UTF-16 strings or explicit UTF-8 byte API (never pretend C# string is UTF-8), vectors/slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+
+Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.

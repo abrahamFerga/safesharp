@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_expression_body",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "C# syntax 'ArrowExpressionClause'",
+  "expectedReason": "expression-bodied members are deferred"
+}

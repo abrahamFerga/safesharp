@@ -1,0 +1,9 @@
+{
+  "id": "ref_loans_in_sequence",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 26,
+  "rustExpected": "accept",
+  "expectedReason": "a new loan may start after the previous block"
+}

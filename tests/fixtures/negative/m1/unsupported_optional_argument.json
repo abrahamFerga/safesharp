@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_optional_argument",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "optional parameters",
+  "expectedReason": "optional parameters"
+}

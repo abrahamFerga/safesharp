@@ -1,0 +1,8 @@
+{
+  "id": "comparisons",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "signed comparisons at boundaries and bool equality"
+}

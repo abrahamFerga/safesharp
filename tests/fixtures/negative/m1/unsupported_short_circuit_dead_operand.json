@@ -1,0 +1,9 @@
+{
+  "id": "unsupported_short_circuit_dead_operand",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 6,
+  "expectedReason": "constant short circuit must not hide an unverified call"
+}

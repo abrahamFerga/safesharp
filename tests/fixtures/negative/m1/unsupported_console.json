@@ -1,0 +1,9 @@
+{
+  "id": "unsupported_console",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 6,
+  "expectedReason": "BCL call is not verified"
+}

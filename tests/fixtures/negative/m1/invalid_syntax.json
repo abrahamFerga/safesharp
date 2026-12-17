@@ -1,0 +1,9 @@
+{
+  "id": "invalid_syntax",
+  "stage": "M1",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS1002",
+  "diagnosticLine": 6,
+  "expectedReason": "missing semicolon"
+}

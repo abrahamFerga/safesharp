@@ -1,0 +1,8 @@
+{
+  "id": "owner_types_of_different_sizes",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 131,
+  "expectedReason": "every object has the size and layout of its own class"
+}

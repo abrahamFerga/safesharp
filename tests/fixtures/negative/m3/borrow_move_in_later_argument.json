@@ -1,0 +1,10 @@
+{
+  "id": "borrow_move_in_later_argument",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "the owner is moved while an earlier argument borrows it"
+}

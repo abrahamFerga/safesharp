@@ -1,0 +1,8 @@
+{
+  "id": "owner_moved_in_unreachable_branch",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "expectedReason": "C# has no path through a constant false condition; rustc rejects the equivalent, see ADR-0005"
+}

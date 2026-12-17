@@ -1,0 +1,8 @@
+{
+  "id": "branching",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "nested if/else chains and variables initialized across branches"
+}

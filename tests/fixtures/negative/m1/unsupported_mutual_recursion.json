@@ -1,0 +1,9 @@
+{
+  "id": "unsupported_mutual_recursion",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS102",
+  "diagnosticLine": 4,
+  "expectedReason": "mutual recursion"
+}

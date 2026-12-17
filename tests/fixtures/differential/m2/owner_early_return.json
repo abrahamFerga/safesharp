@@ -1,0 +1,9 @@
+{
+  "id": "owner_early_return",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "rustExpected": "accept",
+  "expectedReason": "every return frees the owners that are still live"
+}

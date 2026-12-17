@@ -1,0 +1,10 @@
+{
+  "id": "borrow_write_during_exclusive",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "direct write during an exclusive loan"
+}

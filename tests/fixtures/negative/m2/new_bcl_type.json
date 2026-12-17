@@ -1,0 +1,10 @@
+{
+  "id": "new_bcl_type",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "type 'System.Random'",
+  "expectedReason": "unverified library type"
+}

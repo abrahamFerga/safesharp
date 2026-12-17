@@ -1,0 +1,9 @@
+{
+  "id": "invalid_type",
+  "stage": "M1",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0029",
+  "diagnosticLine": 6,
+  "expectedReason": "bool is not convertible to int"
+}

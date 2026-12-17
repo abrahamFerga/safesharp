@@ -1,0 +1,10 @@
+{
+  "id": "owner_overwrite_live",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS207",
+  "diagnosticLine": 12,
+  "rustExpected": "accept",
+  "expectedReason": "overwriting an owned object is not supported yet"
+}

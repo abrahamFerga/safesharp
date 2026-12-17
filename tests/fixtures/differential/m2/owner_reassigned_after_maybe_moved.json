@@ -1,0 +1,9 @@
+{
+  "id": "owner_reassigned_after_maybe_moved",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 8,
+  "rustExpected": "accept",
+  "expectedReason": "a possibly moved variable can be assigned again"
+}

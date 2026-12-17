@@ -1,0 +1,10 @@
+{
+  "id": "in_owner_parameter",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "parameter 'p' of type 'Box' in this form",
+  "expectedReason": "in on a class is not deep immutability"
+}

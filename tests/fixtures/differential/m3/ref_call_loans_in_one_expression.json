@@ -1,0 +1,9 @@
+{
+  "id": "ref_call_loans_in_one_expression",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 54,
+  "rustExpected": "accept",
+  "expectedReason": "operands are evaluated in order, each with its own loan"
+}

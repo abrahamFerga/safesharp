@@ -1,0 +1,115 @@
+# 02 — Compiler architecture and implementation guidance
+
+## Architecture
+Source .cs -> Roslyn (parse/bind/type-check) -> semantic subset validation -> typed MIR -> MIR verifier -> ownership/loan analysis -> drop elaboration -> verified MIR -> LLVM lowering -> LLVM verifier + optimization -> object -> native linker/executable.
+Managed path: same .cs + same API surface -> ordinary dotnet build/run. Optional analyzer uses same verifier engine; do not duplicate semantics in a second analyzer.
+Rust is an external oracle, not a runtime dependency of native binaries.
+
+Proposed repo:
+~~~text
+SafeSharp.sln (or supported solution format)
+global.json
+Directory.Build.props
+Directory.Packages.props
+src/
+  SafeSharp.Cli/
+  SafeSharp.Frontend.Roslyn/
+  SafeSharp.IR/
+  SafeSharp.Analysis/
+  SafeSharp.Backend.LLVM/
+  SafeSharp.Core/              # future shared API contracts and managed impl
+tests/
+  SafeSharp.UnitTests/
+  SafeSharp.IntegrationTests/
+  fixtures/positive/
+  fixtures/negative/
+  fixtures/differential/
+  fixtures/upstream-rust/
+  fixtures/codegen/
+  Benchmarks/
+docs/
+  decisions/
+  STATUS.md
+tools/                         # repeatable build/test, upstream pinning
+examples/
+THIRD_PARTY_NOTICES.md
+~~~
+Small solution is fine initially; dependencies should point inward. Use immutable typed IDs (LocalId, BlockId, PlaceId, LoanId, MethodId, TypeId). Keep diagnostics independent of backend. C# production code; scripting only for build/test infrastructure. Do not introduce microservices/HTTP/DB, complex DI, or excessive abstraction. Test harness should also be C# where practical.
+
+## Frontend
+Use Microsoft.CodeAnalysis.CSharp (Roslyn packages pinned). Build CSharpCompilation with pinned parse/options and reference assemblies for target framework; resolve references from installed SDK packs or project-local references (do not use arbitrary host assemblies as native implementations). Fail on C# errors. Resolve IMethodSymbol/ILocalSymbol/ ITypeSymbol using SymbolEqualityComparer not names or source text. IOperation and ControlFlowGraph are useful, but not a complete semantic IR for ownership; inspect actual shapes, captures, regions, hidden operations and invocation conversions. Prefer explicit lowering after allowlisting; use syntax spans for diagnostics. Verify all nested nodes/operations/conversions and types, including compiler-synthesized operations, and reject unsupported implicit ones (boxing, dynamic, ambiguous conversions, user operators). A syntax-only walker is insufficient.
+
+Allowlist framework methods precisely by signature + containing symbol/assembly identity; no broad System.* acceptance. User methods must have bodies in analyzed compilation. Reject unsafe/extern or unverifiable calls. Check aliases, evaluation order, constant values, short-circuit, field receiver, nullable and overflow settings. No silently ignored attributes; allowlist recognized attributes only. Reject conditional compilation directives outside a later documented configuration policy.
+
+## Typed MIR inspired by rustc
+Use first-class places instead of raw LLVM values: Place(root local, projections[]). In early milestones only local and scalar field projections; use abstract object allocation identities via unique ownership of live roots; alias conservatively. Separate typed rvalues, operands (Copy, Move, Const), statements, terminators, scopes, and storage lifetime.
+Example format (not stable, design before implementation):
+~~~text
+fn Main() -> i32
+  locals: _0: i32(return), _1: Own<Box>, _2: Own<Box>
+  bb0:
+    StorageLive(_1)
+    _1 = Allocate(Box)
+    _1.Value = Const(41)
+    StorageLive(_2)
+    _2 = Move(_1)
+    _2.Value = Binary(Add, Copy(_2.Value), Const(1))
+    _0 = Copy(_2.Value)
+    Drop(_2)
+    StorageDead(_2)
+    StorageDead(_1)
+    Return
+~~~
+Before drop elaboration represent scope-exit edges and logical lifetime actions explicitly. No drop for moved source. Use temporaries to enforce C# evaluation order (including calls/assignments) and make effects explicit. CFG terminators Branch/CondBranch/Return/Call as appropriate, no implicit fallthrough. Borrow statements represent LoanId + kind + borrowed place + destination reference + region. For POC no SSA mandatory: use mutable locals and lower to LLVM alloca/load/store; mem2reg later. Do not perform ownership analysis on LLVM IR after it lost source-level abstractions.
+
+MIR verifier must validate type consistency, valid blocks/targets, terminators, initialization, local scope, legal operations, reachable exits, no use of references outside loan permissions, allocation/drop contracts. Validate before and after transformations; no backend access for an invalid graph. Produce deterministic MIR dumps and JSON diagnostics for tests.
+
+## Ownership analysis
+Forward fixed-point over CFG, worklist to convergence. Track per ownership root may/must initialization or states Uninit, Live, Moved, MaybeLive plus separate possible active loans. Model copyable scalar values separately. At joins a value usable only if definitely initialized on every reachable predecessor; maybe moved is not usable. Track reachability and loops (including back edges); reject unsupported cases or prove all paths sound. A naive visited set or tree walk is unsound.
+
+Transfer:
+- Allocate requires valid destination, initializes exactly one owner; no alias duplication.
+- Move consumes definitely live source, rejects overlapping active loans, initializes destination; reject live destination in M2. Moves invalidate source access, not just reads. Copy only allowed for Copy types.
+- Read/mutate requires valid initialized place and no conflicting loan (except via authorized loan).
+- Drop only for owned, initialized storage and no live loan overlapping; no drop transferred handles.
+- Return moves ownership out if owner result; otherwise compute return value before dropping remaining initialized owners.
+- Call verifies all argument contracts and their overlap, transfers moves, establishes loans, checks transitive effects from analyzed bodies/signatures; no unknown ownership.
+- A live loan is not proof of correct memory unless referent storage also definitely lives through loan end.
+- Conditional ownership: conservatively reject if current drop handling cannot represent conditional liveness. When implemented use drop flags (initialize true on successful alloc/move in, false on move out/drop) and guarded cleanup per path, not unconditional free or leaking paths.
+- Drop elaboration includes normal return, block exits, break/continue and future exceptions. Verify drop order and exactly-once ownership destruction; drops should occur only after loans end. For POC free only memory, no user side effects.
+
+## Borrow analysis (lexical baseline, NLL later)
+Represent loans independently of owner state. Each loan has place, kind Shared/Exclusive, originating span, scope, reference local or call. At conflict-check:
+1. determine overlapping places via conservative alias model; whole root overlaps all projections,
+2. reject read if overlapping exclusive loan, write/move/drop/new exclusive if any overlap, new shared if exclusive overlap,
+3. accesses through authorized loan obey permissions and referent is live,
+4. reference cannot outlive referent or escape checker.
+At joins conservatively union possible loans, scoped exit kills matching loans only. Account for argument evaluation/order and conflicts across a complete invocation. A reference is not an owned allocation. Disallow copying exclusive reference handles initially. Full alias model must account for reference slots, projections, derefs, borrowed owners, temporary lifetimes and generic types as features expand; unknown overlap is conflict.
+
+For NLL milestone: compute backward liveness at program points, build region constraints (loan validity, outlives relationships, universal signature lifetimes), solve to fixed point; track both use-liveness and drop-liveness when destructors added. Model reborrows and expiration/invalidations; compare equivalent Rust compile tests. Do not implement NLL as simplistic last textual use. A precision improvement must not weaken soundness. Formalize inference/transfer rules in ADR before coding.
+
+Concurrency is NOT part of initial POC. No threads, locks or sharing through statics. Later distinguish sendable ownership from shareable immutable/synchronized state (transitive structural capability model analogous to Rust Send/Sync), verified thread spawning/capture, atomics memory ordering, unsafe boundary. Borrow checking alone does not make arbitrary native/managed external calls race-free.
+
+## LLVM backend
+First emit textual LLVM IR from C# (inspectable, easy golden tests) or use matching LLVMSharp/libLLVM bindings; milestone 0 compare installed versions and choose. Both count as independent C# compiler backend; not a C/Rust transpiler. Proposed initial use of textual LLVM + pinned clang linker to reduce integration friction; later LLVMSharp for typed module building and optimization. Validate IR with compatible LLVM verifier (e.g. opt -passes=verify -disable-output file.ll on versions supporting syntax; inspect actual tool help), then compile/link with clang. Never pass source to shell through unsafe interpolation. Use ProcessStartInfo.ArgumentList, timeouts, output capture and exit codes. Pin target triple/data layout/toolchain; begin Linux x86-64 if VM supports it, otherwise select one target and record. Calling convention of native Main compatible with host ABI. Test with debug and release options. No reliance on managed runtime in binary, verify dynamic dependencies/symbols. libc allocator/linker allowed; no GC library.
+
+LLVM hazards checklist:
+- unchecked int arithmetic uses wrapping operations without nsw/nuw; checked operations explicit traps/overflow intrinsics when supported.
+- bool representation and branch value consistent; comparisons signed as C# int semantics.
+- no uninitialized loads, invalid alignment, out-of-range shift count, poison/undef misuse, invalid pointer arithmetic or dereference. inbounds GEP only after proof of bounds/provenance. Do not assume runtime reference identity/address is observable.
+- layout use target sizes/alignment, check total allocation size and multiplication/addition, null allocation guard, zero initialization; drop correct address with matching allocator; indexing safe even for zero length.
+- noalias/readonly/nonnull/dereferenceable/alignment only with LLVM-contract proof, not simply because a C# parameter is ref or in. Avoid them until correctness established. LLVM verifier checks structure, not semantic UB.
+- do not claim IR should match rustc byte-for-byte: mangling, target features, ABIs and language semantics differ. For equivalent computations inspect semantic results and selected codegen invariants.
+
+Native runtime: initially standard allocator via known ABI plus compiler-generated drop. Runtime helpers/intrinsics implemented in C# subset or thin controlled ABI declarations with explicit contracts; no requirement to write OS, linker, libc or LLVM themselves in C#. Avoid a bespoke general runtime. Use counters in test configuration (alloc/free and live count) plus sanitizers/Valgrind as supplementary checks. No raw user pointers at initial target.
+
+## CLI contract (proposed)
+~~~text
+safesharp check Program.cs --diagnostics-format json
+safesharp emit-mir Program.cs -o program.mir
+safesharp emit-llvm Program.cs -o program.ll
+safesharp build Program.cs -o program --opt 0
+safesharp build Program.cs -o program --opt 3
+safesharp --version
+~~~
+Help, exit 0 on success, nonzero on diagnostics/toolchain failure, stable machine-readable diagnostic code/span/message, no successful native artifact on rejected source. Use temp output then atomically publish. Preserve filename/line/column. E.g. SS100 UnsupportedFeature, SS200 UseAfterMove, SS201 MoveWhileBorrowed, SS202 ConflictingBorrow, SS203 LoanEscapes, SS204 MaybeMoved, SS205 InvalidDrop (internal), SS206 UnverifiedCall, SS300 BackendError. IDs illustrative; document stable meanings. Do not fabricate successful compilation. Later provide dotnet tool packaging, Roslyn analyzer, VS Code/Visual Studio integration, debug info, cross-platform builds.

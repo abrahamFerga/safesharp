@@ -1,0 +1,9 @@
+{
+  "id": "ref_argument_after_value",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 8,
+  "rustExpected": "accept",
+  "expectedReason": "the value is read before the loan starts"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "owner_to_object",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "type 'object'",
+  "expectedReason": "conversion to object"
+}

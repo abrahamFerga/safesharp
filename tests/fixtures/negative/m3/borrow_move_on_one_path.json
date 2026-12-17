@@ -1,0 +1,10 @@
+{
+  "id": "borrow_move_on_one_path",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "the owner is moved on one path during the loan"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "borrow_after_move",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "a moved owner is borrowed"
+}

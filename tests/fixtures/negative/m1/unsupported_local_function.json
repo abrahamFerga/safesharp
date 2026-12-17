@@ -1,0 +1,10 @@
+{
+  "id": "unsupported_local_function",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "C# syntax 'LocalFunctionStatement'",
+  "expectedReason": "local functions"
+}

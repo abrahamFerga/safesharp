@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/SafeSharp.Cli/SafeSharp.Cli.csproj" />
+    <None Include="../fixtures/**/*" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/**/*.cs" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Remove="../fixtures/**/*.cs;../../examples/**/*.cs" />
+  </ItemGroup>
+  <!-- The managed oracle uses the compiler and reference assemblies of the SDK that built these tests. -->
+  <Target Name="AddSdkMetadata" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>DotNetRoot</_Parameter1>
+        <_Parameter2>$(NetCoreRoot)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>SdkVersion</_Parameter1>
+        <_Parameter2>$(NETCoreSdkVersion)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>RuntimeVersion</_Parameter1>
+        <_Parameter2>$(BundledNETCoreAppPackageVersion)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+</Project>

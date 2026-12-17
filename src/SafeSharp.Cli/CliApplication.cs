@@ -1,0 +1,191 @@
+using System.ComponentModel;
+using System.Reflection;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using SafeSharp.Backend.LLVM;
+using SafeSharp.Frontend.Roslyn;
+using SafeSharp.IR;
+
+namespace SafeSharp.Cli;
+
+internal static class CliApplication
+{
+    private const int Success = 0;
+    private const int SourceRejected = 1;
+    private const int InvalidUsage = 2;
+    private const int Failure = 3;
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        NewLine = "\n",
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // Written to a pipe or console, never into HTML.
+    };
+
+    public static int Run(string[] args, TextWriter output, TextWriter error)
+    {
+        switch (args)
+        {
+            case [] or ["--help"]:
+                output.WriteLine(CommandLine.Help);
+                return args.Length == 0 ? InvalidUsage : Success;
+            case ["--version"]:
+                output.WriteLine(typeof(CliApplication).Assembly
+                    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion);
+                return Success;
+        }
+
+        CommandLine options;
+        try
+        {
+            options = CommandLine.Parse(args);
+        }
+        catch (UsageException exception)
+        {
+            error.WriteLine($"safesharp: {exception.Message}");
+            error.WriteLine("Run 'safesharp --help' for usage.");
+            return InvalidUsage;
+        }
+
+        var (exitCode, diagnostics) = Execute(options);
+        Report(options, diagnostics, output, error);
+        return exitCode;
+    }
+
+    private static (int ExitCode, IReadOnlyList<CompilerDiagnostic> Diagnostics) Execute(CommandLine options)
+    {
+        IReadOnlyList<CompilerDiagnostic> diagnostics = [];
+        (int, IReadOnlyList<CompilerDiagnostic>) Fail(string code, string message) =>
+            (Failure, [.. diagnostics, new CompilerDiagnostic(code, DiagnosticSeverity.Error, message, Span: null)]);
+
+        // Held open without write or delete sharing until the output is published, so that no spelling of the output
+        // path (\\?\ prefix, short name, hard link) can replace the source.
+        FileStream source;
+        byte[] content;
+        try
+        {
+            source = new FileStream(options.Source, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return Fail(DiagnosticCodes.SourceUnavailable, exception.Message);
+        }
+
+        using var openSource = source;
+        try
+        {
+            content = new byte[source.Length];
+            source.ReadExactly(content);
+        }
+        catch (Exception exception) when (exception is IOException or NotSupportedException or OverflowException)
+        {
+            return Fail(DiagnosticCodes.SourceUnavailable, exception.Message);
+        }
+
+        try
+        {
+            var result = RoslynFrontend.Compile(options.Source, content);
+            diagnostics = result.Diagnostics;
+            if (result.Program is not { } program)
+            {
+                return (SourceRejected, diagnostics);
+            }
+
+            Produce(options, program);
+            return (Success, diagnostics);
+        }
+        catch (Exception exception) when (exception is ToolchainException or IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            return Fail(DiagnosticCodes.BackendError, exception.Message);
+        }
+        catch (Exception exception)
+        {
+            return Fail(DiagnosticCodes.InternalError, $"internal compiler error: {exception.Message}");
+        }
+    }
+
+    private static void Produce(CommandLine options, VerifiedMirProgram program)
+    {
+        switch (options.Command)
+        {
+            case Command.Check:
+                break;
+
+            case Command.EmitMir:
+                Publish(options.Output!, path => WriteText(path, MirPrinter.Print(program.Program)));
+                break;
+
+            case Command.EmitLlvm:
+            {
+                string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source));
+                new NativeBackend(NativeToolchain.Locate()).Verify(module);
+                Publish(options.Output!, path => WriteText(path, module));
+                break;
+            }
+
+            case Command.Build:
+            {
+                string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source));
+                var backend = new NativeBackend(NativeToolchain.Locate());
+                Publish(options.Output!, path => backend.Build(module, options.Optimization, path));
+                break;
+            }
+
+            default:
+                throw new InvalidOperationException($"Unknown command {options.Command}.");
+        }
+    }
+
+    private static void WriteText(string path, string content) =>
+        File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+    /// <summary>Produces the file next to its destination and renames it, so a failure never leaves a partial output.</summary>
+    internal static void Publish(string destination, Action<string> produce)
+    {
+        string fullPath = Path.GetFullPath(destination);
+        string temporary = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            produce(temporary);
+            File.Move(temporary, fullPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private static void Report(
+        CommandLine options,
+        IReadOnlyList<CompilerDiagnostic> diagnostics,
+        TextWriter output,
+        TextWriter error)
+    {
+        if (options.JsonDiagnostics)
+        {
+            var items = diagnostics.Select(d => new
+            {
+                d.Code,
+                Severity = SeverityName(d),
+                d.Message,
+                d.Span?.File,
+                d.Span?.StartLine,
+                d.Span?.StartColumn,
+                d.Span?.EndLine,
+                d.Span?.EndColumn,
+            });
+            output.WriteLine(JsonSerializer.Serialize(new { FormatVersion = 1, Diagnostics = items }, JsonOptions));
+            return;
+        }
+
+        foreach (var diagnostic in diagnostics)
+        {
+            string location = diagnostic.Span is { } span ? $"{span.File}({span.StartLine},{span.StartColumn}): " : "";
+            error.WriteLine($"{location}{SeverityName(diagnostic)} {diagnostic.Code}: {diagnostic.Message}");
+        }
+    }
+
+    private static string SeverityName(CompilerDiagnostic diagnostic) =>
+        diagnostic.Severity == DiagnosticSeverity.Error ? "error" : "warning";
+}

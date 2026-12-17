@@ -1,0 +1,9 @@
+{
+  "id": "unsupported_gc",
+  "stage": "M1",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 6,
+  "expectedReason": "GC API"
+}

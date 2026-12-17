@@ -1,0 +1,9 @@
+{
+  "id": "ref_places_in_parentheses",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 22,
+  "rustExpected": "accept",
+  "expectedReason": "parentheses do not change what is borrowed"
+}

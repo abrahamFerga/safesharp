@@ -1,0 +1,10 @@
+{
+  "id": "ref_conditional",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "C# syntax 'ConditionalExpression'",
+  "expectedReason": "conditional references"
+}

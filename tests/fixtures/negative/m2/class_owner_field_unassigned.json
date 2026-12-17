@@ -1,0 +1,10 @@
+{
+  "id": "class_owner_field_unassigned",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "field 'First' of type 'Box' in this form",
+  "expectedReason": "nested ownership"
+}

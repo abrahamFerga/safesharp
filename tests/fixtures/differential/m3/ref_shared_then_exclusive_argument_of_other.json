@@ -1,0 +1,9 @@
+{
+  "id": "ref_shared_then_exclusive_argument_of_other",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 15,
+  "rustExpected": "accept",
+  "expectedReason": "shared and exclusive loans of different roots in one call"
+}

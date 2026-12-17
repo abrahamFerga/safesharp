@@ -1,0 +1,10 @@
+{
+  "id": "in_argument_from_expression",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "an argument for an 'in' parameter without 'in'",
+  "expectedReason": "hidden temporary"
+}

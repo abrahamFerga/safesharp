@@ -1,0 +1,9 @@
+{
+  "id": "owner_moved_on_both_paths",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 9,
+  "rustExpected": "accept",
+  "expectedReason": "moved on every path, then reinitialized"
+}

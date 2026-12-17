@@ -1,0 +1,10 @@
+{
+  "id": "borrow_result_stored_during_exclusive",
+  "stage": "M3",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 21,
+  "rustExpected": "reject",
+  "expectedReason": "the target is borrowed by a local"
+}

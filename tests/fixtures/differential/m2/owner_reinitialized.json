@@ -1,0 +1,9 @@
+{
+  "id": "owner_reinitialized",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 33,
+  "rustExpected": "accept",
+  "expectedReason": "a moved variable can own a new object"
+}

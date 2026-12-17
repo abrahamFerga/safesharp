@@ -1,0 +1,10 @@
+{
+  "id": "owner_use_after_call",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 13,
+  "rustExpected": "reject",
+  "expectedReason": "an argument is consumed by the callee"
+}

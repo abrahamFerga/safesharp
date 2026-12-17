@@ -1,0 +1,9 @@
+{
+  "id": "invalid_constant_overflow",
+  "stage": "M1",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0220",
+  "diagnosticLine": 6,
+  "expectedReason": "constant expressions are always overflow checked by C#"
+}

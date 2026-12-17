@@ -1,0 +1,10 @@
+{
+  "id": "owner_use_after_move_write",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 13,
+  "rustExpected": "reject",
+  "expectedReason": "write through the moved variable"
+}

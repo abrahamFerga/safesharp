@@ -1,0 +1,10 @@
+{
+  "id": "class_static_field_owner",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "fields in a static class",
+  "expectedReason": "owner in global state"
+}

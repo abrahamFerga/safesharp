@@ -1,0 +1,10 @@
+{
+  "id": "owner_object_initializer",
+  "stage": "M2",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "object initializers",
+  "expectedReason": "object initializers"
+}
