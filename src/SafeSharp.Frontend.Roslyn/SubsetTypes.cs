@@ -88,10 +88,15 @@ internal static class SubsetTypes
         var other => throw new InvalidOperationException($"'{member.Name}' is declared by {other.GetType().Name}."),
     };
 
-    /// <summary>An operator of a class or struct of the program. Using it is a call, with the operands as arguments.</summary>
+    /// <summary>
+    /// An operator of a class or struct of the program. Using it is a call, with the operands as arguments. C# applies
+    /// the excluded ones in other ways.
+    /// </summary>
     public static bool IsOperator(IMethodSymbol? method) => method is { MethodKind: MethodKind.UserDefinedOperator }
         && IsDeclaredHere(method)
-        && method.Parameters.All(p => p.RefKind == RefKind.None);
+        && method.Parameters.All(p => p.RefKind == RefKind.None)
+        && method.Name is not (WellKnownMemberNames.TrueOperatorName or WellKnownMemberNames.FalseOperatorName
+            or WellKnownMemberNames.IncrementOperatorName or WellKnownMemberNames.DecrementOperatorName);
 
     public static bool IsDeclaredHere(ISymbol symbol) => symbol.OriginalDefinition.DeclaringSyntaxReferences.Length == 1;
 

@@ -95,19 +95,22 @@ internal sealed partial class MethodLowerer
         }
 
         var local = new Place(DeclareVariable(symbol, type, MirLocalKind.User));
-        if (declarator.Initializer is not { } initializer)
+        var value = declarator.Initializer?.Value;
+        if (type.IsCopy && (value is null || Uses(value, symbol)))
         {
-            if (type.IsCopy)
-            {
-                // C# does not allow a read before the first assignment, but an out argument needs a valid place.
-                Assign(local, new MirRvalue.Use(InitialValue(type)));
-            }
+            // C# does not allow a read before the first assignment, but an out argument or a field needs a valid place,
+            // also in the initializer of the variable itself.
+            Assign(local, new MirRvalue.Use(InitialValue(type)));
         }
-        else
+
+        if (value is not null)
         {
-            Assign(local, new MirRvalue.Use(LowerValue(initializer.Value)), SpanOf(declarator));
+            Assign(local, new MirRvalue.Use(LowerValue(value)), SpanOf(declarator));
         }
     }
+
+    private static bool Uses(IOperation operation, ILocalSymbol local) => operation.DescendantsAndSelf()
+        .Any(o => o is ILocalReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Local, local));
 
     private static MirOperand InitialValue(MirType type) =>
         type == MirType.String ? new MirOperand.ConstString("") : MirOperand.DefaultOf(type);

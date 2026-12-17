@@ -1,0 +1,10 @@
+{
+  "id": "operator_with_reference",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "operators with this name or with operands by reference",
+  "expectedReason": "operands would be borrowed without a keyword"
+}

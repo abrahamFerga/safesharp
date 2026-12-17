@@ -53,6 +53,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 IFieldSymbol field => RejectField(field),
                 IPropertySymbol property => RejectProperty(property),
                 IMethodSymbol { IsImplicitlyDeclared: true, MethodKind: MethodKind.Constructor, Parameters.IsEmpty: true } => null,
+                IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } method when !SubsetTypes.IsOperator(method) =>
+                    "operators with this name or with operands by reference",
                 IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.Constructor or MethodKind.UserDefinedOperator or MethodKind.PropertyGet or MethodKind.PropertySet } => null,
                 _ => $"member '{member.Name}' of type '{type.Name}'",
             };

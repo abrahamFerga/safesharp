@@ -1,0 +1,9 @@
+{
+  "id": "jumps_end_loans",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "22 2 2 16 16 16 14 14 804 804 804 806 814 826 5 865 885 ",
+  "expectedReason": "every jump ends the loans and frees the objects of the blocks that it leaves"
+}

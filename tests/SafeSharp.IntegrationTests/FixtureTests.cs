@@ -71,16 +71,27 @@ internal sealed record Fixture(
 /// <summary>Runs every fixture of a kind in parallel on first use; each test case then reports its own result.</summary>
 internal sealed class FixtureRun<TResult>(IReadOnlyDictionary<string, Fixture> fixtures, Func<Fixture, TResult> run)
 {
-    private readonly Lazy<ConcurrentDictionary<string, TResult>> _results = new(() =>
+    private readonly Lazy<ConcurrentDictionary<string, Lazy<TResult>>> _results = new(() =>
     {
-        var results = new ConcurrentDictionary<string, TResult>();
-        Load.ForEach(fixtures.Values, fixture => results[fixture.Id] = run(fixture));
+        var results = new ConcurrentDictionary<string, Lazy<TResult>>();
+        Load.ForEach(fixtures.Values, fixture =>
+        {
+            var result = results.GetOrAdd(fixture.Id, _ => new Lazy<TResult>(() => run(fixture)));
+            try
+            {
+                _ = result.Value;
+            }
+            catch (Exception)
+            {
+                // Lazy keeps the exception, so that only the test of this fixture fails with it.
+            }
+        });
         return results;
     });
 
     public Fixture Fixture(string id) => fixtures[id];
 
-    public TResult Result(string id) => _results.Value[id];
+    public TResult Result(string id) => _results.Value[id].Value;
 }
 
 public class DifferentialFixtureTests

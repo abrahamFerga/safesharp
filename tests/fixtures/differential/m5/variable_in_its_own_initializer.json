@@ -1,0 +1,9 @@
+{
+  "id": "variable_in_its_own_initializer",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "10 11 2 4 10 6 105 4 5 1 8 9 result True\r\n",
+  "expectedReason": "a variable can be written, but not read, before its initializer ends"
+}

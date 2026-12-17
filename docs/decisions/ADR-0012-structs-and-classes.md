@@ -16,7 +16,7 @@ Classes were only containers of `int` and `bool` fields. Realistic C# uses const
 - Constructors. They cannot call another constructor, and they can only use the fields of the new object, not `this` itself.
 - Fields with initializers, and `readonly` fields.
 - Properties: automatic ones with `get`, `set` and `init`, and ones with bodies. Indexers. A computed property returns a copy, so it cannot have an owner as its type; an automatic one can.
-- Operators that take their operands by value. Conversions and `operator true` are not supported.
+- Operators that take their operands by value, also in compound assignments. Conversions, `++`, `--`, `true` and `false` cannot be defined.
 - Object initializers and target-typed `new(…)`.
 
 ### Structs that C# protects
