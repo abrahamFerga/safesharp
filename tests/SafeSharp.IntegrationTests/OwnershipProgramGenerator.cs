@@ -7,8 +7,8 @@ namespace SafeSharp.IntegrationTests;
 /// which variables are borrowed, and usually respects that, so that both valid programs and programs with a single
 /// mistake are common. Loops are bounded by counters that only the loop itself changes, and conditions are never constant.
 /// <para>
-/// The Rust program follows the rules of ADR-0006: fields are borrowed through functions that borrow the whole object,
-/// and every reference is used once more at the end of its scope.
+/// In both programs, every reference is used once more at the end of its scope, because that is how long a loan lasts in
+/// SafeSharp, see ADR-0006.
 /// </para>
 /// </summary>
 /// <param name="hasArrays">Whether owners own an array instead of an object. Such a program can fail at run time.</param>
@@ -72,8 +72,8 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
             }
         }
 
-        Line(0, "static class Program", hasArrays ? "" : "fn ValueOf(b: &mut Owner) -> &mut i32 { &mut b.Value } fn FlagOf(b: &mut Owner) -> &mut bool { &mut b.Flag }");
-        Line(0, "{", hasArrays ? "" : "fn ValueIn(b: &Owner) -> &i32 { &b.Value } fn FlagIn(b: &Owner) -> &bool { &b.Flag }");
+        Line(0, "static class Program", "");
+        Line(0, "{", "");
         Line(1, Typed("static void Drop(Box box) { }"), "fn Drop(b: Owner) { }");
         Line(1, Typed("static Box Pass(Box box) { return box; }"), "fn Pass(b: Owner) -> Owner { return b; }");
         Line(1, Typed("static Box Pick(bool first, Box a, Box b) { if (first) { return a; } return b; }"),
@@ -425,7 +425,7 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
             }
 
             string field = isInt ? "Value" : "Flag";
-            return new Loanable($"{owner}.{field}", isExclusive ? $"{field}Of(&mut {owner})" : $"{field}In(&{owner})", owner, isExclusive);
+            return new Loanable($"{owner}.{field}", $"&{(isExclusive ? "mut " : "")}{owner}.{field}", owner, isExclusive);
         }
 
         // Borrowing a loop counter would almost always conflict with the end of the loop body.

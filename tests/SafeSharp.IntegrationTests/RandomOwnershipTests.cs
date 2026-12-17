@@ -18,9 +18,10 @@ public class RandomOwnershipTests
     };
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Verdicts_match_rust_and_accepted_programs_are_memory_safe(bool hasArrays)
+    [InlineData("objects")]
+    [InlineData("arrays")]
+    [InlineData("nested owners")]
+    public void Verdicts_match_rust_and_accepted_programs_are_memory_safe(string kind)
     {
         int firstSeed = RandomProgramTests.Setting("SAFESHARP_FUZZ_SEED", 1);
         int count = RandomProgramTests.Setting("SAFESHARP_FUZZ_COUNT", 60);
@@ -31,20 +32,22 @@ public class RandomOwnershipTests
             Enumerable.Range(firstSeed, count),
             seed =>
             {
-                var program = new OwnershipProgramGenerator(seed, hasArrays).Generate();
+                var program = kind == "nested owners"
+                    ? new NestedOwnerGenerator(seed).Generate()
+                    : new OwnershipProgramGenerator(seed, hasArrays: kind == "arrays").Generate();
                 try
                 {
-                    verdicts.Add(Check(program, hasArrays));
+                    verdicts.Add(Check(program, canFail: kind == "arrays"));
                 }
                 catch (Exception failure)
                 {
-                    failures.Add($"seed {seed}: {failure.Message}\n{program.CSharp}");
+                    failures.Add($"seed {seed}: {failure.Message}\n{program.CSharp}\n{program.Rust}");
                 }
             });
 
         Assert.True(failures.IsEmpty, $"{failures.Count} failures\n" + string.Join("\n\n", failures.Take(3)));
         string Summary() => string.Join(", ", verdicts.CountBy(v => v).OrderBy(v => v.Key).Select(v => $"{v.Value} {v.Key}"));
-        TestContext.Current.SendDiagnosticMessage($"{(hasArrays ? "arrays" : "objects")}, seeds {firstSeed} to {firstSeed + count - 1}: {Summary()}");
+        TestContext.Current.SendDiagnosticMessage($"{kind}, seeds {firstSeed} to {firstSeed + count - 1}: {Summary()}");
         if (count >= 40)
         {
             // Guards against a generator that only explores one side.
@@ -52,22 +55,30 @@ public class RandomOwnershipTests
         }
     }
 
-    /// <summary>Returns the verdict: "accept", "fails", "borrowed" or "moved".</summary>
-    private static string Check(OwnershipProgram program, bool hasArrays)
+    /// <summary>Returns the verdict: "accept", "fails", "borrowed", "reference" or "moved".</summary>
+    private static string Check(OwnershipProgram program, bool canFail)
     {
         using var directory = new TempDirectory();
         string source = directory.Write("Program.cs", program.CSharp);
         var check = SafeSharpCli.RunInProcess("check", source, "--diagnostics-format", "json");
         var diagnostics = JsonReport.Parse(check.StandardOutput).Diagnostics.Where(d => d.Severity == "error").ToArray();
         string[] errors = [.. diagnostics.Select(d => d.Code).Distinct()];
-        Assert.Subset(new HashSet<string> { "SS200", "SS201", "SS202", "SS204", "SS208" }, errors.ToHashSet());
+        Assert.Subset(new HashSet<string> { "SS200", "SS201", "SS202", "SS204", "SS208", "SS209", "SS210" }, errors.ToHashSet());
 
         // Both programs have the same lines. rustc reports repeated uses of the same moved value only once, so its lines
         // can be fewer, but each function must get the same verdict.
         var rustErrors = RustOracle.Errors(directory.Write("program.rs", program.Rust));
         string verdicts = $"rustc reports [{string.Join(", ", rustErrors.Select(e => $"{e.Code} at {e.Line}"))}], "
             + $"SafeSharp [{string.Join(", ", diagnostics.Select(d => $"{d.Code} at {d.StartLine}"))}]";
-        Assert.True(rustErrors.All(e => diagnostics.Any(d => d.StartLine == e.Line && e.Matches(d.Code))), verdicts);
+
+        // SafeSharp only looks for moved and borrowed variables in a program that uses its references correctly.
+        bool isEarly = errors.Any(e => e is "SS209" or "SS210");
+        var expected = rustErrors.Where(e => !isEarly || e.Matches("SS209") || e.Matches("SS210"));
+
+        // rustc can report two errors for one access, like one for an element and one for the length that its index needs.
+        Assert.True(
+            expected.GroupBy(e => e.Line).All(line => diagnostics.Any(d => d.StartLine == line.Key && line.Any(e => e.Matches(d.Code)))),
+            verdicts);
         var rejectedByRust = Functions(rustErrors.Select(e => e.Line));
         Assert.True(Functions(diagnostics.Select(d => d.StartLine!.Value)).IsSubsetOf(rejectedByRust), verdicts);
         if (errors.Length > 0)
@@ -75,10 +86,11 @@ public class RandomOwnershipTests
             var compilation = ManagedOracle.Compile(source, directory.PathOf("managed.dll"));
             Assert.True(compilation.Succeeded, compilation.AllOutput);
             return errors.Any(e => e is "SS201" or "SS202" or "SS208") ? "borrowed"
+                : errors.Any(e => e is "SS209" or "SS210") ? "reference"
                 : "moved";
         }
 
-        if (hasArrays)
+        if (canFail)
         {
             string assembly = directory.PathOf("managed.dll");
             var compilation = ManagedOracle.Compile(source, assembly);
