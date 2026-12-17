@@ -1,0 +1,9 @@
+{
+  "id": "compound_assignment_with_floating_point",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 98,
+  "expectedOutput": "100 0 0 3500 160 60 30000 12250 221 121 60001 -22661 25 -75 24465 -13777 144 3590242\r\n",
+  "expectedReason": "C# calculates in floating point and then converts through int"
+}

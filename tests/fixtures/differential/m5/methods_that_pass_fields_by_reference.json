@@ -1,0 +1,9 @@
+{
+  "id": "methods_that_pass_fields_by_reference",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5 8 7 7 2 23 5 133 266 11 5 10 1 0\r\n",
+  "expectedReason": "such a method changes its object, so a call needs exclusive access"
+}

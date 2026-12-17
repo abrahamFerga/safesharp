@@ -1,0 +1,9 @@
+{
+  "id": "shared_object_changed_by_reference_to_field",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 11,
+  "expectedReason": "the method passes a field by reference, so it needs exclusive access"
+}

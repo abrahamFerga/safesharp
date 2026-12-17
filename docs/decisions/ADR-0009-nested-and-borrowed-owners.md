@@ -64,6 +64,7 @@ Until M4, an object could not contain another object, a function that only read 
 ## Test coverage
 - Fixtures in `tests/fixtures/{differential,negative}/m5` with Rust equivalents.
 - `RandomOwnershipTests` with nested owners: random programs in C# and Rust that move, replace, borrow and reborrow objects three levels deep and call methods. rustc must agree on every function. Accepted programs run on .NET, natively and on the checked heap.
+- `EvaluationOrderTests`: expressions that can replace an object which the same statement uses.
 - Hand-built MIR and random control flow graphs in the unit tests.
 
 ## Open questions
