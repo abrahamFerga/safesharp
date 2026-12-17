@@ -22,7 +22,22 @@ internal sealed class TempDirectory : IDisposable
         return path;
     }
 
-    public void Dispose() => _directory.Delete(recursive: true);
+    /// <summary>On a busy machine, Windows can keep the file of a program open for a moment after the program ended.</summary>
+    public void Dispose()
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                _directory.Delete(recursive: true);
+                return;
+            }
+            catch (Exception exception) when (attempt < 50 && exception is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(100);
+            }
+        }
+    }
 }
 
 internal static class SafeSharpCli

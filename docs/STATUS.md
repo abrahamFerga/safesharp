@@ -28,28 +28,28 @@ Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1
 - ADR-0001 to ADR-0013. ADR-0004 (self-hosting direction) was accepted by the owner; nothing of it is implemented.
 
 ## Results
-Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, @TIME@.
+Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, about 100 seconds.
 
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
-| Unit | @UNIT@ | 0 | 0 |
-| Integration | @INT@ | 0 | 0 |
+| Unit | 425 | 0 | 0 |
+| Integration | 1,049 | 0 | 0 |
 
 What the suites contain:
 - **Gates:** the ten files in `examples/`, unchanged, through `dotnet build` and natively at O0 and O3, with the same output and exit status. The executables have no CLR header, import only KERNEL32.dll and run with an empty environment.
-- **Fixtures:** @DIFF@ programs compared across .NET, native O0 and native O3, and @NEG@ programs that must be rejected with a given code and line. @FAIL@ programs must fail in the same way: the same output, then an exception on .NET, and the matching message and exit status 134 natively. The official compiler confirms which of them are valid C#.
-- **Rust:** @RUST@ of these fixtures have a hand-written Rust equivalent. rustc must accept it, or reject it for the matching reason.
+- **Fixtures:** 194 programs compared across .NET, native O0 and native O3, and 300 programs that must be rejected with a given code and line. 48 programs must fail in the same way: the same output, then an exception on .NET, and the matching message and exit status 134 natively. The official compiler confirms which of them are valid C#.
+- **Rust:** 159 of these fixtures have a hand-written Rust equivalent. rustc must accept it, or reject it for the matching reason.
 - **Memory:** every accepted fixture from M2 on runs on a checked heap that counts allocations and makes freed memory inaccessible.
 - **Random tests:** each run generates 100 programs with every type, operator and statement, 180 programs about ownership in C# and Rust, and 16,000 control flow graphs.
 - **Stack:** deep recursion, and programs that run out of stack.
 
 Larger checks of M5, not part of the suite:
-- **Random programs:** 3,000 programs compared with .NET at O0 and O3, 1,000 of them with operators of structs and overloads. No disagreement.
-- **Random programs about ownership:** 4,950 programs, judged by SafeSharp and rustc function by function. The accepted ones also ran on .NET, natively and on the checked heap. No disagreement.
-- **Injected faults:** @FAULTS@
+- **Random programs:** 1,000 programs on the final version, and 3,000 on versions before it, compared with .NET at O0 and O3. No disagreement.
+- **Random programs about ownership:** 1,500 programs on the final version, and 4,950 on versions before it, judged by SafeSharp and rustc function by function. The accepted ones also ran on .NET, natively and on the checked heap. No disagreement.
+- **Injected faults:** 26 deliberate faults in the M5 code, one at a time. The first run, without the unit tests, missed 4: a jump that keeps loans alive, two faults in the rule about objects that an expression replaces, and loans that are lost where paths join. Existing unit tests notice the last one. New tests cover the others, and the tests now notice all 26.
 
 Checks of earlier milestones, with the compiler of that time:
-- **Random programs:** 4,500 scalar programs (M1), 2,500 with owners (M2), 3,000 with references (M3) and 4,000 with arrays (M4). No disagreement with .NET, rustc or the checked heap. A first run for M4, while other tests overloaded the machine, reported at least one failure that did not occur again. Its message was not kept, so the cause is not proven.
+- **Random programs:** 4,500 scalar programs (M1), 2,500 with owners (M2), 3,000 with references (M3) and 4,000 with arrays (M4). No disagreement with .NET, rustc or the checked heap. A first run for M4, while other tests overloaded the machine, reported at least one failure that did not occur again. Its message was not kept, so the cause is not proven. A possible cause was found in M5: on a busy machine, the tests sometimes could not delete the file of a program that had just ended. They now try again.
 - **Injected faults:** 235 deliberate faults. The tests noticed 231. Each of the 4 survivors disables a check that another one repeats, or that only matters if the compiler itself has another bug.
 
 The first set of 33 faults, for M1, was much less flattering: the tests caught only 10. The fixtures, unit tests and generators were extended because of that.
@@ -59,8 +59,11 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
 - M3: reviewed by a separate agent that had not written the code. It found no wrongly accepted memory error, no miscompilation and no gap in the MIR verifier. It found one violation of the language contract: programs nested deeper than about 1,200 levels were accepted although the official compiler cannot compile them. The limit is now 250 levels, because `dotnet build` on a busy machine once failed at 500. It also found missing verifier tests, which were added, and two wrong claims in ADR-0006, which were corrected.
 - All of M0 to M3 was reviewed again afterwards, source, tests and documents. That found a verifier rule that a later simplification had weakened for reference parameters (the compiler never generates such MIR), and the parser limit described in ADR-0001.
 - M4: reviewed by a separate agent that had not written the code. It found no wrongly accepted program, no difference from .NET and no wrong failure, with 230 hand-written programs, 6,700 random ones, 32,000 mutated sources and about 193,000 mutated MIR programs. It found one gap in the MIR verifier: a type with a meaningless extra part was accepted, for example a `bool` that also names a class. The compiler never generates such types. The verifier now rejects them. It also found that random programs that fail ran only on the checked heap, and incorrect statements in ADR-0005 to ADR-0007. All of this was corrected.
-
-- M5: reviewed by a separate agent that had not written the code. @REVIEW@
+- M5: reviewed by a separate agent that had not written the code. It found seven defects: four internal compiler errors for valid programs (operators of the program in conditions and in compound assignments, overloads that differ by enum arrays, and variables in their own initializers), one valid program that was rejected, a missing size limit for nested structs without fields, and one silent difference from .NET: characters outside of ASCII became `?`. Defects of `foreach` variables, `init` accessors, `default` and the limit of 1,024 fields had been corrected before. All seven were fixed, and the review was repeated on the fixed version without open findings:
+  - 523 hand-written programs: 368 were accepted and did the same as on .NET, and 155 were rejected as intended, 21 of them also by the official compiler.
+  - 800 random programs: 781 did the same as on .NET, and the official compiler rejects the other 19 too.
+  - 62,868 mutated MIR programs, of which the verifier accepted 23,538, and about 38,600 mutated sources, of which 1,644 were accepted. No unsafe program was found among them. That is not a proof that there is none.
+  - Not covered: other machines, code pages, cultures and versions of Windows, performance, and LLVM itself.
 
 ## Known limits
 - One platform: Windows x64.
