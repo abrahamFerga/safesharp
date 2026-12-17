@@ -558,6 +558,45 @@ public class MirVerifierTests
         }) });
     }
 
+    /// <summary>The backend compares whole types, so a part that does not belong to the kind could change the storage.</summary>
+    [Fact]
+    public void Rejects_types_with_parts_that_do_not_belong_to_their_kind()
+    {
+        var id = new ClassId(1);
+        var program = ArrayProgram(true, Block(Return));
+        program = program with { Classes = [.. program.Classes, new MirClass(id, "Other", [])] };
+        var main = program.Methods[0];
+        Assert.True(MirVerifier.TryVerify(program, out _, out var errors), string.Join('\n', errors));
+        foreach (var type in new[]
+        {
+            new MirType(MirTypeKind.Int32, id),
+            new MirType(MirTypeKind.Bool, id),
+            new MirType(MirTypeKind.Bool, Element: MirType.Bool),
+            new MirType(MirTypeKind.Double, id),
+            new MirType(MirTypeKind.String, Element: MirType.Char),
+            new MirType(MirTypeKind.Owner, id, MirType.Bool),
+            new MirType(MirTypeKind.Array),
+            new MirType(MirTypeKind.Array, id, MirType.Int32),
+            MirType.Array(new MirType(MirTypeKind.Int32, id)),
+            new MirType(MirTypeKind.SharedReference, id, MirType.Bool),
+            new MirType(MirTypeKind.SharedReference),
+            MirType.Reference(new MirType(MirTypeKind.Bool, id), isExclusive: true),
+            new MirType((MirTypeKind)99),
+        })
+        {
+            AssertRejected($"local _2 has invalid type {type}", program with { Methods = program.Methods.SetItem(0, main with
+            {
+                Locals = main.Locals.SetItem(2, main.Locals[2] with { Type = type }),
+            }) });
+            AssertRejected($"invalid return type {type}", program with { Methods = program.Methods.SetItem(0, main with
+            {
+                ReturnType = type,
+                Locals = main.Locals.SetItem(0, main.Locals[0] with { Type = type }),
+            }) });
+            AssertRejected($"field F has invalid type {type}", program with { Classes = program.Classes.SetItem(1, program.Classes[1] with { Fields = [new MirField("F", type)] }) });
+        }
+    }
+
     [Fact]
     public void Rejects_array_accesses_without_a_live_array()
     {

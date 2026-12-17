@@ -28,7 +28,7 @@ Native programs have no garbage collector, so every allocated object must be fre
 
 ### Native representation
 - An owner is a pointer to a structure with the fields in declaration order: `i32` for `int`, `i8` for `bool`. There is no object header.
-- Objects come from `calloc`, which provides the zero initialization of C#, and are released with `free`, both from the statically linked C runtime. If allocation fails, the program aborts.
+- Objects come from `calloc`, which provides the zero initialization of C#, and are released with `free`, both from the statically linked C runtime. If allocation fails, the program ends as described in [ADR-0007](ADR-0007-arrays.md).
 
 ## Alternatives
 - Drop flags: not needed while destruction is unobservable. They cost a store per move and make "exactly once" a property of runtime values instead of control flow.
@@ -41,7 +41,7 @@ Native programs have no garbage collector, so every allocated object must be fre
 - An object may be freed earlier than the end of its scope. If destruction ever becomes observable, this decision must change.
 - An early return frees every live owner, so code size grows with the number of returns times the number of live owners. Analysis time grows in the same way.
 - A program that does not terminate does not free the objects that are still live.
-- Memory exhaustion is outside the equivalence contract: .NET throws, the native program aborts.
+- Memory exhaustion is outside the equivalence contract: .NET throws, the native program ends with exit status 134, see ADR-0007.
 
 ## Invariants
 - For every accepted program that returns, the number of allocations equals the number of frees.
@@ -58,4 +58,3 @@ Native programs have no garbage collector, so every allocated object must be fre
 ## Open questions
 - Whether overwriting a live owner should be accepted, and with what evaluation order.
 - Owner fields inside owner types, which need partial moves and recursive drops.
-- Whether the failure behavior for exhausted memory should be a documented exit status.

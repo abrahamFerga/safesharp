@@ -180,6 +180,10 @@ public static class MirVerifier
         private bool IsValue(MirType? type) => type switch
         {
             null => false,
+
+            // The backend compares whole types, so a part that does not belong to the kind is never valid.
+            { Class.Index: not 0 } when type.Kind is not (MirTypeKind.Struct or MirTypeKind.Owner) => false,
+            { Element: not null } when type.Kind != MirTypeKind.Array => false,
             { IsScalar: true } or { Kind: MirTypeKind.String } => true,
             { Kind: MirTypeKind.Struct } => IsClass(type.Class, isStruct: true),
             { Kind: MirTypeKind.Owner } => IsClass(type.Class, isStruct: false),
@@ -189,7 +193,8 @@ public static class MirVerifier
 
         private bool IsElement(MirType? type) => type is { HasDefault: true } && IsValue(type);
 
-        private bool IsVariable(MirType type) => IsValue(type) || (type.IsReference && IsValue(type.Element));
+        private bool IsVariable(MirType type) =>
+            IsValue(type) || (type.IsReference && type.Class == default && IsValue(type.Element));
 
         private bool IsMethod(MethodId id) => id.Index >= 0 && id.Index < program.Methods.Length;
 

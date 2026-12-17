@@ -11,7 +11,7 @@ Arrays bring the first operations that can fail at run time: an index out of ran
 - `new int[n]` creates an array of zeros. `n` is an `int`.
 - `a[i]` reads or writes an element, and `a.Length` reads the length. `a` must be a local or by-value parameter, and `i` an `int`.
 - `ref a[i]` and `in a[i]` borrow an element. As in ADR-0006, the loan covers the whole array, whatever the index is. During an exclusive loan, `a.Length` cannot be read either.
-- Rejected (SS100): other element types, arrays of arrays or with several dimensions, initializers and collection expressions, `^` and ranges, `foreach`, array fields, comparison, conversion to or from any other type, and every other member of `System.Array`.
+- Rejected (SS100): other element types, arrays of arrays or with several dimensions, initializers and collection expressions, `^` and ranges, `foreach`, array fields, comparison, and conversion to or from any other type. Every other member of `System.Array` is rejected too: properties with SS100, methods with SS206.
 
 ### Failures
 | Operation | .NET | Native message |
@@ -47,7 +47,7 @@ Arrays bring the first operations that can fail at run time: an index out of ran
 - For programs that do not fail, all invariants of ADR-0005 and ADR-0006 hold for arrays as well.
 
 ## Test coverage
-- `tests/fixtures/{differential,negative}/m4` with Rust equivalents, and `tests/fixtures/failing/m4` for programs that .NET ends with an exception.
+- `tests/fixtures/{differential,negative}/m4`, with Rust equivalents for the programs about ownership and loans, and `tests/fixtures/failing/m4` for programs that .NET ends with an exception.
 - Hand-built MIR in `MirVerifierTests`, random graphs in `RandomMirTests`, and the checked heap, which detects accesses outside an allocation.
 - Random programs with arrays, including failing ones.
 
