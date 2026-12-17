@@ -36,6 +36,7 @@ internal sealed class LlvmRuntime
     private const string CExit = "c_exit";
     private const string Fail = "fail";
     private const string WriteBytes = "write_bytes";
+    private const string ToAscii = "to_ascii";
 
     /// <summary>The largest length that .NET supports for an array.</summary>
     private const int MaxArrayLength = 0x7FFF_FFC7;
@@ -78,6 +79,7 @@ internal sealed class LlvmRuntime
         Message("index_out_of_range", "index out of range"),
         Message("division_by_zero", "division by zero"),
         Message("arithmetic_overflow", "arithmetic overflow"),
+        Message("unsupported_character", "character outside of ASCII"),
         new(Allocate, [CAllocate, "out_of_memory"], $$"""
             define internal ptr @safesharp_allocate(i64 %size) {
             entry:
@@ -189,8 +191,21 @@ internal sealed class LlvmRuntime
             }
             """),
 
-        // 63 is '?', which replaces every character outside of ASCII.
-        new(WriteText, [WriteBytes], $$"""
+        // .NET converts all other characters in a way that depends on the console. See ADR-0011.
+        new(ToAscii, ["unsupported_character"], """
+            define internal i8 @safesharp_to_ascii(i16 %character) {
+            entry:
+              %ascii = icmp ult i16 %character, 128
+              br i1 %ascii, label %done, label %unsupported
+            unsupported:
+              call void @safesharp_fail_unsupported_character()
+              br label %unsupported
+            done:
+              %byte = trunc i16 %character to i8
+              ret i8 %byte
+            }
+            """),
+        new(WriteText, [WriteBytes, ToAscii], $$"""
             define internal void @safesharp_write_text({{StringType}} %text) {
             entry:
               %buffer = alloca [256 x i8]
@@ -206,9 +221,7 @@ internal sealed class LlvmRuntime
             convert:
               %source = getelementptr i16, ptr %characters, i64 %index
               %character = load i16, ptr %source
-              %ascii = icmp ult i16 %character, 128
-              %known = select i1 %ascii, i16 %character, i16 63
-              %byte = trunc i16 %known to i8
+              %byte = call i8 @safesharp_to_ascii(i16 %character)
               %offset = zext i32 %count to i64
               %target = getelementptr i8, ptr %buffer, i64 %offset
               store i8 %byte, ptr %target
@@ -224,13 +237,11 @@ internal sealed class LlvmRuntime
               ret void
             }
             """),
-        new(WriteCharacter, [WriteBytes], """
+        new(WriteCharacter, [WriteBytes, ToAscii], """
             define internal void @safesharp_write_character(i16 %character) {
             entry:
               %buffer = alloca i8
-              %ascii = icmp ult i16 %character, 128
-              %known = select i1 %ascii, i16 %character, i16 63
-              %byte = trunc i16 %known to i8
+              %byte = call i8 @safesharp_to_ascii(i16 %character)
               store i8 %byte, ptr %buffer
               call void @safesharp_write_bytes(ptr %buffer, i32 1)
               ret void
@@ -291,7 +302,7 @@ internal sealed class LlvmRuntime
             """),
 
         // Returns -1 at the end of the input, and also if it cannot be read.
-        new(ReadInput, [CRead, SetBinaryMode], """
+        new(ReadInput, [CRead, SetBinaryMode, ToAscii], """
             @safesharp_input = internal global [4096 x i8] zeroinitializer
             @safesharp_input_position = internal global i32 0
             @safesharp_input_length = internal global i32 0
@@ -318,9 +329,9 @@ internal sealed class LlvmRuntime
               %offset = zext i32 %index to i64
               %source = getelementptr i8, ptr @safesharp_input, i64 %offset
               %byte = load i8, ptr %source
-              %ascii = icmp sge i8 %byte, 0
-              %known = select i1 %ascii, i8 %byte, i8 63
-              %character = zext i8 %known to i32
+              %wide = zext i8 %byte to i16
+              %ascii = call i8 @safesharp_to_ascii(i16 %wide)
+              %character = zext i8 %ascii to i32
               ret i32 %character
             }
             """),

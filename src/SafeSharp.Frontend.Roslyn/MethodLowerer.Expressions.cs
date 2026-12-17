@@ -166,13 +166,19 @@ internal sealed partial class MethodLowerer
     /// <summary>C# reads the target before it evaluates the value, and evaluates the parts of the target only once.</summary>
     private MirOperand LowerCompoundAssignment(ICompoundAssignmentOperation assignment)
     {
+        var type = TypeOf(assignment.Target);
         if (assignment.OperatorMethod is { } method)
         {
+            // The target converts to the first parameter, and the result converts back.
+            var @operator = _arguments.Apply(method);
             return Modify(assignment.Target, assignment.Value, old =>
-                Call(assignment, _arguments.Apply(method), [old, LowerValue(assignment.Value)])!).New;
+            {
+                var left = ConvertTo(old, type, _symbols.ToMirType(@operator.Parameters[0].Type));
+                var result = Call(assignment, @operator, [left, LowerValue(assignment.Value)])!;
+                return ConvertTo(result, _symbols.ToMirType(@operator.ReturnType), type);
+            }).New;
         }
 
-        var type = TypeOf(assignment.Target);
         bool isShift = assignment.OperatorKind is BinaryOperatorKind.LeftShift or BinaryOperatorKind.RightShift or BinaryOperatorKind.UnsignedRightShift;
         var operationType = isShift ? Promote(type) : TypeOf(assignment.Value);
         return Modify(assignment.Target, assignment.Value, old =>

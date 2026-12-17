@@ -1,0 +1,9 @@
+{
+  "id": "compound_assignment_with_operators",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 53,
+  "expectedOutput": "53 -1794967292 -10 4463 23333 733 c 17 21 2 7\r\n",
+  "expectedReason": "the target converts to the parameter of the operator, and the result converts back"
+}

@@ -58,7 +58,7 @@ public class GateTests
             AssertIndependentOfDotNet(executable);
 
             // No PATH, DOTNET_ROOT or anything else through which a runtime could be found.
-            var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, input: Encoding.ASCII.GetBytes(input), configureEnvironment: environment =>
+            var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input), configureEnvironment: environment =>
             {
                 string? systemRoot = environment["SystemRoot"];
                 environment.Clear();

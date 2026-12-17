@@ -1,0 +1,9 @@
+{
+  "id": "constant_strings",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "x-y-4862 y c f x True x\r\n",
+  "expectedReason": "a constant can be used like every other string"
+}

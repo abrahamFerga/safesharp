@@ -1,0 +1,9 @@
+{
+  "id": "struct_of_nested_empty_structs",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS103",
+  "diagnosticLine": 2,
+  "expectedReason": "a struct without fields counts as one field"
+}

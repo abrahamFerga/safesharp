@@ -4,7 +4,7 @@ using System.Globalization;
 namespace SafeSharp.IntegrationTests;
 
 /// <summary>
-/// Property test: random well-typed, terminating M1 programs behave identically under .NET, native O0 and native O3.
+/// Property test: random well-typed, terminating programs behave identically under .NET, native O0 and native O3.
 /// Set SAFESHARP_FUZZ_SEED and SAFESHARP_FUZZ_COUNT to explore other programs; failures report seed and source.
 /// </summary>
 public class RandomProgramTests
@@ -13,7 +13,7 @@ public class RandomProgramTests
     public void Random_programs_agree_on_every_target()
     {
         int firstSeed = Setting("SAFESHARP_FUZZ_SEED", 1);
-        int count = Setting("SAFESHARP_FUZZ_COUNT", 40);
+        int count = Setting("SAFESHARP_FUZZ_COUNT", 100);
         var failures = new ConcurrentBag<string>();
         var managedResults = new ConcurrentBag<string>();
 

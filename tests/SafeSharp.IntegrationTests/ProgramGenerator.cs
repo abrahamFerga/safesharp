@@ -90,7 +90,16 @@ internal sealed class ProgramGenerator(int seed)
 
     private sealed record Enumeration(string Name, string Base, string[] Members);
 
-    private sealed record Structure(string Name, (string Type, string Name)[] Fields, string MixType);
+    private sealed record Structure(string Name, (string Type, string Name)[] Fields, string MixType)
+    {
+        /// <summary>The operator with this type on the right. The result converts to the type of the left operand.</summary>
+        public Operation? FromLeft { get; init; }
+
+        /// <summary>The operator with this type on the left, which returns this type.</summary>
+        public Operation? ToSelf { get; init; }
+    }
+
+    private sealed record Operation(string Symbol, string Operand, string Result);
 
     private sealed record Parameter(string Type, string Mode);
 
@@ -116,6 +125,7 @@ internal sealed class ProgramGenerator(int seed)
         }
 
         GenerateClass();
+        GenerateOverloads();
         _text.Append("static class Program\n{\n");
         int count = _random.Next(3, 6);
         for (int i = 0; i < count; i++)
@@ -153,8 +163,47 @@ internal sealed class ProgramGenerator(int seed)
         Line(1, $"public {name}({parameters}) {{ {string.Concat(fields.Select((f, i) => $"{f.Item2} = p{i}; "))}}}");
         GenerateMember(name, $"public {structure.MixType} Mix", structure.MixType, [.. fields.Select(f => (f.Item1, f.Item2))], isReadOnly: false);
         GenerateMember(name, "public readonly int Peek", "int", [.. fields.Select(f => (f.Item1, f.Item2))], isReadOnly: true);
-        _text.Append("}\n\n");
+
+        // Added without operators, because an operator that uses itself may never end.
         _structs.Add(structure);
+
+        // Operators with bool are easily confused with those of C# itself.
+        GenerateOperator("bool", "!", (name, "a"));
+        GenerateOperator("bool", "==", (name, "a"), ("bool", "b"));
+        GenerateOperator("bool", "!=", (name, "a"), ("bool", "b"));
+        string left = Pick(Wide);
+        var fromLeft = new Operation(Pick("+", "-", "*", "/", "%"), left, Pick([left, .. Widening[left]]));
+        GenerateOperator(fromLeft.Result, fromLeft.Symbol, (left, "a"), (name, "b"));
+        var toSelf = new Operation(Pick("+", "-", "&", "|", "^"), AnyScalar(), name);
+        GenerateOperator(name, toSelf.Symbol, (name, "a"), (toSelf.Operand, "b"));
+        _text.Append("}\n\n");
+        _structs[^1] = structure with { FromLeft = fromLeft, ToSelf = toSelf };
+    }
+
+    private void GenerateOperator(string result, string symbol, params (string Type, string Name)[] operands)
+    {
+        _scope.Clear();
+        foreach (var (type, name) in operands)
+        {
+            AddVariable(name, type, name, isAssignable: true);
+        }
+
+        Line(1, $"public static {result} operator {symbol}({string.Join(", ", operands.Select(o => $"{o.Type} {o.Name}"))})");
+        GenerateBody(result, isLeaf: true, statements: _random.Next(2));
+    }
+
+    /// <summary>Methods that differ only by types that have the same representation.</summary>
+    private void GenerateOverloads()
+    {
+        _text.Append("static class Kinds\n{\n");
+        string[] types = [.. _enums.Select(e => e.Name), .. Integers];
+        for (int i = 0; i < types.Length; i++)
+        {
+            Line(1, $"public static int Of(in {types[i]}[] a) => a.Length + {i * 10};");
+            Line(1, $"public static int Of({types[i]} a) => {i * 10 + 1};");
+        }
+
+        _text.Append("}\n\n");
     }
 
     /// <summary>One class with a field of every kind.</summary>
@@ -572,10 +621,21 @@ internal sealed class ProgramGenerator(int seed)
         {
             0 when isNumber => Pick($"{place}++", $"{place}--", $"++{place}", $"--{place}"),
             1 when isNumber => $"{place} {Pick("+=", "-=", "*=")} {Expression(type, depth + 1)}",
+            1 when _structs.Find(s => s.Name == type)?.ToSelf is { } own => $"{place} {own.Symbol}= {Expression(own.Operand, depth + 1)}",
             2 when isInteger => $"{place} {Pick("<<=", ">>=", ">>>=")} {Expression("int", depth + 1)}",
+            4 when isNumber && PickOperator(o => CanConvert(type, o.Operand) && CanConvert(o.Result, type)) is { } structure =>
+                $"{place} {structure.FromLeft!.Symbol}= {Expression(structure.Name, depth + 1)}",
             3 when isInteger || type == "bool" || IsEnum(type) => $"{place} {Pick("&=", "|=", "^=")} {Expression(type, depth + 1)}",
             _ => $"{place} = {Expression(type, depth + 1)}",
         };
+    }
+
+    private static bool CanConvert(string from, string to) => from == to || (Widening.TryGetValue(to, out var narrower) && narrower.Contains(from));
+
+    private Structure? PickOperator(Func<Operation, bool> condition)
+    {
+        var candidates = _structs.Where(s => s.FromLeft is { } operation && condition(operation)).ToArray();
+        return candidates.Length == 0 ? null : candidates[_random.Next(candidates.Length)];
     }
 
     /// <summary>
@@ -628,7 +688,9 @@ internal sealed class ProgramGenerator(int seed)
         {
             "bool" => BoolExpression(depth),
             "string" => Leaf(type),
-            _ when _structs.Find(s => s.Name == type) is { } structure => Creation(structure, depth),
+            _ when _structs.Find(s => s.Name == type) is { } structure => structure.ToSelf is { } own && _random.Next(3) == 0
+                ? $"({NonConstant(type, depth + 1)} {own.Symbol} {Expression(own.Operand, depth + 1)})"
+                : Creation(structure, depth),
             _ when IsEnum(type) => EnumExpression(type, depth),
             _ => NumberExpression(type, depth),
         };
@@ -668,8 +730,12 @@ internal sealed class ProgramGenerator(int seed)
             (left, right) = (right, left);
         }
 
-        switch (_random.Next(12))
+        switch (_random.Next(14))
         {
+            case 12 when PickOperator(o => o.Result == type) is { } structure:
+                return $"({Expression(structure.FromLeft!.Operand, depth + 1)} {structure.FromLeft.Symbol} {NonConstant(structure.Name, depth + 1)})";
+            case 13 when type == "int" && PickVariable(v => v.Name.EndsWith("[$]", StringComparison.Ordinal) && (IsEnum(v.Type) || Integers.Contains(v.Type))) is { } items:
+                return _random.Next(2) == 0 ? $"Kinds.Of(in {items.Name[..^3]})" : $"Kinds.Of({Use(items)})";
             case 0 when type is not ("uint" or "ulong"):
                 return $"(-{NonConstant(type, depth + 1)})";
             case 1 when isInteger:
@@ -707,8 +773,11 @@ internal sealed class ProgramGenerator(int seed)
 
     private string BoolExpression(int depth)
     {
-        switch (_random.Next(8))
+        switch (_random.Next(10))
         {
+            case 8 or 9 when PickOperator(_ => true) is { } structure:
+                string operand = NonConstant(structure.Name, depth + 1);
+                return _random.Next(3) == 0 ? $"(!{operand})" : $"({operand} {Pick("==", "!=")} {Expression("bool", depth + 1)})";
             case 0:
                 return $"(!{NonConstant("bool", depth + 1)})";
             case 1 or 2:

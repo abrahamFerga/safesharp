@@ -1,0 +1,10 @@
+{
+  "id": "comparison_of_enum_arrays",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "binary operator 'Equals' in this form",
+  "expectedReason": "comparing two arrays would compare references"
+}

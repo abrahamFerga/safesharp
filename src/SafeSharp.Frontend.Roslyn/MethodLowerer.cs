@@ -101,11 +101,17 @@ internal sealed partial class MethodLowerer
     /// <summary>Overloads differ only by parameter types and type arguments, so the signature is part of the name.</summary>
     private string MethodName()
     {
+        // MIR has no enums, so their names only appear here.
+        string TypeName(ITypeSymbol type) => type switch
+        {
+            INamedTypeSymbol { TypeKind: TypeKind.Enum } => $"Enum<{ProgramSymbols.NameOf(type)}>",
+            IArrayTypeSymbol array => $"Own<{TypeName(array.ElementType)}[]>",
+            _ => MirPrinter.TypeName(_symbols.Classes, _symbols.ToMirType(type)),
+        };
+
         string Name(IParameterSymbol parameter)
         {
-            string type = parameter.Type is INamedTypeSymbol { TypeKind: TypeKind.Enum }
-                ? $"Enum<{ProgramSymbols.NameOf(parameter.Type)}>"
-                : MirPrinter.TypeName(_symbols.Classes, _symbols.ToMirType(parameter.Type));
+            string type = TypeName(parameter.Type);
             return parameter.RefKind switch
             {
                 RefKind.None => type,

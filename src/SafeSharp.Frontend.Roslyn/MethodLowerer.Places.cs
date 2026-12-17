@@ -42,6 +42,9 @@ internal sealed partial class MethodLowerer
     {
         switch (operation)
         {
+            case { ConstantValue.HasValue: true }:
+                return LowerCopy(operation); // A constant has a name, but no variable.
+
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver }:
                 return _initialized;
 

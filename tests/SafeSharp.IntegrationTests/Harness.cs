@@ -110,7 +110,7 @@ internal static class ManagedOracle
 
     public static ProcessResult Execute(string assembly, string input = "") =>
         NativeProgram.RequireFinished(
-            assembly, ProcessRunner.Run(DotNet, ["exec", assembly], NativeProgram.TimeLimit, input: Encoding.ASCII.GetBytes(input)));
+            assembly, ProcessRunner.Run(DotNet, ["exec", assembly], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input)));
 
     /// <summary>
     /// Runs a program that may end with an exception, and writes the type of that exception to the standard error. The
@@ -118,7 +118,7 @@ internal static class ManagedOracle
     /// </summary>
     public static ProcessResult ExecuteInHost(string assembly, string input = "") =>
         NativeProgram.RequireFinished(
-            assembly, ProcessRunner.Run(DotNet, ["exec", Host.Value, assembly], NativeProgram.TimeLimit, input: Encoding.ASCII.GetBytes(input)));
+            assembly, ProcessRunner.Run(DotNet, ["exec", Host.Value, assembly], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input)));
 
     /// <summary>
     /// The type of the exception that ends a program without input and output, or null. Runs in this process, which is
@@ -181,9 +181,15 @@ internal static class NativeProgram
     /// <summary>Detects hangs only: on a busy machine, starting a new executable alone can take many seconds.</summary>
     public static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(1);
 
+    private static readonly Encoding Ascii =
+        Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+
+    /// <summary>Throws for other characters, for which .NET and SafeSharp differ, see ADR-0011.</summary>
+    public static byte[] ToBytes(string input) => Ascii.GetBytes(input);
+
     /// <summary>Runs a program that must finish.</summary>
     public static ProcessResult Execute(string path, string input = "") =>
-        RequireFinished(path, ProcessRunner.Run(path, [], TimeLimit, input: Encoding.ASCII.GetBytes(input)));
+        RequireFinished(path, ProcessRunner.Run(path, [], TimeLimit, input: ToBytes(input)));
 
     /// <summary>Runs a program that may still be running after the given time.</summary>
     public static ProcessResult Execute(string path, TimeSpan timeout) => ProcessRunner.Run(path, [], timeout);

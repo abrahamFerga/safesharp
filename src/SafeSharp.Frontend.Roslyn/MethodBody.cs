@@ -57,7 +57,7 @@ internal sealed class MethodEffects
 
     /// <summary>
     /// Whether an instance method changes its object or passes it on to something that can. It then borrows the object
-    /// exclusively, while all others share it. C# has no syntax for this on classes, so it is inferred, see ADR-0010.
+    /// exclusively, while all others share it. C# has no syntax for this on classes, so it is inferred, see ADR-0009.
     /// </summary>
     public bool IsExclusive(IMethodSymbol method) => _exclusive.Contains(method.OriginalDefinition);
 

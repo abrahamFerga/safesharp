@@ -1,0 +1,9 @@
+{
+  "id": "operators_in_conditions",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 110,
+  "expectedOutput": "not1 not0 eq1True eq1False ne0True leftTrue1 leftFalse0 not0 eq1True eq1True not0 not0 not1390 not1 eq1390True False\r\n1390\r\n",
+  "expectedReason": "an operator of the program is a call, also where a built-in one would only choose a branch"
+}

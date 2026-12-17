@@ -175,7 +175,10 @@ internal sealed class ProgramSymbols
             MirField[] fields = [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];
             _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
             long size = fields.Sum(f => f.Type.Kind == MirTypeKind.Struct ? (long)_sizes[f.Type.Class] : 1);
-            _sizes[id] = (int)Math.Min(size, SubsetOperationValidator.MaxFields + 1);
+
+
+            // A struct without fields counts as one, because nesting it can still give types of any size.
+            _sizes[id] = (int)Math.Clamp(size, 1, SubsetOperationValidator.MaxFields + 1);
             if (size > SubsetOperationValidator.MaxFields)
             {
                 _largeTypes.Add(type);

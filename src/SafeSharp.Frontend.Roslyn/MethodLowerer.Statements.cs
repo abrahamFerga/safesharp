@@ -321,7 +321,7 @@ internal sealed partial class MethodLowerer
     /// <summary>
     /// Branches on a condition. Constant operands branch unconditionally, which makes MIR reachability agree with the
     /// C# rules for end points (for example after <c>while (true)</c>). Comparison with a constant bool branches on the
-    /// other operand, because C# definite assignment also looks through it.
+    /// other operand, because C# definite assignment also looks through it. Operators of the program are calls.
     /// </summary>
     private void LowerCondition(IOperation condition, BlockId whenTrue, BlockId whenFalse)
     {
@@ -331,25 +331,25 @@ internal sealed partial class MethodLowerer
                 Terminate(new MirTerminator.Goto(value ? whenTrue : whenFalse));
                 break;
 
-            case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd } and:
+            case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd, OperatorMethod: null } and:
                 var andRight = NewBlock();
                 LowerCondition(and.LeftOperand, andRight.Id, whenFalse);
                 _current = andRight;
                 LowerCondition(and.RightOperand, whenTrue, whenFalse);
                 break;
 
-            case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalOr } or:
+            case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalOr, OperatorMethod: null } or:
                 var orRight = NewBlock();
                 LowerCondition(or.LeftOperand, whenTrue, orRight.Id);
                 _current = orRight;
                 LowerCondition(or.RightOperand, whenTrue, whenFalse);
                 break;
 
-            case IUnaryOperation { OperatorKind: UnaryOperatorKind.Not } not:
+            case IUnaryOperation { OperatorKind: UnaryOperatorKind.Not, OperatorMethod: null } not:
                 LowerCondition(not.Operand, whenFalse, whenTrue);
                 break;
 
-            case IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } comparison
+            case IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals, OperatorMethod: null } comparison
                 when MatchBoolConstant(comparison) is { } match:
                 bool sameSense = match.Constant == (comparison.OperatorKind == BinaryOperatorKind.Equals);
                 LowerCondition(match.Other, sameSense ? whenTrue : whenFalse, sameSense ? whenFalse : whenTrue);

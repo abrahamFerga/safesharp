@@ -1,0 +1,8 @@
+{
+  "id": "nested_empty_structs",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 48,
+  "expectedReason": "structs without fields"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "overloads_with_enums",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "9 10 11 12 1 2 3 4 5 6 7 8 7 20 6\r\n",
+  "expectedReason": "enums are distinct types, also in arrays, references and type arguments"
+}
