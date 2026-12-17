@@ -17,13 +17,15 @@ public static class ProcessRunner
     private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(5);
 
     /// <param name="outputEncoding">Encoding of both output streams; the console encoding if null.</param>
+    /// <param name="input">What the process can read from its standard input.</param>
     public static ProcessResult Run(
         string fileName,
         IEnumerable<string> arguments,
         TimeSpan timeout,
         string? workingDirectory = null,
         Action<IDictionary<string, string?>>? configureEnvironment = null,
-        Encoding? outputEncoding = null)
+        Encoding? outputEncoding = null,
+        byte[]? input = null)
     {
         var startInfo = new ProcessStartInfo(fileName)
         {
@@ -46,19 +48,19 @@ public static class ProcessRunner
         var clock = Stopwatch.StartNew();
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Could not start '{fileName}'.");
-        process.StandardInput.Close();
+        var written = WriteInput(process.StandardInput.BaseStream, input);
         var output = ReadToEnd(process.StandardOutput);
         var error = ReadToEnd(process.StandardError);
 
         // A descendant can keep the pipes open after the process exits, so reading to the end is bounded as well.
         bool exited = process.WaitForExit(timeout);
         var remaining = timeout - clock.Elapsed;
-        bool completed = exited && Task.WaitAll([output, error], remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+        bool completed = exited && Task.WaitAll([written, output, error], remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
         if (!completed)
         {
             process.Kill(entireProcessTree: true);
             process.WaitForExit(DrainTimeout);
-            Task.WaitAll([output, error], DrainTimeout);
+            Task.WaitAll([written, output, error], DrainTimeout);
         }
 
         return new ProcessResult(
@@ -66,6 +68,34 @@ public static class ProcessRunner
             output.IsCompletedSuccessfully ? output.Result : "",
             error.IsCompletedSuccessfully ? error.Result : "",
             TimedOut: !completed);
+    }
+
+    private static Task WriteInput(Stream stream, byte[]? input)
+    {
+        if (input is null or [])
+        {
+            stream.Close();
+            return Task.CompletedTask;
+        }
+
+        return Task.Factory.StartNew(
+            () =>
+            {
+                try
+                {
+                    using (stream)
+                    {
+                        stream.Write(input);
+                    }
+                }
+                catch (IOException)
+                {
+                    // The process ended without reading everything.
+                }
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
     }
 
     /// <summary>

@@ -5,15 +5,15 @@ namespace SafeSharp.IntegrationTests;
 
 /// <summary>
 /// Property test: random programs that create, move, replace, borrow and drop owners and scalars, rendered in C# and in
-/// Rust. SafeSharp and rustc must give the same verdict, except that SafeSharp also rejects overwriting a live owner
-/// (SS207). Accepted programs must behave like .NET and free every object exactly once on the checked heap. Programs
+/// Rust. SafeSharp and rustc must give the same verdict, and accepted
+/// programs must behave like .NET and free every object exactly once on the checked heap. Programs
 /// with arrays can also fail, and must then fail for the same reason on both targets.
 /// </summary>
 public class RandomOwnershipTests
 {
     private static readonly Dictionary<string, string> Failures = new()
     {
-        ["System.IndexOutOfRangeException"] = "array index out of range",
+        ["System.IndexOutOfRangeException"] = "index out of range",
         ["System.OverflowException"] = "negative array length",
     };
 
@@ -54,7 +54,7 @@ public class RandomOwnershipTests
         }
     }
 
-    /// <summary>Returns the verdict: "accept", "fails", "borrowed", "moved" or "overwritten".</summary>
+    /// <summary>Returns the verdict: "accept", "fails", "borrowed" or "moved".</summary>
     private static string Check(OwnershipProgram program, bool hasArrays)
     {
         using var directory = new TempDirectory();
@@ -62,7 +62,7 @@ public class RandomOwnershipTests
         var check = SafeSharpCli.RunInProcess("check", source, "--diagnostics-format", "json");
         var diagnostics = JsonReport.Parse(check.StandardOutput).Diagnostics.Where(d => d.Severity == "error").ToArray();
         string[] errors = [.. diagnostics.Select(d => d.Code).Distinct()];
-        Assert.Subset(new HashSet<string> { "SS200", "SS201", "SS202", "SS204", "SS207", "SS208" }, errors.ToHashSet());
+        Assert.Subset(new HashSet<string> { "SS200", "SS201", "SS202", "SS204", "SS208" }, errors.ToHashSet());
 
         // Both programs have the same lines. rustc reports repeated uses of the same moved value only once, so its lines
         // can be fewer, but each function must get the same verdict.
@@ -71,14 +71,13 @@ public class RandomOwnershipTests
             + $"SafeSharp [{string.Join(", ", diagnostics.Select(d => $"{d.Code} at {d.StartLine}"))}]";
         Assert.True(rustErrors.All(e => diagnostics.Any(d => d.StartLine == e.Line && e.Matches(d.Code))), verdicts);
         var rejectedByRust = Functions(rustErrors.Select(e => e.Line));
-        Assert.True(Functions(diagnostics.Where(d => d.Code != "SS207").Select(d => d.StartLine!.Value)).IsSubsetOf(rejectedByRust), verdicts);
+        Assert.True(Functions(diagnostics.Select(d => d.StartLine!.Value)).IsSubsetOf(rejectedByRust), verdicts);
         if (errors.Length > 0)
         {
             var compilation = ManagedOracle.Compile(source, directory.PathOf("managed.dll"));
             Assert.True(compilation.Succeeded, compilation.AllOutput);
             return errors.Any(e => e is "SS201" or "SS202" or "SS208") ? "borrowed"
-                : errors.Any(e => e != "SS207") ? "moved"
-                : "overwritten";
+                : "moved";
         }
 
         if (hasArrays)
@@ -106,7 +105,7 @@ public class RandomOwnershipTests
         foreach (var level in new[] { OptimizationLevel.O0, OptimizationLevel.O3 })
         {
             var run = CheckedHeap.Run(source, level);
-            Assert.Equal(result.Managed, $"exit {run.Process.ExitCode}, output ''"); // The run prints only its counters.
+            Assert.Equal(result.Managed, $"exit {run.Process.ExitCode}, output '{run.Process.StandardOutput}'");
             Assert.True(run.Allocated > 0 && run.Allocated == run.Freed, $"{level}: {run.Allocated} allocated, {run.Freed} freed");
         }
 

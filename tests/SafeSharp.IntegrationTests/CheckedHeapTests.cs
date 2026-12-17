@@ -13,7 +13,7 @@ public class CheckedHeapTests
 
     private static readonly FixtureRun<(CheckedRun O0, CheckedRun O3)> Run = new(
         Fixtures,
-        f => (CheckedHeap.Run(f.SourcePath, OptimizationLevel.O0), CheckedHeap.Run(f.SourcePath, OptimizationLevel.O3)));
+        f => (CheckedHeap.Run(f.SourcePath, OptimizationLevel.O0, f.Input), CheckedHeap.Run(f.SourcePath, OptimizationLevel.O3, f.Input)));
 
     public static TheoryData<string> Ids => [.. Fixtures.Keys.Order(StringComparer.Ordinal)];
 
@@ -25,7 +25,7 @@ public class CheckedHeapTests
 
         Assert.All([unoptimized, optimized], run =>
         {
-            Assert.Equal(Run.Fixture(id).ExpectedExitCode, run.Process.ExitCode);
+            Assert.Equal((Run.Fixture(id).ExpectedExitCode, Run.Fixture(id).ExpectedOutput), (run.Process.ExitCode, run.Process.StandardOutput));
             Assert.True(run.Allocated > 0 || Run.Fixture(id).Stage != "M2", "the fixture allocates nothing");
             Assert.Equal(run.Allocated, run.Freed);
         });
@@ -116,7 +116,7 @@ public class CheckedHeapTests
         string module = CheckedHeap.EmitModule(source);
 
         var run = CheckedHeap.RunModule(module, level);
-        Assert.Equal((LlvmEmitter.FailureStatus, "safesharp: array index out of range\r\n"), (run.Process.ExitCode, run.Process.StandardError));
+        Assert.Equal((LlvmEmitter.FailureStatus, "safesharp: index out of range\r\n"), (run.Process.ExitCode, run.Process.StandardError));
         AssertCrashes(ReplaceOnce(module, "%valid = icmp ult i32 %index, %length", "%valid = icmp eq i32 0, 0"), level);
     }
 

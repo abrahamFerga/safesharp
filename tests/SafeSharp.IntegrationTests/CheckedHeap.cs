@@ -4,6 +4,7 @@ using SafeSharp.Backend.LLVM;
 namespace SafeSharp.IntegrationTests;
 
 /// <param name="Allocated">Number of objects allocated, or null if the program did not reach its end.</param>
+/// <param name="Process">Its standard output is only what the program itself wrote.</param>
 internal sealed record CheckedRun(ProcessResult Process, long? Allocated, long? Freed);
 
 /// <summary>
@@ -15,6 +16,9 @@ internal sealed record CheckedRun(ProcessResult Process, long? Allocated, long? 
 /// </summary>
 internal static class CheckedHeap
 {
+    /// <summary>Separates the output of the program from the counters. SafeSharp programs under test do not write it.</summary>
+    private const char Marker = '\x01';
+
     private const string Runtime = """
 
         declare ptr @VirtualAlloc(ptr, i64, i32, i32)
@@ -25,6 +29,7 @@ internal static class CheckedHeap
 
         @checked_allocated = internal global i64 0
         @checked_freed = internal global i64 0
+        @checked_marker = internal constant [1 x i8] c"\01"
         @checked_separator = internal constant [1 x i8] c"/"
 
         define internal ptr @checked_calloc(i64 %count, i64 %size) {
@@ -70,6 +75,7 @@ internal static class CheckedHeap
         define i32 @main() {
           %mode = call i32 @SetErrorMode(i32 3)
           %status = call i32 @checked_program()
+          %marked = call i32 @_write(i32 1, ptr @checked_marker, i32 1)
           %allocated = load i64, ptr @checked_allocated
           call void @checked_print(i64 %allocated)
           %ignored = call i32 @_write(i32 1, ptr @checked_separator, i32 1)
@@ -81,7 +87,7 @@ internal static class CheckedHeap
 
     private static readonly Lazy<NativeToolchain> Toolchain = new(NativeToolchain.Locate);
 
-    public static CheckedRun Run(string source, OptimizationLevel level) => RunModule(EmitModule(source), level);
+    public static CheckedRun Run(string source, OptimizationLevel level, string input = "") => RunModule(EmitModule(source), level, input);
 
     /// <summary>The module exactly as the command line writes it.</summary>
     public static string EmitModule(string source)
@@ -93,22 +99,28 @@ internal static class CheckedHeap
         return File.ReadAllText(module);
     }
 
-    public static CheckedRun RunModule(string module, OptimizationLevel level)
+    public static CheckedRun RunModule(string module, OptimizationLevel level, string input = "")
     {
         // The functions are renamed so that LLVM does not apply what it knows about the real ones.
         string instrumented = module;
-        Replace("declare ptr @calloc(i64, i64)\n", "");
-        Replace("declare void @free(ptr)\n", "");
         Replace("define i32 @main()", "define internal i32 @checked_program()");
         instrumented = instrumented
+            .Replace("declare ptr @calloc(i64, i64)\n", "", StringComparison.Ordinal)
+            .Replace("declare void @free(ptr)\n", "", StringComparison.Ordinal)
             .Replace("@calloc(", "@checked_calloc(", StringComparison.Ordinal)
             .Replace("@free(", "@checked_free(", StringComparison.Ordinal);
 
-        var process = Execute(instrumented + Runtime, level);
-        long[] counts = process.StandardOutput.Split('/') is [var allocated, var freed]
-            ? [long.Parse(allocated, CultureInfo.InvariantCulture), long.Parse(freed, CultureInfo.InvariantCulture)]
-            : [];
-        return counts.Length == 2 ? new CheckedRun(process, counts[0], counts[1]) : new CheckedRun(process, null, null);
+        // A program without a heap and without output does not need this function itself.
+        const string Write = "declare i32 @_write(i32, ptr, i32)\n";
+        string write = instrumented.Contains(Write, StringComparison.Ordinal) ? "" : Write;
+        var process = Execute(instrumented + Runtime + write, level, input);
+        if (process.StandardOutput.Split(Marker) is not [var output, var counters])
+        {
+            return new CheckedRun(process, null, null);
+        }
+
+        long[] counts = [.. counters.Split('/').Select(c => long.Parse(c, CultureInfo.InvariantCulture))];
+        return new CheckedRun(process with { StandardOutput = output }, counts[0], counts[1]);
 
         void Replace(string oldText, string newText)
         {
@@ -117,11 +129,11 @@ internal static class CheckedHeap
         }
     }
 
-    public static ProcessResult Execute(string module, OptimizationLevel level)
+    public static ProcessResult Execute(string module, OptimizationLevel level, string input = "")
     {
         using var directory = new TempDirectory();
         string executable = directory.PathOf("program.exe");
         new NativeBackend(Toolchain.Value).Build(module, level, executable);
-        return NativeProgram.Execute(executable);
+        return NativeProgram.Execute(executable, input);
     }
 }

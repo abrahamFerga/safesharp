@@ -108,12 +108,21 @@ internal static class ManagedOracle
         return result;
     }
 
-    public static ProcessResult Execute(string assembly) =>
-        NativeProgram.RequireFinished(assembly, ProcessRunner.Run(DotNet, ["exec", assembly], NativeProgram.TimeLimit));
+    public static ProcessResult Execute(string assembly, string input = "") =>
+        NativeProgram.RequireFinished(
+            assembly, ProcessRunner.Run(DotNet, ["exec", assembly], NativeProgram.TimeLimit, input: Encoding.ASCII.GetBytes(input)));
 
     /// <summary>
-    /// The type of the exception that ends the program, or null. Runs in this process, because Windows records an unhandled
-    /// exception of any other process in its event log.
+    /// Runs a program that may end with an exception, and writes the type of that exception to the standard error. The
+    /// program runs inside a host that catches it, because Windows records unhandled exceptions in its event log.
+    /// </summary>
+    public static ProcessResult ExecuteInHost(string assembly, string input = "") =>
+        NativeProgram.RequireFinished(
+            assembly, ProcessRunner.Run(DotNet, ["exec", Host.Value, assembly], NativeProgram.TimeLimit, input: Encoding.ASCII.GetBytes(input)));
+
+    /// <summary>
+    /// The type of the exception that ends a program without input and output, or null. Runs in this process, which is
+    /// much faster than <see cref="ExecuteInHost"/>.
     /// </summary>
     public static string? ExceptionOf(string assembly)
     {
@@ -134,6 +143,35 @@ internal static class ManagedOracle
         }
     }
 
+    private static readonly Lazy<string> Host = new(() =>
+    {
+        var directory = new TempDirectory();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => directory.Dispose();
+        string source = directory.Write("host.cs", """
+            using System;
+            using System.Reflection;
+            static class Host
+            {
+                static int Main(string[] arguments)
+                {
+                    try
+                    {
+                        var program = Assembly.LoadFrom(arguments[0]).EntryPoint!;
+                        return program.Invoke(null, BindingFlags.DoNotWrapExceptions, null, null, null) as int? ?? 0;
+                    }
+                    catch (Exception exception)
+                    {
+                        Console.Error.Write(exception.GetType().FullName);
+                        return -1;
+                    }
+                }
+            }
+            """);
+        string assembly = directory.PathOf("host.dll");
+        var result = Compile(source, assembly);
+        return result.Succeeded ? assembly : throw new InvalidOperationException(result.AllOutput);
+    });
+
     private static string Metadata(string key) =>
         typeof(ManagedOracle).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == key).Value!;
 }
@@ -144,7 +182,8 @@ internal static class NativeProgram
     public static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(1);
 
     /// <summary>Runs a program that must finish.</summary>
-    public static ProcessResult Execute(string path) => RequireFinished(path, ProcessRunner.Run(path, [], TimeLimit));
+    public static ProcessResult Execute(string path, string input = "") =>
+        RequireFinished(path, ProcessRunner.Run(path, [], TimeLimit, input: Encoding.ASCII.GetBytes(input)));
 
     /// <summary>Runs a program that may still be running after the given time.</summary>
     public static ProcessResult Execute(string path, TimeSpan timeout) => ProcessRunner.Run(path, [], timeout);
@@ -160,21 +199,24 @@ internal static class NativeProgram
 internal sealed record DifferentialResult(string Managed, string NativeO0, string NativeO3)
 {
     /// <summary>Compiles the file itself, never a re-encoded copy.</summary>
-    public static DifferentialResult Run(string source)
+    public static DifferentialResult Run(string source, string input = "")
     {
         using var directory = new TempDirectory();
         string assembly = directory.PathOf("managed.dll");
         var compilation = ManagedOracle.Compile(source, assembly);
-        string managed = compilation.Succeeded ? Describe(ManagedOracle.Execute(assembly)) : $"C# compilation failed: {compilation.AllOutput}";
-        return new DifferentialResult(managed, Native(directory, source, 0), Native(directory, source, 3));
+        string managed = compilation.Succeeded ? Describe(ManagedOracle.Execute(assembly, input)) : $"C# compilation failed: {compilation.AllOutput}";
+        return new DifferentialResult(managed, Native(directory, source, 0, input), Native(directory, source, 3, input));
     }
 
-    private static string Native(TempDirectory directory, string source, int optimization)
+    private static string Native(TempDirectory directory, string source, int optimization, string input)
     {
         string executable = directory.PathOf($"native{optimization}.exe");
         var build = SafeSharpCli.RunInProcess("build", source, "-o", executable, "--opt", $"{optimization}");
-        return build.Succeeded ? Describe(NativeProgram.Execute(executable)) : $"SafeSharp failed ({build.ExitCode}): {build.AllOutput}";
+        return build.Succeeded ? Describe(NativeProgram.Execute(executable, input)) : $"SafeSharp failed ({build.ExitCode}): {build.AllOutput}";
     }
 
-    public static string Describe(ProcessResult result) => $"exit {result.ExitCode}, output '{result.AllOutput}'";
+    public static string Describe(ProcessResult result) =>
+        Describe(result.ExitCode, result.StandardOutput) + (result.StandardError.Length == 0 ? "" : $", error '{result.StandardError}'");
+
+    public static string Describe(int? exitCode, string output) => $"exit {exitCode}, output '{output}'";
 }

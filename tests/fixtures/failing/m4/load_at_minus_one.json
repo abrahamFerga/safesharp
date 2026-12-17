@@ -4,6 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "managedException": "System.IndexOutOfRangeException",
-  "nativeFailure": "array index out of range",
+  "nativeFailure": "index out of range",
   "expectedReason": "a negative index"
 }

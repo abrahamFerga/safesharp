@@ -96,6 +96,6 @@ public class RustOracleTests
 
         // SafeSharp may be stricter than Rust only where the specification says so.
         Assert.Empty(errors);
-        Assert.Equal(fixture.SafeSharpExpected == "reject", fixture.Diagnostic == "SS207" || fixture.IsConservative);
+        Assert.Equal(fixture.SafeSharpExpected == "reject", fixture.IsConservative);
     }
 }
