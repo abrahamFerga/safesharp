@@ -1,14 +1,20 @@
 # SafeSharp status
 
-Last updated: 2026-12-16.
+Last updated: 2026-12-17.
 
-- Milestone: M0 to M4 complete. This is the proof of concept of docs/04.
-- Next: M5, in progress on the local branch `m5`. Nothing of it is on `main` yet.
+- Milestone: M0 to M5 complete. The language is large enough for the programs in `examples/m5`: an expression calculator, a word counter with a generic hash table, and a particle simulation.
+- Next: nullable owners (`Node?`), then arrays of owners. docs/04 has the proposed order.
 - Blockers: none.
 
 ## Decisions waiting for the owner
 - Choose a license.
-- ADR-0001 to ADR-0003 and ADR-0005 to ADR-0007 are still marked as proposed. The owner delegated these decisions to the work on M5. ADR-0005 departs from docs/02: there are no drop flags.
+- Whether to publish the repository. It only exists on this machine and has no remote.
+
+The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0013 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
+- `in` protects everything behind a reference, not only the variable as in C# (ADR-0009).
+- There is no `null`, so there are no linked lists or trees yet (ADR-0009).
+- Strings are only literals, and only ASCII can be read or written (ADR-0011).
+- Type parameters need the constraint `unmanaged` (ADR-0013).
 
 ## Environment
 Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1.92.0, used only as a judge in tests. Visual Studio 2026 with MSVC 14.51. LLVM 19.1.0 `opt` and `llc` come from a .NET SDK workload pack; there is no other LLVM or Clang installation. No global software was installed. Exact versions and hashes: `toolchain-lock.json`.
@@ -18,31 +24,35 @@ Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1
 - M2: sealed classes with `int` and `bool` fields, moves, move checking on the control flow graph, insertion of every free, ownership rules in the MIR verifier.
 - M3: `ref`, `ref readonly` and `in` references to `int` and `bool` variables and fields, loans that last until the end of a block or call, loan rules in the MIR verifier.
 - M4: `int[]` with one owner, zero initialization, `Length`, checked indexing, references to elements, a defined end for programs that fail, and preliminary [benchmarks](benchmarks.md).
-- ADR-0001 to ADR-0007. ADR-0004 (self-hosting direction) was accepted by the owner; nothing of it is implemented.
+- M5: all numeric types, operators, conversions and loops, `switch`, structs, enums, members of classes and structs, generics, strings, console input and output, recursion, owners inside of owners, replacing and borrowing owners, references through references, and separate loans for different fields.
+- ADR-0001 to ADR-0013. ADR-0004 (self-hosting direction) was accepted by the owner; nothing of it is implemented.
 
 ## Results
-Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-16, about 70 seconds.
+Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, @TIME@.
 
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
-| Unit | 295 | 0 | 0 |
-| Integration | 665 | 0 | 0 |
+| Unit | @UNIT@ | 0 | 0 |
+| Integration | @INT@ | 0 | 0 |
 
 What the suites contain:
-- **Gates:** the seven files in `examples/`, unchanged, through `dotnet build` and natively at O0 and O3. The executables have no CLR header, import only KERNEL32.dll and run with an empty environment.
-- **Fixtures:** 89 programs compared across .NET, native O0 and native O3, and 253 programs that must be rejected with a given code and line. 21 programs must fail in the same way: an exception on .NET, the matching message and exit status 134 natively. The official compiler confirms which of them are valid C#.
-- **Rust:** 114 of these fixtures have a hand-written Rust equivalent. rustc must accept it, or reject it for the matching reason.
+- **Gates:** the ten files in `examples/`, unchanged, through `dotnet build` and natively at O0 and O3, with the same output and exit status. The executables have no CLR header, import only KERNEL32.dll and run with an empty environment.
+- **Fixtures:** @DIFF@ programs compared across .NET, native O0 and native O3, and @NEG@ programs that must be rejected with a given code and line. @FAIL@ programs must fail in the same way: the same output, then an exception on .NET, and the matching message and exit status 134 natively. The official compiler confirms which of them are valid C#.
+- **Rust:** @RUST@ of these fixtures have a hand-written Rust equivalent. rustc must accept it, or reject it for the matching reason.
 - **Memory:** every accepted fixture from M2 on runs on a checked heap that counts allocations and makes freed memory inaccessible.
-- **Random tests:** each run generates 40 scalar programs, 60 programs with objects, 60 that also have arrays, and 16,000 control flow graphs.
+- **Random tests:** each run generates 100 programs with every type, operator and statement, 180 programs about ownership in C# and Rust, and 16,000 control flow graphs.
+- **Stack:** deep recursion, and programs that run out of stack.
 
-Larger checks, not part of the suite:
-- **Random programs with owners only (M2):** 2,500 programs, 1,072 accepted. No disagreement with .NET, rustc or the checked heap.
-- **Random scalar programs (M1):** 4,500 programs, no disagreement with .NET.
-- **Random programs with references (M3):** 3,000 programs: 1,030 accepted and compared with .NET and the checked heap, 1,617 rejected for the same reason as by rustc, and 353 rejected only by SafeSharp, because they replace a live owner. No disagreement.
-- **Random programs with arrays (M4):** 4,000 programs with objects, half of them also with arrays: 1,148 accepted and compared with .NET and the checked heap, 85 that end with the same failure on every target, 2,363 rejected for the same reason as by rustc, and 404 rejected only by SafeSharp, because they replace a live owner. No disagreement. A first run of the same programs, while other tests overloaded the machine, reported at least one failure that did not occur again. Its message was not kept, so the cause is not proven.
-- **Injected faults:** 235 deliberate faults, one at a time. Of 177 in the M1 to M3 code, tested with the M3 suite, the tests noticed 176. The survivor disables an internal check that only matters if the compiler itself has another bug. One of the 176 makes the analysis run forever and was noticed by the time limit. Of 58 in the M4 code and in places named by reviews, the tests noticed 55. Each of the 3 survivors disables a check that the other allowlist repeats.
+Larger checks of M5, not part of the suite:
+- **Random programs:** 3,000 programs compared with .NET at O0 and O3, 1,000 of them with operators of structs and overloads. No disagreement.
+- **Random programs about ownership:** 4,950 programs, judged by SafeSharp and rustc function by function. The accepted ones also ran on .NET, natively and on the checked heap. No disagreement.
+- **Injected faults:** @FAULTS@
 
-An earlier set of 33 faults for M1 was much less flattering: the tests caught only 10. The fixtures, unit tests and generators were extended because of that.
+Checks of earlier milestones, with the compiler of that time:
+- **Random programs:** 4,500 scalar programs (M1), 2,500 with owners (M2), 3,000 with references (M3) and 4,000 with arrays (M4). No disagreement with .NET, rustc or the checked heap. A first run for M4, while other tests overloaded the machine, reported at least one failure that did not occur again. Its message was not kept, so the cause is not proven.
+- **Injected faults:** 235 deliberate faults. The tests noticed 231. Each of the 4 survivors disables a check that another one repeats, or that only matters if the compiler itself has another bug.
+
+The first set of 33 faults, for M1, was much less flattering: the tests caught only 10. The fixtures, unit tests and generators were extended because of that.
 
 ## Independent review
 - M1 and M2: reviewed by separate agents that had not written the code. The M2 review found no memory-safety defect and no wrongly accepted program. All reported defects were fixed or documented.
@@ -50,15 +60,19 @@ An earlier set of 33 faults for M1 was much less flattering: the tests caught on
 - All of M0 to M3 was reviewed again afterwards, source, tests and documents. That found a verifier rule that a later simplification had weakened for reference parameters (the compiler never generates such MIR), and the parser limit described in ADR-0001.
 - M4: reviewed by a separate agent that had not written the code. It found no wrongly accepted program, no difference from .NET and no wrong failure, with 230 hand-written programs, 6,700 random ones, 32,000 mutated sources and about 193,000 mutated MIR programs. It found one gap in the MIR verifier: a type with a meaningless extra part was accepted, for example a `bool` that also names a class. The compiler never generates such types. The verifier now rejects them. It also found that random programs that fail ran only on the checked heap, and incorrect statements in ADR-0005 to ADR-0007. All of this was corrected.
 
+- M5: reviewed by a separate agent that had not written the code. @REVIEW@
+
 ## Known limits
-- One platform: Windows x64. Process exit status is the only observable output.
+- One platform: Windows x64.
 - No sanitizer builds; the available LLVM tools do not include the runtimes. The checked heap covers heap memory only, not the stack.
 - rustc checks translated programs. The upstream Rust test suite is not used, because it would have to be downloaded.
-- Passing tests are evidence, not proof. There is no claim of soundness, safety or performance. The benchmarks are preliminary.
+- Passing tests are evidence, not proof. There is no claim of soundness, safety or performance. The benchmarks are preliminary and were measured with M4.
 - The Roslyn frontend, LLVM, the C runtime and the linker are trusted.
 - Analysis time and code size can grow faster than the source, for example with many early returns while many owners are live (ADR-0005).
-- A failing program (index out of range, negative length, out of memory) ends with exit status 134 and a message natively, while .NET throws an exception. Nothing is freed after a failure.
-- A method that only reads an array must take it and give it back. Borrowing a whole array is not supported yet.
+- A failing program (wrong index, division by zero, negative length, out of memory) ends with exit status 134 and a message natively, while .NET throws an exception. Nothing is freed after a failure.
+- Reading or writing a character outside of ASCII fails natively, but not on .NET (ADR-0011).
+- Output is not buffered, so programs that write a lot are slow.
+- Loans last until the end of the block. Some programs that rustc accepts need an extra block.
 
 ## Not supported, rejected with a diagnostic
-Passing a reference on to another function, references to references, rebinding, reference returns, `out`, references to objects, non-lexical lifetimes, separate loans for different fields, owner fields inside classes, replacing a live owner, recursion, arrays of anything but `int`, array initializers, `foreach`, strings, structs, generics, exceptions, threads, and the .NET library.
+`null`, arrays of owners or strings, owners as type arguments, moving an owner out of a field, strings that are created at run time, writing floating-point numbers, inheritance, interfaces, static fields, nested types, delegates and lambdas, pattern matching, tuples, `checked`, exceptions, threads, reference returns and rebinding, non-lexical lifetimes, more than one source file, and the .NET library except for `Console.Write`, `Console.WriteLine`, `Console.Read` and `Math.Sqrt`.

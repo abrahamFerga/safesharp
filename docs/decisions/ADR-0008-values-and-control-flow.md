@@ -47,7 +47,7 @@ As C# requires, and tested with programs that write text in every operand:
 - No fast-math flags, `nsw` or `nuw`.
 
 ## Test coverage
-Fixtures in `tests/fixtures/{differential,failing,negative}/m5`; `RandomProgramTests` with every type, operator and statement.
+Fixtures in `tests/fixtures/{differential,failing,negative}/m5`; `RandomProgramTests` with every type, operator and statement; `EvaluationOrderTests`.
 
 ## Open questions
 - `checked` arithmetic.
