@@ -1,0 +1,5 @@
+Every object has one owner. When the owner goes away, the object goes away, and so does
+everything that the object owns. A function can borrow an object, which means that it uses the
+object for a while and gives it back. While one function borrows an object to change it, nobody
+else can use it. The compiler checks all of this before the program runs, so the program
+doesn't need a garbage collector, and the programmer doesn't need to remember what to free.

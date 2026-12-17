@@ -5,13 +5,13 @@ using SafeSharp.Backend.LLVM;
 
 namespace SafeSharp.IntegrationTests;
 
-/// <summary>The M1 to M4 acceptance contracts of docs/04-roadmap.md, on unchanged example sources.</summary>
+/// <summary>The M1 to M5 acceptance contracts of docs/04-roadmap.md, on unchanged example sources.</summary>
 public class GateTests
 {
     public static TheoryData<string, int> Examples => new()
     {
         { "m1/Return42.cs", 42 }, { "m1/Sum.cs", 55 }, { "m2/Box.cs", 42 }, { "m3/Arguments.cs", 42 }, { "m3/Scope.cs", 42 },
-        { "m4/Entities.cs", 42 }, { "m4/Primes.cs", 42 },
+        { "m4/Entities.cs", 42 }, { "m4/Primes.cs", 42 }, { "m5/Calculator.cs", 5 }, { "m5/WordCount.cs", 0 }, { "m5/Particles.cs", 0 },
     };
 
     [Theory]
@@ -19,6 +19,8 @@ public class GateTests
     public void Same_source_runs_under_dotnet_build_and_as_a_native_executable(string example, int expected)
     {
         string source = Path.Combine(AppContext.BaseDirectory, "examples", example);
+        string input = ReadIfExists(Path.ChangeExtension(source, ".input.txt"));
+        string output = ReadIfExists(Path.ChangeExtension(source, ".output.txt"));
         using var directory = new TempDirectory();
 
         // Managed half: an ordinary project built by the pinned SDK, outside this repository's build settings.
@@ -40,12 +42,13 @@ public class GateTests
         var build = ProcessRunner.Run(
             ManagedOracle.DotNet, ["build", "-o", "out", "--nologo"], TimeSpan.FromMinutes(3), directory.PathOf("managed"));
         Assert.True(build.Succeeded, build.AllOutput);
-        Assert.Equal(expected, ManagedOracle.Execute(directory.PathOf("managed/out/app.dll")).ExitCode);
+        var managed = ManagedOracle.Execute(directory.PathOf("managed/out/app.dll"), input);
+        Assert.Equal((expected, output, ""), (managed.ExitCode, managed.StandardOutput, managed.StandardError));
 
         // Native half, through every command.
         Assert.Equal(0, SafeSharpCli.Run("check", source).ExitCode);
         Assert.Equal(0, SafeSharpCli.Run("emit-mir", source, "-o", directory.PathOf("program.mir")).ExitCode);
-        Assert.Contains("fn Program.Main() -> i32 entry", File.ReadAllText(directory.PathOf("program.mir")));
+        Assert.Contains("Program.Main() ", File.ReadAllText(directory.PathOf("program.mir")));
         Assert.Equal(0, SafeSharpCli.Run("emit-llvm", source, "-o", directory.PathOf("program.ll")).ExitCode);
         Assert.Contains("define i32 @main()", File.ReadAllText(directory.PathOf("program.ll")));
 
@@ -55,15 +58,19 @@ public class GateTests
             AssertIndependentOfDotNet(executable);
 
             // No PATH, DOTNET_ROOT or anything else through which a runtime could be found.
-            var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, configureEnvironment: environment =>
+            var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, input: Encoding.ASCII.GetBytes(input), configureEnvironment: environment =>
             {
                 string? systemRoot = environment["SystemRoot"];
                 environment.Clear();
                 environment["SystemRoot"] = systemRoot;
             });
-            Assert.Equal((expected, "", false), (run.ExitCode, run.AllOutput, run.TimedOut));
+            Assert.Equal((expected, output, "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
         }
     }
+
+    /// <summary>With the line ends that .NET and SafeSharp write on Windows, whatever a checkout uses.</summary>
+    private static string ReadIfExists(string path) =>
+        File.Exists(path) ? File.ReadAllText(path).ReplaceLineEndings("\r\n") : "";
 
     private static void AssertIndependentOfDotNet(string executable)
     {

@@ -30,6 +30,17 @@ public class NestingTests
         { "x = ", "F(", "x", ")", ";" },
         { "x = ", "In(in y, ", "x", ")", ";" },
         { "c = ", "Not(c && ", "c", ")", ";" },
+        { "", "for (int i# = 0; i# < 1; i#++) { ", "x = 2;", " }", "" },
+        { "", "do { ", "x = 2;", " } while (x == 5);", "" },
+        { "", "foreach (int e# in a) { ", "x = 2;", " }", "" },
+        { "", "switch (x) { case 1: ", "x = 2;", " break; }", "" },
+        { "x = ", "(int)(long)(", "y", ")", ";" },
+        { "x = ", "c ? y : (", "2", ")", ";" },
+        { "x = ", "n.Add(", "x", ")", ";" },
+        { "x = ", "new N { X = ", "x", " }.X", ";" },
+        { "n = ", "n + (", "n", ")", ";" },
+        { "x += ", "y -= ", "2", "", ";" },
+        { "x = ", "n[", "1", "]", ";" },
     };
 
     [Theory]
@@ -75,6 +86,13 @@ public class NestingTests
         string.Concat(Enumerable.Range(0, count).Select(i => text.Replace("#", $"{i}", StringComparison.Ordinal)));
 
     private static string Program(string statement) => $$"""
+        struct N
+        {
+            public int X;
+            public int this[int i] => X + i;
+            public int Add(int i) { X += i; return X; }
+            public static N operator +(N a, N b) => new N { X = a.X * 3 + b.X };
+        }
         static class Program
         {
             static int F(int a) { return a; }
@@ -86,9 +104,10 @@ public class NestingTests
                 int y = 2;
                 bool c = x == 1;
                 var a = new int[1];
+                var n = new N { X = 3 };
                 {{statement}}
-                if (c) { return x; }
-                return x + 100;
+                if (c) { return x + n.X * 7; }
+                return x + y * 11 + 100;
             }
         }
         """;

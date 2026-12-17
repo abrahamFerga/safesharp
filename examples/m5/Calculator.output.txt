@@ -1,0 +1,9 @@
+= 7
+= 4
+= -3
+error: expected ')' at column 7
+error: expected an operator at column 3
+error: unexpected character at column 3
+error: division by zero at column 13
+error: expected a number or '(' at column 3
+= 123456789012000

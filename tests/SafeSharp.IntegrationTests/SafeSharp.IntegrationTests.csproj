@@ -12,7 +12,7 @@
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/SafeSharp.Cli/SafeSharp.Cli.csproj" />
     <None Include="../fixtures/**/*" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../examples/**/*.cs" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/**/*.*" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <Compile Remove="../fixtures/**/*.cs;../../examples/**/*.cs" />
   </ItemGroup>
   <!-- The managed oracle uses the compiler and reference assemblies of the SDK that built these tests. -->

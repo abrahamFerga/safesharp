@@ -5,7 +5,7 @@ namespace SafeSharp.IntegrationTests;
 public class CliTests
 {
     private const string Valid = "static class Program { static int Main() { return 42; } }";
-    private const string Rejected = "static class Program { static int Main() { return 84 / 2; } }";
+    private const string Rejected = "static class Program { static int Main() { throw null!; } }";
 
     [Fact]
     public void Prints_version_and_help()
@@ -60,7 +60,7 @@ public class CliTests
         var result = SafeSharpCli.Run(command, source, "-o", output);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Equal($"{source}(1,51): error SS100: not supported: C# syntax 'DivideExpression'", result.StandardError.Trim());
+        Assert.Equal($"{source}(1,44): error SS100: not supported: C# syntax 'ThrowStatement'", result.StandardError.Trim());
         Assert.Equal("previous", File.ReadAllText(output));
         Assert.Equal(2, Directory.GetFileSystemEntries(directory.Root).Length);
     }
