@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
+using SafeSharp.Analysis;
 using SafeSharp.IR;
 
 namespace SafeSharp.Frontend.Roslyn;
@@ -9,8 +10,9 @@ namespace SafeSharp.Frontend.Roslyn;
 /// <summary>
 /// Lowers one validated method body to MIR. Every read of a variable is copied to a fresh temporary at the point where
 /// C# evaluates it, so later side effects in the same expression cannot change an operand that was already evaluated.
-/// Owners are moved to the temporary instead. The end of the scope of every owner and reference is marked; ownership
-/// analysis decides later whether there is an object to free. If it reports an error, the resulting MIR is not valid.
+/// Owners are moved to the temporary instead. The end of the scope of every owner is marked; ownership analysis decides
+/// later whether there is an object to free. If it reports an error, the resulting MIR is not valid. The ends of local
+/// references are left to <see cref="ReferenceLiveness"/>.
 /// </summary>
 internal sealed partial class MethodLowerer
 {
@@ -22,7 +24,7 @@ internal sealed partial class MethodLowerer
     private readonly Dictionary<ISymbol, LocalId> _variables = new(SymbolEqualityComparer.Default);
     private readonly List<BlockBuilder> _blocks = [];
 
-    /// <summary>Owners and references of each open scope, innermost last.</summary>
+    /// <summary>Owners and reference parameters of each open scope, innermost last.</summary>
     private readonly List<List<LocalId>> _scopes = [];
 
     /// <summary>The loops and switches around the current statement, innermost last.</summary>
@@ -37,41 +39,69 @@ internal sealed partial class MethodLowerer
     /// <summary>The object or struct of an instance method.</summary>
     private readonly Place? _this;
 
+    /// <summary>For a method that lends an object: whether this version lends it exclusively, see ADR-0017.</summary>
+    private readonly bool _lendsExclusively;
+
     /// <summary>The new object or struct that an object initializer is filling.</summary>
     private Place _initialized;
     private BlockBuilder _current;
 
-    private MethodLowerer(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink)
+    /// <summary>The variables with lent objects through which the method changes something.</summary>
+    private ImmutableHashSet<ILocalSymbol> _exclusiveLentLocals = [];
+
+    private MethodLowerer(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively)
     {
         _method = method;
         _symbols = symbols;
         _sink = sink;
+        _lendsExclusively = symbols.LendsExclusively(method, lendsExclusively);
         _arguments = new TypeArguments(symbols, method);
         _current = NewBlock();
         _scopes.Add([]);
         bool isConstructor = method.MethodKind == MethodKind.Constructor;
-        NewLocal(isConstructor ? symbols.ToMirType(method.ContainingType) : symbols.ToMirType(method.ReturnType), MirLocalKind.Return, name: null);
+        NewLocal(ReturnTypeOf(symbols, method, _lendsExclusively), MirLocalKind.Return, name: null);
         if (isConstructor)
         {
             _fields = new(SymbolEqualityComparer.Default);
         }
         else if (!method.IsStatic)
         {
-            var type = MirType.Reference(symbols.ToMirType(method.ContainingType), symbols.Effects.IsExclusive(method));
-            _this = new Place(NewVariable(type, MirLocalKind.Parameter, "this")).Referent();
+            // C# does not let a struct return a reference to itself, so its methods only borrow it for the call.
+            var type = MirType.Reference(symbols.ToMirType(method.ContainingType), symbols.Effects.IsExclusive(method) || _lendsExclusively);
+            _this = new Place(NewVariable(type, MirLocalKind.Parameter, "this", isScoped: method.ContainingType.IsValueType)).Referent();
         }
     }
 
     private MirType ReturnType => _locals[0].Type;
 
+    /// <summary>
+    /// The type of what a method returns: a value, or a reference for a method that returns one or lends an object, see
+    /// ADR-0017.
+    /// </summary>
     /// <param name="method">With type arguments, not type parameters.</param>
-    public static MirMethod Lower(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink)
+    /// <param name="lendsExclusively">For a method that lends an object: whether the caller asks to change it.</param>
+    private static MirType ReturnTypeOf(ProgramSymbols symbols, IMethodSymbol method, bool lendsExclusively)
     {
-        var lowerer = new MethodLowerer(method, symbols, sink);
+        var type = symbols.ToMirType(method.MethodKind == MethodKind.Constructor ? method.ContainingType : method.ReturnType);
+        if (method.RefKind != RefKind.None)
+        {
+            return MirType.Reference(type, isExclusive: method.RefKind == RefKind.Ref);
+        }
+
+        return symbols.Effects.Lends(method) ? MirType.Reference(type, symbols.LendsExclusively(method, lendsExclusively), isLent: true) : type;
+    }
+
+    /// <param name="method">With type arguments, not type parameters.</param>
+    /// <param name="lendsExclusively">For a method that lends an object: whether this version lends it exclusively.</param>
+    public static MirMethod Lower(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false)
+    {
+        var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively);
         var body = symbols.BodyOf(method);
+        lowerer._exclusiveLentLocals = symbols.Effects.ExclusiveLentLocals(body, lowerer._lendsExclusively);
         foreach (var parameter in body.Symbol.Parameters)
         {
-            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, parameter.RefKind), MirLocalKind.Parameter);
+            bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out;
+            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, parameter.RefKind), MirLocalKind.Parameter, isScoped);
         }
 
         int parameterCount = lowerer._locals.Count - 1;
@@ -91,7 +121,7 @@ internal sealed partial class MethodLowerer
         }
 
         return new MirMethod(
-            symbols.GetMethod(method),
+            symbols.GetMethod(method, lowerer._lendsExclusively),
             lowerer.MethodName(),
             lowerer.ReturnType,
             parameterCount,
@@ -123,7 +153,8 @@ internal sealed partial class MethodLowerer
         }
 
         string arguments = _method.IsGenericMethod ? $"<{string.Join(",", _method.TypeArguments.Select(ProgramSymbols.NameOf))}>" : "";
-        return $"{ProgramSymbols.NameOf(_method.ContainingType)}.{_method.Name}{arguments}({string.Join(",", _method.Parameters.Select(Name))})";
+        string lending = !_symbols.HasBothWaysOfLending(_method) ? "" : _lendsExclusively ? " lending exclusively" : " lending shared";
+        return $"{ProgramSymbols.NameOf(_method.ContainingType)}.{_method.Name}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}";
     }
 
     private static InvalidOperationException Unexpected(string what) =>
@@ -188,18 +219,18 @@ internal sealed partial class MethodLowerer
         return type;
     }
 
-    private LocalId NewLocal(MirType type, MirLocalKind kind, string? name)
+    private LocalId NewLocal(MirType type, MirLocalKind kind, string? name, bool isScoped = false)
     {
         var id = new LocalId(_locals.Count);
-        _locals.Add(new MirLocal(id, type, kind, name));
+        _locals.Add(new MirLocal(id, type, kind, name, isScoped));
         return id;
     }
 
     /// <summary>A local whose scope ends with the current one.</summary>
-    private LocalId NewVariable(MirType type, MirLocalKind kind, string? name)
+    private LocalId NewVariable(MirType type, MirLocalKind kind, string? name, bool isScoped = false)
     {
-        var local = NewLocal(type, kind, name);
-        if (!type.IsCopy)
+        var local = NewLocal(type, kind, name, isScoped);
+        if (type.IsOwner || (type.IsReference && kind == MirLocalKind.Parameter))
         {
             _scopes[^1].Add(local);
         }
@@ -207,9 +238,9 @@ internal sealed partial class MethodLowerer
         return local;
     }
 
-    private LocalId DeclareVariable(ISymbol symbol, MirType type, MirLocalKind kind)
+    private LocalId DeclareVariable(ISymbol symbol, MirType type, MirLocalKind kind, bool isScoped = false)
     {
-        var local = NewVariable(type, kind, symbol.Name);
+        var local = NewVariable(type, kind, symbol.Name, isScoped);
         _variables.Add(symbol, local);
         return local;
     }

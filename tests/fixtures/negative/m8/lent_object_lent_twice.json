@@ -1,0 +1,10 @@
+{
+  "id": "lent_object_lent_twice",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 62,
+  "rustExpected": "reject",
+  "expectedReason": "two variables would change the same lent node"
+}

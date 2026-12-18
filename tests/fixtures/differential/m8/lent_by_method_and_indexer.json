@@ -1,0 +1,10 @@
+{
+  "id": "lent_by_method_and_indexer",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 29,
+  "expectedOutput": "10 7 12",
+  "rustExpected": "accept",
+  "expectedReason": "the objects that a method and an indexer lend stay in the list and are changed there"
+}

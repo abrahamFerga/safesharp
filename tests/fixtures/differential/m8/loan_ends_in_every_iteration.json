@@ -1,0 +1,9 @@
+{
+  "id": "loan_ends_in_every_iteration",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 18,
+  "rustExpected": "accept",
+  "expectedReason": "the loan of an element ends before the array is read in the same iteration"
+}

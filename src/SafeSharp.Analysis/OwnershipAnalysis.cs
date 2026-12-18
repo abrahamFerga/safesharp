@@ -46,8 +46,20 @@ public static class OwnershipAnalysis
     private static SourceSpan? First(SourceSpan? a, SourceSpan? b) =>
         a is null || (b is not null && (b.StartLine, b.StartColumn).CompareTo((a.StartLine, a.StartColumn)) < 0) ? b : a;
 
+    /// <summary>How messages name a place that C# has no name for: behind what a call lends or returns, or in a new object.</summary>
+    private static string Unnamed(MirType root, Place place)
+    {
+        if (!root.IsReference)
+        {
+            return "a part of a new object";
+        }
+
+        string whole = root.IsLent ? "a lent object" : "the object that the call returns by reference";
+        return place.Path.Any(p => p is MirProjection.Field or MirProjection.Index) ? $"a part of {whole}" : whole;
+    }
+
     /// <summary>A part of an object from which the owner was moved, and which has not been assigned since.</summary>
-    /// <param name="Name">The part as C# writes it.</param>
+    /// <param name="Name">How messages name the part: as C# writes it, in quotes, or a description.</param>
     /// <param name="Partial">Whether this is only so on some path.</param>
     /// <param name="Holder">
     /// The local that has the moved value now, if there is only one. If it turns out to be null, then C# also has null in
@@ -333,7 +345,7 @@ public static class OwnershipAnalysis
 
             if (assign is { Value: MirRvalue.Take take, Span: { } span })
             {
-                string name = MirFacts.Describe(program, method, take.Place) ?? "a part of a new object";
+                string name = MirFacts.Describe(program, method, take.Place) is { } described ? $"'{described}'" : Unnamed(method.Locals[take.Place.Root.Index].Type, take.Place);
                 ForgetParts(take.Place);
                 Record(take.Place, new MovedPart(name, span, Holder: assign.Destination.Root));
             }
@@ -415,7 +427,7 @@ public static class OwnershipAnalysis
                 case MirRvalue.Unwrap unwrap:
                     Move(unwrap.Source, span);
                     break;
-                case MirRvalue.ReadInput:
+                case MirRvalue.ReadInput or MirRvalue.LendNull:
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}.");
@@ -498,12 +510,16 @@ public static class OwnershipAnalysis
             {
                 if (_output is not null && _reportedMoves.Add(part.MovedAt))
                 {
-                    string end = method.Locals[reference.Index].Kind == MirLocalKind.Parameter
-                        ? "before the method returns"
-                        : $"while '{method.Locals[reference.Index].Name}' refers to it";
+                    string end = method.Locals[reference.Index] switch
+                    {
+                        { Kind: MirLocalKind.Parameter } => "before the method returns, on every path",
+                        { Name: { } name } => $"while '{name}' refers to it, on every path",
+                        { Type.IsLent: true } => "through the same lent object, on every path; store that object in a variable first",
+                        _ => "while the reference that the call returned refers to it, on every path",
+                    };
                     Report(
                         DiagnosticCodes.MoveOutOfBorrow,
-                        $"'{part.Name}' is moved here, so it must be assigned again {end}, on every path",
+                        $"{part.Name} is moved here, so it must be assigned again {end}",
                         part.MovedAt);
                 }
             }
@@ -519,7 +535,7 @@ public static class OwnershipAnalysis
             {
                 Report(
                     part.Partial ? DiagnosticCodes.MaybeMoved : DiagnosticCodes.UseAfterMove,
-                    $"the object {(part.Partial ? "can be" : "is")} incomplete here; '{part.Name}' was moved at line {part.MovedAt.StartLine}, column {part.MovedAt.StartColumn} and must be assigned again before",
+                    $"the object {(part.Partial ? "can be" : "is")} incomplete here; {part.Name} was moved at line {part.MovedAt.StartLine}, column {part.MovedAt.StartColumn} and must be assigned again before",
                     span);
             }
         }
@@ -557,7 +573,7 @@ public static class OwnershipAnalysis
                 return;
             }
 
-            ReportMoved(name, at, state.Partial, IsVariable(owner) ? span : null);
+            ReportMoved($"'{name}'", at, state.Partial, IsVariable(owner) ? span : null);
         }
 
         private void ReportMoved(string name, SourceSpan at, bool isPartial, SourceSpan? span)
@@ -565,11 +581,11 @@ public static class OwnershipAnalysis
             string move = $"moved at line {at.StartLine}, column {at.StartColumn}";
             if (isPartial)
             {
-                Report(DiagnosticCodes.MaybeMoved, $"'{name}' may not own an object here; it can be {move}", span);
+                Report(DiagnosticCodes.MaybeMoved, $"{name} may not own an object here; it can be {move}", span);
             }
             else
             {
-                Report(DiagnosticCodes.UseAfterMove, $"'{name}' no longer owns an object; it was {move}", span);
+                Report(DiagnosticCodes.UseAfterMove, $"{name} no longer owns an object; it was {move}", span);
             }
         }
 

@@ -1,0 +1,10 @@
+{
+  "id": "loan_needed_by_next_iteration",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 11,
+  "rustExpected": "reject",
+  "expectedReason": "the next iteration uses the reference again"
+}

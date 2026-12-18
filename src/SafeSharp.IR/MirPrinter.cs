@@ -47,8 +47,8 @@ public static class MirPrinter
         MirTypeKind.Owner => $"Own<{classes[type.Class.Index].Name}>",
         MirTypeKind.Array => $"Own<{TypeName(classes, type.Element!)}[]>",
         MirTypeKind.Nullable => $"{TypeName(classes, type.Element!)}?",
-        MirTypeKind.SharedReference => $"in {TypeName(classes, type.Referent)}",
-        MirTypeKind.ExclusiveReference => $"ref {TypeName(classes, type.Referent)}",
+        MirTypeKind.SharedReference => $"{(type.IsLent ? "lent " : "")}in {TypeName(classes, type.Referent)}",
+        MirTypeKind.ExclusiveReference => $"{(type.IsLent ? "lent " : "")}ref {TypeName(classes, type.Referent)}",
         MirTypeKind.Hold => "hold",
         _ => throw new InvalidOperationException($"Unknown type {type}."),
     };
@@ -62,7 +62,7 @@ public static class MirPrinter
             string kind = local.Kind switch
             {
                 MirLocalKind.Return => "return",
-                MirLocalKind.Parameter => $"param {local.Name}",
+                MirLocalKind.Parameter => $"param {(local.IsScoped ? "scoped " : "")}{local.Name}",
                 MirLocalKind.User => $"local {local.Name}",
                 MirLocalKind.Temporary => "temp",
                 _ => throw new InvalidOperationException($"Unknown local kind {local.Kind}."),
@@ -101,7 +101,8 @@ public static class MirPrinter
         MirRvalue.LengthOf l => $"length {l.Place}",
         MirRvalue.Convert c => $"convert {Format(program, c.Operand)} to {TypeName(program.Classes, c.Type)}",
         MirRvalue.ReadInput => "read input",
-        MirRvalue.Borrow b => $"borrow {(b.IsExclusive ? "exclusive" : "shared")} {b.Place}{(b.IsWidened ? " as nullable" : "")}",
+        MirRvalue.Borrow b => $"{(b.IsLent ? "lend" : "borrow")} {(b.IsExclusive ? "exclusive" : "shared")} {b.Place}{(b.IsWidened ? " as nullable" : "")}",
+        MirRvalue.LendNull n => $"lend {(n.IsExclusive ? "exclusive" : "shared")} null",
         MirRvalue.Hold h => $"hold {h.Place}",
         MirRvalue.Take t => $"take {t.Place}",
         MirRvalue.IsNull n => $"is_null {n.Place}",

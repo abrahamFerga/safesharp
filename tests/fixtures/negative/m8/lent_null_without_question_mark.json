@@ -1,0 +1,9 @@
+{
+  "id": "lent_null_without_question_mark",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "expectedReason": "a result type without '?' does not include null, also for a method that lends"
+}

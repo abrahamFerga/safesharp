@@ -1,0 +1,9 @@
+{
+  "id": "walker_from_lent_object",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 7,
+  "rustExpected": "accept",
+  "expectedReason": "a ref variable that walks from a part of a lent object borrows it exclusively in the version of the method that lends exclusively"
+}

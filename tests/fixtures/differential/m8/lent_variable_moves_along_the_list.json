@@ -1,0 +1,9 @@
+{
+  "id": "lent_variable_moves_along_the_list",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 60,
+  "rustExpected": "accept",
+  "expectedReason": "a variable with a lent object moves on to the next node, first to change it and then to read it"
+}

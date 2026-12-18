@@ -1,0 +1,9 @@
+{
+  "id": "lent_object_part_bound_by_ref",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "8 True 5 3\r\n",
+  "expectedReason": "a ref variable to a part of a lent object or array changes it, so the method lends exclusively"
+}

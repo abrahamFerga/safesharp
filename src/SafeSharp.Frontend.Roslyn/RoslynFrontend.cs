@@ -223,20 +223,22 @@ public static class RoslynFrontend
         {
             while (methods.Count < symbols.Methods.Count && !symbols.HasTooManyInstances)
             {
-                methods.Add(MethodLowerer.Lower(symbols.Methods[methods.Count], symbols, sink));
+                var (method, lendsExclusively) = symbols.Methods[methods.Count];
+                methods.Add(MethodLowerer.Lower(method, symbols, sink, lendsExclusively));
             }
         }
 
-        var program = new MirProgram(
+        var lowered = new MirProgram(
             Unique(symbols.Classes, c => c.Name, (c, name) => c with { Name = name }),
             Unique(methods, m => m.Name, (m, name) => m with { Name = name }),
             symbols.GetMethod(entryPoint));
-        var problems = MirVerifier.CheckLowered(program);
+        var problems = MirVerifier.CheckLowered(lowered);
         if (!problems.IsEmpty)
         {
             throw new InvalidOperationException($"Lowering produced invalid MIR:\n{string.Join('\n', problems)}");
         }
 
+        var program = ReferenceLiveness.Run(lowered);
         var ownership = OwnershipAnalysis.Run(program);
         var diagnostics = ownership.Diagnostics.AddRange(BorrowAnalysis.Run(program));
         foreach (var diagnostic in diagnostics.IsEmpty ? NullAnalysis.Run(program) : diagnostics)

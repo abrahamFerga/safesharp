@@ -160,8 +160,71 @@ public class MirVerifierExtensionTests
         MirStatement[] start = [Set(1, MirOperand.ConstInt32(1)), Borrow(2, value, true), Borrow(3, first, true)];
         Check(null, [MirType.Int32, reference, reference], [.. start, End(3), Assign(first, new MirRvalue.Use(MirOperand.ConstInt32(2))), End(2), Zero]);
         Check("write to *_2 during a loan of *_2", [MirType.Int32, reference, reference], [.. start, Assign(first, new MirRvalue.Use(MirOperand.ConstInt32(2))), End(3), End(2), Zero]);
-        Check("end of _2 during a loan of *_2", [MirType.Int32, reference, reference], [.. start, End(2), End(3), Zero]);
+
+        // The second reference keeps the loan of the variable after the first one has ended.
+        var write = Assign(value, new MirRvalue.Use(MirOperand.ConstInt32(2)));
+        Check(null, [MirType.Int32, reference, reference], [.. start, End(2), End(3), write, Zero]);
+        Check("write to _1 during a loan of _1", [MirType.Int32, reference, reference], [.. start, End(2), write, End(3), Zero]);
+        Check("write to _1 during a loan of _1", [MirType.Int32, reference, reference], [.. start, End(3), write, End(2), Zero]);
+        Check("read of _2, which is not live", [MirType.Int32, reference, reference], [.. start, End(2), Set(0, new MirOperand.Copy(first)), End(3)]);
         Check("borrow of _2, which is not live", [MirType.Int32, reference, reference], start[0], start[2], End(3), Zero);
+    }
+
+    [Fact]
+    public void Checks_returned_references()
+    {
+        var a = new Place(new LocalId(1)).Referent();
+        var b = new Place(new LocalId(2)).Referent();
+        MirStatement[] ends = [End(2), End(1)];
+
+        // static ref int First(ref int a, scoped ref int b) => ref a;
+        CheckReturned(null, [Borrow(0, a, true), .. ends]);
+        CheckReturned("returns a reference to *_2, which does not outlive the method", [Borrow(0, b, true), .. ends]);
+        CheckReturned("returns a reference to _3, which does not outlive the method",
+            [Set(3, MirOperand.ConstInt32(1)), Borrow(0, new Place(new LocalId(3)), true), .. ends]);
+
+        // A reference that the method borrows from a parameter keeps that parameter's loans.
+        CheckReturned(null, [Borrow(4, a, true), Borrow(0, new Place(new LocalId(4)).Referent(), true), End(4), .. ends]);
+        CheckReturned("returns a reference to *_2, which does not outlive the method",
+            [Borrow(4, b, true), Borrow(0, new Place(new LocalId(4)).Referent(), true), End(4), .. ends]);
+        CheckReturned("_4 can only be bound by a borrow", [Borrow(4, a, true), Set(4, Move(4)), End(4), Borrow(0, a, true), .. ends]);
+        CheckReturned("return of _0, which is not live", [.. ends]);
+
+        // The caller: the result holds the loan of n, which is behind the parameter that is not scoped, but not that of r.
+        var n = new Place(new LocalId(1));
+        var r = new Place(new LocalId(2));
+        var x = new Place(new LocalId(5)).Referent();
+        MirStatement[] call = [Set(1, MirOperand.ConstInt32(1)), Set(2, MirOperand.ConstInt32(2)), Borrow(3, n, true), Borrow(4, r, true)];
+        MirStatement write(Place place) => Set(place, MirOperand.ConstInt32(3));
+        CheckCaller(null, call, [write(r), write(x), End(5), write(n)]);
+        CheckCaller("write to _1 during a loan of _1", call, [write(n), write(x), End(5)]);
+        CheckCaller("read of _3, which is not live", call, [Set(1, new MirOperand.Copy(new Place(new LocalId(3)).Referent())), End(5)]);
+        CheckCaller("read of _1 during an exclusive loan of _1", call, [Set(0, new MirOperand.Copy(n)), write(x), End(5)]);
+    }
+
+    [Fact]
+    public void Checks_lent_objects()
+    {
+        var lentNode = MirType.Reference(Node, isExclusive: true, isLent: true);
+        var lentMaybe = MirType.Reference(Maybe, isExclusive: true, isLent: true);
+        MirType[] types = [Node, lentMaybe, MirType.Reference(Maybe, isExclusive: true), lentNode, Maybe];
+        var node = new Place(new LocalId(1));
+        MirStatement Lend(int reference, Place place, bool isWidened = false) => Assign(reference, new MirRvalue.Borrow(place, true, isWidened, IsLent: true));
+        var lendNull = Assign(2, new MirRvalue.LendNull(Maybe, IsExclusive: true));
+
+        // A lent reference changes the parts of the object, but never the owner.
+        Check(null, types, NewNode(1), Lend(4, node), Set(ReferentPart(4, 0), MirOperand.ConstInt32(5)), End(4), Drop(1), Zero);
+        Check(null, types, NewNode(1), Lend(2, node, isWidened: true), End(2), Drop(1), Zero);
+        Check(null, types, lendNull, End(2), Zero);
+        Check("writes to *_4, which is a lent object", types, NewNode(1), NewNode(5), Lend(4, node), new MirStatement.Replace(new Place(new LocalId(4)).Referent(), Move(5)), End(4), Drop(1), Zero);
+        Check("takes *_2", types, lendNull, Assign(5, new MirRvalue.Take(new Place(new LocalId(2)).Referent())), End(2), Zero);
+        Check("*_2 cannot be borrowed", types, lendNull, Borrow(3, new Place(new LocalId(2)).Referent(), true), End(3), End(2), Zero);
+        Check("lends null of type Owner(3)", types, Assign(4, new MirRvalue.LendNull(Node, IsExclusive: true)), End(4), Zero);
+        Check("_1 cannot be borrowed", [MirType.Int32, lentNode], Assign(2, new MirRvalue.Borrow(new Place(new LocalId(1)), true, IsLent: true)), Zero);
+        Check("has invalid type", [MirType.Reference(MirType.Int32, true, isLent: true)], Zero);
+
+        // The owner stays where it is while the lent reference is live.
+        Check("drop of _1 during a loan of _1", types, NewNode(1), Lend(4, node), Drop(1), End(4), Zero);
     }
 
     [Fact]
@@ -338,6 +401,79 @@ public class MirVerifierExtensionTests
     /// <summary>Two new boxes, the second one in a spare local, and the pair that owns them.</summary>
     private static MirStatement[] NewPair(int local, int box) =>
         [NewBox(box), NewBox(Spare), Assign(local, new MirRvalue.Construct(new ClassId(1), [Move(box), Move(Spare)]))];
+
+    private static readonly MirType Exclusive = MirType.Reference(MirType.Int32, isExclusive: true);
+
+    /// <summary>
+    /// <c>static ref int First(ref int a, scoped ref int b)</c> with two more locals: an int <c>_3</c> and a reference
+    /// <c>_4</c>.
+    /// </summary>
+    private static MirMethod FirstMethod(MirStatement[] statements) => new(
+        new MethodId(1),
+        "Program.First(ref i32,ref i32)",
+        Exclusive,
+        ParameterCount: 2,
+        [
+            new MirLocal(LocalId.Return, Exclusive, MirLocalKind.Return, null),
+            new MirLocal(new LocalId(1), Exclusive, MirLocalKind.Parameter, "a"),
+            new MirLocal(new LocalId(2), Exclusive, MirLocalKind.Parameter, "b", IsScoped: true),
+            new MirLocal(new LocalId(3), MirType.Int32, MirLocalKind.User, "v"),
+            new MirLocal(new LocalId(4), Exclusive, MirLocalKind.User, "w"),
+        ],
+        [new MirBlock([.. statements], new MirTerminator.Return())]);
+
+    /// <summary>
+    /// Main with ints <c>_1</c> and <c>_2</c> and references <c>_3</c> to <c>_5</c>: the given statements, then
+    /// <c>_5 = First(move _3, move _4)</c>, then the statements after the call and a return.
+    /// </summary>
+    private static MirProgram ReturnedProgram(MirStatement[] first, MirStatement[] call, MirStatement[] after) => new(
+        [.. Classes],
+        [
+            new MirMethod(
+                new MethodId(0),
+                "Program.Main()",
+                MirType.Int32,
+                ParameterCount: 0,
+                [
+                    new MirLocal(LocalId.Return, MirType.Int32, MirLocalKind.Return, null),
+                    new MirLocal(new LocalId(1), MirType.Int32, MirLocalKind.User, "n"),
+                    new MirLocal(new LocalId(2), MirType.Int32, MirLocalKind.User, "r"),
+                    new MirLocal(new LocalId(3), Exclusive, MirLocalKind.Temporary, null),
+                    new MirLocal(new LocalId(4), Exclusive, MirLocalKind.Temporary, null),
+                    new MirLocal(new LocalId(5), Exclusive, MirLocalKind.User, "x"),
+                ],
+                [
+                    new MirBlock(
+                        [.. call],
+                        new MirTerminator.Call(new MethodId(1), [Move(3), Move(4)], new Place(new LocalId(5)), new BlockId(1), null)),
+                    new MirBlock([.. after, Zero], new MirTerminator.Return()),
+                ]),
+            FirstMethod(first),
+        ],
+        new MethodId(0));
+
+    private static readonly MirStatement[] StandardCall =
+        [Set(1, MirOperand.ConstInt32(1)), Set(2, MirOperand.ConstInt32(2)), Borrow(3, new Place(new LocalId(1)), true), Borrow(4, new Place(new LocalId(2)), true)];
+
+    private static void CheckReturned(string? error, MirStatement[] first) =>
+        Expect(error, ReturnedProgram(first, StandardCall, [End(5)]));
+
+    private static void CheckCaller(string? error, MirStatement[] call, MirStatement[] after) =>
+        Expect(error, ReturnedProgram([Borrow(0, new Place(new LocalId(1)).Referent(), true), End(2), End(1)], call, after));
+
+    private static void Expect(string? error, MirProgram program)
+    {
+        bool isValid = MirVerifier.TryVerify(program, out _, out var errors);
+        if (error is null)
+        {
+            Assert.True(isValid, string.Join('\n', errors));
+        }
+        else
+        {
+            Assert.False(isValid);
+            Assert.True(errors.Any(e => e.Contains(error, StringComparison.Ordinal)), $"expected '{error}' but found\n{string.Join('\n', errors)}");
+        }
+    }
 
     /// <param name="error">Part of the expected error, or null if the program is valid.</param>
     /// <param name="types">Of the locals after the return value, which is an int.</param>

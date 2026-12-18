@@ -1,0 +1,10 @@
+{
+  "id": "sorted_insert_through_returned_slot",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "expectedOutput": "1 2 5 5 9 ",
+  "rustExpected": "accept",
+  "expectedReason": "a recursive method returns the slot where the key belongs, and the caller moves the rest of the list behind the new node"
+}

@@ -415,16 +415,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return true;
     }
 
-    private bool VisitMethod(MethodDeclarationSyntax method)
-    {
-        if (method.ReturnType is RefTypeSyntax reference)
-        {
-            Unsupported("reference return types", reference.GetLocation());
-            return false;
-        }
-
-        return CheckModifiers("method", method.Modifiers, MethodModifiers);
-    }
+    /// <summary>A method can return a reference, see ADR-0017.</summary>
+    private bool VisitMethod(MethodDeclarationSyntax method) => CheckModifiers("method", method.Modifiers, MethodModifiers);
 
     private bool VisitConstructor(ConstructorDeclarationSyntax constructor)
     {
@@ -437,16 +429,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return CheckModifiers("constructor", constructor.Modifiers, Accessibility);
     }
 
-    private bool VisitProperty(BasePropertyDeclarationSyntax property)
-    {
-        if (property.Type is RefTypeSyntax reference)
-        {
-            Unsupported("reference return types", reference.GetLocation());
-            return false;
-        }
-
-        return CheckModifiers("property", property.Modifiers, PropertyModifiers);
-    }
+    /// <summary>A property or indexer can return a reference, see ADR-0017. C# then allows only a get accessor.</summary>
+    private bool VisitProperty(BasePropertyDeclarationSyntax property) => CheckModifiers("property", property.Modifiers, PropertyModifiers);
 
     private bool CheckModifiers(string what, SyntaxTokenList modifiers, FrozenSet<SyntaxKind> allowed)
     {
@@ -500,16 +484,18 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return false;
     }
 
-    /// <summary>A reference is bound by its declaration or by a statement of its own.</summary>
+    /// <summary>A reference is bound by its declaration, by a statement of its own, or by a return, see ADR-0017.</summary>
     private bool VisitRefExpression(RefExpressionSyntax reference)
     {
         if (reference.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent.Parent: LocalDeclarationStatementSyntax or ForStatementSyntax } }
-            or AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax or ForStatementSyntax })
+            or AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax or ForStatementSyntax }
+            or ReturnStatementSyntax
+            or ArrowExpressionClauseSyntax)
         {
             return true;
         }
 
-        Unsupported($"C# syntax '{reference.Kind()}' outside a reference declaration or assignment", reference.GetLocation());
+        Unsupported($"C# syntax '{reference.Kind()}' outside a reference declaration, assignment or return", reference.GetLocation());
         return false;
     }
 

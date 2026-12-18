@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 11,
-  "diagnosticConstruct": "C# syntax 'RefExpression' outside a reference declaration or assignment",
+  "diagnosticConstruct": "C# syntax 'RefExpression' outside a reference declaration, assignment or return",
   "expectedReason": "conditional references"
 }

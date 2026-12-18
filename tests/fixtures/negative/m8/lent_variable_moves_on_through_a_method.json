@@ -1,0 +1,11 @@
+{
+  "id": "lent_variable_moves_on_through_a_method",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 29,
+  "rustExpected": "accept",
+  "expectedReason": "a variable with a lent object moves on only to a part through a field; Rust lets a reference move on to what a method returns",
+  "conservative": true
+}

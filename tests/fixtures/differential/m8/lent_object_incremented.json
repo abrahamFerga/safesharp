@@ -1,0 +1,9 @@
+{
+  "id": "lent_object_incremented",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5 0 6 41\r\n",
+  "expectedReason": "an increment of an indexer or a computed property sets it, so the method lends exclusively"
+}

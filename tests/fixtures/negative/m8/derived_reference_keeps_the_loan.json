@@ -1,0 +1,10 @@
+{
+  "id": "derived_reference_keeps_the_loan",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "the reference to a part of the object still needs the first loan, although the first reference is not used again"
+}

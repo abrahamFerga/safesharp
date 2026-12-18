@@ -52,8 +52,14 @@ internal sealed partial class MethodLowerer
             case IPropertyReferenceOperation { Property: var property } reference when IsLength(property):
                 return LowerLength(reference);
 
+            case var _ when _symbols.Effects.IsLending(operation):
+                return LowerRead(operation); // Reports that the object cannot be given away.
+
             case IPropertyReferenceOperation { Property: var property } reference when IsComputed(property):
                 return LowerPropertyRead(reference);
+
+            case var _ when ReturnsReference(operation):
+                return LowerRead(operation);
 
             case ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation
                 or IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation:
@@ -127,6 +133,16 @@ internal sealed partial class MethodLowerer
         var type = TypeOf(operation);
         var place = LowerPlace(operation);
         MirRvalue read;
+        if (IsLentObject(place))
+        {
+            Report(
+                DiagnosticCodes.MoveOutOfBorrow,
+                $"'{operation.Syntax}' cannot be given away, because its object is only lent to this method; use it here, or pass it on with 'in'",
+                operation);
+            EndTemporaries(mark);
+            return Read(NewTemporary(type), type);
+        }
+
         if (type.IsNullable && !place.IsLocal)
         {
             RequireWritable(place, operation, "moved from");
@@ -199,6 +215,12 @@ internal sealed partial class MethodLowerer
         if (assignment.IsRef)
         {
             LowerRebind(assignment);
+            return null;
+        }
+
+        if (assignment.Target is ILocalReferenceOperation { Local: var local } && _symbols.Effects.IsLentLocal(local))
+        {
+            LowerMoveOn(assignment, local);
             return null;
         }
 
@@ -380,6 +402,12 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerConditionalValue(IConditionalOperation conditional)
     {
         var type = TypeOf(conditional);
+        if (type.IsOwner && _symbols.Effects.Classify(conditional) is Handover.Lends or Handover.LendsShared)
+        {
+            _sink.Unsupported("a conditional expression that lends an object", conditional.Syntax.GetLocation());
+            return Read(NewTemporary(type), type);
+        }
+
         return Select(
             conditional.Condition,
             type,

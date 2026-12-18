@@ -28,6 +28,7 @@ public static class DiagnosticCodes
     public const string UseAfterMove = "SS200";
     public const string MoveWhileBorrowed = "SS201";
     public const string ConflictingBorrow = "SS202";
+    public const string EscapingReference = "SS203";
     public const string MaybeMoved = "SS204";
     public const string UnverifiedCall = "SS206";
     public const string AccessWhileBorrowed = "SS208";

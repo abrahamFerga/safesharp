@@ -16,7 +16,18 @@ internal sealed partial class MethodLowerer
         ImmutableArray<MirOperand> Arguments);
 
     /// <param name="target">A method or constructor of the program, as the operation refers to it.</param>
-    private MirOperand? LowerCall(IOperation operation, IMethodSymbol target, IOperation? instance, ImmutableArray<IArgumentOperation> arguments)
+    /// <param name="keepsTemporaries">
+    /// For a method that returns a reference or lends an object: the temporaries stay until whoever uses the place ends
+    /// them, because the reference can refer to a part of one of them.
+    /// </param>
+    /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
+    private MirOperand? LowerCall(
+        IOperation operation,
+        IMethodSymbol target,
+        IOperation? instance,
+        ImmutableArray<IArgumentOperation> arguments,
+        bool keepsTemporaries = false,
+        bool lendsExclusively = false)
     {
         int mark = _open.Count;
         var method = _arguments.Apply(target);
@@ -25,12 +36,69 @@ internal sealed partial class MethodLowerer
         EndGuards(mark);
         if (receiver is { } place)
         {
-            values = values.Insert(0, BorrowReceiver(place, method, instance!));
+            values = values.Insert(0, BorrowReceiver(place, method, instance!, lendsExclusively));
         }
 
-        var result = Call(operation, method, values);
-        EndTemporaries(mark);
+        var result = Call(operation, method, values, lendsExclusively);
+        if (!keepsTemporaries)
+        {
+            EndTemporaries(mark);
+        }
+
         return result;
+    }
+
+    /// <summary>
+    /// The place that a method, property or indexer returns a reference to, or of the object that it lends. The caller ends
+    /// the temporaries.
+    /// </summary>
+    /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
+    private Place LowerReturnedPlace(IOperation operation, bool lendsExclusively = false)
+    {
+        var result = operation switch
+        {
+            IInvocationOperation invocation =>
+                LowerCall(invocation, invocation.TargetMethod, invocation.Instance, invocation.Arguments, keepsTemporaries: true, lendsExclusively),
+            IPropertyReferenceOperation reference => CallGetter(reference),
+            _ => throw Unexpected($"a reference returned by {operation.Kind}"),
+        };
+        return result is MirOperand.Move { Source: var returned }
+            ? new Place(returned).Referent()
+            : throw Unexpected($"no reference returned by {operation.Kind}");
+
+        MirOperand? CallGetter(IPropertyReferenceOperation reference)
+        {
+            int mark = _open.Count;
+            var access = PrepareAccess(reference, value: null);
+            EndGuards(mark);
+            var getter = access.Property.GetMethod!;
+            return Call(access.Instance, getter, [BorrowReceiver(access.Object, getter, access.Instance, lendsExclusively), .. access.Arguments], lendsExclusively);
+        }
+    }
+
+    /// <summary>
+    /// The object that a method, property or indexer lends, where its owner keeps it, see ADR-0017. Whether the loan is
+    /// exclusive depends on what the code does with the object.
+    /// </summary>
+    private Place LowerLentPlace(IOperation operation)
+    {
+        var lender = operation switch
+        {
+            IInvocationOperation invocation => invocation.TargetMethod,
+            IPropertyReferenceOperation { Property.GetMethod: { } getter } => getter,
+            _ => throw Unexpected($"an object lent by {operation.Kind}"),
+        };
+        bool isExclusive = _symbols.Effects.IsChangedThrough(operation, _method, _exclusiveLentLocals.Contains, _lendsExclusively);
+        if (isExclusive && _symbols.Effects.LendsOnlyShared(lender))
+        {
+            Report(
+                DiagnosticCodes.SharedMutation,
+                $"'{operation.Syntax}' cannot be changed here, because '{lender.OriginalDefinition.ToDisplayString()}' only has shared access to what it lends",
+                operation);
+            isExclusive = false;
+        }
+
+        return LowerReturnedPlace(operation, isExclusive);
     }
 
     private MirOperand LowerPropertyRead(IPropertyReferenceOperation reference)
@@ -58,12 +126,13 @@ internal sealed partial class MethodLowerer
     private MirOperand? CallAccessor(PropertyAccess access, IMethodSymbol accessor, params ReadOnlySpan<MirOperand> assigned) =>
         Call(access.Instance, accessor, [BorrowReceiver(access.Object, accessor, access.Instance), .. access.Arguments, .. assigned]);
 
-    private MirOperand? Call(IOperation operation, IMethodSymbol method, ImmutableArray<MirOperand> arguments)
+    /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
+    private MirOperand? Call(IOperation operation, IMethodSymbol method, ImmutableArray<MirOperand> arguments, bool lendsExclusively = false)
     {
-        var returnType = _symbols.ToMirType(method.MethodKind == MethodKind.Constructor ? method.ContainingType : method.ReturnType);
+        var returnType = ReturnTypeOf(_symbols, method, lendsExclusively);
         Place? destination = returnType == MirType.Void ? null : NewTemporary(returnType);
         var next = NewBlock();
-        Terminate(new MirTerminator.Call(_symbols.GetMethod(method), arguments, destination, next.Id, SpanOf(operation)));
+        Terminate(new MirTerminator.Call(_symbols.GetMethod(method, lendsExclusively), arguments, destination, next.Id, SpanOf(operation)));
         _current = next;
         return destination is { } place ? Read(place, returnType) : null;
     }
@@ -91,9 +160,10 @@ internal sealed partial class MethodLowerer
         return place;
     }
 
-    private MirOperand BorrowReceiver(Place receiver, IMethodSymbol method, IOperation instance)
+    /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
+    private MirOperand BorrowReceiver(Place receiver, IMethodSymbol method, IOperation instance, bool lendsExclusively = false)
     {
-        bool isExclusive = _symbols.Effects.IsExclusive(method);
+        bool isExclusive = _symbols.Effects.IsExclusive(method) || _symbols.LendsExclusively(method, lendsExclusively);
         if (isExclusive)
         {
             RequireWritable(receiver, instance);
@@ -111,6 +181,8 @@ internal sealed partial class MethodLowerer
     {
         ILocalReferenceOperation { Local: var local } => local.RefKind == RefKind.In,
         IParameterReferenceOperation { Parameter: var parameter } => parameter.RefKind == RefKind.In,
+        IInvocationOperation { TargetMethod.RefKind: var kind } => kind == RefKind.RefReadOnly,
+        IPropertyReferenceOperation { Property.RefKind: RefKind.RefReadOnly } => true,
         IInstanceReferenceOperation => _method is { IsReadOnly: true, ContainingType.TypeKind: TypeKind.Struct },
         IFieldReferenceOperation { Instance: { } container, Field: var field } =>
             (field.IsReadOnly && !(_method is { MethodKind: MethodKind.Constructor } or { IsInitOnly: true } && container is IInstanceReferenceOperation))
@@ -138,6 +210,13 @@ internal sealed partial class MethodLowerer
         if (!type.IsReference)
         {
             return LowerValue(value, type);
+        }
+
+        if (type.Kind == MirTypeKind.ExclusiveReference && value is ILocalReferenceOperation { Local: var lent } && _symbols.Effects.IsLentLocal(lent))
+        {
+            // C# would replace the variable, and not the object at its owner.
+            ReportLentVariable(lent, "it cannot be passed with 'ref' or 'out'", value);
+            return Evaluate(type, new MirRvalue.Borrow(NewTemporary(type.Referent), IsExclusive: true), SpanOf(value));
         }
 
         if (value is not (IDiscardOperation or IDeclarationExpressionOperation))

@@ -1,0 +1,9 @@
+{
+  "id": "ref_return",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "rustExpected": "accept",
+  "expectedReason": "a method returns the reference that it was given; rejected before M8"
+}

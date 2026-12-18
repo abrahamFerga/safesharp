@@ -1,0 +1,8 @@
+{
+  "id": "walker_compared_with_is_not_null",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 13,
+  "expectedReason": "'is not null' compares a walker with null, so the indexer lends shared from its shared version"
+}

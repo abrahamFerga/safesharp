@@ -1,0 +1,9 @@
+{
+  "id": "list_changed_after_walk",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 21,
+  "rustExpected": "accept",
+  "expectedReason": "the reference that walks along the list is not used after the loop"
+}

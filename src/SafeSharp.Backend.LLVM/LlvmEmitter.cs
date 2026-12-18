@@ -149,7 +149,20 @@ public static class LlvmEmitter
                 string characters = string.Join(", ", _stringsInOrder[i].Select(c => $"i16 {(int)c}"));
                 text.Append(i == 0 ? "\n" : "").Append($"@text.{i} = private constant [{_stringsInOrder[i].Length} x i16] [{characters}]\n");
             }
+
+            if (LendsNull)
+            {
+                text.Append($"\n{NullOwner} = private constant {LlvmRuntime.ArrayType} zeroinitializer\n");
+            }
         }
+
+        /// <summary>
+        /// The place that a lent reference to null refers to. Its zeros are null for every owner that can be null, and the
+        /// verifier ensures that nothing stores anything there.
+        /// </summary>
+        public const string NullOwner = "@lent.null";
+
+        public bool LendsNull { get; set; }
 
         /// <summary>
         /// Functions that free an object and everything that it owns, if there is an object. Classes without owners only
@@ -584,6 +597,10 @@ public static class LlvmEmitter
 
                 case MirRvalue.Borrow borrow:
                     return Locate(borrow.Place).Address;
+
+                case MirRvalue.LendNull:
+                    module.LendsNull = true;
+                    return Module.NullOwner;
 
                 case MirRvalue.Hold hold:
                     return Locate(hold.Place).Address;

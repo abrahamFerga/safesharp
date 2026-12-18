@@ -49,7 +49,7 @@ Proposed next, by value for realistic programs:
 2. The basic .NET library for numbers and structs, see M7.
 3. Arrays of owners and owners as type arguments.
 4. Strings that are created at run time.
-5. Lifetimes: non-lexical loans, returned references and borrowed objects, see M8.
+5. Lifetimes: non-lexical loans, returned references and lent objects, see M8.
 6. Collections of objects and strings, see the last step of M7.
 
 The original list of candidates:
@@ -84,12 +84,14 @@ Gate: an ADR before the implementation. Every supported member has differential 
 ## M8 — Lifetimes
 Planned by the owner on 2026-12-17, to start after the first two steps of M7. The last step of M7 needs M8.
 
-Today a loan lasts until the end of the block of its reference, and a reference cannot be returned or stored. Lifetimes stay without a syntax of their own, because every program must be valid C#: the compiler infers them from the code and from what C# has, such as `scoped`. Where C# cannot express a relation between lifetimes and the compiler cannot infer it, the program is rejected.
+Status: done. [ADR-0017](decisions/ADR-0017-lifetimes.md) has the rules and the differences from Rust, and `examples/m8` uses them. Two rounds of independent review found no unsafe program and no miscompilation; their other findings are corrected or documented, see docs/STATUS.md.
+
+Before M8, a loan lasted until the end of the block of its reference, and a reference could not be returned or stored. Lifetimes stay without a syntax of their own, because every program must be valid C#: the compiler infers them from the code and from what C# has, such as `scoped`. Where C# cannot express a relation between lifetimes and the compiler cannot infer it, the program is rejected.
 
 Steps:
-1. Non-lexical loans: a loan ends when its reference can no longer be used, not at the end of the block. docs/02 describes the analysis, with liveness and region constraints.
+1. Non-lexical loans: a loan ends when its reference can no longer be used, not at the end of the block. Liveness on the control flow graph is enough, because a reference holds the loans of every reference that it was made from; see ADR-0017 and docs/02.
 2. Returned references, such as `static ref int First(ref int a, scoped ref int b)`. The caller treats the result as a loan of every argument that it may refer to: all reference parameters that are not `scoped`, and the objects that are passed. The official compiler does not restrict references into objects, because the garbage collector keeps those alive.
-3. Borrowed objects: a method or an indexer gives access to an object that keeps its owner, for `people[0]`. A C# signature does not say whether a returned object is lent or given away, so the compiler infers it, as ADR-0009 does for methods that change their object.
+3. Lent objects: a method or an indexer gives access to an object that keeps its owner, for `people[0]`. A C# signature does not say whether a returned object is lent or given away, so the compiler infers it, as ADR-0009 does for methods that change their object.
 
 Later, not in this milestone: references stored in `ref struct` types, such as `Span<T>`.
 

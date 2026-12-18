@@ -1,0 +1,9 @@
+{
+  "id": "field_lent_by_method",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "rustExpected": "accept",
+  "expectedReason": "returning a field lends its object, so the class keeps it; rejected before M8"
+}

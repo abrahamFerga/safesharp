@@ -16,7 +16,6 @@ public class SubsetOperationValidatorTests
     [Theory]
     [InlineData("object o = 1; return 0;", "local 'o' of type 'object'")]
     [InlineData("int? x = 1; return 0;", "local 'x' of type 'int?'")]
-    [InlineData("ref int y = ref Plain2(); return y;", "borrowing anything other than a local, parameter, field or element")]
     [InlineData("int x = 1; ref int y = ref x; y = ref x; return y;", "assignment of a reference")]
     [InlineData("int x = 4; return checked(x + 1);", "binary operator 'Add'")]
     [InlineData("int x = 4; return checked(-x);", "unary operator 'Minus'")]
@@ -44,7 +43,7 @@ public class SubsetOperationValidatorTests
     [InlineData("long x = 4; return checked((int)x);", "conversion from 'long' to 'int'")]
     [InlineData("int x = 4; switch (x) { case > 1: return 1; default: return 0; }", "operation 'CaseClause'")]
     [InlineData("int x = 4; return x switch { 1 => 2, _ => 3 };", "operation 'SwitchExpression'")]
-    [InlineData("int x = 4, y = 5; ref int z = ref (x > 1 ? ref x : ref y); return z;", "borrowing anything other than a local, parameter, field or element")]
+    [InlineData("int x = 4, y = 5; ref int z = ref (x > 1 ? ref x : ref y); return z;", "borrowing anything other than a local, parameter, field, element or a reference that a method returns")]
     [InlineData("foreach (int x in System.Linq.Enumerable.Range(1, 2)) { } return 0;", "type 'System.Collections.Generic.IEnumerable<int>'|foreach over")]
     [InlineData("foreach (long x in new int[1]) { } return 0;", "a foreach variable of type 'long' for elements of type 'int'")]
     [InlineData("foreach (ref int x in new int[1].AsSpan()) { } return 0;", "foreach over|type 'System.Span<int>'")]
@@ -66,7 +65,6 @@ public class SubsetOperationValidatorTests
     [InlineData("static int F(ref readonly int x) { return 0; }", "parameter 'x' of type 'int' in this form")]
     [InlineData("static int F(params int[] x) { return 0; }", "parameter 'x' of type 'params int[]'|parameter 'x' of type 'int[]'")]
     [InlineData("static nuint F() { while (true) { } }", "return type 'nuint'")]
-    [InlineData("static ref int F() { while (true) { } }", "this form of method 'F'")]
     [InlineData("static int F(__arglist) { return 0; }", "this form of method 'F'")]
     [InlineData("static int F<T>() { return 0; }", "type parameter 'T' without exactly the constraint 'unmanaged'")]
     [InlineData("static async void F() { }", "this form of method 'F'")]
@@ -120,7 +118,6 @@ public class SubsetOperationValidatorTests
     [InlineData("RecordStruct", "this form of type 'RecordStruct'")]
     [InlineData("WithOwner",
         "field 'Box' of type 'Box' in this form", "field 'Items' of type 'int[]' in this form", "field 'Text' of type 'string' in this form")]
-    [InlineData("WithReferenceProperty", "property 'X' of type 'int' in this form", "this form of method 'get_X'")]
     [InlineData("Fields", "field 'Static' of type 'int' in this form", "field 'Volatile' of type 'int' in this form")]
     public void Rejects_classes(string name, params string[] expected)
     {
@@ -234,6 +231,7 @@ public class SubsetOperationValidatorTests
     [InlineData("return 4 % 3;")]
     [InlineData("int x = 4; return x << 2;")]
     [InlineData("bool b = true; b = b & false; return 0;")]
+    [InlineData("ref int y = ref Plain2(); return y;")]
     public void Accepts_operations(string body) =>
         Assert.Empty(Validate(body, "static int[] PassArray(int[] a) { return a; } static Box Pass(Box b) { return b; }"));
 
@@ -246,6 +244,10 @@ public class SubsetOperationValidatorTests
     [InlineData("static int F<T>(T x) where T : unmanaged { return 0; }")]
     [InlineData("static int F(scoped ref Box x, in int[] y) { return 0; }")]
     [InlineData("static int F(string x, char y, Color z, Point p) { return 0; }")]
+
+    // ADR-0017.
+    [InlineData("static ref int F() { while (true) { } }")]
+    [InlineData("static ref readonly Box F(in Box x) => ref x;")]
     public void Accepts_signatures(string member) => Assert.Empty(Validate("return 0;", member));
 
     [Fact]

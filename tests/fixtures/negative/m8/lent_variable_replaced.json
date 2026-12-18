@@ -1,0 +1,9 @@
+{
+  "id": "lent_variable_replaced",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 62,
+  "expectedReason": "the variable refers to a node of the list; C# would only replace the variable, which SafeSharp cannot express without giving the variable its own object"
+}

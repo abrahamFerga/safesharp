@@ -1,0 +1,10 @@
+{
+  "id": "lent_object_given_away",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 69,
+  "rustExpected": "reject",
+  "expectedReason": "the list still owns the node, so it cannot be given to the method"
+}

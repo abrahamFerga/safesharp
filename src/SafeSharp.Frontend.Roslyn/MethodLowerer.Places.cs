@@ -19,14 +19,23 @@ internal sealed partial class MethodLowerer
         ContainingType.SpecialType: SpecialType.System_Array or SpecialType.System_String,
     };
 
-    /// <summary>Whether accessing the property calls a method of the program. Other properties are fields.</summary>
+    /// <summary>
+    /// Whether accessing the property calls a get or set accessor of the program. Other properties are fields, or return
+    /// a reference to a place.
+    /// </summary>
     private static bool IsComputed(IPropertySymbol property) => property.ContainingType.SpecialType != SpecialType.System_String
-        && SubsetTypes.BackingField(property.OriginalDefinition) is null;
+        && SubsetTypes.BackingField(property.OriginalDefinition) is null
+        && property.RefKind == RefKind.None;
+
+    /// <summary>Whether the expression calls a method, property or indexer that returns a reference, see ADR-0017.</summary>
+    private static bool ReturnsReference(IOperation operation) => operation is
+        IInvocationOperation { TargetMethod.RefKind: not RefKind.None } or IPropertyReferenceOperation { Property.RefKind: not RefKind.None };
 
     /// <summary>Whether the expression denotes a variable or a part of one, and not only a value.</summary>
-    private static bool IsPlace(IOperation operation) => operation switch
+    private bool IsPlace(IOperation operation) => operation switch
     {
         ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IArrayElementReferenceOperation => true,
+        _ when ReturnsReference(operation) || _symbols.Effects.IsLending(operation) => true,
         IFieldReferenceOperation { Instance: { } container } => container.Type?.TypeKind == TypeKind.Class || IsPlace(container),
 
         // The value of a property is a copy. Nothing can copy an owner, so using such a property borrows its field.
@@ -45,6 +54,9 @@ internal sealed partial class MethodLowerer
             case { ConstantValue: { HasValue: true, Value: not null } }:
                 return LowerCopy(operation); // A constant has a name, but no variable.
 
+            case var _ when _symbols.Effects.IsLending(operation):
+                return LowerLentPlace(operation);
+
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver }:
                 return _initialized;
 
@@ -57,6 +69,9 @@ internal sealed partial class MethodLowerer
 
             case IFieldReferenceOperation { Instance: { } container, Field: var field }:
                 return LowerField(container, field.OriginalDefinition);
+
+            case var _ when ReturnsReference(operation):
+                return LowerReturnedPlace(operation);
 
             case IPropertyReferenceOperation { Instance: { } container, Property: { IsIndexer: false } property }
                 when !IsLength(property) && SubsetTypes.BackingField(property.OriginalDefinition) is { } field:
@@ -147,8 +162,9 @@ internal sealed partial class MethodLowerer
             RequireWritable(place, operation);
         }
 
+        // Nothing can store anything through a lent reference to the whole object.
         bool isWidened = reference.Referent.IsNullable && TypeOf(place) is { IsNullable: false };
-        if (isWidened && isExclusive)
+        if (isWidened && isExclusive && !reference.IsLent)
         {
             Report(
                 DiagnosticCodes.MayBeNull,
@@ -156,7 +172,64 @@ internal sealed partial class MethodLowerer
                 operation);
         }
 
-        return new MirRvalue.Borrow(ToReferent(place, reference), isExclusive, isWidened);
+        return new MirRvalue.Borrow(ToReferent(place, reference), isExclusive, isWidened, reference.IsLent);
+    }
+
+    /// <summary>
+    /// Whether a place is an object that something else owns, which the method can neither give away nor replace, see
+    /// ADR-0017.
+    /// </summary>
+    private bool IsLentObject(Place place) =>
+        place.Path is [MirProjection.Referent] or [MirProjection.Referent, MirProjection.NonNull] && _locals[place.Root.Index].Type.IsLent;
+
+    private void ReportLentVariable(ILocalSymbol local, string restriction, IOperation operation) =>
+        Report(DiagnosticCodes.MoveOutOfBorrow, $"'{local.Name}' refers to a lent object, so {restriction}", operation);
+
+    /// <summary>Lets a variable with a lent object move on to a part of that object, see ADR-0017.</summary>
+    private void LowerMoveOn(ISimpleAssignmentOperation assignment, ILocalSymbol local)
+    {
+        // Also in the object of which a part is taken: n = (b ? n : m)!.Next.
+        if (assignment.Value.DescendantsAndSelf().FirstOrDefault(o => o is IConditionalOperation or ICoalesceOperation
+                && SubsetTypes.IsOwner(o.Type) && _symbols.Effects.Classify(o) is Handover.Lends or Handover.LendsShared) is { } conditional)
+        {
+            _sink.Unsupported("a conditional expression that lends an object", conditional.Syntax.GetLocation());
+            return;
+        }
+
+        if (!IsPartOf(assignment.Value, local))
+        {
+            ReportLentVariable(local, "it can only move on to a part of that object", assignment.Value);
+            return;
+        }
+
+        int mark = _open.Count;
+        var reference = _variables[local];
+        var type = _locals[reference.Index].Type;
+        var place = LowerPlace(assignment.Value);
+        if (type.Referent.IsNullable != TypeOf(place) is { IsNullable: true })
+        {
+            _sink.Unsupported(
+                $"moving '{local.Name}' on to a part that {(type.Referent.IsNullable ? "cannot" : "can")} be null; declare it with the type of that part",
+                assignment.Syntax.GetLocation());
+        }
+        else
+        {
+            _current.Statements.Add(new MirStatement.Rebind(reference, place, SpanOf(assignment.Value)));
+        }
+
+        EndTemporaries(mark);
+
+        static bool IsPartOf(IOperation value, ILocalSymbol local) => value switch
+        {
+            IConversionOperation { IsImplicit: true, Operand: var operand } => IsPartOf(operand, local),
+            IFieldReferenceOperation { Instance: { } container } => IsItselfOrPart(container, local),
+            IPropertyReferenceOperation { Instance: { } container, Property: var property }
+                when SubsetTypes.BackingField(property.OriginalDefinition) is not null => IsItselfOrPart(container, local),
+            _ => false,
+        };
+
+        static bool IsItselfOrPart(IOperation value, ILocalSymbol local) =>
+            value is ILocalReferenceOperation { Local: var variable } && SymbolEqualityComparer.Default.Equals(variable, local) || IsPartOf(value, local);
     }
 
     /// <summary>

@@ -1,9 +1,0 @@
-{
-  "id": "dictionary_moved_in_loop_over_values",
-  "stage": "M7",
-  "csharpExpected": "accept",
-  "safeSharpExpected": "reject",
-  "diagnostic": "SS201",
-  "diagnosticLine": 11,
-  "expectedReason": "the loop needs the dictionary"
-}

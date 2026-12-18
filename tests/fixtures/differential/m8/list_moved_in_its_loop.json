@@ -1,0 +1,9 @@
+{
+  "id": "list_moved_in_its_loop",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "rustExpected": "accept",
+  "expectedReason": "the loop does not use the list after the break, so its loan ends before the move; rejected before M8"
+}

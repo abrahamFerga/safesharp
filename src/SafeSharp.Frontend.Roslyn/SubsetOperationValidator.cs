@@ -78,10 +78,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 IsExtern: false,
                 IsPartialDefinition: false,
                 IsVararg: false,
-                RefKind: RefKind.None,
+                RefKind: RefKind.None or RefKind.Ref or RefKind.RefReadOnly,
                 PartialDefinitionPart: null,
             }
-            || (method.MethodKind == MethodKind.Constructor && method.IsStatic))
+            || (method.MethodKind == MethodKind.Constructor && method.IsStatic)
+            || (method.RefKind != RefKind.None && method.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet)))
         {
             Unsupported($"this form of method '{method.Name}'", location);
         }
@@ -199,11 +200,14 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             IsExtern: false,
             IsRequired: false,
             IsPartialDefinition: false,
-            RefKind: RefKind.None,
+            RefKind: RefKind.None or RefKind.Ref or RefKind.RefReadOnly,
             ExplicitInterfaceImplementations.IsEmpty: true,
         };
+
+        // A property that returns a reference lends a place, so it can also lend an owner. One without a set accessor
+        // that returns an object or array lends it or gives it away, see ADR-0017.
         bool hasSupportedType = SubsetTypes.BackingField(property) is null
-            ? SubsetTypes.IsCopy(property.Type)
+            ? property.RefKind == RefKind.None && property.SetMethod is not null ? SubsetTypes.IsCopy(property.Type) : SubsetTypes.IsValue(property.Type)
             : IsFieldType(property.ContainingType, property.Type) && HasNoBodies(property);
         return isSupported && hasSupportedType ? null : $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' in this form";
     }
@@ -241,6 +245,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
         switch (operation)
         {
+            case IReturnOperation { Kind: OperationKind.Return, ReturnedValue: { Syntax.Parent: RefExpressionSyntax } returned }:
+                return RejectBorrow(returned);
+
             case IBlockOperation or IEmptyOperation:
             case IExpressionStatementOperation
             {
@@ -549,7 +556,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         var method = invocation.TargetMethod;
         bool supported = invocation is { IsVirtual: false, ConstrainedToType: null }
-            && method is { MethodKind: MethodKind.Ordinary, RefKind: RefKind.None }
+            && method.MethodKind == MethodKind.Ordinary
+            && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && method.TypeArguments.All(SubsetTypes.HasDefault)
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && invocation.Arguments.Length == method.Parameters.Length;
@@ -594,7 +602,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static string? RejectBorrow(IOperation? place) => place switch
     {
         ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation => null,
-        _ => "borrowing anything other than a local, parameter, field or element",
+        IInvocationOperation { TargetMethod.RefKind: not RefKind.None } or IPropertyReferenceOperation { Property.RefKind: not RefKind.None } => null,
+        _ => "borrowing anything other than a local, parameter, field, element or a reference that a method returns",
     };
 
     private static string? RejectLocal(ILocalSymbol local)

@@ -1,0 +1,10 @@
+{
+  "id": "shared_lent_object_changed",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 63,
+  "rustExpected": "reject",
+  "expectedReason": "the method only has shared access to the list, so it lends the node only for reading"
+}
