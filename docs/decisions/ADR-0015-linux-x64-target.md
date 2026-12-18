@@ -1,6 +1,6 @@
 # ADR-0015: A second native target, Linux x64
 
-Status: accepted by the owner on 2026-12-18, with the recommended choices for LLVM, glibc and the stack. Four decisions are still open; see "Decisions for the owner". Nothing is implemented. On Windows the executables stay the same, but some tests change (see "Consequences"). Where it applies, it extends [ADR-0002](ADR-0002-toolchain.md), [ADR-0003](ADR-0003-observable-semantics.md), [ADR-0007](ADR-0007-arrays.md), [ADR-0010](ADR-0010-recursion.md) and [ADR-0011](ADR-0011-text-and-console.md).
+Status: accepted by the owner on 2026-12-18, with the recommended choices for LLVM, glibc and the stack. The same day the owner approved merging M6, the downloads on the VM and a local Linux. Only the GitHub Actions workflow is still open; see "Decisions for the owner". Nothing of the compiler is implemented yet. On Windows the executables stay the same, but some tests change (see "Consequences"). Where it applies, it extends [ADR-0002](ADR-0002-toolchain.md), [ADR-0003](ADR-0003-observable-semantics.md), [ADR-0007](ADR-0007-arrays.md), [ADR-0010](ADR-0010-recursion.md) and [ADR-0011](ADR-0011-text-and-console.md).
 
 ## Context
 The integration suite can only run on Windows x64. `NativeToolchain.Locate` rejects every other host, so on Linux about 1,049 integration tests would fail, not skip. The 425 unit tests start no processes and look host-independent. That has not been checked on Linux yet.
@@ -26,6 +26,36 @@ The uncommitted M6 (ADR-0014) adds a failure message, `null reference`, but no n
 - No clang, lld or gcc on Windows. rustc 1.92.0.
 - The win-x64 `llc.exe` 19.1.0 already writes Linux code. For `x86_64-unknown-linux-gnu` it produced an ELF64 x86-64 relocatable object. `opt.exe` reports the data layout `e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128`. A 20,000-byte frame becomes a single `subq $20008, %rsp` without stack probes. With `"probe-stack"="inline-asm"` the frame is allocated one page at a time, and each page is written (`movq $0, (%rsp)`).
 
+### The local Linux (2026-12-18)
+`tools/linux/Dockerfile` builds the image `safesharp-linux-dev` in the Docker of this machine. It starts from `mcr.microsoft.com/dotnet/sdk:10.0.401-noble-amd64@sha256:0eeb52c76e35a5431ca707ad2bc75e38006a05393045d8532ae44c15d9474523` and adds gcc, libc6-dev and binutils. Inside, `versions` reports:
+
+| | |
+| --- | --- |
+| System | Ubuntu 24.04.5 LTS, kernel 6.6.87.2-microsoft-standard-WSL2, x86_64 |
+| .NET SDK | 10.0.401 |
+| gcc | 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04.2), `-dumpmachine` `x86_64-linux-gnu` |
+| ld | GNU ld 2.42. `gcc -print-prog-name=ld` prints only `ld`, so gcc finds it through `PATH`. |
+| glibc | 2.39 (Ubuntu GLIBC 2.39-0ubuntu8.13) |
+| Limits | `ulimit -s` 8192, `ulimit -c` 0. `core_pattern` is a pipe to `/wsl-capture-crash`. |
+| libicu | 74 |
+| rustc | not installed |
+
+A throwaway container downloaded the LLVM pack with `<PackageDownload Version="[10.0.12]">` and found:
+- NuGet's `.nupkg.sha512` equals the catalog SHA-512 above.
+- `Microsoft.NETCore.App.MonoCrossAOT.versions.txt`: `95017c711e6afc1085133d440e42b4bd78155701 10.0.12`.
+- NuGet keeps the executable bit for the owner (`rwxr--r--`).
+- SHA-256: `opt` `99464211ff7ba2175408c935d17ca375a99c564e88b476581e9b3d59af81d011`, `llc` `8b53230508c94cda4ee541be27e7f9957becd32d5e2522f3be1bbe4c61079662`.
+- `opt` has RUNPATH `$ORIGIN:$ORIGIN/../lib`, so it finds its `libc++.so.1`. It also needs `libz.so.1`, `libgcc_s.so.1` and glibc's libraries from the system.
+- With only `PATH=/usr/bin:/bin` in the environment, both tools print `LLVM version 19.1.0`, and `llc` lists `x86-64`.
+
+A hand-written module in the form of `Return42` (the method and `main`, both with `"probe-stack"="inline-asm"`) went through the planned pipeline at O0 and O3:
+- The executable exits with 42 in an empty environment.
+- It is `ET_DYN` (PIE), with interpreter `/lib64/ld-linux-x86-64.so.2`.
+- `DT_NEEDED` contains only `libc.so.6`: `--as-needed` dropped `libm`.
+- It has `BIND_NOW` and a non-executable `GNU_STACK`, and no RPATH, RUNPATH or TEXTREL.
+- Its undefined dynamic symbols all come from the start files: `__libc_start_main@GLIBC_2.34`, `__cxa_finalize@GLIBC_2.2.5`, and the weak `__gmon_start__`, `_ITM_registerTMCloneTable` and `_ITM_deregisterTMCloneTable`. An executable linked against glibc 2.39 therefore needs glibc 2.34 or later to run.
+- Two links of the same object were identical.
+
 ### Where LLVM 19 for Linux can come from
 | Source | Size | Version | License | Notes |
 | --- | --- | --- | --- | --- |
@@ -34,7 +64,7 @@ The uncommitted M6 (ADR-0014) adds a failure message, `null reference`, but no n
 | Ubuntu 24.04 `llvm-toolchain-19` (universe) | | 19.1.1-1ubuntu1~24.04.2 | Apache-2.0 WITH LLVM-exception | Needs `apt` on the system. Not 19.1.0. |
 | clang already on the VM | | Probably 18, the default of Ubuntu 24.04 (`llvm-defaults` 0.59~exp2) | | Wrong major version for the pin. |
 
-Not verified, because nothing was downloaded: whether the Linux pack's `llc` includes the X86 target, whether `opt` and `llc` run on Ubuntu 24.04, and whether they report `LLVM version 19.1.0`. The Windows build of the same package does all three.
+The section "The local Linux" below shows that the Linux pack's `opt` and `llc` run on Ubuntu 24.04, report `LLVM version 19.1.0` and include the X86 target.
 
 The pack contains no linker. On Linux, the linker is the system's. The GCC driver and GNU ld (binutils, GPL-3.0-or-later) are tools; nothing of them ends up in the executable. What does end up in a PIE:
 - glibc's start files `Scrt1.o`, `crti.o` and `crtn.o`, and members of `libc_nonshared.a`, linked statically. Their license is LGPL-2.1-or-later. The start files carry an exception for linking; that still has to be checked file by file.
@@ -55,10 +85,10 @@ LLVM's license is unchanged from ADR-0002.
 ### Toolchain on Linux
 - `opt` and `llc` 19.1.0 come from the Linux pack of the same version that Windows uses, 10.0.12. A tools project in the repository downloads it with `<PackageDownload Version="[10.0.12]">`. It lands in the user's NuGet cache, like every other package of the build, and nothing in the system changes.
 - A bootstrap script checks the package before anything uses it. NuGet keeps a `.nupkg.sha512` file next to the package, and it must match the SHA-512 from the NuGet catalog (above). `toolchain-lock.json` records that value before the first download.
-- The script then copies `tools/` to a folder in the repository that git ignores and sets the executable bits. NuGet probably drops them; the pack's `UnixFilePermissions.xml` suggests so. Last, it records SHA-256 of `opt` and `llc`, and later runs compare them.
+- The script then copies `tools/` to a folder in the repository that git ignores, so that discovery only ever sees a checked copy. NuGet keeps the owner's executable bit; the script sets the modes anyway. Last, it compares SHA-256 of `opt` and `llc` with `toolchain-lock.json`.
 - Discovery on Linux uses only `SAFESHARP_LLVM_BIN`, which the bootstrap prints. It does not search the NuGet cache: that copy is unchecked and possibly not executable. Without the variable, `build` fails with SS300 and names the script. Both tools must report `LLVM version 19.1.0`, and `llc --version` must list `x86-64`. A wrong value is an error, without a fallback.
 - The probes of discovery run like the tools themselves: in a private directory, with the environment below. Today `Probe` inherits both, so `LD_PRELOAD` and `LD_LIBRARY_PATH` would reach `opt` and `llc` there.
-- `opt` and `llc` need the `libc++.so.1` of their own folder. It is not checked yet whether they find it through a `$ORIGIN` RUNPATH (`readelf -d`). If not, their environment gets `LD_LIBRARY_PATH` set to that folder and nothing else.
+- `opt` and `llc` find the `libc++.so.1` of their own folder through their RUNPATH, so they need no `LD_LIBRARY_PATH`. They need `libz.so.1` from the system, which discovery's probe notices if it is missing.
 - Linker: the GCC driver `/usr/bin/gcc`, or `SAFESHARP_LINKER` with the absolute path of a driver that accepts the same options.
 - `gcc -dumpmachine` must print `x86_64-linux-gnu`, the name that Debian and Ubuntu use. Other distributions print other names. They fail closed with SS300 until they are tested.
 - The versions of gcc, ld (`gcc -print-prog-name=ld`) and glibc are discovered and recorded, not pinned, as with MSVC.
@@ -132,7 +162,7 @@ A test helper `HostTarget` holds what differs: the line end, the status for stac
 
 On Linux, the gate checks the executable with a small ELF reader in the tests: ELF64, little endian, `EM_X86_64`, `ET_DYN`. `PT_INTERP` is `/lib64/ld-linux-x86-64.so.2`.
 - `DT_NEEDED` is `libc.so.6`. It also contains `libm.so.6`, exactly if the object calls `fmod` or `fmodf`; the check reads that from the object's undefined symbols, not from the source. `libgcc_s.so.1` must not appear.
-- Every undefined dynamic symbol must be on the list of the runtime's imports above.
+- Every undefined dynamic symbol must be on the list of the runtime's imports above, or be one of the five that the start files bring: `__libc_start_main`, `__cxa_finalize`, `__gmon_start__`, `_ITM_registerTMCloneTable` and `_ITM_deregisterTMCloneTable`.
 - There is no `DT_RPATH`, `DT_RUNPATH` or `DT_TEXTREL`. `PT_GNU_STACK` is not executable. The names of the .NET runtime must not occur, the same list as on Windows. The bootstrap script compares the result once with `readelf -d -l`.
 
 `CheckedHeap` on Linux:
@@ -152,7 +182,7 @@ Tests that apply to one host only are reported on the other as skipped, with the
 - `Load` runs half as many processes as there are processors, so 2 on the VM. The Windows run takes about 100 seconds with 32 logical processors. The VM will be much slower; it has to be measured.
 
 ### Order of work
-1. Precondition: M6 is committed to `main`. The Linux work starts on a new branch from there. Until then, nothing under `src/` or `tests/` changes.
+1. Done on 2026-12-18: M6 is in `main`, and the Linux work continues on a branch from there. The local Linux exists (`tools/linux`).
 2. On Windows, tests first: `NativeTarget`, the target as a parameter of the emitter, Linux IR for `examples/m1/Return42.cs`, unit tests, and toolchain tests in which `opt.exe` verifies the Linux module and `llc.exe` writes an ELF object.
 3. On Linux, the vertical slice: the bootstrap, which installs the SDK into a folder of the repository and prints `DOTNET_ROOT` (the `safesharp` apphost needs it to find the runtime there); `Locate` and `Build` for Linux; host names in the harness; the ELF reader; `GateTests` with `m1/Return42.cs`; the M1 fixtures with invalid syntax and with an unsupported construct.
 4. The runtime on glibc (`write`, `read`, line end, SIGPIPE), then text, fixtures and failing programs.
@@ -202,19 +232,14 @@ Taken on 2026-12-18:
 2. LLVM on Linux comes from the Microsoft pack 10.0.12.
 3. glibc is linked dynamically.
 4. The program runs on a thread with a stack of 64 MiB.
+5. M6 is committed and merged into `main`.
+6. The downloads on the VM are allowed: the .NET SDK 10.0.401, the NuGet restore including the LLVM pack, and rustc 1.92.0 through rustup if the VM has another version. Whether the VM's network allows `builds.dotnet.microsoft.com`, `api.nuget.org` and `static.rust-lang.org`, and whether it has `libicu`, is checked when the work reaches the VM.
+7. The local Linux is the image `safesharp-linux-dev`, see "The local Linux" above.
 
 Still open:
-5. Commit M6 to `main`. Until then, the work cannot touch `src/` or `tests/`.
-6. Downloads on the VM:
-   - the .NET SDK 10.0.401 tarball (240 MB), into a folder of the repository;
-   - the NuGet restore, including the 54 MB LLVM pack;
-   - rustc 1.92.0 through rustup, if the VM has another version.
-
-   Before that, check whether the VM's network allows `builds.dotnet.microsoft.com`, `api.nuget.org` and `static.rust-lang.org`. Also check whether `libicu` is installed: without it .NET does not start, unless `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` is set.
-7. A Linux to develop on before the VM. Recommended: the image `mcr.microsoft.com/dotnet/sdk:10.0.401-noble-amd64` in the Docker that is already running; gcc must be installed inside the container. The other choices are `ubuntu:24.04` with the same bootstrap as the VM, a WSL distribution of Ubuntu (a change to the system), or the VM only.
 8. Optionally, a GitHub Actions workflow on `ubuntu-24.04`. It needs a push.
 
 ## Open questions
 - A message for stack exhaustion on both targets.
 - Sanitizer builds with the official LLVM release.
-- Not checked yet: whether .NET on Linux ignores SIGPIPE and waits on `EAGAIN`, how `Process.ExitCode` reports signals, whether `opt` and `llc` find their `libc++`, and whether NuGet keeps executable bits. The first steps on Linux answer these questions before the code relies on them.
+- Not checked yet: whether .NET on Linux ignores SIGPIPE and waits on `EAGAIN`, and how `Process.ExitCode` reports signals. The first steps on Linux answer these questions before the code relies on them.

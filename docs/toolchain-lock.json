@@ -28,5 +28,21 @@
       "kernel32.lib": "341C7D56125A03B458E4D5093E4C79B33123CCFDFD610FE236937B8E6F3134BB"
     }
   },
-  "rustOracle": { "rustc": "1.92.0", "commit": "ded5c06cf21d2b93bffd5d884aa6e96934ee4234", "usedBy": "RustOracleTests and RandomOwnershipTests; type and borrow checking only" }
+  "rustOracle": { "rustc": "1.92.0", "commit": "ded5c06cf21d2b93bffd5d884aa6e96934ee4234", "usedBy": "RustOracleTests and RandomOwnershipTests; type and borrow checking only" },
+  "linuxX64": {
+    "comment": "ADR-0015. Observed in the local Linux image safesharp-linux-dev on 2026-12-18. Nothing of the compiler uses this target yet.",
+    "host": { "image": "mcr.microsoft.com/dotnet/sdk:10.0.401-noble-amd64@sha256:0eeb52c76e35a5431ca707ad2bc75e38006a05393045d8532ae44c15d9474523", "os": "Ubuntu 24.04.5 LTS", "architecture": "x64" },
+    "target": "x86_64-unknown-linux-gnu",
+    "llvm": {
+      "version": "19.1.0",
+      "origin": "Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm 10.0.12 (NuGet)",
+      "packageSha512": "XDocjpdnrL5DjANERySsVqsStpDyPgNWC0g4kt1mAs20eyT0WqbocZLmF+4waAjxvcrs1H1AokOmim2NhCL6Uw==",
+      "versionsTxt": "95017c711e6afc1085133d440e42b4bd78155701 10.0.12",
+      "sha256": {
+        "opt": "99464211FF7BA2175408C935D17CA375A99C564E88B476581E9B3D59AF81D011",
+        "llc": "8B53230508C94CDA4EE541BE27E7F9957BECD32D5E2522F3BE1BBE4C61079662"
+      }
+    },
+    "linker": { "gcc": "13.3.0-6ubuntu2~24.04.2", "machine": "x86_64-linux-gnu", "ld": "GNU ld (GNU Binutils for Ubuntu) 2.42", "glibc": "2.39-0ubuntu8.13" }
+  }
 }

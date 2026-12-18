@@ -1,0 +1,14 @@
+#!/bin/sh
+# Prints what ADR-0015 records about a Linux host.
+echo "os: $(. /etc/os-release && echo "$PRETTY_NAME")"
+echo "kernel: $(uname -r) $(uname -m)"
+echo "dotnet: $(dotnet --version)"
+echo "gcc: $(gcc --version | head -n 1)"
+echo "gcc -dumpmachine: $(gcc -dumpmachine)"
+echo "ld: $(gcc -print-prog-name=ld) $($(gcc -print-prog-name=ld) --version | head -n 1)"
+echo "glibc: $(ldd --version | head -n 1)"
+echo "ulimit -s: $(ulimit -s)"
+echo "ulimit -c: $(ulimit -c)"
+echo "core_pattern: $(cat /proc/sys/kernel/core_pattern)"
+echo "libicu: $(ls /usr/lib/x86_64-linux-gnu/ | grep -E '^libicuuc\.so\.[0-9]+$' | tr '\n' ' ')"
+echo "rustc: $(command -v rustc >/dev/null && rustc --version || echo 'not installed')"
