@@ -1,0 +1,9 @@
+{
+  "id": "null_argument",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 32,
+  "expectedReason": "null for a parameter that needs an object"
+}

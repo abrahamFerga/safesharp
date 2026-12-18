@@ -144,8 +144,7 @@ public static class MirVerifier
 
                 foreach (var field in type.Fields)
                 {
-                    // Structs and arrays start as zero, so nothing in them may lack such a value.
-                    if (!IsValue(field.Type) || (type.IsStruct && !field.Type.HasDefault))
+                    if (type.IsStruct ? !IsElement(field.Type) : !IsValue(field.Type))
                     {
                         Errors.Add($"{type.Name}: field {field.Name} has invalid type {field.Type}");
                     }
@@ -183,18 +182,26 @@ public static class MirVerifier
 
             // The backend compares whole types, so a part that does not belong to the kind is never valid.
             { Class.Index: not 0 } when type.Kind is not (MirTypeKind.Struct or MirTypeKind.Owner) => false,
-            { Element: not null } when type.Kind != MirTypeKind.Array => false,
+            { Element: not null } when type.Kind is not (MirTypeKind.Array or MirTypeKind.Nullable) => false,
             { IsScalar: true } or { Kind: MirTypeKind.String } => true,
             { Kind: MirTypeKind.Struct } => IsClass(type.Class, isStruct: true),
             { Kind: MirTypeKind.Owner } => IsClass(type.Class, isStruct: false),
             { Kind: MirTypeKind.Array } => IsElement(type.Element),
+            { Kind: MirTypeKind.Nullable } => IsObject(type.Element) && IsValue(type.Element),
             _ => false,
         };
 
-        private bool IsElement(MirType? type) => type is { HasDefault: true } && IsValue(type);
+        /// <summary>
+        /// A type of array elements and of struct fields. Both start as zero and are copied, so they can contain neither
+        /// owners nor a type without such a value.
+        /// </summary>
+        private bool IsElement(MirType? type) => type is { HasDefault: true, IsCopy: true } && IsValue(type);
+
+        /// <summary>An owner that always has an object or array.</summary>
+        private static bool IsObject(MirType? type) => type is { IsOwner: true, IsNullable: false };
 
         private bool IsVariable(MirType type) =>
-            IsValue(type) || (type.IsReference && type.Class == default && IsValue(type.Element));
+            IsValue(type) || type == MirType.Hold || (type.IsReference && type.Class == default && IsValue(type.Element));
 
         private bool IsMethod(MethodId id) => id.Index >= 0 && id.Index < program.Methods.Length;
 
@@ -262,7 +269,7 @@ public static class MirVerifier
                     {
                         case MirStatement.Assign assign:
                             Expect(where, "assignment", TypeOfTarget(method, where, assign.Destination), TypeOf(method, where, assign.Value));
-                            if (assign.Value is MirRvalue.Borrow && !bound.Add(assign.Destination.Root))
+                            if (assign.Value is MirRvalue.Borrow or MirRvalue.Hold && !bound.Add(assign.Destination.Root))
                             {
                                 Errors.Add($"{where}: {assign.Destination} is bound by more than one statement");
                             }
@@ -271,8 +278,16 @@ public static class MirVerifier
                         case MirStatement.Replace replace:
                             Expect(where, "replacement", TypeOfTarget(method, where, replace.Destination, isReplaced: true), TypeOf(method, where, replace.Value));
                             break;
-                        case MirStatement.CheckIndex check:
+                        case MirStatement.Check check:
                             TypeOf(method, where, check.Place);
+                            break;
+                        case MirStatement.Rebind rebind:
+                            if (TypeOf(method, where, rebind.Place) is { } part
+                                && (rebind.Place.Root != rebind.Reference || !rebind.Place.IsReferent || method.Locals[rebind.Reference.Index].Type.Element != part))
+                            {
+                                Errors.Add($"{where}: {rebind.Reference} cannot refer to {rebind.Place}");
+                            }
+
                             break;
                         case MirStatement.Write write:
                             if (TypeOf(method, where, write.Value) is { } written && !IsWritable(written))
@@ -285,10 +300,10 @@ public static class MirVerifier
                             Require(method, where, drop.Owner, t => t.IsOwner, "an owner");
                             break;
                         case MirStatement.StorageDead dead when isElaborated:
-                            Require(method, where, dead.Local, t => t.IsReference, "a reference");
+                            Require(method, where, dead.Local, t => t.IsLoan, "a reference");
                             break;
                         case MirStatement.StorageDead dead:
-                            Require(method, where, dead.Local, t => t.IsOwner || t.IsReference, "an owner or a reference");
+                            Require(method, where, dead.Local, t => t.IsOwner || t.IsLoan, "an owner or a reference");
                             break;
                         default:
                             Errors.Add($"{where}: unknown statement, or not valid in this phase");
@@ -445,6 +460,7 @@ public static class MirVerifier
                     (MirProjection.Field field, MirTypeKind.Owner or MirTypeKind.Struct) => FieldType(type.Class, field.Id),
                     (MirProjection.Index, MirTypeKind.Array) => type.Element,
                     (MirProjection.Index, MirTypeKind.String) => MirType.Char,
+                    (MirProjection.NonNull, MirTypeKind.Nullable) => type.Element,
                     _ => null,
                 };
                 if (type is null)
@@ -499,6 +515,8 @@ public static class MirVerifier
                     return MirType.String;
                 case MirOperand.ConstZero { Type: { Kind: MirTypeKind.Struct } zero } when IsValue(zero):
                     return zero;
+                case MirOperand.ConstNull { Type: { IsNullable: true } nullable } when IsValue(nullable):
+                    return nullable;
                 default:
                     Errors.Add($"{where}: unknown operand");
                     return null;
@@ -542,13 +560,49 @@ public static class MirVerifier
                         return null;
                     }
 
-                    if (!IsValue(referent) || IsCharacter(method, borrow.Place) || (borrow.IsExclusive && !IsMutable(method, borrow.Place)))
+                    if (!IsValue(referent)
+                        || IsCharacter(method, borrow.Place)
+                        || (borrow.IsExclusive && !IsMutable(method, borrow.Place))
+                        || (borrow.IsWidened && (borrow.IsExclusive || !IsObject(referent))))
                     {
                         Errors.Add($"{where}: {borrow.Place} cannot be borrowed");
                         return null;
                     }
 
-                    return MirType.Reference(referent, borrow.IsExclusive);
+                    return MirType.Reference(borrow.IsWidened ? MirType.Nullable(referent) : referent, borrow.IsExclusive);
+
+                case MirRvalue.Hold hold:
+                    if (TypeOf(method, where, hold.Place) is { } held && (!held.IsOwner || hold.Place != hold.Place.WithoutNonNull()))
+                    {
+                        Errors.Add($"{where}: holds {hold.Place} of type {held}");
+                    }
+
+                    return MirType.Hold;
+
+                case MirRvalue.Take take:
+                    var taken = TypeOf(method, where, take.Place);
+                    if (taken is not null && (!taken.IsNullable || take.Place.IsLocal || !IsMutable(method, take.Place)))
+                    {
+                        Errors.Add($"{where}: takes {take.Place} of type {taken}");
+                    }
+
+                    return taken;
+
+                case MirRvalue.IsNull test:
+                    if (TypeOf(method, where, test.Place) is { IsNullable: false } tested)
+                    {
+                        Errors.Add($"{where}: compares {test.Place} of type {tested} with null");
+                    }
+
+                    return MirType.Bool;
+
+                case MirRvalue.Wrap wrap:
+                    Require(method, where, wrap.Source, IsObject, "an owner with an object");
+                    return TypeOf(method, where, new Place(wrap.Source)) is { } wrapped ? MirType.Nullable(wrapped) : null;
+
+                case MirRvalue.Unwrap unwrap:
+                    Require(method, where, unwrap.Source, t => t.IsNullable, "an owner that can be null");
+                    return TypeOf(method, where, new Place(unwrap.Source)) is { IsNullable: true } nullable ? nullable.Element : null;
 
                 case MirRvalue.Convert convert:
                     var converted = TypeOf(method, where, convert.Operand);
@@ -793,7 +847,10 @@ public static class MirVerifier
                 MirRvalue.AllocateArray allocate => ReadAll([allocate.Length]),
                 MirRvalue.LengthOf length => Read(length.Place),
                 MirRvalue.Borrow borrow => Read(borrow.Place),
-                MirRvalue.ReadInput => [],
+                MirRvalue.Hold hold => Read(hold.Place),
+                MirRvalue.Take take => Read(take.Place),
+                MirRvalue.IsNull test => Read(test.Place),
+                MirRvalue.ReadInput or MirRvalue.Wrap or MirRvalue.Unwrap => [],
                 _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
             };
 
@@ -801,7 +858,8 @@ public static class MirVerifier
             {
                 MirStatement.Assign assign => ReadValue(assign.Value).Concat(Write(assign.Destination)),
                 MirStatement.Replace replace => ReadAll([replace.Value]).Concat(Write(replace.Destination)),
-                MirStatement.CheckIndex check => Read(check.Place),
+                MirStatement.Check check => Read(check.Place),
+                MirStatement.Rebind rebind => Read(rebind.Place),
                 MirStatement.Write write => ReadAll([write.Value]),
                 MirStatement.StorageDead or MirStatement.Drop => [],
                 _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}."),

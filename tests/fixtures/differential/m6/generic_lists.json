@@ -1,0 +1,9 @@
+{
+  "id": "generic_lists",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedOutput": "10000000000\r\n10000000001\r\n10000000002\r\n10000000003\r\n10000000004\r\n-1\r\n-1\r\nc\r\nx\r\n",
+  "expectedReason": "generic classes that contain themselves"
+}

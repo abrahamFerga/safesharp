@@ -1,0 +1,9 @@
+{
+  "id": "null_after_or",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 35,
+  "expectedReason": "only one of the two conditions has to be true"
+}

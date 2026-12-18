@@ -1,0 +1,10 @@
+{
+  "id": "null_field_changed",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "start null ",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "null is noticed before the value"
+}

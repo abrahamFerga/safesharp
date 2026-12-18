@@ -1,0 +1,9 @@
+{
+  "id": "constructor_returns_with_reference",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True 1 0\r\nTrue 2 0\r\nTrue 42 4\r\nFalse 1 0\r\n",
+  "expectedReason": "the references of a constructor end before its object is complete, also in an early return"
+}

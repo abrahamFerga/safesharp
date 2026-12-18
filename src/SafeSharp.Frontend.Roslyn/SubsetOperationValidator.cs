@@ -108,9 +108,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         if (operation.ConstantValue is { HasValue: true, Value: var constant } && operation is not IDeclarationExpressionOperation)
         {
             // Constants have no effects, so it does not matter how they are written.
-            if (constant is null || !SubsetTypes.IsCopy(operation.Type))
+            if (constant is null ? !SubsetTypes.IsOwner(operation.Type) : !SubsetTypes.IsCopy(operation.Type))
             {
-                Unsupported(constant is null ? "null" : $"a constant of type '{operation.Type?.ToDisplayString()}'", operation.Syntax.GetLocation());
+                string what = constant is null ? "null" : "a constant";
+                Unsupported(operation.Type is { } type ? $"{what} of type '{type.ToDisplayString()}'" : what, operation.Syntax.GetLocation());
             }
             else if (constant is string text && !text.All(char.IsAscii))
             {
@@ -194,8 +195,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             && accessors.Accessors.All(a => a is { Body: null, ExpressionBody: null });
 
     /// <summary>
-    /// Strings and owners would start as null. Ownership analysis checks that the constructors of a class assign them,
-    /// but a struct can always be created without calling a constructor.
+    /// Strings and owners would start as null. Ownership analysis checks that the constructors of a class assign them
+    /// unless they can be null, but a struct can always be created without calling a constructor.
     /// </summary>
     private static bool IsFieldType(INamedTypeSymbol container, ITypeSymbol type) =>
         SubsetTypes.HasDefault(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type));
@@ -204,6 +205,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
     {
         IForEachLoopOperation loop => [CollectionOf(loop), loop.Body],
+        _ when NullTest.Find(operation) is { Owner: var owner } => [owner],
         _ => operation.ChildOperations,
     };
 
@@ -302,6 +304,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case ISimpleAssignmentOperation assignment:
                 return RejectAssignment(assignment);
 
+            case ICompoundAssignmentOperation { Target: IPropertyReferenceOperation target } when !CanRepeatArguments(target):
+            case IIncrementOrDecrementOperation { Target: IPropertyReferenceOperation changed } when !CanRepeatArguments(changed):
+                return "compound assignment, increment or decrement of an indexer with an argument that is an object, an array or a reference";
+
             case ICompoundAssignmentOperation assignment:
                 return assignment is { IsChecked: false, IsLifted: false }
                     && IsNumeric(assignment.GetInConversion())
@@ -325,6 +331,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case IForEachLoopOperation loop:
                 return RejectForEach(loop);
+
+            case IBinaryOperation or IIsPatternOperation when NullTest.Find(operation) is not null:
+                return null;
 
             case IBinaryOperation binary:
                 return RejectBinary(binary);
@@ -393,12 +402,32 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         if (assignment.IsRef)
         {
-            return "assignment of a reference";
+            // The loan of the variable covers everything that it can reach, but nothing else.
+            return Variable(assignment.Target) is { } target && SymbolEqualityComparer.Default.Equals(target, Variable(Root(assignment.Value)))
+                ? null
+                : "assignment of a reference to anything other than a part of what the same variable refers to";
         }
 
         return SubsetTypes.IsOwner(assignment.Type) && assignment.Parent is not (IExpressionStatementOperation or IObjectOrCollectionInitializerOperation)
             ? "use of an owner assignment as a value"
             : null;
+    }
+
+    private static ISymbol? Variable(IOperation operation) => operation switch
+    {
+        ILocalReferenceOperation local => local.Local,
+        IParameterReferenceOperation parameter => parameter.Parameter,
+        _ => null,
+    };
+
+    private static IOperation Root(IOperation place)
+    {
+        while ((place is IFieldReferenceOperation field ? field.Instance : (place as IArrayElementReferenceOperation)?.ArrayReference) is { } container)
+        {
+            place = container;
+        }
+
+        return place;
     }
 
     private static string? RejectPropertyReference(IPropertyReferenceOperation reference)
@@ -412,6 +441,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         });
         return supported ? null : $"property '{property.ToDisplayString()}'";
     }
+
+    /// <summary>Reading and then assigning a property passes the arguments twice, which moves an owner twice.</summary>
+    private static bool CanRepeatArguments(IPropertyReferenceOperation reference) =>
+        reference.Property.Parameters.All(p => p.RefKind == RefKind.None && SubsetTypes.IsCopy(p.Type));
 
     private static string? RejectForEach(IForEachLoopOperation loop)
     {
@@ -501,9 +534,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         }
 
         var node = argument.Syntax;
-        while (node is ExpressionSyntax && node.Parent is ParenthesizedExpressionSyntax parenthesized)
+        while (node is ExpressionSyntax && node.Parent is ParenthesizedExpressionSyntax or PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression })
         {
-            node = parenthesized;
+            node = node.Parent;
         }
 
         if ((node as ArgumentSyntax ?? node.Parent as ArgumentSyntax) is not { } syntax)

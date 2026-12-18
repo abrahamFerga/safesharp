@@ -8,7 +8,8 @@ namespace SafeSharp.UnitTests;
 /// Property test of ownership and borrow analysis on random control flow graphs, including irreducible ones that no C#
 /// source produces. The expected results come from visiting every reachable combination of block, live owners and bound
 /// references, which is exact but exponential in the number of locals. Accepted programs then run on a model heap along
-/// random paths.
+/// random paths. For owners that can be null, the combinations also contain the moved parts and what is known about null,
+/// and the model heap notices if a program could see a difference from C#.
 /// </summary>
 public class RandomMirTests
 {
@@ -21,10 +22,13 @@ public class RandomMirTests
 
     private static readonly MirType Box = MirType.Owner(new ClassId(0));
     private static readonly MirType Pair = MirType.Owner(new ClassId(1));
+    private static readonly MirType Node = MirType.Nullable(MirType.Owner(new ClassId(2)));
+    private static readonly Place C = new(new LocalId(1));
     private static readonly ImmutableArray<MirClass> Classes =
     [
         new(new ClassId(0), "Box", [new MirField("Value", MirType.Int32), new MirField("Other", MirType.Int32)]),
         new(new ClassId(1), "Pair", [new MirField("Number", MirType.Int32), new MirField("First", Box), new MirField("Second", Box)]),
+        new(new ClassId(2), "Node", [new MirField("Number", MirType.Int32), new MirField("First", Node), new MirField("Second", Node)]),
     ];
 
     public enum Shape
@@ -35,6 +39,9 @@ public class RandomMirTests
 
         /// <summary>The three owners own objects that own two more.</summary>
         Nested,
+
+        /// <summary>The three owners are null or nodes of trees.</summary>
+        Nullable,
     }
 
     [Theory]
@@ -45,9 +52,14 @@ public class RandomMirTests
     [InlineData(Shape.Arrays, 2, 100)]
     [InlineData(Shape.Nested, 2, 100)]
     [InlineData(Shape.Nested, 3, 50)]
+    [InlineData(Shape.Nullable, 0, 500)]
+    [InlineData(Shape.Nullable, 2, 100)]
+    [InlineData(Shape.Nullable, 3, 50)]
     public void Analysis_is_exact_and_accepted_programs_are_memory_safe(Shape shape, int referenceCount, int minimumAccepted)
     {
         int accepted = 0;
+        int skipped = 0;
+        int withoutProof = 0;
         for (int seed = 0; seed < 4_000; seed++)
         {
             var random = new Random(seed);
@@ -57,25 +69,49 @@ public class RandomMirTests
             var result = OwnershipAnalysis.Run(program);
             var diagnostics = result.Diagnostics.AddRange(BorrowAnalysis.Run(program));
 
-            var expected = Expectation.Of(program.Methods[0]);
-            string[] actual = [.. diagnostics.Select(d => $"{d.Code} at {d.Span!.StartLine}").Distinct().Order(StringComparer.Ordinal)];
-            Assert.True(
-                expected.Diagnostics.SequenceEqual(actual),
-                $"seed {seed}: expected [{string.Join(", ", expected.Diagnostics)}], actual [{string.Join(", ", actual)}]\n{MirPrinter.Print(program)}");
+            if (Expectation.Of(program.Methods[0]) is not { } expected)
+            {
+                skipped++;
+                continue;
+            }
+
+            string[] actual = Lines(diagnostics);
+            string Difference() => $"seed {seed}: expected [{string.Join(", ", expected.Diagnostics)}], actual [{string.Join(", ", actual)}]\n{Print(program)}";
+            if (shape == Shape.Nullable)
+            {
+                // The model does not distinguish whether a part was moved on every path.
+                Assert.True(WithoutCertainty(expected.Diagnostics).SetEquals(WithoutCertainty(actual)), Difference());
+            }
+            else
+            {
+                Assert.True(expected.Diagnostics.SequenceEqual(actual), Difference());
+            }
+
+            bool isProven = true;
+            if (shape == Shape.Nullable && diagnostics.IsEmpty)
+            {
+                string[] unproven = Lines(NullAnalysis.Run(program));
+                Assert.True(
+                    expected.Unproven.SequenceEqual(unproven),
+                    $"seed {seed}: expected [{string.Join(", ", expected.Unproven)}], actual [{string.Join(", ", unproven)}]\n{Print(program)}");
+                isProven = unproven.Length == 0;
+                withoutProof += isProven ? 0 : 1;
+            }
+
             if (!diagnostics.IsEmpty)
             {
                 // The verifier must find every wrong loan on its own.
                 Assert.False(
                     result.Program is { } invalid && MirVerifier.TryVerify(invalid, out _, out _),
-                    $"seed {seed}: the verifier accepts\n{MirPrinter.Print(program)}");
+                    $"seed {seed}: the verifier accepts\n{Print(program)}");
             }
             else
             {
                 // Lexical scopes always give every block one set of bound references, but these graphs may not.
                 var elaborated = result.Program!;
                 bool isValid = MirVerifier.TryVerify(elaborated, out _, out var errors);
-                Assert.True(isValid == expected.IsExact, $"seed {seed}: {string.Join('\n', errors)}\n{MirPrinter.Print(elaborated)}");
-                accepted += isValid ? 1 : 0;
+                Assert.True(isValid == expected.IsExact, $"seed {seed}: {string.Join('\n', errors)}\n{Print(elaborated)}");
+                accepted += isValid && isProven ? 1 : 0;
                 for (int mutation = 0; isValid && mutation < 4; mutation++)
                 {
                     CheckMutant(elaborated, random, seed);
@@ -83,13 +119,28 @@ public class RandomMirTests
 
                 for (int walk = 0; isValid && walk < 20; walk++)
                 {
-                    new ModelMachine(elaborated.Methods[0]).Run(random);
+                    try
+                    {
+                        new ModelMachine(elaborated.Methods[0], isProven).Run(random);
+                    }
+                    catch (Xunit.Sdk.XunitException e)
+                    {
+                        Assert.Fail($"seed {seed}: {e.Message}\n{Print(elaborated)}");
+                    }
                 }
             }
         }
 
         // Guards against a generator that only explores one side.
         Assert.InRange(accepted, minimumAccepted, 3_600);
+        Assert.InRange(skipped, 0, shape == Shape.Nullable ? 40 : 0);
+        Assert.True(shape != Shape.Nullable || withoutProof > 100, $"only {withoutProof} programs need a proof that they do not have");
+
+        static string[] Lines(IEnumerable<CompilerDiagnostic> diagnostics) =>
+            [.. diagnostics.Select(d => $"{d.Code} at {d.Span!.StartLine}").Distinct().Order(StringComparer.Ordinal)];
+
+        static HashSet<string> WithoutCertainty(IEnumerable<string> diagnostics) =>
+            [.. diagnostics.Select(d => d.Replace(DiagnosticCodes.MaybeMoved, DiagnosticCodes.UseAfterMove, StringComparison.Ordinal))];
     }
 
     /// <summary>
@@ -129,16 +180,35 @@ public class RandomMirTests
         {
             try
             {
-                new ModelMachine(mutant.Methods[0]).Run(random);
+                new ModelMachine(mutant.Methods[0], isAnalyzed: false).Run(random);
             }
             catch (Xunit.Sdk.XunitException e)
             {
-                Assert.Fail($"seed {seed}: the verifier accepts a program where {e.Message}\n{MirPrinter.Print(mutant)}");
+                Assert.Fail($"seed {seed}: the verifier accepts a program where {e.Message}\n{Print(mutant)}");
             }
         }
     }
 
-    private static bool IsReference(LocalId local, MirMethod method) => method.Locals[local.Index].Type.IsReference;
+    /// <summary>The program with the line of every statement of the main method, which the diagnostics name.</summary>
+    private static string Print(MirProgram program)
+    {
+        var lines = new Queue<int?>(program.Methods[0].Blocks.SelectMany(b => b.Statements
+            .Select(s => s switch
+            {
+                MirStatement.Assign assign => assign.Span?.StartLine,
+                MirStatement.Replace replace => replace.Span?.StartLine,
+                MirStatement.Check check => check.Span?.StartLine,
+                MirStatement.Rebind rebind => rebind.Span?.StartLine,
+                _ => null,
+            })
+            .Append((b.Terminator as MirTerminator.Call)?.Span?.StartLine)));
+        string text = MirPrinter.Print(program);
+        int start = text.IndexOf("  bb0:", StringComparison.Ordinal);
+        return text[..start] + string.Join('\n', text[start..].Split('\n').Select(l =>
+            l.StartsWith("    ", StringComparison.Ordinal) && lines.TryDequeue(out var line) ? $"{line,6}{l}" : l));
+    }
+
+    private static bool IsReference(LocalId local, MirMethod method) => method.Locals[local.Index].Type.IsLoan;
 
     /// <summary>
     /// <c>int Main()</c> with a bool, an int, three owners and some references. All but the references are initialized at
@@ -147,7 +217,7 @@ public class RandomMirTests
     private sealed class Generator(Random random, Shape shape, int referenceCount)
     {
         private static readonly Place N = new(new LocalId(Integer));
-        private readonly MirType _owned = shape switch { Shape.Objects => Box, Shape.Arrays => MirType.Int32Array, _ => Pair };
+        private readonly MirType _owned = shape switch { Shape.Objects => Box, Shape.Arrays => MirType.Int32Array, Shape.Nested => Pair, _ => Node };
         private readonly List<MirLocal> _locals = [];
         private readonly List<MirStatement> _statements = [];
         private int _line;
@@ -190,14 +260,17 @@ public class RandomMirTests
             var takes = new MirType[] { _owned };
             MirType[] uses = referenceCount > 0 ? [_locals[FirstReference].Type, _owned] : takes;
             var blocks = new MirBlock[blockCount];
+
+            // No block may jump to the entry block: it would initialize the owners again.
+            var terminators = Enumerable.Range(0, blockCount).Select(_ => RandomTerminator(blockCount)).ToArray();
+            var tests = terminators.Select(t => shape == Shape.Nullable && t is MirTerminator.CondBranch branch ? InsertNullTest(branch, bodies) : []).ToArray();
             for (int i = 0; i < blockCount; i++)
             {
-                // No block may jump to the entry block: it would initialize the owners again.
-                var terminator = RandomTerminator(blockCount);
+                var terminator = terminators[i];
                 IEnumerable<MirStatement> scopeEnds = terminator is MirTerminator.Return
                     ? Enumerable.Range(FirstOwner, OwnerCount).Select(o => new MirStatement.StorageDead(new LocalId(o)))
                     : [];
-                blocks[i] = new MirBlock([.. bodies[i].SelectMany(s => s), .. scopeEnds], terminator);
+                blocks[i] = new MirBlock([.. bodies[i].SelectMany(s => s), .. tests[i], .. scopeEnds], terminator);
             }
 
             return new MirProgram(
@@ -233,20 +306,44 @@ public class RandomMirTests
         private LocalId AnyOwner() => new(FirstOwner + random.Next(OwnerCount));
 
         /// <summary>Stores a new object or array in a place, with temporaries for the objects that it owns.</summary>
-        private void AssignNew(Place destination, MirType type)
+        /// <param name="depth">The deeper an owner is, the more often it is null.</param>
+        private void AssignNew(Place destination, MirType type, int depth = 0)
         {
-            MirRvalue value = type.Kind == MirTypeKind.Array
-                ? new MirRvalue.AllocateArray(MirType.Int32, new MirOperand.Copy(N))
-                : new MirRvalue.Construct(type.Class, [.. Classes[type.Class.Index].Fields.Select(f =>
-                    f.Type.IsOwner ? new MirOperand.Move(NewTemporary(f.Type)) : MirOperand.ConstInt32(1)).ToArray()]);
+            MirRvalue value = type.Kind switch
+            {
+                MirTypeKind.Array => new MirRvalue.AllocateArray(MirType.Int32, new MirOperand.Copy(N)),
+                MirTypeKind.Nullable when random.Next(4) <= depth => new MirRvalue.Use(new MirOperand.ConstNull(type)),
+                MirTypeKind.Nullable => new MirRvalue.Wrap(NewTemporary(type.Element!, depth)),
+                _ => new MirRvalue.Construct(type.Class, [.. Classes[type.Class.Index].Fields.Select(f =>
+                    f.Type.IsOwner ? new MirOperand.Move(NewTemporary(f.Type, depth + 1)) : MirOperand.ConstInt32(1)).ToArray()]),
+            };
             Assign(destination, value);
         }
 
-        private LocalId NewTemporary(MirType type)
+        private LocalId NewTemporary(MirType type, int depth = 0)
         {
             var temporary = AddLocal(type, MirLocalKind.Temporary, null);
-            AssignNew(new Place(temporary), type);
+            AssignNew(new Place(temporary), type, depth);
             return temporary;
+        }
+
+        /// <summary>
+        /// The comparison with null that decides a branch, and something behind it that needs the result. Without it, few
+        /// programs would prove anything.
+        /// </summary>
+        private MirStatement[] InsertNullTest(MirTerminator.CondBranch branch, List<MirStatement[]>[] bodies)
+        {
+            var (place, type) = AnyPart(new Place(AnyOwner()), _owned);
+            if (!type.IsNullable)
+            {
+                return [];
+            }
+
+            Access(place.NonNull().Field(new FieldId(0)), MirType.Int32, canWrite: true);
+            var body = bodies[branch.IfFalse.Index];
+            body.Insert(random.Next(body.Count + 1), TakeStatements());
+            Assign(C, new MirRvalue.IsNull(place));
+            return TakeStatements();
         }
 
         /// <summary>A place and the steps of its type, down to a random depth.</summary>
@@ -260,6 +357,11 @@ public class RandomMirTests
                 }
                 else
                 {
+                    if (type.IsNullable)
+                    {
+                        (place, type) = (place.NonNull(isAsserted: random.Next(5) > 0), type.Element!);
+                    }
+
                     var fields = Classes[type.Class.Index].Fields;
                     int field = random.Next(fields.Length);
                     (place, type) = (place.Field(new FieldId(field)), fields[field].Type);
@@ -280,7 +382,7 @@ public class RandomMirTests
                 }
                 else if (place.Indexes.Any() && random.Next(3) == 0)
                 {
-                    _statements.Add(new MirStatement.CheckIndex(place, NextSpan()));
+                    _statements.Add(new MirStatement.Check(place, NextSpan()));
                 }
                 else
                 {
@@ -296,6 +398,20 @@ public class RandomMirTests
                 var value = NewTemporary(type);
                 _statements.Add(new MirStatement.Replace(place, new MirOperand.Move(value), NextSpan()));
             }
+            else if (type.IsNullable && canWrite && !place.IsLocal && random.Next(2) == 0)
+            {
+                // The previous object is freed first, so the new one must not be a part of it. The compiler uses a temporary.
+                int other = (place.Root.Index - FirstOwner + random.Next(1, OwnerCount)) % OwnerCount;
+                Assign(new Place(new LocalId(FirstOwner + (other + OwnerCount) % OwnerCount)), new MirRvalue.Take(place));
+                if (random.Next(2) == 0)
+                {
+                    _statements.Add(new MirStatement.Replace(place, new MirOperand.Move(AnyOwner()), NextSpan()));
+                }
+            }
+            else if (type.IsNullable)
+            {
+                Assign(C, new MirRvalue.IsNull(place));
+            }
             else if (type.Kind == MirTypeKind.Array)
             {
                 Assign(new Place(LocalId.Return), new MirRvalue.LengthOf(place));
@@ -310,6 +426,11 @@ public class RandomMirTests
         {
             switch (random.Next(referenceCount > 0 ? 5 : 4))
             {
+                case 0 when shape == Shape.Nullable && random.Next(4) == 0:
+                    var owner = AddLocal(_owned.Element!, MirLocalKind.Temporary, null);
+                    Assign(new Place(owner), new MirRvalue.Unwrap(AnyOwner()));
+                    Assign(new Place(AnyOwner()), new MirRvalue.Wrap(owner));
+                    break;
                 case 0:
                     Assign(new Place(AnyOwner()), new MirRvalue.Use(new MirOperand.Move(AnyOwner())));
                     break;
@@ -329,19 +450,32 @@ public class RandomMirTests
         private void InsertReference(List<MirStatement[]>[] bodies, int number)
         {
             var parent = number > 0 && random.Next(3) == 0 ? _locals[FirstReference + random.Next(number)] : null;
+            if (parent?.Type.IsReference == false)
+            {
+                parent = null;
+            }
+
             var (place, type) = parent is not null ? AnyPart(new Place(parent.Id).Referent(), parent.Type.Referent)
                 : random.Next(4) == 0 ? (N, MirType.Int32)
                 : AnyPart(new Place(AnyOwner()), _owned);
             bool isExclusive = parent?.Type.Kind != MirTypeKind.SharedReference && random.Next(2) == 0;
+            bool isWidened = false;
+            if (type.IsNullable && random.Next(4) == 0)
+            {
+                // The object of an owner that can be null.
+                (place, type) = (place.NonNull(isAsserted: random.Next(5) > 0), type.Element!);
+                isWidened = !isExclusive && random.Next(2) == 0;
+                type = isWidened ? MirType.Nullable(type) : type;
+            }
 
-            // References come directly after the int, before all temporaries.
+            // References come directly after the int, before all temporaries. Calls need the first one.
             var reference = new LocalId(FirstReference + number);
-            InsertLocal(new MirLocal(reference, MirType.Reference(type, isExclusive), MirLocalKind.User, $"r{number}"), bodies);
-            Assign(new Place(reference), new MirRvalue.Borrow(place, isExclusive));
+            bool isHold = number > 0 && type.IsOwner && place == place.WithoutNonNull() && random.Next(4) == 0;
+            var referenceType = isHold ? MirType.Hold : MirType.Reference(type, isExclusive);
+            InsertLocal(new MirLocal(reference, referenceType, MirLocalKind.User, $"r{number}"), bodies);
+            Assign(new Place(reference), isHold ? new MirRvalue.Hold(place) : new MirRvalue.Borrow(place, isExclusive, isWidened));
             var borrow = TakeStatements();
-            var (used, usedType) = AnyPart(new Place(reference).Referent(), type);
-            Access(used, usedType, isExclusive);
-            var use = TakeStatements();
+            MirStatement[] use = isHold ? [] : UseReference();
             MirStatement[] end = [new MirStatement.StorageDead(reference)];
 
             var home = bodies[random.Next(bodies.Length)];
@@ -349,6 +483,14 @@ public class RandomMirTests
             home.Insert(start, borrow);
             int middle = random.Next(start + 1, home.Count + 1);
             home.Insert(middle, use);
+            if (!isHold && type.IsNullable && random.Next(2) == 0)
+            {
+                var part = new Place(reference).Referent().NonNull(isAsserted: random.Next(5) > 0).Field(new FieldId(random.Next(1, 3)));
+                home.Insert(middle, [new MirStatement.Rebind(reference, part, NextSpan())]);
+                home.Insert(middle, UseReference());
+                middle += 2;
+            }
+
             if (random.Next(4) > 0)
             {
                 home.Insert(random.Next(middle + 1, home.Count + 1), end);
@@ -357,6 +499,13 @@ public class RandomMirTests
             {
                 var other = bodies[random.Next(bodies.Length)];
                 other.Insert(random.Next(other.Count + 1), end);
+            }
+
+            MirStatement[] UseReference()
+            {
+                var (used, usedType) = AnyPart(new Place(reference).Referent(), type);
+                Access(used, usedType, isExclusive);
+                return TakeStatements();
             }
         }
 
@@ -375,6 +524,8 @@ public class RandomMirTests
                     {
                         MirRvalue.Use use => new MirRvalue.Use(ShiftOperand(use.Operand)),
                         MirRvalue.Construct construct => construct with { Fields = [.. construct.Fields.Select(ShiftOperand)] },
+                        MirRvalue.Wrap wrap => new MirRvalue.Wrap(Shift(wrap.Source)),
+                        MirRvalue.Unwrap unwrap => new MirRvalue.Unwrap(Shift(unwrap.Source)),
                         var value => value,
                     },
                 },
@@ -477,12 +628,26 @@ public class RandomMirTests
         Move,
         BorrowShared,
         BorrowExclusive,
+        Hold,
+
+        /// <summary>The reference refers to another place now.</summary>
+        Rebind,
         End,
     }
 
     /// <param name="Place">What is accessed, or the reference whose scope ends.</param>
-    /// <param name="Reference">The reference that is bound by a borrow.</param>
-    private readonly record struct Step(Effect Effect, Place Place, int Line, LocalId Reference = default);
+    /// <param name="Reference">The reference or hold that is bound by a borrow.</param>
+    /// <param name="Target">Where the same owner can be found at the end of the statement, for a move or a borrow.</param>
+    /// <param name="Object">The place that certainly has an object at the end of the statement.</param>
+    /// <param name="NeedsObject">Whether the owner must not be null.</param>
+    private readonly record struct Step(
+        Effect Effect,
+        Place Place,
+        int Line,
+        LocalId Reference = default,
+        (Place From, Place To)? Target = null,
+        Place? Object = null,
+        bool NeedsObject = false);
 
     private static IEnumerable<Step> Steps(MirBlock block, MirMethod method)
     {
@@ -493,7 +658,7 @@ public class RandomMirTests
                 case MirStatement.StorageDead dead when IsReference(dead.Local, method):
                     yield return new Step(Effect.End, new Place(dead.Local), 0);
                     break;
-                case MirStatement.CheckIndex check:
+                case MirStatement.Check check:
                     foreach (var step in Access(Effect.Read, check.Place, check.Span))
                     {
                         yield return step;
@@ -501,23 +666,58 @@ public class RandomMirTests
 
                     break;
                 case MirStatement.Replace replace:
-                    foreach (var step in Operand(replace.Value, replace.Span).Concat(Access(Effect.Write, replace.Destination, replace.Span)))
+                    foreach (var step in Operand(replace.Value, replace.Span, replace.Destination).Concat(Access(Effect.Write, replace.Destination, replace.Span)))
                     {
                         yield return step;
                     }
 
                     break;
+                case MirStatement.Rebind rebind:
+                    bool isExclusive = method.Locals[rebind.Reference.Index].Type.Kind == MirTypeKind.ExclusiveReference;
+                    yield return new Step(isExclusive ? Effect.BorrowExclusive : Effect.BorrowShared, rebind.Place, rebind.Span!.StartLine)
+                    {
+                        Target = (rebind.Place, new Place(rebind.Reference).Referent()),
+                    };
+                    yield return new Step(Effect.Rebind, new Place(rebind.Reference), rebind.Span!.StartLine);
+                    break;
+                case MirStatement.Assign { Value: MirRvalue.Hold hold } assign:
+                    yield return new Step(Effect.Hold, hold.Place, assign.Span!.StartLine, assign.Destination.Root);
+                    break;
                 case MirStatement.Assign { Value: MirRvalue.Borrow borrow } assign:
+                    var referent = assign.Destination.Referent();
                     foreach (var step in Access(borrow.IsExclusive ? Effect.BorrowExclusive : Effect.BorrowShared, borrow.Place, assign.Span))
                     {
-                        yield return step.Effect == Effect.Read ? step : step with { Reference = assign.Destination.Root };
+                        yield return step.Effect == Effect.Read ? step : step with
+                        {
+                            Reference = assign.Destination.Root,
+                            Target = (borrow.Place, borrow.IsWidened ? referent.NonNull() : referent),
+                            Object = borrow.IsWidened ? referent : null,
+                        };
                     }
 
                     break;
                 case MirStatement.Assign assign:
                     var read = assign.Value switch
                     {
-                        MirRvalue.Use use => Operand(use.Operand, assign.Span),
+                        MirRvalue.Use use => Operand(use.Operand, assign.Span, assign.Destination),
+                        MirRvalue.IsNull test => Access(Effect.Read, test.Place, assign.Span),
+                        MirRvalue.Take take => Access(Effect.Move, take.Place, assign.Span).Select(s => s with { Target = (take.Place, assign.Destination) }),
+                        MirRvalue.Wrap wrap =>
+                        [
+                            new Step(Effect.Move, new Place(wrap.Source), assign.Span!.StartLine)
+                            {
+                                Target = (new Place(wrap.Source), assign.Destination.NonNull()),
+                                Object = assign.Destination,
+                            },
+                        ],
+                        MirRvalue.Unwrap unwrap =>
+                        [
+                            new Step(Effect.Move, new Place(unwrap.Source), assign.Span!.StartLine)
+                            {
+                                Target = (new Place(unwrap.Source).NonNull(), assign.Destination),
+                                NeedsObject = true,
+                            },
+                        ],
                         MirRvalue.Construct construct => construct.Fields.SelectMany(f => Operand(f, assign.Span)),
                         MirRvalue.AllocateArray allocate => Operand(allocate.Length, assign.Span),
                         MirRvalue.LengthOf length => Access(Effect.Read, length.Place, assign.Span),
@@ -551,15 +751,23 @@ public class RandomMirTests
         }
     }
 
-    private static IEnumerable<Step> Operand(MirOperand operand, SourceSpan? span) => operand switch
+    private static IEnumerable<Step> Operand(MirOperand operand, SourceSpan? span, Place? target = null) => operand switch
     {
         MirOperand.Copy copy => Access(Effect.Read, copy.Place, span),
-        MirOperand.Move move => [new Step(Effect.Move, new Place(move.Source), span!.StartLine)],
+        MirOperand.Move move => [new Step(Effect.Move, new Place(move.Source), span!.StartLine, Target: target is { } to ? (new Place(move.Source), to) : null)],
         _ => [],
     };
 
     private static IEnumerable<Step> Access(Effect effect, Place place, SourceSpan? span) =>
         place.Indexes.Select(i => new Step(Effect.Read, new Place(i), span!.StartLine)).Append(new Step(effect, place, span!.StartLine));
+
+    /// <summary>The place whose comparison with null decides where the block goes.</summary>
+    private static Place? NullTest(MirBlock block) => block is
+    {
+        Terminator: MirTerminator.CondBranch,
+        Statements: [.., MirStatement.Assign { Value: MirRvalue.IsNull { Place: var place }, Destination: var destination }],
+    }
+        && destination == C ? place : null;
 
     /// <summary>One contains the other. All indexes are the same variable here.</summary>
     private static bool IsRelated(Place a, Place b) => a.Root == b.Root && a.Path.Zip(b.Path).All(p => p.First == p.Second);
@@ -568,27 +776,237 @@ public class RandomMirTests
     /// Whether every block always starts with the same references bound, each is bound when it is used or ended, none is
     /// left at the end, and none ends before another one that was borrowed through it.
     /// </param>
-    private sealed record Expectation(string[] Diagnostics, bool IsExact)
+    /// <param name="Unproven">The uses of owners that can be null, if there are no other diagnostics.</param>
+    private sealed record Expectation(string[] Diagnostics, bool IsExact, string[] Unproven)
     {
-        public static Expectation Of(MirMethod method)
+        /// <summary>What one path knows about owners that can be null.</summary>
+        private sealed class Knowledge
+        {
+            /// <summary>The parts without an owner, the line of the move, and the variable that has the owner now.</summary>
+            private readonly SortedList<string, (Place Place, int Line, LocalId? Holder)> _missing = new(StringComparer.Ordinal);
+            private readonly SortedList<string, Place> _objects = new(StringComparer.Ordinal);
+
+            /// <summary>What the end of the statement makes true.</summary>
+            private readonly List<Place> _moved = [];
+            private readonly List<string> _held = [];
+            private (Place Place, int Line)? _taken;
+
+            public Knowledge()
+            {
+            }
+
+            private Knowledge(Knowledge other)
+            {
+                _missing = new(other._missing, StringComparer.Ordinal);
+                _objects = new(other._objects, StringComparer.Ordinal);
+            }
+
+            public string Key => string.Join(' ', _missing.Select(m => $"{m.Key}:{m.Value.Line}:{m.Value.Holder}")) + "|" + string.Join(' ', _objects.Keys);
+
+            /// <summary>The same for a path that goes on where a place is null or is not.</summary>
+            public Knowledge Branch(Place? tested, bool isNull)
+            {
+                var result = new Knowledge(this);
+                if (tested is { } place && !isNull)
+                {
+                    result.AddObject(place);
+                }
+                else if (tested is { IsLocal: true } holder)
+                {
+                    foreach (string part in _missing.Where(m => m.Value.Holder == holder.Root).Select(m => m.Key))
+                    {
+                        result._missing.Remove(part);
+                    }
+                }
+
+                return result;
+            }
+
+            /// <summary>Returns whether the step uses a place that has no owner, and reports the line of unproven uses.</summary>
+            public bool Apply(Step step, MirMethod method, Action<int> reportUnproven, Action<int> reportLost)
+            {
+                var place = step.Place;
+                var root = new Place(place.Root);
+                bool isMove = step.Effect == Effect.Move;
+                if (step.Effect is Effect.End or Effect.Rebind)
+                {
+                    foreach (var (part, line, _) in _missing.Values.Where(m => m.Place.IsWithin(root)))
+                    {
+                        reportLost(line);
+                    }
+
+                    Forget(root, isAlsoMissing: true);
+                    Finish(target: null);
+                    return false;
+                }
+
+                for (int i = 0; i < place.Path.Length; i++)
+                {
+                    if (place.Path[i] is MirProjection.NonNull { IsAsserted: var isAsserted } && !IsObject(place.Prefix(i)))
+                    {
+                        if (!isAsserted)
+                        {
+                            reportUnproven(step.Line);
+                        }
+
+                        AddObject(place.Prefix(i));
+                    }
+                }
+
+                if (step.NeedsObject && !IsObject(place))
+                {
+                    reportUnproven(step.Line);
+                }
+
+                // A reference in a call gives the method everything behind it.
+                var used = isMove && IsReference(place.Root, method) ? place.Referent() : place;
+                bool isBroken = _missing.Values.Any(m => step.Effect == Effect.Write
+                    ? place.IsWithin(m.Place) && place != m.Place
+                    : used.IsWithin(m.Place) || (step.Effect is not (Effect.Read or Effect.Hold) && m.Place.IsWithin(used)));
+                if (step.Target is { } target)
+                {
+                    _moved.AddRange(_objects.Values.Where(o => o.IsWithin(target.From)).Select(o => o.Rebase(target.From, target.To)));
+                }
+
+                if (step.Object is { } created)
+                {
+                    _moved.Add(created);
+                }
+
+                if (isMove || (step.Effect == Effect.BorrowExclusive && place.IsLocal))
+                {
+                    foreach (string part in _missing.Where(m => place.IsLocal && m.Value.Holder == place.Root).Select(m => m.Key).ToArray())
+                    {
+                        _missing[part] = _missing[part] with { Holder = null };
+                        if (isMove && step.Target is { } next && next.To.WithoutNonNull().IsLocal)
+                        {
+                            _held.Add(part);
+                        }
+                    }
+                }
+
+                if (isMove || step.Effect is Effect.Write or Effect.BorrowExclusive)
+                {
+                    Forget(place, isAlsoMissing: step.Effect != Effect.BorrowExclusive);
+                }
+
+                if (isMove && !place.IsLocal)
+                {
+                    _taken = (place, step.Line);
+                }
+
+                if (step.Reference.Index > 0)
+                {
+                    Forget(new Place(step.Reference), isAlsoMissing: true);
+                }
+
+                if (step.Effect == Effect.Write || step.Reference.Index > 0)
+                {
+                    Finish(step.Effect == Effect.Write ? place : null);
+                }
+
+                return isBroken;
+            }
+
+            private bool IsObject(Place place) => _objects.ContainsKey(KeyOf(place));
+
+            private void AddObject(Place place) => _objects[KeyOf(place)] = place;
+
+            /// <summary>The same for proven and asserted parts.</summary>
+            private static string KeyOf(Place place) => place.ToString().Replace("!!", "!", StringComparison.Ordinal);
+
+            private void Forget(Place container, bool isAlsoMissing)
+            {
+                foreach (string key in _objects.Where(o => o.Value.IsWithin(container)).Select(o => o.Key).ToArray())
+                {
+                    _objects.Remove(key);
+                }
+
+                foreach (string key in _missing.Where(m => isAlsoMissing && m.Value.Place.IsWithin(container)).Select(m => m.Key).ToArray())
+                {
+                    _missing.Remove(key);
+                }
+            }
+
+            private void Finish(Place? target)
+            {
+                if (target is { IsLocal: true } written)
+                {
+                    foreach (string part in _missing.Where(m => m.Value.Holder == written.Root).Select(m => m.Key).ToArray())
+                    {
+                        _missing[part] = _missing[part] with { Holder = null };
+                    }
+
+                    foreach (string part in _held.Where(_missing.ContainsKey))
+                    {
+                        _missing[part] = _missing[part] with { Holder = written.Root };
+                    }
+                }
+
+                if (_taken is { } taken)
+                {
+                    _missing[KeyOf(taken.Place)] = (taken.Place, taken.Line, target?.Root);
+                }
+
+                _moved.ForEach(AddObject);
+                _moved.Clear();
+                _held.Clear();
+                _taken = null;
+            }
+        }
+
+        private const int MaximumStates = 4_000;
+        private const int MaximumKeyLength = 500;
+
+        /// <summary>
+        /// Returns null if there are too many combinations. Their number has no limit if a loop puts an object that is
+        /// known not to be null into another one, again and again.
+        /// </summary>
+        public static Expectation? Of(MirMethod method)
         {
             var steps = method.Blocks.Select(b => Steps(b, method).ToArray()).ToArray();
             var borrows = steps.SelectMany(s => s).Where(s => s.Reference.Index > 0).ToArray();
             var found = new HashSet<string>();
+            var unproven = new HashSet<string>();
 
             // For every use of an owner, whether some path reaches it with the owner live, and whether some path does without.
             var seen = new Dictionary<Step, (bool Live, bool Dead)>();
             bool isExact = true;
-            var visited = new HashSet<(int Block, long Live, long Bound)> { (0, 0, 0) };
-            var pending = new Stack<(int Block, long Live, long Bound)>(visited);
+            var visited = new HashSet<(int Block, long Live, long Bound, string Known)> { (0, 0, 0, new Knowledge().Key) };
+            var pending = new Stack<(int Block, long Live, long Bound, Knowledge Known)>([(0, 0, 0, new Knowledge())]);
             while (pending.TryPop(out var state))
             {
-                var (block, live, bound) = state;
+                if (visited.Count > MaximumStates || state.Known.Key.Length > MaximumKeyLength)
+                {
+                    return null;
+                }
+
+                var (block, live, bound, known) = state;
+                known = known.Branch(null, isNull: false);
                 foreach (var step in steps[block])
                 {
                     var root = step.Place.Root;
                     long bit = 1L << root.Index;
-                    var loans = borrows.Where(b => (bound & (1L << b.Reference.Index)) != 0 && IsRelated(b.Place, step.Place)).ToArray();
+                    if (known.Apply(
+                        step,
+                        method,
+                        line => unproven.Add($"{DiagnosticCodes.MayBeNull} at {line}"),
+                        line => found.Add($"{DiagnosticCodes.MoveOutOfBorrow} at {line}")))
+                    {
+                        found.Add($"{DiagnosticCodes.UseAfterMove} at {step.Line}");
+                    }
+
+                    if (step.Effect == Effect.Rebind)
+                    {
+                        isExact &= (bound & bit) != 0;
+                        continue;
+                    }
+
+                    // A hold only protects the way to the owner, so it does not matter what happens inside the object.
+                    var loans = borrows.Where(b => (bound & (1L << b.Reference.Index)) != 0
+                        && (b.Effect == Effect.Hold ? b.Place.IsWithin(step.Place.WithoutNonNull())
+                            : step.Effect == Effect.Hold ? step.Place.IsWithin(b.Place.WithoutNonNull())
+                            : IsRelated(b.Place, step.Place))).ToArray();
                     if (step.Effect == Effect.End)
                     {
                         isExact &= (bound & bit) != 0 && loans.Length == 0;
@@ -596,7 +1014,7 @@ public class RandomMirTests
                         continue;
                     }
 
-                    if (step.Effect is Effect.Read or Effect.BorrowShared ? loans.Any(l => l.Effect == Effect.BorrowExclusive) : loans.Length > 0)
+                    if (step.Effect is Effect.Read or Effect.BorrowShared or Effect.Hold ? loans.Any(l => l.Effect == Effect.BorrowExclusive) : loans.Length > 0)
                     {
                         string code = step.Effect switch
                         {
@@ -617,7 +1035,7 @@ public class RandomMirTests
                     {
                         isExact &= (bound & bit) != 0;
                     }
-                    else if (method.Locals[root.Index].Type.IsOwner)
+                    else if (method.Locals[root.Index] is { Type.IsOwner: true, Kind: not MirLocalKind.Temporary })
                     {
                         bool isAssigned = step is { Effect: Effect.Write, Place.IsLocal: true };
                         if (!isAssigned)
@@ -626,14 +1044,19 @@ public class RandomMirTests
                             seen[step] = (wasLive || (live & bit) != 0, wasDead || (live & bit) == 0);
                         }
 
-                        live = isAssigned ? live | bit : step.Effect == Effect.Move ? live & ~bit : live;
+                        live = isAssigned ? live | bit : step is { Effect: Effect.Move, Place.IsLocal: true } ? live & ~bit : live;
                     }
                 }
 
                 isExact &= method.Blocks[block].Terminator is not MirTerminator.Return || bound == 0;
-                foreach (var successor in method.Blocks[block].Terminator.Successors.Where(s => visited.Add((s.Index, live, bound))))
+                Place? tested = NullTest(method.Blocks[block]);
+                foreach (var (position, successor) in method.Blocks[block].Terminator.Successors.Index())
                 {
-                    pending.Push((successor.Index, live, bound));
+                    var next = known.Branch(tested, isNull: position == 0);
+                    if (visited.Add((successor.Index, live, bound, next.Key)))
+                    {
+                        pending.Push((successor.Index, live, bound, next));
+                    }
                 }
             }
 
@@ -643,14 +1066,26 @@ public class RandomMirTests
                 found.Add($"{(live ? DiagnosticCodes.MaybeMoved : DiagnosticCodes.UseAfterMove)} at {step.Line}");
             }
 
-            return new Expectation([.. found.Order(StringComparer.Ordinal)], isExact);
+            return new Expectation([.. found.Order(StringComparer.Ordinal)], isExact, [.. unproven.Order(StringComparer.Ordinal)]);
         }
     }
+
+    /// <summary>An owner that is null, in C# as well.</summary>
+    private static readonly object Null = new();
+
+    /// <summary>An owner that is null, although C# still has the moved object there.</summary>
+    private static readonly object MovedPart = new();
+
+    /// <summary>The program ended because of null.</summary>
+    private sealed class FailureException : Exception;
 
     /// <summary>Memory with one cell for every int, owner or reference: the variables, or the fields of one object.</summary>
     private sealed class Storage(int size)
     {
-        /// <summary>An owned <see cref="Storage"/>, a <see cref="Reference"/>, or null for an int and for nothing.</summary>
+        /// <summary>
+        /// An owned <see cref="Storage"/>, <see cref="Null"/>, <see cref="MovedPart"/>, a <see cref="Reference"/>, a
+        /// <see cref="Holding"/>, or null for an int and for nothing.
+        /// </summary>
         public object?[] Cells { get; } = new object?[size];
 
         public bool IsFreed { get; set; }
@@ -673,13 +1108,33 @@ public class RandomMirTests
     /// <param name="Parent">The reference through which the place was borrowed.</param>
     private sealed record Reference(Address Target, bool IsShared, Reference? Parent);
 
+    /// <summary>The place must have the same owner when the hold ends.</summary>
+    private sealed record Holding(Place Place, object? Owner);
+
     /// <summary>Runs a random path and checks every access against the objects and references that exist at that moment.</summary>
-    private sealed class ModelMachine(MirMethod method)
+    /// <param name="isAnalyzed">
+    /// Whether the analyses accept the program, and not only the verifier. Then nothing may depend on a moved part, and
+    /// there must be an object wherever the program does not claim it.
+    /// </param>
+    private sealed class ModelMachine(MirMethod method, bool isAnalyzed)
     {
         private readonly Storage _variables = new(method.Locals.Length);
         private int _objects;
+        private bool _isNull;
 
         public void Run(Random random)
+        {
+            try
+            {
+                RunToEnd(random);
+            }
+            catch (FailureException)
+            {
+                // Like on .NET, if the program claims that there is an object.
+            }
+        }
+
+        private void RunToEnd(Random random)
         {
             int block = 0;
             for (int steps = 0; steps < 60; steps++)
@@ -706,7 +1161,7 @@ public class RandomMirTests
                             }
                             else
                             {
-                                Free(Take(argument.Source));
+                                Free(Take(argument.Source, isWhole: true));
                             }
                         }
 
@@ -723,7 +1178,8 @@ public class RandomMirTests
                         block = call.Next.Index;
                         break;
                     case MirTerminator.CondBranch branch:
-                        block = (random.Next(2) == 0 ? branch.IfTrue : branch.IfFalse).Index;
+                        bool isTrue = NullTest(method.Blocks[block]) is null ? random.Next(2) == 0 : _isNull;
+                        block = (isTrue ? branch.IfTrue : branch.IfFalse).Index;
                         break;
                     case MirTerminator.Goto jump:
                         block = jump.Target.Index;
@@ -739,18 +1195,18 @@ public class RandomMirTests
             switch (statement)
             {
                 case MirStatement.Drop drop:
-                    Free(Take(drop.Owner));
+                    Free(Take(drop.Owner, isWhole: false));
                     break;
                 case MirStatement.StorageDead dead:
                     End(dead.Local);
                     break;
-                case MirStatement.CheckIndex check:
+                case MirStatement.Check check:
                     Access(check.Place, isWrite: false);
                     break;
                 case MirStatement.Replace replace:
                     var value = Evaluate(new MirRvalue.Use(replace.Value));
-                    var cell = Access(replace.Destination, isWrite: true, isWhole: true).Target;
-                    var previous = Assert.IsType<Storage>(cell.Content);
+                    var cell = Access(replace.Destination, isWrite: true, isWhole: true, isReplaced: true).Target;
+                    var previous = cell.Content;
                     cell.Content = value;
                     Free(previous);
                     break;
@@ -761,9 +1217,17 @@ public class RandomMirTests
                     Assert.Null(_variables.Cells[assign.Destination.Root.Index]);
                     _variables.Cells[assign.Destination.Root.Index] = new Reference(target, !borrow.IsExclusive, through);
                     break;
+                case MirStatement.Rebind rebind:
+                    var bound = Assert.IsType<Reference>(_variables.Cells[rebind.Reference.Index]);
+                    _variables.Cells[rebind.Reference.Index] = bound with { Target = Access(rebind.Place, isWrite: !bound.IsShared, isWhole: true).Target };
+                    break;
+                case MirStatement.Assign { Value: MirRvalue.Hold hold } assign:
+                    Assert.Null(_variables.Cells[assign.Destination.Root.Index]);
+                    _variables.Cells[assign.Destination.Root.Index] = new Holding(hold.Place, Access(hold.Place, isWrite: false).Target.Content);
+                    break;
                 case MirStatement.Assign assign:
                     var result = Evaluate(assign.Value);
-                    var destination = Access(assign.Destination, isWrite: true).Target;
+                    var destination = Access(assign.Destination, isWrite: true, isReplaced: true).Target;
                     Assert.True(destination.Content is null, "a live owner is overwritten");
                     destination.Content = result;
                     break;
@@ -773,12 +1237,31 @@ public class RandomMirTests
             }
         }
 
-        private Storage? Evaluate(MirRvalue value)
+        private object? Evaluate(MirRvalue value)
         {
             switch (value)
             {
                 case MirRvalue.Use { Operand: MirOperand.Move move }:
-                    return Take(move.Source);
+                    return Take(move.Source, isWhole: true);
+                case MirRvalue.Use { Operand: MirOperand.ConstNull }:
+                    return Null;
+                case MirRvalue.Wrap wrap:
+                    return Assert.IsType<Storage>(Take(wrap.Source, isWhole: true));
+                case MirRvalue.Unwrap unwrap:
+                    object unwrapped = Take(unwrap.Source, isWhole: true);
+                    Assert.True(unwrapped is Storage || !isAnalyzed, "null is proven to be an object");
+                    return unwrapped is Storage ? unwrapped : throw new FailureException();
+                case MirRvalue.IsNull test:
+                    object? tested = Access(test.Place, isWrite: false).Target.Content;
+                    Assert.NotNull(tested);
+                    _isNull = tested is not Storage;
+                    return null;
+                case MirRvalue.Take take:
+                    var taken = Access(take.Place, isWrite: true, isWhole: true).Target;
+                    object? part = taken.Content;
+                    Assert.NotNull(part);
+                    taken.Content = part is Storage && isAnalyzed ? MovedPart : Null;
+                    return part is Storage ? part : Null;
                 case MirRvalue.Use { Operand: MirOperand.Copy copy }:
                     Access(copy.Place, isWrite: false);
                     return null;
@@ -803,23 +1286,37 @@ public class RandomMirTests
             }
         }
 
-        private Storage Take(LocalId owner)
+        /// <param name="isWhole">Whether something can use the parts of the object afterwards.</param>
+        private object Take(LocalId owner, bool isWhole)
         {
-            var cell = Access(new Place(owner), isWrite: true, isWhole: true).Target;
-            var owned = Assert.IsType<Storage>(cell.Content);
+            var cell = Access(new Place(owner), isWrite: true, isWhole: true, isReplaced: !isWhole).Target;
+            var owned = cell.Content;
+            Assert.True(owned is Storage || ReferenceEquals(owned, Null), "nothing is moved");
             cell.Content = null;
-            return owned;
+            return owned!;
         }
 
         private void End(LocalId reference)
         {
+            if (_variables.Cells[reference.Index] is Holding holding)
+            {
+                Assert.Same(holding.Owner, Access(holding.Place, isWrite: false).Target.Content);
+                _variables.Cells[reference.Index] = null;
+                return;
+            }
+
             var ended = Assert.IsType<Reference>(_variables.Cells[reference.Index]);
             Assert.DoesNotContain(References(), r => ReferenceEquals(r.Parent, ended));
             _variables.Cells[reference.Index] = null;
         }
 
-        private void Free(Storage instance)
+        private void Free(object? owner)
         {
+            if (owner is not Storage instance)
+            {
+                return;
+            }
+
             Assert.False(instance.IsFreed, "an object is freed twice");
             Assert.DoesNotContain(References(), r => ReferenceEquals(r.Target.Storage, instance));
             instance.IsFreed = true;
@@ -835,7 +1332,8 @@ public class RandomMirTests
         /// shared reference can read it. Returns the storage, and the reference through which it was reached.
         /// </summary>
         /// <param name="isWhole">Whether everything that the place owns is accessed too.</param>
-        private (Address Target, Reference? Through) Access(Place place, bool isWrite, bool isWhole = false)
+        /// <param name="isReplaced">Whether the previous content does not matter.</param>
+        private (Address Target, Reference? Through) Access(Place place, bool isWrite, bool isWhole = false, bool isReplaced = false)
         {
             foreach (var index in place.Indexes)
             {
@@ -852,6 +1350,16 @@ public class RandomMirTests
                     target = through.Target;
                     Assert.False(target.Storage.IsFreed, $"{place} refers to a freed object");
                 }
+                else if (projection is MirProjection.NonNull { IsAsserted: var isAsserted })
+                {
+                    Assert.NotNull(target.Content);
+                    Assert.False(ReferenceEquals(target.Content, MovedPart), $"{place} sees a moved part");
+                    Assert.True(isAsserted || !isAnalyzed || target.Content is Storage, $"null in {place} is proven to be an object");
+                    if (target.Content is not Storage)
+                    {
+                        throw new FailureException();
+                    }
+                }
                 else
                 {
                     var container = Assert.IsType<Storage>(target.Content);
@@ -861,6 +1369,7 @@ public class RandomMirTests
             }
 
             var accessed = isWhole ? target.Region().ToHashSet() : [target];
+            Assert.DoesNotContain(accessed, a => !isReplaced && ReferenceEquals(a.Content, MovedPart));
             foreach (var other in References().Where(r => !IsOnTheWay(r) && r.Target.Region().Any(accessed.Contains)))
             {
                 Assert.True(other.IsShared && !isWrite, $"{(isWrite ? "write to" : "read of")} {place} while another reference refers to it");

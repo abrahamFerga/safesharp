@@ -1,0 +1,10 @@
+{
+  "id": "null_receiver",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "start null 1 ",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "null is noticed after the arguments"
+}

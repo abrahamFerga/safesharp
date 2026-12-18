@@ -1,0 +1,9 @@
+{
+  "id": "loaded_object_moved",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 37,
+  "expectedReason": "C# assigns to the object that the value took"
+}

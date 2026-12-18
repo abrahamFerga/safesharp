@@ -1,3 +1,4 @@
+using SafeSharp.Analysis;
 using SafeSharp.Frontend.Roslyn;
 using SafeSharp.IR;
 
@@ -156,4 +157,37 @@ public class BorrowAnalysisTests
 
     /// <summary>Makes line numbers in messages relative to the body.</summary>
     private static string Relative(string message) => message.Replace($"line {FirstLine},", "line 1,", StringComparison.Ordinal);
+
+    /// <summary>The frontend moves a variable to a temporary before it changes the type, so no source gets here.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Changing_the_type_of_an_owner_moves_it(bool isExclusive)
+    {
+        var owner = MirType.Owner(new ClassId(0));
+        var nullable = MirType.Nullable(owner);
+        Assert.Equal(["SS201"], Run(owner, nullable, new MirRvalue.Wrap(new LocalId(1)), isExclusive));
+        Assert.Equal(["SS201"], Run(nullable, owner, new MirRvalue.Unwrap(new LocalId(1)), isExclusive));
+    }
+
+    private static IEnumerable<string> Run(MirType from, MirType to, MirRvalue change, bool isExclusive)
+    {
+        var span = new SourceSpan("p.cs", 1, 1, 1, 2);
+        MirLocal[] locals =
+        [
+            new(LocalId.Return, MirType.Int32, MirLocalKind.Return, null),
+            new(new LocalId(1), from, MirLocalKind.Parameter, "from"),
+            new(new LocalId(2), MirType.Reference(from, isExclusive), MirLocalKind.User, "reference"),
+            new(new LocalId(3), to, MirLocalKind.User, "to"),
+        ];
+        MirStatement[] statements =
+        [
+            new MirStatement.Assign(new Place(new LocalId(2)), new MirRvalue.Borrow(new Place(new LocalId(1)), isExclusive), span),
+            new MirStatement.Assign(new Place(new LocalId(3)), change, span),
+            new MirStatement.StorageDead(new LocalId(2)),
+        ];
+        var method = new MirMethod(new MethodId(0), "F", MirType.Int32, 1, [.. locals], [new MirBlock([.. statements], new MirTerminator.Return())]);
+        var program = new MirProgram([new MirClass(new ClassId(0), "Box", [new MirField("Value", MirType.Int32)])], [method], new MethodId(0));
+        return BorrowAnalysis.Run(program).Select(d => d.Code);
+    }
 }

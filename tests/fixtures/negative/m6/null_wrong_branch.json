@@ -1,0 +1,9 @@
+{
+  "id": "null_wrong_branch",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 35,
+  "expectedReason": "the object is missing in this branch"
+}

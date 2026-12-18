@@ -1,0 +1,10 @@
+{
+  "id": "null_after_objects",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "start 1 2 ",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "a loop runs past the end of a list"
+}

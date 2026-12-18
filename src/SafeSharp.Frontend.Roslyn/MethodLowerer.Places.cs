@@ -42,7 +42,7 @@ internal sealed partial class MethodLowerer
     {
         switch (operation)
         {
-            case { ConstantValue.HasValue: true }:
+            case { ConstantValue: { HasValue: true, Value: not null } }:
                 return LowerCopy(operation); // A constant has a name, but no variable.
 
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver }:
@@ -63,7 +63,7 @@ internal sealed partial class MethodLowerer
                 return LowerField(container, field);
 
             case IArrayElementReferenceOperation { ArrayReference: var array, Indices: [var index] }:
-                return LowerElement(LowerPlace(array), array, index);
+                return LowerElement(LowerObject(array), array, index);
 
             case IPropertyReferenceOperation { Instance: { } text, Property: { IsIndexer: true, ContainingType.SpecialType: SpecialType.System_String }, Arguments: [var argument] }:
                 return LowerElement(LowerCopy(text), text, argument.Value);
@@ -93,16 +93,27 @@ internal sealed partial class MethodLowerer
             return NewTemporary(TypeOf(operation));
         }
 
-        return _locals[local.Index].Type.IsReference ? new Place(local).Referent() : new Place(local);
+        return Variable(local);
+    }
+
+    /// <summary>The place that the name of a variable stands for.</summary>
+    private Place Variable(LocalId local) => _locals[local.Index].Type.IsReference ? new Place(local).Referent() : new Place(local);
+
+    /// <summary>A place of which the expression uses a part or a method. An owner must have an object for that.</summary>
+    private Place LowerObject(IOperation operation)
+    {
+        var place = LowerPlace(operation);
+        return TypeOf(place) is { IsNullable: true } ? place.NonNull(NullTest.IsAsserted(operation)) : place;
     }
 
     private Place LowerField(IOperation container, IFieldSymbol field) =>
         _fields is { } fields && container is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }
             ? new Place(fields[field])
-            : LowerPlace(container).Field(_symbols.GetField(field));
+            : LowerObject(container).Field(_symbols.GetField(field));
 
     private Place LowerElement(Place elements, IOperation operation, IOperation index)
     {
+        Check(elements.WithoutNonNull(), operation);
         Guard(elements, operation, isItself: true, index);
         return elements.Element(ToLocal(LowerValue(index), MirType.Int32));
     }
@@ -136,29 +147,65 @@ internal sealed partial class MethodLowerer
             RequireWritable(place, operation);
         }
 
-        return new MirRvalue.Borrow(place, isExclusive);
+        bool isWidened = reference.Referent.IsNullable && TypeOf(place) is { IsNullable: false };
+        if (isWidened && isExclusive)
+        {
+            Report(
+                DiagnosticCodes.MayBeNull,
+                $"'{operation.Syntax}' cannot be null, but null could be stored in it through this reference",
+                operation);
+        }
+
+        return new MirRvalue.Borrow(ToReferent(place, reference), isExclusive, isWidened);
+    }
+
+    /// <summary>
+    /// The place as a reference of this type sees it. C# does not check for null here, so a claim in the source is not
+    /// enough.
+    /// </summary>
+    private Place ToReferent(Place place, MirType reference) =>
+        !reference.Referent.IsNullable && TypeOf(place) is { IsNullable: true } ? place.NonNull() : place;
+
+    /// <summary>Lets a reference move on to a part of what it refers to. Validation checked where the new place starts.</summary>
+    private void LowerRebind(ISimpleAssignmentOperation assignment)
+    {
+        int mark = _open.Count;
+        var reference = LowerPlace(assignment.Target).Root;
+        var type = _locals[reference.Index].Type;
+        var place = LowerPlace(assignment.Value);
+        if (type.Referent.IsNullable && TypeOf(place) is { IsNullable: false })
+        {
+            _sink.Unsupported("assignment of a reference to a place that cannot be null to one that can", assignment.Syntax.GetLocation());
+        }
+
+        _current.Statements.Add(new MirStatement.Rebind(reference, ToReferent(place, type), SpanOf(assignment.Value)));
+        EndTemporaries(mark);
     }
 
     /// <summary>
     /// C# protects a variable that <c>in</c> refers to, but not the object or array that this refers to in turn.
     /// </summary>
-    private void RequireWritable(Place place, IOperation operation)
+    private void RequireWritable(Place place, IOperation operation, string change = "changed")
     {
         if (place.IsReferent && _locals[place.Root.Index] is { Type.Kind: MirTypeKind.SharedReference, Name: { } name })
         {
             Report(
                 DiagnosticCodes.SharedMutation,
-                $"'{operation.Syntax}' cannot be changed here, because '{name}' is a shared reference; use 'ref' instead of 'in'",
+                $"'{operation.Syntax}' cannot be {change} here, because '{name}' is a shared reference; use 'ref' instead of 'in'",
                 operation);
         }
     }
 
-    /// <summary>Checks the index of a place now, where C# does so before it evaluates more.</summary>
-    private void CheckIndex(Place place, IOperation operation)
+    /// <summary>
+    /// Checks indexes and owners now, where C# does so before it evaluates more. C# loads the last object on the way to a
+    /// place early, but only looks into it when it accesses the place. So it notices null later there, and the caller
+    /// passes the place of the owner instead.
+    /// </summary>
+    private void Check(Place place, IOperation operation)
     {
-        if (place.Indexes.Any())
+        if (place.IsChecked)
         {
-            _current.Statements.Add(new MirStatement.CheckIndex(place, SpanOf(operation)));
+            _current.Statements.Add(new MirStatement.Check(place, SpanOf(operation)));
         }
     }
 
@@ -176,11 +223,11 @@ internal sealed partial class MethodLowerer
 
         for (int length = isItself ? place.Path.Length : place.Path.Length - 1; length >= 0; length--)
         {
-            var container = new Place(place.Root, [.. place.Path.Take(length)]);
-            if (TypeOf(container) is { IsOwner: true } type)
+            var container = place.Prefix(length);
+            if (TypeOf(container) is { IsOwner: true } && container.WithoutNonNull() == container)
             {
-                var guard = NewTemporary(MirType.Reference(type, isExclusive: false));
-                Assign(guard, new MirRvalue.Borrow(container, IsExclusive: false), SpanOf(operation));
+                var guard = NewTemporary(MirType.Hold);
+                Assign(guard, new MirRvalue.Hold(container), SpanOf(operation));
                 _open.Add((guard.Root, IsGuard: true));
                 return;
             }

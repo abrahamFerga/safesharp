@@ -1,0 +1,10 @@
+{
+  "id": "object_borrowed_without_part",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 34,
+  "rustExpected": "reject",
+  "expectedReason": "a method could see the missing part"
+}

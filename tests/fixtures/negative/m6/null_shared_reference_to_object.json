@@ -1,0 +1,9 @@
+{
+  "id": "null_shared_reference_to_object",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 33,
+  "expectedReason": "a reference to an object needs one"
+}

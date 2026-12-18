@@ -1,0 +1,9 @@
+{
+  "id": "null_in_chain",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 33,
+  "expectedReason": "the comparison says nothing about the next node"
+}

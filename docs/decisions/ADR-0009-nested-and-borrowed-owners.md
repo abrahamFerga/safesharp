@@ -71,3 +71,11 @@ Until M4, an object could not contain another object, a function that only read 
 - Nullable owners and arrays of owners.
 - Non-lexical loans.
 - Whether methods should be able to declare that they do not change their object.
+
+## Changes since M5
+[ADR-0014](ADR-0014-nullable-owners.md) extends this decision:
+- Fields can have types such as `Node?` and `int[]?`, which start as `null`. Classes can contain themselves that way.
+- An owner can leave a place of such a type. SafeSharp tracks what is missing. For all other fields and references, SS210 still applies.
+- Objects of classes that can contain each other are freed in a loop.
+- A reference can be bound again to a part of what it refers to.
+- The rule about objects that a statement has already loaded now uses a loan of its own kind.

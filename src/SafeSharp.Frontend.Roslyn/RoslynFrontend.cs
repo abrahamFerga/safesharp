@@ -241,13 +241,15 @@ public static class RoslynFrontend
                 $"the program uses generic types and methods with more than {ProgramSymbols.MaxInstances} combinations of type arguments",
                 entryPoint.Locations[0]);
         }
-
-        foreach (var type in symbols.LargeTypes)
+        else
         {
-            sink.Error(
-                DiagnosticCodes.ProgramTooComplex,
-                $"type '{ProgramSymbols.NameOf(type)}' has more than {SubsetOperationValidator.MaxFields} fields, including those of structs inside it",
-                type.Locations[0]);
+            foreach (var type in symbols.LargeTypes)
+            {
+                sink.Error(
+                    DiagnosticCodes.ProgramTooComplex,
+                    $"type '{ProgramSymbols.NameOf(type)}' has more than {SubsetOperationValidator.MaxFields} fields, including those of structs inside it",
+                    type.Locations[0]);
+            }
         }
 
         if (sink.HasErrors)
@@ -271,7 +273,8 @@ public static class RoslynFrontend
         }
 
         var ownership = OwnershipAnalysis.Run(program);
-        foreach (var diagnostic in ownership.Diagnostics.Concat(BorrowAnalysis.Run(program)))
+        var diagnostics = ownership.Diagnostics.AddRange(BorrowAnalysis.Run(program));
+        foreach (var diagnostic in diagnostics.IsEmpty ? NullAnalysis.Run(program) : diagnostics)
         {
             sink.Add(diagnostic);
         }

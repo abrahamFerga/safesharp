@@ -1,0 +1,10 @@
+{
+  "id": "null_string",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 32,
+  "diagnosticConstruct": "type 'string?'; only a class of the program or an array can be nullable",
+  "expectedReason": "strings that can be null"
+}

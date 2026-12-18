@@ -1,0 +1,10 @@
+{
+  "id": "part_read_after_move",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 34,
+  "rustExpected": "reject",
+  "expectedReason": "the field has no owner any more"
+}

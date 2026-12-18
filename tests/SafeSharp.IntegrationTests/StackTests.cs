@@ -36,6 +36,87 @@ public class StackTests
         }
         """;
 
+    /// <summary>Builds structures of END objects without recursion and frees them in different ways.</summary>
+    private const string Deep = """
+        using System;
+        sealed class Tree { public int Value; public int[]? Items; public Tree? Left; public Link? Links; public Tree? Right; }
+        sealed class Link { public Tree? Down; public Link? Next; public Leaf Leaf = new Leaf(); }
+        sealed class Leaf { public int Value; }
+        static class Program
+        {
+            static Tree? Build(int count, int shape)
+            {
+                Tree? root = null;
+                Append(ref root, count, shape);
+                return root;
+            }
+
+            static void Append(ref Tree? end, int count, int shape)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    end = new Tree { Value = i & 1 };
+                    if (shape == 4 && i % 3 == 0) end.Items = new int[1];
+                    if (shape == 0 || (shape == 2 && i % 2 == 0)) { end = ref end.Left; }
+                    else if (shape == 3)
+                    {
+                        // The way to the next tree leads through an object of another class.
+                        end.Links = new Link { Next = new Link() };
+                        end = ref end.Links.Next!.Down;
+                    }
+                    else { end.Left = new Tree(); end = ref end.Right; }
+                }
+            }
+
+            static int Use(Tree? tree) => tree == null ? 0 : tree.Value + 1;
+
+            static int Main()
+            {
+                int sum = 0;
+                for (int shape = 0; shape < 5; shape++)
+                {
+                    var tree = Build(END, shape);
+                    if (shape == 1) tree = null;
+                    if (shape == 2) { tree!.Left = null; }
+                    if (shape == 3) sum += Use(tree);
+                    else sum += tree == null ? 100 : 1;
+                    Console.WriteLine(sum);
+                }
+
+                return 7;
+            }
+        }
+        """;
+
+    /// <summary>Freeing needs no stack, whatever the shape is. There is room for about a hundred bytes per object here.</summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Frees_structures_of_any_depth(int level)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Deep.Replace("END", "1000000", StringComparison.Ordinal));
+        string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
+
+        var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit);
+
+        Assert.Equal((7, "1\r\n101\r\n102\r\n103\r\n104\r\n", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+    }
+
+    [Fact]
+    public void Frees_every_object_of_deep_structures()
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Deep.Replace("END", "300", StringComparison.Ordinal));
+
+        var result = DifferentialResult.Run(source);
+        var run = CheckedHeap.Run(source, OptimizationLevel.O3);
+
+        Assert.StartsWith("exit 7,", result.Managed);
+        Assert.Equal(new DifferentialResult(result.Managed, result.Managed, result.Managed), result);
+        Assert.Equal(result.Managed, $"exit {run.Process.ExitCode}, output '{run.Process.StandardOutput}'");
+        Assert.True(run.Allocated > 1500 && run.Allocated == run.Freed, $"{run.Allocated} allocated, {run.Freed} freed");
+    }
+
     [Fact]
     public void Deep_recursion_works()
     {

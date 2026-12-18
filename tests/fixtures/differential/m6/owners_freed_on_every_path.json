@@ -1,0 +1,9 @@
+{
+  "id": "owners_freed_on_every_path",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 10,
+  "expectedOutput": "68842\r\n",
+  "expectedReason": "nullable owners are freed or kept, whatever the program does with them"
+}

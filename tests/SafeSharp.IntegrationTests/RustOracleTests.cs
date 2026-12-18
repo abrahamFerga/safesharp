@@ -10,7 +10,7 @@ internal sealed record RustError(int Line, string Code)
     private static readonly Dictionary<string, string[]> Equivalents = new()
     {
         ["E0382"] = ["SS200", "SS204"], // Use of a moved value.
-        ["E0499"] = ["SS202"], // Second mutable borrow.
+        ["E0499"] = ["SS202", "SS208"], // Second mutable borrow; in Rust, changing what is in an Option borrows the Option.
         ["E0502"] = ["SS202", "SS208"], // Mutable and immutable borrow; in Rust, reading a length borrows the array.
         ["E0503"] = ["SS208"], // Use while mutably borrowed.
         ["E0505"] = ["SS201"], // Move while borrowed.

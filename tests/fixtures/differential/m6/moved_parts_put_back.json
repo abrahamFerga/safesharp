@@ -1,0 +1,10 @@
+{
+  "id": "moved_parts_put_back",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedOutput": "((.1(.2.))3((.4.)5(.6.)))\r\n(.1((.2.)3((.4.)5(.6.))))\r\n((((.6.)5(.4.))3(.2.))1.)\r\n(((.6.)5(.4.))3(.2.))(.1.)",
+  "rustExpected": "accept",
+  "expectedReason": "objects that miss a part for a while"
+}

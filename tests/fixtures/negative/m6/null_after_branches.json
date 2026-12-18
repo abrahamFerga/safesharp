@@ -1,0 +1,9 @@
+{
+  "id": "null_after_branches",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 42,
+  "expectedReason": "one branch leaves null"
+}

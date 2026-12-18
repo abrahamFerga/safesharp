@@ -54,9 +54,15 @@ internal static class SubsetTypes
 
     public static bool IsOwner(ITypeSymbol? type) => IsOwnerClass(type) || IsArray(type);
 
+    /// <param name="type">
+    /// As a declaration says it. The official compiler gives an expression what its own analysis concludes, and a local
+    /// declared with <c>var</c> can always be null.
+    /// </param>
+    public static bool IsNullableOwner(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated && IsOwner(type);
+
     /// <summary>
-    /// Whether zero is a value of the type. C# gives it to new elements, struct fields and class fields. For strings it
-    /// would be null.
+    /// Whether the type can be copied and zero is a value of it. C# gives it to new elements, struct fields and class
+    /// fields. For strings it would be null.
     /// </summary>
     public static bool HasDefault(ITypeSymbol? type) => IsScalar(type) || IsStruct(type) || IsTypeParameter(type);
 

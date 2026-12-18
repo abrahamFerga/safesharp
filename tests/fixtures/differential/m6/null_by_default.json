@@ -1,0 +1,9 @@
+{
+  "id": "null_by_default",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 8,
+  "expectedOutput": "True True False True True\r\nTrue\r\nTrue False False False True\r\nFalse True True True True\r\n",
+  "expectedReason": "nullable fields and default values start as null"
+}

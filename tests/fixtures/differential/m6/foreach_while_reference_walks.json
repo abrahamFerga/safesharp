@@ -1,0 +1,9 @@
+{
+  "id": "foreach_while_reference_walks",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1231\r\n1231\r\n198\r\n123\r\n6543\r\n",
+  "expectedReason": "a loop keeps its array while the reference to the object around it moves on"
+}

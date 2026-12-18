@@ -10,6 +10,7 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
+    <Compile Include="../CpuLimit.cs" Link="CpuLimit.cs" />
     <ProjectReference Include="../../src/SafeSharp.Cli/SafeSharp.Cli.csproj" />
     <None Include="../fixtures/**/*" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/**/*.*" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />

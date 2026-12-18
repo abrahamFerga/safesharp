@@ -18,6 +18,8 @@ internal sealed class LlvmRuntime
     public const string AllocateArray = "allocate_array";
     public const string Free = "free";
     public const string CheckIndex = "check_index";
+    public const string CheckAsserted = "check_asserted";
+    public const string CheckProven = "check_proven";
     public const string CheckDivisor = "check_divisor";
     public const string CheckDivision32 = "check_division_32";
     public const string CheckDivision64 = "check_division_64";
@@ -77,6 +79,8 @@ internal sealed class LlvmRuntime
         Message("out_of_memory", "out of memory"),
         Message("negative_length", "negative array length"),
         Message("index_out_of_range", "index out of range"),
+        Message("null_reference", "null reference"),
+        Message("unexpected_null", "unexpected null; this is a bug of SafeSharp"),
         Message("division_by_zero", "division by zero"),
         Message("arithmetic_overflow", "arithmetic overflow"),
         Message("unsupported_character", "character outside of ASCII"),
@@ -135,6 +139,13 @@ internal sealed class LlvmRuntime
               ret i64 %offset
             }
             """),
+
+        // For an owner that the program claims not to be null.
+        CheckObject(CheckAsserted, "null_reference"),
+
+        // For one that the compiler has proven not to be null. It checks nevertheless, because a wrong proof must not lead
+        // to an access without an object.
+        CheckObject(CheckProven, "unexpected_null"),
         new(CheckDivisor, ["division_by_zero"], """
             define internal void @safesharp_check_divisor(i1 %is_zero) {
             entry:
@@ -380,6 +391,19 @@ internal sealed class LlvmRuntime
             }
             """);
     }
+
+    private static Function CheckObject(string name, string failure) => new(name, [failure], $$"""
+        define internal void @safesharp_{{name}}(ptr %object) {
+        entry:
+          %missing = icmp eq ptr %object, null
+          br i1 %missing, label %invalid, label %done
+        invalid:
+          call void @safesharp_fail_{{failure}}()
+          br label %invalid
+        done:
+          ret void
+        }
+        """);
 
     /// <summary>LLVM leaves a signed division undefined if the divisor is zero or if the result does not fit.</summary>
     private static Function CheckDivision(string name, int bits, long minimum) => new(name, [CheckDivisor, "arithmetic_overflow"], $$"""
