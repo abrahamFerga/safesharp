@@ -1,0 +1,10 @@
+{
+  "id": "list_remove",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 30,
+  "expectedOutput": "3\r\n3\r\n0\r\n3\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a node is taken out of the middle of a list"
+}

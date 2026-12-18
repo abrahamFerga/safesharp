@@ -1,0 +1,10 @@
+{
+  "id": "list_used_while_reference_walks",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 39,
+  "rustExpected": "reject",
+  "expectedReason": "the loan covers everything that the reference can reach"
+}

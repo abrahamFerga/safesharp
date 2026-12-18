@@ -1,0 +1,9 @@
+{
+  "id": "order_of_null_checks",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "a 2 b 3 c 1 4 d 0 5 e 6 7 15\r\nf 3 8 8\r\ng 6\r\n",
+  "expectedReason": "nothing is noticed too early when there are objects everywhere"
+}

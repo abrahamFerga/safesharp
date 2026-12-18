@@ -1,0 +1,10 @@
+{
+  "id": "part_cleared_while_borrowed",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 34,
+  "rustExpected": "reject",
+  "expectedReason": "null would free the object of the reference"
+}

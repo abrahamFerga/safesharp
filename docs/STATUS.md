@@ -1,24 +1,29 @@
 # SafeSharp status
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-18.
 
-- Milestone: M0 to M5 complete. The language is large enough for the programs in `examples/m5`: an expression calculator, a word counter with a generic hash table, and a particle simulation.
-- Next: nullable owners (`Node?`), then arrays of owners. docs/04 has the proposed order.
+- Milestone: M0 to M6 complete. The programs in `examples/m5` and `examples/m6` show what the language can do: an expression calculator, a word counter with a generic hash table, a particle simulation, a balanced search tree, and a simulation that moves nodes between lists.
+- M6 was committed and merged into `main` on 2026-12-18, at the owner's request.
+- Next: the basic .NET library (M7 in docs/04). Work on it has started in a separate copy. Nothing of it is in this repository yet.
 - Blockers: none.
 
 ## Decisions waiting for the owner
-- Choose a license.
-- Whether to publish the repository. It only exists on this machine and has no remote.
-- Linux x64 as a second native target, so that the suite can also run on Linux: [ADR-0015](decisions/ADR-0015-linux-x64-target.md) was accepted on 2026-12-18, and nothing of it is implemented. Still open: committing M6 to `main`, downloads on the VM, a local Linux to develop on, and an optional GitHub Actions workflow.
+- Whether to keep or remove seven packages of the .NET SDK in the NuGet cache of this user, version 10.0.12, among them the Native AOT compiler. They were downloaded by accident on 2026-12-17, when a test program was started with `dotnet run file.cs`. Nothing uses them.
+- Whether to allow the Native AOT compiler package of .NET for the comparison that docs/04 plans.
+- Linux x64 as a second native target, so that the suite can also run on Linux: [ADR-0015](decisions/ADR-0015-linux-x64-target.md) was accepted on 2026-12-18, together with the merge of M6, the downloads on the VM and a local Linux (`tools/linux`). Nothing of the compiler is implemented for it yet. Still open: an optional GitHub Actions workflow.
 
-The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0013 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
+The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0014 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
 - `in` protects everything behind a reference, not only the variable as in C# (ADR-0009).
-- There is no `null`, so there are no linked lists or trees yet (ADR-0009).
+- A possible `null` needs a proof or a `!`, where C# only warns. An object that leaves a field must be replaced before anything can see the gap (ADR-0014).
 - Strings are only literals, and only ASCII can be read or written (ADR-0011).
 - Type parameters need the constraint `unmanaged` (ADR-0013).
 
 ## Environment
 Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1.92.0, used only as a judge in tests. Visual Studio 2026 with MSVC 14.51. LLVM 19.1.0 `opt` and `llc` come from a .NET SDK workload pack; there is no other LLVM or Clang installation. No global software was installed. Exact versions and hashes: `toolchain-lock.json`.
+
+Local Linux (ADR-0015): the Docker image `safesharp-linux-dev`, built from `tools/linux/Dockerfile` on 2026-12-18. Ubuntu 24.04.5, .NET SDK 10.0.401, gcc 13.3.0, GNU ld 2.42, glibc 2.39; the base image is pinned by digest. In it, the Linux build of the same LLVM pack ran and linked a hand-written `Return42` as a PIE that exits with 42 at O0 and O3. The compiler itself does not target Linux yet.
+
+Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18, under the MIT license (`LICENSE`). Only `main` is pushed.
 
 ## Completed
 - M1: official C# compilation, allowlists, typed MIR with verifier, LLVM IR, native executables at O0 and O3, commands `check`, `emit-mir`, `emit-llvm` and `build`.
@@ -26,25 +31,36 @@ Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1
 - M3: `ref`, `ref readonly` and `in` references to `int` and `bool` variables and fields, loans that last until the end of a block or call, loan rules in the MIR verifier.
 - M4: `int[]` with one owner, zero initialization, `Length`, checked indexing, references to elements, a defined end for programs that fail, and preliminary [benchmarks](benchmarks.md).
 - M5: all numeric types, operators, conversions and loops, `switch`, structs, enums, members of classes and structs, generics, strings, console input and output, recursion, owners inside of owners, replacing and borrowing owners, references through references, and separate loans for different fields.
-- ADR-0001 to ADR-0013. ADR-0004 (self-hosting direction) was accepted by the owner; nothing of it is implemented.
+- M6: owners that can be `null`, proofs that there is an object before each use, moves out of fields and references, references that move on along lists and trees, and freeing structures of any size without recursion.
+- ADR-0001 to ADR-0015. ADR-0004 (self-hosting direction) and ADR-0015 (Linux x64) were accepted by the owner; nothing of them is implemented yet.
 
 ## Results
-Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, about 100 seconds.
+Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, about 6 minutes on 16 of the 32 logical processors.
 
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
-| Unit | 425 | 0 | 0 |
-| Integration | 1,049 | 0 | 0 |
+| Unit | 547 | 0 | 0 |
+| Integration | 1,200 | 0 | 0 |
+
+The run directly before this one had one failure: the test of `--version` still expected `0.1.0-m5`. Only that test was changed in between.
+
+On 2026-12-18 the same command ran on the merge of M6 into `main` (358b9c7), in 359 seconds on 16 of the 32 logical processors: 547 unit and 1,200 integration tests passed, none failed and none were skipped.
 
 What the suites contain:
-- **Gates:** the ten files in `examples/`, unchanged, through `dotnet build` and natively at O0 and O3, with the same output and exit status. The executables have no CLR header, import only KERNEL32.dll and run with an empty environment.
-- **Fixtures:** 194 programs compared across .NET, native O0 and native O3, and 300 programs that must be rejected with a given code and line. 48 programs must fail in the same way: the same output, then an exception on .NET, and the matching message and exit status 134 natively. The official compiler confirms which of them are valid C#.
-- **Rust:** 159 of these fixtures have a hand-written Rust equivalent. rustc must accept it, or reject it for the matching reason.
+- **Gates:** the twelve files in `examples/`, unchanged, through `dotnet build` and natively at O0 and O3, with the same output and exit status. The executables have no CLR header, import only KERNEL32.dll and run with an empty environment.
+- **Fixtures:** 217 programs compared across .NET, native O0 and native O3, and 356 programs that must be rejected with a given code and line. 68 programs must fail in the same way: the same output, then an exception on .NET, and the matching message and exit status 134 natively. The official compiler confirms which of them are valid C#.
+- **Rust:** 181 of these fixtures have a hand-written Rust equivalent. rustc must accept it, or reject it for the matching reason.
 - **Memory:** every accepted fixture from M2 on runs on a checked heap that counts allocations and makes freed memory inaccessible.
-- **Random tests:** each run generates 100 programs with every type, operator and statement, 180 programs about ownership in C# and Rust, and 16,000 control flow graphs.
-- **Stack:** deep recursion, and programs that run out of stack.
+- **Random tests:** each run generates 100 programs with every type, operator and statement, 240 programs about ownership in C# and Rust, and 40,000 control flow graphs. Of the 12,000 graphs with owners that can be `null`, up to 40 of each 4,000 are too large for the exact model and not checked.
+- **Stack:** deep recursion, programs that run out of stack, and freeing lists and trees with a million nodes and more.
 
-Larger checks of M5, not part of the suite:
+Larger checks of M6, not part of the suite:
+- **Random programs about ownership:** 2,000 programs on the final version of the analyses, and 8,300 on versions before it, judged by SafeSharp and rustc function by function. The accepted ones also ran on .NET, natively and on the checked heap. Three programs were judged differently. In each case the test was wrong, not the compiler: the C# and the Rust version were not equivalent. Those three belong to the earlier 8,300. Of the last 2,000, one was not valid C# and so compared nothing; the other 1,999 agreed. The generator was corrected each time. After this run, only the line that is reported for errors of a constructor with an early `return` changed, and a run of 40 programs had no disagreement.
+- **A gap in the random programs:** they did not find the wrong `foreach` loop below, because they had no arrays inside of objects. They have now. With the old bug put back, 8 of 200 programs fail.
+- **Random control flow graphs:** 120,000 with owners that can be `null`. The analyses agreed with the exact model on all that it could check; 53 were too large for it.
+- **Injected faults:** 75 deliberate faults in the M6 code, one at a time. The tests notice 68. Each of the other 7 disables a check that another one repeats, or only makes the compiler reject more.
+
+Larger checks of M5, with the compiler of that time:
 - **Random programs:** 1,000 programs on the final version, and 3,000 on versions before it, compared with .NET at O0 and O3. No disagreement.
 - **Random programs about ownership:** 1,500 programs on the final version, and 4,950 on versions before it, judged by SafeSharp and rustc function by function. The accepted ones also ran on .NET, natively and on the checked heap. No disagreement.
 - **Injected faults:** 26 deliberate faults in the M5 code, one at a time. The first run, without the unit tests, missed 4: a jump that keeps loans alive, two faults in the rule about objects that an expression replaces, and loans that are lost where paths join. Existing unit tests notice the last one. New tests cover the others, and the tests now notice all 26.
@@ -66,6 +82,16 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
   - 62,868 mutated MIR programs, of which the verifier accepted 23,538, and about 38,600 mutated sources, of which 1,644 were accepted. No unsafe program was found among them. That is not a proof that there is none.
   - Not covered: other machines, code pages, cultures and versions of Windows, performance, and LLVM itself.
 
+- M6: reviewed by a separate agent that had not written the code, with 792 hand-written programs, about 3,560 random functions, 1,400 accepted mutants of existing programs that ran, and more than 250,000 mutated sources that were only compiled. It found no access to freed memory, no double free and no leak, but these defects:
+  - A miscompilation: a `foreach` loop over an array inside of an object went on with the array of another object if its reference moved on in the loop. Corrected: the loop has a reference of its own.
+  - An internal compiler error for compound assignments to an indexer with an owner or a reference as argument. These are now rejected.
+  - A constructor with an early `return` was rejected while a reference to one of its fields existed. Corrected.
+  - A message that recommended `!` where it has no effect, and a statement in ADR-0014 that was too general. Both corrected.
+  - The same agent checked the corrections in a second round and found no new errors: 116 new hand-written programs (86 accepted, all like .NET, and 30 rejected as documented or because of mistakes in the programs), 387 earlier programs again, 550 accepted mutants, 600 random functions and 20,000 mutated sources that were only compiled. Of the mutants, 543 did the same as on .NET and 7 were endless recursions; 4 of those exceeded the time limit and were judged by reading them.
+  - Its remark that errors at an early `return` of a constructor named the constructor and not the `return` led to one more correction.
+  - Known effect of a correction: a compound assignment to an indexer with a parameter of an owner type is now always rejected, also for the argument `null`, which worked before.
+  - Not covered: hand-built MIR, whether each rejection of a random program was justified, and the order of `null` checks in 405 programs of the first round, which were not repeated.
+
 ## Known limits
 - One platform: Windows x64.
 - No sanitizer builds; the available LLVM tools do not include the runtimes. The checked heap covers heap memory only, not the stack.
@@ -76,7 +102,11 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
 - A failing program (wrong index, division by zero, negative length, out of memory) ends with exit status 134 and a message natively, while .NET throws an exception. Nothing is freed after a failure.
 - Reading or writing a character outside of ASCII fails natively, but not on .NET (ADR-0011).
 - Output is not buffered, so programs that write a lot are slow.
+- `Last = Pop();` and `c.Last = c.Pop();` are rejected (SS202) if `Pop` can replace an object inside of its own object, for example the first node of a list. The compiler does not see that the object itself stays where it is. A variable helps: `int x = Pop(); Last = x;`.
+- A moved variable that can be `null` stays moved, also if a comparison shows that the moved value was `null`. The same holds for the fields of an object in its constructor (ADR-0014).
+- The checked heap of the tests is limited to 200,000 objects for each program.
+- Proofs about `null` are local to a method and follow only direct comparisons. A comparison that is stored in a `bool` variable proves nothing.
 - Loans last until the end of the block. Some programs that rustc accepts need an extra block.
 
 ## Not supported, rejected with a diagnostic
-`null`, arrays of owners or strings, owners as type arguments, moving an owner out of a field, strings that are created at run time, writing floating-point numbers, inheritance, interfaces, static fields, nested types, delegates and lambdas, pattern matching, tuples, `checked`, exceptions, threads, reference returns and rebinding, non-lexical lifetimes, more than one source file, and the .NET library except for `Console.Write`, `Console.WriteLine`, `Console.Read` and `Math.Sqrt`.
+`?.`, `??` and `??=`, `string?` and nullable values such as `int?`, `out` parameters of owner types and properties with a body that return owners, comparing two references, arrays of owners or strings, owners as type arguments, moving an owner out of a field that cannot be `null`, strings that are created at run time, writing floating-point numbers, inheritance, interfaces, static fields, nested types, delegates and lambdas, pattern matching, tuples, `checked`, exceptions, threads, reference returns, binding a reference to another variable, non-lexical lifetimes, more than one source file, and the .NET library except for `Console.Write`, `Console.WriteLine`, `Console.Read` and `Math.Sqrt`.

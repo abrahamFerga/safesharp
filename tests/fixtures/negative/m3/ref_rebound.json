@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 12,
-  "diagnosticConstruct": "C# syntax 'RefExpression' outside a reference declaration",
+  "diagnosticConstruct": "assignment of a reference to anything other than a part of what the same variable refers to",
   "expectedReason": "a reference is bound once"
 }

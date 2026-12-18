@@ -1,0 +1,9 @@
+{
+  "id": "null_comparison_with_own_operator",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True\r\nFalse\r\ncalled False\r\ncalled True\r\n",
+  "expectedReason": "== calls the operator of the program, but is null does not"
+}

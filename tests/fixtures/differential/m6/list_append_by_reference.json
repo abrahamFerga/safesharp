@@ -1,0 +1,10 @@
+{
+  "id": "list_append_by_reference",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "\r\n1 2 3 \r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a reference moves on to the last place of a list"
+}

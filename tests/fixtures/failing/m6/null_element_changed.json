@@ -1,0 +1,10 @@
+{
+  "id": "null_element_changed",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "start empty 1 ",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "null is noticed after the index, but before the value"
+}

@@ -1,0 +1,88 @@
+using System.Collections.Immutable;
+using SafeSharp.IR;
+
+namespace SafeSharp.Backend.LLVM;
+
+/// <summary>
+/// The recursive classes of a program, in groups. Objects of one group can own each other in chains of any length, so
+/// freeing them must not need one nested call for each object, see ADR-0014.
+/// </summary>
+internal sealed class ClassGroups
+{
+    private readonly Dictionary<ClassId, ImmutableArray<MirClass>> _groups = [];
+
+    /// <summary>The strongly connected components of the graph of owner fields (Kosaraju), without recursion.</summary>
+    public ClassGroups(MirProgram program)
+    {
+        var classes = program.Classes;
+        int[][] owned = [.. classes.Select(c => c.Fields.Select(f => OwnedClass(f.Type)).OfType<ClassId>().Select(id => id.Index).Distinct().ToArray())];
+        var owners = classes.Select(_ => new List<int>()).ToArray();
+        for (int i = 0; i < owned.Length; i++)
+        {
+            foreach (int part in owned[i])
+            {
+                owners[part].Add(i);
+            }
+        }
+
+        var finished = new List<int>();
+        var visited = new bool[classes.Length];
+        for (int i = 0; i < classes.Length; i++)
+        {
+            Visit(i, n => owned[n], visited, finished);
+        }
+
+        visited = new bool[classes.Length];
+        foreach (int start in finished.AsEnumerable().Reverse())
+        {
+            var members = new List<int>();
+            Visit(start, n => owners[n], visited, members);
+            if (members.Count > 1 || (members is [var only] && owned[only].Contains(only)))
+            {
+                ImmutableArray<MirClass> group = [.. members.Order().Select(m => classes[m])];
+                foreach (var type in group)
+                {
+                    _groups.Add(type.Id, group);
+                }
+            }
+        }
+    }
+
+    public bool IsRecursive(MirClass type) => _groups.ContainsKey(type.Id);
+
+    /// <summary>The group of a recursive class, always in the same order.</summary>
+    public ImmutableArray<MirClass> GroupOf(MirClass type) => _groups[type.Id];
+
+    /// <summary>The class of the object that a field of this type can own.</summary>
+    public static ClassId? OwnedClass(MirType type) => type switch
+    {
+        { IsNullable: true, Element: { } owner } => OwnedClass(owner),
+        { Kind: MirTypeKind.Owner } => type.Class,
+        _ => null,
+    };
+
+    /// <summary>Adds everything that can be reached and was not visited yet, each node after those that it leads to.</summary>
+    private static void Visit(int start, Func<int, IEnumerable<int>> next, bool[] visited, List<int> finished)
+    {
+        if (visited[start])
+        {
+            return;
+        }
+
+        visited[start] = true;
+        var path = new Stack<(int Node, IEnumerator<int> Next)>([(start, next(start).GetEnumerator())]);
+        while (path.TryPeek(out var top))
+        {
+            if (!top.Next.MoveNext())
+            {
+                finished.Add(top.Node);
+                path.Pop();
+            }
+            else if (!visited[top.Next.Current])
+            {
+                visited[top.Next.Current] = true;
+                path.Push((top.Next.Current, next(top.Next.Current).GetEnumerator()));
+            }
+        }
+    }
+}

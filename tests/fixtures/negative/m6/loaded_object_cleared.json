@@ -1,0 +1,9 @@
+{
+  "id": "loaded_object_cleared",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 35,
+  "expectedReason": "C# assigns to the object that the method replaced"
+}

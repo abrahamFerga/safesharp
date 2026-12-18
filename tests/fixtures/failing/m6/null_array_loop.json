@@ -1,0 +1,10 @@
+{
+  "id": "null_array_loop",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "start empty ",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "foreach needs the array at once"
+}

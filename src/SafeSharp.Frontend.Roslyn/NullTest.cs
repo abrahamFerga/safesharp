@@ -1,0 +1,50 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+/// <summary>A comparison of an owner with null that calls no operator of the program.</summary>
+/// <param name="IsEqual">Whether the result is true for null.</param>
+internal readonly record struct NullTest(IOperation Owner, bool IsEqual)
+{
+    /// <summary>Recognizes <c>x == null</c>, <c>x != null</c>, <c>x is null</c> and <c>x is not null</c>.</summary>
+    public static NullTest? Find(IOperation operation) => operation switch
+    {
+        IBinaryOperation { OperatorMethod: null, OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } binary =>
+            (IsNull(binary.RightOperand) ? Compared(binary.LeftOperand) : IsNull(binary.LeftOperand) ? Compared(binary.RightOperand) : null) is { } owner
+                ? new NullTest(owner, binary.OperatorKind == BinaryOperatorKind.Equals)
+                : null,
+        IIsPatternOperation { Pattern: IConstantPatternOperation { Value: var value }, Value: var tested } when IsNull(value) && SubsetTypes.IsOwner(tested.Type) =>
+            new NullTest(tested, IsEqual: true),
+        IIsPatternOperation { Pattern: INegatedPatternOperation { Pattern: IConstantPatternOperation { Value: var value } }, Value: var tested }
+            when IsNull(value) && SubsetTypes.IsOwner(tested.Type) => new NullTest(tested, IsEqual: false),
+        _ => null,
+    };
+
+    public static bool IsNull(IOperation operation) => operation.ConstantValue is { HasValue: true, Value: null };
+
+    /// <summary>
+    /// Whether the source claims with <c>!</c> that a value is not null. The operation tree does not show this.
+    /// </summary>
+    public static bool IsAsserted(IOperation operation)
+    {
+        for (var node = operation.Syntax; node.Parent is ParenthesizedExpressionSyntax or PostfixUnaryExpressionSyntax; node = node.Parent)
+        {
+            if (node.Parent.IsKind(SyntaxKind.SuppressNullableWarningExpression))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The official compiler compares references as objects.</summary>
+    private static IOperation? Compared(IOperation operand) =>
+        operand is IConversionOperation { IsImplicit: true, OperatorMethod: null, Type.SpecialType: SpecialType.System_Object, Operand: var owner }
+            && SubsetTypes.IsOwner(owner.Type)
+                ? owner
+                : null;
+}

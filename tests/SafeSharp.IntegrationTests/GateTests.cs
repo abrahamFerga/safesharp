@@ -5,13 +5,14 @@ using SafeSharp.Backend.LLVM;
 
 namespace SafeSharp.IntegrationTests;
 
-/// <summary>The M1 to M5 acceptance contracts of docs/04-roadmap.md, on unchanged example sources.</summary>
+/// <summary>The M1 to M6 acceptance contracts of docs/04-roadmap.md, on unchanged example sources.</summary>
 public class GateTests
 {
     public static TheoryData<string, int> Examples => new()
     {
         { "m1/Return42.cs", 42 }, { "m1/Sum.cs", 55 }, { "m2/Box.cs", 42 }, { "m3/Arguments.cs", 42 }, { "m3/Scope.cs", 42 },
         { "m4/Entities.cs", 42 }, { "m4/Primes.cs", 42 }, { "m5/Calculator.cs", 5 }, { "m5/WordCount.cs", 0 }, { "m5/Particles.cs", 0 },
+        { "m6/SearchTree.cs", 1 }, { "m6/Scheduler.cs", 0 },
     };
 
     [Theory]

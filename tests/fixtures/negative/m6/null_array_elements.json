@@ -1,0 +1,10 @@
+{
+  "id": "null_array_elements",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 32,
+  "diagnosticConstruct": "local 'items' of type 'Node?[]?' in this form",
+  "expectedReason": "arrays of owners"
+}

@@ -1,0 +1,142 @@
+20 entries, height 5: 1=1 2=4 3=9 4=16 5=25 6=36 7=49 8=64 9=81 10=100 11=121 12=144 13=169 14=196 15=225 16=256 17=289 18=324 19=361 20=400
+7 has 49
+21 is not there
+8 removed
+8 is not there
+21 is not there
+19 entries, height 5: 1=1 2=4 3=9 4=16 5=25 6=36 7=49 9=81 10=100 11=121 12=144 13=169 14=196 15=225 16=256 17=289 18=324 19=361 20=400
+56 entries, height 7: -49=193 -48=663 -47=648 -46=0 -45=602 -40=496 -39=512 -32=678 -26=527 -25=119 -22=141 -18=455 -16=319 -13=129 -12=365 -8=571 -4=250 -3=386 -2=495 1=1 2=824 3=9 4=343 5=25 6=36 7=49 9=81 10=100 11=121 12=144 13=169 14=999 15=225 16=256 17=398 18=552 19=361 20=716 23=660 25=122 26=214 27=678 28=702 29=313 33=934 34=822 35=635 36=537 37=96 39=534 42=200 43=271 46=201 47=752 48=22 49=173
+33 removed
+-46 removed
+-18 removed
+26 removed
+43 removed
+23 removed
+-39 removed
+27 removed
+-8 removed
+-40 removed
+37 removed
+34 removed
+42 removed
+25 removed
+-16 removed
+29 removed
+-47 removed
+-4 removed
+-13 removed
+36 removed
+-25 removed
+20 removed
+28 removed
+39 removed
+-26 removed
+31 entries, height 6: -49=193 -48=663 -45=602 -32=678 -22=141 -12=365 -3=386 -2=495 1=1 2=824 3=9 4=343 5=25 6=36 7=49 9=81 10=100 11=121 12=144 13=169 14=999 15=225 16=256 17=398 18=552 19=361 35=635 46=201 47=752 48=22 49=173
+3 has 9
+unknown command 'x'
+1000000000000 has -5
+32 entries, height 6: -49=193 -48=663 -45=602 -32=678 -22=141 -12=365 -3=386 -2=495 1=1 2=824 3=9 4=343 5=25 6=36 7=49 9=81 10=100 11=121 12=144 13=169 14=999 15=225 16=256 17=398 18=552 19=361 35=635 46=201 47=752 48=22 49=173 1000000000000=-5
+-50 is not there
+-49 removed
+-48 removed
+-47 is not there
+-46 is not there
+-45 removed
+-44 is not there
+-43 is not there
+-42 is not there
+-41 is not there
+-40 is not there
+-39 is not there
+-38 is not there
+-37 is not there
+-36 is not there
+-35 is not there
+-34 is not there
+-33 is not there
+-32 removed
+-31 is not there
+-30 is not there
+-29 is not there
+-28 is not there
+-27 is not there
+-26 is not there
+-25 is not there
+-24 is not there
+-23 is not there
+-22 removed
+-21 is not there
+-20 is not there
+-19 is not there
+-18 is not there
+-17 is not there
+-16 is not there
+-15 is not there
+-14 is not there
+-13 is not there
+-12 removed
+-11 is not there
+-10 is not there
+-9 is not there
+-8 is not there
+-7 is not there
+-6 is not there
+-5 is not there
+-4 is not there
+-3 removed
+-2 removed
+-1 is not there
+0 is not there
+1 removed
+2 removed
+3 removed
+4 removed
+5 removed
+6 removed
+7 removed
+8 is not there
+9 removed
+10 removed
+11 removed
+12 removed
+13 removed
+14 removed
+15 removed
+16 removed
+17 removed
+18 removed
+19 removed
+20 is not there
+21 is not there
+22 is not there
+23 is not there
+24 is not there
+25 is not there
+26 is not there
+27 is not there
+28 is not there
+29 is not there
+30 is not there
+31 is not there
+32 is not there
+33 is not there
+34 is not there
+35 removed
+36 is not there
+37 is not there
+38 is not there
+39 is not there
+40 is not there
+41 is not there
+42 is not there
+43 is not there
+44 is not there
+45 is not there
+46 removed
+47 removed
+48 removed
+49 removed
+50 is not there
+1 entries, height 1: 1000000000000=-5
+1000000000000 removed
+0 entries, height 0:

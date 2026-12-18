@@ -1,0 +1,10 @@
+{
+  "id": "part_moved_on_one_path",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 42,
+  "rustExpected": "reject",
+  "expectedReason": "the field can be without owner"
+}

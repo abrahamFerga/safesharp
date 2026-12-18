@@ -43,6 +43,28 @@ public class CheckedHeapTests
         Assert.Equal((42, 1, 1), (run.Process.ExitCode, run.Allocated, run.Freed));
     }
 
+    [Fact]
+    public void The_checked_heap_refuses_programs_with_too_many_objects()
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", """
+            sealed class Box { public int Value; }
+            static class Program
+            {
+                static int Main()
+                {
+                    int sum = 0;
+                    for (int i = 0; i < 200001; i++) { var box = new Box { Value = i }; sum ^= box.Value; }
+                    return sum & 1;
+                }
+            }
+            """);
+
+        var refused = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => CheckedHeap.Run(source, OptimizationLevel.O0));
+
+        Assert.Contains("too much for the checked heap", refused.Message);
+    }
+
     // The remaining tests inject memory errors into a correct module, to prove that the checked heap detects them.
     [Theory]
     [MemberData(nameof(Levels))]

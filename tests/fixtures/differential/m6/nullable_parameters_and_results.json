@@ -1,0 +1,9 @@
+{
+  "id": "nullable_parameters_and_results",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 81,
+  "expectedOutput": "True\r\n4\r\n0\r\n67\r\n7\r\n-1\r\n",
+  "expectedReason": "parameters and results of methods and constructors can be null"
+}

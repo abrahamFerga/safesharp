@@ -1,0 +1,9 @@
+{
+  "id": "nullable_arrays",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0\r\n2 2 4 4 8 8 8 8 16 45\r\n16\r\n51\r\n-1\r\n",
+  "expectedReason": "arrays that are created when they are needed"
+}

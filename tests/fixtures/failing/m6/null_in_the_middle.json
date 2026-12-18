@@ -1,0 +1,10 @@
+{
+  "id": "null_in_the_middle",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "start empty ",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "null is noticed on the way to the place, before the value"
+}

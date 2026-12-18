@@ -1,0 +1,10 @@
+{
+  "id": "list_reversed",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 321,
+  "expectedOutput": "12345\r\n54321\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a list is moved node by node into another one"
+}

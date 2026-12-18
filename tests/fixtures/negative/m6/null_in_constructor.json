@@ -1,0 +1,9 @@
+{
+  "id": "null_in_constructor",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 18,
+  "expectedReason": "null in a field that needs an object"
+}

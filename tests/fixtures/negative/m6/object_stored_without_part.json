@@ -1,0 +1,10 @@
+{
+  "id": "object_stored_without_part",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 35,
+  "rustExpected": "reject",
+  "expectedReason": "the field would contain an incomplete object"
+}

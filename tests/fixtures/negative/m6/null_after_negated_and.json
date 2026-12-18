@@ -1,0 +1,9 @@
+{
+  "id": "null_after_negated_and",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 35,
+  "expectedReason": "the second condition can be the false one"
+}

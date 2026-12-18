@@ -91,7 +91,7 @@ public class FrontendTests
             static class Program
             {
                 static int B() { return checked(One() + 2); }
-                static int A() { return One() is 1 ? 1 : 2; }
+                static int A() { return One() is > 1 ? 1 : 2; }
                 static int One() { return 1; }
                 static int Main() { return System.Math.Abs(One()); }
             }
@@ -103,7 +103,7 @@ public class FrontendTests
         Assert.Null(first.Program);
         Assert.Equal(first.Diagnostics, second.Diagnostics);
         Assert.Equal(
-            [("SS100", 3, 29), ("SS100", 4, 29), ("SS206", 6, 32)],
+            [("SS100", 3, 29), ("SS100", 4, 38), ("SS206", 6, 32)],
             first.Diagnostics.Select(d => (d.Code, d.Span!.StartLine, d.Span.StartColumn)));
     }
 

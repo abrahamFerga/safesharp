@@ -9,6 +9,26 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerValue(IOperation operation) =>
         LowerExpression(operation) ?? throw Unexpected($"{operation.Kind} without a value");
 
+    /// <param name="type">
+    /// The type that the value must have. Other than <see cref="TypeOf(IOperation)"/>, an owner may be allowed to be null or not.
+    /// </param>
+    private MirOperand LowerValue(IOperation operation, MirType type)
+    {
+        var value = LowerValue(operation);
+        if (!type.IsOwner || type == TypeOf(operation))
+        {
+            return value;
+        }
+
+        if (value is MirOperand.Move owner)
+        {
+            return Evaluate(type, type.IsNullable ? new MirRvalue.Wrap(owner.Source) : new MirRvalue.Unwrap(owner.Source), SpanOf(operation));
+        }
+
+        Report(DiagnosticCodes.MayBeNull, "null is used where an object is needed; only a type with '?' includes null", operation);
+        return Read(NewTemporary(type), type);
+    }
+
     /// <summary>
     /// Returns null for an expression without a value. Otherwise a constant or a temporary, which nothing changes later;
     /// it is a <see cref="MirOperand.Move"/> if the caller now owns an object.
@@ -22,6 +42,13 @@ internal sealed partial class MethodLowerer
 
         switch (operation)
         {
+            case var _ when NullTest.IsNull(operation):
+                return new MirOperand.ConstNull(TypeOf(operation));
+
+            case var _ when NullTest.Find(operation) is { } test:
+                var isNull = LowerNullTest(test.Owner);
+                return test.IsEqual ? isNull : Evaluate(MirType.Bool, new MirRvalue.Unary(MirUnaryOperator.Not, isNull));
+
             case IPropertyReferenceOperation { Property: var property } reference when IsLength(property):
                 return LowerLength(reference);
 
@@ -62,15 +89,16 @@ internal sealed partial class MethodLowerer
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }:
                 return LowerShortCircuitValue(operation);
 
+            case IBinaryOperation { OperatorMethod: { } method } binary when SubsetTypes.IsOperator(method):
+                return CallOperator(binary, method, binary.LeftOperand, binary.RightOperand);
+
             case IBinaryOperation binary:
                 var left = LowerValue(binary.LeftOperand);
                 var right = LowerValue(binary.RightOperand);
-                return SubsetTypes.IsOperator(binary.OperatorMethod)
-                    ? Call(binary, _arguments.Apply(binary.OperatorMethod!), [left, right])
-                    : Evaluate(TypeOf(binary), new MirRvalue.Binary(ToMirOperator(binary.OperatorKind), left, right));
+                return Evaluate(TypeOf(binary), new MirRvalue.Binary(ToMirOperator(binary.OperatorKind), left, right));
 
-            case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) is { } method:
-                return LowerPlatformCall(method, invocation);
+            case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) is { } platform:
+                return LowerPlatformCall(platform, invocation);
 
             case IInvocationOperation invocation:
                 return LowerCall(invocation, invocation.TargetMethod, invocation.Instance, invocation.Arguments);
@@ -98,24 +126,59 @@ internal sealed partial class MethodLowerer
         int mark = _open.Count;
         var type = TypeOf(operation);
         var place = LowerPlace(operation);
-        if (!type.IsCopy && !place.IsLocal)
+        MirRvalue read;
+        if (type.IsNullable && !place.IsLocal)
         {
-            Report(
-                DiagnosticCodes.MoveOutOfBorrow,
-                $"'{operation.Syntax}' cannot be moved, because the place that owns the object would be left without one; borrow it instead",
-                operation);
+            RequireWritable(place, operation, "moved from");
+            read = new MirRvalue.Take(place);
+        }
+        else
+        {
+            if (!type.IsCopy && !place.IsLocal)
+            {
+                Report(
+                    DiagnosticCodes.MoveOutOfBorrow,
+                    $"'{operation.Syntax}' cannot be moved, because the place that owns the object would be left without one; borrow it instead, or declare the place as nullable",
+                    operation);
+            }
+
+            read = new MirRvalue.Use(type.IsCopy ? new MirOperand.Copy(place) : new MirOperand.Move(place.Root));
         }
 
-        MirOperand source = type.IsCopy ? new MirOperand.Copy(place) : new MirOperand.Move(place.Root);
-        var value = Evaluate(type, new MirRvalue.Use(source), SpanOf(operation));
+        var value = Evaluate(type, read, SpanOf(operation));
         EndTemporaries(mark);
         return value;
+    }
+
+    /// <summary>
+    /// Whether an owner is null. The comparison is the last statement, so that analyses can see what a branch on it says
+    /// about the place.
+    /// </summary>
+    private MirOperand LowerNullTest(IOperation owner)
+    {
+        int mark = _open.Count;
+        var place = LowerPlace(owner);
+        var span = SpanOf(owner);
+        MirOperand isNull;
+        if (TypeOf(place) is { IsNullable: true })
+        {
+            isNull = Evaluate(MirType.Bool, new MirRvalue.IsNull(place), span);
+        }
+        else
+        {
+            // Still an access, which a move or loan can forbid.
+            _current.Statements.Add(new MirStatement.Check(place, span));
+            isNull = new MirOperand.ConstBool(false);
+        }
+
+        EndTemporaries(mark);
+        return isNull;
     }
 
     private MirOperand LowerLength(IPropertyReferenceOperation reference)
     {
         int mark = _open.Count;
-        var measured = LowerPlace(reference.Instance!);
+        var measured = LowerObject(reference.Instance!);
         var length = Evaluate(MirType.Int32, new MirRvalue.LengthOf(measured), SpanOf(reference));
         EndTemporaries(mark);
         return length;
@@ -133,6 +196,12 @@ internal sealed partial class MethodLowerer
             return LowerExpression(assignment.Value);
         }
 
+        if (assignment.IsRef)
+        {
+            LowerRebind(assignment);
+            return null;
+        }
+
         int mark = _open.Count;
         if (assignment.Target is IPropertyReferenceOperation { Property: var property } reference && IsComputed(property))
         {
@@ -147,13 +216,9 @@ internal sealed partial class MethodLowerer
         var type = TypeOf(assignment.Target);
         var target = LowerPlace(assignment.Target);
         RequireWritable(target, assignment.Target);
-        if (target.Path is not [.., MirProjection.Index])
-        {
-            CheckIndex(target, assignment.Target);
-        }
-
+        Check(LoadedBeforeValue(target), assignment.Target);
         Guard(target, assignment.Target, isItself: false, assignment.Value);
-        var value = LowerValue(assignment.Value);
+        var value = LowerValue(assignment.Value, type);
         EndGuards(mark);
         var span = SpanOf(assignment.Target);
         _current.Statements.Add(type.IsOwner && !target.IsLocal
@@ -161,6 +226,30 @@ internal sealed partial class MethodLowerer
             : new MirStatement.Assign(target, new MirRvalue.Use(value), span));
         EndTemporaries(mark);
         return type.IsOwner ? null : value;
+    }
+
+    /// <summary>
+    /// What C# loads of an assigned place before it evaluates the value: the object of a field and the array of an element,
+    /// but nothing in them. For a field of a struct, this is the place itself.
+    /// </summary>
+    private static Place LoadedBeforeValue(Place target) => target.Path switch
+    {
+        [.., MirProjection.NonNull, _] => target.Prefix(target.Path.Length - 2),
+        [.., MirProjection.Index] => target.Prefix(target.Path.Length - 1),
+        _ => target,
+    };
+
+    /// <param name="operands">Passed by value, as validation checked.</param>
+    private MirOperand CallOperator(IOperation operation, IMethodSymbol @operator, params ReadOnlySpan<IOperation> operands)
+    {
+        var method = _arguments.Apply(@operator);
+        var arguments = new MirOperand[operands.Length];
+        for (int i = 0; i < operands.Length; i++)
+        {
+            arguments[i] = LowerValue(operands[i], _symbols.ToMirType(method.Parameters[i].Type));
+        }
+
+        return Call(operation, method, [.. arguments])!;
     }
 
     /// <summary>C# reads the target before it evaluates the value, and evaluates the parts of the target only once.</summary>
@@ -174,7 +263,8 @@ internal sealed partial class MethodLowerer
             return Modify(assignment.Target, assignment.Value, old =>
             {
                 var left = ConvertTo(old, type, _symbols.ToMirType(@operator.Parameters[0].Type));
-                var result = Call(assignment, @operator, [left, LowerValue(assignment.Value)])!;
+                var right = LowerValue(assignment.Value, _symbols.ToMirType(@operator.Parameters[1].Type));
+                var result = Call(assignment, @operator, [left, right])!;
                 return ConvertTo(result, _symbols.ToMirType(@operator.ReturnType), type);
             }).New;
         }
@@ -242,7 +332,7 @@ internal sealed partial class MethodLowerer
         }
         else if (type.IsOwner)
         {
-            // Every field has a default value; otherwise there would be a constructor that reports the missing owner.
+            // Every field can start as zero or null; otherwise there would be a constructor that reports the missing value.
             var fields = _symbols.Classes[type.Class.Index].Fields.Select(f => MirOperand.DefaultOf(f.Type));
             created = Evaluate(type, new MirRvalue.Construct(type.Class, [.. fields]));
         }
@@ -293,8 +383,8 @@ internal sealed partial class MethodLowerer
         return Select(
             conditional.Condition,
             type,
-            () => LowerValue(conditional.WhenTrue),
-            () => LowerValue(conditional.WhenFalse ?? throw Unexpected("a conditional expression without a second value")));
+            () => LowerValue(conditional.WhenTrue, type),
+            () => LowerValue(conditional.WhenFalse ?? throw Unexpected("a conditional expression without a second value"), type));
     }
 
     private MirOperand LowerShortCircuitValue(IOperation condition) =>
@@ -322,11 +412,15 @@ internal sealed partial class MethodLowerer
 
     private MirOperand LowerUnary(IUnaryOperation unary)
     {
+        if (unary.OperatorMethod is { } method)
+        {
+            return CallOperator(unary, method, unary.Operand);
+        }
+
         var type = TypeOf(unary);
         var operand = LowerValue(unary.Operand);
         return unary.OperatorKind switch
         {
-            _ when unary.OperatorMethod is { } method => Call(unary, _arguments.Apply(method), [operand])!,
             UnaryOperatorKind.Plus => operand,
             UnaryOperatorKind.Minus => Evaluate(type, new MirRvalue.Unary(MirUnaryOperator.Negate, operand)),
             UnaryOperatorKind.BitwiseNegation => Evaluate(type, new MirRvalue.Unary(MirUnaryOperator.Complement, operand)),

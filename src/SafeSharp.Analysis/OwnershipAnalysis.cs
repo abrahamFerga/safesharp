@@ -10,6 +10,10 @@ public sealed record OwnershipResult(MirProgram? Program, ImmutableArray<Compile
 /// Move checking and drop elaboration, as specified in ADR-0005. Computes which locals own an object at every point,
 /// reports uses of moved owners, and makes every free explicit. It also reports string fields that a constructor reads
 /// before it assigns them, because these would be null.
+/// <para>
+/// Moving an owner out of a part of an object leaves null there, see ADR-0014, so nothing more has to be freed. But C#
+/// leaves the reference, so the analysis also reports every use that could see the difference.
+/// </para>
 /// </summary>
 public static class OwnershipAnalysis
 {
@@ -18,7 +22,7 @@ public static class OwnershipAnalysis
     {
         var diagnostics = ImmutableArray.CreateBuilder<CompilerDiagnostic>();
         var methods = program.Methods
-            .Select(m => m.Locals.Any(IsTracked) ? new MethodAnalysis(m, diagnostics).Run() : m)
+            .Select(m => m.Locals.Any(l => IsTracked(l) || l.Type.IsLoan) ? new MethodAnalysis(program, m, diagnostics).Run() : m)
             .ToImmutableArray();
         return diagnostics.Count > 0
             ? new OwnershipResult(null, diagnostics.ToImmutable())
@@ -37,28 +41,59 @@ public static class OwnershipAnalysis
         public static OwnerState Join(OwnerState a, OwnerState b) => a.Live && b.Live
             ? a
             : new OwnerState(Live: false, a.Live || b.Live || a.Partial || b.Partial, First(a.MovedAt, b.MovedAt));
-
-        private static SourceSpan? First(SourceSpan? a, SourceSpan? b) =>
-            a is null || (b is not null && (b.StartLine, b.StartColumn).CompareTo((a.StartLine, a.StartColumn)) < 0) ? b : a;
     }
 
-    private sealed class MethodAnalysis(MirMethod method, ImmutableArray<CompilerDiagnostic>.Builder diagnostics)
+    private static SourceSpan? First(SourceSpan? a, SourceSpan? b) =>
+        a is null || (b is not null && (b.StartLine, b.StartColumn).CompareTo((a.StartLine, a.StartColumn)) < 0) ? b : a;
+
+    /// <summary>A part of an object from which the owner was moved, and which has not been assigned since.</summary>
+    /// <param name="Name">The part as C# writes it.</param>
+    /// <param name="Partial">Whether this is only so on some path.</param>
+    /// <param name="Holder">
+    /// The local that has the moved value now, if there is only one. If it turns out to be null, then C# also has null in
+    /// the part.
+    /// </param>
+    private sealed record MovedPart(string Name, SourceSpan MovedAt, bool Partial = false, LocalId? Holder = null)
+    {
+        public static MovedPart Join(MovedPart a, MovedPart b)
+        {
+            var first = ReferenceEquals(First(a.MovedAt, b.MovedAt), a.MovedAt) ? a : b;
+            return first with { Partial = a.Partial || b.Partial, Holder = a.Holder == b.Holder ? a.Holder : null };
+        }
+    }
+
+    /// <param name="Owners">By local index; locals in the default state are absent, which keeps the many temporaries out.</param>
+    /// <param name="Parts">The places from which owners were moved.</param>
+    private sealed record State(ImmutableSortedDictionary<int, OwnerState> Owners, ImmutableDictionary<Place, MovedPart> Parts);
+
+    private sealed class MethodAnalysis(MirProgram program, MirMethod method, ImmutableArray<CompilerDiagnostic>.Builder diagnostics)
     {
         private static readonly ImmutableSortedDictionary<int, OwnerState> Empty = ImmutableSortedDictionary<int, OwnerState>.Empty;
 
-        /// <summary>By local index; locals in the default state are absent, which keeps the many temporaries out.</summary>
+        /// <inheritdoc cref="State.Owners"/>
         private ImmutableSortedDictionary<int, OwnerState> _state = Empty;
+
+        /// <inheritdoc cref="State.Parts"/>
+        private ImmutableDictionary<Place, MovedPart> _parts = ImmutableDictionary<Place, MovedPart>.Empty;
+
+        /// <summary>The keys of <see cref="_parts"/> by their root, and by the local that can be their holder.</summary>
+        private readonly PlaceIndex _partsOf = new();
+        private readonly PlaceIndex _partsHeldBy = new();
+
+        /// <summary>The moves out of references that were reported, because several ways out of a method can miss one value.</summary>
+        private readonly HashSet<SourceSpan> _reportedMoves = [];
 
         /// <summary>Receives the elaborated statements. Null while iterating, when nothing is reported either.</summary>
         private List<MirStatement>? _output;
 
         public MirMethod Run()
         {
-            // A join can only make an owner less live, more partial or moved earlier, so the iteration ends.
+            // A join can only make an owner less live, more partial or moved earlier, and the same holds for parts. So the
+            // iteration ends.
             var parameters = Empty.AddRange(Enumerable.Range(1, method.ParameterCount)
                 .Where(i => method.Locals[i].Type.IsOwner)
                 .Select(i => KeyValuePair.Create(i, new OwnerState(Live: true))));
-            var atEntry = ForwardAnalysis.Solve(method, parameters, Transfer, Join);
+            var atEntry = ForwardAnalysis.Solve(method, new State(parameters, _parts), Transfer, Join, Refine);
 
             var blocks = new List<MirBlock>(method.Blocks);
             for (int i = 0; i < method.Blocks.Length; i++)
@@ -72,11 +107,60 @@ public static class OwnershipAnalysis
             return method with { Blocks = [.. blocks] };
         }
 
-        private ImmutableSortedDictionary<int, OwnerState> Transfer(ImmutableSortedDictionary<int, OwnerState> atEntry, MirBlock block)
+        private State Transfer(State atEntry, MirBlock block)
         {
-            _state = atEntry;
+            (_state, _parts) = atEntry;
             Visit(block);
-            return _state;
+            return new State(_state, _parts);
+        }
+
+        /// <summary>If a moved value is null, then so is the place that it comes from, also in C#.</summary>
+        private State Refine(State atExit, MirBlock block, int successor)
+        {
+            if (successor != 0 || atExit.Parts.IsEmpty || MirFacts.ComparedWithNull(block) is not { IsLocal: true, Root: var tested })
+            {
+                return atExit;
+            }
+
+            return atExit with { Parts = atExit.Parts.RemoveRange(HeldBy(tested, atExit.Parts)) };
+        }
+
+        /// <summary>Returns <paramref name="target"/> itself if nothing changes.</summary>
+        private static State Join(State target, State incoming)
+        {
+            var owners = Join(target.Owners, incoming.Owners);
+            var parts = Join(target.Parts, incoming.Parts);
+            return ReferenceEquals(owners, target.Owners) && ReferenceEquals(parts, target.Parts) ? target : new State(owners, parts);
+        }
+
+        private static ImmutableDictionary<Place, MovedPart> Join(
+            ImmutableDictionary<Place, MovedPart> target,
+            ImmutableDictionary<Place, MovedPart> incoming)
+        {
+            if (ReferenceEquals(target, incoming))
+            {
+                return target;
+            }
+
+            var result = target;
+            foreach (var (place, part) in target)
+            {
+                var joined = incoming.TryGetValue(place, out var other) ? MovedPart.Join(part, other) : part with { Partial = true };
+                if (joined != part)
+                {
+                    result = result.SetItem(place, joined);
+                }
+            }
+
+            foreach (var (place, part) in incoming)
+            {
+                if (!target.ContainsKey(place))
+                {
+                    result = result.Add(place, part with { Partial = true });
+                }
+            }
+
+            return result;
         }
 
         /// <summary>Returns <paramref name="target"/> itself if nothing changes.</summary>
@@ -116,13 +200,13 @@ public static class OwnershipAnalysis
         /// </summary>
         private MirTerminator DropOnEdges(
             MirTerminator terminator,
-            ImmutableSortedDictionary<int, OwnerState>[] atEntry,
+            State[] atEntry,
             List<MirBlock> blocks)
         {
-            MirStatement[] DropsFor(BlockId successor) => ReferenceEquals(_state, atEntry[successor.Index]) ? [] :
+            MirStatement[] DropsFor(BlockId successor) => ReferenceEquals(_state, atEntry[successor.Index].Owners) ? [] :
             [
                 .. _state
-                    .Where(s => s.Value.Live && method.Locals[s.Key].Type.IsOwner && !atEntry[successor.Index].GetValueOrDefault(s.Key).Live)
+                    .Where(s => s.Value.Live && method.Locals[s.Key].Type.IsOwner && !atEntry[successor.Index].Owners.GetValueOrDefault(s.Key).Live)
                     .Reverse()
                     .Select(s => new MirStatement.Drop(new LocalId(s.Key))),
             ];
@@ -162,27 +246,33 @@ public static class OwnershipAnalysis
                 switch (statement)
                 {
                     case MirStatement.Assign assign:
-                        Visit(assign.Value, assign.Span);
-                        Write(assign.Destination, assign.Span);
+                        Visit(assign);
                         _output?.Add(assign);
                         break;
 
                     case MirStatement.Replace replace:
                         Visit(replace.Value, replace.Span);
-                        CheckUse(replace.Destination, replace.Span);
+                        Write(replace.Destination, replace.Span);
                         _output?.Add(replace);
                         break;
 
-                    case MirStatement.CheckIndex check:
+                    case MirStatement.Check check:
                         CheckUse(check.Place, check.Span);
                         _output?.Add(check);
+                        break;
+
+                    case MirStatement.Rebind rebind:
+                        CheckWholeUse(rebind.Place, rebind.Span);
+                        EndReference(rebind.Reference);
+                        _output?.Add(rebind);
                         break;
 
                     case MirStatement.Write:
                         _output?.Add(statement); // Never an owner.
                         break;
 
-                    case MirStatement.StorageDead dead when method.Locals[dead.Local.Index].Type.IsReference:
+                    case MirStatement.StorageDead dead when method.Locals[dead.Local.Index].Type.IsLoan:
+                        EndReference(dead.Local);
                         _output?.Add(dead);
                         break;
 
@@ -193,6 +283,8 @@ public static class OwnershipAnalysis
                         }
 
                         _state = _state.Remove(dead.Local.Index);
+                        ForgetParts(new Place(dead.Local));
+                        ForgetHolder(dead.Local);
                         break;
 
                     default:
@@ -225,6 +317,51 @@ public static class OwnershipAnalysis
             }
         }
 
+        private void Visit(MirStatement.Assign assign)
+        {
+            // A value that only moves to another local still says whether its original place is null in C#.
+            var held = MirFacts.Transfer(assign) is { } transfer ? HeldBy(transfer.From.Root, _parts) : [];
+            Visit(assign.Value, assign.Span);
+            Write(assign.Destination, assign.Span);
+            foreach (var place in held)
+            {
+                if (_parts.TryGetValue(place, out var part))
+                {
+                    Record(place, part with { Holder = assign.Destination.Root });
+                }
+            }
+
+            if (assign is { Value: MirRvalue.Take take, Span: { } span })
+            {
+                string name = MirFacts.Describe(program, method, take.Place) ?? "a part of a new object";
+                ForgetParts(take.Place);
+                Record(take.Place, new MovedPart(name, span, Holder: assign.Destination.Root));
+            }
+        }
+
+        private void Record(Place place, MovedPart part)
+        {
+            _partsOf.Add(place.Root, place);
+            if (part.Holder is { } holder)
+            {
+                _partsHeldBy.Add(holder, place);
+            }
+
+            _parts = _parts.SetItem(place, part);
+        }
+
+        private Place[] HeldBy(LocalId local, ImmutableDictionary<Place, MovedPart> parts) => parts.IsEmpty
+            ? []
+            : [.. _partsHeldBy[local].Where(p => parts.TryGetValue(p, out var part) && part.Holder == local)];
+
+        /// <summary>The moved parts of a local, in source order.</summary>
+        private IEnumerable<KeyValuePair<Place, MovedPart>> PartsOf(LocalId local) => _parts.IsEmpty
+            ? []
+            : _partsOf[local]
+                .Where(_parts.ContainsKey)
+                .Select(p => KeyValuePair.Create(p, _parts[p]))
+                .OrderBy(p => (p.Value.MovedAt.StartLine, p.Value.MovedAt.StartColumn));
+
         private void Visit(MirRvalue value, SourceSpan? span)
         {
             switch (value)
@@ -255,8 +392,28 @@ public static class OwnershipAnalysis
                 case MirRvalue.LengthOf length:
                     CheckUse(length.Place, span);
                     break;
+                case MirRvalue.IsNull test:
+                    CheckUse(test.Place, span);
+                    break;
+                case MirRvalue.Hold hold:
+                    CheckUse(hold.Place, span);
+                    break;
                 case MirRvalue.Borrow borrow:
-                    CheckUse(borrow.Place, span);
+                    CheckWholeUse(borrow.Place, span);
+                    if (borrow is { IsExclusive: true, Place.IsLocal: true })
+                    {
+                        ForgetHolder(borrow.Place.Root); // Something else can be stored in it.
+                    }
+
+                    break;
+                case MirRvalue.Take take:
+                    CheckWholeUse(take.Place, span);
+                    break;
+                case MirRvalue.Wrap wrap:
+                    Move(wrap.Source, span);
+                    break;
+                case MirRvalue.Unwrap unwrap:
+                    Move(unwrap.Source, span);
                     break;
                 case MirRvalue.ReadInput:
                     break;
@@ -272,6 +429,10 @@ public static class OwnershipAnalysis
                 case MirOperand.Move move when method.Locals[move.Source.Index].Type.IsOwner:
                     Move(move.Source, span);
                     break;
+                case MirOperand.Move move:
+                    CheckWholeUse(new Place(move.Source).Referent(), span);
+                    ForgetParts(new Place(move.Source));
+                    break;
                 case MirOperand.Copy copy:
                     CheckUse(copy.Place, span);
                     break;
@@ -280,7 +441,9 @@ public static class OwnershipAnalysis
 
         private void Move(LocalId source, SourceSpan? span)
         {
-            CheckUse(new Place(source), span);
+            CheckWholeUse(new Place(source), span);
+            ForgetHolder(source);
+            ForgetParts(new Place(source));
 
             // Only variables can be named again. Forgetting temporaries keeps the state small.
             _state = IsVariable(source)
@@ -291,6 +454,7 @@ public static class OwnershipAnalysis
         private void Write(Place destination, SourceSpan? span)
         {
             var root = destination.Root;
+            ForgetParts(destination);
             if (!destination.IsLocal)
             {
                 CheckUse(destination, span);
@@ -304,13 +468,76 @@ public static class OwnershipAnalysis
                 }
 
                 _state = _state.SetItem(root.Index, new OwnerState(Live: true));
+                ForgetHolder(root);
+            }
+        }
+
+        private void ForgetParts(Place container)
+        {
+            if (!_parts.IsEmpty)
+            {
+                _parts = _parts.RemoveRange(_partsOf[container.Root].Where(p => p.IsWithin(container)));
+            }
+        }
+
+        /// <summary>The local no longer has the value that it got from some part.</summary>
+        private void ForgetHolder(LocalId local)
+        {
+            foreach (var place in HeldBy(local, _parts))
+            {
+                _parts = _parts.SetItem(place, _parts[place] with { Holder = null });
+            }
+        }
+
+        /// <summary>
+        /// Nothing refers to the place through this reference any more. Whoever can use it next must find what C# has there.
+        /// </summary>
+        private void EndReference(LocalId reference)
+        {
+            foreach (var (_, part) in PartsOf(reference))
+            {
+                if (_output is not null && _reportedMoves.Add(part.MovedAt))
+                {
+                    string end = method.Locals[reference.Index].Kind == MirLocalKind.Parameter
+                        ? "before the method returns"
+                        : $"while '{method.Locals[reference.Index].Name}' refers to it";
+                    Report(
+                        DiagnosticCodes.MoveOutOfBorrow,
+                        $"'{part.Name}' is moved here, so it must be assigned again {end}, on every path",
+                        part.MovedAt);
+                }
+            }
+
+            ForgetParts(new Place(reference));
+        }
+
+        /// <summary>For uses that can see every part of the place, such as moving or borrowing it.</summary>
+        private void CheckWholeUse(Place place, SourceSpan? span)
+        {
+            CheckUse(place, span);
+            if (_output is not null && PartsOf(place.Root).FirstOrDefault(p => p.Key != place && p.Key.IsWithin(place)).Value is { } part)
+            {
+                Report(
+                    part.Partial ? DiagnosticCodes.MaybeMoved : DiagnosticCodes.UseAfterMove,
+                    $"the object {(part.Partial ? "can be" : "is")} incomplete here; '{part.Name}' was moved at line {part.MovedAt.StartLine}, column {part.MovedAt.StartColumn} and must be assigned again before",
+                    span);
             }
         }
 
         private void CheckUse(Place place, SourceSpan? span)
         {
             var owner = place.Root;
-            if (_output is null || !IsTracked(method.Locals[owner.Index]))
+            if (_output is null)
+            {
+                return;
+            }
+
+            foreach (var (_, part) in PartsOf(owner).Where(p => place.IsWithin(p.Key)))
+            {
+                ReportMoved(part.Name, part.MovedAt, part.Partial, span);
+            }
+
+            if (!IsTracked(method.Locals[owner.Index]))
             {
                 return;
             }
@@ -326,29 +553,34 @@ public static class OwnershipAnalysis
             {
                 // The official compiler reports this for locals, but only warns about fields.
                 string when = state.Partial ? "on every path" : "yet";
-                Report(DiagnosticCodes.UnassignedField, owner, $"the field '{name}' has not been assigned {when}", span);
+                Report(DiagnosticCodes.UnassignedField, $"the field '{name}' has not been assigned {when}", IsVariable(owner) ? span : null);
                 return;
             }
 
+            ReportMoved(name, at, state.Partial, IsVariable(owner) ? span : null);
+        }
+
+        private void ReportMoved(string name, SourceSpan at, bool isPartial, SourceSpan? span)
+        {
             string move = $"moved at line {at.StartLine}, column {at.StartColumn}";
-            if (state.Partial)
+            if (isPartial)
             {
-                Report(DiagnosticCodes.MaybeMoved, owner, $"'{name}' may not own an object here; it can be {move}", span);
+                Report(DiagnosticCodes.MaybeMoved, $"'{name}' may not own an object here; it can be {move}", span);
             }
             else
             {
-                Report(DiagnosticCodes.UseAfterMove, owner, $"'{name}' no longer owns an object; it was {move}", span);
+                Report(DiagnosticCodes.UseAfterMove, $"'{name}' no longer owns an object; it was {move}", span);
             }
         }
 
         private bool IsVariable(LocalId local) =>
             method.Locals[local.Index].Kind is MirLocalKind.Parameter or MirLocalKind.User;
 
-        private void Report(string code, LocalId local, string message, SourceSpan? span)
+        private void Report(string code, string message, SourceSpan? span)
         {
-            if (!IsVariable(local) || span is null)
+            if (span is null)
             {
-                throw new InvalidOperationException($"{method.Name}: {code} on {local}, which no source code can name.");
+                throw new InvalidOperationException($"{method.Name}: {code} without a source location: {message}");
             }
 
             diagnostics.Add(new CompilerDiagnostic(code, DiagnosticSeverity.Error, message, span));

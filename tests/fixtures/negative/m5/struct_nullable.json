@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 13,
-  "diagnosticConstruct": "C# syntax 'NullableType'",
+  "diagnosticConstruct": "type 'Pair?'; only a class of the program or an array can be nullable",
   "expectedReason": "nullable structs"
 }

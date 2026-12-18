@@ -1,0 +1,10 @@
+{
+  "id": "null_struct_field",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "field 'Item' of type 'Node?' in this form",
+  "expectedReason": "a struct with an owner could not be copied"
+}

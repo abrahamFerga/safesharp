@@ -48,6 +48,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.Parameter,
         SyntaxKind.PredefinedType,
         SyntaxKind.ArrayType,
+        SyntaxKind.NullableType,
         SyntaxKind.ArrayRankSpecifier,
         SyntaxKind.OmittedArraySizeExpression,
         SyntaxKind.IdentifierName,
@@ -117,6 +118,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.StringLiteralExpression,
         SyntaxKind.TrueLiteralExpression,
         SyntaxKind.FalseLiteralExpression,
+        SyntaxKind.NullLiteralExpression,
+        SyntaxKind.SuppressNullableWarningExpression,
+        SyntaxKind.IsPatternExpression,
+        SyntaxKind.ConstantPattern,
+        SyntaxKind.NotPattern,
         SyntaxKind.InterpolatedStringExpression,
         SyntaxKind.InterpolatedStringText,
         SyntaxKind.Interpolation,
@@ -197,6 +203,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.VoidKeyword,
         SyntaxKind.TrueKeyword,
         SyntaxKind.FalseKeyword,
+        SyntaxKind.NullKeyword,
+        SyntaxKind.IsKeyword,
+        SyntaxKind.NotKeyword,
         SyntaxKind.IfKeyword,
         SyntaxKind.ElseKeyword,
         SyntaxKind.WhileKeyword,
@@ -324,6 +333,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             AccessorDeclarationSyntax accessor => CheckModifiers("accessor", accessor.Modifiers, PropertyModifiers),
             ParameterSyntax parameter => CheckModifiers("parameter", parameter.Modifiers, ParameterModifiers),
             PredefinedTypeSyntax type => VisitPredefinedType(type),
+            NullableTypeSyntax type => VisitNullableType(type),
             RefExpressionSyntax reference => VisitRefExpression(reference),
             LocalDeclarationStatementSyntax local => VisitLocalDeclaration(local),
             ForEachStatementSyntax loop => VisitForEach(loop),
@@ -456,15 +466,27 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return false;
     }
 
-    /// <summary>A reference is bound by its declaration only, never by an assignment.</summary>
-    private bool VisitRefExpression(RefExpressionSyntax reference)
+    private bool VisitNullableType(NullableTypeSyntax type)
     {
-        if (reference.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent.Parent: LocalDeclarationStatementSyntax } })
+        if (SubsetTypes.IsOwner(model.GetTypeInfo(type).Type))
         {
             return true;
         }
 
-        Unsupported($"C# syntax '{reference.Kind()}' outside a reference declaration", reference.GetLocation());
+        Unsupported($"type '{type}'; only a class of the program or an array can be nullable", type.GetLocation());
+        return false;
+    }
+
+    /// <summary>A reference is bound by its declaration or by a statement of its own.</summary>
+    private bool VisitRefExpression(RefExpressionSyntax reference)
+    {
+        if (reference.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent.Parent: LocalDeclarationStatementSyntax or ForStatementSyntax } }
+            or AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax or ForStatementSyntax })
+        {
+            return true;
+        }
+
+        Unsupported($"C# syntax '{reference.Kind()}' outside a reference declaration or assignment", reference.GetLocation());
         return false;
     }
 

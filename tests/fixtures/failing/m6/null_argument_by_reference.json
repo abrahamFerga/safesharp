@@ -1,0 +1,10 @@
+{
+  "id": "null_argument_by_reference",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "start null ",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "null is noticed before the next argument and before the call"
+}

@@ -118,8 +118,14 @@ internal sealed class ProgramSymbols
 
     public ITypeSymbol ArrayOf(ITypeSymbol element) => _compilation.CreateArrayTypeSymbol(element);
 
+    /// <param name="type">As a declaration says it, see <see cref="SubsetTypes.IsNullableOwner"/>.</param>
     public MirType ToMirType(ITypeSymbol type)
     {
+        if (SubsetTypes.IsNullableOwner(type))
+        {
+            return MirType.Nullable(ToMirType(type.WithNullableAnnotation(NullableAnnotation.None)));
+        }
+
         switch (type)
         {
             case IArrayTypeSymbol { IsSZArray: true } array:
@@ -174,8 +180,7 @@ internal sealed class ProgramSymbols
         {
             MirField[] fields = [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];
             _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
-            long size = fields.Sum(f => f.Type.Kind == MirTypeKind.Struct ? (long)_sizes[f.Type.Class] : 1);
-
+            long size = fields.Sum(f => f.Type.Kind == MirTypeKind.Struct ? (long)_sizes.GetValueOrDefault(f.Type.Class, 1) : 1);
 
             // A struct without fields counts as one, because nesting it can still give types of any size.
             _sizes[id] = (int)Math.Clamp(size, 1, SubsetOperationValidator.MaxFields + 1);
@@ -215,8 +220,10 @@ internal sealed class TypeArguments
     {
         _ when _arguments.Count == 0 => type,
         ITypeParameterSymbol => _arguments[type],
-        IArrayTypeSymbol array => _symbols.ArrayOf(Apply(array.ElementType)),
-        INamedTypeSymbol { IsGenericType: true } named => named.OriginalDefinition.Construct([.. named.TypeArguments.Select(Apply)]),
+        IArrayTypeSymbol array => _symbols.ArrayOf(Apply(array.ElementType)).WithNullableAnnotation(type.NullableAnnotation),
+        INamedTypeSymbol { IsGenericType: true } named => named.OriginalDefinition
+            .Construct([.. named.TypeArguments.Select(Apply)])
+            .WithNullableAnnotation(type.NullableAnnotation),
         _ => type,
     };
 

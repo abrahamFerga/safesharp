@@ -1,0 +1,10 @@
+{
+  "id": "reference_moves_to_other_variable",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 34,
+  "diagnosticConstruct": "assignment of a reference to anything other than a part of what the same variable refers to",
+  "expectedReason": "the loan of the reference does not cover the other variable"
+}

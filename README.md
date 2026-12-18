@@ -2,11 +2,12 @@
 
 An experimental compiler that turns a strict subset of standard C# into native executables without a CLR or garbage collector. Every accepted source file is also an ordinary C# program with the same behavior under .NET.
 
-> **Experimental.** The current milestone (M5) can compile realistic programs of one file, such as those in [examples/m5](examples/m5). Nothing here is a claim of production readiness, memory safety or performance.
+> **Experimental.** The current milestone (M6) can compile realistic programs of one file, such as those in [examples/m5](examples/m5) and [examples/m6](examples/m6). Nothing here is a claim of production readiness, memory safety or performance.
 
 ## What works today
 - **Values:** all integer types, `float`, `double`, `bool`, `char`, enums, structs and strings.
 - **Objects:** sealed classes and arrays. Each object has exactly one owner.
+- **Lists and trees:** fields, variables and results that can be `null`, such as `Node?`. SafeSharp proves that there is an object before every use.
 - **Members:** constructors, methods, properties, indexers, operators, and generic classes, structs and methods over types without references (`where T : unmanaged`).
 - **Control flow:** every loop, `switch`, recursion and all operators.
 - **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals.
@@ -14,7 +15,7 @@ An experimental compiler that turns a strict subset of standard C# into native e
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) has the complete list.
 
-Not supported yet: `null`, arrays of objects, strings that are created at run time, inheritance and interfaces, exceptions, delegates, threads, and most of the .NET library. Without `null` there are no linked lists or trees; programs use indexes into arrays instead.
+Not supported yet: arrays of objects, strings that are created at run time, inheritance and interfaces, exceptions, delegates, threads, and most of the .NET library. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.
@@ -57,8 +58,26 @@ Move(ref account.Savings, ref account.Checking, 10);    // fine: different field
 Move(ref x, ref x, 10);                                 // error SS202: both references would reach x
 ~~~
 
+### Null
+`Node?` can be `null`, `Node` cannot. The official compiler only warns about a possible `null`. SafeSharp needs a proof, or a `!` that says that the program should fail in that case. An object can leave such a field, if the field gets a new value before anything else can see it.
+
+~~~csharp
+sealed class Node { public int Value; public Node? Next; }
+
+static int Sum(in Node? list) => list == null ? 0 : list.Value + Sum(in list.Next);   // without the test: error SS212
+
+static Node? TakeFirst(ref Node? list)
+{
+    var first = list;                                   // moves the whole list out
+    if (first == null) return null;
+    list = first.Next;                                  // puts the rest back; without this: error SS210
+    first.Next = null;
+    return first;
+}
+~~~
+
 ### Failures
-Every index, division and array length is checked. Where .NET would throw an exception, the native program writes a message such as `safesharp: index out of range` and ends with exit status 134.
+Every index, division and array length is checked, and so is every `!`. Where .NET would throw an exception, the native program writes a message such as `safesharp: index out of range` and ends with exit status 134.
 
 ## Requirements
 - Windows x64
@@ -98,15 +117,18 @@ dotnet run --project tests/SafeSharp.Benchmarks -c Release -- artifacts/benchmar
 ~~~
 
 ## How it works
-Roslyn parses and type-checks the source. Two allowlists, one over syntax and one over bound operations, reject anything unsupported. The program is lowered to a small typed MIR. Ownership analysis reports uses of moved objects and inserts every free. Borrow analysis reports conflicting references. A separate verifier checks the result, which is then translated to LLVM IR, and the LLVM verifier checks that before optimization and linking.
+Roslyn parses and type-checks the source. Two allowlists, one over syntax and one over bound operations, reject anything unsupported. The program is lowered to a small typed MIR. Ownership analysis reports uses of moved objects and inserts every free. Borrow analysis reports conflicting references. Null analysis reports uses of `null`. A separate verifier checks the result, which is then translated to LLVM IR, and the LLVM verifier checks that before optimization and linking.
 
 | Project | Responsibility |
 | --- | --- |
 | `SafeSharp.IR` | MIR, its printer and verifier, diagnostics |
-| `SafeSharp.Analysis` | Move and borrow checking, insertion of frees |
+| `SafeSharp.Analysis` | Move, borrow and null checking, insertion of frees |
 | `SafeSharp.Frontend.Roslyn` | C# compilation, allowlists, lowering |
 | `SafeSharp.Backend.LLVM` | LLVM IR emission, toolchain discovery and execution |
 | `SafeSharp.Cli` | Command line |
 
 ## Documentation
 [Status](docs/STATUS.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
+
+## License
+[MIT](LICENSE). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

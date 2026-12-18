@@ -1,0 +1,10 @@
+{
+  "id": "null_coalescing_assignment",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 33,
+  "diagnosticConstruct": "C# syntax 'CoalesceAssignmentExpression'",
+  "expectedReason": "the operator ??="
+}

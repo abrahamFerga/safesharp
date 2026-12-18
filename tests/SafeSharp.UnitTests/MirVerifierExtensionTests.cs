@@ -8,6 +8,8 @@ public class MirVerifierExtensionTests
     private static readonly MirType Box = MirType.Owner(new ClassId(0));
     private static readonly MirType Pair = MirType.Owner(new ClassId(1));
     private static readonly MirType Point = MirType.Struct(new ClassId(2));
+    private static readonly MirType Node = MirType.Owner(new ClassId(3));
+    private static readonly MirType Maybe = MirType.Nullable(Node);
     private static readonly MirStatement Zero = Set(0, MirOperand.ConstInt32(0));
 
     private const int Spare = 5;
@@ -17,6 +19,7 @@ public class MirVerifierExtensionTests
         new(new ClassId(0), "Box", [new MirField("Value", MirType.Int32), new MirField("Name", MirType.String)]),
         new(new ClassId(1), "Pair", [new MirField("First", Box), new MirField("Second", Box)]),
         new(new ClassId(2), "Point", [new MirField("X", MirType.Double), new MirField("Flag", MirType.Bool)], IsStruct: true),
+        new(new ClassId(3), "Node", [new MirField("Number", MirType.Int32), new MirField("Next", Maybe)]),
     ];
 
     private static readonly MirOperand[] BoxFields = [MirOperand.ConstInt32(1), new MirOperand.ConstString("a")];
@@ -168,17 +171,125 @@ public class MirVerifierExtensionTests
         var character = new Place(new LocalId(1)).Element(index);
         MirStatement[] start = [Set(1, new MirOperand.ConstString("ab")), Set(2, MirOperand.ConstInt32(1))];
         MirType[] types = [MirType.String, MirType.Int32, MirType.Reference(MirType.Char, isExclusive: false)];
-        Check(null, types, [.. start, new MirStatement.CheckIndex(character), new MirStatement.Write(new MirOperand.Copy(character)), Zero]);
+        Check(null, types, [.. start, new MirStatement.Check(character), new MirStatement.Write(new MirOperand.Copy(character)), Zero]);
         Check(null, types, [.. start, Assign(0, new MirRvalue.LengthOf(new Place(new LocalId(1))))]);
         Check("which is read-only", types, [.. start, Assign(character, new MirRvalue.Use(new MirOperand.ConstInteger(MirType.Char, 1))), Zero]);
         Check("_1[_2] cannot be borrowed", types, [.. start, Borrow(3, character, false), End(3), Zero]);
         Check("length of _2 of type Int32", types, [.. start, Assign(0, new MirRvalue.LengthOf(new Place(index)))]);
         Check("_1 may be read before initialization", types, [start[1], new MirStatement.Write(new MirOperand.Copy(new Place(new LocalId(1)))), Zero]);
-        Check("_1 may be read before initialization", types, [start[1], new MirStatement.CheckIndex(character), Zero]);
-        Check("_2 may be read before initialization", types, [start[0], new MirStatement.CheckIndex(character), Zero]);
+        Check("_1 may be read before initialization", types, [start[1], new MirStatement.Check(character), Zero]);
+        Check("_2 may be read before initialization", types, [start[0], new MirStatement.Check(character), Zero]);
         Check("writes a value of type Double", [], new MirStatement.Write(new MirOperand.ConstFloating(MirType.Double, 1)), Zero);
         Check("writes a value of type Byte", [], new MirStatement.Write(new MirOperand.ConstInteger(MirType.Byte, 1)), Zero);
-        Check("check of _1, which is not live", [MirType.Int32Array, MirType.Int32], start[1], new MirStatement.CheckIndex(character), Zero);
+        Check("check of _1, which is not live", [MirType.Int32Array, MirType.Int32], start[1], new MirStatement.Check(character), Zero);
+    }
+
+    [Fact]
+    public void Checks_owners_that_can_be_null()
+    {
+        var next = PartOf(1, 1);
+        var nothing = new MirOperand.ConstNull(Maybe);
+        MirType[] types = [Node, Maybe, Node, MirType.Bool];
+        Check(null, types, NewNode(1), Assign(2, new MirRvalue.Take(next)), Assign(3, new MirRvalue.Unwrap(new LocalId(2))), Drop(3), Drop(1), Zero);
+        Check(null, types, NewNode(1), NewNode(3), Assign(2, new MirRvalue.Wrap(new LocalId(3))), new MirStatement.Replace(next, Move(2)), Drop(1), Zero);
+        Check(null, types, NewNode(1), new MirStatement.Replace(next, nothing), Assign(4, new MirRvalue.IsNull(next)), Drop(1), Zero);
+        Check(null, types, NewNode(1), Set(0, new MirOperand.Copy(next.NonNull().Field(new FieldId(0)))), Drop(1));
+
+        // Only a step or an operation that checks for null leads to the object.
+        Check("_1.1.0 does not exist", types, NewNode(1), Set(0, new MirOperand.Copy(next.Field(new FieldId(0)))), Drop(1));
+        Check("_1!.0 does not exist", types, NewNode(1), Set(0, new MirOperand.Copy(new Place(new LocalId(1)).NonNull().Field(new FieldId(0)))), Drop(1));
+        Check("assignment expected Owner(3) but found Nullable", types, NewNode(1), Assign(2, new MirRvalue.Take(next)), Set(3, Move(2)), Drop(3), Drop(1), Zero);
+        Check("unknown operand", types, Set(3, new MirOperand.ConstNull(Node)), Drop(3), Zero);
+        Check("_2 is not an owner with an object", types, Set(2, nothing), Assign(2, new MirRvalue.Wrap(new LocalId(2))), Drop(2), Zero);
+        Check("_1 is not an owner that can be null", types, NewNode(1), Assign(3, new MirRvalue.Unwrap(new LocalId(1))), Drop(3), Zero);
+        Check("compares _1 of type Owner(3) with null", types, NewNode(1), Assign(4, new MirRvalue.IsNull(new Place(new LocalId(1)))), Drop(1), Zero);
+        Check("overwrites _1.1 of type Nullable", types, NewNode(1), Set(next, nothing), Drop(1), Zero);
+
+        // Only a place that can be null can lose its owner, and only if nothing refers to it.
+        Check("takes _1.0 of type Owner", [Pair, Box], [.. NewPair(1, 2), Assign(2, new MirRvalue.Take(PartOf(1, 0))), Drop(2), Drop(1), Zero]);
+        Check("takes _2 of type Nullable", [Node, Maybe, Maybe], Set(2, nothing), Assign(3, new MirRvalue.Take(new Place(new LocalId(2)))), Drop(3), Drop(2), Zero);
+        Check("move from _1, which is not live", types, Assign(2, new MirRvalue.Take(next)), Drop(2), Zero);
+        Check("move from _2, which is not live", types, Assign(3, new MirRvalue.Unwrap(new LocalId(2))), Drop(3), Zero);
+        Check("move from _3, which is not live", types, Assign(2, new MirRvalue.Wrap(new LocalId(3))), Drop(2), Zero);
+        Check("assignment to live owner _2", types, NewNode(1), Set(2, nothing), Assign(2, new MirRvalue.Take(next)), Drop(2), Drop(1), Zero);
+        foreach (bool isExclusive in new[] { true, false })
+        {
+            var reference = MirType.Reference(Node, isExclusive);
+            Check(
+                "move from _1.1 during a loan of _1.1!",
+                [Node, Maybe, reference],
+                NewNode(1), Borrow(3, next.NonNull(), isExclusive), Assign(2, new MirRvalue.Take(next)), End(3), Drop(2), Drop(1), Zero);
+            Check(
+                isExclusive ? null : "takes *_3.1 of type Nullable",
+                [Node, Maybe, reference],
+                NewNode(1), Borrow(3, new Place(new LocalId(1)), isExclusive), Assign(2, new MirRvalue.Take(ReferentPart(3, 1))), End(3), Drop(2), Drop(1), Zero);
+        }
+
+        Check("has invalid type Nullable", [MirType.Nullable(MirType.Int32)], Zero);
+        Check("has invalid type Nullable", [MirType.Nullable(MirType.String)], Zero);
+        Check("has invalid type Nullable", [MirType.Nullable(Maybe)], Zero);
+        Check("has invalid type Array", [MirType.Array(Maybe)], Zero);
+    }
+
+    [Fact]
+    public void Checks_references_that_move_on()
+    {
+        var nothing = new MirOperand.ConstNull(Maybe);
+        var one = new Place(new LocalId(1));
+        var step = new Place(new LocalId(2)).Referent().NonNull().Field(new FieldId(1));
+        MirStatement rebind = new MirStatement.Rebind(new LocalId(2), step);
+        foreach (bool isExclusive in new[] { true, false })
+        {
+            var reference = MirType.Reference(Maybe, isExclusive);
+            Check(null, [Maybe, reference], Set(1, nothing), Borrow(2, one, isExclusive), rebind, rebind, End(2), Drop(1), Zero);
+            Check("_2 cannot refer to _1!.1", [Maybe, reference], Set(1, nothing), Borrow(2, one, isExclusive), new MirStatement.Rebind(new LocalId(2), one.NonNull().Field(new FieldId(1))), End(2), Drop(1), Zero);
+            Check("_2 cannot refer to *_2!", [Maybe, reference], Set(1, nothing), Borrow(2, one, isExclusive), new MirStatement.Rebind(new LocalId(2), new Place(new LocalId(2)).Referent().NonNull()), End(2), Drop(1), Zero);
+            Check("borrow of _2, which is not live", [Maybe, reference], Set(1, nothing), rebind, Drop(1), Zero);
+            Check("_3 cannot refer to *_2!.1", [Maybe, reference, reference], Set(1, nothing), Borrow(2, one, isExclusive), new MirStatement.Rebind(new LocalId(3), step), End(2), Drop(1), Zero);
+
+            // The loan stays, so the owner cannot change, however far the reference goes.
+            Check("drop of _1 during a loan of _1", [Maybe, reference], Set(1, nothing), Borrow(2, one, isExclusive), rebind, Drop(1), End(2), Zero);
+
+            // Another reference to what the first one leaves behind, or goes to.
+            Check(
+                isExclusive ? "loan of *_2!.1 conflicts with the one of *_2!.1" : null,
+                [Maybe, reference, MirType.Reference(Maybe, isExclusive: false)],
+                Set(1, nothing), Borrow(2, one, isExclusive), Borrow(3, step, false), rebind, End(3), End(2), Drop(1), Zero);
+        }
+
+        // An owner that cannot be null can be read as one that can, but not replaced.
+        Check(null, [Node, MirType.Reference(Maybe, false)], NewNode(1), Assign(2, new MirRvalue.Borrow(one, IsExclusive: false, IsWidened: true)), End(2), Drop(1), Zero);
+        Check("_1 cannot be borrowed", [Node, MirType.Reference(Maybe, true)], NewNode(1), Assign(2, new MirRvalue.Borrow(one, IsExclusive: true, IsWidened: true)), End(2), Drop(1), Zero);
+        Check("_1 cannot be borrowed", [Maybe, MirType.Reference(Maybe, false)], Set(1, nothing), Assign(2, new MirRvalue.Borrow(one, IsExclusive: false, IsWidened: true)), End(2), Drop(1), Zero);
+    }
+
+    [Fact]
+    public void Checks_owners_that_must_stay_in_their_place()
+    {
+        var next = PartOf(1, 1);
+        var deeper = next.NonNull().Field(new FieldId(1));
+        var exclusive = MirType.Reference(Maybe, isExclusive: true);
+        MirStatement clear = new MirStatement.Replace(next, new MirOperand.ConstNull(Maybe));
+        MirStatement[] start = [NewNode(1), Assign(3, new MirRvalue.Hold(next))];
+        MirType[] types = [Node, Maybe, MirType.Hold, exclusive];
+
+        // What is in the object can change, and the owner can be read.
+        Check(null, types, [.. start, new MirStatement.Replace(deeper, new MirOperand.ConstNull(Maybe)), End(3), clear, Drop(1), Zero]);
+        Check(null, types, [.. start, Assign(2, new MirRvalue.Take(deeper)), Borrow(4, deeper, true), End(4), End(3), Drop(2), Drop(1), Zero]);
+        Check(null, types, [.. start, Set(PartOf(1, 0), MirOperand.ConstInt32(2)), Borrow(4, next.NonNull().Field(new FieldId(1)), true), End(4), End(3), Drop(1), Zero]);
+
+        // The owner must not go away, and neither must anything that contains it.
+        Check("write to _1.1 during a hold of _1.1", types, [.. start, clear, End(3), Drop(1), Zero]);
+        Check("move from _1.1 during a hold of _1.1", types, [.. start, Assign(2, new MirRvalue.Take(next)), End(3), Drop(2), Drop(1), Zero]);
+        Check("exclusive borrow of _1.1 during a hold of _1.1", types, [.. start, Borrow(4, next, true), End(4), End(3), Drop(1), Zero]);
+        Check("drop of _1 during a hold of _1.1", types, [.. start, Drop(1), End(3), Zero]);
+        Check("move from _1 during a hold of _1.1", types, [.. start, Assign(2, new MirRvalue.Wrap(new LocalId(1))), End(3), Drop(2), Zero]);
+        Check("hold of _1.1 conflicts with the loan of _1.1", types, NewNode(1), Borrow(4, next, true), start[1], End(3), End(4), Drop(1), Zero);
+        Check("hold of _1, which is not live", types, start[1], End(3), Zero);
+
+        Check("holds _1.0 of type Int32", types, NewNode(1), Assign(3, new MirRvalue.Hold(PartOf(1, 0))), End(3), Drop(1), Zero);
+        Check("holds _1.1! of type Owner(3)", types, NewNode(1), Assign(3, new MirRvalue.Hold(next.NonNull())), End(3), Drop(1), Zero);
+        Check("_3 is not an owner", types, [.. start, Set(2, Move(3)), Drop(1), Zero]);
     }
 
     [Fact]
@@ -206,6 +317,8 @@ public class MirVerifierExtensionTests
 
     private static MirStatement Assign(int local, MirRvalue value) => Assign(new Place(new LocalId(local)), value);
 
+    private static MirStatement Set(Place place, MirOperand value) => Assign(place, new MirRvalue.Use(value));
+
     private static MirStatement Set(int local, MirOperand value) => Assign(local, new MirRvalue.Use(value));
 
     private static MirStatement Borrow(int reference, Place place, bool isExclusive) => Assign(reference, new MirRvalue.Borrow(place, isExclusive));
@@ -213,6 +326,12 @@ public class MirVerifierExtensionTests
     private static MirStatement End(int reference) => new MirStatement.StorageDead(new LocalId(reference));
 
     private static MirStatement Drop(int owner) => new MirStatement.Drop(new LocalId(owner));
+
+    private static Place ReferentPart(int reference, int field) => new Place(new LocalId(reference)).Referent().Field(new FieldId(field));
+
+    /// <summary>A node without a successor.</summary>
+    private static MirStatement NewNode(int local) =>
+        Assign(local, new MirRvalue.Construct(new ClassId(3), [MirOperand.ConstInt32(1), new MirOperand.ConstNull(Maybe)]));
 
     private static MirStatement NewBox(int local) => Assign(local, new MirRvalue.Construct(new ClassId(0), [.. BoxFields]));
 

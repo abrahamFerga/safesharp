@@ -1,0 +1,10 @@
+{
+  "id": "null_receiver_of_struct_method",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "start null ",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "the address of the struct is needed first, so null is noticed before the arguments"
+}

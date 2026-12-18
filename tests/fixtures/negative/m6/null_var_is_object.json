@@ -1,0 +1,9 @@
+{
+  "id": "null_var_is_object",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 33,
+  "expectedReason": "var takes the type of the declaration of the value, so this variable always has an object"
+}

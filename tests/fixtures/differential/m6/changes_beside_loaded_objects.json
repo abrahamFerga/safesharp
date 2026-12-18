@@ -1,0 +1,9 @@
+{
+  "id": "changes_beside_loaded_objects",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2\r\n16\r\n0\r\n15\r\n21\r\n",
+  "expectedReason": "an assignment loads its object before the value, which can change other parts of it"
+}

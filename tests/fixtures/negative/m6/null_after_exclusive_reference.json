@@ -1,0 +1,9 @@
+{
+  "id": "null_after_exclusive_reference",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 36,
+  "expectedReason": "a method can store null through a reference"
+}

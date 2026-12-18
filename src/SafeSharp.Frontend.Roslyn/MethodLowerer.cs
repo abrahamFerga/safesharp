@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using SafeSharp.IR;
 
@@ -128,10 +129,42 @@ internal sealed partial class MethodLowerer
     private static InvalidOperationException Unexpected(string what) =>
         new($"Lowering reached {what}, which validation should have rejected.");
 
-    /// <summary>The type of an expression inside the method, with type arguments in place of type parameters.</summary>
+    /// <summary>The type that a declaration inside the method says, with type arguments in place of type parameters.</summary>
     private MirType ToMirType(ITypeSymbol type) => _symbols.ToMirType(_arguments.Apply(type));
 
-    private MirType TypeOf(IOperation operation) => ToMirType(operation.Type ?? throw Unexpected($"{operation.Kind} without a type"));
+    private MirType TypeOf(IOperation operation)
+    {
+        var type = ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
+        return type.IsOwner && CanBeNull(operation) ? MirType.Nullable(type) : type;
+    }
+
+    /// <summary>
+    /// Whether the declaration of an owner says that it can be null. The operation itself says what the official compiler
+    /// concludes, which is not always right.
+    /// </summary>
+    private bool CanBeNull(IOperation owner) => owner switch
+    {
+        _ when NullTest.IsNull(owner) => true,
+        ILocalReferenceOperation { Local: var local } => _variables.TryGetValue(local, out var variable) && TypeOf(Variable(variable)) is { IsNullable: true },
+        IParameterReferenceOperation { Parameter.Type: var type } => SubsetTypes.IsNullableOwner(type),
+        IFieldReferenceOperation { Field.Type: var type } => SubsetTypes.IsNullableOwner(type),
+        IPropertyReferenceOperation { Property.Type: var type } => SubsetTypes.IsNullableOwner(type),
+        IInvocationOperation { TargetMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),
+        IBinaryOperation { OperatorMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),
+        IUnaryOperation { OperatorMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),
+        IConditionalOperation { WhenFalse: { } whenFalse } conditional => CanBeNull(conditional.WhenTrue) || CanBeNull(whenFalse),
+        IConversionOperation conversion => CanBeNull(conversion.Operand),
+        _ => false,
+    };
+
+    /// <param name="value">What the local gets in its declaration, if anything.</param>
+    private MirType TypeOf(ILocalSymbol local, IOperation? value)
+    {
+        // For the official compiler, every owner declared with var can be null. Here its value decides.
+        bool isInferred = local.DeclaringSyntaxReferences[0].GetSyntax() is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Type: var type } }
+            && (type is RefTypeSyntax reference ? reference.Type : type).IsVar;
+        return isInferred && value is not null ? TypeOf(value) : ToMirType(local.Type);
+    }
 
     private MirType ToMirType(ITypeSymbol type, RefKind kind) => kind switch
     {
@@ -182,9 +215,9 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>Ends all scopes from the innermost down to the given depth on the current path, without closing them.</summary>
-    private void EndScopes(int downTo)
+    private void EndScopes(int downTo, int? count = null)
     {
-        for (int scope = _scopes.Count - 1; scope >= downTo; scope--)
+        for (int scope = (count ?? _scopes.Count) - 1; scope >= downTo; scope--)
         {
             for (int i = _scopes[scope].Count - 1; i >= 0; i--)
             {

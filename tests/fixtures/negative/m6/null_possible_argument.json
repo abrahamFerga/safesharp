@@ -1,0 +1,9 @@
+{
+  "id": "null_possible_argument",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 32,
+  "expectedReason": "! does not check, so it is not enough for a value"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "object_by_nullable_reference",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 33,
+  "expectedReason": "the method could store null in a place that needs an object"
+}

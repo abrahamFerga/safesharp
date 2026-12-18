@@ -1,0 +1,10 @@
+{
+  "id": "list_rebuilt_by_recursion",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 2 4 5 8 10 12 14 17 20 \r\n2 4 8 10 12 14 20 ",
+  "rustExpected": "accept",
+  "expectedReason": "a field is moved into a call whose result is stored in it"
+}

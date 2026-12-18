@@ -1,0 +1,10 @@
+{
+  "id": "tree_insert_find_and_delete",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 6,
+  "expectedOutput": "2 4 5 7 8 9 10 11 12 14 15 16 17 18 14\r\n2\r\n0\r\n5 7 9 11 15 17 ",
+  "rustExpected": "accept",
+  "expectedReason": "a search tree that is changed by loops and by recursion"
+}

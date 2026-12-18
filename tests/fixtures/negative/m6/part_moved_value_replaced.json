@@ -1,0 +1,9 @@
+{
+  "id": "part_moved_value_replaced",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 37,
+  "expectedReason": "the variable no longer says what was in the place"
+}

@@ -27,14 +27,15 @@ internal sealed class MethodEffects
             bool isConstructor = method.MethodKind == MethodKind.Constructor;
             foreach (var operation in body!.DescendantsAndSelf())
             {
-                if (Changed(operation) is { } place)
+                bool isMoved = IsMoved(operation);
+                if ((isMoved ? operation : Changed(operation)) is { } place)
                 {
                     if (!isConstructor && IsPartOfThis(place) && Setter(place) is null)
                     {
                         exclusive.Add(method);
                     }
 
-                    if (operation is ISimpleAssignmentOperation && SubsetTypes.IsOwner(place.Type) && IsVisibleToCaller(place, isConstructor))
+                    if ((isMoved || operation is ISimpleAssignmentOperation) && SubsetTypes.IsOwner(place.Type) && IsVisibleToCaller(place, isConstructor))
                     {
                         replacing.Add(method);
                     }
@@ -63,14 +64,37 @@ internal sealed class MethodEffects
 
     /// <summary>
     /// Whether an expression can store another object or array in an existing place. Outside of calls, only a whole
-    /// statement can.
+    /// statement can. An expression can also move an object out of a place, but ownership analysis reports every later use
+    /// of that place.
     /// </summary>
     public bool MayReplaceOwner(IOperation expression) =>
         expression.DescendantsAndSelf().SelectMany(Called).Any(c => _replacingOwners.Contains(c.Callee.OriginalDefinition));
 
+    /// <summary>
+    /// Whether the operation is a place from which the surrounding expression moves the owner, which leaves null there.
+    /// Everything that is not known to do something else with an owner moves it.
+    /// </summary>
+    private static bool IsMoved(IOperation operation) =>
+        operation is IFieldReferenceOperation or IPropertyReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation
+        && SubsetTypes.IsOwner(operation.Type)
+        && operation.Parent switch
+        {
+            IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
+            IInvocationOperation invocation => invocation.Instance != operation,
+            IArgumentOperation { Parameter.RefKind: not RefKind.None } => false,
+            IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
+            ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation,
+            IForEachLoopOperation => false,
+            IConversionOperation { Parent: IForEachLoopOperation } => false,
+            IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
+            IIsPatternOperation => false,
+            _ => true,
+        };
+
     /// <summary>The place that an operation writes or borrows exclusively.</summary>
     private static IOperation? Changed(IOperation operation) => operation switch
     {
+        ISimpleAssignmentOperation { IsRef: true } => null, // Only lets a reference refer to a part of what it refers to now.
         IAssignmentOperation assignment => assignment.Target, // Simple and compound.
         IIncrementOrDecrementOperation increment => increment.Target,
         IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument => argument.Value,

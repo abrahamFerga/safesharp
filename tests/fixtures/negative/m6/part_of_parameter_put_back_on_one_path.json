@@ -1,0 +1,9 @@
+{
+  "id": "part_of_parameter_put_back_on_one_path",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 32,
+  "expectedReason": "the caller could see the missing part"
+}

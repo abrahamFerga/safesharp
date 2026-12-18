@@ -1,0 +1,9 @@
+{
+  "id": "part_lost_when_reference_moves_on",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 37,
+  "expectedReason": "the reference cannot put the part back any more"
+}

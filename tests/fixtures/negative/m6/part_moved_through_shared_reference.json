@@ -1,0 +1,10 @@
+{
+  "id": "part_moved_through_shared_reference",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 30,
+  "rustExpected": "reject",
+  "expectedReason": "a move changes the place"
+}

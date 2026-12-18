@@ -15,10 +15,11 @@ Priority: 1) soundness of supported subset, 2) semantics/compatibility, 3) debug
 - M3 Borrowing: scoped exclusive mutable/shared read-only loans to primitive places; lexical lifetimes initially.
 - M4 Arrays: owned one-dimensional int arrays, indexing, length, bounds; optional slices later.
 - M5 Realistic programs: all numeric types and operators, control flow, structs, enums, members of classes, nested and borrowed owners, generics over copyable types, strings, the console and recursion.
-- Later: nullable owners, owners in arrays, NLL (non-lexical lifetimes), field-sensitive moves, a library and safe concurrency. Separate acceptance gates.
-- No undefined behaviour should be reachable from supported well-defined programs through compiler/runtime defects; this is a design goal, not established guarantee. M1-M5 are experimental.
+- M6 Nullable owners: classes that contain themselves, lists and trees, moves out of fields, references that move on.
+- Later: owners in arrays, NLL (non-lexical lifetimes), field-sensitive moves, a library and safe concurrency. Separate acceptance gates.
+- No undefined behaviour should be reachable from supported well-defined programs through compiler/runtime defects; this is a design goal, not established guarantee. M1-M6 are experimental.
 
-The sections for M1 to M4 describe what each milestone started with. Where the section for M5 says something else, it applies.
+The sections for M1 to M4 describe what each milestone started with. Where the sections for M5 and M6 say something else, they apply.
 
 ## 3. Initial language surface (whitelist, expand only with tests)
 Use fixed C# language version (proposed C# 12 or later stable version recorded in ADR), nullable enabled and overflow options explicitly pinned. Prefer supported stable LTS SDK; pin exact SDK after inspecting VM. Avoid floating latest/preview settings. Explicit Program.Main entrypoint. M1 single-file single static class; later multi-file. C# keywords retain meaning.
@@ -69,7 +70,7 @@ Types:
 | Owners | sealed classes, `T[]` with values as elements | moves |
 
 - Struct fields, elements of arrays and type arguments are values. Fields of classes can have any of these types.
-- Nothing can be `null`. A field of type `string`, class or array gets its value from its initializer or from every constructor (SS211).
+- Nothing can be `null`, except for the types that M6 adds. A field of type `string`, class or array gets its value from its initializer or from every constructor (SS211).
 
 Members:
 - Static and instance methods, constructors, fields, constants, properties, indexers and operators.
@@ -91,6 +92,27 @@ Ownership:
 Methods of .NET: `Console.Write`, `Console.WriteLine`, `Console.Read` and `Math.Sqrt`, with the signatures in [ADR-0011](decisions/ADR-0011-text-and-console.md).
 
 Size limits (SS103): 250 nested syntax levels, 1,024 fields in a type including those of structs inside it, 1,024 parameters, and 1,000 combinations of type arguments.
+
+### M6 owners that can be null
+[ADR-0014](decisions/ADR-0014-nullable-owners.md) has the reasons and details. Everything from M5 still applies to types without `?`.
+
+Types and values:
+- `C?` for a class of the program, and `T[]?`, for fields, locals, parameters (not `out`) and results. A field of such a type starts as `null`, so a class can contain itself.
+- `null`, `default`, `== null`, `!= null`, `is null`, `is not null`.
+
+Using an object:
+- Every use needs a proof that there is an object: a comparison, an assigned value or an earlier use (SS212). Changing the place ends the proof.
+- `x!` followed by a member, an index or a `foreach` loop needs no proof. If `x` is `null`, the program fails with `null reference`.
+
+Moving:
+- An owner can leave a field or a reference of such a type. Until the place is assigned again, or a comparison shows that nothing was moved, neither the place nor an object that contains it can be used as a whole (SS200, SS204).
+- Behind a reference, also `this`, the place must be assigned again on every path before the reference ends (SS210).
+
+References:
+- `node = ref node.Next;` lets a `ref` or `ref readonly` local, or a `ref` or `in` parameter, go on to a part of what it refers to.
+- `in C?` also accepts a `C`. `ref C?` does not.
+
+Freeing a structure of any size and shape needs no stack.
 
 ## 4. Illustrative code (valid only after corresponding features pass)
 
@@ -212,14 +234,49 @@ static class Program
 ~~~
 Writes `10 samples, sum 385`. If `Sum` called `samples.Add(0)`, SafeSharp would reject it, because `samples` is a shared reference. C# accepts that.
 
-Longer programs are in [examples/m5](../examples/m5).
+M6 accepted:
+~~~csharp
+using System;
+
+sealed class Node
+{
+    public int Value;
+    public Node? Next;
+}
+
+static class Program
+{
+    static void AddSorted(ref Node? list, int value)
+    {
+        ref Node? place = ref list;
+        while (place != null && place.Value < value) place = ref place.Next;
+        place = new Node { Value = value, Next = place }; // Moves the rest of the list into the new node.
+    }
+
+    static void Main()
+    {
+        Node? list = null;
+        AddSorted(ref list, 3);
+        AddSorted(ref list, 1);
+        AddSorted(ref list, 2);
+        while (list != null)
+        {
+            Console.Write(list.Value);
+            list = list.Next; // Frees the first node.
+        }
+    }
+}
+~~~
+Writes `123`. Without `place != null`, SafeSharp would reject `place.Value`, where the official compiler only warns.
+
+Longer programs are in [examples/m5](../examples/m5) and [examples/m6](../examples/m6).
 
 ## 5. Errors, exceptions and observability
 Memory safety requires bounds, null/proven initialization, arithmetic/allocation overflow and ABI checks. M1 has no explicit exception constructs and no operations requiring recoverable exceptions. A failed check ends the native program with a message and status 134, while managed execution throws ([ADR-0007](decisions/ADR-0007-arrays.md)). What the program wrote before that is the same on both targets. Characters outside of ASCII are a check of the native target only ([ADR-0011](decisions/ADR-0011-text-and-console.md)). This is a documented prototype limitation, not full equivalence for failing programs. Test positive-domain equivalence and negative failures separately. Later decide precise supported error/unwind semantics or constrain to proven non-trapping operations / explicit Result APIs. No catch, throw, finally, using, async cancellation or unwinding until designed. Abrupt process termination may rely on OS reclamation; no claim drops execute on termination. Normal scope exits/return must clean up.
 
 ## 6. Deferred features and rationale
-Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable types, destructors, pattern matching and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
+Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values and strings, destructors, pattern matching and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): nullable owners and arrays of owners, other generic constraints, Option<T>/Result<T,E>, closed sum representations in C#, strings created at run time or an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): arrays of owners, other generic constraints, Option<T>/Result<T,E>, closed sum representations in C#, strings created at run time or an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.
