@@ -110,3 +110,6 @@ Roslyn parses and type-checks the source. Two allowlists, one over syntax and on
 
 ## Documentation
 [Status](docs/STATUS.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
+
+## License
+[MIT](LICENSE). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

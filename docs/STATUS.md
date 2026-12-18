@@ -1,14 +1,12 @@
 # SafeSharp status
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-18.
 
 - Milestone: M0 to M5 complete. The language is large enough for the programs in `examples/m5`: an expression calculator, a word counter with a generic hash table, and a particle simulation.
 - Next: nullable owners (`Node?`), then arrays of owners. docs/04 has the proposed order.
 - Blockers: none.
 
 ## Decisions waiting for the owner
-- Choose a license.
-- Whether to publish the repository. It only exists on this machine and has no remote.
 
 The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0013 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
 - `in` protects everything behind a reference, not only the variable as in C# (ADR-0009).
@@ -18,6 +16,8 @@ The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to 
 
 ## Environment
 Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1.92.0, used only as a judge in tests. Visual Studio 2026 with MSVC 14.51. LLVM 19.1.0 `opt` and `llc` come from a .NET SDK workload pack; there is no other LLVM or Clang installation. No global software was installed. Exact versions and hashes: `toolchain-lock.json`.
+
+Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18, under the MIT license (`LICENSE`). Only `main` is pushed.
 
 ## Completed
 - M1: official C# compilation, allowlists, typed MIR with verifier, LLVM IR, native executables at O0 and O3, commands `check`, `emit-mir`, `emit-llvm` and `build`.

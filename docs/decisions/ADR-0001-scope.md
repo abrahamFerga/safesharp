@@ -34,8 +34,7 @@ Many ordinary C# programs are rejected. Every rejection names the construct and 
 
 ## Open questions
 - Which rejected constructs should enter M1.x, and in what order.
-- License of this repository.
 
 ## Changes since M1
 - M5 accepts most of the constructs that this decision rejected. [ADR-0008](ADR-0008-values-and-control-flow.md) to [ADR-0013](ADR-0013-generics.md) describe the language now. The contract, the limit of 250 levels and the invariants still apply.
-- The license is still open. Only the owner can choose it.
+- On 2026-12-18 the owner chose the MIT license for this repository ([LICENSE](../../LICENSE)).
