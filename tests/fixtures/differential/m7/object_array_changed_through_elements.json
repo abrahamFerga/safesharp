@@ -1,0 +1,9 @@
+{
+  "id": "object_array_changed_through_elements",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 47,
+  "rustExpected": "accept",
+  "expectedReason": "elements are changed in place, through a variable and in a loop, which then borrow the array exclusively"
+}

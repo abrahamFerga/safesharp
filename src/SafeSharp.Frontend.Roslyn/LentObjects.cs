@@ -62,6 +62,10 @@ internal sealed partial class MethodEffects
     public bool IsLentLocal(ILocalSymbol local) =>
         _lentLocals.Contains(local) || (StandardLibrary.Contains(local) && StandardLibrary.Instance.Effects._lentLocals.Contains(local));
 
+    /// <summary>Whether a variable with a lent object borrows it from an array of objects, see ADR-0018.</summary>
+    public bool BorrowsFromArray(ILocalSymbol local) => Initializer(local) is { } value
+        && (SubsetTypes.IsInObjectArray(value) || (value.Type is IArrayTypeSymbol { ElementType: var element } && SubsetTypes.IsObjectElement(element)));
+
     /// <summary>
     /// Whether a <c>ref</c> variable only walks to the object that its method lends: the method returns it or a part of it,
     /// and otherwise only compares it with null, reads values through it and moves it on to a part of what it refers to.
@@ -168,6 +172,10 @@ internal sealed partial class MethodEffects
 
                     return false;
 
+                // A loop over an array of objects that changes an object through its variable, see ADR-0018.
+                case IForEachLoopOperation loop when loop.Collection == current:
+                    return LoopSource.Of(loop).Variables is [{ } variable] && IsLentLocal(variable) && isExclusive(variable);
+
                 case IInvocationOperation invocation when invocation.Instance == current:
                     if (IsExclusive(invocation.TargetMethod))
                     {
@@ -245,6 +253,18 @@ internal sealed partial class MethodEffects
             if (declarator is { Initializer.Value: { } value } && SubsetTypes.IsOwner(declarator.Symbol.Type))
             {
                 (declarator.Symbol.RefKind == RefKind.None ? _initializers : _bindings)[declarator.Symbol] = value;
+            }
+        }
+
+        // The variable of a loop over an array of objects borrows each element in turn, see ADR-0018. The array decides
+        // what the loop can lend.
+        foreach (var loop in bodies.Where(b => b.Body is not null).SelectMany(b => b.Body!.Descendants().OfType<IForEachLoopOperation>()))
+        {
+            if (LoopSource.Of(loop) is { Collection: { Type: IArrayTypeSymbol array } collection, Variables: [{ } variable] }
+                && SubsetTypes.IsObjectElement(array.ElementType))
+            {
+                _initializers[variable] = collection;
+                _lentLocals.Add(variable);
             }
         }
 
@@ -402,7 +422,7 @@ internal sealed partial class MethodEffects
     {
         IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.TypeKind: TypeKind.Class } => true,
         ILocalReferenceOperation { Local: var local } => IsLentLocal(local),
-        var other => IsLending(other),
+        var other => IsLending(other) || SubsetTypes.IsInObjectArray(other),
     };
 
     private IOperation? Initializer(ILocalSymbol local) =>

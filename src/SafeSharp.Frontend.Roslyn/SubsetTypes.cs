@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace SafeSharp.Frontend.Roslyn;
 
@@ -71,7 +72,34 @@ internal static class SubsetTypes
             AllInterfaces.IsEmpty: true,
         } && IsDeclaredHere(type) && HasSupportedArguments(type);
 
-    public static bool IsArray(ITypeSymbol? type) => type is IArrayTypeSymbol { IsSZArray: true } array && HasDefault(array.ElementType);
+    /// <summary>An array of values that can be copied, or of objects of a class of the program, see ADR-0018.</summary>
+    public static bool IsArray(ITypeSymbol? type) =>
+        type is IArrayTypeSymbol { IsSZArray: true } array && (HasDefault(array.ElementType) || IsObjectElement(array.ElementType));
+
+    /// <summary>
+    /// The element type of an array of objects. A new array has null in every element, so it says that it can be null. The
+    /// library and arrays of arrays are not supported yet.
+    /// </summary>
+    public static bool IsObjectElement(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated && IsClassOfProgram(type);
+
+    /// <summary>An array of objects whose element type says that it cannot be null, which a new array contradicts.</summary>
+    public static bool LacksQuestionMark(ITypeSymbol? type) =>
+        type is IArrayTypeSymbol { IsSZArray: true, ElementType: var element } && element.NullableAnnotation != NullableAnnotation.Annotated && IsClassOfProgram(element);
+
+    /// <summary>
+    /// An element of an array of objects, or a part of the object in one. It stays where it is, so reading it borrows it,
+    /// see ADR-0018.
+    /// </summary>
+    public static bool IsInObjectArray(IOperation place) => place switch
+    {
+        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsObjectElement(array.ElementType),
+        IFieldReferenceOperation { Instance: { } container } => IsInObjectArray(container),
+        IPropertyReferenceOperation { Instance: { } container, Property: var property } =>
+            BackingField(property.OriginalDefinition) is not null && IsInObjectArray(container),
+        IConversionOperation { IsImplicit: true, Operand: var operand } => IsInObjectArray(operand),
+        IParenthesizedOperation { Operand: var operand } => IsInObjectArray(operand),
+        _ => false,
+    };
 
     public static bool IsOwner(ITypeSymbol? type) => IsOwnerClass(type) || IsArray(type);
 

@@ -132,7 +132,8 @@ internal sealed class ProgramSymbols
         .OfType<T>()
         .Single(m => SymbolEqualityComparer.Default.Equals(m.OriginalDefinition, member.OriginalDefinition));
 
-    public ITypeSymbol ArrayOf(ITypeSymbol element) => _compilation.CreateArrayTypeSymbol(element);
+    /// <summary>Keeps whether the elements can be null, which decides whether an array of objects is valid.</summary>
+    public ITypeSymbol ArrayOf(ITypeSymbol element) => _compilation.CreateArrayTypeSymbol(element, elementNullableAnnotation: element.NullableAnnotation);
 
     /// <param name="type">As a declaration says it, see <see cref="SubsetTypes.IsNullableOwner"/>.</param>
     public MirType ToMirType(ITypeSymbol type)

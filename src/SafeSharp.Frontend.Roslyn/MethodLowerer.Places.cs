@@ -260,7 +260,8 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void RequireWritable(Place place, IOperation operation, string change = "changed")
     {
-        if (place.IsReferent && _locals[place.Root.Index] is { Type.Kind: MirTypeKind.SharedReference, Name: { } name })
+        if (place.IsReferent && _locals[place.Root.Index] is { Type.Kind: MirTypeKind.SharedReference, Name: { } name }
+            && !_reportedAsShared.Any(v => _variables.TryGetValue(v, out var variable) && variable == place.Root))
         {
             Report(
                 DiagnosticCodes.SharedMutation,

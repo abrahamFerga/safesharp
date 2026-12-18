@@ -1,0 +1,9 @@
+{
+  "id": "object_array_in_a_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 44,
+  "rustExpected": "accept",
+  "expectedReason": "an indexer lends an element of an array field, as ADR-0017 allows for fields"
+}

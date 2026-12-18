@@ -1,0 +1,9 @@
+{
+  "id": "object_array_elements_exchanged",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 171,
+  "rustExpected": "accept",
+  "expectedReason": "two elements are exchanged with a method that takes them out"
+}

@@ -18,9 +18,9 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS206 | Use of a method, constructor or property that is neither declared in the program nor listed in [ADR-0011](decisions/ADR-0011-text-and-console.md), [ADR-0015](decisions/ADR-0015-library.md) or [ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md). | 1 |
 | SS208 | A variable is read or assigned while a reference to it forbids that: a reference that is used later, or the result of a method that can refer to it. A loan ends with the last use of its reference, see [ADR-0017](decisions/ADR-0017-lifetimes.md). | 1 |
 | SS209 | Something is changed through a shared reference (`in` or `ref readonly`), or through an object that a method lends only for reading. | 1 |
-| SS210 | An owner is moved out of a field or a reference that cannot be `null`, or it is not assigned again before the last use of the reference. A lent object is given away, a variable with one is assigned something other than a part of it or passed by `ref`, or a method gives an object on one path and lends one on another. | 1 |
+| SS210 | An owner is moved out of a field or a reference that cannot be `null`, or it is not assigned again before the last use of the reference. An element of an array of objects, or a part of the object in one, is moved out. A lent object is given away, a variable with one is assigned something other than a part of it or passed by `ref`, or a method gives an object on one path and lends one on another. | 1 |
 | SS211 | A constructor does not give a value to a field that has no default value, or uses it before. | 1 |
-| SS212 | `null`, or a value that can be `null`, is used where an object is needed. | 1 |
+| SS212 | `null`, or a value that can be `null`, is used where an object is needed. The element type of an array of objects lacks `?`. | 1 |
 | SS300 | The native toolchain is missing, has the wrong version or failed, or the output cannot be written. | 3 |
 | SS900 | Internal compiler error. Always a SafeSharp bug. | 3 |
 

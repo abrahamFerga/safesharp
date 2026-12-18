@@ -135,9 +135,20 @@ internal sealed partial class MethodLowerer
         MirRvalue read;
         if (IsLentObject(place))
         {
+            string reason = operation is ILocalReferenceOperation { Local: var borrower } && _symbols.Effects.BorrowsFromArray(borrower)
+                ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
+                : "its object is only lent to this method; use it here, or pass it on with 'in'";
+            Report(DiagnosticCodes.MoveOutOfBorrow, $"'{operation.Syntax}' cannot be given away, because {reason}", operation);
+            EndTemporaries(mark);
+            return Read(NewTemporary(type), type);
+        }
+
+        if (!type.IsCopy && place.Path.Any(p => p is MirProjection.Index))
+        {
+            // The compiler cannot follow which index has a gap, see ADR-0018.
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,
-                $"'{operation.Syntax}' cannot be given away, because its object is only lent to this method; use it here, or pass it on with 'in'",
+                $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts null in its place",
                 operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
@@ -390,9 +401,13 @@ internal sealed partial class MethodLowerer
             var index = NewTemporary(MirType.Int32);
             for (int i = 0; i < initializer.ElementValues.Length; i++)
             {
-                var value = LowerValue(initializer.ElementValues[i]);
+                var value = LowerValue(initializer.ElementValues[i], type.Element!);
                 Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(i)));
-                Assign(array.Element(index.Root), new MirRvalue.Use(value));
+
+                // An object moves into an element, which is still null, see ADR-0018.
+                _current.Statements.Add(type.Element!.IsOwner
+                    ? new MirStatement.Replace(array.Element(index.Root), value, SpanOf(initializer.ElementValues[i]))
+                    : new MirStatement.Assign(array.Element(index.Root), new MirRvalue.Use(value)));
             }
         }
 

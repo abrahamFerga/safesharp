@@ -291,6 +291,7 @@ internal sealed partial class MethodLowerer
         var type = TypeOf(collection);
         var span = SpanOf(collection);
         Place elements;
+        bool changes = false;
         if (type == MirType.String)
         {
             elements = LowerCopy(collection);
@@ -301,8 +302,17 @@ internal sealed partial class MethodLowerer
             var place = LowerObject(collection);
             EndGuards(mark);
             KeepTemporaries(mark);
-            var array = new Place(NewVariable(MirType.Reference(type.Element is { IsOwner: true } owner ? owner : type, isExclusive: false), MirLocalKind.Temporary, name: null));
-            Assign(array, new MirRvalue.Borrow(place, IsExclusive: false), span);
+            // The loop changes an array of objects if it changes an object through its variable, see ADR-0018.
+            changes = variables.Any(v => v is not null && _exclusiveLentLocals.Contains(v));
+            if (changes && place.IsReferent && _locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference)
+            {
+                // Reported here once, or already for the method that lends the array. The variable then only shares.
+                RequireWritable(place, collection, "changed through the variable of the loop");
+                changes = false;
+                _reportedAsShared.UnionWith(variables.OfType<ILocalSymbol>());
+            }
+            var array = new Place(NewVariable(MirType.Reference(type.IsNullable ? type.Element! : type, isExclusive: changes), MirLocalKind.Temporary, name: null));
+            Assign(array, new MirRvalue.Borrow(place, IsExclusive: changes), span);
             elements = array.Referent();
         }
 
@@ -329,7 +339,15 @@ internal sealed partial class MethodLowerer
 
         for (int i = 0; i < variables.Length; i++)
         {
-            if (variables[i] is { } variable)
+            if (variables[i] is { } borrower && _symbols.Effects.IsLentLocal(borrower))
+            {
+                // Each round borrows the next element, in the way in which the loop uses it.
+                var elementType = TypeOf(elements)!.Element!;
+                bool isExclusive = changes && _exclusiveLentLocals.Contains(borrower);
+                var lent = new Place(DeclareVariable(borrower, MirType.Reference(elementType, isExclusive, isLent: true), MirLocalKind.User));
+                Assign(lent, new MirRvalue.Borrow(elements.Element(index.Root), isExclusive, IsLent: true), span);
+            }
+            else if (variables[i] is { } variable)
             {
                 var local = new Place(DeclareVariable(variable, ToMirType(variable.Type), MirLocalKind.User));
                 var element = members is not null

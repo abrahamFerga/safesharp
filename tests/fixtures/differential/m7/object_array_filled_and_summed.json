@@ -1,0 +1,9 @@
+{
+  "id": "object_array_filled_and_summed",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 13,
+  "rustExpected": "accept",
+  "expectedReason": "a new array of objects has null in every element; a variable declared with an element borrows it"
+}

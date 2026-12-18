@@ -228,6 +228,24 @@ public class MirVerifierExtensionTests
     }
 
     [Fact]
+    public void Checks_arrays_of_objects()
+    {
+        MirType[] types = [MirType.Array(Maybe), MirType.Int32, Node, Maybe];
+        var element = new Place(new LocalId(1)).Element(new LocalId(2));
+        MirStatement[] start = [Assign(1, new MirRvalue.AllocateArray(Maybe, MirOperand.ConstInt32(2))), Set(2, MirOperand.ConstInt32(1)), NewNode(3), Assign(4, new MirRvalue.Wrap(new LocalId(3)))];
+
+        // An object moves into an element and frees the one before. A part of it is used in place.
+        Check(null, types, [.. start, new MirStatement.Replace(element, Move(4)), Set(element.NonNull().Field(new FieldId(0)), MirOperand.ConstInt32(5)), Drop(1), Zero]);
+
+        // Nothing leaves a gap in an array: neither an element nor a part of the object in it can be taken out.
+        Check("takes _1[_2]", types, [.. start, new MirStatement.Replace(element, Move(4)), Assign(4, new MirRvalue.Take(element)), Drop(4), Drop(1), Zero]);
+        Check("takes _1[_2]!.1", types, [.. start, new MirStatement.Replace(element, Move(4)), Assign(4, new MirRvalue.Take(element.NonNull().Field(new FieldId(1)))), Drop(4), Drop(1), Zero]);
+
+        // A new array has null in every element, so the elements must be able to be null.
+        Check("has invalid type", [MirType.Array(Node)], Zero);
+    }
+
+    [Fact]
     public void Checks_texts_and_output()
     {
         var index = new LocalId(2);
@@ -291,7 +309,9 @@ public class MirVerifierExtensionTests
         Check("has invalid type Nullable", [MirType.Nullable(MirType.Int32)], Zero);
         Check("has invalid type Nullable", [MirType.Nullable(MirType.String)], Zero);
         Check("has invalid type Nullable", [MirType.Nullable(Maybe)], Zero);
-        Check("has invalid type Array", [MirType.Array(Maybe)], Zero);
+        // Arrays of objects are valid, see Checks_arrays_of_objects; arrays of arrays are not, with or without null.
+        Check("has invalid type Array", [MirType.Array(MirType.Array(MirType.Int32))], Zero);
+        Check("has invalid type Array", [MirType.Array(MirType.Nullable(MirType.Array(MirType.Int32)))], Zero);
     }
 
     [Fact]

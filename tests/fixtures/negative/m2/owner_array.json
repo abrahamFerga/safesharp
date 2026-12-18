@@ -3,8 +3,7 @@
   "stage": "M2",
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
-  "diagnostic": "SS100",
+  "diagnostic": "SS212",
   "diagnosticLine": 6,
-  "diagnosticConstruct": "local 'a' of type 'Box[]?' in this form",
-  "expectedReason": "array of owners"
+  "expectedReason": "a new array has null in every element, so the element type of an array of objects needs '?' (ADR-0018)"
 }

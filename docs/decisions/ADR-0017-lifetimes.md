@@ -1,6 +1,6 @@
 # ADR-0017: Lifetimes
 
-Status: proposed on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M8. Extends [ADR-0006](ADR-0006-borrowing.md), [ADR-0009](ADR-0009-nested-and-borrowed-owners.md) and [ADR-0014](ADR-0014-nullable-owners.md) and replaces their rules where they differ.
+Status: proposed on 2026-12-17 and accepted on 2026-12-18, after three rounds of independent review, under the authority that the owner delegated on 2026-12-16. Implements M8. Extends [ADR-0006](ADR-0006-borrowing.md), [ADR-0009](ADR-0009-nested-and-borrowed-owners.md) and [ADR-0014](ADR-0014-nullable-owners.md) and replaces their rules where they differ.
 
 ## Context
 Until M7, a loan lasts until the end of the block that declares its reference, even if the reference is never used again. A method cannot return a reference, and it cannot give access to an object without giving it away. So a collection cannot offer `grid.At(x, y) = 5` or `people[0].Age++`.

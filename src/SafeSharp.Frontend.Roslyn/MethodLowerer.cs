@@ -49,6 +49,9 @@ internal sealed partial class MethodLowerer
     /// <summary>The variables with lent objects through which the method changes something.</summary>
     private ImmutableHashSet<ILocalSymbol> _exclusiveLentLocals = [];
 
+    /// <summary>Variables of loops whose changes are already reported, because the loop cannot change its array.</summary>
+    private readonly HashSet<ILocalSymbol> _reportedAsShared = new(SymbolEqualityComparer.Default);
+
     private MethodLowerer(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively)
     {
         _method = method;
@@ -179,6 +182,7 @@ internal sealed partial class MethodLowerer
         ILocalReferenceOperation { Local: var local } => _variables.TryGetValue(local, out var variable) && TypeOf(Variable(variable)) is { IsNullable: true },
         IParameterReferenceOperation { Parameter.Type: var type } => SubsetTypes.IsNullableOwner(type),
         IFieldReferenceOperation { Field.Type: var type } => SubsetTypes.IsNullableOwner(type),
+        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => SubsetTypes.IsNullableOwner(array.ElementType),
         IPropertyReferenceOperation { Property.Type: var type } => SubsetTypes.IsNullableOwner(type),
         IInvocationOperation { TargetMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),
         IBinaryOperation { OperatorMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),

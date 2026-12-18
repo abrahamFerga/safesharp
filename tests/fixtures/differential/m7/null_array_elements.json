@@ -1,0 +1,9 @@
+{
+  "id": "null_array_elements",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "rustExpected": "accept",
+  "expectedReason": "a new array of objects has null in every element (ADR-0018); rejected before M7"
+}

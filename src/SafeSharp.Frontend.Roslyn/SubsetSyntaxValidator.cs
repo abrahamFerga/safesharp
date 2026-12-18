@@ -341,6 +341,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             ParameterSyntax parameter => CheckModifiers("parameter", parameter.Modifiers, ParameterModifiers),
             PredefinedTypeSyntax type => VisitPredefinedType(type),
             NullableTypeSyntax type => VisitNullableType(type),
+            ArrayTypeSyntax type => VisitArrayType(type, model.GetTypeInfo(type).Type),
+            ImplicitArrayCreationExpressionSyntax creation => VisitArrayType(creation, model.GetTypeInfo(creation).Type),
             GenericNameSyntax name => VisitGenericName(name),
             RefExpressionSyntax reference => VisitRefExpression(reference),
             LocalDeclarationStatementSyntax local => VisitLocalDeclaration(local),
@@ -466,6 +468,24 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
 
         Unsupported($"type '{type}'; only a class of the program or an array can be nullable", type.GetLocation());
+        return false;
+    }
+
+    /// <summary>A new array has null in every element, so an array of objects needs '?' on its element type, see ADR-0018.</summary>
+    /// <param name="syntax">The type, or an array creation without one.</param>
+    private bool VisitArrayType(SyntaxNode syntax, ITypeSymbol? type)
+    {
+        if (!SubsetTypes.LacksQuestionMark(type))
+        {
+            return true;
+        }
+
+        var shown = syntax.Parent is ArrayCreationExpressionSyntax creation ? creation : syntax;
+        string element = ProgramSymbols.NameOf(((IArrayTypeSymbol)type!).ElementType);
+        sink.Error(
+            DiagnosticCodes.MayBeNull,
+            $"the elements of a new array are null, so the element type of an array of objects needs '?', as in '{element}?[]'",
+            shown.GetLocation());
         return false;
     }
 

@@ -39,7 +39,7 @@ public class StackTests
     /// <summary>Builds structures of END objects without recursion and frees them in different ways.</summary>
     private const string Deep = """
         using System;
-        sealed class Tree { public int Value; public int[]? Items; public Tree? Left; public Link? Links; public Tree? Right; }
+        sealed class Tree { public int Value; public int[]? Items; public Tree? Left; public Link? Links; public Tree? Right; public Tree?[]? Kids; }
         sealed class Link { public Tree? Down; public Link? Next; public Leaf Leaf = new Leaf(); }
         sealed class Leaf { public int Value; }
         static class Program
@@ -64,6 +64,13 @@ public class StackTests
                         end.Links = new Link { Next = new Link() };
                         end = ref end.Links.Next!.Down;
                     }
+                    else if (shape == 5)
+                    {
+                        // The way to the next tree leads through an element of an array of trees, see ADR-0018.
+                        end.Kids = new Tree?[2];
+                        end.Kids[0] = new Tree();
+                        end = ref end.Kids[1];
+                    }
                     else { end.Left = new Tree(); end = ref end.Right; }
                 }
             }
@@ -73,7 +80,7 @@ public class StackTests
             static int Main()
             {
                 int sum = 0;
-                for (int shape = 0; shape < 5; shape++)
+                for (int shape = 0; shape < 6; shape++)
                 {
                     var tree = Build(END, shape);
                     if (shape == 1) tree = null;
@@ -99,7 +106,7 @@ public class StackTests
 
         var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit);
 
-        Assert.Equal((7, "1\r\n101\r\n102\r\n103\r\n104\r\n", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+        Assert.Equal((7, "1\r\n101\r\n102\r\n103\r\n104\r\n105\r\n", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
     [Fact]

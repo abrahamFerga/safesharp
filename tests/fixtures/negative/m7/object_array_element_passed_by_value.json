@@ -1,0 +1,10 @@
+{
+  "id": "object_array_element_passed_by_value",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "an element cannot be moved out of its array"
+}

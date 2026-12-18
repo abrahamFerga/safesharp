@@ -1,0 +1,9 @@
+{
+  "id": "object_array_tree_of_children",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 120,
+  "rustExpected": "accept",
+  "expectedReason": "a tree whose nodes own an array of children; foreach lends each child, which is passed on with in"
+}

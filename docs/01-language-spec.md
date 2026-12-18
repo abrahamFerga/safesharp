@@ -68,9 +68,9 @@ Types:
 | --- | --- | --- |
 | Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters | copies |
 | Text | `string`, only from literals with ASCII characters | copies |
-| Owners | sealed classes, `T[]` with values as elements | moves |
+| Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements | moves |
 
-- Struct fields, elements of arrays and type arguments are values. Fields of classes can have any of these types.
+- Struct fields and type arguments are values. Elements of arrays are values or objects that can be null (M7). Fields of classes can have any of these types.
 - Nothing can be `null`, except for the types that M6 adds. A field of type `string`, class or array gets its value from its initializer or from every constructor (SS211).
 
 Members:
@@ -133,7 +133,15 @@ Freeing a structure of any size and shape needs no stack.
 - A method, property without `set` or indexer that returns an object or array of a class either gives it away or lends it. The returned expressions decide: `this`, a place behind `this` or a reference, a variable with a lent object or the result of a method that lends make it lend. All paths must agree (SS210).
 - A lent object stays with its owner. The caller can use its members, compare it with `null`, pass it with `in`, store it in a local variable and lend it on. It cannot give it away (SS210). Whether the loan is exclusive is inferred from what the caller does with the object, as for the object of a method (ADR-0009). Through `in` or `ref readonly`, a method only lends for reading (SS209). A `ref` variable that only walks to the object that the method lends borrows as the caller needs.
 - A local variable with a lent object can only move on to a part of that object, as in `n = n.Next` (SS210), and cannot be passed by `ref` or `out`.
-- Not supported: references in fields, in type arguments or in `ref struct` types such as `Span<T>`; conditional references; a conditional expression that lends an object; arrays of objects.
+- Not supported: references in fields, in type arguments or in `ref struct` types such as `Span<T>`; conditional references; a conditional expression that lends an object.
+
+### M7 arrays of objects
+[ADR-0018](decisions/ADR-0018-arrays-of-owners.md) has the rules and the reasons.
+
+- `C?[]` holds objects of a class `C` of the program. The element type needs `?`, because a new array has `null` in every element (SS212). An initializer moves its values in.
+- An element stays in its array. It can be used in place, compared with `null`, borrowed with `ref` or `in`, and read into a variable, which then has a lent object (M8). `foreach` lends each element. A method that lends can return an element.
+- Assigning an element frees the object that was there. Moving an element out, or a part of the object in one, is rejected (SS210); a method with a `ref` parameter that takes the object and assigns `null` does it.
+- Freeing the array frees its elements. Arrays of arrays, arrays of library objects and the methods of `Array` for such arrays are not supported.
 
 ## 4. Illustrative code (valid only after corresponding features pass)
 
@@ -298,6 +306,6 @@ Memory safety requires bounds, null/proven initialization, arithmetic/allocation
 ## 6. Deferred features and rationale
 Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values and strings, destructors, pattern matching and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): arrays of owners, other generic constraints, Option<T>/Result<T,E>, closed sum representations in C#, strings created at run time or an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): other generic constraints, Option<T>/Result<T,E>, closed sum representations in C#, strings created at run time or an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.

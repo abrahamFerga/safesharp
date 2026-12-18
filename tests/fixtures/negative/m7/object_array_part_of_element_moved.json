@@ -1,0 +1,10 @@
+{
+  "id": "object_array_part_of_element_moved",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "a part of the object in an element cannot be moved out either, because the index can change before it is put back"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "object_array_changed_while_element_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 13,
+  "rustExpected": "reject",
+  "expectedReason": "a variable with an element borrows the whole array, as a loan of an element does in ADR-0007"
+}

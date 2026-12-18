@@ -144,7 +144,7 @@ public static class MirVerifier
 
                 foreach (var field in type.Fields)
                 {
-                    if (type.IsStruct ? !IsElement(field.Type) : !IsValue(field.Type))
+                    if (type.IsStruct ? !IsField(field.Type) : !IsValue(field.Type))
                     {
                         Errors.Add($"{type.Name}: field {field.Name} has invalid type {field.Type}");
                     }
@@ -192,10 +192,16 @@ public static class MirVerifier
         };
 
         /// <summary>
-        /// A type of array elements and of struct fields. Both start as zero and are copied, so they can contain neither
-        /// owners nor a type without such a value.
+        /// A type of array elements. They start as zero, so they are values that can be copied and have such a value, or
+        /// objects that can be null, see ADR-0018.
         /// </summary>
-        private bool IsElement(MirType? type) => type is { HasDefault: true, IsCopy: true } && IsValue(type);
+        private bool IsElement(MirType? type) => IsField(type) || (type is { IsNullable: true, Element.Kind: MirTypeKind.Owner } && IsValue(type));
+
+        /// <summary>
+        /// A type of struct fields. They start as zero and are copied, so they can contain neither owners nor a type without
+        /// such a value.
+        /// </summary>
+        private bool IsField(MirType? type) => type is { HasDefault: true, IsCopy: true } && IsValue(type);
 
         /// <summary>An owner that always has an object or array.</summary>
         private static bool IsObject(MirType? type) => type is { IsOwner: true, IsNullable: false };
@@ -633,7 +639,9 @@ public static class MirVerifier
 
                 case MirRvalue.Take take:
                     var taken = TypeOf(method, where, take.Place);
-                    if (taken is not null && (!taken.IsNullable || take.Place.IsLocal || !IsMutable(method, take.Place) || IsLentObject(method, take.Place)))
+                    // Nothing can leave a gap in an array, see ADR-0018.
+                    if (taken is not null && (!taken.IsNullable || take.Place.IsLocal || !IsMutable(method, take.Place) || IsLentObject(method, take.Place)
+                        || take.Place.Path.Any(p => p is MirProjection.Index)))
                     {
                         Errors.Add($"{where}: takes {take.Place} of type {taken}");
                     }

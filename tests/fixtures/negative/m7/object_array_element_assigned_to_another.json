@@ -1,0 +1,10 @@
+{
+  "id": "object_array_element_assigned_to_another",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 12,
+  "rustExpected": "reject",
+  "expectedReason": "C# would leave the same object in two elements"
+}

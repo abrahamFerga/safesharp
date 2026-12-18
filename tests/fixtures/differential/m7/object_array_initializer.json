@@ -1,0 +1,9 @@
+{
+  "id": "object_array_initializer",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 34,
+  "rustExpected": "accept",
+  "expectedReason": "an initializer moves its objects into the new elements; foreach lends each element"
+}
