@@ -9,6 +9,7 @@ Last updated: 2026-12-17.
 ## Decisions waiting for the owner
 - Choose a license.
 - Whether to publish the repository. It only exists on this machine and has no remote.
+- Linux x64 as a second native target, so that the suite can also run on Linux: [ADR-0015](decisions/ADR-0015-linux-x64-target.md) was accepted on 2026-12-18, and nothing of it is implemented. Still open: committing M6 to `main`, downloads on the VM, a local Linux to develop on, and an optional GitHub Actions workflow.
 
 The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0013 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
 - `in` protects everything behind a reference, not only the variable as in C# (ADR-0009).
