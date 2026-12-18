@@ -1,0 +1,9 @@
+{
+  "id": "null_after_assignment",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 36,
+  "expectedReason": "the assigned value can be null"
+}

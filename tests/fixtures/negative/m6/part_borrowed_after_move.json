@@ -1,0 +1,10 @@
+{
+  "id": "part_borrowed_after_move",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 38,
+  "rustExpected": "reject",
+  "expectedReason": "the field has no owner any more"
+}

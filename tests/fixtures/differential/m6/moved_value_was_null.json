@@ -1,0 +1,9 @@
+{
+  "id": "moved_value_was_null",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedOutput": "1\r\n0\r\n2\r\n3\r\n5\r\n0\r\n0\r\n6\r\n7\r\n",
+  "expectedReason": "after a move that found null, the place can be used as before"
+}

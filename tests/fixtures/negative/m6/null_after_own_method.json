@@ -1,0 +1,9 @@
+{
+  "id": "null_after_own_method",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 28,
+  "expectedReason": "a method can change the fields of its object, which the official compiler does not consider"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "null_after_parent_changed",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 36,
+  "expectedReason": "the place now belongs to another object"
+}

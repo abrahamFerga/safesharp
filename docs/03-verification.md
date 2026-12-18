@@ -52,6 +52,12 @@ M5:
 - every numeric type, operator and conversion, with the edge values of each type; every statement; order of evaluation with calls that write text; members, structs and the copies that C# makes; generics; console input and output; recursion and the end of the stack.
 - owners in owners: replacing, borrowing and reborrowing at every level, constructors that forget or use a field, arguments that replace the object of their own call.
 - failing programs: output before the failure is the same as on .NET.
+M6:
+- every way to compare with null and to use `!`; what proves that there is an object, and everything that ends such a proof: assignments, moves, references, calls, loops and joins.
+- moving out of fields and references, on every path, with the comparison that shows that nothing was moved; objects that lack a part in every kind of use.
+- references that move on along lists and trees; objects that the rest of an expression would replace.
+- lists, trees and groups of classes that contain each other: no leak, no double free, and no stack use that depends on their size.
+- failing programs: `null reference` at the same moment as on .NET. No accepted program without `!` ends like that.
 Later:
 - structs deep Copy, non-copy owner fields, partial initialization; nested/drop paths; generics, reborrows, NLL region constraints, FFI validation, exception cleanup, concurrency/capability tests.
 

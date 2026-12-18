@@ -1,0 +1,10 @@
+{
+  "id": "null_owners_compared",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 34,
+  "diagnosticConstruct": "binary operator 'Equals' in this form",
+  "expectedReason": "owners are only compared with null"
+}

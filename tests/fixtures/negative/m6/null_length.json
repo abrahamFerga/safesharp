@@ -1,0 +1,9 @@
+{
+  "id": "null_length",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 33,
+  "expectedReason": "the length of an array that can be null"
+}

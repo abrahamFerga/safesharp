@@ -17,3 +17,4 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0011](ADR-0011-text-and-console.md) | Strings, the console and other methods of .NET |
 | [ADR-0012](ADR-0012-structs-and-classes.md) | Structs, classes and their members |
 | [ADR-0013](ADR-0013-generics.md) | Generics |
+| [ADR-0014](ADR-0014-nullable-owners.md) | Owners that can be null, lists and trees |

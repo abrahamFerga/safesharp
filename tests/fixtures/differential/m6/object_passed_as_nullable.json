@@ -1,0 +1,10 @@
+{
+  "id": "object_passed_as_nullable",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 23,
+  "expectedOutput": "3\r\n30\r\n5\r\n1\r\n4\r\n6\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a shared reference to an object works where null is possible"
+}

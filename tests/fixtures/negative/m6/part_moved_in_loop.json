@@ -1,0 +1,10 @@
+{
+  "id": "part_moved_in_loop",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 39,
+  "rustExpected": "reject",
+  "expectedReason": "the second round finds no owner"
+}

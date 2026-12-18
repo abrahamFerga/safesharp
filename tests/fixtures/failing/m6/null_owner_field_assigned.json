@@ -1,0 +1,10 @@
+{
+  "id": "null_owner_field_assigned",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "start null empty ",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "null is noticed after the new object was made"
+}

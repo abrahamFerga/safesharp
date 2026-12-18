@@ -78,10 +78,13 @@ public class SubsetOperationValidatorTests
     }
 
     [Theory]
-    [InlineData("Box a = null!; return 0;", "null")]
     [InlineData("Box a = new Box(), b = new Box(); if (a == b) return 1; return 0;", "binary operator 'Equals'")]
     [InlineData("Box a = new Box(), b = new Box(); Pass(a = b); return 0;", "use of an owner assignment as a value")]
     [InlineData("Box a, b; a = b = new Box(); return 0;", "use of an owner assignment as a value")]
+    [InlineData("var m = new Map(); m[new Box()] += 4; return 0;", "compound assignment, increment or decrement of an indexer with an argument that is an object, an array or a reference")]
+    [InlineData("var m = new Map(); m[new Box()]++; return 0;", "compound assignment, increment or decrement of an indexer with an argument that is an object, an array or a reference")]
+    [InlineData("var m = new Map(); m[new int[1]] -= 4; return 0;", "compound assignment, increment or decrement of an indexer with an argument that is an object, an array or a reference")]
+    [InlineData("var m = new Map(); int i = 1; --m[in i]; return 0;", "compound assignment, increment or decrement of an indexer with an argument that is an object, an array or a reference")]
     [InlineData("object a = new Box(); return 0;", "local 'a' of type 'object'")]
     [InlineData("var a = new object(); return 0;", "local 'a' of type 'object?'")]
     [InlineData("var a = new System.Random(); return 0;", "local 'a' of type 'System.Random?'")]
@@ -94,7 +97,7 @@ public class SubsetOperationValidatorTests
     [InlineData("return Fields.Static;", "field 'Fields.Static'")]
     [InlineData("ref Box a = ref Shared; return 0;", "field 'Program.Shared'")]
     [InlineData("Shared = new Box(); return 0;", "field 'Program.Shared'|assignment of an owner to a field")]
-    [InlineData("var a = new Box(); return a is null ? 1 : 0;", "operation 'IsPattern'")]
+    [InlineData("var a = new Box(); return a == new Box() ? 1 : 0;", "binary operator 'Equals'")]
     public void Rejects_owner_operations(string body, string expectedReasons)
     {
         string[] messages = Validate(body, "static Box Shared = new Box(); static Box Pass(Box b) { return b; } sealed class Nested { }");
@@ -294,6 +297,12 @@ public class SubsetOperationValidatorTests
             using System;
             sealed class Box { public int Value; public bool Flag; }
             sealed class Empty { }
+            sealed class Map
+            {
+                public int this[Box key] { get => 1; set { } }
+                public int this[int[] key] { get => 1; set { } }
+                public int this[in int key] { get => 1; set { } }
+            }
             class Open { }
             sealed class Derived : Open { }
             interface IFace { }

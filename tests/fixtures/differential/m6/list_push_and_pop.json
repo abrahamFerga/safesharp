@@ -1,0 +1,10 @@
+{
+  "id": "list_push_and_pop",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedOutput": "16\r\n9\r\n4\r\n1\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "the usual C# code for a stack: moving the list out of a field and back"
+}

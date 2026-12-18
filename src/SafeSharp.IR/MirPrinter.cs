@@ -46,8 +46,10 @@ public static class MirPrinter
         MirTypeKind.Struct => $"Val<{classes[type.Class.Index].Name}>", // Distinct from scalars: a type can be named i32.
         MirTypeKind.Owner => $"Own<{classes[type.Class.Index].Name}>",
         MirTypeKind.Array => $"Own<{TypeName(classes, type.Element!)}[]>",
+        MirTypeKind.Nullable => $"{TypeName(classes, type.Element!)}?",
         MirTypeKind.SharedReference => $"in {TypeName(classes, type.Referent)}",
         MirTypeKind.ExclusiveReference => $"ref {TypeName(classes, type.Referent)}",
+        MirTypeKind.Hold => "hold",
         _ => throw new InvalidOperationException($"Unknown type {type}."),
     };
 
@@ -84,7 +86,8 @@ public static class MirPrinter
     {
         MirStatement.Assign a => $"{a.Destination} = {Format(program, a.Value)}",
         MirStatement.Replace r => $"replace {r.Destination} = {Format(program, r.Value)}",
-        MirStatement.CheckIndex c => $"check {c.Place}",
+        MirStatement.Check c => $"check {c.Place}",
+        MirStatement.Rebind r => $"rebind {r.Reference} = {r.Place}",
         MirStatement.Write w => $"write {Format(program, w.Value)}",
         MirStatement.StorageDead s => $"storage_dead {s.Local}",
         MirStatement.Drop d => $"drop {d.Owner}",
@@ -98,7 +101,12 @@ public static class MirPrinter
         MirRvalue.LengthOf l => $"length {l.Place}",
         MirRvalue.Convert c => $"convert {Format(program, c.Operand)} to {TypeName(program.Classes, c.Type)}",
         MirRvalue.ReadInput => "read input",
-        MirRvalue.Borrow b => $"borrow {(b.IsExclusive ? "exclusive" : "shared")} {b.Place}",
+        MirRvalue.Borrow b => $"borrow {(b.IsExclusive ? "exclusive" : "shared")} {b.Place}{(b.IsWidened ? " as nullable" : "")}",
+        MirRvalue.Hold h => $"hold {h.Place}",
+        MirRvalue.Take t => $"take {t.Place}",
+        MirRvalue.IsNull n => $"is_null {n.Place}",
+        MirRvalue.Wrap w => $"wrap {w.Source}",
+        MirRvalue.Unwrap u => $"unwrap {u.Source}",
         MirRvalue.Use u => Format(program, u.Operand),
         MirRvalue.Binary b => $"{b.Operator}({Format(program, b.Left)}, {Format(program, b.Right)})",
         MirRvalue.Unary u => $"{u.Operator}({Format(program, u.Operand)})",
@@ -117,6 +125,7 @@ public static class MirPrinter
         MirOperand.ConstFloating c => $"const {c.Value.ToString("R", CultureInfo.InvariantCulture)} {TypeName(program.Classes, c.Type)}",
         MirOperand.ConstString c => $"const \"{JsonEncodedText.Encode(c.Value)}\"",
         MirOperand.ConstZero c => $"zero {TypeName(program.Classes, c.Type)}",
+        MirOperand.ConstNull c => $"null {TypeName(program.Classes, c.Type)}",
         MirOperand.ConstBool c => c.Value ? "const true" : "const false",
         _ => throw new InvalidOperationException($"Unknown operand {operand.GetType().Name}."),
     };

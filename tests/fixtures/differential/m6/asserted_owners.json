@@ -1,0 +1,9 @@
+{
+  "id": "asserted_owners",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 61,
+  "expectedOutput": "3\r\n8\r\n16\r\n42\r\n30\r\n12\r\n",
+  "expectedReason": "! where there is an object, in every position that checks"
+}

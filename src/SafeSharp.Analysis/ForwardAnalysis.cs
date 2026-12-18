@@ -13,11 +13,13 @@ internal static class ForwardAnalysis
     /// Merges the second state into the first, and returns the first instance itself if nothing changes. It must be
     /// monotone over finitely many states, otherwise the iteration does not end.
     /// </param>
+    /// <param name="refine">What is also known if a block ends with the jump to its n-th successor, starting at 0.</param>
     public static TState[] Solve<TState>(
         MirMethod method,
         TState entry,
         Func<TState, MirBlock, TState> transfer,
-        Func<TState, TState, TState> join)
+        Func<TState, TState, TState> join,
+        Func<TState, MirBlock, int, TState>? refine = null)
         where TState : class
     {
         var atEntry = new TState?[method.Blocks.Length];
@@ -30,10 +32,11 @@ internal static class ForwardAnalysis
         {
             queued[index] = false;
             var atExit = transfer(atEntry[index]!, method.Blocks[index]);
-            foreach (var successor in method.Blocks[index].Terminator.Successors)
+            foreach (var (position, successor) in method.Blocks[index].Terminator.Successors.Index())
             {
+                var incoming = refine is null ? atExit : refine(atExit, method.Blocks[index], position);
                 var previous = atEntry[successor.Index];
-                var joined = previous is null ? atExit : join(previous, atExit);
+                var joined = previous is null ? incoming : join(previous, incoming);
                 if (!ReferenceEquals(previous, joined))
                 {
                     atEntry[successor.Index] = joined;

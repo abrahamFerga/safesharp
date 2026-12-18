@@ -1,0 +1,9 @@
+{
+  "id": "limit_growing_class",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS103",
+  "diagnosticLine": 16,
+  "expectedReason": "a class that contains itself with ever larger type arguments"
+}

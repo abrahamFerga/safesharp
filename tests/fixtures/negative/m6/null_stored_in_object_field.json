@@ -1,0 +1,9 @@
+{
+  "id": "null_stored_in_object_field",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 33,
+  "expectedReason": "null in a field that needs an object"
+}

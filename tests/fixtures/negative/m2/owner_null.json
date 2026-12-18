@@ -3,8 +3,7 @@
   "stage": "M2",
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
-  "diagnostic": "SS100",
+  "diagnostic": "SS212",
   "diagnosticLine": 6,
-  "diagnosticConstruct": "C# syntax 'SuppressNullableWarningExpression'",
-  "expectedReason": "null references"
+  "expectedReason": "null where an object is needed, even with '!'"
 }

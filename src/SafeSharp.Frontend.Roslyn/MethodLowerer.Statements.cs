@@ -34,7 +34,7 @@ internal sealed partial class MethodLowerer
                 break;
 
             case IReturnOperation @return:
-                LowerReturn(@return.ReturnedValue);
+                LowerReturn(@return);
                 _current = NewBlock(); // Code after a return; pruned as unreachable.
                 break;
 
@@ -83,11 +83,13 @@ internal sealed partial class MethodLowerer
     private void LowerDeclarator(IVariableDeclaratorOperation declarator)
     {
         var symbol = declarator.Symbol;
-        var type = ToMirType(symbol.Type, symbol.RefKind);
-        if (type.IsReference)
+        var value = declarator.Initializer?.Value;
+        var type = TypeOf(symbol, value);
+        if (symbol.RefKind != RefKind.None)
         {
             int mark = _open.Count;
-            var borrowed = declarator.Initializer!.Value;
+            var borrowed = value!;
+            type = MirType.Reference(type, isExclusive: symbol.RefKind == RefKind.Ref);
             var borrow = LowerBorrow(borrowed, type);
             KeepTemporaries(mark);
             Assign(new Place(DeclareVariable(symbol, type, MirLocalKind.User)), borrow, SpanOf(borrowed));
@@ -95,7 +97,6 @@ internal sealed partial class MethodLowerer
         }
 
         var local = new Place(DeclareVariable(symbol, type, MirLocalKind.User));
-        var value = declarator.Initializer?.Value;
         if (type.IsCopy && (value is null || Uses(value, symbol)))
         {
             // C# does not allow a read before the first assignment, but an out argument or a field needs a valid place,
@@ -105,7 +106,7 @@ internal sealed partial class MethodLowerer
 
         if (value is not null)
         {
-            Assign(local, new MirRvalue.Use(LowerValue(value)), SpanOf(declarator));
+            Assign(local, new MirRvalue.Use(LowerValue(value, type)), SpanOf(declarator));
         }
     }
 
@@ -131,25 +132,32 @@ internal sealed partial class MethodLowerer
 
         foreach (var (field, value) in constructor.Initializers)
         {
-            Assign(new Place(fields[field]), new MirRvalue.Use(LowerValue(value)), SpanOf(value));
+            var local = new Place(fields[field]);
+            Assign(local, new MirRvalue.Use(LowerValue(value, _locals[local.Root.Index].Type)), SpanOf(value));
         }
     }
 
-    private void LowerReturn(IOperation? value)
+    /// <param name="statement">Null at the end of a method that returns nothing.</param>
+    private void LowerReturn(IReturnOperation? statement)
     {
+        int open = _scopes.Count;
         if (_fields is { } fields)
         {
+            // References to the fields, which are variables until now, must not outlive them.
+            open = 1;
+            EndScopes(downTo: open);
+
             // The definition has its fields in the order of the class in MIR.
             var values = SubsetTypes.InstanceFields(_method.ContainingType.OriginalDefinition).Select(f => Read(new Place(fields[f]), _locals[fields[f].Index].Type));
             var created = new MirRvalue.Construct(ReturnType.Class, [.. values]);
-            Assign(new Place(LocalId.Return), created, _sink.ToSpan(_method.OriginalDefinition.Locations[0]));
+            Assign(new Place(LocalId.Return), created, statement is null ? _sink.ToSpan(_method.OriginalDefinition.Locations[0]) : SpanOf(statement));
         }
-        else if (value is not null)
+        else if (statement?.ReturnedValue is { } value)
         {
-            Assign(new Place(LocalId.Return), new MirRvalue.Use(LowerValue(value)));
+            Assign(new Place(LocalId.Return), new MirRvalue.Use(LowerValue(value, ReturnType)), SpanOf(value));
         }
 
-        EndScopes(downTo: 0);
+        EndScopes(downTo: 0, open);
         Terminate(new MirTerminator.Return());
     }
 
@@ -221,7 +229,8 @@ internal sealed partial class MethodLowerer
 
     /// <summary>
     /// C# reads the variable with the array once, so the loop keeps its array even if the variable gets another one. Here
-    /// a shared loan for the whole loop excludes that, and with it changes to the elements.
+    /// a shared loan for the whole loop excludes that, and with it changes to the elements. A reference to the object
+    /// around the array can still move on, so the loop only uses its own reference to the array.
     /// </summary>
     private void LowerForEach(IForEachLoopOperation loop)
     {
@@ -236,10 +245,11 @@ internal sealed partial class MethodLowerer
         else
         {
             int mark = _open.Count;
-            elements = LowerPlace(collection);
+            var place = LowerObject(collection);
             KeepTemporaries(mark);
-            var guard = NewVariable(MirType.Reference(type, isExclusive: false), MirLocalKind.Temporary, name: null);
-            Assign(new Place(guard), new MirRvalue.Borrow(elements, IsExclusive: false), span);
+            var array = new Place(NewVariable(MirType.Reference(type.Element is { IsOwner: true } owner ? owner : type, isExclusive: false), MirLocalKind.Temporary, name: null));
+            Assign(array, new MirRvalue.Borrow(place, IsExclusive: false), span);
+            elements = array.Referent();
         }
 
         var index = NewTemporary(MirType.Int32);
@@ -332,6 +342,11 @@ internal sealed partial class MethodLowerer
         {
             case { ConstantValue: { HasValue: true, Value: bool value } }:
                 Terminate(new MirTerminator.Goto(value ? whenTrue : whenFalse));
+                break;
+
+            case var _ when NullTest.Find(condition) is { } test:
+                var isNull = LowerNullTest(test.Owner);
+                Terminate(new MirTerminator.CondBranch(isNull, test.IsEqual ? whenTrue : whenFalse, test.IsEqual ? whenFalse : whenTrue));
                 break;
 
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd, OperatorMethod: null } and:

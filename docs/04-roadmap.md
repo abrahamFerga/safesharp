@@ -45,15 +45,67 @@ static class Program
 Done: copyable structs, all numeric types, generic monomorphization, strings, reborrowing, loans of fields, owners inside of owners, recursion and the console. ADR-0008 to ADR-0013 describe them, and `examples/m5` has the example programs that decided what was needed.
 
 Proposed next, by value for realistic programs:
-1. Nullable owners (`Node?`) with checks for `null`, for lists and trees. Freeing a long list must not recurse.
-2. Arrays of owners and owners as type arguments.
-3. Strings that are created at run time.
-4. Non-lexical loans.
+1. Done in M6: nullable owners (`Node?`) with checks for `null`, for lists and trees.
+2. The basic .NET library for numbers and structs, see M7.
+3. Arrays of owners and owners as type arguments.
+4. Strings that are created at run time.
+5. Lifetimes: non-lexical loans, returned references and borrowed objects, see M8.
+6. Collections of objects and strings, see the last step of M7.
 
 The original list of candidates:
 
 Candidates ordered by value: copyable structs, more numeric types, generic monomorphization, Option/Result, vector, borrowed slices, strings, native library/FFI ABI with explicit contracts; advanced lifetime inference/reborrowing planned independently. Choose based on real example program, design docs and tests. NLL needs formal constraint/CFG design. Concurrency only once single-threaded safety and ownership of captured state established.
 A practical v0.1 demo can be a library/kernel with unchanged managed/native source. Do not delay release until a complete standard library; describe limitations honestly.
+
+## M6 — Owners that can be null
+Done: `Node?` and `int[]?`, proofs that there is an object before each use, moves out of fields, references that move on along a list, and freeing without recursion. [ADR-0014](decisions/ADR-0014-nullable-owners.md) describes them, and `examples/m6` has a balanced search tree and a simulation that moves nodes between lists.
+
+Gate: the same examples give the same output on .NET, at O0 and at O3. rustc agrees with the verdicts about random programs with `Option<Box<Node>>`. Structures of a million nodes are freed without using the stack. Independent adversarial review.
+
+## M7 — Basic .NET library
+Planned by the owner on 2026-12-17, to start after nullable owners (M6). A program should not have to contain its own list.
+
+A program uses the .NET names, for example `using System.Collections.Generic;` and `List<int>`. With `dotnet` it gets the library of .NET. SafeSharp checks it against the same reference assemblies, but uses its own implementation in the native program. ADR-0011 already does this for `System.Console` and `Math.Sqrt`.
+
+Rules:
+- The library is written in SafeSharp, on top of the native runtime, and passes the same analyses as any program.
+- Members are supported one by one, by their exact signature, with the results, effects and failures that they have in .NET. Every other member is rejected with a diagnostic.
+- A collection is an owner like an object of the program: assigning it moves it. Changing a collection inside its own `foreach` is rejected, where .NET fails at run time.
+- The native program only contains the parts of the library that it uses.
+- Types that .NET does not have, such as `Option<T>` and `Result<T, E>`, get names of their own, and a reference library for the managed target.
+
+Steps:
+1. `List<T>`, `Stack<T>` and `Queue<T>` for numbers and structs, and more of `Math`.
+2. `Dictionary<K, V>` and `HashSet<T>` for the same values. Loops over them only once the order is shown to be the one of .NET.
+3. After M8: collections of objects and strings, and `StringBuilder`. This also needs arrays of owners and strings that are created at run time. M8 decides how `people[0]` gives access to an object without moving it.
+
+Gate: an ADR before the implementation. Every supported member has differential tests, and random sequences of operations give the same output on .NET, at O0, at O3 and with the checked heap. Programs that use unsupported members are rejected for that reason.
+
+## M8 — Lifetimes
+Planned by the owner on 2026-12-17, to start after the first two steps of M7. The last step of M7 needs M8.
+
+Today a loan lasts until the end of the block of its reference, and a reference cannot be returned or stored. Lifetimes stay without a syntax of their own, because every program must be valid C#: the compiler infers them from the code and from what C# has, such as `scoped`. Where C# cannot express a relation between lifetimes and the compiler cannot infer it, the program is rejected.
+
+Steps:
+1. Non-lexical loans: a loan ends when its reference can no longer be used, not at the end of the block. docs/02 describes the analysis, with liveness and region constraints.
+2. Returned references, such as `static ref int First(ref int a, scoped ref int b)`. The caller treats the result as a loan of every argument that it may refer to: all reference parameters that are not `scoped`, and the objects that are passed. The official compiler does not restrict references into objects, because the garbage collector keeps those alive.
+3. Borrowed objects: a method or an indexer gives access to an object that keeps its owner, for `people[0]`. A C# signature does not say whether a returned object is lent or given away, so the compiler infers it, as ADR-0009 does for methods that change their object.
+
+Later, not in this milestone: references stored in `ref struct` types, such as `Span<T>`.
+
+Gate: an ADR with the rules before the implementation, and an independent adversarial review. Equivalent Rust programs get the same verdict, or the difference is explained. Programs that were rejected because of dangling or conflicting references are still rejected. Random programs give the same output on .NET, at O0, at O3 and with the checked heap.
+
+## Native AOT as a reference
+Decided by the owner on 2026-12-17. Native AOT compiles C# to native code without a JIT and already excludes what cannot work that way, such as loading or generating code at run time. SafeSharp should stay a subset of the C# that works with it: SafeSharp ⊂ C# that works with Native AOT ⊂ C#. Programs must still compile unchanged with the official C# compiler.
+
+Native AOT still has a garbage collector, and two variables can refer to the same object. So it is no guide for memory: the ownership rules follow Rust.
+
+1. Filter for new features, from now on: SafeSharp does not support a feature or a member of the .NET library that does not work with Native AOT. Passing the filter is necessary, not sufficient. This applies to M7 in particular.
+2. Third target in the differential tests: every accepted program builds with Native AOT without trimming or AOT warnings, and gives the same result as with .NET and SafeSharp.
+3. Benchmarks against Native AOT: size of the executable, time to start, memory and speed.
+4. Where .NET programs would use reflection, for example for JSON, look at code that is generated at compile time first.
+
+Points 2 and 3 need the Native AOT compiler package of .NET, which is not installed. The owner approves the download before it happens. Until then, no document claims a result against Native AOT.
 
 ## After M5 — Self-hosting
 Long-term goal, not a commitment and not part of v0.1. It does not change the scope, order or gates of M2 to M5. [ADR-0004](decisions/ADR-0004-self-hosting.md) has the reasons, invariants and open questions.

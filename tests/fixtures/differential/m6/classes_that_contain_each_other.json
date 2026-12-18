@@ -1,0 +1,9 @@
+{
+  "id": "classes_that_contain_each_other",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2666\r\n",
+  "expectedReason": "groups of classes, with arrays and other classes between them"
+}

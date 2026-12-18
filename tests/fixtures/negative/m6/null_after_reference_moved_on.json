@@ -1,0 +1,9 @@
+{
+  "id": "null_after_reference_moved_on",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 37,
+  "expectedReason": "the reference refers to another place now"
+}

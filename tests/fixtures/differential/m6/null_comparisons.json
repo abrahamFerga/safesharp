@@ -1,0 +1,9 @@
+{
+  "id": "null_comparisons",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "True False True False True False\r\nFalse True False True False True\r\nFalse True False True False True\r\nTrue False True False True False\r\nFalse True False True False True\r\nTrue False False True False False\r\nTrue\r\n",
+  "expectedReason": "every form of comparison, for places with and without an object"
+}

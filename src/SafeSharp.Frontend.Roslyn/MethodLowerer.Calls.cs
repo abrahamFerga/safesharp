@@ -81,10 +81,10 @@ internal sealed partial class MethodLowerer
             return LowerCopy(instance);
         }
 
-        var place = LowerPlace(instance);
+        var place = LowerObject(instance);
         if (following.Any())
         {
-            CheckIndex(place, instance);
+            Check(place.WithoutNonNull(), instance);
         }
 
         Guard(place, instance, isItself: true, following);
@@ -137,7 +137,7 @@ internal sealed partial class MethodLowerer
     {
         if (!type.IsReference)
         {
-            return LowerValue(value);
+            return LowerValue(value, type);
         }
 
         if (value is not (IDiscardOperation or IDeclarationExpressionOperation))

@@ -1,0 +1,9 @@
+{
+  "id": "null_method_call",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 33,
+  "expectedReason": "a method of something that can be null"
+}

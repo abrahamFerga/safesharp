@@ -1,0 +1,10 @@
+{
+  "id": "null_type_test",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 32,
+  "diagnosticConstruct": "C# syntax 'IsExpression'",
+  "expectedReason": "a test of the type"
+}

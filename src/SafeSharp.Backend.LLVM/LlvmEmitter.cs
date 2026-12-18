@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using SafeSharp.IR;
@@ -23,10 +24,7 @@ public static class LlvmEmitter
     {
         var program = verified.Program;
         var module = new Module(program);
-        foreach (var type in program.Classes.Where(c => !c.IsStruct))
-        {
-            module.EmitDropFunction(type);
-        }
+        module.EmitDropFunctions();
 
         foreach (var method in program.Methods)
         {
@@ -44,9 +42,7 @@ public static class LlvmEmitter
             text.Append('\n');
             foreach (var type in program.Classes)
             {
-                // Objects without fields still need an allocation of their own.
-                var fields = type.Fields.IsEmpty ? ["i8"] : type.Fields.Select(f => module.StorageTypeName(f.Type));
-                text.Append($"{ClassName(type)} = type {{ {string.Join(", ", fields)} }}\n");
+                text.Append($"{ClassName(type)} = type {{ {string.Join(", ", module.FieldTypeNames(type))} }}\n");
             }
         }
 
@@ -83,6 +79,7 @@ public static class LlvmEmitter
     {
         private readonly Dictionary<string, int> _strings = new(StringComparer.Ordinal);
         private readonly List<string> _stringsInOrder = [];
+        private readonly ClassGroups _groups = new(program);
 
         public MirProgram Program => program;
 
@@ -101,8 +98,9 @@ public static class LlvmEmitter
             MirTypeKind.Double => "double",
             MirTypeKind.String => LlvmRuntime.StringType,
             MirTypeKind.Array => LlvmRuntime.ArrayType,
+            MirTypeKind.Nullable => TypeName(type.Element!), // Null is an address of zero.
             MirTypeKind.Struct => ClassName(ClassOf(type)),
-            MirTypeKind.Owner or MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference => "ptr",
+            MirTypeKind.Owner or MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference or MirTypeKind.Hold => "ptr",
             _ when type.IsInteger => $"i{type.Bits}",
             _ => throw new InvalidOperationException($"Unknown type {type}."),
         };
@@ -112,6 +110,18 @@ public static class LlvmEmitter
         /// reference can refer to any of them.
         /// </summary>
         public string StorageTypeName(MirType type) => type == MirType.Bool ? "i8" : TypeName(type);
+
+        public IEnumerable<string> FieldTypeNames(MirClass type)
+        {
+            var fields = type.Fields.Select(f => StorageTypeName(f.Type));
+            if (_groups.IsRecursive(type))
+            {
+                // Links the objects that a drop function still has to free. Otherwise zero, as every new object is.
+                return fields.Append("ptr");
+            }
+
+            return type.Fields.IsEmpty ? ["i8"] : fields; // Objects without fields still need an allocation of their own.
+        }
 
         /// <summary>The address of element 1 of an array at null is the size, including padding.</summary>
         public string SizeOf(MirType type)
@@ -141,40 +151,151 @@ public static class LlvmEmitter
             }
         }
 
-        /// <summary>A function that frees an object and everything that it owns. Other classes only need free.</summary>
-        public void EmitDropFunction(MirClass type)
+        /// <summary>
+        /// Functions that free an object and everything that it owns, if there is an object. Classes without owners only
+        /// need free.
+        /// </summary>
+        public void EmitDropFunctions()
+        {
+            foreach (var type in program.Classes.Where(c => !c.IsStruct))
+            {
+                if (!_groups.IsRecursive(type))
+                {
+                    EmitDropFunction(type);
+                }
+                else if (_groups.GroupOf(type) is var group && group[0] == type)
+                {
+                    EmitDropFunction(group);
+                }
+            }
+        }
+
+        private void EmitDropFunction(MirClass type)
         {
             if (!OwnsMore(type))
             {
                 return;
             }
 
-            Functions.Append($"\ndefine internal void {DropFunction(type)}(ptr %object) {{\nentry:\n");
+            Functions.Append($$"""
+
+                define internal void {{DropFunction(type)}}(ptr %object) {
+                entry:
+                  %missing = icmp eq ptr %object, null
+                  br i1 %missing, label %done, label %free
+                free:
+
+                """.ReplaceLineEndings("\n"));
             for (int i = 0; i < type.Fields.Length; i++)
             {
-                var field = type.Fields[i].Type;
-                if (field.IsOwner)
+                if (type.Fields[i].Type is { IsOwner: true } field)
                 {
-                    Functions.Append($"  %address{i} = getelementptr {ClassName(type)}, ptr %object, i32 0, i32 {i}\n");
-                    Functions.Append($"  %owner{i} = load {TypeName(field)}, ptr %address{i}\n");
-                    EmitDrop(field, $"%owner{i}", $"%elements{i}");
+                    string owner = EmitLoadOwner(type, "%object", i, suffix: $"{i}");
+                    EmitDrop(field, owner, $"%elements{i}");
                 }
             }
 
-            Functions.Append($"  call void {Runtime.Use(LlvmRuntime.Free)}(ptr %object)\n  ret void\n}}\n");
+            Functions.Append($"  call void {Runtime.Use(LlvmRuntime.Free)}(ptr %object)\n  br label %done\ndone:\n  ret void\n}}\n");
         }
 
+        /// <summary>
+        /// One function for a group of recursive classes, with one object of each as parameter. It keeps a list of the
+        /// objects that it still has to free for each class, so it needs neither recursion nor memory.
+        /// </summary>
+        private void EmitDropFunction(ImmutableArray<MirClass> group)
+        {
+            string parameters = string.Join(", ", group.Select((_, i) => $"ptr %object{i}"));
+            Functions.Append($"\ndefine internal void {DropFunction(group[0])}({parameters}) {{\nentry:\n");
+            for (int i = 0; i < group.Length; i++)
+            {
+                Functions.Append($"  %pending{i} = alloca ptr\n  store ptr %object{i}, ptr %pending{i}\n");
+            }
+
+            Functions.Append("  br label %next0\n");
+            for (int i = 0; i < group.Length; i++)
+            {
+                var type = group[i];
+                Functions.Append($$"""
+                    next{{i}}:
+                      %current{{i}} = load ptr, ptr %pending{{i}}
+                      %empty{{i}} = icmp eq ptr %current{{i}}, null
+                      br i1 %empty{{i}}, label %next{{i + 1}}, label %free{{i}}
+                    free{{i}}:
+                      %link{{i}} = getelementptr {{ClassName(type)}}, ptr %current{{i}}, i32 0, i32 {{type.Fields.Length}}
+                      %rest{{i}} = load ptr, ptr %link{{i}}
+                      store ptr %rest{{i}}, ptr %pending{{i}}
+
+                    """.ReplaceLineEndings("\n"));
+                for (int f = 0; f < type.Fields.Length; f++)
+                {
+                    if (type.Fields[f].Type is not { IsOwner: true } field)
+                    {
+                        continue;
+                    }
+
+                    string id = $"{i}.{f}";
+                    string owner = EmitLoadOwner(type, $"%current{i}", f, id);
+                    int member = ClassGroups.OwnedClass(field) is { } part ? group.IndexOf(program.Classes[part.Index]) : -1;
+                    if (member < 0)
+                    {
+                        EmitDrop(field, owner, $"%elements{id}");
+                        continue;
+                    }
+
+                    Functions.Append($$"""
+                          %missing{{id}} = icmp eq ptr {{owner}}, null
+                          br i1 %missing{{id}}, label %added{{id}}, label %add{{id}}
+                        add{{id}}:
+                          %first{{id}} = load ptr, ptr %pending{{member}}
+                          %link{{id}} = getelementptr {{ClassName(group[member])}}, ptr {{owner}}, i32 0, i32 {{group[member].Fields.Length}}
+                          store ptr %first{{id}}, ptr %link{{id}}
+                          store ptr {{owner}}, ptr %pending{{member}}
+                          br label %added{{id}}
+                        added{{id}}:
+
+                        """.ReplaceLineEndings("\n"));
+                }
+
+                Functions.Append($"  call void {Runtime.Use(LlvmRuntime.Free)}(ptr %current{i})\n  br label %next0\n");
+            }
+
+            Functions.Append($"next{group.Length}:\n  ret void\n}}\n");
+        }
+
+        /// <param name="suffix">Makes the names of the registers unique in the function.</param>
+        private string EmitLoadOwner(MirClass type, string container, int field, string suffix)
+        {
+            Functions.Append($"  %address{suffix} = getelementptr {ClassName(type)}, ptr {container}, i32 0, i32 {field}\n");
+            Functions.Append($"  %owner{suffix} = load {TypeName(type.Fields[field].Type)}, ptr %address{suffix}\n");
+            return $"%owner{suffix}";
+        }
+
+        /// <summary>Frees an owner, which can be null if its type says so.</summary>
         /// <param name="register">A free register name, for arrays.</param>
         public void EmitDrop(MirType type, string owner, string register)
         {
+            if (type.IsNullable)
+            {
+                type = type.Element!;
+            }
+
             if (type.Kind == MirTypeKind.Array)
             {
                 Functions.Append($"  {register} = extractvalue {LlvmRuntime.ArrayType} {owner}, 0\n");
                 owner = register;
             }
 
-            string function = type.Kind == MirTypeKind.Owner && OwnsMore(ClassOf(type)) ? DropFunction(ClassOf(type)) : Runtime.Use(LlvmRuntime.Free);
-            Functions.Append($"  call void {function}(ptr {owner})\n");
+            if (type.Kind == MirTypeKind.Owner && OwnsMore(ClassOf(type)))
+            {
+                var dropped = ClassOf(type);
+                ImmutableArray<MirClass> group = _groups.IsRecursive(dropped) ? _groups.GroupOf(dropped) : [dropped];
+                string arguments = string.Join(", ", group.Select(m => $"ptr {(m == dropped ? owner : "null")}"));
+                Functions.Append($"  call void {DropFunction(group[0])}({arguments})\n");
+            }
+            else
+            {
+                Functions.Append($"  call void {Runtime.Use(LlvmRuntime.Free)}(ptr {owner})\n"); // Does nothing for null.
+            }
         }
 
         public void EmitMain()
@@ -260,6 +381,7 @@ public static class LlvmEmitter
             MirOperand.ConstBool => MirType.Bool,
             MirOperand.ConstString => MirType.String,
             MirOperand.ConstZero constant => constant.Type,
+            MirOperand.ConstNull constant => constant.Type,
             _ => throw new InvalidOperationException($"Unknown operand {operand.GetType().Name}."),
         };
 
@@ -271,8 +393,8 @@ public static class LlvmEmitter
         };
 
         /// <summary>
-        /// Computes the address of a place. Checks its indexes on the way, so there is no address of an element that does
-        /// not exist.
+        /// Computes the address of a place. Checks its indexes and owners on the way, so there is no address of a part that
+        /// does not exist.
         /// </summary>
         private (string Address, MirType Type) Locate(Place place)
         {
@@ -301,6 +423,11 @@ public static class LlvmEmitter
                         address = Compute($"getelementptr {elementType}, ptr {elements}, i64 {offset}");
                         break;
 
+                    case MirProjection.NonNull nonNull:
+                        // The owner stays where it is. Only its type changes.
+                        RequireObject(type, Compute($"load {module.TypeName(type)}, ptr {address}"), nonNull.IsAsserted);
+                        break;
+
                     default:
                         throw new InvalidOperationException($"Unknown projection {projection}.");
                 }
@@ -309,6 +436,19 @@ public static class LlvmEmitter
             }
 
             return (address, type);
+        }
+
+        /// <summary>The address of the object or of the elements of an array.</summary>
+        private string AddressOf(MirType owner, string value) => owner.Element?.Kind == MirTypeKind.Array
+            ? Compute($"extractvalue {LlvmRuntime.ArrayType} {value}, 0")
+            : value;
+
+        /// <param name="type">Of the value, which can be null.</param>
+        /// <param name="isAsserted">Whether the program makes the claim, and not the compiler.</param>
+        private void RequireObject(MirType type, string value, bool isAsserted)
+        {
+            string address = AddressOf(type, value);
+            CallRuntime(isAsserted ? LlvmRuntime.CheckAsserted : LlvmRuntime.CheckProven, $"ptr {address}");
         }
 
         /// <summary>Returns a register or constant, without its type.</summary>
@@ -320,7 +460,7 @@ public static class LlvmEmitter
             MirOperand.ConstFloating constant => ToLiteral(constant),
             MirOperand.ConstBool constant => constant.Value ? "true" : "false",
             MirOperand.ConstString constant => module.StringConstant(constant.Value),
-            MirOperand.ConstZero => "zeroinitializer",
+            MirOperand.ConstZero or MirOperand.ConstNull => "zeroinitializer",
             _ => throw new InvalidOperationException($"Unknown operand {operand.GetType().Name}."),
         };
 
@@ -376,8 +516,13 @@ public static class LlvmEmitter
                     module.EmitDrop(type, previous, NewRegister());
                     break;
 
-                case MirStatement.CheckIndex check:
+                case MirStatement.Check check:
                     Locate(check.Place);
+                    break;
+
+                case MirStatement.Rebind rebind:
+                    string part = Locate(rebind.Place).Address;
+                    _text.Append($"  store ptr {part}, ptr {Slot(rebind.Reference)}\n");
                     break;
 
                 case MirStatement.Write write:
@@ -439,6 +584,28 @@ public static class LlvmEmitter
 
                 case MirRvalue.Borrow borrow:
                     return Locate(borrow.Place).Address;
+
+                case MirRvalue.Hold hold:
+                    return Locate(hold.Place).Address;
+
+                case MirRvalue.Take take:
+                    var (source, takenType) = Locate(take.Place);
+                    string taken = Compute($"load {module.TypeName(takenType)}, ptr {source}");
+                    _text.Append($"  store {module.TypeName(takenType)} zeroinitializer, ptr {source}\n");
+                    return taken;
+
+                case MirRvalue.IsNull test:
+                    var (tested, testedType) = Locate(test.Place);
+                    string owner = Compute($"load {module.TypeName(testedType)}, ptr {tested}");
+                    return Compute($"icmp eq ptr {AddressOf(testedType, owner)}, null");
+
+                case MirRvalue.Wrap wrap:
+                    return Load(new Place(wrap.Source));
+
+                case MirRvalue.Unwrap unwrap:
+                    string unwrapped = Load(new Place(unwrap.Source));
+                    RequireObject(TypeOf(unwrap.Source), unwrapped, isAsserted: false);
+                    return unwrapped;
 
                 case MirRvalue.Convert convert:
                     return EmitConversion(Load(convert.Operand), TypeOf(convert.Operand), convert.Type);

@@ -1,0 +1,9 @@
+{
+  "id": "null_foreach",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 34,
+  "expectedReason": "a loop over an array that can be null"
+}

@@ -27,7 +27,8 @@ public static class BorrowAnalysis
 
     /// <summary>A loan of a place. The order groups the loans of one variable and puts exclusive ones first.</summary>
     /// <param name="Reference">The reference local that identifies the loan.</param>
-    private sealed record Loan(Place Place, bool IsShared, int Reference, SourceSpan? Span = null) : IComparable<Loan>
+    /// <param name="Hold">For a loan that only keeps an owner in its place. It is also shared.</param>
+    private sealed record Loan(Place Place, bool IsShared, int Reference, SourceSpan? Span = null, MirRvalue.Hold? Hold = null) : IComparable<Loan>
     {
         public int CompareTo(Loan? other) => other is null
             ? 1
@@ -35,9 +36,10 @@ public static class BorrowAnalysis
 
         /// <summary>
         /// Whether the two places can share memory. Different fields of the same object cannot, whatever comes after them.
-        /// Different indexes can be equal.
+        /// Different indexes can be equal. If the loan only keeps an owner in its place, the memory is that of the owner.
         /// </summary>
         public bool Overlaps(Place other) => Place.Root == other.Root
+            && (Hold is null || Hold.Forbids(other))
             && !Place.Path.Zip(other.Path).Any(p => p is (MirProjection.Field first, MirProjection.Field second) && first != second);
     }
 
@@ -59,10 +61,14 @@ public static class BorrowAnalysis
             _diagnostics = diagnostics;
             foreach (var assign in method.Blocks.SelectMany(b => b.Statements).OfType<MirStatement.Assign>())
             {
+                int reference = assign.Destination.Root.Index;
                 if (assign.Value is MirRvalue.Borrow borrow)
                 {
-                    int reference = assign.Destination.Root.Index;
                     _loans.Add(reference, new Loan(borrow.Place, !borrow.IsExclusive, reference, assign.Span));
+                }
+                else if (assign.Value is MirRvalue.Hold hold)
+                {
+                    _loans.Add(reference, new Loan(hold.Place, IsShared: true, reference, assign.Span, hold));
                 }
             }
         }
@@ -91,7 +97,16 @@ public static class BorrowAnalysis
                 switch (statement)
                 {
                     case MirStatement.Assign { Value: MirRvalue.Borrow borrow } assign:
-                        Borrow(borrow, assign);
+                        CheckBorrow(borrow.Place, borrow.IsExclusive, assign.Span);
+                        StartLoan(assign.Destination.Root);
+                        break;
+                    case MirStatement.Assign { Value: MirRvalue.Hold hold } assign:
+                        if (_active.FirstOrDefault(l => !l.IsShared && hold.Forbids(l.Place)) is { } exclusive)
+                        {
+                            Report(DiagnosticCodes.AccessWhileBorrowed, hold.Place, "cannot be read", exclusive, assign.Span);
+                        }
+
+                        StartLoan(assign.Destination.Root);
                         break;
                     case MirStatement.Assign assign:
                         Read(assign.Value, assign.Span);
@@ -101,8 +116,11 @@ public static class BorrowAnalysis
                         Read(replace.Value, replace.Span);
                         Write(replace.Destination, replace.Span);
                         break;
-                    case MirStatement.CheckIndex check:
+                    case MirStatement.Check check:
                         Read(check.Place, check.Span);
+                        break;
+                    case MirStatement.Rebind rebind:
+                        CheckBorrow(rebind.Place, _method.Locals[rebind.Reference.Index].Type.Kind == MirTypeKind.ExclusiveReference, rebind.Span);
                         break;
                     case MirStatement.Write write:
                         Read(write.Value, span: null);
@@ -144,16 +162,14 @@ public static class BorrowAnalysis
             return _active;
         }
 
-        private void Borrow(MirRvalue.Borrow borrow, MirStatement.Assign assign)
+        private void CheckBorrow(Place place, bool isExclusive, SourceSpan? span)
         {
-            ReadIndexes(borrow.Place, assign.Span);
-            if (FirstLoan(borrow.Place) is { } existing && (borrow.IsExclusive || !existing.IsShared))
+            ReadIndexes(place, span);
+            if (FirstLoan(place) is { } existing && (isExclusive || !existing.IsShared))
             {
-                string how = borrow.IsExclusive ? "exclusively" : "again";
-                Report(DiagnosticCodes.ConflictingBorrow, borrow.Place, $"cannot be borrowed {how}", existing, assign.Span);
+                string how = isExclusive ? "exclusively" : "again";
+                Report(DiagnosticCodes.ConflictingBorrow, place, $"cannot be borrowed {how}", existing, span);
             }
-
-            _active = _active.Add(_loans[assign.Destination.Root.Index]);
         }
 
         private void Read(MirRvalue value, SourceSpan? span)
@@ -186,6 +202,18 @@ public static class BorrowAnalysis
                 case MirRvalue.LengthOf length:
                     Read(length.Place, span);
                     break;
+                case MirRvalue.IsNull test:
+                    Read(test.Place, span);
+                    break;
+                case MirRvalue.Take take:
+                    Move(take.Place, span);
+                    break;
+                case MirRvalue.Wrap wrap:
+                    Move(new Place(wrap.Source), span);
+                    break;
+                case MirRvalue.Unwrap unwrap:
+                    Move(new Place(unwrap.Source), span);
+                    break;
                 case MirRvalue.ReadInput:
                     break;
                 default:
@@ -200,9 +228,17 @@ public static class BorrowAnalysis
                 case MirOperand.Copy copy:
                     Read(copy.Place, span);
                     break;
-                case MirOperand.Move { Source: var source } when FirstLoan(new Place(source)) is { } loan:
-                    Report(DiagnosticCodes.MoveWhileBorrowed, new Place(source), "cannot be moved", loan, span);
+                case MirOperand.Move move:
+                    Move(new Place(move.Source), span);
                     break;
+            }
+        }
+
+        private void Move(Place source, SourceSpan? span)
+        {
+            if (FirstLoan(source) is { } loan)
+            {
+                Report(DiagnosticCodes.MoveWhileBorrowed, source, "cannot be moved", loan, span);
             }
         }
 
@@ -252,6 +288,8 @@ public static class BorrowAnalysis
             return null;
         }
 
+        private void StartLoan(LocalId local) => _active = _active.Add(_loans[local.Index]);
+
         private void EndLoan(LocalId local)
         {
             if (_loans.TryGetValue(local.Index, out var loan))
@@ -267,13 +305,12 @@ public static class BorrowAnalysis
                 return;
             }
 
-            if (_method.Locals[accessed.Root.Index].Name is not { } root || span is null || loan.Span is not { } origin)
+            if (MirFacts.Describe(_program, _method, accessed) is not { } name || span is null || loan.Span is not { } origin)
             {
                 throw new InvalidOperationException($"{_method.Name}: {code} on {loan.Place} without a source location.");
             }
 
-            string name = Describe(accessed, root);
-            string borrowed = Describe(loan.Place, root);
+            string? borrowed = MirFacts.Describe(_program, _method, loan.Place);
             string kind = loan.IsShared ? "shared" : "exclusive";
             string end = _method.Locals[loan.Reference].Name is { } reference
                 ? $"until the end of the block that declares '{reference}'"
@@ -283,29 +320,6 @@ public static class BorrowAnalysis
                 DiagnosticSeverity.Error,
                 $"'{name}' {problem}; the {kind} loan{(borrowed == name ? "" : $" of '{borrowed}'")} from line {origin.StartLine}, column {origin.StartColumn} lasts {end}",
                 span));
-        }
-
-        /// <summary>The place as C# writes it.</summary>
-        private string Describe(Place place, string root)
-        {
-            string text = root;
-            var type = _method.Locals[place.Root.Index].Type;
-            foreach (var projection in place.Path)
-            {
-                if (projection is MirProjection.Field { Id: var id })
-                {
-                    var field = _program.Classes[type.Class.Index].Fields[id.Index];
-                    text = $"{text}.{field.Name}";
-                    type = field.Type;
-                }
-                else
-                {
-                    text += projection is MirProjection.Index ? "[...]" : "";
-                    type = type.Element ?? MirType.Char;
-                }
-            }
-
-            return text;
         }
     }
 }

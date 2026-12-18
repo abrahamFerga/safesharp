@@ -1,0 +1,9 @@
+{
+  "id": "part_moved_in_shared_method",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 47,
+  "expectedReason": "a method that moves a part changes its object"
+}

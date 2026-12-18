@@ -15,7 +15,7 @@ Classes were only containers of `int` and `bool` fields. Realistic C# uses const
 - Instance and static methods with by-value, `ref`, `in` and `out` parameters, optional parameters and named arguments. Arguments are evaluated in the order in which they are written.
 - Constructors. They cannot call another constructor, and they can only use the fields of the new object, not `this` itself.
 - Fields with initializers, and `readonly` fields.
-- Properties: automatic ones with `get`, `set` and `init`, and ones with bodies. Indexers. A computed property returns a copy, so it cannot have an owner as its type; an automatic one can.
+- Properties: automatic ones with `get`, `set` and `init`, and ones with bodies. Indexers. A computed property returns a copy, so it cannot have an owner as its type; an automatic one can. Compound assignment, `++` and `--` pass the arguments of an indexer twice, so they are rejected if one of these is an owner or a reference.
 - Operators that take their operands by value, also in compound assignments. Conversions, `++`, `--`, `true` and `false` cannot be defined.
 - Object initializers and target-typed `new(…)`.
 

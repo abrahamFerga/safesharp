@@ -7,7 +7,7 @@ namespace SafeSharp.IntegrationTests;
 /// Property test: random programs that create, move, replace, borrow and drop owners and scalars, rendered in C# and in
 /// Rust. SafeSharp and rustc must give the same verdict, and accepted
 /// programs must behave like .NET and free every object exactly once on the checked heap. Programs
-/// with arrays can also fail, and must then fail for the same reason on both targets.
+/// with arrays or with owners that can be null can also fail, and must then fail for the same reason on both targets.
 /// </summary>
 public class RandomOwnershipTests
 {
@@ -15,12 +15,14 @@ public class RandomOwnershipTests
     {
         ["System.IndexOutOfRangeException"] = "index out of range",
         ["System.OverflowException"] = "negative array length",
+        ["System.NullReferenceException"] = "null reference",
     };
 
     [Theory]
     [InlineData("objects")]
     [InlineData("arrays")]
     [InlineData("nested owners")]
+    [InlineData("owners that can be null")]
     public void Verdicts_match_rust_and_accepted_programs_are_memory_safe(string kind)
     {
         int firstSeed = RandomProgramTests.Setting("SAFESHARP_FUZZ_SEED", 1);
@@ -32,12 +34,15 @@ public class RandomOwnershipTests
             Enumerable.Range(firstSeed, count),
             seed =>
             {
-                var program = kind == "nested owners"
-                    ? new NestedOwnerGenerator(seed).Generate()
-                    : new OwnershipProgramGenerator(seed, hasArrays: kind == "arrays").Generate();
+                var program = kind switch
+                {
+                    "nested owners" => new NestedOwnerGenerator(seed).Generate(),
+                    "owners that can be null" => new NullableOwnerGenerator(seed).Generate(),
+                    _ => new OwnershipProgramGenerator(seed, hasArrays: kind == "arrays").Generate(),
+                };
                 try
                 {
-                    verdicts.Add(Check(program, canFail: kind == "arrays"));
+                    verdicts.Add(Check(program, canFail: kind is "arrays" or "owners that can be null"));
                 }
                 catch (Exception failure)
                 {

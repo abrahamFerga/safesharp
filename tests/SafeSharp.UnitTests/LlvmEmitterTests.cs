@@ -130,7 +130,29 @@ public class LlvmEmitterTests
         }
         """;
 
+    private const string EveryNullableOperation = """
+        sealed class Tree { public int Value; public Leaf? Data; public Tree? Left; public Branch? Right; public int[]? Items; }
+        sealed class Branch { public Tree? Down; public Branch? Next; }
+        sealed class Leaf { public int Value; }
+        static class Program
+        {
+            static int Walk(ref Tree? t) { int n = 0; while (t != null) { n += t.Value; t = ref t.Left; } return n; }
+            static int Read(in Tree? t) => t is null ? 0 : t.Value;
+            static Tree New() => new Tree { Value = 1, Items = new int[3] };
+            static int Main()
+            {
+                var t = New();
+                var x = t.Left;
+                t.Left = new Tree();
+                if (x != null && x.Items != null) return x.Items[0] + x.Items.Length;
+                foreach (int i in t.Items!) { t.Value += i; }
+                return Walk(ref t.Left) + Read(in t) + (t.Data == null ? 1 : 2) + t.Left!.Value;
+            }
+        }
+        """;
+
     [Theory]
+    [InlineData(EveryNullableOperation)]
     [InlineData(EveryOperation)]
     [InlineData(EveryOwnerOperation)]
     [InlineData(EveryReferenceOperation)]
@@ -212,6 +234,37 @@ public class LlvmEmitterTests
         Assert.Matches(
             @"(%r\d+) = load { ptr, i32 }, ptr (%r\d+)\n  store { ptr, i32 } %r\d+, ptr \2\n  (%r\d+) = extractvalue { ptr, i32 } \1, 0\n  call void @free\(ptr \3\)\n",
             module);
+    }
+
+    [Fact]
+    public void Frees_objects_that_can_contain_each_other_in_a_loop()
+    {
+        string module = Emit(EveryNullableOperation);
+
+        // One function for both classes, with a list of objects for each. Nothing in it calls another drop function.
+        string drop = Regex.Match(module, @"define internal void @""drop [^""]*""\(ptr %object0, ptr %object1\).*?\n}\n", RegexOptions.Singleline).Value;
+        Assert.Single(Regex.Matches(module, "define internal void @\"drop "));
+        Assert.Equal(["@free"], Regex.Matches(drop, @"call void (@.*?)\(").Select(m => m.Groups[1].Value).Distinct());
+
+        // The link to the next object is read before the object is freed.
+        Assert.Matches(@"(%rest\d) = load ptr, ptr %link\d\n  store ptr \1, ptr %pending\d\n(.*\n)*  call void @free\(ptr %current\d\)\n", drop);
+        Assert.Contains("%\"Tree\" = type { i32, ptr, ptr, ptr, { ptr, i32 }, ptr }\n", module);
+        Assert.Contains("%\"Branch\" = type { ptr, ptr, ptr }\n", module);
+        Assert.Contains("%\"Leaf\" = type { i32 }\n", module);
+    }
+
+    [Fact]
+    public void Checks_for_null_before_every_use_of_an_object()
+    {
+        string module = Emit(EveryNullableOperation);
+
+        // The source claims that there is an object in t.Left!, and in t.Items! when the loop starts. All other uses are
+        // proven.
+        Assert.Equal(2, Regex.Count(module, @"call void @safesharp_check_asserted\(ptr %r\d+\)\n"));
+        Assert.Matches(@"(%r\d+) = load ptr, ptr (%\w+)\n  call void @safesharp_check_proven\(ptr \1\)\n  (%r\d+) = load ptr, ptr \2\n  %r\d+ = getelementptr %""Tree"", ptr \3, i32 0, i32 0\n", module);
+
+        // Taking an owner out of a field leaves null there.
+        Assert.Matches(@"(%r\d+) = getelementptr %""Tree"", ptr %r\d+, i32 0, i32 2\n  %r\d+ = load ptr, ptr \1\n  store ptr zeroinitializer, ptr \1\n", module);
     }
 
     [Fact]

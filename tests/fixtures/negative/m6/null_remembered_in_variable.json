@@ -1,0 +1,9 @@
+{
+  "id": "null_remembered_in_variable",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 34,
+  "expectedReason": "only comparisons in the condition itself count"
+}

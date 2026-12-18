@@ -1,0 +1,9 @@
+{
+  "id": "null_returned",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 30,
+  "expectedReason": "null from a method that returns an object"
+}

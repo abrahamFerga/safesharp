@@ -1,0 +1,9 @@
+{
+  "id": "part_of_this_not_put_back",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 20,
+  "expectedReason": "the caller could see the missing part"
+}

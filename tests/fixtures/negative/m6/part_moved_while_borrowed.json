@@ -1,0 +1,10 @@
+{
+  "id": "part_moved_while_borrowed",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 34,
+  "rustExpected": "reject",
+  "expectedReason": "the reference would refer to a place without owner"
+}

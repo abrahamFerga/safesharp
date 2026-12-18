@@ -1,0 +1,9 @@
+{
+  "id": "null_in_second_round",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 38,
+  "expectedReason": "the loop can make the place null again"
+}
