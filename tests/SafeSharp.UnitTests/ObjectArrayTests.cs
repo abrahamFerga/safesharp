@@ -53,6 +53,9 @@ public class ObjectArrayTests
     [InlineData("return Pick(in a, 1)!.Value;", "static Item? Pick(in Item?[] a, int i) => a[i];")]
     [InlineData("Front(ref a)!.Value = 3; return a[0]!.Value;", "static Item? Front(ref Item?[] a) => a[0];")]
     [InlineData("foreach (var w in Items(ref a)) { w!.Value++; } return a[0]!.Value;", "static Item?[] Items(ref Item?[] a) => a;")]
+
+    // Generic methods keep the '?' of the elements.
+    [InlineData("return Count(a, 1) + Count(new Item?[] { new Item(2) }, 3L);", "static int Count<T>(Item?[] b, T x) where T : unmanaged { var c = b; var p = c[0]; return p == null ? 0 : p.Value + c.Length; }")]
     [InlineData("int s = 0; foreach (var w in View(in a)) { s += w!.Value; } return s;", "static Item?[] View(in Item?[] a) => a;")]
     public void Accepts(string body, string members = "")
     {
