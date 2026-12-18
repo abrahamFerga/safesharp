@@ -1,0 +1,9 @@
+{
+  "id": "list_trimmed_near_capacity",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0: 0\r\n1: 1 1\r\n9: 0 1 2 3 4 5 6 7 9 9\r\n10: 0 1 2 3 4 5 6 7 8 10 10\r\n11: 0 1 2 3 4 5 6 7 8 11 11 11\r\n20: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 20 20 20\r\n21: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 21 21 21 21\r\n",
+  "expectedReason": "the threshold of TrimExcess is 90% of the capacity, rounded down"
+}

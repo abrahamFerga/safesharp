@@ -463,6 +463,17 @@ public abstract record MirStatement
     public sealed record Drop(LocalId Owner) : MirStatement;
 }
 
+/// <summary>Why the library ends a program. Failures of the language itself belong to the operations that can fail.</summary>
+public enum MirFailure
+{
+    ArgumentOutOfRange,
+    InvalidArgument,
+    EmptyCollection,
+    KeyNotFound,
+    ArithmeticOverflow,
+    NotANumber,
+}
+
 public abstract record MirTerminator
 {
     private MirTerminator() { }
@@ -482,12 +493,15 @@ public abstract record MirTerminator
     /// <summary>Returns the value held by <see cref="LocalId.Return"/>, if the method is not void.</summary>
     public sealed record Return : MirTerminator;
 
+    /// <summary>Ends the program with a message. Nothing is freed, and no block follows.</summary>
+    public sealed record Fail(MirFailure Reason) : MirTerminator;
+
     public IEnumerable<BlockId> Successors => this switch
     {
         Goto g => [g.Target],
         CondBranch b => [b.IfTrue, b.IfFalse],
         Call c => [c.Next],
-        Return => [],
+        Return or Fail => [],
         _ => throw new InvalidOperationException($"Unknown terminator {GetType().Name}."),
     };
 }

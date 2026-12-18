@@ -1,0 +1,9 @@
+{
+  "id": "set_union",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 9,
+  "expectedReason": "the parameter is an interface"
+}

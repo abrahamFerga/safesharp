@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_loop_with_types",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "C# syntax 'TupleExpression'",
+  "diagnosticLine": 9,
+  "expectedReason": "only var is supported for both variables"
+}

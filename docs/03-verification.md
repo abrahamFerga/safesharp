@@ -58,6 +58,12 @@ M6:
 - references that move on along lists and trees; objects that the rest of an expression would replace.
 - lists, trees and groups of classes that contain each other: no leak, no double free, and no stack use that depends on their size.
 - failing programs: `null reference` at the same moment as on .NET. No accepted program without `!` ends like that.
+M7:
+- every public member of the library has the signature of .NET. Every member runs on .NET and natively, at its limits and after them.
+- `Math`: every function for all pairs (`Clamp`: triples) of interesting values, compared bit by bit, including NaN, infinities and negative zero.
+- random sequences of operations on collections with several element types: elements and capacity after every step, and the failure at the end, are the same as on .NET. The checked heap finds no access outside of an object and no leak.
+- the order of loops over dictionaries and sets is the one of .NET after random insertions and removals.
+- members that are not supported are rejected with SS206; changing a collection in its own loop is rejected.
 Later:
 - structs deep Copy, non-copy owner fields, partial initialization; nested/drop paths; generics, reborrows, NLL region constraints, FFI validation, exception cleanup, concurrency/capability tests.
 

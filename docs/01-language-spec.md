@@ -114,6 +114,16 @@ References:
 
 Freeing a structure of any size and shape needs no stack.
 
+### M7 the basic .NET library
+[ADR-0015](decisions/ADR-0015-library.md) and [ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md) have the lists of members, the reasons and details.
+
+- `List<T>`, `Stack<T>` and `Queue<T>` of `System.Collections.Generic`, where `T` is a number, `bool`, `char`, an enum, a struct of the program, or a `KeyValuePair<K, V>` of these. More functions of `System.Math`.
+- Every member has the results, effects and failures of .NET, also the capacity of a list. All other members are rejected (SS206).
+- A collection is an owner, like an object of a class of the program: assigning it moves it, and it can be `null` only as `List<T>?`.
+- `Dictionary<K, V>`, `HashSet<T>` and `KeyValuePair<K, V>`. A key is an integer, a `bool`, a `char`, an enum or a struct of these. Elements are equal if `EqualityComparer<T>.Default` of .NET says so: NaN is equal to itself.
+- A loop over a dictionary or set has the order of .NET 10: a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
+- `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
+
 ## 4. Illustrative code (valid only after corresponding features pass)
 
 M1 accepted:

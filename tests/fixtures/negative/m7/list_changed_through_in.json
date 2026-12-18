@@ -1,0 +1,9 @@
+{
+  "id": "list_changed_through_in",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 6,
+  "expectedReason": "in lends the list without the right to change it"
+}

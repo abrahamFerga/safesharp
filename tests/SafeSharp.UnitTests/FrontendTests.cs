@@ -93,7 +93,7 @@ public class FrontendTests
                 static int B() { return checked(One() + 2); }
                 static int A() { return One() is > 1 ? 1 : 2; }
                 static int One() { return 1; }
-                static int Main() { return System.Math.Abs(One()); }
+                static int Main() { return System.Math.ILogB(One()); }
             }
             """;
 

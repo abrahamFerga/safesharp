@@ -1,0 +1,10 @@
+{
+  "id": "loop_over_pairs_in_list",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "this form of foreach; it needs one variable, or 'var (key, value)' for a dictionary",
+  "diagnosticLine": 9,
+  "expectedReason": "only a dictionary gives its pairs in two variables"
+}

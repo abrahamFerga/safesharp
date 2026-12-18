@@ -1,0 +1,10 @@
+{
+  "id": "list_of_strings",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "type 'List<string>'; the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs or structs of the program",
+  "diagnosticLine": 8,
+  "expectedReason": "strings are not supported as elements yet"
+}

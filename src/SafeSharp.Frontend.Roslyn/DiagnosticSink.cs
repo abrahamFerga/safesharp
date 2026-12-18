@@ -24,6 +24,11 @@ internal sealed class DiagnosticSink(string displayPath)
     public void Unsupported(string what, Location location) =>
         Error(DiagnosticCodes.UnsupportedFeature, $"not supported: {what}", location);
 
+    public void UnverifiedCall(ISymbol member, Location location) => Error(
+        DiagnosticCodes.UnverifiedCall,
+        $"'{member.ToDisplayString()}' is not one of the members of the .NET library that SafeSharp supports",
+        location);
+
     public void Add(CompilerDiagnostic diagnostic)
     {
         HasErrors |= diagnostic.Severity == Severity.Error;

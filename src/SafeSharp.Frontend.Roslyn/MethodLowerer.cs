@@ -315,7 +315,7 @@ internal sealed partial class MethodLowerer
                 MirTerminator.Goto g => new MirTerminator.Goto(Map(g.Target)),
                 MirTerminator.CondBranch c => c with { IfTrue = Map(c.IfTrue), IfFalse = Map(c.IfFalse) },
                 MirTerminator.Call c => c with { Next = Map(c.Next) },
-                MirTerminator.Return r => r,
+                MirTerminator.Return or MirTerminator.Fail => b.Terminator,
                 _ => throw new InvalidOperationException("Unknown terminator."),
             }))];
     }

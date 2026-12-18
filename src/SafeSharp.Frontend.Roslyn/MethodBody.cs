@@ -43,6 +43,21 @@ internal sealed class MethodEffects
 
                 foreach (var (callee, receiver) in Called(operation))
                 {
+                    if (EffectsInLibrary(callee) is { } known)
+                    {
+                        if (known.ReplacesOwner)
+                        {
+                            replacing.Add(method);
+                        }
+
+                        if (known.IsExclusive && !isConstructor && receiver is not null && IsPartOfThis(receiver))
+                        {
+                            exclusive.Add(method);
+                        }
+
+                        continue;
+                    }
+
                     replacing.AddCall(method, callee);
                     if (!isConstructor && receiver is not null && IsPartOfThis(receiver))
                     {
@@ -60,7 +75,7 @@ internal sealed class MethodEffects
     /// Whether an instance method changes its object or passes it on to something that can. It then borrows the object
     /// exclusively, while all others share it. C# has no syntax for this on classes, so it is inferred, see ADR-0009.
     /// </summary>
-    public bool IsExclusive(IMethodSymbol method) => _exclusive.Contains(method.OriginalDefinition);
+    public bool IsExclusive(IMethodSymbol method) => EffectsInLibrary(method)?.IsExclusive ?? _exclusive.Contains(method.OriginalDefinition);
 
     /// <summary>
     /// Whether an expression can store another object or array in an existing place. Outside of calls, only a whole
@@ -68,7 +83,18 @@ internal sealed class MethodEffects
     /// of that place.
     /// </summary>
     public bool MayReplaceOwner(IOperation expression) =>
-        expression.DescendantsAndSelf().SelectMany(Called).Any(c => _replacingOwners.Contains(c.Callee.OriginalDefinition));
+        expression.DescendantsAndSelf().SelectMany(Called).Any(c => EffectsInLibrary(c.Callee)?.ReplacesOwner ?? _replacingOwners.Contains(c.Callee.OriginalDefinition));
+
+    /// <summary>The library never calls the program, so its effects are the same for every program.</summary>
+    /// <param name="method">Of the program, of the library, or of .NET.</param>
+    private static (bool IsExclusive, bool ReplacesOwner)? EffectsInLibrary(IMethodSymbol method)
+    {
+        var implementation = StandardLibrary.Contains(method) ? method : PlatformMethods.IsVerified(method) ? null : StandardLibrary.FindMethod(method);
+        return implementation is null
+            ? null
+            : (StandardLibrary.Instance.Effects._exclusive.Contains(implementation.OriginalDefinition),
+               StandardLibrary.Instance.Effects._replacingOwners.Contains(implementation.OriginalDefinition));
+    }
 
     /// <summary>
     /// Whether the operation is a place from which the surrounding expression moves the owner, which leaves null there.

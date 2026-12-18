@@ -64,7 +64,7 @@ Before drop elaboration represent scope-exit edges and logical lifetime actions 
 
 MIR verifier must validate type consistency, valid blocks/targets, terminators, initialization, local scope, legal operations, reachable exits, no use of references outside loan permissions, allocation/drop contracts. Validate before and after transformations; no backend access for an invalid graph. Produce deterministic MIR dumps and JSON diagnostics for tests.
 
-State after M6:
+State after M7:
 - A place is a local with any number of projections: field, element, or the referent of a reference. `Replace` stores an owner in a place that already has one. `Check` checks an index, or whether there is an object, earlier than the access, where C# does.
 - `Nullable(owner)` is a type of its own. The projection `NonNull` and the value `Unwrap` lead to the object, and both check for null at run time. `Take` moves an owner out of a place and leaves null, `IsNull` compares, and `Rebind` lets a reference go on to a part of what it refers to ([ADR-0014](decisions/ADR-0014-nullable-owners.md)).
 - `Hold` is a loan without a reference. It keeps an object, which C# has already loaded, in its place until the statement has used it.
@@ -73,6 +73,7 @@ State after M6:
 - SS209 and SS210 are reported during lowering, because the MIR verifier rejects such programs. The analyses only run if there are none.
 - Three analyses run on MIR. `OwnershipAnalysis` tracks owners and the parts that were moved out of objects, and inserts frees. `BorrowAnalysis` tracks loans. `NullAnalysis` proves that there is an object before each use, and only runs if the other two find no error, because it relies on their rules. They share `ForwardAnalysis`, the fixed-point iteration.
 - The verifier checks types, owners and loans again, but neither the proofs about null nor the moved parts. An error there could end a program with a failure, or give it another result than on .NET, but no access to freed memory.
+- The collections of .NET are programs in the subset, embedded in the frontend and checked when a program uses one of them. `StandardLibrary` finds the implementation of a member of .NET by its exact signature, and lowering uses it in its place ([ADR-0015](decisions/ADR-0015-library.md)). The terminator `fail` ends the program with a message. Only the library contains it. The library compares and hashes values with the methods of its class `Values`, which lowering replaces by code for each type ([ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md)).
 - `ClassGroups` finds the classes whose objects can contain each other. The backend frees such objects in a loop, with one additional field per object as the link.
 
 ## Ownership analysis

@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_count_of_keys",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "property 'System.Collections.Generic.Dictionary<int, int>.KeyCollection.Count'",
+  "diagnosticLine": 9,
+  "expectedReason": "the keys are only supported in a loop"
+}

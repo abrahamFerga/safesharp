@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_initialized_twice",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentException",
+  "nativeFailure": "invalid argument",
+  "expectedOutput": "next next ",
+  "expectedReason": "this form of initializer adds"
+}

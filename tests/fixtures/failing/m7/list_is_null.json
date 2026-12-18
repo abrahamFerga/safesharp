@@ -1,0 +1,10 @@
+{
+  "id": "list_is_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "next ",
+  "expectedReason": "the argument is evaluated before the call notices null"
+}

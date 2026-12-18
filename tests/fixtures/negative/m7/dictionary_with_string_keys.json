@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_with_string_keys",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "type 'Dictionary<string, int>'; the keys must be integers, bools, chars, enums or structs of these",
+  "diagnosticLine": 8,
+  "expectedReason": "strings are not supported in collections yet"
+}

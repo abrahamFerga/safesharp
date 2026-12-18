@@ -69,6 +69,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.DoStatement,
         SyntaxKind.ForStatement,
         SyntaxKind.ForEachStatement,
+        SyntaxKind.ForEachVariableStatement,
         SyntaxKind.BreakStatement,
         SyntaxKind.ContinueStatement,
         SyntaxKind.SwitchStatement,
@@ -79,6 +80,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.ObjectCreationExpression,
         SyntaxKind.ImplicitObjectCreationExpression,
         SyntaxKind.ObjectInitializerExpression,
+        SyntaxKind.CollectionInitializerExpression,
+        SyntaxKind.ComplexElementInitializerExpression,
+        SyntaxKind.ImplicitElementAccess,
         SyntaxKind.ArrayCreationExpression,
         SyntaxKind.ImplicitArrayCreationExpression,
         SyntaxKind.ArrayInitializerExpression,
@@ -91,6 +95,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.NameColon,
         SyntaxKind.DeclarationExpression,
         SyntaxKind.SingleVariableDesignation,
+        SyntaxKind.ParenthesizedVariableDesignation,
+        SyntaxKind.DiscardDesignation,
         SyntaxKind.ParenthesizedExpression,
         SyntaxKind.CastExpression,
         SyntaxKind.UncheckedExpression,
@@ -212,6 +218,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.DoKeyword,
         SyntaxKind.ForKeyword,
         SyntaxKind.ForEachKeyword,
+        SyntaxKind.UnderscoreToken,
         SyntaxKind.BreakKeyword,
         SyntaxKind.ContinueKeyword,
         SyntaxKind.SwitchKeyword,
@@ -334,9 +341,10 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             ParameterSyntax parameter => CheckModifiers("parameter", parameter.Modifiers, ParameterModifiers),
             PredefinedTypeSyntax type => VisitPredefinedType(type),
             NullableTypeSyntax type => VisitNullableType(type),
+            GenericNameSyntax name => VisitGenericName(name),
             RefExpressionSyntax reference => VisitRefExpression(reference),
             LocalDeclarationStatementSyntax local => VisitLocalDeclaration(local),
-            ForEachStatementSyntax loop => VisitForEach(loop),
+            CommonForEachStatementSyntax loop => VisitForEach(loop),
             InterpolationSyntax interpolation => VisitInterpolation(interpolation),
             InvocationExpressionSyntax invocation => VisitInvocation(invocation),
             _ => true,
@@ -477,6 +485,21 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return false;
     }
 
+    private bool VisitGenericName(GenericNameSyntax name)
+    {
+        var type = model.GetTypeInfo(name).Type;
+        if ((StandardLibrary.FindClass(type) ?? StandardLibrary.FindStruct(type)) is not { } implementation || SubsetTypes.IsOwner(type) || SubsetTypes.IsStruct(type))
+        {
+            return true;
+        }
+
+        string reason = SubsetTypes.HasSupportedKeys(implementation)
+            ? "the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
+            : "the keys must be integers, bools, chars, enums or structs of these";
+        Unsupported($"type '{name}'; {reason}", name.GetLocation());
+        return false;
+    }
+
     /// <summary>A reference is bound by its declaration or by a statement of its own.</summary>
     private bool VisitRefExpression(RefExpressionSyntax reference)
     {
@@ -506,9 +529,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return true;
     }
 
-    private bool VisitForEach(ForEachStatementSyntax loop)
+    private bool VisitForEach(CommonForEachStatementSyntax loop)
     {
-        if (loop.Type is not RefTypeSyntax && loop.AwaitKeyword.IsKind(SyntaxKind.None))
+        if (loop is not ForEachStatementSyntax { Type: RefTypeSyntax } && loop.AwaitKeyword.IsKind(SyntaxKind.None))
         {
             return true;
         }
@@ -536,12 +559,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
-        if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly) && !PlatformMethods.IsVerified(target))
+        if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly)
+            && !PlatformMethods.IsVerified(target)
+            && StandardLibrary.FindMethod(target) is null)
         {
-            sink.Error(
-                DiagnosticCodes.UnverifiedCall,
-                $"call to '{target.ToDisplayString()}' is not verified; only methods of this program and a few of System.Console and System.Math can be called",
-                invocation.GetLocation());
+            sink.UnverifiedCall(target, invocation.GetLocation());
             return false;
         }
 

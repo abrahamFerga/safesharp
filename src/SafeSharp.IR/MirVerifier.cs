@@ -325,6 +325,13 @@ public static class MirVerifier
             {
                 case MirTerminator.Goto or MirTerminator.Return:
                     break;
+                case MirTerminator.Fail fail:
+                    if (!Enum.IsDefined(fail.Reason))
+                    {
+                        Errors.Add($"{where}: unknown failure {fail.Reason}");
+                    }
+
+                    break;
                 case MirTerminator.CondBranch branch:
                     Expect(where, "branch condition", MirType.Bool, TypeOf(method, where, branch.Condition));
                     break;
@@ -869,7 +876,7 @@ public static class MirVerifier
                 MirTerminator.CondBranch branch => ReadAll([branch.Condition]),
                 MirTerminator.Call call => ReadAll(call.Arguments).Concat(call.Destination is { } destination ? Write(destination) : []),
                 MirTerminator.Return when method.ReturnType.IsCopy => [(LocalId.Return, false)],
-                MirTerminator.Return or MirTerminator.Goto => [],
+                MirTerminator.Return or MirTerminator.Goto or MirTerminator.Fail => [],
                 _ => throw new InvalidOperationException($"Unknown terminator {block.Terminator.GetType().Name}."),
             });
         }

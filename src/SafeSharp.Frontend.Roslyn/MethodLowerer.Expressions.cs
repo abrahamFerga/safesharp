@@ -348,9 +348,9 @@ internal sealed partial class MethodLowerer
 
         var outer = _initialized;
         _initialized = new Place(ToLocal(created, type));
-        foreach (var assignment in initializer.Initializers.Cast<ISimpleAssignmentOperation>())
+        foreach (var item in initializer.Initializers)
         {
-            LowerAssignment(assignment);
+            LowerExpression(item); // An assignment, or a call of Add.
         }
 
         var result = Read(_initialized, type);

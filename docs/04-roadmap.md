@@ -75,8 +75,8 @@ Rules:
 - Types that .NET does not have, such as `Option<T>` and `Result<T, E>`, get names of their own, and a reference library for the managed target.
 
 Steps:
-1. `List<T>`, `Stack<T>` and `Queue<T>` for numbers and structs, and more of `Math`.
-2. `Dictionary<K, V>` and `HashSet<T>` for the same values. Loops over them only once the order is shown to be the one of .NET.
+1. Done: `List<T>`, `Stack<T>` and `Queue<T>` for numbers and structs, and more of `Math`. [ADR-0015](decisions/ADR-0015-library.md) has the members, and `examples/m7` uses them.
+2. Done: `Dictionary<K, V>` and `HashSet<T>` for the same values, except for floating-point keys, and searching and sorting. [ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md) has the members and the order of loops.
 3. After M8: collections of objects and strings, and `StringBuilder`. This also needs arrays of owners and strings that are created at run time. M8 decides how `people[0]` gives access to an object without moving it.
 
 Gate: an ADR before the implementation. Every supported member has differential tests, and random sequences of operations give the same output on .NET, at O0, at O3 and with the checked heap. Programs that use unsupported members are rejected for that reason.

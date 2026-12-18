@@ -19,7 +19,6 @@ internal sealed class ProgramSymbols
     private readonly List<MirClass> _classes = [];
     private readonly Dictionary<ClassId, int> _sizes = [];
     private readonly List<INamedTypeSymbol> _largeTypes = [];
-    private readonly Dictionary<IFieldSymbol, FieldId> _fields = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<IMethodSymbol, MethodId> _methodIds = new(SymbolEqualityComparer.Default);
     private readonly List<IMethodSymbol> _methods = [];
     private int _instances;
@@ -29,15 +28,6 @@ internal sealed class ProgramSymbols
         _compilation = compilation;
         _bodies = bodies.ToDictionary(b => (ISymbol)b.Symbol, SymbolEqualityComparer.Default);
         Effects = new MethodEffects(bodies);
-        foreach (var type in types)
-        {
-            int next = 0;
-            foreach (var field in SubsetTypes.InstanceFields(type))
-            {
-                _fields.Add(field, new FieldId(next++));
-            }
-        }
-
         // In source order, whether or not something uses them.
         foreach (var type in types.Where(t => t is { IsGenericType: false, IsStatic: false, TypeKind: not TypeKind.Enum }))
         {
@@ -66,15 +56,19 @@ internal sealed class ProgramSymbols
     /// <summary>Every method found so far. Lowering a method can add more.</summary>
     public IReadOnlyList<IMethodSymbol> Methods => _methods;
 
-    public MethodBody BodyOf(IMethodSymbol method) => _bodies[method.OriginalDefinition];
+    /// <param name="method">One of <see cref="Methods"/>.</param>
+    public MethodBody BodyOf(IMethodSymbol method) => FindBody(method) ?? throw new InvalidOperationException($"No body for '{method}'.");
 
-    public bool HasBody(IMethodSymbol method) => _bodies.ContainsKey(method.OriginalDefinition);
+    /// <summary>Whether a constructor has code, of which there is some for every class of the library.</summary>
+    public bool HasBody(IMethodSymbol constructor) => FindBody(Implementation(constructor)) is not null;
 
-    public FieldId GetField(IFieldSymbol field) => _fields[field.OriginalDefinition];
+    public static FieldId GetField(IFieldSymbol field) =>
+        new(SubsetTypes.InstanceFields(field.ContainingType.OriginalDefinition).TakeWhile(f => !SymbolEqualityComparer.Default.Equals(f, field.OriginalDefinition)).Count());
 
     /// <param name="method">With type arguments, not type parameters.</param>
     public MethodId GetMethod(IMethodSymbol method)
     {
+        method = Implementation(method);
         if (!_methodIds.TryGetValue(method, out var id))
         {
             id = new MethodId(_methods.Count);
@@ -152,12 +146,21 @@ internal sealed class ProgramSymbols
             SpecialType.System_String => MirType.String,
             _ when type is INamedTypeSymbol { TypeKind: TypeKind.Struct } @struct && SubsetTypes.IsDeclaredHere(type) => MirType.Struct(GetClass(@struct)),
             _ when type is INamedTypeSymbol { TypeKind: TypeKind.Class } @class && SubsetTypes.IsDeclaredHere(type) => MirType.Owner(GetClass(@class)),
+            _ when StandardLibrary.FindClass(type) is { } implementation => MirType.Owner(GetClass(implementation)),
+            _ when StandardLibrary.FindStruct(type) is { } implementation => MirType.Struct(GetClass(implementation)),
             _ => throw new InvalidOperationException($"Validation should have rejected type {type.ToDisplayString()}."),
         };
     }
 
     /// <summary>The type of a local inferred by <c>var</c> is annotated as nullable.</summary>
     public static string NameOf(ITypeSymbol type) => type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
+
+    /// <summary>The method itself, or what the library has for a method of .NET.</summary>
+    private static IMethodSymbol Implementation(IMethodSymbol method) => StandardLibrary.FindMethod(method) ?? method;
+
+    private MethodBody? FindBody(IMethodSymbol method) => StandardLibrary.Contains(method)
+        ? StandardLibrary.Instance.Bodies.FirstOrDefault(b => SymbolEqualityComparer.Default.Equals(b.Symbol, method.OriginalDefinition))
+        : _bodies.GetValueOrDefault(method.OriginalDefinition);
 
     private ClassId GetClass(INamedTypeSymbol type)
     {

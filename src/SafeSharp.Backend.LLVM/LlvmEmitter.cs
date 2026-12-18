@@ -347,7 +347,7 @@ public static class LlvmEmitter
                     EmitStatement(statement);
                 }
 
-                EmitTerminator(method.Blocks[i].Terminator);
+                EmitTerminator(new BlockId(i), method.Blocks[i].Terminator);
             }
 
             _text.Append("}\n");
@@ -763,7 +763,7 @@ public static class LlvmEmitter
             _ => throw new InvalidOperationException($"Unknown operator {@operator}."),
         };
 
-        private void EmitTerminator(MirTerminator terminator)
+        private void EmitTerminator(BlockId block, MirTerminator terminator)
         {
             switch (terminator)
             {
@@ -790,6 +790,11 @@ public static class LlvmEmitter
                     }
 
                     _text.Append($"  br label %{call.Next}\n");
+                    break;
+
+                case MirTerminator.Fail fail:
+                    // As in the runtime, the loop does not assume that the function never returns.
+                    _text.Append($"  call void {module.Runtime.UseFailure(fail.Reason)}()\n  br label %{block}\n");
                     break;
 
                 case MirTerminator.Return when method.ReturnType == MirType.Void:

@@ -3,7 +3,7 @@ static class Program
 {
     static int Main()
     {
-        var list = new List<int>();
+        var list = new LinkedList<int>();
         return list.Count;
     }
 }

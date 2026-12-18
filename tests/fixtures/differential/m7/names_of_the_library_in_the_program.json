@@ -1,0 +1,9 @@
+{
+  "id": "names_of_the_library_in_the_program",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "135792 8 False\r\n3 42\r\n1000 True\r\n7 30 2\r\n",
+  "expectedReason": "a program can declare types and methods with the names of those of the library and use both"
+}

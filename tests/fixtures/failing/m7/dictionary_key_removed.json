@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_key_removed",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.Collections.Generic.KeyNotFoundException",
+  "nativeFailure": "key not found",
+  "expectedOutput": "True20",
+  "expectedReason": "the value is still in the array, but the key is gone"
+}

@@ -2,23 +2,24 @@
 
 Last updated: 2026-12-17.
 
-- Milestone: M0 to M6 complete. The programs in `examples/m5` and `examples/m6` show what the language can do: an expression calculator, a word counter with a generic hash table, a particle simulation, a balanced search tree, and a simulation that moves nodes between lists.
-- M6 is on the local branch `m6` and not committed or merged yet.
-- Next: the basic .NET library (M7 in docs/04). Work on it has started in a separate copy. Nothing of it is in this repository yet.
+- Milestone: M0 to M6 complete, and the first two of the three steps of M7: `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>`, `HashSet<T>` and more of `Math`, for numbers and structs. The programs in `examples/m5` to `examples/m7` show what the language can do: an expression calculator, a word counter, a particle simulation, a balanced search tree, a simulation that moves nodes between lists, a search for the shortest way across a map, a sorted list of measurements with undo, and the Game of Life.
+- M6 and M7 are not committed or merged yet.
+- Next: lifetimes (M8 in docs/04), which another session is building in a separate copy. Then the last step of M7: collections of objects and strings.
 - Blockers: none.
 
 ## Decisions waiting for the owner
 - Choose a license.
 - Whether to publish the repository. It only exists on this machine and has no remote.
-- Whether to commit M6 and merge it into `main`.
+- Whether to commit M6 and M7 and merge them into `main`.
 - Whether to keep or remove seven packages of the .NET SDK in the NuGet cache of this user, version 10.0.12, among them the Native AOT compiler. They were downloaded by accident on 2026-12-17, when a test program was started with `dotnet run file.cs`. Nothing uses them.
 - Whether to allow the Native AOT compiler package of .NET for the comparison that docs/04 plans.
 
-The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0014 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
+The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0016 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
 - `in` protects everything behind a reference, not only the variable as in C# (ADR-0009).
 - A possible `null` needs a proof or a `!`, where C# only warns. An object that leaves a field must be replaced before anything can see the gap (ADR-0014).
 - Strings are only literals, and only ASCII can be read or written (ADR-0011).
 - Type parameters need the constraint `unmanaged` (ADR-0013).
+- The library of .NET is replaced member by member, with the same results and failures. A loop over a dictionary has the order of .NET 10, which .NET does not document (ADR-0015, ADR-0016).
 
 ## Environment
 Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1.92.0, used only as a judge in tests. Visual Studio 2026 with MSVC 14.51. LLVM 19.1.0 `opt` and `llc` come from a .NET SDK workload pack; there is no other LLVM or Clang installation. No global software was installed. Exact versions and hashes: `toolchain-lock.json`.
@@ -30,25 +31,33 @@ Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1
 - M4: `int[]` with one owner, zero initialization, `Length`, checked indexing, references to elements, a defined end for programs that fail, and preliminary [benchmarks](benchmarks.md).
 - M5: all numeric types, operators, conversions and loops, `switch`, structs, enums, members of classes and structs, generics, strings, console input and output, recursion, owners inside of owners, replacing and borrowing owners, references through references, and separate loans for different fields.
 - M6: owners that can be `null`, proofs that there is an object before each use, moves out of fields and references, references that move on along lists and trees, and freeing structures of any size without recursion.
-- ADR-0001 to ADR-0014. ADR-0004 (self-hosting direction) was accepted by the owner; nothing of it is implemented.
+- M7, steps 1 and 2: a library written in the subset, compiled with the program and checked like it. `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>`, `HashSet<T>` and `KeyValuePair<K, V>` for numbers, enums and structs, `foreach` over them, searching, sorting, and more of `Math`.
+- ADR-0001 to ADR-0016. ADR-0004 (self-hosting direction) was accepted by the owner; nothing of it is implemented.
 
 ## Results
-Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, about 6 minutes on 16 of the 32 logical processors.
+Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, about 7 minutes on 16 of the 32 logical processors.
 
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
-| Unit | 547 | 0 | 0 |
-| Integration | 1,200 | 0 | 0 |
+| Unit | 732 | 0 | 0 |
+| Integration | 1,291 | 0 | 0 |
 
-The run directly before this one had one failure: the test of `--version` still expected `0.1.0-m5`. Only that test was changed in between.
+A run before the last unit test and the last fixture were added also passed, with 731 and 1,289 tests.
 
 What the suites contain:
-- **Gates:** the twelve files in `examples/`, unchanged, through `dotnet build` and natively at O0 and O3, with the same output and exit status. The executables have no CLR header, import only KERNEL32.dll and run with an empty environment.
-- **Fixtures:** 217 programs compared across .NET, native O0 and native O3, and 356 programs that must be rejected with a given code and line. 68 programs must fail in the same way: the same output, then an exception on .NET, and the matching message and exit status 134 natively. The official compiler confirms which of them are valid C#.
+- **Gates:** the fifteen programs in `examples/`, unchanged, through `dotnet build` and natively at O0 and O3, with the same output and exit status. The executables have no CLR header, import only KERNEL32.dll and run with an empty environment.
+- **Fixtures:** 227 programs compared across .NET, native O0 and native O3, and 386 programs that must be rejected with a given code and line. 105 programs must fail in the same way: the same output, then an exception on .NET, and the matching message and exit status 134 natively. The official compiler confirms which of them are valid C#.
 - **Rust:** 181 of these fixtures have a hand-written Rust equivalent. rustc must accept it, or reject it for the matching reason.
 - **Memory:** every accepted fixture from M2 on runs on a checked heap that counts allocations and makes freed memory inaccessible.
-- **Random tests:** each run generates 100 programs with every type, operator and statement, 240 programs about ownership in C# and Rust, and 40,000 control flow graphs. Of the 12,000 graphs with owners that can be `null`, up to 40 of each 4,000 are too large for the exact model and not checked.
+- **Random tests:** each run generates 100 programs with every type, operator and statement, 240 programs about ownership in C# and Rust, 40 programs with collections, and 40,000 control flow graphs. Of the 12,000 graphs with owners that can be `null`, up to 40 of each 4,000 are too large for the exact model and not checked.
 - **Stack:** deep recursion, programs that run out of stack, and freeing lists and trees with a million nodes and more.
+- **Library:** the official compiler accepts the library with only two kinds of warnings, every public member has the signature of its .NET counterpart, and unsupported members are rejected for that reason.
+
+Larger checks of M7, not part of the suite:
+- **Random programs with collections:** 1,000 programs, seeds 1,000 to 1,999, on the final version. Each ran on .NET and natively at O0 and O3, on the checked heap and on the plain heap, with the same output, the same failure and no leak. All five outcomes occurred: a normal end and the four failures. The programs use every supported member, loops of all forms, keys of all supported kinds, and the failures of .NET, such as a missing key.
+- **Injected faults:** 68 deliberate faults in the library and in how the compiler uses it, one at a time. The tests noticed 62. Four of the other six showed real gaps: no test assigned to a negative index of a list, none checked the threshold of `TrimExcess`, none searched a queue that continues at the start of its array, and none noticed a hash of structs that ignores all fields but the first. That hash shows in no output, because the order of a loop does not depend on hash values; it only puts more keys into one chain. Each of the four has a test now that notices it, a unit test that reads the MIR for the hash. The other two faults remove checks that cannot fail with the current library: that a property of the library has the same accessors as in .NET, and that a type comes from the assemblies that the library is compiled against.
+- **Compile time:** the library is compiled and checked again in every compilation that uses it. On a quiet machine, `safesharp check` of a small program took 0.74 s without the library and 1.08 s with a `List<int>`, and `build` at O0 took 0.95 s and 1.31 s: the median wall time of five runs after one more, with the Release build. An earlier measurement on a busy machine gave 0.6 to 0.8 s more.
+- **A correction:** step 1 was reported as passing all its tests. That run was made before the last change of step 1; at that change, the test that compiles the library with the official compiler failed because of warnings. The test was corrected in step 2.
 
 Larger checks of M6, not part of the suite:
 - **Random programs about ownership:** 2,000 programs on the final version of the analyses, and 8,300 on versions before it, judged by SafeSharp and rustc function by function. The accepted ones also ran on .NET, natively and on the checked heap. Three programs were judged differently. In each case the test was wrong, not the compiler: the C# and the Rust version were not equivalent. Those three belong to the earlier 8,300. Of the last 2,000, one was not valid C# and so compared nothing; the other 1,999 agreed. The generator was corrected each time. After this run, only the line that is reported for errors of a constructor with an early `return` changed, and a run of 40 programs had no disagreement.
@@ -88,6 +97,14 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
   - Known effect of a correction: a compound assignment to an indexer with a parameter of an owner type is now always rejected, also for the argument `null`, which worked before.
   - Not covered: hand-built MIR, whether each rejection of a random program was justified, and the order of `null` checks in 405 programs of the first round, which were not repeated.
 
+- M7, steps 1 and 2: reviewed by a separate agent that had not written the code, with 100 hand-written programs, 384 random programs of its own generator and 80 mutants of the M7 examples and fixtures. Every accepted program did the same as on .NET at O0 and O3, on the checked heap without leaks, except one mutant of the Life example that was not compared: it ran for more than 60 seconds on .NET. It found no miscompilation, but two internal compiler errors (SS900), both corrected:
+  - A nested deconstruction in a `foreach` loop, such as `foreach (var (k, (a, b)) in map)`. It is now rejected with SS100.
+  - A program that declares a type or method with the full name of one in the library, such as `System.Math.Min(long, long)`, and uses both. MIR names are now unique, and a fixture compares such a program with .NET.
+  - It also found keys that all fell into one chain of the hash table, three statements in the documents that were wrong or incomplete, three confusing messages and an incomplete one. All were corrected. Unchanged, because it rated them as minor or understandable: the message for `nameof(List<int>.Count)`, rejected as an unsupported invocation, the message for `foreach ((int k, int v) in map)`, and conservative rejections such as `d[d[1]] = d[2]++;`.
+  - Not covered: programs that read input, running out of memory, the LLVM IR, performance, and most of M0 to M6.
+  - The same agent checked the corrections in a second round and could not break them: 97 earlier hand-written programs (51 accepted, all like .NET, 46 rejected, none with an internal error, where 8 had one before), 5 minimal reproductions, 7 new programs, 372 random programs and 104 mutants. One new program and one mutant ran for more than 60 seconds on .NET and were not compared. It also printed the MIR of 582 programs: only the 9 that declare names of the library contain a renamed type or method.
+  - It found one weakness of a test: the random test of collections required every outcome in any 40 programs, and seeds 1,960 to 1,999 never throw `ArgumentException`. The test now requires every outcome for its default seeds and for 400 programs or more.
+
 ## Known limits
 - One platform: Windows x64.
 - No sanitizer builds; the available LLVM tools do not include the runtimes. The checked heap covers heap memory only, not the stack.
@@ -103,6 +120,9 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
 - The checked heap of the tests is limited to 200,000 objects for each program.
 - Proofs about `null` are local to a method and follow only direct comparisons. A comparison that is stored in a `bool` variable proves nothing.
 - Loans last until the end of the block. Some programs that rustc accepts need an extra block.
+- Collections hold numbers, `bool`, `char`, enums, `KeyValuePair` and structs of these, not objects or strings. Keys cannot be or contain `float` or `double`, and `Sort` needs numbers that are not floating-point, `bool`, `char` or enums.
+- A loop over a collection uses internal members of the library, not an enumerator. Changing a collection inside its own loop is rejected (SS202), where .NET throws only for some changes.
+- A program that uses the library takes longer to compile, see the compile time above.
 
 ## Not supported, rejected with a diagnostic
-`?.`, `??` and `??=`, `string?` and nullable values such as `int?`, `out` parameters of owner types and properties with a body that return owners, comparing two references, arrays of owners or strings, owners as type arguments, moving an owner out of a field that cannot be `null`, strings that are created at run time, writing floating-point numbers, inheritance, interfaces, static fields, nested types, delegates and lambdas, pattern matching, tuples, `checked`, exceptions, threads, reference returns, binding a reference to another variable, non-lexical lifetimes, more than one source file, and the .NET library except for `Console.Write`, `Console.WriteLine`, `Console.Read` and `Math.Sqrt`.
+`?.`, `??` and `??=`, `string?` and nullable values such as `int?`, `out` parameters of owner types and properties with a body that return owners, comparing two references, arrays of owners or strings, owners as type arguments, moving an owner out of a field that cannot be `null`, strings that are created at run time, writing floating-point numbers, inheritance, interfaces, static fields, nested types, delegates and lambdas, pattern matching, tuples, `checked`, exceptions, threads, reference returns, binding a reference to another variable, non-lexical lifetimes, more than one source file, and the .NET library except for the members in ADR-0011, ADR-0015 and ADR-0016.

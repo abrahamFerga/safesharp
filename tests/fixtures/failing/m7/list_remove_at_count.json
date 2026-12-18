@@ -1,0 +1,10 @@
+{
+  "id": "list_remove_at_count",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "",
+  "expectedReason": "there is no such element"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_keys_in_variable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "local 'keys' of type 'System.Collections.Generic.Dictionary<int, int>.KeyCollection?' in this form",
+  "diagnosticLine": 9,
+  "expectedReason": "the result refers to the dictionary without owning it"
+}

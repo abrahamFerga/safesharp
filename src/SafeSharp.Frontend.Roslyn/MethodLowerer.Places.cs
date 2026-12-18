@@ -109,7 +109,7 @@ internal sealed partial class MethodLowerer
     private Place LowerField(IOperation container, IFieldSymbol field) =>
         _fields is { } fields && container is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }
             ? new Place(fields[field])
-            : LowerObject(container).Field(_symbols.GetField(field));
+            : LowerObject(container).Field(ProgramSymbols.GetField(field));
 
     private Place LowerElement(Place elements, IOperation operation, IOperation index)
     {
@@ -191,7 +191,7 @@ internal sealed partial class MethodLowerer
         {
             Report(
                 DiagnosticCodes.SharedMutation,
-                $"'{operation.Syntax}' cannot be {change} here, because '{name}' is a shared reference; use 'ref' instead of 'in'",
+                $"'{operation.Syntax}' cannot be {change} here, because '{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
                 operation);
         }
     }

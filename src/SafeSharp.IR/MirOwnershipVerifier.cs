@@ -110,7 +110,7 @@ internal sealed class MirOwnershipVerifier
 
         switch (block.Terminator)
         {
-            case MirTerminator.Goto:
+            case MirTerminator.Goto or MirTerminator.Fail:
                 break;
 
             case MirTerminator.CondBranch branch:

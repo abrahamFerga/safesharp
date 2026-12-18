@@ -234,7 +234,7 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void LowerForEach(IForEachLoopOperation loop)
     {
-        var collection = SubsetOperationValidator.CollectionOf(loop);
+        var (collection, variables, members) = LoopSource.Of(loop, _arguments.Apply);
         var type = TypeOf(collection);
         var span = SpanOf(collection);
         Place elements;
@@ -261,14 +261,30 @@ internal sealed partial class MethodLowerer
         GoTo(test);
 
         _current = test;
-        var length = Evaluate(MirType.Int32, new MirRvalue.LengthOf(elements), span);
+        var length = members is not null ? Call(collection, members.End, [Share()])! : Evaluate(MirType.Int32, new MirRvalue.LengthOf(elements), span);
         var inside = Evaluate(MirType.Bool, new MirRvalue.Binary(MirBinaryOperator.LessThan, new MirOperand.Copy(index), length));
         Terminate(new MirTerminator.CondBranch(inside, start.Id, exit.Id));
 
         _current = start;
-        var variable = ((IVariableDeclaratorOperation)loop.LoopControlVariable).Symbol;
-        var local = new Place(DeclareVariable(variable, ToMirType(variable.Type), MirLocalKind.User));
-        Assign(local, new MirRvalue.Use(new MirOperand.Copy(elements.Element(index.Root))), span);
+        if (members?.HasItemAt is { } hasItem)
+        {
+            var read = NewBlock();
+            Terminate(new MirTerminator.CondBranch(Call(collection, hasItem, [Share(), new MirOperand.Copy(index)])!, read.Id, next.Id));
+            _current = read;
+        }
+
+        for (int i = 0; i < variables.Length; i++)
+        {
+            if (variables[i] is { } variable)
+            {
+                var local = new Place(DeclareVariable(variable, ToMirType(variable.Type), MirLocalKind.User));
+                var element = members is not null
+                    ? Call(collection, members.ItemsAt[i], [Share(), new MirOperand.Copy(index)])!
+                    : new MirOperand.Copy(elements.Element(index.Root));
+                Assign(local, new MirRvalue.Use(element), span);
+            }
+        }
+
         LowerLoopBody(loop.Body, exit, next);
 
         _current = next;
@@ -276,6 +292,8 @@ internal sealed partial class MethodLowerer
         GoTo(test);
 
         _current = exit;
+
+        MirOperand Share() => Evaluate(MirType.Reference(TypeOf(elements)!, isExclusive: false), new MirRvalue.Borrow(elements, IsExclusive: false), span);
     }
 
     private void LowerSwitch(ISwitchOperation @switch)

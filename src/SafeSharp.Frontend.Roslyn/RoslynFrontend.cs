@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -88,12 +89,8 @@ public static class RoslynFrontend
 
     private static VerifiedMirProgram? Compile(DiagnosticSink sink, string displayPath, SourceText source)
     {
-        var tree = CSharpSyntaxTree.ParseText(
-            source,
-            new CSharpParseOptions(SourceLanguageVersion, DocumentationMode.None, SourceCodeKind.Regular),
-            displayPath);
-        var root = tree.GetCompilationUnitRoot();
-        if (FindExcessiveNesting(root) is { } nested)
+        var tree = CSharpProgram.Parse(source, displayPath);
+        if (FindExcessiveNesting(tree.GetRoot()) is { } nested)
         {
             sink.Error(
                 DiagnosticCodes.ProgramTooComplex,
@@ -102,17 +99,7 @@ public static class RoslynFrontend
             return null;
         }
 
-        var compilation = CSharpCompilation.Create(
-            "Program",
-            [tree],
-            ReferenceAssemblies.Net100,
-            new CSharpCompilationOptions(
-                OutputKind.ConsoleApplication,
-                checkOverflow: false,
-                allowUnsafe: false,
-                nullableContextOptions: NullableContextOptions.Enable,
-                deterministic: true,
-                concurrentBuild: false));
+        var compilation = CSharpProgram.Create(tree);
         if (!CheckIsValidCSharp(compilation, sink))
         {
             return null;
@@ -126,34 +113,9 @@ public static class RoslynFrontend
             return null;
         }
 
-        var model = compilation.GetSemanticModel(tree);
-        new SubsetSyntaxValidator(model, sink).Validate(root);
-        if (sink.HasErrors)
-        {
-            return null;
-        }
-
-        var operations = new SubsetOperationValidator(compilation, sink);
-        var types = new List<INamedTypeSymbol>();
-        foreach (var syntax in root.DescendantNodes(n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<BaseTypeDeclarationSyntax>())
-        {
-            var type = model.GetDeclaredSymbol(syntax)
-                ?? throw new InvalidOperationException($"No symbol for type '{syntax.Identifier.ValueText}'.");
-            operations.Validate(syntax, type);
-            types.Add(type);
-        }
-
-        var bodies = new MemberReader(model).Read(types);
-        foreach (var (method, body, initializers) in bodies)
-        {
-            operations.Validate(method);
-            foreach (var code in initializers.Select(i => i.Value).Append(body).OfType<IOperation>())
-            {
-                operations.Validate(code);
-            }
-        }
-
-        return sink.HasErrors ? null : Lower(entryPoint, new ProgramSymbols(compilation, types, bodies), sink);
+        return SubsetValidation.Run(compilation, tree, sink) is { } valid
+            ? Lower(entryPoint, new ProgramSymbols(compilation, valid.Types, valid.Bodies), sink)
+            : null;
     }
 
     /// <summary>Returns a node at the first level beyond the limit. Uses its own stack, so any depth is safe.</summary>
@@ -265,7 +227,10 @@ public static class RoslynFrontend
             }
         }
 
-        var program = new MirProgram(symbols.Classes, [.. methods], symbols.GetMethod(entryPoint));
+        var program = new MirProgram(
+            Unique(symbols.Classes, c => c.Name, (c, name) => c with { Name = name }),
+            Unique(methods, m => m.Name, (m, name) => m with { Name = name }),
+            symbols.GetMethod(entryPoint));
         var problems = MirVerifier.CheckLowered(program);
         if (!problems.IsEmpty)
         {
@@ -290,5 +255,26 @@ public static class RoslynFrontend
         }
 
         return verified;
+    }
+
+    /// <summary>
+    /// A program can declare a type or method with the full name of one of the library, such as <c>System.Math.Min</c>,
+    /// and use both. Each then gets a number, in the order of first use.
+    /// </summary>
+    private static ImmutableArray<T> Unique<T>(IReadOnlyList<T> items, Func<T, string> name, Func<T, string, T> rename)
+    {
+        var counts = items.CountBy(name).ToDictionary(c => c.Key, c => c.Value);
+        var seen = new Dictionary<string, int>();
+        return [.. items.Select(item =>
+        {
+            string original = name(item);
+            if (counts[original] == 1)
+            {
+                return item;
+            }
+
+            int number = seen[original] = seen.GetValueOrDefault(original) + 1;
+            return rename(item, $"{original}#{number}");
+        })];
     }
 }

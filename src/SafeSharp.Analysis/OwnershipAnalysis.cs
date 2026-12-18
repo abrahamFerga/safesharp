@@ -232,7 +232,7 @@ public static class OwnershipAnalysis
                     return branch with { IfTrue = Redirect(branch.IfTrue), IfFalse = Redirect(branch.IfFalse) };
                 case MirTerminator.Call call:
                     return call with { Next = Redirect(call.Next) };
-                case MirTerminator.Return:
+                case MirTerminator.Return or MirTerminator.Fail:
                     return terminator;
                 default:
                     throw new InvalidOperationException($"Unknown terminator {terminator.GetType().Name}.");

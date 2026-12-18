@@ -1,0 +1,9 @@
+{
+  "id": "list_moved_in_its_loop",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 11,
+  "expectedReason": "the loop would use a list that another variable owns"
+}

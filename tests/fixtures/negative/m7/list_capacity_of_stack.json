@@ -1,0 +1,9 @@
+{
+  "id": "list_capacity_of_stack",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 9,
+  "expectedReason": "a property that is not among the supported members"
+}

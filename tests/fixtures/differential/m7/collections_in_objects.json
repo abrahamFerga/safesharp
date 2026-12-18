@@ -1,0 +1,9 @@
+{
+  "id": "collections_in_objects",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 24 56 6\r\nTrue True\r\n3 4 18\r\nxxx 10 True\r\n7\r\n",
+  "expectedReason": "collections as fields, properties, parameters, results and in generic methods"
+}

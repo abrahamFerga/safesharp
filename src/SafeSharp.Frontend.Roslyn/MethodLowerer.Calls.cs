@@ -174,6 +174,22 @@ internal sealed partial class MethodLowerer
             case PlatformMethod.Read:
                 return Evaluate(MirType.Int32, new MirRvalue.ReadInput());
 
+            case PlatformMethod.Fail:
+                Terminate(new MirTerminator.Fail(StandardLibrary.FindFailure(invocation.TargetMethod)!.Value));
+                _current = NewBlock(); // Unreachable.
+                return null;
+
+            case PlatformMethod.AreEqual or PlatformMethod.Hash or PlatformMethod.IsLess:
+                var type = ToMirType(invocation.TargetMethod.TypeArguments[0]);
+                Place[] values = [.. invocation.Arguments.Select(a => LowerCopy(a.Value))];
+                return method switch
+                {
+                    PlatformMethod.AreEqual => AreEqual(values[0], values[1], type),
+                    PlatformMethod.IsLess when !type.IsFloating && type.Kind != MirTypeKind.Struct => IsLess(values[0], values[1], type),
+                    PlatformMethod.Hash => Hash(MirOperand.DefaultOf(MirType.UInt64), values[0], type),
+                    _ => throw Unexpected($"{method} for a value of type {type}"),
+                };
+
             case PlatformMethod.SquareRoot:
                 return Evaluate(MirType.Double, new MirRvalue.Unary(MirUnaryOperator.SquareRoot, LowerValue(invocation.Arguments[0].Value)));
 
@@ -181,6 +197,80 @@ internal sealed partial class MethodLowerer
                 throw Unexpected($"platform method {method}");
         }
     }
+
+    /// <summary>As EqualityComparer&lt;T&gt;.Default of .NET. Structs of the subset have equal fields.</summary>
+    private MirOperand AreEqual(Place left, Place right, MirType type)
+    {
+        if (type.Kind == MirTypeKind.Struct)
+        {
+            MirOperand result = new MirOperand.ConstBool(true);
+            foreach (var (field, fieldType) in FieldsOf(type))
+            {
+                result = Combine(MirBinaryOperator.And, result, AreEqual(left.Field(field), right.Field(field), fieldType));
+            }
+
+            return result;
+        }
+
+        var areEqual = Compare(MirBinaryOperator.Equal, left, right);
+        return type.IsFloating
+            ? Combine(MirBinaryOperator.Or, areEqual, Combine(MirBinaryOperator.And, Compare(MirBinaryOperator.NotEqual, left, left), Compare(MirBinaryOperator.NotEqual, right, right)))
+            : areEqual;
+
+        MirOperand Combine(MirBinaryOperator @operator, MirOperand a, MirOperand b) => Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, a, b));
+    }
+
+    private MirOperand IsLess(Place left, Place right, MirType type) =>
+        type == MirType.Bool ? Compare(MirBinaryOperator.LessThan, AsNumber(left), AsNumber(right)) : Compare(MirBinaryOperator.LessThan, left, right);
+
+    private MirOperand Compare(MirBinaryOperator @operator, Place left, Place right) =>
+        Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(left), new MirOperand.Copy(right)));
+
+    /// <summary>Adds a value to the hash of those before it. The upper bits of a product depend on all bits of the factors.</summary>
+    private MirOperand Hash(MirOperand hash, Place value, MirType type)
+    {
+        if (type.Kind == MirTypeKind.Struct)
+        {
+            return FieldsOf(type).Aggregate(hash, (h, f) => Hash(h, value.Field(f.Field), f.Type));
+        }
+
+        if (type.IsFloating)
+        {
+            throw Unexpected("the hash of a floating-point number");
+        }
+
+        var number = type == MirType.Bool ? new MirOperand.Copy(AsNumber(value)) : ConvertTo(new MirOperand.Copy(value), type, MirType.UInt64);
+
+        // The finalizer of MurmurHash3: products carry bits upward, shifts carry them down.
+        var mixed = Combine(MirBinaryOperator.Xor, hash, number);
+        foreach (ulong factor in (ulong[])[0xFF51_AFD7_ED55_8CCD, 0xC4CE_B9FE_1A85_EC53])
+        {
+            mixed = Combine(MirBinaryOperator.Xor, mixed, Combine(MirBinaryOperator.ShiftRight, mixed, MirOperand.ConstInt32(33)));
+            mixed = Combine(MirBinaryOperator.Multiply, mixed, new MirOperand.ConstInteger(MirType.UInt64, unchecked((long)factor)));
+        }
+
+        return Combine(MirBinaryOperator.Xor, mixed, Combine(MirBinaryOperator.ShiftRight, mixed, MirOperand.ConstInt32(33)));
+
+        MirOperand Combine(MirBinaryOperator @operator, MirOperand a, MirOperand b) => Evaluate(MirType.UInt64, new MirRvalue.Binary(@operator, a, b));
+    }
+
+    /// <summary>C# has no conversion from bool.</summary>
+    private Place AsNumber(Place value)
+    {
+        var number = NewTemporary(MirType.UInt64);
+        var whenTrue = NewBlock();
+        var exit = NewBlock();
+        Assign(number, new MirRvalue.Use(MirOperand.DefaultOf(MirType.UInt64)));
+        Terminate(new MirTerminator.CondBranch(new MirOperand.Copy(value), whenTrue.Id, exit.Id));
+        _current = whenTrue;
+        Assign(number, new MirRvalue.Use(new MirOperand.ConstInteger(MirType.UInt64, 1)));
+        GoTo(exit);
+        _current = exit;
+        return number;
+    }
+
+    private IEnumerable<(FieldId Field, MirType Type)> FieldsOf(MirType type) =>
+        _symbols.Classes[type.Class.Index].Fields.Select((f, i) => (new FieldId(i), f.Type));
 
     private void Write(MirOperand value) => _current.Statements.Add(new MirStatement.Write(value));
 

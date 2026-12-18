@@ -34,9 +34,30 @@ internal static class SubsetTypes
             IsFileLocal: false,
             ContainingType: null,
             AllInterfaces.IsEmpty: true,
-        } && IsDeclaredHere(type) && HasSupportedArguments(type);
+        } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && HasSupportedArguments(type);
 
-    public static bool IsOwnerClass(ITypeSymbol? type) =>
+    /// <summary>A class of the program, or one of .NET that the library implements.</summary>
+    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && HasSupportedArguments(found) && HasSupportedKeys(found));
+
+    /// <summary>Whether a class of the library needs no keys, or has some that can be compared and hashed.</summary>
+    public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name is not ("Dictionary" or "HashSet") || CanBeKey(type.TypeArguments[0]);
+
+    /// <summary>
+    /// Whether SafeSharp knows how .NET compares two values. Equal structs have equal fields, because structs cannot
+    /// define anything else in the subset.
+    /// </summary>
+    public static bool CanBeCompared(ITypeSymbol? type) => IsScalar(type) || AllFields(type, CanBeCompared);
+
+    /// <summary>As in Rust, floating-point numbers cannot be keys: zero has two representations, and NaN has many.</summary>
+    public static bool CanBeKey(ITypeSymbol? type) => (IsScalar(type) && !IsFloating(type)) || AllFields(type, CanBeKey);
+
+    /// <summary>The result of sorting is only unique if equal values cannot be told apart.</summary>
+    public static bool CanBeSorted(ITypeSymbol? type) => IsScalar(type) && !IsFloating(type);
+
+    private static bool AllFields(ITypeSymbol? type, Func<ITypeSymbol, bool> condition) =>
+        IsStruct(type) && InstanceFields(StandardLibrary.FindStruct(type) ?? (INamedTypeSymbol)type!).All(f => condition(f.Type));
+
+    public static bool IsClassOfProgram(ITypeSymbol? type) =>
         type is INamedTypeSymbol
         {
             TypeKind: TypeKind.Class,

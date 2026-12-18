@@ -1,4 +1,5 @@
 using System.Text;
+using SafeSharp.IR;
 
 namespace SafeSharp.Backend.LLVM;
 
@@ -84,6 +85,11 @@ internal sealed class LlvmRuntime
         Message("division_by_zero", "division by zero"),
         Message("arithmetic_overflow", "arithmetic overflow"),
         Message("unsupported_character", "character outside of ASCII"),
+        Message("argument_out_of_range", "argument out of range"),
+        Message("invalid_argument", "invalid argument"),
+        Message("empty_collection", "empty collection"),
+        Message("key_not_found", "key not found"),
+        Message("not_a_number", "not a number"),
         new(Allocate, [CAllocate, "out_of_memory"], $$"""
             define internal ptr @safesharp_allocate(i64 %size) {
             entry:
@@ -364,6 +370,23 @@ internal sealed class LlvmRuntime
         }
 
         return name == Free ? "@free" : $"@safesharp_{name}";
+    }
+
+    /// <summary>Adds the function that ends the program for this reason, and returns its symbol.</summary>
+    public string UseFailure(MirFailure reason)
+    {
+        string name = reason switch
+        {
+            MirFailure.ArgumentOutOfRange => "argument_out_of_range",
+            MirFailure.InvalidArgument => "invalid_argument",
+            MirFailure.EmptyCollection => "empty_collection",
+            MirFailure.KeyNotFound => "key_not_found",
+            MirFailure.ArithmeticOverflow => "arithmetic_overflow",
+            MirFailure.NotANumber => "not_a_number",
+            _ => throw new InvalidOperationException($"Unknown failure {reason}."),
+        };
+        Use(name);
+        return $"@safesharp_fail_{name}";
     }
 
     public bool IsUsed(string name) => _used.Contains(name);

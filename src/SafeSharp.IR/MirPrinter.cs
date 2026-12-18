@@ -138,6 +138,7 @@ public static class MirPrinter
             (c.Destination is { } destination ? $"{destination} = " : "")
             + $"call {program.Methods[c.Callee.Index].Name} [{string.Join(", ", c.Arguments.Select(a => Format(program, a)))}] then {c.Next}",
         MirTerminator.Return => "return",
+        MirTerminator.Fail f => $"fail {f.Reason}",
         _ => throw new InvalidOperationException($"Unknown terminator {terminator.GetType().Name}."),
     };
 }
