@@ -33,6 +33,7 @@
     "comment": "ADR-0015. Observed in the local Linux image safesharp-linux-dev on 2026-12-18. Nothing of the compiler uses this target yet.",
     "host": { "image": "mcr.microsoft.com/dotnet/sdk:10.0.401-noble-amd64@sha256:0eeb52c76e35a5431ca707ad2bc75e38006a05393045d8532ae44c15d9474523", "os": "Ubuntu 24.04.5 LTS", "architecture": "x64" },
     "target": "x86_64-unknown-linux-gnu",
+    "dotnetSdkCloud": { "comment": "tools/cloud/setup.sh installs this on a Claude Code cloud VM.", "version": "10.0.401", "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.401/dotnet-sdk-10.0.401-linux-x64.tar.gz", "sha512": "51c8b999af9e8dd9998c9edc5944e19a90788862068acd38694e098889054ce8c23d4f0c5cccfa16bf187d044562359e5ee69a9f8ad0bbe913ba90311fbce25b" },
     "llvm": {
       "version": "19.1.0",
       "origin": "Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm 10.0.12 (NuGet)",
