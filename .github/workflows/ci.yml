@@ -28,7 +28,8 @@ jobs:
     # windows-2025 and not windows-latest: -latest moves to a newer Windows Server without notice. The Visual Studio of the
     # image can still change; the job reports the MSVC and Windows SDK that the compiler finds.
     runs-on: windows-2025
-    timeout-minutes: 120
+    # About twice the 28 minutes of the first full runs (ADR-0022).
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -164,7 +165,8 @@ jobs:
   linux:
     name: Linux x64
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # About four times the 8 minutes of the first runs on main, where most native programs fail early (ADR-0022).
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -181,7 +183,9 @@ jobs:
           tools/cloud/setup.sh
           version=$(jq -r .sdk.version global.json)
           sdk=$HOME/.local/share/safesharp/dotnet-$version
-          "$sdk/dotnet" --list-sdks | grep -q "^$version " || { echo "setup.sh did not install the .NET SDK $version" >&2; exit 1; }
+          # Output is read whole before grep: with pipefail, grep -q would end a pipe early and fail it through SIGPIPE.
+          sdks=$("$sdk/dotnet" --list-sdks)
+          grep -q "^$version " <<<"$sdks" || { echo "setup.sh did not install the .NET SDK $version" >&2; exit 1; }
           echo "$sdk" >> "$GITHUB_PATH"
           echo "DOTNET_ROOT=$sdk" >> "$GITHUB_ENV"
 
@@ -193,9 +197,10 @@ jobs:
           dotnet --list-sdks
           rust=$(jq -r .rustOracle.rustc docs/toolchain-lock.json)
           commit=$(jq -r .rustOracle.commit docs/toolchain-lock.json)
-          rustc -vV
-          rustc -vV | grep -qx "release: $rust" || { echo "rustc is not $rust" >&2; exit 1; }
-          rustc -vV | grep -qx "commit-hash: $commit" || { echo "rustc $rust is not of commit $commit" >&2; exit 1; }
+          info=$(rustc -vV)
+          echo "$info"
+          grep -qx "release: $rust" <<<"$info" || { echo "rustc is not $rust" >&2; exit 1; }
+          grep -qx "commit-hash: $commit" <<<"$info" || { echo "rustc $rust is not of commit $commit" >&2; exit 1; }
 
       - name: Fetch LLVM and check it against docs/toolchain-lock.json
         run: tools/linux/bootstrap.sh

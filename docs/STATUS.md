@@ -28,6 +28,8 @@ Cloud: `tools/cloud/setup.sh` prepares a Claude Code cloud VM (Ubuntu 24.04). It
 
 Cloud VM of 2026-12-21: Ubuntu 24.04.5 LTS, kernel 6.18.44-fc-v3140, x86_64, 4 vCPU, 15 GiB RAM, no swap. `ulimit -s` 8192, `ulimit -c` 0, `core_pattern` `core`, `vm.max_map_count` 65530. gcc 13.3.0-6ubuntu2~24.04.1 (`x86_64-linux-gnu`), GNU ld 2.42, glibc 2.39-0ubuntu8.12, rustc 1.92.0, git 2.43.0, clang 18.1.3 (not used). Details: ADR-0015, "Implementation of steps 2 and 3".
 
+CI ([ADR-0022](decisions/ADR-0022-continuous-integration.md), proposed on 2026-12-21, on the branch `claude/ci-github-actions-52ae3b` until the owner merges it): `.github/workflows/ci.yml` runs the full suite for every pushed branch and pull request on GitHub-hosted runners with 4 processors and 15 to 16 GiB, `windows-2025` (Visual Studio 2026 18.13, MSVC 14.52.37025) and `ubuntu-24.04`, with the pinned SDK, rustc and LLVM, each checked before use. On Windows LLVM comes from NuGet: another build of 10.0.12 than the laptop's workload pack, with other file hashes (`llvm.nuget` in `toolchain-lock.json`) but, by signtool, the same code. First runs: Windows 560 unit and 1,205 passed / 16 skipped integration tests, as on the laptop, in 28 minutes; Linux 560 unit and 692 passed / 522 failed / 7 skipped, as on the cloud VM, in 8 minutes.
+
 Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18, under the MIT license (`LICENSE`). Only `main` is pushed.
 
 ## Completed
