@@ -18,6 +18,8 @@ internal sealed partial class LlvmRuntime
     public const string UseOneHeap = "use_one_heap";
 
     private const string ThreadNotStarted = "thread_not_started";
+    private const string CannotWrite = "cannot_write";
+    private const string CannotRead = "cannot_read";
     private const string WriteAll = "write_all";
     private const string WaitForOutput = "wait_for_output";
     private const string ErrorNumber = "error_number";
@@ -28,6 +30,9 @@ internal sealed partial class LlvmRuntime
 
     /// <summary><c>EAGAIN</c>, which is also <c>EWOULDBLOCK</c>: the descriptor is non-blocking and not ready.</summary>
     internal const int TryAgain = 11;
+
+    /// <summary><c>EPIPE</c>: the pipe has no reader any more. Not an error, as on .NET (ADR-0019).</summary>
+    internal const int BrokenPipe = 32;
 
     /// <summary><c>POLLOUT</c>.</summary>
     internal const int PollOutput = 4;
@@ -117,11 +122,12 @@ internal sealed partial class LlvmRuntime
             }
             """),
 
-        // Writes all bytes, or stops at the first error, which it ignores (ADR-0011). write can write fewer bytes than it
-        // was asked to; the rest follows. As .NET does, it repeats after EINTR and waits after EAGAIN. A result of zero
-        // ends the write, so that it cannot repeat forever.
+        // Writes all bytes and returns true, also if the pipe has no reader any more (EPIPE), which .NET ignores as well.
+        // Returns false after any other error (ADR-0019). write can write fewer bytes than it was asked to; the rest
+        // follows. As .NET does, it repeats after EINTR and waits after EAGAIN. A result of zero and a failed poll are
+        // errors here, where .NET would write again and could repeat that forever.
         new(WriteAll, [CWrite, ErrorNumber, WaitForOutput], $$"""
-            define internal void @safesharp_write_all(i32 %descriptor, ptr %bytes, i64 %length) {
+            define internal i1 @safesharp_write_all(i32 %descriptor, ptr %bytes, i64 %length) {
             entry:
               br label %next
             next:
@@ -139,7 +145,7 @@ internal sealed partial class LlvmRuntime
               br label %next
             stopped:
               %failed = icmp slt i64 %written, 0
-              br i1 %failed, label %error, label %done
+              br i1 %failed, label %error, label %refused
             error:
               %code = call i32 @safesharp_error_number()
               %interrupted = icmp eq i32 %code, {{Interrupted}}
@@ -148,41 +154,54 @@ internal sealed partial class LlvmRuntime
               br label %next
             blocked:
               %busy = icmp eq i32 %code, {{TryAgain}}
-              br i1 %busy, label %wait, label %done
+              br i1 %busy, label %wait, label %closed
             wait:
               %ready = call i1 @safesharp_wait_for_output(i32 %descriptor)
-              br i1 %ready, label %waited, label %done
+              br i1 %ready, label %waited, label %refused
             waited:
               br label %next
+            closed:
+              %broken = icmp eq i32 %code, {{BrokenPipe}}
+              br i1 %broken, label %done, label %refused
             done:
-              ret void
+              ret i1 true
+            refused:
+              ret i1 false
             }
             """),
 
+        // An error while writing the message is ignored: nothing could report it, and the status still tells the failure.
         // The loop keeps the block terminated without assuming that _exit does not return.
         new(Fail, [WriteAll, CExit], $$"""
             define internal void @safesharp_fail(ptr %message, i32 %length) {
             entry:
               %count = zext i32 %length to i64
-              call void @safesharp_write_all(i32 2, ptr %message, i64 %count)
+              %ignored = call i1 @safesharp_write_all(i32 2, ptr %message, i64 %count)
               br label %exit
             exit:
               call void @_exit(i32 {{LlvmEmitter.FailureStatus}})
               br label %exit
             }
             """),
-        new(WriteBytes, [WriteAll], """
+        Message(CannotWrite, "cannot write the output"),
+        new(WriteBytes, [WriteAll, CannotWrite], $$"""
             define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) {
             entry:
               %count = zext i32 %length to i64
-              call void @safesharp_write_all(i32 1, ptr %bytes, i64 %count)
+              %written = call i1 @safesharp_write_all(i32 1, ptr %bytes, i64 %count)
+              br i1 %written, label %done, label %failed
+            done:
               ret void
+            failed:
+              call void @safesharp_fail_{{CannotWrite}}()
+              br label %failed
             }
             """),
 
-        // Returns -1 at the end of the input, and also if it cannot be read, as on Windows. As .NET does, it repeats
-        // after EINTR. .NET throws for every other error, also for EAGAIN.
-        new(ReadInput, [CRead, ErrorNumber, ToAscii], $$"""
+        // Returns -1 at the end of the input. As .NET does, it repeats after EINTR; every other error, also EAGAIN, ends
+        // the program, where .NET throws (ADR-0019).
+        Message(CannotRead, "cannot read the input"),
+        new(ReadInput, [CRead, ErrorNumber, ToAscii, CannotRead], $$"""
             @safesharp_input = internal global [4096 x i8] zeroinitializer
             @safesharp_input_position = internal global i32 0
             @safesharp_input_length = internal global i32 0
@@ -203,7 +222,10 @@ internal sealed partial class LlvmRuntime
             error:
               %code = call i32 @safesharp_error_number()
               %interrupted = icmp eq i32 %code, {{Interrupted}}
-              br i1 %interrupted, label %fill, label %end
+              br i1 %interrupted, label %fill, label %unreadable
+            unreadable:
+              call void @safesharp_fail_{{CannotRead}}()
+              br label %unreadable
             end:
               ret i32 -1
             filled:

@@ -344,6 +344,78 @@ public class LlvmEmitterTests
         Assert.Contains("call void @safesharp_use_one_heap()", Emit(EveryArrayOperation, NativeTarget.LinuxX64));
     }
 
+    /// <summary>
+    /// ADR-0019 on Linux: an error of the system when writing the output or reading the input ends the program with a
+    /// message and 134, as .NET ends with an IOException. A closed pipe is no error, and an error while writing the message
+    /// of a failure is ignored. On a Windows host this text is the only check of the Linux runtime's errors.
+    /// </summary>
+    [Fact]
+    public void Linux_errors_of_writing_and_reading_are_failures()
+    {
+        string module = Emit(EveryNumber, NativeTarget.LinuxX64);
+
+        Assert.Contains(
+            """
+
+            define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) #0 {
+            entry:
+              %count = zext i32 %length to i64
+              %written = call i1 @safesharp_write_all(i32 1, ptr %bytes, i64 %count)
+              br i1 %written, label %done, label %failed
+            done:
+              ret void
+            failed:
+              call void @safesharp_fail_cannot_write()
+              br label %failed
+            }
+
+            """,
+            module);
+        Assert.Contains(
+            """
+
+            define internal void @safesharp_fail(ptr %message, i32 %length) #0 {
+            entry:
+              %count = zext i32 %length to i64
+              %ignored = call i1 @safesharp_write_all(i32 2, ptr %message, i64 %count)
+              br label %exit
+            exit:
+              call void @_exit(i32 134)
+              br label %exit
+            }
+
+            """,
+            module);
+
+        string writeAll = Function(module, "safesharp_write_all");
+        Assert.StartsWith("\ndefine internal i1 @safesharp_write_all(i32 %descriptor, ptr %bytes, i64 %length) #0 {\n", writeAll);
+        Assert.Contains("  %progress = icmp sgt i64 %written, 0\n  br i1 %progress, label %advance, label %stopped\n", writeAll);
+        Assert.Contains("  %failed = icmp slt i64 %written, 0\n  br i1 %failed, label %error, label %refused\n", writeAll); // write of 0
+        Assert.Contains("  %interrupted = icmp eq i32 %code, 4\n  br i1 %interrupted, label %repeat, label %blocked\n", writeAll);
+        Assert.Contains("  %busy = icmp eq i32 %code, 11\n  br i1 %busy, label %wait, label %closed\n", writeAll);
+        Assert.Contains("  br i1 %ready, label %waited, label %refused\n", writeAll); // poll failed
+        Assert.Contains("closed:\n  %broken = icmp eq i32 %code, 32\n  br i1 %broken, label %done, label %refused\n", writeAll);
+        Assert.Contains("done:\n  ret i1 true\nrefused:\n  ret i1 false\n}\n", writeAll);
+        Assert.Equal(1, Regex.Count(writeAll, "ret i1 true"));
+
+        string read = Function(module, "safesharp_read_input");
+        Assert.Contains(
+            "  %count = call i64 @read(i32 0, ptr @safesharp_input, i64 4096)\n  %any = icmp sgt i64 %count, 0\n"
+            + "  br i1 %any, label %filled, label %nothing\nnothing:\n  %failed = icmp slt i64 %count, 0\n"
+            + "  br i1 %failed, label %error, label %end\nerror:\n  %code = call i32 @safesharp_error_number()\n"
+            + "  %interrupted = icmp eq i32 %code, 4\n  br i1 %interrupted, label %fill, label %unreadable\n"
+            + "unreadable:\n  call void @safesharp_fail_cannot_read()\n  br label %unreadable\nend:\n  ret i32 -1\n",
+            read);
+
+        foreach (string message in new[] { "safesharp: cannot write the output\\0A", "safesharp: cannot read the input\\0A" })
+        {
+            Assert.Contains($" = private constant [{message.Length - 2} x i8] c\"{message}\"\n", module);
+        }
+    }
+
+    private static string Function(string module, string name) =>
+        Regex.Match(module, $@"\ndefine internal [^\n]*@{name}\(.*?\n}}\n", RegexOptions.Singleline).Value;
+
     /// <summary>MIR is the same for both targets; ADR-0015 lists the differences that the modules may have.</summary>
     [Theory]
     [InlineData(Return42)]

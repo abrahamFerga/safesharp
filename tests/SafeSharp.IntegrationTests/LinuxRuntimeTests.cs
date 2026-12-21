@@ -126,24 +126,92 @@ public class LinuxRuntimeTests
         }
     }
 
+    public static TheoryData<string[], string, string, string, string> SystemErrors => new()
+    {
+        // Launcher options, program, the expected standard output, the exception of .NET, the message of the native program.
+        // .NET reports EBADF as an UnauthorizedAccessException around an IOException, and EAGAIN as a sharing violation.
+        { ["--output", "/dev/full"], Writer, "", "System.IO.IOException: No space left on device", CannotWrite },
+        { ["--close-output"], Writer, "", "System.UnauthorizedAccessException: Access to the path is denied.", CannotWrite },
+        { ["--input", "/"], WriteThenRead, "start ", "System.IO.IOException: Is a directory", CannotRead },
+        { ["--nonblocking-input"], WriteThenRead, "start ", "System.IO.IOException: The process cannot access the file because it is being used by another process.", CannotRead },
+    };
+
+    /// <summary>
+    /// ADR-0019, on the real system: a full or closed standard output (ENOSPC, EBADF), and a standard input that is a
+    /// directory (EISDIR) or empty and non-blocking (EAGAIN). .NET writes what it wrote before and then ends with an
+    /// unhandled exception and 134; the native program at O0 and O3 writes the same, then its message, and ends with 134.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SystemErrors))]
+    public void Errors_of_the_system_end_the_program_like_on_dotnet(string[] options, string source, string output, string exception, string message)
+    {
+        HostTarget.RequireLinux("the errors of glibc");
+        using var directory = new TempDirectory();
+        string launcher = Launcher(directory);
+
+        bool managed = true;
+        foreach (string[] program in Programs(directory, source, managed: true))
+        {
+            using var process = StartWithOpenInput(launcher, [.. options, .. program]);
+            string standardOutput = process.StandardOutput.ReadToEnd();
+            string error = process.StandardError.ReadToEnd();
+            int status = process.Finish();
+
+            Assert.Equal((LlvmEmitter.FailureStatus, output), (status, standardOutput));
+            if (managed)
+            {
+                Assert.StartsWith($"Unhandled exception. {exception}\n", error, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Equal(message, error);
+            }
+
+            managed = false;
+        }
+    }
+
     public static TheoryData<string, string, string, string, string, string, string, int> Scenarios => new()
     {
         // Program, results of write, of poll, of read, the calls, what reaches the standard output and error, status.
-        // Errors other than EINTR end a write, or count as the end of the input, as ADR-0011 says; a read after that reads
-        // again. .NET on Linux throws instead, except for EPIPE. ADR-0015 records this as a question for the owner.
+        // ADR-0019: errors other than EINTR, EAGAIN when writing, and EPIPE end the program with a message and 134, as an
+        // IOException ends .NET. Bytes written before stay written. An error while writing a message is ignored.
         { Writer, "3,eintr,4", "", "", "write 1 10 -> 3|write 1 7 -> -1 eintr|write 1 7 -> 4|write 1 3 -> 3", "abcdefghij", "", 7 },
         { Writer, "eagain", "eintr,ready", "", "write 1 10 -> -1 eagain|poll 1 4 1 -1 -> -1 eintr|poll 1 4 1 -1 -> 1|write 1 10 -> 10", "abcdefghij", "", 7 },
         { Writer, "eagain,eagain", "", "", "write 1 10 -> -1 eagain|poll 1 4 1 -1 -> 1|write 1 10 -> -1 eagain|poll 1 4 1 -1 -> 1|write 1 10 -> 10", "abcdefghij", "", 7 },
-        { Writer, "eagain", "einval", "", "write 1 10 -> -1 eagain|poll 1 4 1 -1 -> -1 einval", "", "", 7 },
-        { Writer, "2,eio", "", "", "write 1 10 -> 2|write 1 8 -> -1 eio", "ab", "", 7 },
-        { Writer, "2,zero", "", "", "write 1 10 -> 2|write 1 8 -> 0", "ab", "", 7 },
+        { Writer, "eagain", "einval", "", "write 1 10 -> -1 eagain|poll 1 4 1 -1 -> -1 einval|write 2 35 -> 35", "", CannotWrite, 134 },
+        { Writer, "2,eio", "", "", "write 1 10 -> 2|write 1 8 -> -1 eio|write 2 35 -> 35", "ab", CannotWrite, 134 },
+        { Writer, "2,zero", "", "", "write 1 10 -> 2|write 1 8 -> 0|write 2 35 -> 35", "ab", CannotWrite, 134 },
+        { Writer, "eio,eio", "", "", "write 1 10 -> -1 eio|write 2 35 -> -1 eio", "", "", 134 },
         { Writer, "epipe", "", "", "write 1 10 -> -1 epipe", "", "", 7 },
+        { TwoWrites, "epipe", "", "", "write 1 3 -> -1 epipe|write 1 4 -> 4", "defg", "", 7 },
         { Failure, "5", "", "", "write 2 28 -> 5|write 2 23 -> 23", "", "safesharp: division by zero\n", 134 },
         { Failure, "eio", "", "", "write 2 28 -> -1 eio", "", "", 134 },
         { Reader, "", "", "eintr", "read 0 4096 -> -1 eintr|read 0 4096 -> 2|write 1 3 -> 3|write 1 1 -> 1|write 1 3 -> 3", "120 121", "", 0 },
-        { Reader, "", "", "eagain", "read 0 4096 -> -1 eagain|read 0 4096 -> 2|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 3 -> 3", "-1 120", "", 0 },
-        { Reader, "", "", "eio,eio", "read 0 4096 -> -1 eio|read 0 4096 -> -1 eio|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1", "-1 -1", "", 0 },
+        { Reader, "", "", "eagain", "read 0 4096 -> -1 eagain|write 2 33 -> 33", "", CannotRead, 134 },
+        { Reader, "", "", "eio", "read 0 4096 -> -1 eio|write 2 33 -> 33", "", CannotRead, 134 },
+        { Reader, "", "", "zero,zero", "read 0 4096 -> 0|read 0 4096 -> 0|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1", "-1 -1", "", 0 },
+        { WriteThenRead, "", "", "eio", "write 1 6 -> 6|read 0 4096 -> -1 eio|write 2 33 -> 33", "start ", CannotRead, 134 },
     };
+
+    private const string CannotWrite = "safesharp: cannot write the output\n";
+
+    private const string CannotRead = "safesharp: cannot read the input\n";
+
+    private const string TwoWrites = "static class Program { static int Main() { System.Console.Write(\"abc\"); System.Console.Write(\"defg\"); return 7; } }";
+
+    private const string WriteThenRead = """
+        static class Program
+        {
+            static int Main()
+            {
+                System.Console.Write("start ");
+                int a = System.Console.Read();
+                System.Console.Write(a);
+                return 5;
+            }
+        }
+        """;
 
     private const string Writer = "static class Program { static int Main() { System.Console.Write(\"abcdefghij\"); return 7; } }";
 
@@ -390,6 +458,7 @@ public class LinuxRuntimeTests
             _Static_assert(EAGAIN == {{LlvmRuntime.TryAgain}} && EWOULDBLOCK == EAGAIN, "EAGAIN");
             _Static_assert(POLLOUT == {{LlvmRuntime.PollOutput}}, "POLLOUT");
             _Static_assert(SIGPIPE == {{LlvmRuntime.BrokenPipeSignal}}, "SIGPIPE");
+            _Static_assert(EPIPE == {{LlvmRuntime.BrokenPipe}}, "EPIPE");
             _Static_assert(sizeof(struct pollfd) == 8 && offsetof(struct pollfd, fd) == 0 && offsetof(struct pollfd, events) == 4
                 && offsetof(struct pollfd, revents) == 6, "struct pollfd is { i32, i16, i16 }");
             _Static_assert(sizeof(((struct pollfd *)0)->fd) == 4 && sizeof(((struct pollfd *)0)->events) == 2
@@ -398,8 +467,8 @@ public class LinuxRuntimeTests
                 && sizeof(ssize_t) == 8, "the sizes of the types");
             _Static_assert(sizeof(pthread_attr_t) <= 64 && _Alignof(pthread_attr_t) <= 16, "pthread_attr_t fits into [4 x i128]");
             _Static_assert(sizeof(pthread_t) == 8, "pthread_t is an i64");
-            _Static_assert(M_ARENA_MAX == -8, "the option of mallopt that limits the arenas");
-            _Static_assert(PTHREAD_STACK_MIN <= 67108864, "the stack of the thread is large enough");
+            _Static_assert(M_ARENA_MAX == {{LlvmRuntime.ArenaLimit}}, "the option of mallopt that limits the arenas");
+            _Static_assert(PTHREAD_STACK_MIN <= {{LlvmRuntime.ThreadStack}}, "the stack of the thread is large enough");
 
             int main(void)
             {
@@ -487,7 +556,12 @@ public class LinuxRuntimeTests
         }
     }
 
-    private static Watched Start(string program, params string[] arguments)
+    private static Watched Start(string program, params string[] arguments) => Start(program, arguments, closeInput: true);
+
+    /// <summary>Starts a program whose standard input is a pipe that stays open and empty until it is disposed.</summary>
+    private static Watched StartWithOpenInput(string program, params string[] arguments) => Start(program, arguments, closeInput: false);
+
+    private static Watched Start(string program, string[] arguments, bool closeInput)
     {
         var start = new ProcessStartInfo(program)
         {
@@ -502,7 +576,11 @@ public class LinuxRuntimeTests
         }
 
         var process = Process.Start(start)!;
-        process.StandardInput.Close();
+        if (closeInput)
+        {
+            process.StandardInput.Close();
+        }
+
         return new Watched(process);
     }
 
@@ -531,10 +609,11 @@ public class LinuxRuntimeTests
         SafeSharpCli.Build(directory.Write($"native{level}.cs", source), directory.PathOf($"native{level}"), level);
 
     /// <summary>
-    /// <c>launcher [--default-sigpipe] [--nonblocking-output] [--stack-limit bytes] [--address-space-limit bytes] program
-    /// [arguments]</c> starts the program with SIGPIPE at its default, with a non-blocking standard output, or with a lower
-    /// soft limit of the main thread's stack or of the address space. A shell cannot do the first: POSIX does not let it
-    /// reset a signal that was ignored when it started.
+    /// <c>launcher [--default-sigpipe] [--nonblocking-output] [--stack-limit bytes] [--address-space-limit bytes]
+    /// [--output path] [--input path] [--close-output] [--nonblocking-input] program [arguments]</c> starts the program
+    /// with SIGPIPE at its default, with a non-blocking standard output, with a lower soft limit of the main thread's stack
+    /// or of the address space, with a file as standard output or input, without a standard output, or with a non-blocking
+    /// standard input. A shell cannot do the first: POSIX does not let it reset a signal that was ignored when it started.
     /// </summary>
     private static string Launcher(TempDirectory directory)
     {
@@ -552,6 +631,14 @@ public class LinuxRuntimeTests
                 if (value == NULL || getrlimit(resource, &limits) != 0) return -1;
                 limits.rlim_cur = strtoull(value, NULL, 10);
                 return setrlimit(resource, &limits);
+            }
+
+            static int replace(int descriptor, const char *path, int mode)
+            {
+                if (path == NULL) return -1;
+                int opened = open(path, mode);
+                if (opened < 0 || dup2(opened, descriptor) != descriptor) return -1;
+                return close(opened);
             }
 
             int main(int argc, char **argv)
@@ -575,6 +662,23 @@ public class LinuxRuntimeTests
                     else if (strcmp(argv[i], "--address-space-limit") == 0)
                     {
                         if (limit(RLIMIT_AS, argv[++i]) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--output") == 0)
+                    {
+                        if (replace(1, argv[++i], O_WRONLY) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--input") == 0)
+                    {
+                        if (replace(0, argv[++i], O_RDONLY) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--close-output") == 0)
+                    {
+                        if (close(1) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--nonblocking-input") == 0)
+                    {
+                        int flags = fcntl(0, F_GETFL);
+                        if (flags < 0 || fcntl(0, F_SETFL, flags | O_NONBLOCK) < 0) return 125;
                     }
                     else return 125;
                 }
@@ -621,6 +725,9 @@ public class LinuxRuntimeTests
         #include <sys/syscall.h>
         #include <unistd.h>
 
+        /* The fake itself failed; 99 is no status of a SafeSharp program. */
+        static void broken(void) { _exit(99); }
+
         static int error_number;
         static int writes, reads, polls;
 
@@ -638,7 +745,7 @@ public class LinuxRuntimeTests
 
             if (script == NULL || *script == 0) return NULL;
             size_t length = strcspn(script, ",");
-            if (length >= size) abort();
+            if (length >= size) broken();
             memcpy(buffer, script, length);
             buffer[length] = 0;
             return buffer;
@@ -652,7 +759,7 @@ public class LinuxRuntimeTests
             int length = vsnprintf(line, sizeof line, format, arguments);
             va_end(arguments);
             int log = open(getenv("FAKE_LOG"), O_WRONLY | O_APPEND | O_CREAT, 0644);
-            if (log < 0 || length < 0 || syscall(SYS_write, log, line, (size_t)length) != length) abort();
+            if (log < 0 || length < 0 || syscall(SYS_write, log, line, (size_t)length) != length) broken();
             close(log);
         }
 
@@ -700,7 +807,8 @@ public class LinuxRuntimeTests
             long result;
             if (name == NULL) result = syscall(SYS_read, descriptor, bytes, count);
             else if (failure(name) != 0) { error_number = failure(name); result = -1; }
-            else abort();
+            else if (strcmp(name, "zero") == 0) result = 0;
+            else broken();
             finish("read", descriptor, count, result, name);
             return result;
         }
@@ -712,7 +820,7 @@ public class LinuxRuntimeTests
             int result;
             if (name == NULL || strcmp(name, "ready") == 0) { requests[0].revents = POLLOUT; result = 1; }
             else if (failure(name) != 0) { error_number = failure(name); result = -1; }
-            else abort();
+            else broken();
             if (result < 0) record("poll %d %d %lu %d -> %d %s\n", requests[0].fd, requests[0].events, (unsigned long)count, timeout, result, name);
             else record("poll %d %d %lu %d -> %d\n", requests[0].fd, requests[0].events, (unsigned long)count, timeout, result);
             return result;
