@@ -271,7 +271,7 @@ public class LinuxRuntimeTests
         """;
 
     /// <summary>
-    /// The thread uses the heap of the first thread. Its own arena would reserve 192 MiB of address space, and under a
+    /// The thread uses the heap of the first thread. Its own arena would first map 128 MiB without access, and under a
     /// lower limit glibc's malloc would fall back to a mapping for each object and soon fail: "out of memory" at 96 MiB,
     /// where the program needs a few MiB of heap besides its stack of 64 MiB.
     /// </summary>

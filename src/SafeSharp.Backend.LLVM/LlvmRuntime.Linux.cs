@@ -229,10 +229,12 @@ internal sealed partial class LlvmRuntime
         // The stack of the main thread is what ulimit -s says, often 8 MiB. The program therefore runs on a thread with
         // the stack of Windows, and main waits for it. pthread_attr_t is 56 bytes; [4 x i128] has 64, aligned to 16 by the
         // data layout. pthread_t is an unsigned long. %program stores the status at the address that it is given before it
-        // returns; joining the thread makes the store visible here. If any call fails, the program ends with a message; until the thread has
-        // started, none of the program's own code has run. pthread_join cannot fail for a thread that was just created.
-        // On a thread other than the first, glibc's malloc creates an arena of its own, which reserves 192 MiB of address
-        // space. Under a lower RLIMIT_AS that fails, and malloc then maps each object on its own until it runs out. With
+        // returns; joining the thread makes the store visible here. If any call fails, the program ends with a message;
+        // until the thread has started, none of the program's own code has run. pthread_join cannot fail for a thread that
+        // was just created.
+        // On a thread other than the first, glibc's malloc creates an arena of its own: it maps 128 MiB without access to
+        // keep an aligned 64 MiB of it, or else 64 MiB. With the stack of the thread, that needs about 190 MiB of address
+        // space. Under a lower RLIMIT_AS it fails, and malloc then maps each object on its own until it runs out. With
         // one arena the thread uses the heap of the first thread, as the program did before it had a thread of its own.
         // mallopt returns 1 if it accepted the option.
         new(UseOneHeap, [ThreadNotStarted], $$"""

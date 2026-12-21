@@ -310,9 +310,9 @@ public class LlvmEmitterTests
     }
 
     /// <summary>
-    /// On a thread other than the first, glibc's malloc would create an arena of its own, which reserves 192 MiB of
-    /// address space; under a lower RLIMIT_AS each allocation then falls back to mmap, and the program soon runs out of
-    /// memory. A program that allocates therefore keeps the one heap of the first thread (ADR-0015, step 5).
+    /// On a thread other than the first, glibc's malloc would create an arena of its own, which first maps 128 MiB without
+    /// access; under a lower RLIMIT_AS each allocation then falls back to mmap, and the program soon runs out of memory. A
+    /// program that allocates therefore keeps the one heap of the first thread (ADR-0015, step 5).
     /// </summary>
     [Fact]
     public void Linux_programs_that_allocate_use_one_heap()

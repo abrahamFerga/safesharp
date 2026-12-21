@@ -6,7 +6,8 @@ Last updated: 2026-12-21.
 - M6 was committed and merged into `main` on 2026-12-18, at the owner's request.
 - Next: the basic .NET library (M7 in docs/04). Work on it has started in a separate copy. Nothing of it is in this repository yet.
 - Linux x64 (ADR-0015): steps 2 and 3 are implemented and were merged into `main` on 2026-12-21, at the owner's request. On Linux they were tested on a Claude Code cloud VM. On Windows, another Claude session ran the full suite three times at the owner's request. The first run had one intermittent failure of `NestingTests`. The cause was a flaw in the test, which also fails on `main`. The test was corrected with this work. The other two runs had the predicted counts, the last one on the corrected test. See "Results". The compiler builds `examples/m1/Return42.cs` for Linux; every program that needs a runtime function fails with SS300. Next for Linux: step 4, the runtime on glibc.
-- Linux x64, step 4 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`, not merged; the bullet above describes `main`): the runtime on glibc, the line end as a MIR statement, SIGPIPE, and the Linux versions of the text, fixture and failure tests. Requested by the owner through another Claude session. On the cloud VM all 575 unit tests pass, and 993 of 1,239 integration tests pass, 239 fail and 7 are skipped. Every failure belongs to step 5, 6 or 8 (see "Results"). On Windows the owner's Windows session ran the full suite on 049dce7 and reported the predicted counts: 575 unit tests, and 1,206 passed and 33 skipped of 1,239 integration tests, none failed. Step 5, the stack thread, waits for this step.
+- Linux x64, step 4 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`, not merged; the bullet above describes `main`): the runtime on glibc, the line end as a MIR statement, SIGPIPE, and the Linux versions of the text, fixture and failure tests. Requested by the owner through another Claude session. On the cloud VM all 575 unit tests pass, and 993 of 1,239 integration tests pass, 239 fail and 7 are skipped. Every failure belongs to step 5, 6 or 8 (see "Results"). On Windows the owner's Windows session ran the full suite on 049dce7 and reported the predicted counts: 575 unit tests, and 1,206 passed and 33 skipped of 1,239 integration tests, none failed. Step 5, the stack thread, followed on the same branch (next bullet).
+- Linux x64, step 5 (2026-12-21, on the same branch, not merged): Linux programs run on a thread with a stack of 64 MiB and a guard of 64 KiB, so deep recursion no longer depends on `ulimit -s`; a thread that cannot start ends the program with `safesharp: cannot start the main thread` and 134. A program that allocates keeps one heap, a correction from the independent review; a program now needs about 70 MiB of address space. On the cloud VM all 578 unit tests pass, and 1,010 of 1,251 integration tests pass, 234 fail and 7 are skipped; every failure belongs to step 6 or 8. Windows modules are unchanged; the suite has not run on Windows yet.
 - Errors of reading and writing (2026-12-21): the owner decided that they become failures with a message and status 134, as .NET ends with 134 on them, except a closed pipe. Planned in [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md), to be implemented after step 5 of ADR-0015; the part for Windows needs measurements on Windows first.
 - Blockers: none.
 
@@ -42,8 +43,57 @@ Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18
 - ADR-0001 to ADR-0015. ADR-0004 (self-hosting direction) and ADR-0015 (Linux x64) were accepted by the owner. Nothing of ADR-0004 is implemented yet.
 - ADR-0015, steps 2 and 3 (2026-12-21, merged into `main` the same day): `NativeTarget` and the target as a parameter of the emitter, inline stack probes in every function of a Linux module, the bootstrap of LLVM for Linux (`tools/linux/bootstrap.sh`), discovery and linking with gcc on Linux, host names in the tests, an ELF reader, and the Linux checks of `GateTests`. The runtime fails closed on Linux until step 4.
 - ADR-0015, step 4 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`): `WriteLine` lowers to the MIR statement `write_line_end`, which the backend writes as `\r\n` on Windows and `\n` on Linux; the runtime on glibc (`write`, `read`, `poll`, `signal`, `__errno_location`, `calloc`, `free`, `_exit`), which repeats partial writes, waits on a full non-blocking output and ignores SIGPIPE; the host's line end in the tests of text, fixtures and failing programs; and `LinuxRuntimeTests` and `FixtureRuleTests`. Details and every difference from .NET: ADR-0015, "Implementation of step 4".
+- ADR-0015, step 5 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`): on Linux, `main` ignores SIGPIPE and runs the program on a thread with a stack of 64 MiB and a guard of 64 KiB (`pthread_attr_setstacksize`, `pthread_attr_setguardsize`, `pthread_create`, `pthread_join`), and returns its status; every failure of these calls ends with a message and 134. A program that allocates first calls `mallopt(M_ARENA_MAX, 1)`, so that the thread keeps the heap of the first thread. `HostTarget.StackExhaustion` (139 on Linux) in `StackTests`, and new `LinuxRuntimeTests` for the stack and the thread. Windows modules are unchanged. Details: ADR-0015, "Implementation of step 5".
 
 ## Results
+### Linux x64, step 5 of ADR-0015 (2026-12-21)
+Cloud VM above, commit f1631d4 of the branch `claude/beautiful-clarke-cxjkqk`, in a clean checkout, with the same command as for step 4 below; the commit after it changes only comments and documentation. It ran in 7 minutes 13 seconds: 1 minute 7 seconds of unit tests and 7 minutes 1 second of integration tests, side by side. The run on 6dd23f2, before the correction from the review, had the same outcome for every test that both have.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 578 | 0 | 0 |
+| Integration | 1,010 | 234 | 7 |
+
+Compared test by test with the run of step 4 on 52c393e, exactly 17 outcomes changed, and none for the worse: the 12 new `LinuxRuntimeTests` pass (the stack under a `ulimit -s` of 1 MiB, a program that allocates under an address space of 96 MiB, and a thread that cannot start, each at O0 and O3, and six scenarios with fakes of the pthread functions), and 5 `StackTests` that failed for step 5 pass now: both tests of unlimited recursion at O0 and O3 with 139, and `Very_deep_recursion_works` at O0. Of the unit tests, 3 are new, the five cases of `Linux_programs_that_write_ignore_broken_pipes_before_anything_else` were renamed to `Linux_programs_ignore_broken_pipes_before_anything_else`, now that every Linux program ignores SIGPIPE, and the expectations of five more were changed for the thread (the module of `Return42`, the comparison of both targets, the declarations of Linux modules, and the two tests that allow only glibc); all pass.
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapTests | 2 | 223 | 0 |
+| CliTests | 35 | 0 | 1 |
+| DifferentialFixtureTests | 212 | 5 | 0 |
+| ElfReaderTests | 3 | 0 | 0 |
+| FailingFixtureTests | 68 | 0 | 0 |
+| FixtureRuleTests | 1 | 0 | 0 |
+| GateTests | 12 | 0 | 0 |
+| LinuxRuntimeTests | 29 | 0 | 0 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 54 | 0 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 0 | 4 | 0 |
+| RandomProgramTests | 1 | 0 | 0 |
+| ReviewRegressionTests | 6 | 1 | 6 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 9 | 1 | 0 |
+| TextTests | 22 | 0 | 0 |
+
+Why the 234 failures fail, read from the test results:
+- 228 fail when gcc links the checked heap of the tests (step 6): 223 of `CheckedHeapTests`, all 4 of `RandomOwnershipTests`, and `StackTests.Frees_every_object_of_deep_structures`. The same tests as after step 4.
+- 6 expect a status that does not fit in 8 bits (step 8), the same 6 as after step 4: `array_borrowed_by_functions`, `owner_borrowed_twice_for_reading`, `owner_moved_and_assigned_again`, `negative_exit_code`, `list_reversed` and `Optimization_level_3_runs_the_optimizer`.
+
+The 7 skipped tests are the Windows-only ones of step 4 (step 7).
+
+Checks outside the suite:
+- The Windows module of every source in `tests/fixtures` and `examples` was emitted by the compilers of 6dd23f2 and of f1631d4 and compared with those of `main` (0de5afe): all 297 are identical byte for byte, and the other 356 sources are rejected before emission, as before.
+- A C program with the same attributes, on glibc 2.39, got a read-write stack mapping of 64 MiB and a separate guard of 64 KiB, and `_exit` on its thread ended the process while `main` waited in `pthread_join` (ADR-0015).
+- The imports of all 594 Linux executables of f1631d4 (297 sources at O0 and O3) are within the gate's list: the pthread functions in all of them, `mallopt` in the 398 whose program allocates before optimization. At O3, LLVM now removes the allocations of 17 more programs than with the compiler of step 4, because it inlines them into the program's thread; details in ADR-0015.
+- On f1631d4, each of the four mutations that only the Linux integration tests caught in the review fails the unit test of the whole thread function.
+- A program that allocates 100,000 objects, compiled by f1631d4, ran at O0 and O3 under an address space of 70 MiB and more, and ended with `cannot start the main thread` at 66 MiB and less and `out of memory` at 68 MiB.
+
+### Windows x64, step 5
+Not run. Only the Windows modules were compared, above. Predicted for `dotnet test SafeSharp.slnx` on Windows: 578 unit tests, all passing, and 1,251 integration tests: 1,206 passed, 0 failed and 45 skipped. That is the reported run of step 4, plus the 12 new `LinuxRuntimeTests`, which are skipped there with a reason. `StackTests` expects `0xC00000FD` on Windows, as before.
+
 ### Linux x64, step 4 of ADR-0015 (2026-12-21)
 Cloud VM above, commit 52c393e of the branch `claude/beautiful-clarke-cxjkqk`, in a clean checkout; the commit after it changes only documentation and the message of `tools/cloud/setup.sh`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:
 
@@ -281,10 +331,17 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
   - Two comments named a test class that does not exist. Corrected.
   - At O3, LLVM adds attributes such as `nocapture`, `readonly` and `nofree` to the declarations of `write` and `read` by itself. Recorded in ADR-0015.
   - Documentation that was not yet updated for step 4 when it reviewed. Updated, except where steps 6 to 8, which run in parallel on other branches, own the text: the platform marker of `negative_exit_code` and the table of large statuses belong to step 8, and `list_reversed` is recorded for it.
+- ADR-0015, step 5 (2026-12-21): reviewed by a separate agent that had not written the code, on commit 6dd23f2. It checked the five pthread declarations against glibc's ABI for x86-64, the alignment of the attributes in the assembly at O0 and O3, that the status is read after `pthread_join` at O3, and with `strace` that SIGPIPE is ignored before the stack is mapped and that the mapping is 64 MiB with a guard of 64 KiB. A failure on the program's thread ended the whole process with its message and 134; 600 runs of a program that writes gave no wrong result; the programs ran with `ulimit -s` unlimited and as low as the loader allows; a frame of 684 KB was probed page by page and ended with 139. It emitted the Windows module of all 297 sources before and after the commit with its own harness: identical. It tried 27 mutations; 26 were caught, four of them only by the Linux integration tests and two only by the unit tests. It found no blocker. What it found, and what was done:
+  - Should-fix: a program that allocates needed about 190 MiB of address space, because glibc's `malloc` gives a second thread an arena of its own. Under a lower `RLIMIT_AS` it ended with `out of memory`, where it ran under 16 MiB before. Corrected in f1631d4: `mallopt(M_ARENA_MAX, 1)` before the thread starts, in programs that allocate; a test runs such a program under 96 MiB. Recorded as a deviation in ADR-0015.
+  - Nit: the unit test did not pin the control flow, so on a Windows host nothing caught a skipped call or a returned result of `pthread_create` or `pthread_join`. The unit test now compares the whole function.
+  - Nit: the store of 0 into the status before the thread starts was dead; removed. The fake pthread functions ended with `abort`, whose 134 equals the status of a failure; they now end with 99. A comment said that every function has stack probes; it now says every function of the module.
+  - Nit: a failure of `pthread_join` says `cannot start the main thread` after the program ran. glibc cannot fail that join; kept and recorded in ADR-0015.
+  - Nit: no test shows that more than 32 MiB of stack can be used. Not added, because a recursion of fixed depth would depend on the frame sizes at O0 and O3; recorded in ADR-0015 with the checks that do exist.
+  - Not verified by the reviewer: Windows, other versions of glibc, `vm.overcommit_memory=2`, and the full suite.
 
 ## Known limits
 - One complete platform: Windows x64. On Linux x64 only programs without runtime functions can be built (ADR-0015, steps 4 to 9 are open).
-- With step 4 of ADR-0015 (branch `claude/beautiful-clarke-cxjkqk`; the line above describes `main`), Linux x64 builds the same programs as Windows, but steps 5 to 9 are open: deep recursion has only the 8 MiB stack of the main thread, stack exhaustion and invalid accesses both end with 139, the checked heap of the tests does not link, and statuses have 8 bits.
+- With steps 4 and 5 of ADR-0015 (branch `claude/beautiful-clarke-cxjkqk`; the line above describes `main`), Linux x64 builds the same programs as Windows and runs them with a stack of 64 MiB, but steps 6 to 9 are open: stack exhaustion and invalid accesses both end with 139, the checked heap of the tests does not link, and statuses have 8 bits.
 - On Linux, an error of writing other than a closed pipe, or any error of reading, makes .NET throw an exception and end with 134. The native program ignores the first and reads the end of the input after the second, as it does on Windows (ADR-0011, ADR-0015). ADR-0019 plans to make them failures.
 - On Linux, a command that writes its output (`build`, `emit-llvm`, `emit-mir`) through a symbolic link to the source's folder replaces the source; the identity check is step 7 of ADR-0015. Windows is not affected.
 - No sanitizer builds; the available LLVM tools do not include the runtimes. The checked heap covers heap memory only, not the stack.
