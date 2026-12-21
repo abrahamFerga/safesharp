@@ -59,8 +59,9 @@ internal static class CliApplication
         (int, IReadOnlyList<CompilerDiagnostic>) Fail(string code, string message) =>
             (Failure, [.. diagnostics, new CompilerDiagnostic(code, DiagnosticSeverity.Error, message, Span: null)]);
 
-        // Held open without write or delete sharing until the output is published, so that no spelling of the output
-        // path (\\?\ prefix, short name, hard link) can replace the source.
+        // Held open until the output is published. On Windows, without write or delete sharing, so that no spelling of
+        // the output path (\\?\ prefix, short name, hard link) can replace the source. Linux ignores open files when
+        // it renames; there Publish compares the output with this file (FileIdentity).
         FileStream source;
         byte[] content;
         try
@@ -92,7 +93,7 @@ internal static class CliApplication
                 return (SourceRejected, diagnostics);
             }
 
-            Produce(options, program);
+            Produce(options, program, source);
             return (Success, diagnostics);
         }
         catch (Exception exception) when (exception is ToolchainException or IOException or UnauthorizedAccessException or Win32Exception)
@@ -105,7 +106,7 @@ internal static class CliApplication
         }
     }
 
-    private static void Produce(CommandLine options, VerifiedMirProgram program)
+    private static void Produce(CommandLine options, VerifiedMirProgram program, FileStream source)
     {
         switch (options.Command)
         {
@@ -113,14 +114,14 @@ internal static class CliApplication
                 break;
 
             case Command.EmitMir:
-                Publish(options.Output!, path => WriteText(path, MirPrinter.Print(program.Program)));
+                Publish(options.Output!, source, path => WriteText(path, MirPrinter.Print(program.Program)));
                 break;
 
             case Command.EmitLlvm:
             {
                 string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source), NativeTargets.Host);
                 new NativeBackend(NativeToolchain.Locate()).Verify(module);
-                Publish(options.Output!, path => WriteText(path, module));
+                Publish(options.Output!, source, path => WriteText(path, module));
                 break;
             }
 
@@ -128,7 +129,7 @@ internal static class CliApplication
             {
                 string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source), NativeTargets.Host);
                 var backend = new NativeBackend(NativeToolchain.Locate());
-                Publish(options.Output!, path => backend.Build(module, options.Optimization, path));
+                Publish(options.Output!, source, path => backend.Build(module, options.Optimization, path));
                 break;
             }
 
@@ -140,19 +141,46 @@ internal static class CliApplication
     private static void WriteText(string path, string content) =>
         File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-    /// <summary>Produces the file next to its destination and renames it, so a failure never leaves a partial output.</summary>
-    internal static void Publish(string destination, Action<string> produce)
+    /// <summary>
+    /// Produces the file next to its destination and renames it, so a failure never leaves a partial output. The
+    /// destination must not be the open <paramref name="source"/>.
+    /// </summary>
+    internal static void Publish(string destination, FileStream source, Action<string> produce)
     {
         string fullPath = Path.GetFullPath(destination);
+        RefuseSource(fullPath, source);
         string temporary = $"{fullPath}.{Guid.NewGuid():N}.tmp";
         try
         {
             produce(temporary);
+            RefuseSource(fullPath, source); // The path may name another file by now.
             File.Move(temporary, fullPath, overwrite: true);
         }
         finally
         {
             File.Delete(temporary);
+        }
+    }
+
+    /// <summary>
+    /// On Linux, refuses an output path whose existing file is the source (ADR-0015, "Invariants"): rename(2) replaces
+    /// what the path names even while the source is open, and a symbolic link to the source's folder reaches the source.
+    /// The path is the one that the rename uses; stat follows every symbolic link in it, so a symbolic link to the source
+    /// and a hard link are refused as well. The source is both the open file, which may have moved, and the file that its
+    /// path names now, which an editor may have saved by rename meanwhile. A change between this check and the rename is
+    /// not detected. On Windows the open source protects itself; on every other host <see cref="FileIdentity"/> fails
+    /// closed.
+    /// </summary>
+    private static void RefuseSource(string fullPath, FileStream source)
+    {
+        if (OperatingSystem.IsWindows() || FileIdentity.OfPath(fullPath) is not { } output)
+        {
+            return;
+        }
+
+        if (output == FileIdentity.OfHandle(source.SafeFileHandle) || output == FileIdentity.OfPath(source.Name))
+        {
+            throw new IOException($"the output file '{fullPath}' is the source file");
         }
     }
 

@@ -101,6 +101,63 @@ Checks outside the suite:
 ### Windows x64, step 4
 Not run. Only the Windows modules were compared, above. Predicted for `dotnet test SafeSharp.slnx` on Windows: 575 unit tests, all passing, and 1,239 integration tests: 1,206 passed, 0 failed and 33 skipped. That is the 1,205 passed and 16 skipped of the last Windows run, plus `FixtureRuleTests`, which runs on Windows, and the 17 `LinuxRuntimeTests`, which are skipped there with a reason.
 
+### Linux x64, step 7 of ADR-0015 (2026-12-21)
+Linux versions of the review regression tests, and the identity check of the output path. Details: ADR-0015, "Implementation of step 7". Branch `claude/adoring-einstein-kr2mko`, on top of `main` (0de5afe); the other steps run in other sessions and are not in it.
+
+What changed:
+- On Linux, `emit-mir`, `emit-llvm` and `build` refuse an output path whose existing file is the source: `stat` of the path, which follows symbolic links, against `fstat` of the open source and `stat` of the source's path, before the output is produced and again just before the rename. SS300, exit status 3. Before, `-o link/p.cs` through a symbolic link to the source's folder exited with 0 and replaced the source. A symbolic link to the source and a hard link are refused too. Every error other than a missing file fails closed, and so does every host other than Windows and Linux x64.
+- `FileIdentity`, a P/Invoke of glibc's `stat` and `fstat`, is new trusted code in the compiler. The layout of `struct stat` was checked against the headers of glibc 2.39 and with gcc; a test repeats that on every Linux run. A resolver binds it to the glibc that the process has loaded: otherwise .NET loaded a `libc.so.6` planted next to the compiler.
+- Tests: 33 new test cases and three changed tests; see the table in ADR-0015. Nothing of step 7 needs a runtime function, so no test waits for step 4.
+- Older glibc (before 2.33: Ubuntu 20.04, Debian 11, RHEL 8) has no exported `stat`; every output command fails closed there with SS300.
+
+Command on the cloud VM (the same kind as below), commit af3b470, after `tools/cloud/setup.sh` and with the variables that the bootstrap prints:
+
+~~~bash
+tools/linux/bootstrap.sh test --logger "trx;LogFilePrefix=full" --results-directory <a folder outside the repository>
+~~~
+
+It ran `dotnet test SafeSharp.slnx`, Debug: 56 seconds of unit tests, 7 minutes 23 seconds of integration tests.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 560 | 0 | 0 |
+| Integration | 726 | 522 | 6 |
+
+This was the prediction before the run. The run before the independent review, on 880cb64, had 560 unit tests passing and 721 passed, 522 failed and 6 skipped of 1,249 integration tests, also as predicted; the review added 5 test cases. Per class, only two rows differ from the run of steps 2 and 3 below:
+
+| Class | Passed | Failed | Skipped | Before |
+| --- | --- | --- | --- | --- |
+| FileIdentityTests (new) | 5 | 0 | 0 | |
+| ReviewRegressionTests | 35 | 1 | 5 | 6 / 1 / 6 |
+
+Every other class has the counts of the table below. The 522 failures have the same causes as there, and were read again from the test results: 473 need a runtime function, which is SS300 until step 4 (the 8 failing gates stop at `emit-llvm`; by hand, `allocate` for `m2/Box`, `allocate_array` for the 2 programs of `m4` and `free` for the 3 of `m5` and the 2 of `m6`); 45 programs on the checked heap cannot be linked, because it calls functions of Windows (step 6); 2 of `StackTests` end with SIGSEGV, 139, where the test expects the status of Windows (step 5); 2 expect a status that does not fit in 8 bits (step 8), among them `Optimization_level_3_runs_the_optimizer`, the one failure of `ReviewRegressionTests`.
+
+The 6 skipped tests apply to Windows only: `Ignores_linker_options_injected_through_the_environment` in `CliTests`, and in `ReviewRegressionTests` the four cases of `Libraries_in_the_current_directory_are_not_linked` and `Source_cannot_be_overwritten_through_an_equivalent_path`. The timeout test is no longer skipped on Linux; it runs `/bin/sh -c "sleep 90 &"`.
+
+Deliberate mutations, each alone, on the final code: removing the identity check, comparing only the paths, using `lstat` instead of `stat`, removing the first or the second check, treating every error as a missing file (in `FileIdentity` or in the command line), no comparison with the source's path, `stat` of the source's path instead of `fstat`, reading `st_ino` at the wrong offset, removing the resolver, keeping the tools' work directory, and passing the environment to the tools were all caught. Two survived, as expected: comparing only the inode (a test would need two file systems with equal inode numbers), and running the tools in the caller's directory (gcc never searches it by itself). Details and reasons: ADR-0015.
+
+Windows: reported by another Claude session that ran the suite in the owner's Windows session; this session did not observe the run. Commit accbe51, a clean detached checkout, Debug, Windows 11 Pro x64, SDK 10.0.401, no `SAFESHARP_*` variables, 2026-12-21, 8.2 minutes. Command:
+
+~~~bash
+dotnet test SafeSharp.slnx --logger trx --results-directory <a scratch folder>
+~~~
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 560 | 0 | 0 |
+| Integration | 1,209 | 0 | 45 |
+
+That session read the counts from the two TRX files. They are the counts predicted before the run: 1,254 integration tests, against 1,221 before step 7, of which 1,205 passed and 16 were skipped. What changes on Windows:
+- `CliApplication.Publish` takes the open source as a parameter, and `RefuseSource` returns at once on Windows. The source is opened as before.
+- `A_failure_after_partial_output_publishes_nothing` opens a source next to the output and expects two files.
+- `Processes_that_leave_their_output_open_are_bounded_by_the_timeout` and `ProcessRunnerTests` get their shell from `HostTarget.Shell`, the same `cmd /d /c` commands as before.
+- New on both hosts: the 4 cases of `Source_spellings_with_dots_are_refused_by_the_command_line`.
+- New and skipped on Windows, with the reason "Linux only": 24 cases in `ReviewRegressionTests` and 5 in `FileIdentityTests`. The skip reasons of `Libraries_in_the_current_directory_are_not_linked` and `Source_cannot_be_overwritten_through_an_equivalent_path` name the Linux tests.
+
+Not verified:
+- A change of the output path between the second check and the rename; see ADR-0015.
+- `./p.cs` and `d/../p.cs` exit with 2, not 3 as ADR-0015 planned; the command line refuses them before the identity check. The owner confirmed exit 2 on 2026-12-21; see ADR-0015, "Deviations".
+
 ### Linux x64, steps 2 and 3 of ADR-0015 (2026-12-21)
 Cloud VM above, commit 6731bd4 of the branch `claude/beautiful-clarke-cxjkqk`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:
 
@@ -261,6 +318,10 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
   - The bootstrap left a partial copy behind if copying failed. Corrected.
   - Documentation: steps 2 and 3 were called done before the Windows run that ADR-0015 requires; two examples were said to be in `m1`; the failing gates stop at `emit-llvm`, not `build`; the source can also be replaced through `emit-llvm` and `emit-mir`; two references pointed the wrong way; ADR-0002's invariant about the output path holds on Windows only; `libz.so.1` was missing from the README. All corrected.
   - Its observation that `%` on `double` imports `fmod@GLIBC_2.38`, and the finding while correcting the O3 test that a struct of 4,000 bytes imports `memset` at O3, are recorded in ADR-0015 for later steps.
+- ADR-0015, step 7 (2026-12-21): the P/Invoke of `stat` and `fstat` and the identity check were reviewed adversarially by a separate agent that had not written the code, in its own copy, on 880cb64. It tried about thirty spellings and arrangements of the output path, among them `/proc/self/cwd`, chains of links, a bind mount, the source given as `/dev/stdin`, long paths and unusual bytes; none replaced the source. It found two defects, both corrected with a test that failed first:
+  - A planted `libc.so.6` was still loaded when the host names the compiler's folder as a folder of native files, for example without `safesharp.deps.json`. The search-path attribute was replaced by a resolver that binds the loaded glibc.
+  - Only the open source was compared, so a source that an editor saved by rename during the compile could be destroyed through a link. The source's path is now compared too.
+  - It also found three test gaps, now closed, and a wrong comment. Its notes on older glibc, on the window before the rename and on the code SS300 are recorded in ADR-0015. Not covered: `EACCES` (the VM runs as root), self-contained and single-file layouts, Windows.
 
 - ADR-0015, step 4 (2026-12-21): reviewed by a separate agent that had not written the code, on commit 7d36b34. It checked every declaration and constant against glibc's ABI for x86-64, the control flow of the write loop, of the wait with `poll` and of the read, and every switch over MIR statements. It rebuilt its own compiler at 0de5afe and found the Windows module of all 297 emitted sources identical. It compiled all 594 Linux objects and found no import outside the gate's list. It ran the new tests, wrote 200,000 lines into a non-blocking pipe while stopping and continuing the program 30 times, and tried 18 mutations of the runtime. 17 were caught. The survivor, `uge` replaced by `eq` at the end of the write loop, differs only if `write` reports more bytes than it was given. It found no unsoundness, no hang, no wrong declaration and no change on Windows. What it found, and what was done:
   - Errors of the system other than `EINTR`, `EAGAIN` and `EPIPE`: the native program ignores them when writing and reads -1 when reading, while .NET on Linux ends with 134. The reviewer measured it for `/dev/full`, a closed output, an injected `EIO`, an input that is a directory and an empty non-blocking input. It rated the case of reading a blocker, because the program then computes on input that it did not get, and a later read can still get data. Not changed: the request for step 4 asked to ignore errors of writing as ADR-0011 says, and to record a decision that turns out to be wrong instead of guessing. It is recorded in ADR-0015, "Open questions of step 4", as a question for the owner.
@@ -274,7 +335,7 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
 - One complete platform: Windows x64. On Linux x64 only programs without runtime functions can be built (ADR-0015, steps 4 to 9 are open).
 - With step 4 of ADR-0015 (branch `claude/beautiful-clarke-cxjkqk`; the line above describes `main`), Linux x64 builds the same programs as Windows, but steps 5 to 9 are open: deep recursion has only the 8 MiB stack of the main thread, stack exhaustion and invalid accesses both end with 139, the checked heap of the tests does not link, and statuses have 8 bits.
 - On Linux, an error of writing other than a closed pipe, or any error of reading, makes .NET throw an exception and end with 134. The native program ignores the first and reads the end of the input after the second, as it does on Windows (ADR-0011, ADR-0015).
-- On Linux, a command that writes its output (`build`, `emit-llvm`, `emit-mir`) through a symbolic link to the source's folder replaces the source; the identity check is step 7 of ADR-0015. Windows is not affected.
+- On Linux, the identity check of the output path (ADR-0015, step 7) does not see a change of the path between its last check and the rename.
 - No sanitizer builds; the available LLVM tools do not include the runtimes. The checked heap covers heap memory only, not the stack.
 - rustc checks translated programs. The upstream Rust test suite is not used, because it would have to be downloaded.
 - Passing tests are evidence, not proof. There is no claim of soundness, safety or performance. The benchmarks are preliminary and were measured with M4.

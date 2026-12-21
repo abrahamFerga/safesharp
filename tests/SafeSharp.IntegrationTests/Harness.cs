@@ -65,6 +65,12 @@ internal static class SafeSharpCli
     public static ProcessResult RunIn(string workingDirectory, params string[] arguments) =>
         Run(workingDirectory, null, arguments);
 
+    public static ProcessResult RunIn(
+        string workingDirectory,
+        Action<IDictionary<string, string?>> configureEnvironment,
+        params string[] arguments) =>
+        Run(workingDirectory, configureEnvironment, arguments);
+
     private static ProcessResult Run(
         string? workingDirectory,
         Action<IDictionary<string, string?>>? configureEnvironment,

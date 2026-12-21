@@ -14,9 +14,7 @@ public class ProcessRunnerTests
     [Fact]
     public async Task Finished_processes_are_not_reported_as_timed_out_when_the_thread_pool_is_busy()
     {
-        (string shell, string[] command) = HostTarget.IsWindows
-            ? (Environment.GetEnvironmentVariable("ComSpec")!, new[] { "/d", "/c", "echo done" })
-            : ("/bin/sh", new[] { "-c", "echo done" });
+        (string shell, string[] command) = HostTarget.Shell("echo done");
         using var release = new ManualResetEvent(false);
         var blockers = Enumerable.Range(0, Environment.ProcessorCount * 16)
             .Select(_ => Task.Factory.StartNew(
