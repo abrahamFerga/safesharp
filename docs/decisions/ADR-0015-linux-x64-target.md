@@ -199,7 +199,7 @@ The slice is done when:
 - every other integration test has run once on Linux, and STATUS.md records how many passed, failed and were skipped, and why. Nothing beyond `Return42` is claimed.
 
 ## Implementation of steps 2 and 3 (2026-12-21)
-Done on a Claude Code cloud VM; nothing of it has run on Windows yet. Results per host are in STATUS.md.
+Done on a Claude Code cloud VM; the full suite has also run on Windows since. Results per host are in STATUS.md.
 
 ### The VM
 | | |
