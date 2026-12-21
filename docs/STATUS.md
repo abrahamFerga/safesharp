@@ -136,31 +136,72 @@ Also with step 4 merged:
 - `vm.max_map_count`: at most 32,753 live objects. 32,753 passed; 32,754 ended with 125 and `checked heap: mprotect failed, errno 12`.
 - The fixture with the most live objects at once is `m6/classes_that_contain_each_other`, with 53, so 130 of the 65,530 mappings. The largest of all programs on the heap is `StackTests.Frees_every_object_of_deep_structures`, with 1,500 live objects, so 3,024 mappings or 4.6 % of the limit.
 
+#### Merged with step 5 (1310161), locally
+Step 5 contains step 4. A merge in a separate working tree that is not pushed. 8 minutes 10 seconds.
+- **Conflict.** Besides STATUS.md and ADR-0015, `tests/SafeSharp.IntegrationTests/HostTarget.cs` conflicts: step 6 adds `InvalidAccess` and step 5 adds `StackExhaustion` at the same place. The resolution is to keep both properties, as this merge did.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 578 | 0 | 0 |
+| Integration | 1,285 | 10 | 7 |
+
+- Against the merge with step 4: `LinuxRuntimeTests` has 29 tests instead of 17, and `StackTests` passes all 10, among them `Frees_every_object_of_deep_structures` on the checked heap and the program's thread. All other classes have the counts of the table above.
+- The 10 failures are the step 8 failures above: 5 in `DifferentialFixtureTests`, 4 in `CheckedHeapTests` (counters balance), and `Optimization_level_3_runs_the_optimizer`.
+- `CheckedHeapLinuxTests` 51 passed, `CheckedHeapTests` 221 passed, `RandomOwnershipTests` 4 passed.
+
+Also with step 5 merged:
+- The heap matches step 5's declarations. Every one of the 297 Linux modules declares the five `pthread_*` functions and `_exit`, `write`, `signal`, `__errno_location` and `poll`; the 199 that declare `calloc` also declare `mallopt`. None of the new six is one that the heap declares, and the three that it shares are in its exact text. Instrumented, all 297 contain each declaration once and pass `opt -passes=verify`.
+- `main` is still `define i32 @main()`, which the heap renames. It starts the program's thread from inside `checked_program`; the heap's counters are written after the join. The runtime of step 5 calls no `calloc` or `free` of its own, so the counters remain the program's.
+- `vm.max_map_count`: the thread adds three mappings: its stack of 64 MiB, its guard of 64 KiB, and glibc's `[heap]` of 132 KiB from `brk`. A program has 27 + 2 × live mappings: 29 for 1 live object, 3,029 for 1,501. So at most 32,751 objects can be live: 32,751 passed (65,529 mappings), and 32,752 ended with 125 and `checked heap: mprotect failed, errno 12`.
+
 Not verified:
-- Anything on Windows, see below.
-- `CheckedHeapTests` with step 5's thread, which also lowers the limit by about one object.
+- On Windows, only this branch alone ran, see below.
 - `vm.overcommit_memory` 2, where three tests are skipped.
 - Other kernels: the merging of freed mappings relies on how Linux merges them, which no interface promises.
 - Whether a crash helper in a piped `core_pattern` respects `ulimit -c 0`; this VM writes no pipe.
 
-#### What to run on Windows
-On a clean checkout of `claude/intelligent-planck-yk4hma`, without `SAFESHARP_*` variables:
+#### Windows x64
+Reported by the owner's Windows session and relayed by another Claude session; this session did not observe the run. A clean detached checkout of 6816633, Debug, Windows 11 Pro x64, SDK 10.0.401, no `SAFESHARP_*` variables, 2026-12-21, 6.5 minutes:
 
 ~~~powershell
 dotnet test SafeSharp.slnx --logger trx --results-directory <a folder outside the repository>
 ~~~
-
-Predicted:
 
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
 | Unit | 560 | 0 | 0 |
 | Integration | 1,207 | 0 | 65 |
 
-- The integration suite then has 1,272 tests, 51 more than before.
-- The 65 skipped tests are the 16 Linux-only tests of before (13 in `CliTests`, 3 in `ElfReaderTests`) and 49 of `CheckedHeapLinuxTests`, each with a reason that starts with "Linux only".
-- The two cases of `The_Windows_module_is_unchanged` must pass. They are the only part of step 6 that tests Windows. `CheckedHeapTests` should pass all 225 as before; it expects `0xC0000005` through `HostTarget.InvalidAccess`.
-- Merged with step 4, the counts are step 4's prediction plus these 51 tests: 2 passed and 49 skipped.
+These are exactly the predicted counts. The integration suite has 1,272 tests, 51 more than before.
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapLinuxTests | 2 | 0 | 49 |
+| CheckedHeapTests | 225 | 0 | 0 |
+| CliTests | 23 | 0 | 13 |
+| DifferentialFixtureTests | 217 | 0 | 0 |
+| ElfReaderTests | 0 | 0 | 3 |
+| FailingFixtureTests | 68 | 0 | 0 |
+| GateTests | 12 | 0 | 0 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 54 | 0 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 4 | 0 | 0 |
+| RandomProgramTests | 1 | 0 | 0 |
+| ReviewRegressionTests | 13 | 0 | 0 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 10 | 0 | 0 |
+| TextTests | 22 | 0 | 0 |
+
+- The two passed tests of `CheckedHeapLinuxTests` are the cases of `The_Windows_module_is_unchanged`. The pinned SHA-256 values held on Windows, so the Windows heap is unchanged for both modules.
+- `CheckedHeapTests` passed all 225; it expects `0xC0000005` through `HostTarget.InvalidAccess`.
+- Every skip reason starts with "Linux only":
+  - In `CheckedHeapLinuxTests`, 35 "the heap on mmap", 8 "MAP_NORESERVE of Linux", 4 "SIGSEGV of the Linux heap" and 2 "vm.max_map_count of Linux".
+  - In `CliTests`, 7 "the LLVM of the bootstrap", 4 "the GCC driver", 1 "variables of gcc, ld and the dynamic loader" and 1 "Windows also finds LLVM in the packs of the .NET SDK".
+  - The 3 tests of `ElfReaderTests`.
+- Not run on Windows: this branch merged with step 4 or 5. Merged, the counts should be those of the other steps plus these 51 tests: 2 passed and 49 skipped.
 
 ### Linux x64, steps 2 and 3 of ADR-0015 (2026-12-21)
 Cloud VM above, commit 6731bd4 of the branch `claude/beautiful-clarke-cxjkqk`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:

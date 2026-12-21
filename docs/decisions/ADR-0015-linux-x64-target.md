@@ -252,7 +252,7 @@ Measured with .NET 10.0.12 on the VM:
 - On `EAGAIN` .NET waits and tries again: a program that wrote 2,000,000 bytes into a non-blocking pipe with a slow reader wrote all of them and ended with 0.
 
 ## Implementation of step 6 (2026-12-21)
-`CheckedHeap` on `mmap`, in `tests/SafeSharp.IntegrationTests/CheckedHeap.cs`. It replaces the gap "Step 6" under "Known gaps until later steps". Written on a Claude Code cloud VM, on the branch `claude/admiring-cannon-p08icz`, while step 4 was not merged. That VM had no .NET SDK, so the C# was not compiled there. Another session compiled and tested it on 2026-12-21 on a cloud VM like the one above, on the branch `claude/intelligent-planck-yk4hma`, with the pinned LLVM 19.1.0. It also ran it merged locally with step 4 (049dce7); that merge is not pushed. See "Compiled and tested" below. Nothing of it has run on Windows. Results are in STATUS.md.
+`CheckedHeap` on `mmap`, in `tests/SafeSharp.IntegrationTests/CheckedHeap.cs`. It replaces the gap "Step 6" under "Known gaps until later steps". Written on a Claude Code cloud VM, on the branch `claude/admiring-cannon-p08icz`, while step 4 was not merged. That VM had no .NET SDK, so the C# was not compiled there. Another session compiled and tested it on 2026-12-21 on a cloud VM like the one above, on the branch `claude/intelligent-planck-yk4hma`, with the pinned LLVM 19.1.0. It also ran it merged locally with step 4 (049dce7) and with step 5 (1310161); those merges are not pushed. See "Compiled and tested" below. The owner's Windows session ran the full suite on 6816633 with the predicted counts and no failure. Results are in STATUS.md.
 
 ### The Linux heap
 `CheckedHeap.Instrument` rewrites the module as on Windows: `main` becomes `checked_program`, and `calloc` and `free` become `checked_calloc` and `checked_free`. On Linux it then appends its own runtime, `LinuxRuntime`. The Windows branch is the old code; its output is unchanged (see `The_Windows_module_is_unchanged` under "Tests" below).
@@ -285,7 +285,7 @@ Measured with .NET 10.0.12 on the VM:
   - The process has 23 mappings besides the region, and the region has 2 × live + 1. So the total is 24 + 2 × live: 26, 3,026, 64,026 and 65,506 mappings for 1, 1,501, 32,001 and 32,741 live objects.
   - `/proc/<pid>/maps` also lists `[vsyscall]`, which the kernel does not count against the limit.
   - So at most 32,753 objects can be live at once, exactly 65,530 mappings. 32,753 passed. 32,754 ended with status 125 and `checked heap: mprotect failed, errno 12`.
-  - Step 5's thread will add its stack and its guard area, probably two mappings, and so lower the limit by one object. This is not measured.
+  - With step 5 (1310161) merged, the thread adds three mappings: its stack, its guard area, and glibc's `[heap]` from `brk`. A program then has 27 + 2 × live mappings, and at most 32,751 objects can be live: 32,751 passed, 32,752 ended with 125 and the heap's message.
   - The earlier estimates, made with hand-written modules and LLVM 18: 32,700 passed and 32,800 failed; the review found 32,754.
 - `MaxObjects`, 200,000, still limits the objects of a whole run; it was chosen on Windows.
 - A program that keeps more objects live ends with status 125 and that message; `Judge` reports it as a failure of the test environment.
@@ -340,7 +340,16 @@ On the branch `claude/intelligent-planck-yk4hma`, which starts with the three co
   - The instrumented executable of a program that allocates and reads, at O0, imports only `mmap`, `mprotect`, `madvise` and step 4's `__errno_location`, `write`, `_exit`, `poll`, `read` and `signal` from glibc, and the five symbols of the start files. The 128-bit multiplication calls nothing from libgcc.
   - `CheckedHeapTests`: 221 of 225 passed. The other 4 are fixtures that return a status above 255 (step 8). Their counters balance, and their status is the expected one modulo 256. Every other test that runs programs on the heap passed: `RandomOwnershipTests`, and `Frees_every_object_of_deep_structures` of `StackTests`.
 
-Not verified: anything on Windows; `CheckedHeapTests` with step 5's thread; `vm.overcommit_memory` 2, where three tests are skipped; and other kernels, whose merging of mappings no interface promises.
+- With step 5 (1310161) merged locally:
+  - Its six new declarations, `mallopt` and five `pthread_*` functions, are none of the heap's six. Every module now declares `_exit`, `write` and `__errno_location`, in the heap's exact text. All 297 instrumented modules pass `opt -passes=verify`.
+  - `main` is still `define i32 @main()`. The heap renames it, so the program's thread starts inside `checked_program`, and the heap writes its counters after the join. A failure of the heap on the program's thread ends the whole process with 125, because `_exit` ends every thread.
+  - `CheckedHeapTests` 221 of 225, failing only for step 8 as above, and all 10 `StackTests` passed, among them `Frees_every_object_of_deep_structures` on the heap.
+  - `HostTarget.cs` conflicts: steps 5 and 6 each add a property at the same place. Both properties are kept.
+  - Nothing of the heap had to change for step 5.
+- On Windows, the owner's Windows session ran the full suite on 6816633: 560 unit tests passed, and 1,207 passed and 65 skipped integration tests, as predicted. The two cases of `The_Windows_module_is_unchanged` passed there. This session did not observe that run.
+- The region can lie directly above other accessible memory. In the run with step 5, the thread's stack ended where the region begins, with only the primed page between. The heap detects accesses past the end of an object, as on Windows, not accesses far in front of the first object. Checked indexing never produces them, and no test of the heap expects them.
+
+Not verified: this branch merged with step 4 or 5 on Windows; `vm.overcommit_memory` 2, where three tests are skipped; and other kernels, whose merging of mappings no interface promises.
 
 ### Independent review
 A reviewer subagent that had not written the code reviewed the heap adversarially before the C# was compiled. It checked constants and signatures against glibc 2.39, the size arithmetic, the failure paths at O0 and O3 (with LLVM 18), and the Windows identity. Its findings:
