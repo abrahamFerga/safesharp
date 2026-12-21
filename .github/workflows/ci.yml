@@ -109,6 +109,16 @@ jobs:
           if (-not $msvc -or -not $sdk) { throw "the MSVC x64 linker or the Windows SDK libraries are missing" }
           $link = "$($msvc.FullName)\bin\Hostx64\x64\link.exe"
           $llvm = Join-Path $PWD 'artifacts\llvm-win-x64\10.0.12\bin'
+          # Information only: the hash of each file without its signature, which the bootstrap does not need to check.
+          $signtool = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin\$($sdk.Name)\x64\signtool.exe"
+          $authenticode = foreach ($tool in 'opt.exe', 'llc.exe') {
+            $laptop = $lock.llvm.nuget.authenticodeSha256.$tool
+            if (-not (Test-Path -LiteralPath $signtool)) { "$tool not reported (no signtool)"; continue }
+            $out = & $signtool verify /pa /v "$llvm\$tool" 2>&1 | Out-String
+            $status = $LASTEXITCODE -eq 0 ? 'signature valid' : "signtool exit status $LASTEXITCODE"
+            $hash = $out -match 'Hash of file \(sha256\): ([0-9A-F]{64})' ? $Matches[1] : 'not reported'
+            "$tool $hash ($status; $($hash -ceq $laptop ? 'same as' : 'differs from') the laptop's)"
+          }
           $rows = @(
             "| Runner image | $env:ImageOS $env:ImageVersion |"
             "| Windows | $($os.Caption) $($os.Version) |"
@@ -116,7 +126,8 @@ jobs:
             "| Memory | $($memory.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)) GiB |"
             "| .NET SDK | $(dotnet --version) at $env:DOTNET_ROOT |"
             "| rustc | $(rustc --version) |"
-            "| LLVM (checked) | opt.exe $(Get-Sha256 "$llvm\opt.exe"), llc.exe $(Get-Sha256 "$llvm\llc.exe") |"
+            "| LLVM SHA-256 (checked) | opt.exe $(Get-Sha256 "$llvm\opt.exe"), llc.exe $(Get-Sha256 "$llvm\llc.exe") |"
+            "| LLVM without signature (signtool) | $($authenticode -join ', ') |"
             ($installations | ForEach-Object { "| Visual Studio | $($_.displayName) $($_.installationVersion) |" })
             "| MSVC (found) | $($msvc.Name), link.exe $((Get-Item -LiteralPath $link).VersionInfo.FileVersion) |"
             "| MSVC SHA-256 | link.exe $(Get-Sha256 $link), libcmt.lib $(Get-Sha256 "$($msvc.FullName)\lib\x64\libcmt.lib") |"

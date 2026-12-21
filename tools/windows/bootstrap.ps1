@@ -4,10 +4,11 @@
 #   pwsh tools/windows/bootstrap.ps1              checks the LLVM pack and prints the variable to set
 #   pwsh tools/windows/bootstrap.ps1 test [args]  the same, then `dotnet test SafeSharp.slnx [args]` with that variable
 #
-# `dotnet restore` of tools/windows/llvm-pack downloads the NuGet package of the workload pack that docs/toolchain-lock.json
-# records (llvm) into the NuGet cache. This script copies opt.exe and llc.exe into artifacts/, which git ignores, and
-# checks the SHA-256 of each copy against docs/toolchain-lock.json before it runs them. The compiler finds the copies
-# through SAFESHARP_LLVM_BIN; it never searches the NuGet cache, whose copy is not checked.
+# `dotnet restore` of tools/windows/llvm-pack downloads the NuGet package with the name and version of the workload pack
+# that docs/toolchain-lock.json records (llvm) into the NuGet cache. This script checks the package against the SHA-512 of
+# the NuGet catalog (llvm.nuget), copies opt.exe and llc.exe into artifacts/, which git ignores, and checks the SHA-256 of
+# each copy before it runs them. The compiler finds the copies through SAFESHARP_LLVM_BIN; it never searches the NuGet
+# cache, whose copy is not checked.
 #
 # Needs PowerShell 7 and the .NET SDK of global.json as `dotnet`. Changes nothing outside the repository and the
 # NuGet cache.
@@ -58,30 +59,48 @@ $line = & dotnet nuget locals global-packages --list | Where-Object { $_.StartsW
 if (-not $line) {
     Stop-Bootstrap 'could not find the NuGet global packages folder'
 }
-$package = Join-Path $line.Substring($prefix.Length).Trim() $Package.ToLowerInvariant() $Version
+$id = $Package.ToLowerInvariant()
+$package = Join-Path $line.Substring($prefix.Length).Trim() $id $Version
 if (-not (Test-Path -LiteralPath $package -PathType Container)) {
     Stop-Bootstrap "the pack is not in $package"
 }
 
+# The package as NuGet downloaded it: the .nupkg itself, the hash that NuGet recorded next to it, and the build it names.
+# The NuGet package is another build of the same version than the workload pack of the laptop (llvm.nuget in the lock).
+$nuget = $lock.nuget
+$nupkg = Join-Path $package "$id.$Version.nupkg"
+$sha512 = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -LiteralPath $nupkg -Algorithm SHA512).Hash))
+if ($sha512 -cne $nuget.catalogSha512) {
+    Stop-Bootstrap "the SHA-512 of $id.$Version.nupkg is $sha512, not the one in docs/toolchain-lock.json"
+}
+if ((Get-Content -Raw -LiteralPath "$nupkg.sha512").TrimEnd("`r", "`n") -cne $nuget.catalogSha512) {
+    Stop-Bootstrap 'NuGet recorded another SHA-512 for the package than docs/toolchain-lock.json'
+}
+$versions = ((Get-Content -LiteralPath (Join-Path $package 'Microsoft.NETCore.App.MonoCrossAOT.versions.txt')) -join ' ').TrimEnd()
+if ($versions -cne $nuget.versionsFile) {
+    Stop-Bootstrap "Microsoft.NETCore.App.MonoCrossAOT.versions.txt is '$versions', not '$($nuget.versionsFile)'"
+}
+
 # A fresh copy with only the checked files, in a folder that this script creates anew. The partial copy is removed however
-# the script ends; after the rename it no longer exists.
+# the script ends; after the rename it no longer exists. Every file is checked before the script stops on a mismatch.
 $destination = Join-Path $root 'artifacts' 'llvm-win-x64' $Version
 $partial = "$destination.partial"
 $bin = Join-Path $destination 'bin'
 try {
     if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Recurse -Force }
     New-Item -ItemType Directory -Path (Join-Path $partial 'bin') | Out-Null
+    $mismatches = @()
     foreach ($file in $Files) {
         $copy = Join-Path $partial 'bin' $file
         Copy-Item -LiteralPath (Join-Path $package 'tools' $file) -Destination $copy
-        $expected = $lock.sha256.PSObject.Properties[$file]
-        if ($null -eq $expected) {
-            Stop-Bootstrap "docs/toolchain-lock.json has no SHA-256 for $file"
-        }
+        $expected = $nuget.sha256.PSObject.Properties[$file]
         $actual = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
-        if ($actual -cne $expected.Value.ToUpperInvariant()) {
-            Stop-Bootstrap "the SHA-256 of $file is $actual, not $($expected.Value) as in docs/toolchain-lock.json"
+        if ($null -eq $expected -or $actual -cne $expected.Value.ToUpperInvariant()) {
+            $mismatches += "the SHA-256 of $file is $actual, not '$($expected ? $expected.Value : '')' as in docs/toolchain-lock.json (llvm.nuget)"
         }
+    }
+    if ($mismatches) {
+        Stop-Bootstrap ($mismatches -join "`nbootstrap: ")
     }
     if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Recurse -Force }
     Move-Item -LiteralPath $partial -Destination $destination
