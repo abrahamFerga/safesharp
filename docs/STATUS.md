@@ -7,7 +7,7 @@ Last updated: 2026-12-21.
 - Next: the basic .NET library (M7 in docs/04). Work on it has started in a separate copy. Nothing of it is in this repository yet.
 - Linux x64 (ADR-0015): steps 2 and 3 are implemented and were merged into `main` on 2026-12-21, at the owner's request. On Linux they were tested on a Claude Code cloud VM. On Windows, another Claude session ran the full suite three times at the owner's request. The first run had one intermittent failure of `NestingTests`. The cause was a flaw in the test, which also fails on `main`. The test was corrected with this work. The other two runs had the predicted counts, the last one on the corrected test. See "Results". The compiler builds `examples/m1/Return42.cs` for Linux; every program that needs a runtime function fails with SS300. Next for Linux: step 4, the runtime on glibc.
 - Linux x64, step 4 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`, not merged; the bullet above describes `main`): the runtime on glibc, the line end as a MIR statement, SIGPIPE, and the Linux versions of the text, fixture and failure tests. Requested by the owner through another Claude session. On the cloud VM all 575 unit tests pass, and 993 of 1,239 integration tests pass, 239 fail and 7 are skipped. Every failure belongs to step 5, 6 or 8 (see "Results"). On Windows the owner's Windows session ran the full suite on 049dce7 and reported the predicted counts: 575 unit tests, and 1,206 passed and 33 skipped of 1,239 integration tests, none failed. Step 5, the stack thread, followed on the same branch (next bullet).
-- Linux x64, step 5 (2026-12-21, on the same branch, not merged): Linux programs run on a thread with a stack of 64 MiB and a guard of 64 KiB, so deep recursion no longer depends on `ulimit -s`; a thread that cannot start ends the program with `safesharp: cannot start the main thread` and 134. A program that allocates keeps one heap, a correction from the independent review; a program now needs about 70 MiB of address space. On the cloud VM all 578 unit tests pass, and 1,010 of 1,251 integration tests pass, 234 fail and 7 are skipped; every failure belongs to step 6 or 8. Windows modules are unchanged; the suite has not run on Windows yet.
+- Linux x64, step 5 (2026-12-21, on the same branch, not merged): Linux programs run on a thread with a stack of 64 MiB and a guard of 64 KiB, so deep recursion no longer depends on `ulimit -s`; a thread that cannot start ends the program with `safesharp: cannot start the main thread` and 134. A program that allocates keeps one heap, a correction from the independent review; a program now needs about 70 MiB of address space. On the cloud VM all 578 unit tests pass, and 1,010 of 1,251 integration tests pass, 234 fail and 7 are skipped; every failure belongs to step 6 or 8. Windows modules are unchanged. The owner's Windows session ran the full suite on 1310161 and reported the predicted counts, with no failures.
 - Errors of reading and writing (2026-12-21): the owner decided that they become failures with a message and status 134, as .NET ends with 134 on them, except a closed pipe. Planned in [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md), to be implemented after step 5 of ADR-0015; the part for Windows needs measurements on Windows first.
 - Blockers: none.
 
@@ -92,7 +92,42 @@ Checks outside the suite:
 - A program that allocates 100,000 objects, compiled by f1631d4, ran at O0 and O3 under an address space of 70 MiB and more, and ended with `cannot start the main thread` at 66 MiB and less and `out of memory` at 68 MiB.
 
 ### Windows x64, step 5
-Not run. Only the Windows modules were compared, above. Predicted for `dotnet test SafeSharp.slnx` on Windows: 578 unit tests, all passing, and 1,251 integration tests: 1,206 passed, 0 failed and 45 skipped. That is the reported run of step 4, plus the 12 new `LinuxRuntimeTests`, which are skipped there with a reason. `StackTests` expects `0xC00000FD` on Windows, as before.
+Reported by the owner's Windows session; this session did not observe the run. A clean detached checkout of 1310161, no `SAFESHARP_*` variables, Debug, Windows 11 Pro x64, SDK 10.0.401, 2026-12-21, 6.9 minutes, with the machine at 17% CPU when it started. Command:
+
+~~~powershell
+dotnet test SafeSharp.slnx --logger trx --results-directory <a scratch folder>
+~~~
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 578 | 0 | 0 |
+| Integration | 1,206 | 0 | 45 |
+
+These are exactly the predicted counts: the reported run of step 4, plus the 12 new `LinuxRuntimeTests`, which are skipped there. Per class, read from the TRX file by that session (passed, failed, skipped):
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapTests | 225 | 0 | 0 |
+| CliTests | 23 | 0 | 13 |
+| DifferentialFixtureTests | 217 | 0 | 0 |
+| ElfReaderTests | 0 | 0 | 3 |
+| FailingFixtureTests | 68 | 0 | 0 |
+| FixtureRuleTests | 1 | 0 | 0 |
+| GateTests | 12 | 0 | 0 |
+| LinuxRuntimeTests | 0 | 0 | 29 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 54 | 0 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 4 | 0 | 0 |
+| RandomProgramTests | 1 | 0 | 0 |
+| ReviewRegressionTests | 13 | 0 | 0 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 10 | 0 | 0 |
+| TextTests | 22 | 0 | 0 |
+
+Every skipped test is Linux-only. The skip reasons of `LinuxRuntimeTests`: 18 "the fake replaces functions of glibc", 3 "Windows has no SIGPIPE", 2 "RLIMIT_AS and the arenas of glibc's malloc", 2 "threads of glibc", 2 "ulimit -s and threads of glibc", 1 "non-blocking descriptors and poll are of Linux" and 1 "the headers are those of glibc". All 10 `StackTests` pass, with `0xC00000FD` for stack exhaustion, as before.
 
 ### Linux x64, step 4 of ADR-0015 (2026-12-21)
 Cloud VM above, commit 52c393e of the branch `claude/beautiful-clarke-cxjkqk`, in a clean checkout; the commit after it changes only documentation and the message of `tools/cloud/setup.sh`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:
