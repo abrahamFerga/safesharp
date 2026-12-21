@@ -112,7 +112,7 @@ The runtime keeps its functions and messages. Only the declarations and a few de
 | | `poll`, for a non-blocking standard output |
 | | `pthread_attr_init`, `pthread_attr_setstacksize`, `pthread_attr_setguardsize`, `pthread_create`, `pthread_join`, for the stack |
 
-- `write` can write less than it was asked to. On Linux the runtime repeats until everything is written. On `EAGAIN`, which happens if standard output was left non-blocking, it waits with `poll` and tries again; .NET also waits there (to be confirmed). Other errors end the write and are ignored, as ADR-0011 says.
+- `write` can write less than it was asked to. On Linux the runtime repeats until everything is written. On `EAGAIN`, which happens if standard output was left non-blocking, it waits with `poll` and tries again; .NET also waits there (to be confirmed). Other errors end the write and are ignored, as ADR-0011 says. [ADR-0019](ADR-0019-errors-of-reading-and-writing.md) replaces this since 2026-12-21: on Linux they end the program with a message and 134.
 - Writing to a closed pipe ends a Linux process with SIGPIPE, unless the signal is ignored. .NET ignores it; a test must confirm this before the decision relies on it. The native program ignores SIGPIPE from its start, so it continues as .NET does and as the Windows build does, whose `_write` simply fails.
 
 ### Failing programs (ADR-0007)
@@ -274,6 +274,8 @@ Done on the same cloud VM, on the branch `claude/beautiful-clarke-cxjkqk`. The o
 - All 297 sources that the Windows target emits now emit for Linux too, and every Linux module passes `opt -passes=verify`. The Windows module of each is byte for byte what `main` (0de5afe) writes; the other 356 sources are rejected before emission, as before.
 
 ### Each result of the system
+This table describes the runtime of steps 4 and 5. Since ADR-0019 is implemented on Linux, a `write` of 0, a failed `poll` and every error of `write` other than `EPIPE`, `EINTR` and `EAGAIN` end the program with `cannot write the output` and 134; every error of `read` other than `EINTR` ends it with `cannot read the input` and 134.
+
 | Call | Result | The runtime | .NET 10 on Linux |
 | --- | --- | --- | --- |
 | `write` | fewer bytes than asked for | writes the rest | the same |

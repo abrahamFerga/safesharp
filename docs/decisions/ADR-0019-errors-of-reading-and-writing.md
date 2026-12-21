@@ -1,6 +1,6 @@
 # ADR-0019: Errors of reading and writing are failures
 
-Status: accepted by the owner on 2026-12-21, as a plan. It is implemented after step 5 of [ADR-0015](ADR-0015-linux-x64-target.md). Until then the rule of [ADR-0011](ADR-0011-text-and-console.md) stays in force. The part for Windows is decided only in its goal: how the runtime tells a closed pipe from other errors there must be measured on Windows first (see "Open questions"). The number skips 0016 to 0018, which branches that are not merged yet use.
+Status: accepted by the owner on 2026-12-21, as a plan. The part for Linux is implemented (2026-12-21, after step 5 of [ADR-0015](ADR-0015-linux-x64-target.md); see "Implementation on Linux"). On Windows the rule of [ADR-0011](ADR-0011-text-and-console.md) stays in force until its part is implemented. The part for Windows is decided only in its goal: how the runtime tells a closed pipe from other errors there must be measured on Windows first (see "Open questions"). The number skips 0016 to 0018, which branches that are not merged yet use.
 
 ## Context
 ADR-0011 says that the native program ignores errors of the operating system, and that .NET also ignores most of them. Step 4 of ADR-0015 kept that rule on Linux. Its independent review showed that .NET does not ignore them:
@@ -26,6 +26,26 @@ An error of the system when reading or writing is a failure as in ADR-0007: a me
 - The two messages join the list of ADR-0007 and `docs/diagnostics.md`. On .NET the same programs end with an unhandled `IOException`; the tests compare that, as they compare other failures.
 - The runtime changes on both targets, in the functions for writing, reading and failing only. On Linux they are in `LlvmRuntime.Linux.cs`. On Windows it is one small change in `LlvmRuntime.cs`, which branches for M7 and M8 also change.
 
+## Implementation on Linux (2026-12-21)
+On the branch `claude/beautiful-clarke-cxjkqk`, after the commit of step 5 of ADR-0015, at the request of the owner, relayed by another Claude session. Only `LlvmRuntime.Linux.cs` changes. The Windows module of every accepted source in `tests/fixtures` and `examples` is identical byte for byte to that of step 5 (297 modules; 356 sources are rejected before emission, as before).
+
+### What exists
+- `safesharp_write_all` returns `i1`: true when every byte is written, and also after `EPIPE`, false after any other error. `EINTR` repeats the call, `EAGAIN` waits in `poll` and writes again, as before. A `write` that returns 0 and a `poll` that fails other than with `EINTR` return false.
+- `safesharp_write_bytes` writes to standard output and calls `safesharp_fail_cannot_write` when `write_all` returns false: `safesharp: cannot write the output`, 134.
+- `safesharp_fail` ignores the result of `write_all` on standard error and ends with 134 in every case.
+- `safesharp_read_input` repeats after `EINTR`, and calls `safesharp_fail_cannot_read` after every other error, also `EAGAIN`: `safesharp: cannot read the input`, 134. A `read` of 0 is the end of the input, as before.
+- `EPIPE` is 32, checked against the headers of glibc like the other constants. No declaration changes, so the imports of the executables are those of step 5.
+
+### Deviations from the plan
+- .NET does not always throw an `IOException`. Measured with .NET 10.0.12: for a closed standard output (`EBADF`) it throws an `UnauthorizedAccessException` ("Access to the path is denied") whose inner exception is the `IOException`, and for an empty non-blocking input (`EAGAIN`) it throws an `IOException` whose message is that of a sharing violation ("The process cannot access the file because it is being used by another process."). Every case still ends with status 134 and an unhandled exception. "Context" above names only `IOException`; the tests name the exception of each case.
+- The fakes of the tests end with status 99 when they fail themselves, instead of `abort`: the status of `abort` is 134, which these tests now expect from the program.
+
+### Tests
+- `LlvmEmitterTests.Linux_errors_of_writing_and_reading_are_failures` pins `safesharp_write_bytes` and `safesharp_fail` whole, each branch of `safesharp_write_all`, the error path of `safesharp_read_input`, and both messages. On a Windows host it is the only check of these functions.
+- `LinuxRuntimeTests.Errors_of_the_system_end_the_program_like_on_dotnet`, on the real system: a launcher in C makes standard output `/dev/full` (`ENOSPC`) or closes it (`EBADF`), or makes standard input `/` (`EISDIR`) or a pipe that stays open and empty and is non-blocking (`EAGAIN`). .NET, and the native program at O0 and O3, write the same bytes before the error, also when the program wrote before it failed to read. .NET ends with 134 and the named exception; the native program ends with 134 and exactly its message. Writing into a closed pipe stays ignored (the tests of step 4).
+- `LinuxRuntimeTests.The_runtime_handles_every_result_of_the_system`, on a fake system: 16 scenarios, 4 more than before. The ones that went on before now fail: `EIO` after 2 bytes writes those 2 bytes and then the message; a `write` of 0 after 2 bytes, a failed `poll`, `EAGAIN` and `EIO` when reading, and `EIO` when reading after a write. New: `EPIPE` followed by a second write, which is tried and written; `EIO` on the output and then on standard error, which ends with 134 and no message; and two reads of 0, which give -1 twice.
+- The final tests were also run against the runtime of step 5: the unit test fails, and 11 of the 37 `LinuxRuntimeTests` fail, the 7 changed scenarios and all 4 cases of the real system. In those 4, .NET passes its part; the native program ends with the program's own status, 7 or 5, and writes `-1` for the input it could not read.
+
 ## Alternatives
 - Keep ignoring the errors (ADR-0011): simpler, but the native program then does something that .NET never does, without a message.
 - Do exactly what .NET does after `poll` fails, and after a `write` of 0 bytes: write again. Both can repeat forever. A failure ends the program instead.
@@ -41,7 +61,7 @@ An error of the system when reading or writing is a failure as in ADR-0007: a me
 - A failure caused by an error of writing to the standard output still writes its message to the standard error, if that can be written.
 
 ## Test coverage
-Planned:
+Linux: implemented as planned, see "Implementation on Linux". Windows: planned. The plan:
 - Linux, the real system: standard output `/dev/full` and closed; standard input a directory, and empty and non-blocking. .NET and the native program at O0 and O3 write the same bytes before the failure; then .NET throws an `IOException` and the native program writes its message and ends with 134. Writing to a closed pipe stays ignored.
 - Linux, the fake system of `LinuxRuntimeTests`: every result of `write`, `read` and `poll`, with the new outcomes.
 - Windows: a file opened only for reading as standard output, and only for writing as standard input, against .NET; a closed pipe stays ignored. Run by a Windows session.

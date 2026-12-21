@@ -28,11 +28,11 @@ Only these methods can be called (SS206 for any other). Each is identified by it
 ### Limits of the equivalence
 - Negative numbers are written with `-`. .NET takes the minus sign from the culture, and a few cultures use another one.
 - Writing a `char` outside of ASCII, or reading a byte outside of ASCII, ends the native program with `character outside of ASCII` and the status of [ADR-0007](ADR-0007-arrays.md). What .NET does depends on the code page of the console: with code page 437, it writes `é` as the byte 82 and reads the byte E9 as `Θ`. No result would be right on every machine, so the program fails instead of continuing with another character.
-- The native program writes directly, without a buffer, and ignores errors of the operating system. An error of reading counts as the end of the input. .NET on Windows ignores most errors of writing; that was not checked again. .NET on Linux ignores only a closed pipe: for every other error of writing or reading it throws an exception, which ends the program with status 134 (measured, see ADR-0015). [ADR-0019](ADR-0019-errors-of-reading-and-writing.md) replaces this rule once it is implemented: such errors become failures.
+- The native program writes directly, without a buffer. On Linux, [ADR-0019](ADR-0019-errors-of-reading-and-writing.md) replaces the rest of this item: an error of reading or writing, except a closed pipe, ends the program with a message and 134, as .NET ends with an exception and 134. On Windows, until ADR-0019 is implemented there, the native program ignores errors of the operating system, and an error of reading counts as the end of the input. .NET on Windows ignores most errors of writing; that was not checked again.
 
 ### Representation
 - A string is a pair of a pointer to constant UTF-16 data and a length.
-- The runtime functions are LLVM IR in `LlvmRuntime`. On Windows they call `_read` and `_write` of the C runtime in binary mode. On Linux they call `read` and `write` of glibc, ignore SIGPIPE, and wait with `poll` if the output is non-blocking and full (ADR-0015). They belong to the trusted code. A program only contains the ones that it uses.
+- The runtime functions are LLVM IR in `LlvmRuntime`. On Windows they call `_read` and `_write` of the C runtime in binary mode. On Linux they call `read` and `write` of glibc, ignore SIGPIPE, and wait with `poll` if the output is non-blocking and full (ADR-0015). On Linux an error of the system ends the program, see ADR-0019. They belong to the trusted code. A program only contains the ones that it uses.
 
 ## Alternatives
 - Strings as owners: `string s = t;` would be a move, although every C# programmer expects a copy.
