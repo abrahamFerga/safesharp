@@ -5,7 +5,7 @@ Last updated: 2026-12-21.
 - Milestone: M0 to M6 complete. The programs in `examples/m5` and `examples/m6` show what the language can do: an expression calculator, a word counter with a generic hash table, a particle simulation, a balanced search tree, and a simulation that moves nodes between lists.
 - M6 was committed and merged into `main` on 2026-12-18, at the owner's request.
 - Next: the basic .NET library (M7 in docs/04). Work on it has started in a separate copy. Nothing of it is in this repository yet.
-- Linux x64 (ADR-0015): steps 2 and 3 are implemented on the branch `claude/beautiful-clarke-cxjkqk`. On Linux they were tested on a Claude Code cloud VM. On Windows, another Claude session ran the full suite twice at the owner's request; it reported the predicted counts in the second run, and one intermittent failure of `NestingTests` in the first, in a test that this branch does not change. See "Results". The compiler builds `examples/m1/Return42.cs` for Linux; every program that needs a runtime function fails with SS300. Next for Linux: step 4, the runtime on glibc.
+- Linux x64 (ADR-0015): steps 2 and 3 are implemented on the branch `claude/beautiful-clarke-cxjkqk`. On Linux they were tested on a Claude Code cloud VM. On Windows, another Claude session ran the full suite three times at the owner's request. The first run had one intermittent failure of `NestingTests`. The cause was a flaw in the test, which also fails on `main`. The test was corrected on this branch. The other two runs had the predicted counts, the last one on the corrected test. See "Results". The compiler builds `examples/m1/Return42.cs` for Linux; every program that needs a runtime function fails with SS300. Next for Linux: step 4, the runtime on glibc.
 - Blockers: none.
 
 ## Decisions waiting for the owner
@@ -110,9 +110,28 @@ dotnet test SafeSharp.slnx --logger trx --results-directory <a folder outside th
 | 2 | 4 min 11 s | 560 / 0 / 0 | 1,205 / 0 / 16 |
 
 - In run 1, the 16 skipped tests were the Linux-only ones: 13 in `CliTests` and 3 in `ElfReaderTests`, each with the reason "Linux only". All 9 `LlvmToolchainTests` passed in both runs, including the two tests that turn the output of `opt` and `llc` into `\n` first.
-- The failure of run 1: `NestingTests.The_deepest_accepted_program_behaves_like_dotnet` with `open: "Not(c && "` found 11,999 as the deepest accepted depth, outside the expected 50 to 250. This branch does not change `NestingTests.cs`, the frontend, the IR or the analyses. The 27 cases of that test passed six times when run alone, on the same commit. They were not run on `main`; that this branch did not cause the failure rests only on its empty diff of those files against `main`.
+- The failure of run 1: `NestingTests.The_deepest_accepted_program_behaves_like_dotnet` with `open: "Not(c && "` found 11,999 as the deepest accepted depth, outside the expected 50 to 250. This branch does not change `NestingTests.cs`, the frontend, the IR or the analyses. The 27 cases of that test passed six times when run alone, on the same commit. Later the same session reproduced the failure on `main` (8657047), without this branch; see the run on 8359e0c below.
 - Its probable cause, an inference of that session, since the diagnostics of the failing run were not kept: the search counts every result without SS103 as accepted. At depth 6,000, its first step, Roslyn's parser can run out of stack and report CS8078 instead of SS103, depending on how far the JIT has optimized the parser. With `DOTNET_TieredCompilation=0` that session saw SS103 at every depth up to 11,999. This session confirmed in `NestingTests.cs` that only SS103 counts as too deep. The program was rejected in every probe; no wrongly accepted program was seen.
-- Corrected on 2026-12-21 at the owner's request, after these runs: the search counts a depth as accepted only without any error, as too deep with SS103 or CS8078, and fails on any other error. It also requires that the first rejected depth is rejected by SS103, so the limit is SafeSharp's and not the parser's. On Linux the same JIT effect appeared: in a new process, `safesharp check` of the `Not(c && ` program got SS103 at depth 6,000 and CS8078 with CS5001 at 11,999, and SS103 at 11,999 with `DOTNET_TieredCompilation=0`. With the first step of the search moved to 12,000 for a trial, the old search reported 23,999 for `(int)(long)(`, and the corrected one passed its checks in all 27 cases. On Linux every case of this test still fails afterwards, when the program runs natively, because it allocates an array (step 4). The correction has not run on Windows.
+- Corrected on 2026-12-21 at the owner's request, after these runs: the search counts a depth as accepted only without any error, as too deep with SS103 or CS8078, and fails on any other error. It also requires that the first rejected depth is rejected by SS103, so the limit is SafeSharp's and not the parser's. On Linux the same JIT effect appeared: in a new process, `safesharp check` of the `Not(c && ` program got SS103 at depth 6,000 and CS8078 with CS5001 at 11,999, and SS103 at 11,999 with `DOTNET_TieredCompilation=0`. With the first step of the search moved to 12,000 for a trial, the old search reported 23,999 for `(int)(long)(`, and the corrected one passed its checks in all 27 cases. On Linux every case of this test still fails afterwards, when the program runs natively, because it allocates an array (step 4). On Windows the correction passed; see the run on 8359e0c below.
+
+On 8359e0c, after the correction: reported by the same session, at the owner's request; this session did not observe these runs. A clean detached checkout, Debug, Windows 11 Pro x64, SDK 10.0.401, 2026-12-21. The machine was busy with other programs. The two suites ran at the same time:
+
+~~~powershell
+dotnet build SafeSharp.slnx
+dotnet test tests/SafeSharp.UnitTests --no-build
+dotnet test tests/SafeSharp.IntegrationTests --no-build
+~~~
+
+| Commit | Time | Unit passed / failed / skipped | Integration passed / failed / skipped |
+| --- | --- | --- | --- |
+| 8359e0c | 347 s for both | 560 / 0 / 0 | 1,205 / 0 / 16 |
+
+- All 54 `NestingTests` passed. The 16 skipped tests are the Linux-only ones: 13 in `CliTests` and 3 in `ElfReaderTests`.
+- The failing case alone, `open: "Not(c && "` of `The_deepest_accepted_program_behaves_like_dotnet`, ran four times, each in a new test process, four processes at once, with `--filter 'FullyQualifiedName~The_deepest_accepted&DisplayName~Not\(c'`:
+  - On `main` (8657047), with the old test, it failed 4 times out of 4. The deepest accepted depth was reported as 11,999 three times and 11,906 once.
+  - On 8359e0c, with the corrected test, it passed 4 times out of 4.
+- Also on `main`, `safesharp check` of that program in a new process got SS103 at depth 4,500, and CS8078 with CS5001 at 6,000 and at 7,500.
+- So the failure occurs on `main` without this branch. The CS8078 results fit the probable cause above: the old search counts them as accepted. The diagnostics of the original failing run were not kept, so they are still unknown, but the same failure can now be produced on demand on `main`.
 
 The prediction before the run, for comparison: 560 unit tests instead of 547, all passing. In the integration suite, every test that existed before should keep its result; the new tests that run on Windows are the two cases of `The_host_tools_verify_and_compile_the_module_of_each_target`, the second case of `Data_layout_matches_the_installed_llvm`, `Linux_functions_allocate_large_frames_page_by_page` and `Linux_stack_probes_survive_the_optimizer`, and 16 new Linux tests (3 in `ElfReaderTests` and 13 in `CliTests`) are reported as skipped. If the 1,200 earlier tests still pass, that is 1,221 integration tests: 1,205 passed and 16 skipped. 1,221 is also the total on Linux.
 
