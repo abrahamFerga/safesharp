@@ -5,14 +5,15 @@ Last updated: 2026-12-21.
 - Milestone: M0 to M6 complete. The programs in `examples/m5` and `examples/m6` show what the language can do: an expression calculator, a word counter with a generic hash table, a particle simulation, a balanced search tree, and a simulation that moves nodes between lists.
 - M6 was committed and merged into `main` on 2026-12-18, at the owner's request.
 - Next: the basic .NET library (M7 in docs/04). Work on it has started in a separate copy. Nothing of it is in this repository yet.
-- Linux x64 (ADR-0015): steps 2 and 3 are implemented on the branch `claude/beautiful-clarke-cxjkqk` and tested on a Claude Code cloud VM only. They are not done by ADR-0015's own definition until the full suite has run on Windows with the counts of before. The compiler builds `examples/m1/Return42.cs` for Linux; every program that needs a runtime function fails with SS300. Next for Linux: step 4, the runtime on glibc. The Windows suite has not run on this change yet; see "Results".
+- Linux x64 (ADR-0015): steps 2 and 3 are implemented on the branch `claude/beautiful-clarke-cxjkqk`. On Linux they were tested on a Claude Code cloud VM. On Windows, another Claude session ran the full suite twice at the owner's request; it reported the predicted counts in the second run, and one intermittent failure of `NestingTests` in the first, in a test that this branch does not change. See "Results". The compiler builds `examples/m1/Return42.cs` for Linux; every program that needs a runtime function fails with SS300. Next for Linux: step 4, the runtime on glibc.
 - Blockers: none.
 
 ## Decisions waiting for the owner
 - Whether to keep or remove seven packages of the .NET SDK in the NuGet cache of this user, version 10.0.12, among them the Native AOT compiler. They were downloaded by accident on 2026-12-17, when a test program was started with `dotnet run file.cs`. Nothing uses them.
 - Whether to allow the Native AOT compiler package of .NET for the comparison that docs/04 plans.
 - Linux x64 as a second native target, so that the suite can also run on Linux: [ADR-0015](decisions/ADR-0015-linux-x64-target.md) was accepted on 2026-12-18, together with the merge of M6, the downloads on the VM and a local Linux (`tools/linux`). Steps 2 and 3 exist on a branch since 2026-12-21. Still open: an optional GitHub Actions workflow.
-- Whether the branch with steps 2 and 3 of ADR-0015 may be merged, after `dotnet test SafeSharp.slnx` has run on Windows (see "Results").
+- Whether the branch with steps 2 and 3 of ADR-0015 may be merged. The Windows results are in "Results".
+- Whether to correct `The_deepest_accepted_program_behaves_like_dotnet` in `NestingTests`: its search for the deepest accepted program counts every result without SS103 as accepted, also a rejection by the official compiler's parser (CS8078). See "Windows x64, this change".
 
 The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0014 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
 - `in` protects everything behind a reference, not only the variable as in C# (ADR-0009).
@@ -98,7 +99,22 @@ Checks outside the suite:
 - Two builds of `Return42` were identical. Every value of `docs/toolchain-lock.json` that the bootstrap checks was changed once on purpose; each time the bootstrap stopped and left the checked copy alone.
 
 ### Windows x64, this change
-Not run. Nothing of this change has run on Windows. Before a merge, `dotnet test SafeSharp.slnx` must run there. Expected: 560 unit tests instead of 547, all passing. In the integration suite, every test that existed before should keep its result; the new tests that run on Windows are the two cases of `The_host_tools_verify_and_compile_the_module_of_each_target`, the second case of `Data_layout_matches_the_installed_llvm`, `Linux_functions_allocate_large_frames_page_by_page` and `Linux_stack_probes_survive_the_optimizer`, and 16 new Linux tests (3 in `ElfReaderTests` and 13 in `CliTests`) are reported as skipped. If the 1,200 earlier tests still pass, that is 1,221 integration tests: 1,205 passed and 16 skipped. 1,221 is also the total on Linux. This is a prediction, not a result.
+Reported by another Claude session that ran it at the owner's request; this session did not observe these runs. Commit a850b7b, a clean detached checkout, Debug, Windows 11 Pro x64, SDK 10.0.401, no `SAFESHARP_*` variables, 2026-12-21. Command, twice:
+
+~~~powershell
+dotnet test SafeSharp.slnx --logger trx --results-directory <a folder outside the repository>
+~~~
+
+| Run | Time | Unit passed / failed / skipped | Integration passed / failed / skipped |
+| --- | --- | --- | --- |
+| 1 | 4 min 7 s | 560 / 0 / 0 | 1,204 / 1 / 16 |
+| 2 | 4 min 11 s | 560 / 0 / 0 | 1,205 / 0 / 16 |
+
+- In run 1, the 16 skipped tests were the Linux-only ones: 13 in `CliTests` and 3 in `ElfReaderTests`, each with the reason "Linux only". All 9 `LlvmToolchainTests` passed in both runs, including the two tests that turn the output of `opt` and `llc` into `\n` first.
+- The failure of run 1: `NestingTests.The_deepest_accepted_program_behaves_like_dotnet` with `open: "Not(c && "` found 11,999 as the deepest accepted depth, outside the expected 50 to 250. This branch does not change `NestingTests.cs`, the frontend, the IR or the analyses. The 27 cases of that test passed six times when run alone, and the failure did not occur on `main` there.
+- Its probable cause, an inference of that session, since the diagnostics of the failing run were not kept: the search counts every result without SS103 as accepted. At depth 6,000, its first step, Roslyn's parser can run out of stack and report CS8078 instead of SS103, depending on how far the JIT has optimized the parser. With `DOTNET_TieredCompilation=0` that session saw SS103 at every depth up to 11,999. This session confirmed in `NestingTests.cs` that only SS103 counts as too deep. The program was rejected in every probe; no wrongly accepted program was seen. A correction of the test waits for the owner (see "Decisions waiting for the owner").
+
+The prediction before the run, for comparison: 560 unit tests instead of 547, all passing. In the integration suite, every test that existed before should keep its result; the new tests that run on Windows are the two cases of `The_host_tools_verify_and_compile_the_module_of_each_target`, the second case of `Data_layout_matches_the_installed_llvm`, `Linux_functions_allocate_large_frames_page_by_page` and `Linux_stack_probes_survive_the_optimizer`, and 16 new Linux tests (3 in `ElfReaderTests` and 13 in `CliTests`) are reported as skipped. If the 1,200 earlier tests still pass, that is 1,221 integration tests: 1,205 passed and 16 skipped. 1,221 is also the total on Linux.
 
 ### Windows x64, before this change
 Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, about 6 minutes on 16 of the 32 logical processors.
