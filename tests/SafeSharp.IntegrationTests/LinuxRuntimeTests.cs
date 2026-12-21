@@ -126,31 +126,38 @@ public class LinuxRuntimeTests
         }
     }
 
-    public static TheoryData<string[], string, string, string, string> SystemErrors => new()
+    public static TheoryData<string[], string, string, string?, string> SystemErrors => new()
     {
         // Launcher options, program, the expected standard output, the exception of .NET, the message of the native program.
         // .NET reports EBADF as an UnauthorizedAccessException around an IOException, and EAGAIN as a sharing violation.
+        // Without an exception, only the native program runs: when standard output or input is closed, the runtime of .NET
+        // opens pipes of its own, which get the free descriptor. It then fails on writing to a pipe's read end, or waits
+        // forever to read from it (ADR-0019).
         { ["--output", "/dev/full"], Writer, "", "System.IO.IOException: No space left on device", CannotWrite },
-        { ["--close-output"], Writer, "", "System.UnauthorizedAccessException: Access to the path is denied.", CannotWrite },
+        { ["--close-output"], Writer, "", null, CannotWrite },
+        { ["--close-input"], WriteThenRead, "start ", null, CannotRead },
         { ["--input", "/"], WriteThenRead, "start ", "System.IO.IOException: Is a directory", CannotRead },
         { ["--nonblocking-input"], WriteThenRead, "start ", "System.IO.IOException: The process cannot access the file because it is being used by another process.", CannotRead },
+        { ["--read-only-output", "/dev/null"], Writer, "", "System.UnauthorizedAccessException: Access to the path is denied.", CannotWrite },
+        { ["--write-only-input", "/dev/null"], WriteThenRead, "start ", "System.UnauthorizedAccessException: Access to the path is denied.", CannotRead },
     };
 
     /// <summary>
-    /// ADR-0019, on the real system: a full or closed standard output (ENOSPC, EBADF), and a standard input that is a
-    /// directory (EISDIR) or empty and non-blocking (EAGAIN). .NET writes what it wrote before and then ends with an
+    /// ADR-0019, on the real system: a full standard output (ENOSPC), a standard input that is a directory (EISDIR) or
+    /// empty and non-blocking (EAGAIN), each opened in the wrong direction (EBADF), and, for the native program only, each
+    /// closed (EBADF). Unlike .NET on Windows, .NET on Linux does not drop the output of an unusable handle; it throws. .NET writes what it wrote before and then ends with an
     /// unhandled exception and 134; the native program at O0 and O3 writes the same, then its message, and ends with 134.
     /// </summary>
     [Theory]
     [MemberData(nameof(SystemErrors))]
-    public void Errors_of_the_system_end_the_program_like_on_dotnet(string[] options, string source, string output, string exception, string message)
+    public void Errors_of_the_system_end_the_program_like_on_dotnet(string[] options, string source, string output, string? exception, string message)
     {
         HostTarget.RequireLinux("the errors of glibc");
         using var directory = new TempDirectory();
         string launcher = Launcher(directory);
 
-        bool managed = true;
-        foreach (string[] program in Programs(directory, source, managed: true))
+        bool managed = exception != null;
+        foreach (string[] program in Programs(directory, source, managed))
         {
             using var process = StartWithOpenInput(launcher, [.. options, .. program]);
             string standardOutput = process.StandardOutput.ReadToEnd();
@@ -610,9 +617,10 @@ public class LinuxRuntimeTests
 
     /// <summary>
     /// <c>launcher [--default-sigpipe] [--nonblocking-output] [--stack-limit bytes] [--address-space-limit bytes]
-    /// [--output path] [--input path] [--close-output] [--nonblocking-input] program [arguments]</c> starts the program
-    /// with SIGPIPE at its default, with a non-blocking standard output, with a lower soft limit of the main thread's stack
-    /// or of the address space, with a file as standard output or input, without a standard output, or with a non-blocking
+    /// [--output path] [--input path] [--read-only-output path] [--write-only-input path] [--close-output] [--close-input]
+    /// [--nonblocking-input] program [arguments]</c> starts the program with SIGPIPE at its default, with a non-blocking
+    /// standard output, with a lower soft limit of the main thread's stack or of the address space, with a file as standard
+    /// output or input, also opened in the wrong direction, without a standard output or input, or with a non-blocking
     /// standard input. A shell cannot do the first: POSIX does not let it reset a signal that was ignored when it started.
     /// </summary>
     private static string Launcher(TempDirectory directory)
@@ -671,9 +679,21 @@ public class LinuxRuntimeTests
                     {
                         if (replace(0, argv[++i], O_RDONLY) != 0) return 125;
                     }
+                    else if (strcmp(argv[i], "--read-only-output") == 0)
+                    {
+                        if (replace(1, argv[++i], O_RDONLY) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--write-only-input") == 0)
+                    {
+                        if (replace(0, argv[++i], O_WRONLY) != 0) return 125;
+                    }
                     else if (strcmp(argv[i], "--close-output") == 0)
                     {
                         if (close(1) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--close-input") == 0)
+                    {
+                        if (close(0) != 0) return 125;
                     }
                     else if (strcmp(argv[i], "--nonblocking-input") == 0)
                     {

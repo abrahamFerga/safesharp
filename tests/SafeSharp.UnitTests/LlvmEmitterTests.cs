@@ -390,6 +390,7 @@ public class LlvmEmitterTests
         string writeAll = Function(module, "safesharp_write_all");
         Assert.StartsWith("\ndefine internal i1 @safesharp_write_all(i32 %descriptor, ptr %bytes, i64 %length) #0 {\n", writeAll);
         Assert.Contains("  %progress = icmp sgt i64 %written, 0\n  br i1 %progress, label %advance, label %stopped\n", writeAll);
+        Assert.Contains("advance:\n  %advanced = add i64 %offset, %written\n  br label %next\n", writeAll); // the rest follows
         Assert.Contains("  %failed = icmp slt i64 %written, 0\n  br i1 %failed, label %error, label %refused\n", writeAll); // write of 0
         Assert.Contains("  %interrupted = icmp eq i32 %code, 4\n  br i1 %interrupted, label %repeat, label %blocked\n", writeAll);
         Assert.Contains("  %busy = icmp eq i32 %code, 11\n  br i1 %busy, label %wait, label %closed\n", writeAll);
@@ -397,6 +398,35 @@ public class LlvmEmitterTests
         Assert.Contains("closed:\n  %broken = icmp eq i32 %code, 32\n  br i1 %broken, label %done, label %refused\n", writeAll);
         Assert.Contains("done:\n  ret i1 true\nrefused:\n  ret i1 false\n}\n", writeAll);
         Assert.Equal(1, Regex.Count(writeAll, "ret i1 true"));
+
+        Assert.Contains(
+            """
+
+            define internal i1 @safesharp_wait_for_output(i32 %descriptor) #0 {
+            entry:
+              %request = alloca { i32, i16, i16 }
+              br label %wait
+            wait:
+              %events = getelementptr { i32, i16, i16 }, ptr %request, i32 0, i32 1
+              %occurred = getelementptr { i32, i16, i16 }, ptr %request, i32 0, i32 2
+              store i32 %descriptor, ptr %request
+              store i16 4, ptr %events
+              store i16 0, ptr %occurred
+              %result = call i32 @poll(ptr %request, i64 1, i32 -1)
+              %failed = icmp slt i32 %result, 0
+              br i1 %failed, label %error, label %ready
+            error:
+              %code = call i32 @safesharp_error_number()
+              %interrupted = icmp eq i32 %code, 4
+              br i1 %interrupted, label %wait, label %give_up
+            give_up:
+              ret i1 false
+            ready:
+              ret i1 true
+            }
+
+            """,
+            module);
 
         string read = Function(module, "safesharp_read_input");
         Assert.Contains(
