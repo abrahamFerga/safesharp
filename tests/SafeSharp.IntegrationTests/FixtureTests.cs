@@ -27,7 +27,7 @@ internal sealed record Fixture(
     string ExpectedOutput)
 {
     /// <summary>The hosts whose tests run the fixture.</summary>
-    public static readonly string[] AllPlatforms = ["windows", "linux"];
+    public static readonly IReadOnlyList<string> AllPlatforms = ["windows", "linux"];
 
     /// <summary>The name of this host in <see cref="Platforms"/>.</summary>
     public static string HostPlatform => HostTarget.IsWindows ? "windows" : "linux";

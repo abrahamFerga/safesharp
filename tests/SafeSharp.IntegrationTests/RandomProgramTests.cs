@@ -26,7 +26,7 @@ public class RandomProgramTests
                 var result = DifferentialResult.Run(directory.Write("Program.cs", source));
                 managedResults.Add(result.Managed);
                 if (!result.Managed.StartsWith("exit ", StringComparison.Ordinal)
-                    || !ExitStatus.FitsInEightBits(result.Managed)
+                    || !ExitStatus.IsPortable(result.Managed)
                     || result.NativeO0 != result.Managed
                     || result.NativeO3 != result.Managed)
                 {

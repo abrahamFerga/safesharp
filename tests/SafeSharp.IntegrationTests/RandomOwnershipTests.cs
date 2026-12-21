@@ -119,7 +119,7 @@ public class RandomOwnershipTests
 
         var result = DifferentialResult.Run(source);
         Assert.StartsWith("exit ", result.Managed);
-        Assert.True(ExitStatus.FitsInEightBits(result.Managed), $"Linux cannot report the status: {result.Managed}");
+        Assert.True(ExitStatus.IsPortable(result.Managed), $"Linux cannot report the status unambiguously: {result.Managed}");
         Assert.Equal(new DifferentialResult(result.Managed, result.Managed, result.Managed), result);
         foreach (var level in new[] { OptimizationLevel.O0, OptimizationLevel.O3 })
         {

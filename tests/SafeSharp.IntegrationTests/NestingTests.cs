@@ -79,7 +79,7 @@ public class NestingTests
         var result = DifferentialResult.Run(directory.Write("p.cs", Nest(accepted)));
 
         Assert.StartsWith("exit ", result.Managed);
-        Assert.True(ExitStatus.FitsInEightBits(result.Managed), $"Linux cannot report the status: {result.Managed}");
+        Assert.True(ExitStatus.IsPortable(result.Managed), $"Linux cannot report the status unambiguously: {result.Managed}");
         Assert.Equal(new DifferentialResult(result.Managed, result.Managed, result.Managed), result);
 
         string Nest(int depth) => Program(start + Repeat(open, depth) + middle + Repeat(close, depth) + end);
