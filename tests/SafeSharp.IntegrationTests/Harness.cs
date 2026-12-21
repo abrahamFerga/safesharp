@@ -129,6 +129,7 @@ internal static class ManagedOracle
     /// <summary>
     /// Runs a program that may end with an exception, and writes the type of that exception to the standard error. The
     /// program runs inside a host that catches it, because Windows records unhandled exceptions in its event log.
+    /// After an exception the status is -1, which Linux reports as 255, so tests compare only the output and error output.
     /// </summary>
     public static ProcessResult ExecuteInHost(string assembly, string input = "") =>
         NativeProgram.RequireFinished(

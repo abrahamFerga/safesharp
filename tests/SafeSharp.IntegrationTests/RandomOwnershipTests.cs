@@ -101,8 +101,11 @@ public class RandomOwnershipTests
             var compilation = ManagedOracle.Compile(source, assembly);
             Assert.True(compilation.Succeeded, compilation.AllOutput);
             // In a process of its own, because the program writes its result.
-            if (ManagedOracle.ExecuteInHost(assembly).StandardError is { Length: > 0 } exception)
+            var managed = ManagedOracle.ExecuteInHost(assembly);
+            if (managed.StandardError is { Length: > 0 } exception)
             {
+                // The program writes only at its end, so a failure comes before any output.
+                Assert.Equal("", managed.StandardOutput);
                 foreach (var level in new[] { OptimizationLevel.O0, OptimizationLevel.O3 })
                 {
                     foreach (var run in new[] { CheckedHeap.Run(source, level).Process, CheckedHeap.Execute(CheckedHeap.EmitModule(source), level) })
