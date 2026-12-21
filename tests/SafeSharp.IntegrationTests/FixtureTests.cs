@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using SafeSharp.Backend.LLVM;
 
 namespace SafeSharp.IntegrationTests;
@@ -8,7 +10,11 @@ namespace SafeSharp.IntegrationTests;
 /// <param name="ManagedException">The type of the exception that ends the program on .NET.</param>
 /// <param name="NativeFailure">The message of the native program when it fails.</param>
 /// <param name="Input">What the program can read.</param>
-/// <param name="ExpectedOutput">Everything that it writes, also before a failure.</param>
+/// <param name="ExpectedOutput">
+/// Everything that it writes, also before a failure. "\r\n" in the metadata is the host's line end, as WriteLine writes
+/// it; a lone "\n" stays. That is right only while no fixture writes a carriage return itself (ADR-0015), which
+/// <see cref="FixtureRuleTests"/> checks.
+/// </param>
 internal sealed record Fixture(
     string Id,
     string Stage,
@@ -58,7 +64,7 @@ internal sealed record Fixture(
             root.TryGetProperty("managedException", out var managed) ? managed.GetString() : null,
             root.TryGetProperty("nativeFailure", out var native) ? native.GetString() : null,
             root.TryGetProperty("input", out var input) ? input.GetString()! : "",
-            root.TryGetProperty("expectedOutput", out var output) ? output.GetString()! : "")
+            root.TryGetProperty("expectedOutput", out var output) ? output.GetString()!.Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal) : "")
         {
             SourcePath = Path.ChangeExtension(metadataPath, ".cs"),
         };
@@ -133,7 +139,7 @@ public class FailingFixtureTests
 
         Assert.Equal((fixture.ExpectedOutput, fixture.ManagedException), (managed.StandardOutput, managed.StandardError));
         Assert.All(native, run => Assert.Equal(
-            (LlvmEmitter.FailureStatus, fixture.ExpectedOutput, $"safesharp: {fixture.NativeFailure}\r\n"),
+            (LlvmEmitter.FailureStatus, fixture.ExpectedOutput, $"safesharp: {fixture.NativeFailure}{HostTarget.LineEnd}"),
             (run.ExitCode, run.StandardOutput, run.StandardError)));
     }
 
@@ -152,6 +158,44 @@ public class FailingFixtureTests
             Assert.True(build.Succeeded, build.AllOutput);
             return NativeProgram.Execute(executable, fixture.Input);
         }
+    }
+}
+
+/// <summary>The rules that make the metadata of the fixtures mean the same on every host.</summary>
+public class FixtureRuleTests
+{
+    /// <summary>
+    /// The loader reads "\r\n" in an expected output as the host's line end (ADR-0015). That is right only if every "\r\n"
+    /// comes from WriteLine, so no fixture may write a carriage return itself: no constant text or character of a fixture
+    /// that runs contains one, and no expected output has one outside of "\r\n". Without this, a "\r\n" that a program
+    /// writes itself would be expected as "\n" on Linux.
+    /// </summary>
+    [Fact]
+    public void No_fixture_writes_a_carriage_return_itself()
+    {
+        var references = ManagedOracle.References.Select(r => MetadataReference.CreateFromFile(r)).ToArray();
+        var fixtures = Fixture.Load("differential").Values.Concat(Fixture.Load("failing").Values).ToArray();
+        var cancellation = TestContext.Current.CancellationToken;
+        var found = new List<string>();
+        foreach (var fixture in fixtures)
+        {
+            var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(fixture.SourcePath), path: fixture.SourcePath, cancellationToken: cancellation);
+            var model = CSharpCompilation.Create("fixture", [tree], references).GetSemanticModel(tree);
+            found.AddRange(tree.GetRoot(cancellation).DescendantNodes()
+                .Where(node => model.GetConstantValue(node, cancellation) is { HasValue: true, Value: string text } && text.Contains('\r')
+                    || model.GetConstantValue(node, cancellation) is { HasValue: true, Value: '\r' })
+                .Select(node => $"{fixture.Id}, line {node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: {node}"));
+
+            using var metadata = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(fixture.SourcePath, ".json")));
+            if (metadata.RootElement.TryGetProperty("expectedOutput", out var output)
+                && output.GetString()!.Replace("\r\n", "", StringComparison.Ordinal).Contains('\r'))
+            {
+                found.Add($"{fixture.Id}: a carriage return in the expected output");
+            }
+        }
+
+        Assert.InRange(fixtures.Length, 285, int.MaxValue); // All of them were read.
+        Assert.Empty(found);
     }
 }
 

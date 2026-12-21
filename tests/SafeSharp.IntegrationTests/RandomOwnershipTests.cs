@@ -107,7 +107,7 @@ public class RandomOwnershipTests
                     foreach (var run in new[] { CheckedHeap.Run(source, level).Process, CheckedHeap.Execute(CheckedHeap.EmitModule(source), level) })
                     {
                         Assert.Equal(
-                            (LlvmEmitter.FailureStatus, "", $"safesharp: {Failures[exception]}\r\n"),
+                            (LlvmEmitter.FailureStatus, "", $"safesharp: {Failures[exception]}{HostTarget.LineEnd}"),
                             (run.ExitCode, run.StandardOutput, run.StandardError));
                     }
                 }

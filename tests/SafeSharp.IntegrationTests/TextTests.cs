@@ -8,7 +8,7 @@ namespace SafeSharp.IntegrationTests;
 /// </summary>
 public class TextTests
 {
-    private const string Failure = "safesharp: character outside of ASCII\r\n";
+    private static readonly string Failure = $"safesharp: character outside of ASCII{HostTarget.LineEnd}";
 
     private const string Echo = """
         using System;

@@ -100,15 +100,18 @@ internal static class ManagedOracle
 
     public static string SdkVersion => Metadata("SdkVersion");
 
+    /// <summary>The reference assemblies of the pinned runtime, against which every managed program is compiled.</summary>
+    public static string[] References => Directory.GetFiles(
+        Path.Combine(Root, "packs", "Microsoft.NETCore.App.Ref", RuntimeVersion, "ref", "net10.0"), "*.dll");
+
     /// <summary>Compiles with the options that define the managed half of the language contract.</summary>
     public static ProcessResult Compile(string source, string output)
     {
-        string references = Path.Combine(Root, "packs", "Microsoft.NETCore.App.Ref", RuntimeVersion, "ref", "net10.0");
         string[] options =
         [
             "exec", CompilerPath, "/nologo", "/noconfig", "/nostdlib+", "/langversion:12", "/nullable:enable", "/checked-",
             "/unsafe-", "/deterministic+", "/target:exe", $"/out:{output}",
-            .. Directory.GetFiles(references, "*.dll").Select(r => $"/reference:{r}"),
+            .. References.Select(r => $"/reference:{r}"),
             source,
         ];
         var result = ProcessRunner.Run(DotNet, options, TimeSpan.FromMinutes(2));

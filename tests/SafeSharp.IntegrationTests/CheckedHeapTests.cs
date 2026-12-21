@@ -138,7 +138,7 @@ public class CheckedHeapTests
         string module = CheckedHeap.EmitModule(source);
 
         var run = CheckedHeap.RunModule(module, level);
-        Assert.Equal((LlvmEmitter.FailureStatus, "safesharp: index out of range\r\n"), (run.Process.ExitCode, run.Process.StandardError));
+        Assert.Equal((LlvmEmitter.FailureStatus, $"safesharp: index out of range{HostTarget.LineEnd}"), (run.Process.ExitCode, run.Process.StandardError));
         AssertCrashes(ReplaceOnce(module, "%valid = icmp ult i32 %index, %length", "%valid = icmp eq i32 0, 0"), level);
     }
 
@@ -154,7 +154,7 @@ public class CheckedHeapTests
         var result = CheckedHeap.Execute(module, level);
 
         // An access violation would mean that the null pointer was used.
-        Assert.Equal((LlvmEmitter.FailureStatus, "", "safesharp: out of memory\r\n"), (result.ExitCode, result.StandardOutput, result.StandardError));
+        Assert.Equal((LlvmEmitter.FailureStatus, "", $"safesharp: out of memory{HostTarget.LineEnd}"), (result.ExitCode, result.StandardOutput, result.StandardError));
     }
 
     private static void AssertCrashes(string module, OptimizationLevel level)

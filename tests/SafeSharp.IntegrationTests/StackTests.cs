@@ -99,7 +99,7 @@ public class StackTests
 
         var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit);
 
-        Assert.Equal((7, "1\r\n101\r\n102\r\n103\r\n104\r\n", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+        Assert.Equal((7, "1\r\n101\r\n102\r\n103\r\n104\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public class StackTests
 
         var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit);
 
-        Assert.Equal((StackOverflow, "start\r\n", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+        Assert.Equal((StackOverflow, $"start{HostTarget.LineEnd}", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
     /// <summary>
