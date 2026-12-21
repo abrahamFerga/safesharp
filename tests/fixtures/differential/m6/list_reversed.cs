@@ -45,6 +45,8 @@ static class Program
         list = Reverse(list);
         Console.WriteLine(Digits(in list));
         list = Reverse(Reverse(list));
-        return Digits(in list) % 1000;
+        int result = Digits(in list);
+        Console.WriteLine(result);
+        return result % 100;
     }
 }

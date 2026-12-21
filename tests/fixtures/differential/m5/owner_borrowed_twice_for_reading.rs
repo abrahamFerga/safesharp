@@ -7,5 +7,7 @@ fn main() {
     let first = &pair;
     let second = first;
     let field = &second.A;
-    std::process::exit(Read(first, &pair, field) + pair.Sum() + first.Sum());
+    let result = Read(first, &pair, field) + pair.Sum() + first.Sum();
+    println!("{}", result);
+    std::process::exit(result % 100);
 }

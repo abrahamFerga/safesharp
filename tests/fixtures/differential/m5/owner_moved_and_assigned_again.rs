@@ -11,5 +11,6 @@ fn main() {
         if i == 4 { continue; }
         sum = sum * 10 + Take(a);
     }
-    std::process::exit(sum);
+    println!("{}", sum);
+    std::process::exit(sum % 100);
 }

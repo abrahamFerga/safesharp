@@ -1,3 +1,5 @@
+using System;
+
 sealed class Box { public int Value; public Box(int value) { Value = value; } }
 
 static class Program
@@ -17,6 +19,7 @@ static class Program
             sum = sum * 10 + Take(a);
         }
 
-        return sum;
+        Console.WriteLine(sum);
+        return sum % 100;
     }
 }

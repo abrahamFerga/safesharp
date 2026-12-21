@@ -3,7 +3,8 @@
   "stage": "M5",
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
-  "expectedExitCode": 256,
+  "expectedExitCode": 56,
+  "expectedOutput": "256\r\n",
   "rustExpected": "accept",
   "expectedReason": "arrays are borrowed by functions and loops, and changed in place"
 }

@@ -14,5 +14,7 @@ fn main() {
     Grow(&mut items);
     let last = items.len() - 1;
     items[last] = 7;
-    std::process::exit(Sum(&items) * 10 + items.len() as i32);
+    let result = Sum(&items) * 10 + items.len() as i32;
+    println!("{}", result);
+    std::process::exit(result % 100);
 }
