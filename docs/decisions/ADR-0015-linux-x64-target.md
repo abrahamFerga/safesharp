@@ -251,6 +251,91 @@ Measured with .NET 10.0.12 on the VM:
 - Children started with `Process.Start` inherit SIGPIPE ignored. A native program started by the tests therefore ignores SIGPIPE even without the runtime's `signal` call, and a test of that call would pass vacuously. Step 4 must start such a test with SIGPIPE at its default, for example through `env --default-signal=PIPE` (coreutils 9.4 on the VM has it). A shell cannot do it: POSIX does not let a non-interactive shell reset a signal that was ignored when it started.
 - On `EAGAIN` .NET waits and tries again: a program that wrote 2,000,000 bytes into a non-blocking pipe with a slow reader wrote all of them and ended with 0.
 
+## Implementation of step 7 (2026-12-21)
+Done on a Claude Code cloud VM like the one above (glibc 2.39-0ubuntu8.12, gcc 13.3.0, .NET SDK 10.0.401), on the branch `claude/adoring-einstein-kr2mko`. Results per host are in STATUS.md. Nothing of step 7 needs a runtime function: every program in its tests has the form of `Return42`, so no test waits for step 4.
+
+### The identity check
+- Before this step, `emit-mir src/p.cs -o link/p.cs`, with `link` a symbolic link to `src`, exited with 0, and `src/p.cs` held the MIR afterwards. `emit-llvm` and `build` did the same.
+- `CliApplication.Publish` now receives the open source. On Linux it compares `stat` of the output path with `fstat` of the open source, and with `stat` of the source's path, before the output is produced and again just before the rename. If device and inode equal either, the command fails with SS300 "the output file '…' is the source file" and exit status 3, and nothing is written. The path that is checked is the path that the rename uses: `Path.GetFullPath` of the argument.
+- `stat` follows every symbolic link in the path, so a symbolic link to the source's folder, a symbolic link to the source itself and a hard link to it are all refused. `lstat` would not follow the last component.
+- The comparison with the source's path goes beyond the invariant above, which names only `fstat`. Editors often save by writing a new file and renaming it over the old one. If that happens while the compiler runs, the open source is the old file, and `-o link/p.cs` would replace the newly saved one. The comparison with `fstat` stays, for a source that was moved away after it was opened. Comparing `stat` with `stat` also does not depend on `stat` and `fstat` agreeing, which the review doubts for overlayfs on kernels before 4.19 (not reproducible here).
+- Fail closed. Only `ENOENT` means that there is no file to compare. Every other error is SS300 with the error's text, for example `ENOTDIR` or `ELOOP` for a link to itself; before, `rename` would have replaced such a link. A path with a null character is refused, because the C string would end there. On hosts other than Windows and Linux x64 every output command is now SS300; before, `emit-mir` worked there. A C library without the two functions is SS300 as well: glibc before 2.33, for example Ubuntu 20.04 and Debian 11 (2.31) or RHEL 8 (2.28), and every system without `libc.so.6`, such as musl.
+- Windows: `RefuseSource` returns at once, and the source stays open without write or delete sharing as before. Nothing else changes there.
+- Not detected: a change of the path between the second check and the rename. The check protects against mistakes, such as a link that the user forgot. It does not protect against another process that changes the folders while the compiler runs.
+
+### The P/Invoke
+`FileIdentity` (`src/SafeSharp.Cli/FileIdentity.cs`) is new trusted code in the compiler. .NET has no public API for the device and inode of a file. Equivalents were considered and rejected: `File.ResolveLinkTarget` and path arithmetic cannot see hard links, and `SystemNative_Stat` of .NET's own `libSystem.Native` is internal, with a layout that .NET may change.
+- `[DllImport("libc.so.6")]` for `stat` and `fstat`, with `SetLastError` for `errno`. The soname, because `/usr/lib/x86_64-linux-gnu/libc.so` on Ubuntu is a linker script (`file` reports ASCII text) that `dlopen` cannot load. The process has `libc.so.6` loaded already.
+- A `DllImportResolver` for the assembly binds `libc.so.6` with `NativeLibrary.Load("libc.so.6")`, which is `dlopen` of a bare name and returns the glibc that the process has loaded. Without it, .NET first searches every folder of native files that the host names (`NATIVE_DLL_SEARCH_DIRECTORIES`) and the folder of the assembly. A copy of the compiler with a planted `libc.so.6` next to it, whose `stat` reports every file as missing, called that `stat` and replaced the source. The first version used `[DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]`, which only drops the folder of the assembly. The review showed that it is not enough: without `safesharp.deps.json`, or with a dependency that has native files, the host names the compiler's folder, and the planted library was loaded again. With the resolver, a copy without `safesharp.deps.json` and with the planted library refused the source, and `strace -e trace=openat` showed that only `/lib/x86_64-linux-gnu/libc.so.6` was opened. Whoever can write into that folder can also replace `safesharp.dll`; the resolver keeps the check from depending on that folder anyway. Self-contained and single-file layouts were not tried.
+- The path is marshalled as UTF-8, like every file API of .NET on Linux.
+- The descriptor comes from the `SafeFileHandle` of the open source. A reference is held during the call (`DangerousAddRef`), so the descriptor cannot be closed and reused meanwhile, and it is passed as an `int`, the type of `fstat`'s parameter.
+- `struct stat` is a buffer of 144 bytes with explicit layout. Only `st_dev` (offset 0, 8 bytes) and `st_ino` (offset 8, 8 bytes) are read. Evidence on the VM:
+  - `bits/struct_stat.h` of glibc 2.39: on `__x86_64__`, `st_dev` (`__dev_t`), then `st_ino` (`__ino_t`), then `st_nlink` before `st_mode`, `int __pad0`, and three reserved `long` at the end. `__USE_TIME_BITS64` only applies to 32-bit targets.
+  - A C program compiled with gcc 13.3.0 printed `sizeof(struct stat) 144`, `st_dev offset 0 size 8`, `st_ino offset 8 size 8`, `st_nlink offset 16`, `st_mode offset 24`, alignment 8. With `-D_FILE_OFFSET_BITS=64` the first three are the same.
+  - `nm -D` of `libc.so.6`: `stat@@GLIBC_2.33`, `fstat@@GLIBC_2.33` (with the aliases `stat64` and `fstat64`), and the older `__xstat` and `__fxstat`.
+  - `FileIdentityTests` compiles such a program against the headers of the host on every Linux run and compares the offsets, the sizes and the size of the managed and the marshalled buffer. It also compares each identity with GNU `stat -L -c '%d %i'`, an independent reader of the same fields.
+
+### Tests
+| Test | Linux | Windows |
+| --- | --- | --- |
+| `Linux_source_cannot_be_overwritten_through_a_link`, 9 cases | `emit-mir`, `emit-llvm` and `build` through a symbolic link to the source's folder, a symbolic link to the source and a hard link: exit 3, the message, the source, the link and every entry of the folder unchanged. All 9 failed before the check (exit 0). | Skipped. `Source_cannot_be_overwritten_through_an_equivalent_path` stays. |
+| `Linux_output_path_is_checked_again_before_the_rename` | The link appears while the output is produced; `Publish` refuses. | Skipped |
+| `Linux_output_through_a_link_to_the_source_folder_is_written` | Only the source is refused: `-o link/p.mir` writes `src/p.mir`. | Skipped |
+| `Linux_output_is_not_the_file_that_the_source_path_names_now` | A new file is renamed over the source after it was opened; `Publish` refuses to replace it through the link. Failed before the review's correction. | Skipped |
+| `Linux_output_is_not_the_open_source_after_it_moved` | The source is moved after it was opened and another file takes its path; `Publish` refuses the moved source. | Skipped |
+| `Linux_output_that_is_the_source_is_refused_before_it_is_produced` | Nothing is produced for a path that already names the source. | Skipped |
+| `Linux_output_path_that_cannot_be_checked_is_refused` | `-o loop`, a symbolic link to itself: exit 3 with the text of `ELOOP`, the link and the source unchanged. | Skipped |
+| `Source_spellings_with_dots_are_refused_by_the_command_line`, 4 cases | `./p.cs` and `d/../p.cs` with `emit-mir`, `emit-llvm` and `build`: exit 2, the source unchanged. See "Deviations" below. | Runs, the same |
+| `Linux_files_in_the_current_directory_are_not_linked`, 7 cases | `libc.so`, `libc.a`, `libm.so`, `Scrt1.o`, `crti.o`, `crtn.o` and `crtbeginS.o` planted in the current directory, with `LIBRARY_PATH` and `COMPILER_PATH` set to `.` and `GCC_EXEC_PREFIX` to `./`. The build succeeds, the program exits with 42 and passes the ELF checks. | Skipped. `Libraries_in_the_current_directory_are_not_linked` stays. |
+| `Linux_tools_that_are_text_files_are_toolchain_errors`, 2 cases | `opt` and `llc` that are text files, with and without the executable bit: SS300 that names the tool and ends with the error of `execve`, "Exec format error" or "Permission denied". | Skipped |
+| `Processes_that_leave_their_output_open_are_bounded_by_the_timeout` | `/bin/sh -c "sleep 90 &"` through `HostTarget.Shell`. | Runs as before, `cmd /d /c` |
+| `ProcessRunnerTests` | `HostTarget.Shell("echo done")`, the same commands as before on both hosts. | Runs as before |
+| `A_failure_after_partial_output_publishes_nothing` | Passes an open source to `Publish`. | Runs; expects the source next to the output |
+| `FileIdentityTests`, 5 | The layout against the headers, identities against coreutils, errors other than `ENOENT`, and a planted `libc.so.6` next to a copy of the compiler, with and without `safesharp.deps.json`. The case without failed before the review's correction. | Skipped |
+| `Builds_leave_no_temporary_files` | Unchanged: steps 2 and 3 already set `TMPDIR` on Linux. The mutation below shows that it checks something there. | Runs as before |
+
+### Deliberate mutations
+Each was applied alone to the final code, the solution rebuilt, and the tests above run; the file was restored afterwards.
+
+| Mutation | Result |
+| --- | --- |
+| No identity check | Caught: 16 tests, among them the 9 link cases |
+| Compare only the paths (`fullPath` with the `FileStream`'s name) | Caught: 15 tests |
+| Do not follow the last symbolic link (`lstat`) | Caught: the 3 cases of a symbolic link to the source, `-o loop`, and 2 `FileIdentityTests`. The folder link is still caught: `lstat` follows the links before the last component. |
+| No second check before the rename | Caught by `Linux_output_path_is_checked_again_before_the_rename` |
+| No first check | Caught by `Linux_output_that_is_the_source_is_refused_before_it_is_produced` (survived before the review) |
+| Every error counts as a missing file | Caught by `Errors_other_than_a_missing_file_are_failures` and `-o loop` |
+| `RefuseSource` treats an error of `stat` as no file | Caught by `-o loop` (survived before the review) |
+| No comparison with the source's path | Caught by `Linux_output_is_not_the_file_that_the_source_path_names_now` |
+| `stat` of the source's path instead of `fstat` | Caught by `Linux_output_is_not_the_open_source_after_it_moved` (survived before the review) |
+| `st_ino` read at offset 16 | Caught: the layout test, the coreutils test, and `A_failure_after_partial_output_publishes_nothing`, because every output then had the identity of the source |
+| No resolver for `libc.so.6` | Caught: both cases of `A_libc_next_to_the_compiler_is_not_loaded` |
+| The work directory of the tools is not deleted | Caught by `Builds_leave_no_temporary_files`, through `TMPDIR` |
+| The tools inherit the environment | Caught by all 7 cases of `Linux_files_in_the_current_directory_are_not_linked`. gcc fails because `GCC_EXEC_PREFIX=./` hides its LTO plugin, not because it took a planted file. |
+| Survived: compare only the inode | Expected: a test would need the source and the output on two file systems with the same inode number. |
+| Survived: the tools run in the caller's directory | Expected, see the answer below. |
+
+### Independent review
+A separate agent that had not written the code reviewed the P/Invoke and the identity check adversarially, in its own copy of the repository, on 880cb64. It tried path spellings through `/proc/self/cwd` and `/proc/thread-self/cwd`, chains of links, links to `.`, `link/./p.cs` and `link//p.cs`, a trailing slash, dangling and looping links, a bind mount of the source's folder, the source given as `/dev/stdin` or `/proc/self/fd/N`, a working directory that is a symbolic link, non-UTF-8 bytes and a newline in names, a component of 300 bytes and a path of 4,200 bytes, a folder and a FIFO as output, and the temporary file. Each was refused, or was harmless where a link or a FIFO was replaced as such. It checked the layout itself with gcc, also with `-D_TIME_BITS=64`, and `typesizes.h`. Findings and what was done:
+- Should fix: the search-path attribute did not stop a planted `libc.so.6` when the host names the compiler's folder. Reproduced without `safesharp.deps.json` and with a native file in it. Corrected with the resolver above; the test now also runs without `safesharp.deps.json`.
+- Should fix: only the open source was compared. A source saved by rename during the compile was destroyed through `-o link/p.cs`; reproduced at several moments of an `emit-llvm`. Corrected: the source's path is compared too; test added.
+- Test gaps: errors of `stat` were not tested on the command line, `stat` of the path instead of `fstat` survived, and so did removing the first check. Three tests added; all three mutations are caught now.
+- Notes, recorded and not changed: older glibc fails closed (above); a code comment called the old `stat` an inline function, corrected; the window between the check and the rename, which also includes `File.Move`'s own `lstat`, does not matter for a check against mistakes, and in sticky folders `fs.protected_symlinks` blocks the known attacks; the refusal is reported as SS300, a code for the backend, although the cause is the user's path. The message names the path.
+- Not covered by the review: `EACCES`, because the VM runs as root; self-contained and single-file layouts; Windows.
+
+### Answer to the open question
+Whether `Unusable_tools_are_toolchain_errors` and the other review regressions cover what step 7 asks for on Linux:
+- `Unusable_tools_are_toolchain_errors` already ran on Linux and passed. It writes `opt` and `llc` without the executable bit and checks only for SS300, not the reason, and it never tries the executable bit. `Linux_tools_that_are_text_files_are_toolchain_errors` covers both and checks the reason.
+- `Builds_leave_no_temporary_files` already set `TMPDIR` on Linux since step 3, and it checks something there: keeping the work directory makes it fail.
+- `ProcessRunnerTests` already used `/bin/sh -c` on Linux. The timeout test did not run there; now it does.
+- `Libraries_in_the_current_directory_are_not_linked` and `Source_cannot_be_overwritten_through_an_equivalent_path` test Windows mechanisms and stay Windows-only; the Linux tests above replace them.
+- Linking: gcc and ld never search the current directory by themselves. With `gcc -print-file-name`, no planted file was found from the current directory without variables, nor with `LIBRARY_PATH=.` or `COMPILER_PATH=.`. With `GCC_EXEC_PREFIX=./`, gcc names the planted `crti.o`, `Scrt1.o`, `crtbeginS.o`, `libc.so` and `libm.so` in the current directory, and a link fails because the LTO plugin is not found there. So on Linux the private work directory of the tools cannot be observed through gcc, and its mutation survives. The test shows that neither the caller's directory together with the variables nor the variables alone reach gcc. `CliTests` checks the variables with absolute folders.
+
+### Deviations from the decision above
+- `./p.cs` and `d/../p.cs` exit with 2, not 3 as "Tests" says. `CommandLine.Parse` compares `Path.GetFullPath` of both paths before anything is opened, and that removes `.` and `..` without asking the file system. This check predates ADR-0015 and is shared with Windows; refusing such a spelling earlier, as invalid usage, is not weaker. Making these 3 would change Windows and `CliTests.Rejects_invalid_usage`. The owner may decide otherwise.
+- `d/../p.cs` with `d` a symbolic link to a subfolder of the source's folder does not reach the source: .NET removes `..` from the text of the path, so the output is `p.cs` next to `d`. The identity check stats the same normalized path that the rename uses.
+- The lexical comparison is case-insensitive on Linux too: `-o P.cs` for the source `p.cs` exits with 2, although on Linux these are two files. This only rejects more; it is unchanged.
+
 ## Alternatives
 - The official LLVM 19.1.0 release: 1.66 GB compressed, a different build than on Windows, but it includes clang and lld, and probably the sanitizer runtimes (not checked). It is a candidate for later sanitizer builds, which STATUS.md lists as missing.
 - Ubuntu's `llvm-19`: needs `apt` on the system, and it is 19.1.1.
@@ -297,4 +382,4 @@ Still open:
 - Sanitizer builds with the official LLVM release.
 - Whether .NET on Linux ignores SIGPIPE and waits on `EAGAIN`, and how `Process.ExitCode` reports signals: answered on 2026-12-21, see "Answers to the open questions" above.
 - How a test of step 4 starts a native program with SIGPIPE at its default, so that the runtime's own `signal` call is what the test sees (see "Answers to the open questions" above).
-- Whether `Unusable_tools_are_toolchain_errors` and the other review regressions cover what step 7 asks for on Linux.
+- Whether `Unusable_tools_are_toolchain_errors` and the other review regressions cover what step 7 asks for on Linux: answered on 2026-12-21, see "Implementation of step 7" above.
