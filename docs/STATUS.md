@@ -76,14 +76,25 @@ The 6 skipped tests apply to Windows only: `Ignores_linker_options_injected_thro
 
 Deliberate mutations, each alone, on the final code: removing the identity check, comparing only the paths, using `lstat` instead of `stat`, removing the first or the second check, treating every error as a missing file (in `FileIdentity` or in the command line), no comparison with the source's path, `stat` of the source's path instead of `fstat`, reading `st_ino` at the wrong offset, removing the resolver, keeping the tools' work directory, and passing the environment to the tools were all caught. Two survived, as expected: comparing only the inode (a test would need two file systems with equal inode numbers), and running the tools in the caller's directory (gcc never searches it by itself). Details and reasons: ADR-0015.
 
+Windows: reported by another Claude session that ran the suite in the owner's Windows session; this session did not observe the run. Commit accbe51, a clean detached checkout, Debug, Windows 11 Pro x64, SDK 10.0.401, no `SAFESHARP_*` variables, 2026-12-21, 8.2 minutes. Command:
+
+~~~bash
+dotnet test SafeSharp.slnx --logger trx --results-directory <a scratch folder>
+~~~
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 560 | 0 | 0 |
+| Integration | 1,209 | 0 | 45 |
+
+That session read the counts from the two TRX files. They are the counts predicted before the run: 1,254 integration tests, against 1,221 before step 7, of which 1,205 passed and 16 were skipped. What changes on Windows:
+- `CliApplication.Publish` takes the open source as a parameter, and `RefuseSource` returns at once on Windows. The source is opened as before.
+- `A_failure_after_partial_output_publishes_nothing` opens a source next to the output and expects two files.
+- `Processes_that_leave_their_output_open_are_bounded_by_the_timeout` and `ProcessRunnerTests` get their shell from `HostTarget.Shell`, the same `cmd /d /c` commands as before.
+- New on both hosts: the 4 cases of `Source_spellings_with_dots_are_refused_by_the_command_line`.
+- New and skipped on Windows, with the reason "Linux only": 24 cases in `ReviewRegressionTests` and 5 in `FileIdentityTests`. The skip reasons of `Libraries_in_the_current_directory_are_not_linked` and `Source_cannot_be_overwritten_through_an_equivalent_path` name the Linux tests.
+
 Not verified:
-- Windows. Nothing was run there. What changes there, for the owner's run:
-  - `CliApplication.Publish` takes the open source as a parameter, and `RefuseSource` returns at once on Windows. The source is opened as before.
-  - `A_failure_after_partial_output_publishes_nothing` opens a source next to the output and expects two files.
-  - `Processes_that_leave_their_output_open_are_bounded_by_the_timeout` and `ProcessRunnerTests` get their shell from `HostTarget.Shell`, the same `cmd /d /c` commands as before.
-  - New on both hosts: the 4 cases of `Source_spellings_with_dots_are_refused_by_the_command_line`.
-  - New and skipped on Windows, with the reason "Linux only": 24 cases in `ReviewRegressionTests` and 5 in `FileIdentityTests`. The skip reasons of `Libraries_in_the_current_directory_are_not_linked` and `Source_cannot_be_overwritten_through_an_equivalent_path` name the Linux tests.
-  - Prediction for `dotnet test SafeSharp.slnx` on Windows: 560 unit tests passed; 1,254 integration tests, 1,209 passed and 45 skipped (before: 1,221, with 1,205 passed and 16 skipped).
 - A change of the output path between the second check and the rename; see ADR-0015.
 - `./p.cs` and `d/../p.cs` exit with 2, not 3 as ADR-0015 planned; the command line refuses them before the identity check. The owner confirmed exit 2 on 2026-12-21; see ADR-0015, "Deviations".
 

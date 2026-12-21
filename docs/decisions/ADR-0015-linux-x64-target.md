@@ -252,7 +252,7 @@ Measured with .NET 10.0.12 on the VM:
 - On `EAGAIN` .NET waits and tries again: a program that wrote 2,000,000 bytes into a non-blocking pipe with a slow reader wrote all of them and ended with 0.
 
 ## Implementation of step 7 (2026-12-21)
-Done on a Claude Code cloud VM like the one above (glibc 2.39-0ubuntu8.12, gcc 13.3.0, .NET SDK 10.0.401), on the branch `claude/adoring-einstein-kr2mko`. Results per host are in STATUS.md. Nothing of step 7 needs a runtime function: every program in its tests has the form of `Return42`, so no test waits for step 4.
+Done on a Claude Code cloud VM like the one above (glibc 2.39-0ubuntu8.12, gcc 13.3.0, .NET SDK 10.0.401), on the branch `claude/adoring-einstein-kr2mko`. Results per host are in STATUS.md. On Windows, another Claude session ran the full suite on accbe51 in the owner's Windows session and reported the predicted counts: 560 unit tests passed, and of 1,254 integration tests 1,209 passed, none failed and 45 were skipped. This session did not observe that run. Nothing of step 7 needs a runtime function: every program in its tests has the form of `Return42`, so no test waits for step 4.
 
 ### The identity check
 - Before this step, `emit-mir src/p.cs -o link/p.cs`, with `link` a symbolic link to `src`, exited with 0, and `src/p.cs` held the MIR afterwards. `emit-llvm` and `build` did the same.
