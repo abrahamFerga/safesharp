@@ -79,7 +79,7 @@ Steps:
 2. Done: `Dictionary<K, V>` and `HashSet<T>` for the same values, except for floating-point keys, and searching and sorting. [ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md) has the members and the order of loops.
 3. After M8: collections of objects and strings, and `StringBuilder`. This also needs arrays of owners and strings that are created at run time. M8 decides how `people[0]` gives access to an object without moving it. Four parts, each with an ADR first:
    1. Arrays of objects, `Node?[]`: implemented, review open. [ADR-0018](decisions/ADR-0018-arrays-of-owners.md) has the rules.
-   2. Owners as type arguments, for `List<T>` and the other collections of objects: the library for any `T`, reading an element lends it, and `T?`.
+   2. Owners as type arguments, for `List<T>` and the other collections of objects: the library for any `T`, reading an element lends it, and `T?`. Designed, not implemented: [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules, the tests and the order of implementation.
    3. Strings that are created at run time, and `StringBuilder`.
    4. Collections of strings.
 

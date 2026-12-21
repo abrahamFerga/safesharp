@@ -22,3 +22,4 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0016](ADR-0016-dictionaries-and-sets.md) | `Dictionary<K, V>`, `HashSet<T>`, searching and sorting |
 | [ADR-0017](ADR-0017-lifetimes.md) | Lifetimes: loans that end at their last use, returned references, lent objects |
 | [ADR-0018](ADR-0018-arrays-of-owners.md) | Arrays of objects |
+| [ADR-0021](ADR-0021-owners-as-type-arguments.md) | Owners as type arguments: generic code for objects, and `List<T>`, `Stack<T>`, `Queue<T>` and `Dictionary<K, V>` of objects |
