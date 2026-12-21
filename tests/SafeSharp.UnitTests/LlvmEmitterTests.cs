@@ -216,9 +216,65 @@ public class LlvmEmitterTests
             + "target triple = \"x86_64-unknown-linux-gnu\"\n",
             module);
         Assert.Contains("\ndefine internal i32 @\"Program.Main()\"() #0 {\n", module);
-        Assert.Contains("\ndefine i32 @main() #0 {\nentry:\n  %status = call i32 @\"Program.Main()\"()\n  ret i32 %status\n}\n", module);
-        Assert.Equal(2, Regex.Count(module, "^define ", RegexOptions.Multiline));
-        Assert.DoesNotContain("declare", module);
+        Assert.Contains(
+            "\ndefine i32 @main() #0 {\nentry:\n  call void @safesharp_ignore_broken_pipe()\n"
+            + "  %status = call i32 @safesharp_run_main_thread(ptr @safesharp_main_thread)\n  ret i32 %status\n}\n",
+            module);
+        Assert.Contains(
+            "\ndefine internal ptr @safesharp_main_thread(ptr %status) #0 {\nentry:\n  %result = call i32 @\"Program.Main()\"()\n"
+            + "  store i32 %result, ptr %status\n  ret ptr null\n}\n",
+            module);
+        Assert.Equal(MinimalDeclarations, Declarations(module));
+    }
+
+    /// <summary>The functions of glibc that start the thread of a Linux program. Declared before their users.</summary>
+    private static readonly string[] ThreadDeclarations =
+    [
+        "declare i32 @pthread_attr_init(ptr)", "declare i32 @pthread_attr_setstacksize(ptr, i64)",
+        "declare i32 @pthread_attr_setguardsize(ptr, i64)", "declare i32 @pthread_create(ptr, ptr, ptr, ptr)",
+        "declare i32 @pthread_join(i64, ptr)",
+    ];
+
+    /// <summary>The declarations of a Linux program that only computes: the thread of the program and its failure.</summary>
+    private static readonly string[] MinimalDeclarations =
+    [
+        "declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare ptr @signal(i32, ptr)",
+        "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", .. ThreadDeclarations,
+    ];
+
+    [Fact]
+    public void Linux_thread_of_a_program_without_a_status_returns_0()
+    {
+        string module = Emit("static class Program { static void Main() { } }", NativeTarget.LinuxX64);
+
+        Assert.Contains(
+            "\ndefine internal ptr @safesharp_main_thread(ptr %status) #0 {\nentry:\n  call void @\"Program.Main()\"()\n"
+            + "  store i32 0, ptr %status\n  ret ptr null\n}\n",
+            module);
+        Assert.Contains("  %status = call i32 @safesharp_run_main_thread(ptr @safesharp_main_thread)\n  ret i32 %status\n}\n", module);
+    }
+
+    /// <summary>
+    /// ADR-0015, step 5: the main thread's stack depends on ulimit -s, so the program runs on a thread with the 64 MiB of
+    /// ADR-0010 and a guard of 64 KiB. Every call is checked, and a failure ends the program before any of its code runs.
+    /// </summary>
+    [Fact]
+    public void Linux_programs_run_on_a_thread_with_the_stack_of_windows()
+    {
+        string module = Emit(Return42, NativeTarget.LinuxX64);
+        string run = Regex.Match(module, @"\ndefine internal i32 @safesharp_run_main_thread\(ptr %program\) #0 \{\n.*?\n}\n", RegexOptions.Singleline).Value;
+
+        Assert.Contains("  %options = alloca [4 x i128]\n", run); // 64 bytes, aligned to 16 by i128:128 of the layout.
+        Assert.Contains("  %thread = alloca i64\n", run);
+        Assert.Contains("call i32 @pthread_attr_init(ptr %options)\n", run);
+        Assert.Contains("call i32 @pthread_attr_setstacksize(ptr %options, i64 67108864)\n", run);
+        Assert.Contains("call i32 @pthread_attr_setguardsize(ptr %options, i64 65536)\n", run);
+        Assert.Contains("call i32 @pthread_create(ptr %thread, ptr %options, ptr %program, ptr %status)\n", run);
+        Assert.Contains("call i32 @pthread_join(i64 %handle, ptr null)\n", run);
+        Assert.Equal(5, Regex.Count(run, @"(%\w+) = call i32 @pthread_\w+\(.*\)\n  %\w+ = icmp eq i32 \1, 0\n  br i1 %\w+, label %\w+, label %failed\n"));
+        Assert.Contains("failed:\n  call void @safesharp_fail_thread_not_started()\n", run);
+        string message = "safesharp: cannot start the main thread\\0A";
+        Assert.Contains($"@safesharp_message_thread_not_started = private constant [{message.Length - 2} x i8] c\"{message}\"\n", module);
     }
 
     /// <summary>MIR is the same for both targets; ADR-0015 lists the differences that the modules may have.</summary>
@@ -231,15 +287,28 @@ public class LlvmEmitterTests
         string windows = Emit(source, NativeTarget.WindowsX64);
         string linux = Emit(source, NativeTarget.LinuxX64);
 
-        string expected = windows
+        // The runtime, which differs by target, and main, which starts the program on a thread on Linux, are checked above.
+        string expected = WithoutRuntimeAndMain(windows)
             .Replace(Header(NativeTarget.WindowsX64), Header(NativeTarget.LinuxX64), StringComparison.Ordinal)
             .Replace(") {\n", ") #0 {\n", StringComparison.Ordinal)
-            + $"\n{ProbeAttributes}\n";
-        Assert.Equal(expected, linux);
+            + $"{ProbeAttributes}\n";
+        Assert.Equal(expected, WithoutRuntimeAndMain(linux));
+        Assert.Contains("  %status = call i32 @safesharp_run_main_thread(ptr @safesharp_main_thread)\n", linux);
+        Assert.DoesNotContain("@safesharp_main_thread", windows);
 
         static string Header(NativeTarget target) =>
             $"target datalayout = \"{target.DataLayout}\"\ntarget triple = \"{target.Triple}\"\n";
     }
+
+    /// <summary>The module without declarations, runtime functions, their constants and main, and without empty lines.</summary>
+    private static string WithoutRuntimeAndMain(string module) => Regex.Replace(
+        Regex.Replace(
+            module,
+            @"^(declare [^\n]*\n|@safesharp_[^\n]*\n|define (internal )?[^\n]*@(main|safesharp_\w+)\([^\n]*\{\n.*?\n}\n)",
+            "",
+            RegexOptions.Multiline | RegexOptions.Singleline),
+        "\n\n+",
+        "\n");
 
     /// <summary>As Environment.NewLine of .NET on each target. The same MIR gives both (ADR-0015).</summary>
     [Fact]
@@ -278,32 +347,31 @@ public class LlvmEmitterTests
     public void Linux_modules_declare_only_what_the_program_uses()
     {
         Assert.Equal(
-            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)"],
+            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", .. ThreadDeclarations],
             Declarations(Emit(EveryOwnerOperation, NativeTarget.LinuxX64)));
         Assert.Equal(
-            ["declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)"],
+            ["declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", .. ThreadDeclarations],
             Declarations(Emit(EveryNumber, NativeTarget.LinuxX64)));
-        Assert.Empty(Declarations(Emit(EveryOperation, NativeTarget.LinuxX64)));
+        Assert.Equal(MinimalDeclarations, Declarations(Emit(EveryOperation, NativeTarget.LinuxX64)));
     }
 
     /// <summary>
     /// As .NET does: a write to a closed pipe then fails and is ignored, instead of ending the program with SIGPIPE.
-    /// Writing the message of a failure is also a write; a program that reads can fail with one.
+    /// Writing the message of a failure is also a write, and every Linux program can fail to start its thread.
     /// </summary>
     [Theory]
-    [InlineData("static class Program { static int Main() { System.Console.Write(1); return 0; } }", true)]
-    [InlineData("static class Program { static int D(int a, int b) { return a / b; } static int Main() { return D(4, 2); } }", true)]
-    [InlineData("static class Program { static int Main() { return System.Console.Read(); } }", true)]
-    [InlineData(Return42, false)]
-    [InlineData(EveryOperation, false)]
-    public void Linux_programs_that_write_ignore_broken_pipes_before_anything_else(string source, bool writes)
+    [InlineData("static class Program { static int Main() { System.Console.Write(1); return 0; } }")]
+    [InlineData("static class Program { static int D(int a, int b) { return a / b; } static int Main() { return D(4, 2); } }")]
+    [InlineData("static class Program { static int Main() { return System.Console.Read(); } }")]
+    [InlineData(Return42)]
+    [InlineData(EveryOperation)]
+    public void Linux_programs_ignore_broken_pipes_before_anything_else(string source)
     {
         string module = Emit(source, NativeTarget.LinuxX64);
 
-        string main = module[module.IndexOf("\ndefine i32 @main() #0 {\nentry:\n", StringComparison.Ordinal)..];
-        Assert.Equal(writes, main.Contains("\nentry:\n  call void @safesharp_ignore_broken_pipe()\n", StringComparison.Ordinal));
-        Assert.Equal(writes ? 1 : 0, Regex.Count(module, "call void @safesharp_ignore_broken_pipe"));
-        Assert.Equal(writes, module.Contains("  %previous = call ptr @signal(i32 13, ptr inttoptr (i64 1 to ptr))\n", StringComparison.Ordinal));
+        Assert.Contains("\ndefine i32 @main() #0 {\nentry:\n  call void @safesharp_ignore_broken_pipe()\n  %status = call i32 @safesharp_run_main_thread(", module);
+        Assert.Equal(1, Regex.Count(module, "call void @safesharp_ignore_broken_pipe"));
+        Assert.Contains("  %previous = call ptr @signal(i32 13, ptr inttoptr (i64 1 to ptr))\n", module);
         Assert.DoesNotContain("@_setmode", module);
     }
 
@@ -341,7 +409,7 @@ public class LlvmEmitterTests
     [
         "declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)",
         "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)",
-        "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)",
+        "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", .. ThreadDeclarations,
     ];
 
     private static IEnumerable<string> Declarations(string module) =>

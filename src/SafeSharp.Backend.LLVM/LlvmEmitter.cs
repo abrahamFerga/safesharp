@@ -327,6 +327,12 @@ public static class LlvmEmitter
         public void EmitMain()
         {
             var entryPoint = program.Methods[program.EntryPoint.Index];
+            if (target == NativeTarget.LinuxX64)
+            {
+                EmitMainThread(entryPoint);
+                return;
+            }
+
             Functions.Append("\ndefine i32 @main() {\nentry:\n");
             foreach (string start in LlvmRuntime.StartFunctions.Where(Runtime.IsUsed))
             {
@@ -336,6 +342,26 @@ public static class LlvmEmitter
             Functions.Append(entryPoint.ReturnType == MirType.Void
                 ? $"  call void {Symbol(entryPoint)}()\n  ret i32 0\n}}\n"
                 : $"  %status = call i32 {Symbol(entryPoint)}()\n  ret i32 %status\n}}\n");
+        }
+
+        /// <summary>
+        /// On Linux, main runs the program on a thread with the stack of Windows (ADR-0015, step 5). The thread can fail to
+        /// start with a message, so SIGPIPE is ignored first, as in every program that writes.
+        /// </summary>
+        private void EmitMainThread(MirMethod entryPoint)
+        {
+            string run = Runtime.Use(LlvmRuntime.RunMainThread);
+            Functions.Append("\ndefine i32 @main() {\nentry:\n");
+            foreach (string start in LlvmRuntime.StartFunctions.Where(Runtime.IsUsed))
+            {
+                Functions.Append($"  call void {Runtime.Use(start)}()\n");
+            }
+
+            Functions.Append($"  %status = call i32 {run}(ptr @safesharp_main_thread)\n  ret i32 %status\n}}\n");
+            Functions.Append("\ndefine internal ptr @safesharp_main_thread(ptr %status) {\nentry:\n");
+            Functions.Append(entryPoint.ReturnType == MirType.Void
+                ? $"  call void {Symbol(entryPoint)}()\n  store i32 0, ptr %status\n  ret ptr null\n}}\n"
+                : $"  %result = call i32 {Symbol(entryPoint)}()\n  store i32 %result, ptr %status\n  ret ptr null\n}}\n");
         }
 
         private static bool OwnsMore(MirClass type) => type.Fields.Any(f => f.Type.IsOwner);

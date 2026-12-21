@@ -178,7 +178,7 @@ public class LinuxRuntimeTests
         foreach (int level in new[] { 0, 3 })
         {
             using var directory = new TempDirectory();
-            string executable = LinkedWithFakeSystem(directory, source, level);
+            string executable = LinkedWithFake(directory, source, level, FakeSystem);
             string log = directory.PathOf("calls.log");
 
             var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, directory.Root, environment =>
@@ -193,6 +193,112 @@ public class LinuxRuntimeTests
             Assert.Equal((status, output, error, false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
             Assert.Equal(calls.Split('|'), recorded);
         }
+    }
+
+    /// <summary>
+    /// Recursion that needs much more than 1 MiB of stack at O0 and at O3, but less than 64 MiB. Each object is freed after
+    /// the call, so that the optimizer cannot turn the recursion into a loop.
+    /// </summary>
+    private const string DeepRecursion = """
+        sealed class Box { public int Value; }
+        static class Program
+        {
+            static long Deep(int n, int end)
+            {
+                var box = new Box { Value = n };
+                long below = n == end ? 0 : Deep(n + 1, end);
+                return below + box.Value;
+            }
+
+            static int Main() { return (int)(Deep(0, 200000) % 97); }
+        }
+        """;
+
+    /// <summary>
+    /// ADR-0015, step 5: the program runs on a thread with a stack of 64 MiB, so the limit of the main thread, which
+    /// ulimit -s sets, does not matter. The launcher lowers it to 1 MiB; the control shows that the limit is in force.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Programs_have_their_own_stack_whatever_the_limit_of_the_main_thread(int level)
+    {
+        HostTarget.RequireLinux("ulimit -s and threads of glibc");
+        using var directory = new TempDirectory();
+        string launcher = Launcher(directory);
+
+        using (var shell = Start(launcher, "--stack-limit", "1048576", "/bin/sh", "-c", "ulimit -s"))
+        {
+            Assert.Equal(("1024\n", 0), (shell.StandardOutput.ReadToEnd(), shell.Finish()));
+        }
+
+        using var process = Start(launcher, "--stack-limit", "1048576", Native(directory, DeepRecursion, level));
+        string error = process.StandardError.ReadToEnd();
+        Assert.Equal(((int)(200000L * 200001 / 2 % 97), ""), (process.Finish(), error));
+    }
+
+    /// <summary>
+    /// If the thread cannot start, here because the address space is too small for its stack, the program ends with a
+    /// message and the status of a failure before any of its own code runs, instead of running on the main thread.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void A_program_whose_thread_cannot_start_ends_with_a_message(int level)
+    {
+        HostTarget.RequireLinux("threads of glibc");
+        using var directory = new TempDirectory();
+        string launcher = Launcher(directory);
+        string executable = Native(directory, Writer, level);
+
+        // The control: with enough address space the program runs.
+        Assert.Equal((7, "abcdefghij", ""), Run(launcher, "--address-space-limit", "1073741824", executable));
+        Assert.Equal((LlvmEmitter.FailureStatus, "", "safesharp: cannot start the main thread\n"), Run(launcher, "--address-space-limit", "33554432", executable));
+    }
+
+    public static TheoryData<string, string, string, string, int> ThreadScenarios => new()
+    {
+        // The call that fails, the calls, what reaches the standard output and error, status.
+        { "", "init -> 0|stack size 67108864 -> 0|guard size 65536 -> 0|create with stack 67108864 and guard 65536 -> 0|join -> 0", "abcdefghij", "", 7 },
+        { "init", "init -> 22", "", StartFailure, LlvmEmitter.FailureStatus },
+        { "stack size", "init -> 0|stack size 67108864 -> 22", "", StartFailure, LlvmEmitter.FailureStatus },
+        { "guard size", "init -> 0|stack size 67108864 -> 0|guard size 65536 -> 22", "", StartFailure, LlvmEmitter.FailureStatus },
+        { "create", "init -> 0|stack size 67108864 -> 0|guard size 65536 -> 0|create with stack 67108864 and guard 65536 -> 11", "", StartFailure, LlvmEmitter.FailureStatus },
+        { "join", "init -> 0|stack size 67108864 -> 0|guard size 65536 -> 0|create with stack 67108864 and guard 65536 -> 0|join -> 22", "abcdefghij", StartFailure, LlvmEmitter.FailureStatus },
+    };
+
+    private const string StartFailure = "safesharp: cannot start the main thread\n";
+
+    /// <summary>
+    /// The runtime, linked with fakes of the functions of glibc that start the thread. They do what glibc does, unless the
+    /// scenario makes one of them fail, and record the sizes in the attributes that the thread is created with.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ThreadScenarios))]
+    public void The_thread_is_started_and_awaited_with_every_result_of_the_system(string failing, string calls, string output, string error, int status)
+    {
+        HostTarget.RequireLinux("the fake replaces functions of glibc");
+        foreach (int level in new[] { 0, 3 })
+        {
+            using var directory = new TempDirectory();
+            string executable = LinkedWithFake(directory, Writer, level, FakeThreads);
+            string log = directory.PathOf("calls.log");
+
+            var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, directory.Root, environment =>
+            {
+                environment["FAKE_FAIL"] = failing;
+                environment["FAKE_LOG"] = log;
+            });
+
+            Assert.Equal((status, output, error, false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+            Assert.Equal(calls.Split('|'), File.ReadAllLines(log));
+        }
+    }
+
+    private static (int, string, string) Run(string program, params string[] arguments)
+    {
+        using var process = Start(program, arguments);
+        string output = process.StandardOutput.ReadToEnd();
+        string error = process.StandardError.ReadToEnd();
+        return (process.Finish(), output, error);
     }
 
     /// <summary>
@@ -214,6 +320,11 @@ public class LinuxRuntimeTests
             ["declare ptr @signal(i32, ptr)"] = "void (*(*const c_signal)(int, void (*)(int)))(int) = signal;",
             ["declare ptr @__errno_location()"] = "int *(*const c_errno_location)(void) = __errno_location;",
             ["declare i32 @poll(ptr, i64, i32)"] = "int (*const c_poll)(struct pollfd *, unsigned long, int) = poll;",
+            ["declare i32 @pthread_attr_init(ptr)"] = "int (*const c_attr_init)(pthread_attr_t *) = pthread_attr_init;",
+            ["declare i32 @pthread_attr_setstacksize(ptr, i64)"] = "int (*const c_attr_setstacksize)(pthread_attr_t *, unsigned long) = pthread_attr_setstacksize;",
+            ["declare i32 @pthread_attr_setguardsize(ptr, i64)"] = "int (*const c_attr_setguardsize)(pthread_attr_t *, unsigned long) = pthread_attr_setguardsize;",
+            ["declare i32 @pthread_create(ptr, ptr, ptr, ptr)"] = "int (*const c_create)(unsigned long *, const pthread_attr_t *, void *(*)(void *), void *) = pthread_create;",
+            ["declare i32 @pthread_join(i64, ptr)"] = "int (*const c_join)(unsigned long, void **) = pthread_join;",
         };
         var runtime = new LlvmRuntime(NativeTarget.LinuxX64);
         foreach (string name in LlvmRuntime.Names(NativeTarget.LinuxX64))
@@ -232,6 +343,7 @@ public class LinuxRuntimeTests
         string code = directory.Write("abi.c", $$"""
             #include <errno.h>
             #include <poll.h>
+            #include <pthread.h>
             #include <signal.h>
             #include <stddef.h>
             #include <stdlib.h>
@@ -249,10 +361,14 @@ public class LinuxRuntimeTests
                 && sizeof(((struct pollfd *)0)->revents) == 2 && sizeof(nfds_t) == 8, "the parts of poll");
             _Static_assert(sizeof(int) == 4 && sizeof(long) == 8 && sizeof(void *) == 8 && sizeof(size_t) == 8
                 && sizeof(ssize_t) == 8, "the sizes of the types");
+            _Static_assert(sizeof(pthread_attr_t) <= 64 && _Alignof(pthread_attr_t) <= 16, "pthread_attr_t fits into [4 x i128]");
+            _Static_assert(sizeof(pthread_t) == 8, "pthread_t is an i64");
+            _Static_assert(PTHREAD_STACK_MIN <= 67108864, "the stack of the thread is large enough");
 
             int main(void)
             {
                 (void)c_calloc; (void)c_free; (void)c_exit; (void)c_write; (void)c_read; (void)c_signal; (void)c_errno_location; (void)c_poll;
+                (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
                 return SIG_IGN == (void (*)(int)){{LlvmRuntime.IgnoreSignal}} ? 0 : 1;
             }
 
@@ -379,17 +495,28 @@ public class LinuxRuntimeTests
         SafeSharpCli.Build(directory.Write($"native{level}.cs", source), directory.PathOf($"native{level}"), level);
 
     /// <summary>
-    /// <c>launcher [--default-sigpipe] [--nonblocking-output] program [arguments]</c> starts the program with SIGPIPE at
-    /// its default, or with a non-blocking standard output. A shell cannot do the first: POSIX does not let it reset a
-    /// signal that was ignored when it started.
+    /// <c>launcher [--default-sigpipe] [--nonblocking-output] [--stack-limit bytes] [--address-space-limit bytes] program
+    /// [arguments]</c> starts the program with SIGPIPE at its default, with a non-blocking standard output, or with a lower
+    /// soft limit of the main thread's stack or of the address space. A shell cannot do the first: POSIX does not let it
+    /// reset a signal that was ignored when it started.
     /// </summary>
     private static string Launcher(TempDirectory directory)
     {
         string code = directory.Write("launcher.c", """
             #include <fcntl.h>
             #include <signal.h>
+            #include <stdlib.h>
             #include <string.h>
+            #include <sys/resource.h>
             #include <unistd.h>
+
+            static int limit(int resource, const char *value)
+            {
+                struct rlimit limits;
+                if (value == NULL || getrlimit(resource, &limits) != 0) return -1;
+                limits.rlim_cur = strtoull(value, NULL, 10);
+                return setrlimit(resource, &limits);
+            }
 
             int main(int argc, char **argv)
             {
@@ -405,6 +532,14 @@ public class LinuxRuntimeTests
                         int flags = fcntl(1, F_GETFL);
                         if (flags < 0 || fcntl(1, F_SETFL, flags | O_NONBLOCK) < 0) return 125;
                     }
+                    else if (strcmp(argv[i], "--stack-limit") == 0)
+                    {
+                        if (limit(RLIMIT_STACK, argv[++i]) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--address-space-limit") == 0)
+                    {
+                        if (limit(RLIMIT_AS, argv[++i]) != 0) return 125;
+                    }
                     else return 125;
                 }
 
@@ -417,8 +552,8 @@ public class LinuxRuntimeTests
         return Gcc(directory, ["-Wall", "-Werror", "-o", directory.PathOf("launcher"), code]);
     }
 
-    /// <summary>The pipeline of NativeBackend, with the fake system of fake.c linked into the executable.</summary>
-    private static string LinkedWithFakeSystem(TempDirectory directory, string source, int level)
+    /// <summary>The pipeline of NativeBackend, with a fake of functions of glibc linked into the executable.</summary>
+    private static string LinkedWithFake(TempDirectory directory, string source, int level, string fakeCode)
     {
         string module = directory.PathOf("p.ll");
         var emitted = SafeSharpCli.RunInProcess("emit-llvm", directory.Write("p.cs", source), "-o", module);
@@ -430,7 +565,7 @@ public class LinuxRuntimeTests
         }
 
         Tool(directory, toolchain.Llc, $"-O{level}", "-filetype=obj", "-relocation-model=pic", module, "-o", directory.PathOf("p.o"));
-        string fake = directory.Write("fake.c", FakeSystem);
+        string fake = directory.Write("fake.c", fakeCode);
         return Gcc(directory, ["-pie", "-Wall", "-Werror", "-o", directory.PathOf("p"), directory.PathOf("p.o"), fake]);
     }
 
@@ -544,6 +679,93 @@ public class LinuxRuntimeTests
             else abort();
             if (result < 0) record("poll %d %d %lu %d -> %d %s\n", requests[0].fd, requests[0].events, (unsigned long)count, timeout, result, name);
             else record("poll %d %d %lu %d -> %d\n", requests[0].fd, requests[0].events, (unsigned long)count, timeout, result);
+            return result;
+        }
+
+        """;
+
+    /// <summary>
+    /// Fakes of the functions that start the thread. Each does what glibc does, through the next definition of its name,
+    /// unless FAKE_FAIL names it; then it returns an error, as glibc would. A failing join waits for the thread first.
+    /// </summary>
+    private const string FakeThreads = """
+        #define _GNU_SOURCE
+        #include <dlfcn.h>
+        #include <errno.h>
+        #include <fcntl.h>
+        #include <pthread.h>
+        #include <stdarg.h>
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+        #include <sys/syscall.h>
+        #include <unistd.h>
+
+        static void record(const char *format, ...)
+        {
+            char line[256];
+            va_list arguments;
+            va_start(arguments, format);
+            int length = vsnprintf(line, sizeof line, format, arguments);
+            va_end(arguments);
+            int log = open(getenv("FAKE_LOG"), O_WRONLY | O_APPEND | O_CREAT, 0644);
+            if (log < 0 || length < 0 || syscall(SYS_write, log, line, (size_t)length) != length) abort();
+            close(log);
+        }
+
+        static int fails(const char *call)
+        {
+            const char *failing = getenv("FAKE_FAIL");
+            return failing != NULL && strcmp(failing, call) == 0;
+        }
+
+        static void *next(const char *name)
+        {
+            void *function = dlsym(RTLD_NEXT, name);
+            if (function == NULL) abort();
+            return function;
+        }
+
+        int pthread_attr_init(pthread_attr_t *attributes)
+        {
+            int (*real)(pthread_attr_t *) = next("pthread_attr_init");
+            int result = fails("init") ? EINVAL : real(attributes);
+            record("init -> %d\n", result);
+            return result;
+        }
+
+        int pthread_attr_setstacksize(pthread_attr_t *attributes, size_t size)
+        {
+            int (*real)(pthread_attr_t *, size_t) = next("pthread_attr_setstacksize");
+            int result = fails("stack size") ? EINVAL : real(attributes, size);
+            record("stack size %zu -> %d\n", size, result);
+            return result;
+        }
+
+        int pthread_attr_setguardsize(pthread_attr_t *attributes, size_t size)
+        {
+            int (*real)(pthread_attr_t *, size_t) = next("pthread_attr_setguardsize");
+            int result = fails("guard size") ? EINVAL : real(attributes, size);
+            record("guard size %zu -> %d\n", size, result);
+            return result;
+        }
+
+        int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*start)(void *), void *argument)
+        {
+            int (*real)(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *) = next("pthread_create");
+            size_t stack = 0, guard = 0;
+            if (pthread_attr_getstacksize(attributes, &stack) != 0 || pthread_attr_getguardsize(attributes, &guard) != 0) abort();
+            int result = fails("create") ? EAGAIN : real(thread, attributes, start, argument);
+            record("create with stack %zu and guard %zu -> %d\n", stack, guard, result);
+            return result;
+        }
+
+        int pthread_join(pthread_t thread, void **value)
+        {
+            int (*real)(pthread_t, void **) = next("pthread_join");
+            int result = real(thread, value);
+            if (result == 0 && fails("join")) result = EINVAL;
+            record("join -> %d\n", result);
             return result;
         }
 

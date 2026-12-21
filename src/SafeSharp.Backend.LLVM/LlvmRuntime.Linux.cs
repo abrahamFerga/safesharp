@@ -11,6 +11,10 @@ internal sealed partial class LlvmRuntime
     /// <summary>Called first by <c>main</c> of a Linux program that writes, see <see cref="StartFunctions"/>.</summary>
     public const string IgnoreBrokenPipe = "ignore_broken_pipe";
 
+    /// <summary>Runs the program on a thread of its own and returns its status; <c>main</c> calls it (ADR-0015, step 5).</summary>
+    public const string RunMainThread = "run_main_thread";
+
+    private const string ThreadNotStarted = "thread_not_started";
     private const string WriteAll = "write_all";
     private const string WaitForOutput = "wait_for_output";
     private const string ErrorNumber = "error_number";
@@ -33,6 +37,12 @@ internal sealed partial class LlvmRuntime
 
     /// <summary><c>struct pollfd</c>: the descriptor, the events to wait for, and those that occurred.</summary>
     internal const string PollRequest = "{ i32, i16, i16 }";
+
+    /// <summary>The stack of the program's thread: the 64 MiB that the linker reserves on Windows (ADR-0010).</summary>
+    internal const long ThreadStack = 64L * 1024 * 1024;
+
+    /// <summary>The guard area below the stack, which no frame can jump over: every function has stack probes.</summary>
+    internal const long ThreadGuard = 64 * 1024;
 
     /// <summary>The functions that <c>main</c> calls before the program, if the program uses them.</summary>
     public static readonly string[] StartFunctions = [SetBinaryMode, IgnoreBrokenPipe];
@@ -202,6 +212,55 @@ internal sealed partial class LlvmRuntime
               %ascii = call i8 @safesharp_to_ascii(i16 %wide)
               %character = zext i8 %ascii to i32
               ret i32 %character
+            }
+            """),
+
+        Message(ThreadNotStarted, "cannot start the main thread"),
+
+        // The stack of the main thread is what ulimit -s says, often 8 MiB. The program therefore runs on a thread with
+        // the stack of Windows, and main waits for it. pthread_attr_t is 56 bytes; [4 x i128] has 64, aligned to 16 by the
+        // data layout. pthread_t is an unsigned long. %program stores the status at the address that it is given; joining
+        // the thread makes the store visible here. If any call fails, the program ends with a message; until the thread has
+        // started, none of the program's own code has run. pthread_join cannot fail for a thread that was just created.
+        new(RunMainThread, [ThreadNotStarted], $$"""
+            declare i32 @pthread_attr_init(ptr)
+            declare i32 @pthread_attr_setstacksize(ptr, i64)
+            declare i32 @pthread_attr_setguardsize(ptr, i64)
+            declare i32 @pthread_create(ptr, ptr, ptr, ptr)
+            declare i32 @pthread_join(i64, ptr)
+
+            define internal i32 @safesharp_run_main_thread(ptr %program) {
+            entry:
+              %options = alloca [4 x i128]
+              %thread = alloca i64
+              %status = alloca i32
+              store i32 0, ptr %status
+              %initialized = call i32 @pthread_attr_init(ptr %options)
+              %initialized_ok = icmp eq i32 %initialized, 0
+              br i1 %initialized_ok, label %size, label %failed
+            size:
+              %sized = call i32 @pthread_attr_setstacksize(ptr %options, i64 {{ThreadStack}})
+              %sized_ok = icmp eq i32 %sized, 0
+              br i1 %sized_ok, label %guard, label %failed
+            guard:
+              %guarded = call i32 @pthread_attr_setguardsize(ptr %options, i64 {{ThreadGuard}})
+              %guarded_ok = icmp eq i32 %guarded, 0
+              br i1 %guarded_ok, label %create, label %failed
+            create:
+              %created = call i32 @pthread_create(ptr %thread, ptr %options, ptr %program, ptr %status)
+              %created_ok = icmp eq i32 %created, 0
+              br i1 %created_ok, label %join, label %failed
+            join:
+              %handle = load i64, ptr %thread
+              %joined = call i32 @pthread_join(i64 %handle, ptr null)
+              %joined_ok = icmp eq i32 %joined, 0
+              br i1 %joined_ok, label %done, label %failed
+            done:
+              %result = load i32, ptr %status
+              ret i32 %result
+            failed:
+              call void @safesharp_fail_{{ThreadNotStarted}}()
+              br label %failed
             }
             """),
     ];
