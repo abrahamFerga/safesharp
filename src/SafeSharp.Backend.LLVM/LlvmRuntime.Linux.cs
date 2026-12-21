@@ -14,6 +14,9 @@ internal sealed partial class LlvmRuntime
     /// <summary>Runs the program on a thread of its own and returns its status; <c>main</c> calls it (ADR-0015, step 5).</summary>
     public const string RunMainThread = "run_main_thread";
 
+    /// <summary>Called by <c>main</c> of a Linux program that allocates, before its thread starts.</summary>
+    public const string UseOneHeap = "use_one_heap";
+
     private const string ThreadNotStarted = "thread_not_started";
     private const string WriteAll = "write_all";
     private const string WaitForOutput = "wait_for_output";
@@ -41,11 +44,17 @@ internal sealed partial class LlvmRuntime
     /// <summary>The stack of the program's thread: the 64 MiB that the linker reserves on Windows (ADR-0010).</summary>
     internal const long ThreadStack = 64L * 1024 * 1024;
 
-    /// <summary>The guard area below the stack, which no frame can jump over: every function has stack probes.</summary>
+    /// <summary>
+    /// The guard area below the stack. No frame of the program can jump over it, because every function of the module has
+    /// stack probes; the frames of glibc that run on the thread are small.
+    /// </summary>
     internal const long ThreadGuard = 64 * 1024;
 
+    /// <summary><c>M_ARENA_MAX</c> of glibc's <c>malloc.h</c>, the option of <c>mallopt</c> that limits the arenas.</summary>
+    internal const int ArenaLimit = -8;
+
     /// <summary>The functions that <c>main</c> calls before the program, if the program uses them.</summary>
-    public static readonly string[] StartFunctions = [SetBinaryMode, IgnoreBrokenPipe];
+    public static readonly string[] StartFunctions = [SetBinaryMode, IgnoreBrokenPipe, UseOneHeap];
 
     /// <summary>The functions of the Windows table that call the C runtime of Windows.</summary>
     private static readonly HashSet<string> WindowsOnly = [CWrite, CRead, SetBinaryMode, Fail, WriteBytes, ReadInput];
@@ -219,9 +228,29 @@ internal sealed partial class LlvmRuntime
 
         // The stack of the main thread is what ulimit -s says, often 8 MiB. The program therefore runs on a thread with
         // the stack of Windows, and main waits for it. pthread_attr_t is 56 bytes; [4 x i128] has 64, aligned to 16 by the
-        // data layout. pthread_t is an unsigned long. %program stores the status at the address that it is given; joining
-        // the thread makes the store visible here. If any call fails, the program ends with a message; until the thread has
+        // data layout. pthread_t is an unsigned long. %program stores the status at the address that it is given before it
+        // returns; joining the thread makes the store visible here. If any call fails, the program ends with a message; until the thread has
         // started, none of the program's own code has run. pthread_join cannot fail for a thread that was just created.
+        // On a thread other than the first, glibc's malloc creates an arena of its own, which reserves 192 MiB of address
+        // space. Under a lower RLIMIT_AS that fails, and malloc then maps each object on its own until it runs out. With
+        // one arena the thread uses the heap of the first thread, as the program did before it had a thread of its own.
+        // mallopt returns 1 if it accepted the option.
+        new(UseOneHeap, [ThreadNotStarted], $$"""
+            declare i32 @mallopt(i32, i32)
+
+            define internal void @safesharp_{{UseOneHeap}}() {
+            entry:
+              %limited = call i32 @mallopt(i32 {{ArenaLimit}}, i32 1)
+              %limited_ok = icmp eq i32 %limited, 1
+              br i1 %limited_ok, label %done, label %failed
+            done:
+              ret void
+            failed:
+              call void @safesharp_fail_{{ThreadNotStarted}}()
+              br label %failed
+            }
+            """),
+
         new(RunMainThread, [ThreadNotStarted], $$"""
             declare i32 @pthread_attr_init(ptr)
             declare i32 @pthread_attr_setstacksize(ptr, i64)
@@ -234,7 +263,6 @@ internal sealed partial class LlvmRuntime
               %options = alloca [4 x i128]
               %thread = alloca i64
               %status = alloca i32
-              store i32 0, ptr %status
               %initialized = call i32 @pthread_attr_init(ptr %options)
               %initialized_ok = icmp eq i32 %initialized, 0
               br i1 %initialized_ok, label %size, label %failed

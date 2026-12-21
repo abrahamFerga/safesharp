@@ -254,6 +254,39 @@ public class LinuxRuntimeTests
         Assert.Equal((LlvmEmitter.FailureStatus, "", "safesharp: cannot start the main thread\n"), Run(launcher, "--address-space-limit", "33554432", executable));
     }
 
+    /// <summary>100,000 small objects, a few MiB of heap.</summary>
+    private const string ManyObjects = """
+        sealed class Node { public int Value; public Node? Next; }
+        static class Program
+        {
+            static int Main()
+            {
+                Node? head = null;
+                for (int i = 0; i < 100000; i++) { head = new Node { Value = i, Next = head }; }
+                long sum = 0;
+                for (Node? node = head; node != null; node = node.Next) { sum += node.Value; }
+                return (int)(sum % 251);
+            }
+        }
+        """;
+
+    /// <summary>
+    /// The thread uses the heap of the first thread. Its own arena would reserve 192 MiB of address space, and under a
+    /// lower limit glibc's malloc would fall back to a mapping for each object and soon fail: "out of memory" at 96 MiB,
+    /// where the program needs a few MiB of heap besides its stack of 64 MiB.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Programs_that_allocate_need_no_address_space_beyond_their_stack_and_heap(int level)
+    {
+        HostTarget.RequireLinux("RLIMIT_AS and the arenas of glibc's malloc");
+        using var directory = new TempDirectory();
+
+        Assert.Equal(
+            ((int)(99999L * 100000 / 2 % 251), "", ""),
+            Run(Launcher(directory), "--address-space-limit", "100663296", Native(directory, ManyObjects, level)));
+    }
+
     public static TheoryData<string, string, string, string, int> ThreadScenarios => new()
     {
         // The call that fails, the calls, what reaches the standard output and error, status.
@@ -320,6 +353,7 @@ public class LinuxRuntimeTests
             ["declare ptr @signal(i32, ptr)"] = "void (*(*const c_signal)(int, void (*)(int)))(int) = signal;",
             ["declare ptr @__errno_location()"] = "int *(*const c_errno_location)(void) = __errno_location;",
             ["declare i32 @poll(ptr, i64, i32)"] = "int (*const c_poll)(struct pollfd *, unsigned long, int) = poll;",
+            ["declare i32 @mallopt(i32, i32)"] = "int (*const c_mallopt)(int, int) = mallopt;",
             ["declare i32 @pthread_attr_init(ptr)"] = "int (*const c_attr_init)(pthread_attr_t *) = pthread_attr_init;",
             ["declare i32 @pthread_attr_setstacksize(ptr, i64)"] = "int (*const c_attr_setstacksize)(pthread_attr_t *, unsigned long) = pthread_attr_setstacksize;",
             ["declare i32 @pthread_attr_setguardsize(ptr, i64)"] = "int (*const c_attr_setguardsize)(pthread_attr_t *, unsigned long) = pthread_attr_setguardsize;",
@@ -342,6 +376,7 @@ public class LinuxRuntimeTests
         using var directory = new TempDirectory();
         string code = directory.Write("abi.c", $$"""
             #include <errno.h>
+            #include <malloc.h>
             #include <poll.h>
             #include <pthread.h>
             #include <signal.h>
@@ -363,12 +398,13 @@ public class LinuxRuntimeTests
                 && sizeof(ssize_t) == 8, "the sizes of the types");
             _Static_assert(sizeof(pthread_attr_t) <= 64 && _Alignof(pthread_attr_t) <= 16, "pthread_attr_t fits into [4 x i128]");
             _Static_assert(sizeof(pthread_t) == 8, "pthread_t is an i64");
+            _Static_assert(M_ARENA_MAX == -8, "the option of mallopt that limits the arenas");
             _Static_assert(PTHREAD_STACK_MIN <= 67108864, "the stack of the thread is large enough");
 
             int main(void)
             {
                 (void)c_calloc; (void)c_free; (void)c_exit; (void)c_write; (void)c_read; (void)c_signal; (void)c_errno_location; (void)c_poll;
-                (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
+                (void)c_mallopt; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
                 return SIG_IGN == (void (*)(int)){{LlvmRuntime.IgnoreSignal}} ? 0 : 1;
             }
 
@@ -701,6 +737,9 @@ public class LinuxRuntimeTests
         #include <sys/syscall.h>
         #include <unistd.h>
 
+        /// The fake itself failed; 99 is no status of a SafeSharp program.
+        static void broken(void) { _exit(99); }
+
         static void record(const char *format, ...)
         {
             char line[256];
@@ -709,7 +748,7 @@ public class LinuxRuntimeTests
             int length = vsnprintf(line, sizeof line, format, arguments);
             va_end(arguments);
             int log = open(getenv("FAKE_LOG"), O_WRONLY | O_APPEND | O_CREAT, 0644);
-            if (log < 0 || length < 0 || syscall(SYS_write, log, line, (size_t)length) != length) abort();
+            if (log < 0 || length < 0 || syscall(SYS_write, log, line, (size_t)length) != length) broken();
             close(log);
         }
 
@@ -722,7 +761,7 @@ public class LinuxRuntimeTests
         static void *next(const char *name)
         {
             void *function = dlsym(RTLD_NEXT, name);
-            if (function == NULL) abort();
+            if (function == NULL) broken();
             return function;
         }
 
@@ -754,7 +793,7 @@ public class LinuxRuntimeTests
         {
             int (*real)(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *) = next("pthread_create");
             size_t stack = 0, guard = 0;
-            if (pthread_attr_getstacksize(attributes, &stack) != 0 || pthread_attr_getguardsize(attributes, &guard) != 0) abort();
+            if (pthread_attr_getstacksize(attributes, &stack) != 0 || pthread_attr_getguardsize(attributes, &guard) != 0) broken();
             int result = fails("create") ? EAGAIN : real(thread, attributes, start, argument);
             record("create with stack %zu and guard %zu -> %d\n", stack, guard, result);
             return result;

@@ -346,11 +346,17 @@ public static class LlvmEmitter
 
         /// <summary>
         /// On Linux, main runs the program on a thread with the stack of Windows (ADR-0015, step 5). The thread can fail to
-        /// start with a message, so SIGPIPE is ignored first, as in every program that writes.
+        /// start with a message, so SIGPIPE is ignored first, as in every program that writes. A program that allocates
+        /// keeps the heap of the first thread.
         /// </summary>
         private void EmitMainThread(MirMethod entryPoint)
         {
             string run = Runtime.Use(LlvmRuntime.RunMainThread);
+            if (Runtime.IsUsed(LlvmRuntime.Allocate))
+            {
+                Runtime.Use(LlvmRuntime.UseOneHeap);
+            }
+
             Functions.Append("\ndefine i32 @main() {\nentry:\n");
             foreach (string start in LlvmRuntime.StartFunctions.Where(Runtime.IsUsed))
             {

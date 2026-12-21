@@ -264,17 +264,84 @@ public class LlvmEmitterTests
         string module = Emit(Return42, NativeTarget.LinuxX64);
         string run = Regex.Match(module, @"\ndefine internal i32 @safesharp_run_main_thread\(ptr %program\) #0 \{\n.*?\n}\n", RegexOptions.Singleline).Value;
 
-        Assert.Contains("  %options = alloca [4 x i128]\n", run); // 64 bytes, aligned to 16 by i128:128 of the layout.
-        Assert.Contains("  %thread = alloca i64\n", run);
-        Assert.Contains("call i32 @pthread_attr_init(ptr %options)\n", run);
-        Assert.Contains("call i32 @pthread_attr_setstacksize(ptr %options, i64 67108864)\n", run);
-        Assert.Contains("call i32 @pthread_attr_setguardsize(ptr %options, i64 65536)\n", run);
-        Assert.Contains("call i32 @pthread_create(ptr %thread, ptr %options, ptr %program, ptr %status)\n", run);
-        Assert.Contains("call i32 @pthread_join(i64 %handle, ptr null)\n", run);
-        Assert.Equal(5, Regex.Count(run, @"(%\w+) = call i32 @pthread_\w+\(.*\)\n  %\w+ = icmp eq i32 \1, 0\n  br i1 %\w+, label %\w+, label %failed\n"));
-        Assert.Contains("failed:\n  call void @safesharp_fail_thread_not_started()\n", run);
+        // The whole function: each call, its arguments, and the check of its result, which a Windows host can test only here.
+        // [4 x i128] has 64 bytes, aligned to 16 by i128:128 of the layout; pthread_attr_t has 56 and needs 8.
+        Assert.Equal(
+            """
+
+            define internal i32 @safesharp_run_main_thread(ptr %program) #0 {
+            entry:
+              %options = alloca [4 x i128]
+              %thread = alloca i64
+              %status = alloca i32
+              %initialized = call i32 @pthread_attr_init(ptr %options)
+              %initialized_ok = icmp eq i32 %initialized, 0
+              br i1 %initialized_ok, label %size, label %failed
+            size:
+              %sized = call i32 @pthread_attr_setstacksize(ptr %options, i64 67108864)
+              %sized_ok = icmp eq i32 %sized, 0
+              br i1 %sized_ok, label %guard, label %failed
+            guard:
+              %guarded = call i32 @pthread_attr_setguardsize(ptr %options, i64 65536)
+              %guarded_ok = icmp eq i32 %guarded, 0
+              br i1 %guarded_ok, label %create, label %failed
+            create:
+              %created = call i32 @pthread_create(ptr %thread, ptr %options, ptr %program, ptr %status)
+              %created_ok = icmp eq i32 %created, 0
+              br i1 %created_ok, label %join, label %failed
+            join:
+              %handle = load i64, ptr %thread
+              %joined = call i32 @pthread_join(i64 %handle, ptr null)
+              %joined_ok = icmp eq i32 %joined, 0
+              br i1 %joined_ok, label %done, label %failed
+            done:
+              %result = load i32, ptr %status
+              ret i32 %result
+            failed:
+              call void @safesharp_fail_thread_not_started()
+              br label %failed
+            }
+
+            """,
+            run);
         string message = "safesharp: cannot start the main thread\\0A";
         Assert.Contains($"@safesharp_message_thread_not_started = private constant [{message.Length - 2} x i8] c\"{message}\"\n", module);
+        Assert.DoesNotContain("mallopt", module);
+    }
+
+    /// <summary>
+    /// On a thread other than the first, glibc's malloc would create an arena of its own, which reserves 192 MiB of
+    /// address space; under a lower RLIMIT_AS each allocation then falls back to mmap, and the program soon runs out of
+    /// memory. A program that allocates therefore keeps the one heap of the first thread (ADR-0015, step 5).
+    /// </summary>
+    [Fact]
+    public void Linux_programs_that_allocate_use_one_heap()
+    {
+        string module = Emit(EveryOwnerOperation, NativeTarget.LinuxX64);
+
+        Assert.Contains(
+            "\ndefine i32 @main() #0 {\nentry:\n  call void @safesharp_ignore_broken_pipe()\n  call void @safesharp_use_one_heap()\n"
+            + "  %status = call i32 @safesharp_run_main_thread(ptr @safesharp_main_thread)\n",
+            module);
+        Assert.Contains(
+            """
+
+            define internal void @safesharp_use_one_heap() #0 {
+            entry:
+              %limited = call i32 @mallopt(i32 -8, i32 1)
+              %limited_ok = icmp eq i32 %limited, 1
+              br i1 %limited_ok, label %done, label %failed
+            done:
+              ret void
+            failed:
+              call void @safesharp_fail_thread_not_started()
+              br label %failed
+            }
+
+            """,
+            module);
+        Assert.Contains("declare i32 @mallopt(i32, i32)\n", module);
+        Assert.Contains("call void @safesharp_use_one_heap()", Emit(EveryArrayOperation, NativeTarget.LinuxX64));
     }
 
     /// <summary>MIR is the same for both targets; ADR-0015 lists the differences that the modules may have.</summary>
@@ -347,7 +414,7 @@ public class LlvmEmitterTests
     public void Linux_modules_declare_only_what_the_program_uses()
     {
         Assert.Equal(
-            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", .. ThreadDeclarations],
+            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", "declare i32 @mallopt(i32, i32)", .. ThreadDeclarations],
             Declarations(Emit(EveryOwnerOperation, NativeTarget.LinuxX64)));
         Assert.Equal(
             ["declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", .. ThreadDeclarations],
@@ -409,7 +476,7 @@ public class LlvmEmitterTests
     [
         "declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)",
         "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)",
-        "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", .. ThreadDeclarations,
+        "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", "declare i32 @mallopt(i32, i32)", .. ThreadDeclarations,
     ];
 
     private static IEnumerable<string> Declarations(string module) =>
