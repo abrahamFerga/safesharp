@@ -38,14 +38,14 @@ Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1
 - ADR-0001 to ADR-0018. ADR-0004 (self-hosting direction) was accepted by the owner; nothing of it is implemented.
 
 ## Results
-Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-18, on the copy with M7 and M8, about 6 minutes on 16 of the 32 logical processors.
+Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-21, on commit 895f3f9 with M7 step 3a and the corrections of both of its reviews, about 7 minutes on 16 of the 32 logical processors. The commit after it only records these results.
 
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
-| Unit | 893 | 0 | 0 |
-| Integration | 1,391 | 0 | 0 |
+| Unit | 987 | 0 | 0 |
+| Integration | 1,465 | 0 | 0 |
 
-Runs before the corrections of the third and of the second M8 review also passed, with 891 and 1,391, and with 883 and 1,380 tests.
+Earlier full runs on Windows: 893 and 1,391 tests on 2026-12-18, on the copy with M7 and M8, and before the corrections of the third and of the second M8 review 891 and 1,391, and 883 and 1,380 tests, all passed.
 
 What the suites contain:
 - **Gates:** the sixteen programs in `examples/`, unchanged, through `dotnet build` and natively at O0 and O3, with the same output and exit status. The executables have no CLR header, import only KERNEL32.dll and run with an empty environment.
