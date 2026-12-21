@@ -43,25 +43,27 @@ Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18
 
 ## Results
 ### Linux x64, steps 2 and 3 of ADR-0015 (2026-12-21)
-Cloud VM above, commit of the branch `claude/beautiful-clarke-cxjkqk`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:
+Cloud VM above, commit 6731bd4 of the branch `claude/beautiful-clarke-cxjkqk`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:
 
 ~~~bash
 tools/linux/bootstrap.sh test --logger trx
 ~~~
 
-It ran `dotnet test SafeSharp.slnx`, Debug configuration, in 6 minutes 7 seconds: 45 seconds of unit tests, 5 minutes 15 seconds of integration tests.
+It ran `dotnet test SafeSharp.slnx`, Debug configuration, in 5 minutes 56 seconds: 46 seconds of unit tests, 5 minutes 1 second of integration tests.
 
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
 | Unit | 560 | 0 | 0 |
-| Integration | 685 | 522 | 7 |
+| Integration | 692 | 522 | 7 |
+
+The run before the independent review, on commit dce7489, had 560 unit tests passing and 685 passed, 522 failed and 7 skipped of 1,214 integration tests. The review added 7 tests to `CliTests`; nothing else changed in the counts.
 
 Integration tests by class:
 
 | Class | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
 | CheckedHeapTests | 0 | 225 | 0 |
-| CliTests | 28 | 0 | 1 |
+| CliTests | 35 | 0 | 1 |
 | DifferentialFixtureTests | 61 | 156 | 0 |
 | ElfReaderTests | 3 | 0 | 0 |
 | FailingFixtureTests | 0 | 68 | 0 |
