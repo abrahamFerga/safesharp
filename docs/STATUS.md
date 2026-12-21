@@ -42,14 +42,125 @@ Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18
 
 ## Results
 ### Linux x64, step 6 of ADR-0015: `CheckedHeap` on `mmap` (2026-12-21)
-Branch `claude/admiring-cannon-p08icz`, from `main` at 0de5afe, on a Claude Code cloud VM like the one below; `vm.max_map_count` 65530, `vm.overcommit_memory` 0. The design, its deviations from the ADR and the review are in ADR-0015, "Implementation of step 6".
+Written by one session on the branch `claude/admiring-cannon-p08icz`, from `main` at 0de5afe. Its VM had no .NET SDK, so it checked the heap's IR only with the VM's LLVM 18 and never compiled the C#. Another session compiled and tested it on the branch `claude/intelligent-planck-yk4hma`, which starts with those three commits. The design, its deviations from the ADR, the measurements and the review are in ADR-0015, "Implementation of step 6".
 
-State: the .NET SDK was missing on this VM, and installing it was not allowed in this session. So the C# of this change has not been compiled, and no test of the suite has run. What did run, with the VM's LLVM 18 (`/usr/bin/opt`, `llc`; the pin is 19.1.0) and gcc, through the project's pipeline at O0 and O3:
-- The runtime text of `CheckedHeap.cs`, evaluated from the source by a script, verified, linked and ran with hand-written modules: allocation, zero initialization, counters, 139 for an access after free, a double free and accesses past the end, 125 with the heap's message for a failing `mmap` (`ulimit -v`), `mprotect` (`ulimit -d`), `write` (closed standard output) and sizes beyond the region, 98 for frees of addresses that the heap did not allocate.
-- `vm.max_map_count`: at most about 32,750 live objects (32,700 passed, 32,800 ended with ENOMEM); 199,999 objects freed one after the other, and three rounds of 26,212 live objects, passed.
-- An independent reviewer subagent ran its own experiments; its seven findings are fixed or recorded in the ADR.
+The VM: a Claude Code cloud VM like the one below. Ubuntu 24.04.5, kernel 6.18.44-fc-v3140, .NET SDK 10.0.401 in `/opt/dotnet-10.0.401`, LLVM 19.1.0 from `tools/linux/bootstrap.sh`, gcc 13.3.0-6ubuntu2~24.04.2, GNU ld 2.42, glibc 2.39-0ubuntu8.13. `vm.max_map_count` 65530, `vm.overcommit_memory` 0, `core_pattern` `core`; the bootstrap sets `ulimit -c 0`.
 
-Not verified yet: compiling the change, every test of `CheckedHeapLinuxTests`, the unit tests, the full suite on Linux, the Windows run, and `CheckedHeapTests` with compiled programs on Linux (needs step 4).
+Commands, Debug configuration:
+
+~~~bash
+dotnet build SafeSharp.slnx
+tools/linux/bootstrap.sh test --no-build --logger trx --results-directory <a folder outside the repository>
+~~~
+
+Before the full run, the unit tests and `--filter "FullyQualifiedName~CheckedHeapLinuxTests"` ran alone.
+
+- The C# compiled at the first attempt, with warnings as errors. Nothing of the heap or its tests had to change.
+- `CheckedHeapLinuxTests`: 51 passed at O0 and O3, in 8 seconds. Five deliberate mutations of the heap were each caught (ADR-0015).
+- The two SHA-256 values of the instrumented Windows module were recomputed with the real code of 0de5afe and match.
+
+#### On the branch, without step 4
+6 minutes 56 seconds; the two suites run at the same time.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 560 | 0 | 0 |
+| Integration | 788 | 477 | 7 |
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapLinuxTests | 51 | 0 | 0 |
+| CheckedHeapTests | 45 | 180 | 0 |
+| CliTests | 35 | 0 | 1 |
+| DifferentialFixtureTests | 61 | 156 | 0 |
+| ElfReaderTests | 3 | 0 | 0 |
+| FailingFixtureTests | 0 | 68 | 0 |
+| GateTests | 4 | 8 | 0 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 27 | 27 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 0 | 4 | 0 |
+| RandomProgramTests | 0 | 1 | 0 |
+| ReviewRegressionTests | 6 | 1 | 6 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 0 | 10 | 0 |
+| TextTests | 0 | 22 | 0 |
+
+Against the run of steps 2 and 3 below, 51 tests are new and pass, and 45 tests of `CheckedHeapTests` pass that failed when gcc linked the Windows heap. Those 45 are fixtures that use no runtime function; they ran on the Linux heap and allocated nothing. Why the 477 failures fail; each was read from the test results:
+- 465 stop with SS300 "the native runtime function '…' is not implemented for x86_64-unknown-linux-gnu yet" (step 4): 180 in `CheckedHeapTests`, 155 in `DifferentialFixtureTests`, 68 in `FailingFixtureTests`, 27 in `NestingTests`, 22 in `TextTests`, 8 in `StackTests`, 4 in `RandomOwnershipTests` and 1 in `RandomProgramTests`.
+- 8 of `GateTests`: `safesharp emit-llvm` ends with 3 for the examples of M2 to M6, for the same reason.
+- 2 of `StackTests` end with 139 where the status of Windows is expected (step 5).
+- 2 expect a status that does not fit in 8 bits (step 8): `negative_exit_code` and `Optimization_level_3_runs_the_optimizer`.
+
+The 7 skipped tests are the Windows-only ones of the run below.
+
+#### Merged with step 4 (049dce7), locally
+A local branch that is not pushed. The code merged without conflicts; only STATUS.md and ADR-0015 conflicted, and the merge kept this branch's text of both. 8 minutes 7 seconds.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 575 | 0 | 0 |
+| Integration | 1,268 | 15 | 7 |
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapLinuxTests | 51 | 0 | 0 |
+| CheckedHeapTests | 221 | 4 | 0 |
+| CliTests | 35 | 0 | 1 |
+| DifferentialFixtureTests | 212 | 5 | 0 |
+| ElfReaderTests | 3 | 0 | 0 |
+| FailingFixtureTests | 68 | 0 | 0 |
+| FixtureRuleTests | 1 | 0 | 0 |
+| GateTests | 12 | 0 | 0 |
+| LinuxRuntimeTests | 17 | 0 | 0 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 54 | 0 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 4 | 0 | 0 |
+| RandomProgramTests | 1 | 0 | 0 |
+| ReviewRegressionTests | 6 | 1 | 6 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 5 | 5 | 0 |
+| TextTests | 22 | 0 | 0 |
+
+None of the 15 failures comes from the heap:
+- 5 of `StackTests` (step 5). `Unlimited_recursion_ends_the_program` and `Unlimited_recursion_with_large_frames_ends_the_program` end with 139 at O0 and O3 where the status of Windows is expected. `Very_deep_recursion_works` ends with 139 at O0, on the main thread's 8 MiB.
+- 10 expect a status that does not fit in 8 bits (step 8). In `DifferentialFixtureTests`: `negative_exit_code` (255 instead of -1), `array_borrowed_by_functions` (0 instead of 256), `owner_borrowed_twice_for_reading` (101 instead of 357), `owner_moved_and_assigned_again` (211 instead of 1235) and `list_reversed` (65 instead of 321). In `CheckedHeapTests`, the last four of these, with the same statuses; their counters balance at O0 and O3 (2/2, 1/1, 5/5 and 5/5). And `Optimization_level_3_runs_the_optimizer` (24 instead of -1000).
+
+Also with step 4 merged:
+- The heap matches step 4's declarations. The 297 Linux modules contain only the eight declarations of ADR-0015's "Declarations of a Linux module". `_exit`, `write` and `__errno_location` are written exactly as the heap expects, so it declares none of them a second time. All 297 instrumented modules pass `opt -passes=verify`.
+- `vm.max_map_count`: at most 32,753 live objects. 32,753 passed; 32,754 ended with 125 and `checked heap: mprotect failed, errno 12`.
+- The fixture with the most live objects at once is `m6/classes_that_contain_each_other`, with 53, so 130 of the 65,530 mappings. The largest of all programs on the heap is `StackTests.Frees_every_object_of_deep_structures`, with 1,500 live objects, so 3,024 mappings or 4.6 % of the limit.
+
+Not verified:
+- Anything on Windows, see below.
+- `CheckedHeapTests` with step 5's thread, which also lowers the limit by about one object.
+- `vm.overcommit_memory` 2, where three tests are skipped.
+- Other kernels: the merging of freed mappings relies on how Linux merges them, which no interface promises.
+- Whether a crash helper in a piped `core_pattern` respects `ulimit -c 0`; this VM writes no pipe.
+
+#### What to run on Windows
+On a clean checkout of `claude/intelligent-planck-yk4hma`, without `SAFESHARP_*` variables:
+
+~~~powershell
+dotnet test SafeSharp.slnx --logger trx --results-directory <a folder outside the repository>
+~~~
+
+Predicted:
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 560 | 0 | 0 |
+| Integration | 1,207 | 0 | 65 |
+
+- The integration suite then has 1,272 tests, 51 more than before.
+- The 65 skipped tests are the 16 Linux-only tests of before (13 in `CliTests`, 3 in `ElfReaderTests`) and 49 of `CheckedHeapLinuxTests`, each with a reason that starts with "Linux only".
+- The two cases of `The_Windows_module_is_unchanged` must pass. They are the only part of step 6 that tests Windows. `CheckedHeapTests` should pass all 225 as before; it expects `0xC0000005` through `HostTarget.InvalidAccess`.
+- Merged with step 4, the counts are step 4's prediction plus these 51 tests: 2 passed and 49 skipped.
 
 ### Linux x64, steps 2 and 3 of ADR-0015 (2026-12-21)
 Cloud VM above, commit 6731bd4 of the branch `claude/beautiful-clarke-cxjkqk`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:

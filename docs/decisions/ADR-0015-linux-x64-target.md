@@ -252,10 +252,10 @@ Measured with .NET 10.0.12 on the VM:
 - On `EAGAIN` .NET waits and tries again: a program that wrote 2,000,000 bytes into a non-blocking pipe with a slow reader wrote all of them and ended with 0.
 
 ## Implementation of step 6 (2026-12-21)
-`CheckedHeap` on `mmap`, in `tests/SafeSharp.IntegrationTests/CheckedHeap.cs`. It replaces the gap "Step 6" under "Known gaps until later steps". Done on a Claude Code cloud VM (see "The VM" above), on the branch `claude/admiring-cannon-p08icz`, while step 4 was not merged. Results are in STATUS.md.
+`CheckedHeap` on `mmap`, in `tests/SafeSharp.IntegrationTests/CheckedHeap.cs`. It replaces the gap "Step 6" under "Known gaps until later steps". Written on a Claude Code cloud VM, on the branch `claude/admiring-cannon-p08icz`, while step 4 was not merged. That VM had no .NET SDK, so the C# was not compiled there. Another session compiled and tested it on 2026-12-21 on a cloud VM like the one above, on the branch `claude/intelligent-planck-yk4hma`, with the pinned LLVM 19.1.0. It also ran it merged locally with step 4 (049dce7); that merge is not pushed. See "Compiled and tested" below. Nothing of it has run on Windows. Results are in STATUS.md.
 
 ### The Linux heap
-`CheckedHeap.Instrument` rewrites the module as on Windows: `main` becomes `checked_program`, and `calloc` and `free` become `checked_calloc` and `checked_free`. On Linux it then appends its own runtime, `LinuxRuntime`. The Windows branch is the old code; its output is unchanged (see "Windows unchanged" below).
+`CheckedHeap.Instrument` rewrites the module as on Windows: `main` becomes `checked_program`, and `calloc` and `free` become `checked_calloc` and `checked_free`. On Linux it then appends its own runtime, `LinuxRuntime`. The Windows branch is the old code; its output is unchanged (see `The_Windows_module_is_unchanged` under "Tests" below).
 - `main` reserves 1 TiB with `mmap(NULL, 1 << 40, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0)` and compares the result with `MAP_FAILED`, -1. The constants are glibc's for x86-64; a C program compiled with gcc printed them.
 - Each object gets its own pages, which `mprotect` makes `PROT_READ | PROT_WRITE`. The object ends at their last byte, and a `PROT_NONE` guard page follows. The pages start with a header of 16 bytes: their address and size. The layout is that of Windows.
 - `free` makes the pages `PROT_NONE` again and then releases their memory with `madvise(MADV_DONTNEED)`. Nothing is ever unmapped, so no address is used twice.
@@ -279,11 +279,20 @@ Measured with .NET 10.0.12 on the VM:
   - The Windows heap does not check the header and stays as it is.
 
 ### `vm.max_map_count`
-- It is 65,530 on the VM. A process starts with about 25 mappings, and the reservation with its primed page is one more.
-- Each live object needs two: its pages and the guard page behind them. So at most about 32,750 objects can be live at once. Measured: 32,700 live objects passed and 32,800 ended with ENOMEM. The review measured 32,754 as the largest number.
-- Freed objects need none, because of the two measures above.
+- It is 65,530 on the VM.
+- Each live object needs two mappings: its pages and the guard page behind them. Freed objects need none, because of the two measures above.
+- Measured on 2026-12-21 with a compiled SafeSharp program on step 4's runtime, at O0. It keeps N objects live in a list and then waits for input, while `/proc/<pid>/maps` is read:
+  - The process has 23 mappings besides the region, and the region has 2 × live + 1. So the total is 24 + 2 × live: 26, 3,026, 64,026 and 65,506 mappings for 1, 1,501, 32,001 and 32,741 live objects.
+  - `/proc/<pid>/maps` also lists `[vsyscall]`, which the kernel does not count against the limit.
+  - So at most 32,753 objects can be live at once, exactly 65,530 mappings. 32,753 passed. 32,754 ended with status 125 and `checked heap: mprotect failed, errno 12`.
+  - Step 5's thread will add its stack and its guard area, probably two mappings, and so lower the limit by one object. This is not measured.
+  - The earlier estimates, made with hand-written modules and LLVM 18: 32,700 passed and 32,800 failed; the review found 32,754.
 - `MaxObjects`, 200,000, still limits the objects of a whole run; it was chosen on Windows.
-- A program that keeps more than about 32,750 objects live at once ends with status 125 and `checked heap: mprotect failed, errno 12`; `Judge` reports that as a failure of the test environment. Which fixtures come near this limit is measured in STATUS.md.
+- A program that keeps more objects live ends with status 125 and that message; `Judge` reports it as a failure of the test environment.
+- How close the suite comes, measured with step 4 merged, in a copy of the heap that also counts the peak of live objects:
+  - Of the 200 fixtures that `CheckedHeapTests` runs, `m6/classes_that_contain_each_other` has the most, 53 live objects (130 mappings), then `m5/nested_owners` with 30.
+  - The largest of all runs is `StackTests.Frees_every_object_of_deep_structures`: 1,500 live objects of 3,550, so 3,024 mappings, 4.6 % of the limit.
+  - The random ownership programs of that run reached at most 58 live objects.
 - With `vm.overcommit_memory` 2, the kernel ignores `MAP_NORESERVE`. Then mappings stop merging again, and an object of nearly 1 TiB cannot be made writable. The heap still fails closed with 125 there. The three tests that depend on `MAP_NORESERVE` are skipped then, with that reason. The VM has 0.
 - With `MAP_NORESERVE`, a program that writes more memory than the machine has is ended by the OOM killer with SIGKILL, 137, not with 139.
 
@@ -308,7 +317,30 @@ Except for the Windows test below, they are skipped on Windows with the reason "
 
 `The_Windows_module_is_unchanged` runs on both hosts. It instruments two hand-written Windows modules, with and without `_write`, and compares their SHA-256 with values that a Python script computed independently from the source of `CheckedHeap.cs` at 0de5afe. The independent review recomputed both values and compared the Windows runtime text with the old one.
 
-The compiled programs of `CheckedHeapTests` cannot run on Linux until step 4 is merged; most of them stop at SS300. The full run of `CheckedHeapTests` on Linux, and the live objects of the largest fixtures under the heap, remain to be checked then.
+Without step 4, most compiled programs of `CheckedHeapTests` stop at SS300. With step 4 merged, they run on the heap; see below.
+
+### Compiled and tested (2026-12-21)
+On the branch `claude/intelligent-planck-yk4hma`, which starts with the three commits of step 6 on `main` (0de5afe). The VM: Ubuntu 24.04.5, kernel 6.18.44-fc-v3140, gcc 13.3.0-6ubuntu2~24.04.2, GNU ld 2.42 (binutils 2.42-4ubuntu2.11), glibc 2.39-0ubuntu8.13, `vm.max_map_count` 65530, `vm.overcommit_memory` 0. Counts per class are in STATUS.md.
+- The C# compiled at the first attempt, with warnings as errors. Nothing of the heap or its tests had to change.
+- `CheckedHeapLinuxTests`: all 51 passed at O0 and O3 with the pinned `opt` and `llc` 19.1.0.
+- Deliberate mutations of the heap, one at a time. Each was caught, at O0 and O3:
+
+  | Mutation | Tests that failed |
+  | --- | --- |
+  | Without `MAP_NORESERVE` | 10: freed objects and the map count, live objects, the counters of 123,456 objects, too many objects, the last object that fits |
+  | Without the write to the primed page | 2: `Live_objects_give_their_mappings_back` |
+  | A free that does not check the header | 4: the frees of addresses that the heap did not allocate |
+  | `mmap` compared with null instead of `MAP_FAILED` | 2: the failing `mmap` |
+  | No limit for the size | 4: the sizes whose product overflows, and size -1 |
+
+- `The_Windows_module_is_unchanged` pins two SHA-256 values that a script had computed. The `RunModule` of 0de5afe was run in a separate copy, with its `Execute` changed to write the module that it would build. The text it wrote has the same two values, so they hold for the real old code, not only for the script.
+- With step 4 (049dce7) merged locally:
+  - All 297 sources that emit write only the eight declarations of step 4. The three that the heap shares, `_exit`, `write` and `__errno_location`, are written exactly as the heap expects. Every module has the attribute line and one `main`.
+  - All 297, instrumented, contain each declaration once and pass `opt -passes=verify`. 200 of them also ran at O0 and O3 in `CheckedHeapTests`.
+  - The instrumented executable of a program that allocates and reads, at O0, imports only `mmap`, `mprotect`, `madvise` and step 4's `__errno_location`, `write`, `_exit`, `poll`, `read` and `signal` from glibc, and the five symbols of the start files. The 128-bit multiplication calls nothing from libgcc.
+  - `CheckedHeapTests`: 221 of 225 passed. The other 4 are fixtures that return a status above 255 (step 8). Their counters balance, and their status is the expected one modulo 256. Every other test that runs programs on the heap passed: `RandomOwnershipTests`, and `Frees_every_object_of_deep_structures` of `StackTests`.
+
+Not verified: anything on Windows; `CheckedHeapTests` with step 5's thread; `vm.overcommit_memory` 2, where three tests are skipped; and other kernels, whose merging of mappings no interface promises.
 
 ### Independent review
 A reviewer subagent that had not written the code reviewed the heap adversarially before the C# was compiled. It checked constants and signatures against glibc 2.39, the size arithmetic, the failure paths at O0 and O3 (with LLVM 18), and the Windows identity. Its findings:
@@ -319,6 +351,8 @@ A reviewer subagent that had not written the code reviewed the heap adversariall
 5. `vm.overcommit_memory` 2 ignores `MAP_NORESERVE`. Recorded above; the dependent tests are skipped there.
 6. The OOM killer ends a program with 137. Recorded above.
 7. The heap's message was recognised only at the start of standard error. Fixed: at the start of any line.
+
+That review took place before the C# was compiled. The heap's IR has not changed since (b5007eb), so it was not reviewed again.
 
 ## Alternatives
 - The official LLVM 19.1.0 release: 1.66 GB compressed, a different build than on Windows, but it includes clang and lld, and probably the sanitizer runtimes (not checked). It is a candidate for later sanitizer builds, which STATUS.md lists as missing.
