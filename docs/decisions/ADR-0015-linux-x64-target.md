@@ -275,7 +275,7 @@ Done and tested on Windows only, on the branch `claude/adr15-step8-exit-status-4
 
 ### Deviations from the decision above
 - Three more tests compared statuses that are not safe on Linux, and none is in the table of "Failing programs". `list_reversed` (321) came with M6, which was not merged when the table was written. `NestingTests` compares .NET with native code instead of expecting a status, and 3 of its 27 constructs end with 265, 7,645 and -1,428,489,830. Reading the tests found these two; the checks below then failed on them before they were changed. `owner_types_of_different_sizes` (131) fits in 8 bits; the stricter rule below caught it.
-- The guard is stricter than the invariant "No test compares an exit status that does not fit in 8 bits on Linux". .NET reports a Linux process that a signal ended as 128 plus the signal's number, 129 to 192. A test that expects such a status, and no error output, passes if the native program crashes after writing everything, for example while freeing at the end: 139 is SIGSEGV. So a status that a test of Linux expects or compares must be 0 to 128 or 193 to 255. The independent review proposed this; the owner may relax it.
+- The guard is stricter than the invariant "No test compares an exit status that does not fit in 8 bits on Linux". .NET reports a Linux process that a signal ended as 128 plus the signal's number, 129 to 192. A test that expects such a status, and no error output, passes if the native program crashes after writing everything, for example while freeing at the end: 139 is SIGSEGV. So a status that a test of Linux expects or compares must be 0 to 128 or 193 to 255. The independent review proposed this. On 2026-12-21 the owner decided to keep it ("Keep the stricter rule"): on Linux, .NET reports a process killed by a signal as 128 plus the signal's number, so such a status cannot tell a crash from success.
 - On Windows, all 32 bits of each result are now compared through the output instead of the status, which keeps only a part of it. Nothing is compared less than before. On Linux, the random programs and `NestingTests` compare all 32 bits instead of the low 8 or 7.
 
 ### The guard
@@ -287,7 +287,7 @@ Done and tested on Windows only, on the branch `claude/adr15-step8-exit-status-4
 ### Independent review
 A separate agent that did not write the change reviewed commits 0de5afe..6b829da. It found no blocking defect, and that every changed test still proves what it proved. It built and ran the changed fixtures by hand at O0 and O3, and type-checked their Rust versions with rustc 1.92.0. Its findings:
 - A fixture marked `["linux"]` was skipped on Windows without failing any check. Fixed: every marker is pinned.
-- Statuses 129 to 192 can mean a signal on Linux. Fixed as described above; `owner_types_of_different_sizes` changed.
+- Statuses 129 to 192 can mean a signal on Linux. Fixed as described above; `owner_types_of_different_sizes` changed. The owner kept this rule on 2026-12-21.
 - The run-time checks of the random and nesting tests cannot fail on Linux. Recorded above; the documentation no longer claims it.
 - The managed output of a failing random program was not checked. Fixed.
 - A program that can fail and does not now runs twice under .NET, in the host and in `DifferentialResult.Run`. Not changed; it only costs time.
