@@ -251,6 +251,98 @@ Measured with .NET 10.0.12 on the VM:
 - Children started with `Process.Start` inherit SIGPIPE ignored. A native program started by the tests therefore ignores SIGPIPE even without the runtime's `signal` call, and a test of that call would pass vacuously. Step 4 must start such a test with SIGPIPE at its default, for example through `env --default-signal=PIPE` (coreutils 9.4 on the VM has it). A shell cannot do it: POSIX does not let a non-interactive shell reset a signal that was ignored when it started.
 - On `EAGAIN` .NET waits and tries again: a program that wrote 2,000,000 bytes into a non-blocking pipe with a slow reader wrote all of them and ended with 0.
 
+## Implementation of step 4 (2026-12-21)
+Done on the same cloud VM, on the branch `claude/beautiful-clarke-cxjkqk`. Nothing of it has run on Windows. Results per class are in STATUS.md. Steps 6 to 8 are done in parallel on other branches, and step 5 follows this one, so the rest of this ADR is left as it was: this section takes the place of "Steps 4 to 9 are open" in the status above and of the step-4 entry in "Known gaps until later steps" of steps 2 and 3. It confirms what "Runtime on glibc" left "to be confirmed", and answers the open question of how a test starts a program with SIGPIPE at its default.
+
+### What exists
+- MIR has a statement for the end of a line, `write_line_end` (`MirStatement.WriteLineEnd`), and `WriteLine` lowers to it. `NativeTarget.LineEnd` is `"\r\n"` or `"\n"`, and the emitter writes it like any other constant text. The verifiers and analyses treat the statement as one that uses no place. `emit-mir` now prints `write_line_end` where it printed `write const "\r\n"`, on both hosts.
+- The runtime on glibc is `LlvmRuntime.Linux.cs`, a second part of the class `LlvmRuntime`. The Linux table replaces the six functions that call the C runtime of Windows and keeps all others, such as `calloc`, `free`, `_exit` and the conversions of numbers to text:
+
+  | Function | On Linux |
+  | --- | --- |
+  | `c_write`, `c_read` | `i64 @write(i32, ptr, i64)`, `i64 @read(i32, ptr, i64)` |
+  | `ignore_broken_pipe` (new) | `signal(SIGPIPE, SIG_IGN)`. `c_write` needs it. |
+  | `error_number` (new) | `errno`, read through `__errno_location()` |
+  | `c_poll`, `wait_for_output` (new) | `poll` of one `struct pollfd`, `{ i32, i16, i16 }`, for `POLLOUT`, without a time limit |
+  | `write_all` (new) | `write` until every byte is written, see below |
+  | `fail` | `write_all` to descriptor 2, then `_exit(134)` |
+  | `write_bytes` | `write_all` to descriptor 1 |
+  | `read_input` | the buffer of the Windows version, filled by `read(0, …, 4096)` |
+
+- `main` first calls each start function that the program uses: `set_binary_mode` on Windows, `ignore_broken_pipe` on Linux. Every program that can write therefore ignores SIGPIPE before any of its own code runs, also one whose only output is a failure message.
+- A runtime function that the target does not have is SS300 "the native runtime function '…' is not implemented for <triple> (ADR-0015)". Every function that a program can use now exists for both targets. Only `set_binary_mode` and `ignore_broken_pipe` belong to one target, and a unit test checks the message for each on the other.
+- All 297 sources that the Windows target emits now emit for Linux too, and every Linux module passes `opt -passes=verify`. The Windows module of each is byte for byte what `main` (0de5afe) writes; the other 356 sources are rejected before emission, as before.
+
+### Each result of the system
+| Call | Result | The runtime | .NET 10 on Linux |
+| --- | --- | --- | --- |
+| `write` | fewer bytes than asked for | writes the rest | the same |
+| `write` | 0 | stops | writes again |
+| `write` | `EINTR` | writes again | the same |
+| `write` | `EAGAIN` | waits with `poll`, then writes again | the same |
+| `write` | `EPIPE` | stops; the error is ignored | the same |
+| `write` | any other error | stops; the error is ignored (ADR-0011) | throws `IOException` |
+| `poll` | `EINTR` | waits again | the same |
+| `poll` | any other error | the write stops; the error is ignored | ignores the result and writes again |
+| `read` | `EINTR` | reads again | the same |
+| `read` | `EAGAIN` or any other error | -1, as at the end of the input, and as on Windows | throws `IOException` |
+
+The column for .NET was read in the sources of .NET 10.0.0 (`ConsolePal.Unix.cs`, and `pal_io_common.h` of the native part); the two exceptions were also observed with .NET 10.0.12 on the VM (below). The reasons for each difference:
+- **EINTR.** .NET repeats `write`, `read` and `poll` after `EINTR`, and so does the runtime. A SafeSharp program installs no signal handler, so `EINTR` is rare. The runtime repeats only as long as signals keep interrupting it.
+- **A result of 0.** A `write` of at least one byte is not expected to return 0 for a pipe, a file or a terminal; POSIX leaves 0 to special files. .NET would write again; the runtime stops, so that a 0 cannot make it loop forever.
+- **A failed `poll`.** .NET ignores the result and writes again, which repeats forever if `poll` keeps failing. The runtime stops instead. `poll` reports `POLLERR`, `POLLHUP` and `POLLNVAL` as a result above 0. The runtime does not read `revents`; the next `write` fails with its own error and stops.
+- **Other errors of `write`.** The runtime ignores them, as ADR-0011 says. On Linux .NET does not: writing to `/dev/full` ended .NET with "Unhandled exception. System.IO.IOException: No space left on device" and status 134, where the native program ends normally with its own status. ADR-0011's remark that ".NET also ignores most of them" does not hold on Linux. The rule is kept for now; see "Open questions of step 4".
+- **Errors of `read`.** The runtime returns -1, as it does on Windows for every error. On Linux, .NET throws: a non-blocking, empty standard input ended it with an `IOException` for `EAGAIN` and status 134. Also kept for now; see "Open questions of step 4".
+- `signal`'s result is not checked. It fails only for an invalid signal number. `read_input` truncates the result of `read` to `i32`; it is at most 4,096.
+
+### Deviations from the decision above
+- The runtime also imports `__errno_location`, which is not in the table of "Runtime on glibc". `errno` belongs to each thread, and in glibc the macro `errno` is `*__errno_location()`. It is in `libc.so.6`, and the gate's list now allows it.
+- `memset`, `memcpy` and `memmove` stay off the gate's list. The 297 sources at O0 and O3, 594 executables, import nothing beyond the list: the five symbols of the start files in all 594, `signal` in 462, `write`, `poll` and `__errno_location` in 385, `_exit` in 381, `free` in 275, `calloc` in 274, `read` in 8 and `fmod` in 1. A program that needs one of the three fails the gate, which is closed. The `memset` of "Findings for later steps" came from a test program, not from a fixture.
+- 77 of the executables at O3 call `signal` but no longer `write`: O3 removed every write, and `main` keeps the call. Ignoring SIGPIPE in a program that does not write changes nothing.
+- The tests do not use `env --default-signal=PIPE`, which "Answers to the open questions" suggests. They build a small launcher in C with gcc. It sets SIGPIPE to its default, or makes standard output non-blocking, and then calls `execv`. It does not depend on the version of coreutils.
+- `LlvmRuntime.cs` changes only where it chooses the table of the target; the Windows functions keep their place and their text.
+
+### Declarations of a Linux module
+These are the only lines of a Linux module that start with `declare`, each exactly as written here, and each only if the program needs it. `CheckedHeap` and other tests that rewrite declarations as text must match these lines. `write` and `read` are those of the table in "Runtime on glibc"; `__errno_location` is new.
+
+~~~llvm
+declare ptr @calloc(i64, i64)
+declare void @free(ptr)
+declare void @_exit(i32)
+declare i64 @write(i32, ptr, i64)
+declare i64 @read(i32, ptr, i64)
+declare ptr @signal(i32, ptr)
+declare ptr @__errno_location()
+declare i32 @poll(ptr, i64, i32)
+~~~
+
+A Linux module can also call `@llvm.` intrinsics, such as `@llvm.sqrt.f64`, as on Windows. `Declarations_and_constants_match_the_c_headers_of_the_system` emits every runtime function and checks that the module declares exactly these eight.
+
+At O3, LLVM itself adds attributes to the declarations of the functions that it knows from the C library of the Linux triple. Seen for `examples/m5/Calculator.cs`: `write` gets `noundef` on every argument and on the result, `nocapture readonly` on the buffer, and `nofree`; `read` the same, without `readonly`. They match what POSIX says of these functions. On Windows, LLVM adds such attributes to `calloc` and `free` as well, but not to `_write` and `_read`. The emitter writes none of them.
+
+### Tests
+- Unit: the MIR of `WriteLine`; each target's line end; the exact declarations of Linux modules, in order; which programs ignore SIGPIPE before anything else (those that write, divide or read, but not `Return42` or a program that only computes); the SS300 message for a function of the other target; every Linux runtime function calls only glibc; and the probe attribute on four more programs.
+- `LinuxRuntimeTests`, Linux only:
+  - A closed pipe: a launcher starts the program with SIGPIPE at its default. As a control, `/usr/bin/yes` then ends with 141. .NET and the native program at O0 and O3 write 1,100,000 bytes into a pipe whose reader stops after the first line, ignore SIGPIPE (`SigIgn` in `/proc/<pid>/status`), and end with their own status 3. A failure whose standard error is a closed pipe still ends with 134.
+  - A full non-blocking output: the launcher sets `O_NONBLOCK`, which the test confirms in `/proc/<pid>/fdinfo/1`. A slow reader receives all 1,100,000 bytes from .NET and from both native programs.
+  - Each result of the system: the native program is linked with a fake `write`, `read`, `poll` and `__errno_location` in C, which return what a script says and record every call. Twelve scenarios at O0 and O3 cover partial writes, `EINTR`, `EAGAIN`, `EPIPE`, `EIO`, a result of 0, a failing `poll`, failure messages, and `read`.
+  - The declarations and constants against the C headers: gcc must accept each declared function as a pointer of the declared type, with `-Wall -Wextra -Werror`, and `_Static_assert` checks `EINTR`, `EAGAIN`, `POLLOUT`, `SIGPIPE`, the layout of `struct pollfd` and the sizes of the types. The program checks that `SIG_IGN` is the address 1.
+  - Every test has a time limit, so that a write loop that never ends fails the test.
+- `FixtureRuleTests` reads every differential and failing fixture with Roslyn and fails if a constant string or character, or the text of an interpolated string, contains `\r`, or if an expected output has `\r` outside of `\r\n`. A character computed at run time, such as `(char)x`, is beyond it; such a gap fails closed, because the output of .NET is compared as well.
+- Deliberate mutations of the runtime were caught: SIGPIPE not ignored (3 failures), `EAGAIN` that ends the write (4), no repeat after a partial write (4), `EINTR` not repeated (1), and the events at the wrong field of `struct pollfd` (4). A `"x\r"`, a `(char)13` and an expected `"a\rb"` planted in fixtures were each reported.
+
+### Known gaps until later steps
+- Step 5: the program runs on the main thread, with 8 MiB of stack. `Very_deep_recursion_works` fails at O0 with 139, and the two tests of unlimited recursion get 139 at O0 and O3, where they still expect the status of Windows.
+- Step 6: every program on the checked heap fails when gcc links it (undefined `VirtualAlloc`, `VirtualFree`, `SetErrorMode`, `ExitProcess`, `_ui64toa`, `_write`).
+- Step 8: the tests whose status does not fit in 8 bits. Besides the five in "Failing programs" above, `list_reversed` (321) fails too; it was not in the table.
+
+### Open questions of step 4
+- Errors of `write` and `read` on Linux. .NET throws for every error of `write` except `EPIPE`, and for every error of `read`; an unhandled exception ends with 134 there. The native program ignores the errors of `write` and reads -1 after an error of `read`, as ADR-0011 says and as the request for step 4 asked for writes. So the invariant "On each host, a native program writes the same bytes as .NET on that host, or fails as ADR-0007 says" does not hold when the system reports an error; on Windows this was not checked. The independent review measured on the VM, with .NET 10.0.12 and the native program at O0 and O3:
+  - Standard output `/dev/full` (`ENOSPC`) or closed (`EBADF`): .NET ends with 134; the native program ends with its own status and writes nothing.
+  - A single `EIO`, injected into the first of two writes: .NET ends with 134; the native program loses the first line, writes the second, and ends with its own status.
+  - Standard input that is a directory (`EISDIR`) or non-blocking and empty (`EAGAIN`): .NET ends with 134; the native program reads -1 and goes on. A later `Console.Read` reads again and can get data after the -1, which a fake `read` in `LinuxRuntimeTests` shows.
+  The review rated the case of `read` a blocker, because the program computes on an input that it did not get. Ending with a message such as `cannot read the input` or `cannot write the output` and status 134, as ADR-0007 does for other failures, would match .NET on Linux. It needs new messages and would change Windows too. Step 4 records it instead, as its request said to do with a decision that turns out to be wrong. Not decided; a question for the owner.
+
 ## Alternatives
 - The official LLVM 19.1.0 release: 1.66 GB compressed, a different build than on Windows, but it includes clang and lld, and probably the sanitizer runtimes (not checked). It is a candidate for later sanitizer builds, which STATUS.md lists as missing.
 - Ubuntu's `llvm-19`: needs `apt` on the system, and it is 19.1.1.

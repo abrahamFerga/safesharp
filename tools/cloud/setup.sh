@@ -13,8 +13,8 @@
 # The SDK comes from builds.dotnet.microsoft.com, which is not on the default network allowlist. Add it under
 # Network access > Limited > Allowed domains, and keep "Allow package managers" checked.
 #
-# This only prepares the VM. On Linux the compiler builds only programs that need no runtime function yet (ADR-0015,
-# steps 4 to 9 are open), so most integration tests fail there; tools/linux/bootstrap.sh test runs them.
+# This only prepares the VM. On Linux steps 5 to 9 of ADR-0015 are open, so part of the integration tests fail there
+# (docs/STATUS.md); tools/linux/bootstrap.sh test runs them.
 
 set -uo pipefail
 
@@ -130,7 +130,7 @@ if $session; then
 
   if [ -n "$sdk" ]; then sdk_text="$SDK_VERSION at $sdk"; else sdk_text=missing; fi
   echo "SafeSharp cloud setup: .NET SDK $sdk_text; rustc ${rust:-missing}."
-  echo "On Linux the compiler builds only programs without runtime functions yet (ADR-0015): the unit tests pass, most integration tests fail. Run tools/linux/bootstrap.sh test for the suite here, and the full suite on Windows."
+  echo "On Linux steps 5 to 9 of ADR-0015 are open: the unit tests pass, part of the integration tests fail (docs/STATUS.md). Run tools/linux/bootstrap.sh test for the suite here, and the full suite on Windows."
   for p in "${problems[@]}"; do echo "Setup problem: $p"; done
 fi
 
