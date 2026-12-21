@@ -1,0 +1,10 @@
+{
+  "id": "object_array_changed_through_ref_readonly_result",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "a ref readonly result protects the array and its objects, as in does; the loop changes objects through its variable"
+}

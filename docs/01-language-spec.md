@@ -141,6 +141,9 @@ Freeing a structure of any size and shape needs no stack.
 - `C?[]` holds objects of a class `C` of the program. The element type needs `?`, because a new array has `null` in every element (SS212). An initializer moves its values in.
 - An element stays in its array. It can be used in place, compared with `null`, borrowed with `ref` or `in`, and read into a variable, which then has a lent object (M8). `foreach` lends each element. A method that lends can return an element.
 - Assigning an element frees the object that was there. Moving an element out, or a part of the object in one, is rejected (SS210); a method with a `ref` parameter that takes the object and assigns `null` does it.
+- C# loads the object in an element before it evaluates the rest of an assignment, the arguments of a call on the object, or an index into an array in it. Nothing there may replace an element of the same array, whatever the index (SS202).
+- A discard `_ = a[i];`, and a call whose result is not used, only load the object, which stays where it is. This holds for every owner in a place.
+- A reference of a type without `?` to an element is rejected (SS212), because C# does not check for `null` there and a comparison proves nothing about an element. `ref C? r = ref a[i];` works.
 - Freeing the array frees its elements. Arrays of arrays, arrays of library objects and the methods of `Array` for such arrays are not supported.
 
 ## 4. Illustrative code (valid only after corresponding features pass)

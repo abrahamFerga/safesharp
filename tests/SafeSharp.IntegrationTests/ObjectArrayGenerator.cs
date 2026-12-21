@@ -9,8 +9,9 @@ namespace SafeSharp.IntegrationTests;
 /// elements, are read, changed, moved on to the next object and lent on, while the program assigns, takes and loops over
 /// elements and replaces and moves arrays.
 /// <para>
-/// Each program has at most one mistake, chosen before it starts: a loan that is still needed, a change through shared
-/// access, an element or a borrowed object that is given away, or the use of an array after a move. Like
+/// Each program has at most one mistake, chosen before it starts: a loan that is still needed, an element that an operand
+/// takes out after C# has loaded the object in it, a change through shared access, an element or a borrowed object that is
+/// given away, or the use of an array after a move. Like
 /// <see cref="LentObjectGenerator"/>, a variable that Rust borrows with <c>&amp;mut</c> is changed right away, so that
 /// SafeSharp infers the same kind of loan. The generator knows which elements have an object, and only reads one that
 /// may be null after a comparison, except for a rare failure on purpose.
@@ -42,7 +43,10 @@ internal sealed class ObjectArrayGenerator(int seed)
     {
         None,
 
-        /// <summary>An array is used in a way that conflicts with a variable that is used again afterwards.</summary>
+        /// <summary>
+        /// An array is used in a way that conflicts with a variable that is used again afterwards, or an operand takes out an
+        /// element of the array in which C# has already loaded an object to change.
+        /// </summary>
         Loaned,
 
         /// <summary>Something is changed that the program only has shared access to.</summary>
@@ -266,7 +270,7 @@ internal sealed class ObjectArrayGenerator(int seed)
             return;
         }
 
-        if (!_isMade && _plan is Mistake.Shared or Mistake.GivenAway or Mistake.Moved && _random.Next(3) == 0 && TryMistake())
+        if (!_isMade && _plan is Mistake.Loaned or Mistake.Shared or Mistake.GivenAway or Mistake.Moved && _random.Next(3) == 0 && TryMistake())
         {
             return;
         }
@@ -649,6 +653,22 @@ internal sealed class ObjectArrayGenerator(int seed)
     {
         switch (_plan)
         {
+            // C# loads the object in an element before it evaluates the right operand, which takes out the same element or
+            // another one; two indexes can be equal (ADR-0018). The Rust line has the order of C#.
+            case Mistake.Loaned when _random.Next(2) == 0 && PickHolder() is { CanChange: true } holder && holder.Elements.Any(c => c != Content.Null):
+                _isMade = true; // Before Resolve, which would otherwise keep a variable as the mistake.
+                Resolve(Lents(holder), isExclusive: true);
+                int[] filled = [.. Enumerable.Range(0, holder.Elements.Length).Where(i => holder.Elements[i] != Content.Null)];
+                int target = filled[_random.Next(filled.Length)];
+                int taken = _random.Next(2) == 0 ? target : PickIndex(holder);
+                string loaded = NewName("l");
+                Line(
+                    2,
+                    $"{holder.Name}[{target}]!.V += Use(Take(ref {holder.Name}[{taken}]));",
+                    $"let {loaded} = {holder.Name}[{target}].as_mut().unwrap(); {loaded}.V += Use(Take(&mut {holder.Name}[{taken}]));");
+                holder.Elements[taken] = Content.Null;
+                return true;
+
             case Mistake.Moved when _holders.FirstOrDefault(h => h.IsMoved) is { } holder:
                 Line(2, $"s += {holder.Name}.Length;", $"s += {holder.Name}.len() as i32;");
                 break;

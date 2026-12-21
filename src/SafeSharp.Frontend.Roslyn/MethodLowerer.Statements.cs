@@ -25,12 +25,12 @@ internal sealed partial class MethodLowerer
 
                 break;
 
-            case IExpressionStatementOperation statement:
-                if (LowerExpression(statement.Operation) is MirOperand.Move unused)
-                {
-                    End(unused.Source);
-                }
+            case IExpressionStatementOperation { Operation: ISimpleAssignmentOperation { Target: IDiscardOperation, Value: var discarded } }:
+                LowerUnused(discarded);
+                break;
 
+            case IExpressionStatementOperation statement:
+                LowerUnused(statement.Operation);
                 break;
 
             case IReturnOperation @return:
@@ -304,10 +304,9 @@ internal sealed partial class MethodLowerer
             KeepTemporaries(mark);
             // The loop changes an array of objects if it changes an object through its variable, see ADR-0018.
             changes = variables.Any(v => v is not null && _exclusiveLentLocals.Contains(v));
-            if (changes && place.IsReferent && _locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference)
+            if (changes && !RequireWritable(place, collection, "changed through the variable of the loop"))
             {
-                // Reported here once, or already for the method that lends the array. The variable then only shares.
-                RequireWritable(place, collection, "changed through the variable of the loop");
+                // Reported once, here or where the array was lent. The variable then only shares.
                 changes = false;
                 _reportedAsShared.UnionWith(variables.OfType<ILocalSymbol>());
             }

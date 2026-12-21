@@ -1,0 +1,10 @@
+{
+  "id": "ref_readonly_result_changed",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "a ref readonly result protects the object that it refers to, as in does"
+}

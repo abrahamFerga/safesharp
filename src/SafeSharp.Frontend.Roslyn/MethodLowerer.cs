@@ -52,6 +52,15 @@ internal sealed partial class MethodLowerer
     /// <summary>Variables of loops whose changes are already reported, because the loop cannot change its array.</summary>
     private readonly HashSet<ILocalSymbol> _reportedAsShared = new(SymbolEqualityComparer.Default);
 
+    /// <summary>
+    /// The temporaries with a shared reference that a call returns, by the call: of a method, property or indexer that
+    /// returns with <c>ref readonly</c>, or that lends an object only for reading. These have no name for messages.
+    /// </summary>
+    private readonly Dictionary<LocalId, IOperation> _sharedResults = [];
+
+    /// <summary>The temporaries of <see cref="_sharedResults"/> whose change is already reported where they were lent.</summary>
+    private readonly HashSet<LocalId> _reportedResults = [];
+
     private MethodLowerer(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively)
     {
         _method = method;

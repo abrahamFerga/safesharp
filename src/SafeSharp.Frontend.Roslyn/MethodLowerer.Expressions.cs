@@ -127,6 +127,26 @@ internal sealed partial class MethodLowerer
         _ => throw Unexpected($"a constant of type {value.GetType().Name}"),
     };
 
+    /// <summary>
+    /// An expression statement, or the value of a discard. If it is an owner in a place, such as an element, a field or an
+    /// object that a method lends, C# only loads it, so it stays where it is: this is an access, and not a move, see
+    /// ADR-0018. A new object is freed at once.
+    /// </summary>
+    private void LowerUnused(IOperation operation)
+    {
+        if (TypeOf(operation).IsOwner && IsPlace(operation))
+        {
+            int mark = _open.Count;
+            var place = LowerPlace(operation); // Can end the block, with a call.
+            _current.Statements.Add(new MirStatement.Check(place, SpanOf(operation)));
+            EndTemporaries(mark);
+        }
+        else if (LowerExpression(operation) is MirOperand.Move unused)
+        {
+            End(unused.Source);
+        }
+    }
+
     private MirOperand LowerRead(IOperation operation)
     {
         int mark = _open.Count;

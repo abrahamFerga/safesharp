@@ -62,9 +62,17 @@ internal sealed partial class MethodLowerer
             IPropertyReferenceOperation reference => CallGetter(reference),
             _ => throw Unexpected($"a reference returned by {operation.Kind}"),
         };
-        return result is MirOperand.Move { Source: var returned }
-            ? new Place(returned).Referent()
-            : throw Unexpected($"no reference returned by {operation.Kind}");
+        if (result is not MirOperand.Move { Source: var returned })
+        {
+            throw Unexpected($"no reference returned by {operation.Kind}");
+        }
+
+        if (_locals[returned.Index].Type.Kind == MirTypeKind.SharedReference)
+        {
+            _sharedResults[returned] = operation;
+        }
+
+        return new Place(returned).Referent();
 
         MirOperand? CallGetter(IPropertyReferenceOperation reference)
         {
@@ -89,6 +97,7 @@ internal sealed partial class MethodLowerer
             _ => throw Unexpected($"an object lent by {operation.Kind}"),
         };
         bool isExclusive = _symbols.Effects.IsChangedThrough(operation, _method, _exclusiveLentLocals.Contains, _lendsExclusively);
+        bool isReported = false;
         if (isExclusive && _symbols.Effects.LendsOnlyShared(lender))
         {
             Report(
@@ -96,9 +105,16 @@ internal sealed partial class MethodLowerer
                 $"'{operation.Syntax}' cannot be changed here, because '{lender.OriginalDefinition.ToDisplayString()}' only has shared access to what it lends",
                 operation);
             isExclusive = false;
+            isReported = true;
         }
 
-        return LowerReturnedPlace(operation, isExclusive);
+        var place = LowerReturnedPlace(operation, isExclusive);
+        if (isReported)
+        {
+            _reportedResults.Add(place.Root);
+        }
+
+        return place;
     }
 
     private MirOperand LowerPropertyRead(IPropertyReferenceOperation reference)

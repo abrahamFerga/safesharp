@@ -1,0 +1,10 @@
+{
+  "id": "object_array_discarded_element_out_of_range",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "1",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedReason": "a discard loads the element, so its index is checked"
+}

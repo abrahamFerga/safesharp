@@ -1,0 +1,10 @@
+{
+  "id": "object_array_receiver_replaced_by_argument",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "C# loads the object that a method is called on before the arguments, so an argument cannot replace the element that holds it"
+}

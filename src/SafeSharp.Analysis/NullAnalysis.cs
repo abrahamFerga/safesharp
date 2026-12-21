@@ -219,24 +219,42 @@ public static class NullAnalysis
             {
                 for (int i = 0; i < place.Path.Length; i++)
                 {
-                    if (place.Path[i] is not MirProjection.NonNull { IsAsserted: var isAsserted } || place.Prefix(i) is var owner && _objects.Contains(owner))
+                    if (place.Path[i] is not MirProjection.NonNull { IsAsserted: var isAsserted, IsReferenced: var isReferenced }
+                        || place.Prefix(i) is var owner && _objects.Contains(owner))
                     {
                         continue;
                     }
 
                     if (!isAsserted)
                     {
-                        string advice = "compare it with null before";
-                        Report(
-                            MirFacts.Describe(program, method, owner) is { } name
-                                ? $"'{name}' can be null here; {advice}, or let the program fail in that case with '{name}!', which only works before a member or an index and in foreach"
-                                : $"this value can be null, but an object is needed here; {advice}",
-                            span);
+                        Report(Explain(owner, isReferenced), span);
                     }
 
                     Remember(owner);
                 }
             }
+        }
+
+        /// <summary>
+        /// Why an owner needs an object here, and what helps. A comparison with null proves nothing about an element,
+        /// because every access evaluates its index again, see ADR-0018.
+        /// </summary>
+        /// <param name="isReferenced">Whether a reference of a type without '?' refers to the object.</param>
+        private string Explain(Place owner, bool isReferenced)
+        {
+            string? name = MirFacts.Describe(program, method, owner);
+            bool isElement = owner.Path.Any(p => p is MirProjection.Index);
+            string what = name is null ? (isElement ? "this element" : "this value") : $"'{name}'";
+            string fail = $"let the program fail in that case with '{name}!', which only works before a member or an index and in foreach";
+            return (isReferenced, isElement, name) switch
+            {
+                (true, _, _) => $"{what} can be null here, and C# does not check for null when it takes a reference, also not with '!'; "
+                    + $"{(isElement ? "" : "compare it with null before, or ")}give the reference a type with '?'",
+                (_, true, { }) => $"{what} can be null here, and a comparison with null proves nothing about an element; {fail}",
+                (_, true, null) => $"{what} can be null here, and a comparison with null proves nothing about an element; let the program fail in that case with '!', which only works before a member or an index and in foreach",
+                (_, false, { }) => $"{what} can be null here; compare it with null before, or {fail}",
+                (_, false, null) => "this value can be null, but an object is needed here; compare it with null before",
+            };
         }
 
         private void Report(string message, SourceSpan? span)

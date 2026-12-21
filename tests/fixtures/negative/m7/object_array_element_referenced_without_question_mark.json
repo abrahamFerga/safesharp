@@ -1,0 +1,9 @@
+{
+  "id": "object_array_element_referenced_without_question_mark",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 12,
+  "expectedReason": "C# does not check for null when it takes a reference, also not after '!', and a comparison proves nothing about an element; the reference needs a type with '?'"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "object_array_other_element_replaced_by_later_operand",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "the object in a[0] is loaded before the right operand, which takes an element out; two indexes can be equal, as for every loan of an element"
+}

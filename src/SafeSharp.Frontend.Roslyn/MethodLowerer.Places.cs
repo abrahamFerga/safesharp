@@ -237,7 +237,7 @@ internal sealed partial class MethodLowerer
     /// enough.
     /// </summary>
     private Place ToReferent(Place place, MirType reference) =>
-        !reference.Referent.IsNullable && TypeOf(place) is { IsNullable: true } ? place.NonNull() : place;
+        !reference.Referent.IsNullable && TypeOf(place) is { IsNullable: true } ? place.NonNull(isReferenced: true) : place;
 
     /// <summary>Lets a reference move on to a part of what it refers to. Validation checked where the new place starts.</summary>
     private void LowerRebind(ISimpleAssignmentOperation assignment)
@@ -256,18 +256,32 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>
-    /// C# protects a variable that <c>in</c> refers to, but not the object or array that this refers to in turn.
+    /// C# protects a variable that <c>in</c> or <c>ref readonly</c> refers to, but not the object or array that this
+    /// refers to in turn. SafeSharp protects them as well, see ADR-0009.
     /// </summary>
-    private void RequireWritable(Place place, IOperation operation, string change = "changed")
+    /// <returns>Whether the place can be changed. If not, an error is reported, here or before.</returns>
+    private bool RequireWritable(Place place, IOperation operation, string change = "changed")
     {
-        if (place.IsReferent && _locals[place.Root.Index] is { Type.Kind: MirTypeKind.SharedReference, Name: { } name }
-            && !_reportedAsShared.Any(v => _variables.TryGetValue(v, out var variable) && variable == place.Root))
+        var root = _locals[place.Root.Index];
+        if (!place.IsReferent || root.Type.Kind != MirTypeKind.SharedReference)
         {
-            Report(
-                DiagnosticCodes.SharedMutation,
-                $"'{operation.Syntax}' cannot be {change} here, because '{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
-                operation);
+            return true;
         }
+
+        if (_reportedAsShared.Any(v => _variables.TryGetValue(v, out var variable) && variable == place.Root) || _reportedResults.Contains(place.Root))
+        {
+            return false;
+        }
+
+        string reason = (root.Name, _sharedResults.GetValueOrDefault(place.Root)) switch
+        {
+            ({ } name, _) => $"'{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
+            (_, { } call) when !root.Type.IsLent => $"'{call.Syntax}' returns a shared reference; use 'ref' instead of 'ref readonly'",
+            (_, { } call) => $"'{call.Syntax}' lends its object here only for reading",
+            _ => "it is reached through a shared reference",
+        };
+        Report(DiagnosticCodes.SharedMutation, $"'{operation.Syntax}' cannot be {change} here, because {reason}", operation);
+        return false;
     }
 
     /// <summary>

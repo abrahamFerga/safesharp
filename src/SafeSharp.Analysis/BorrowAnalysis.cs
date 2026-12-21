@@ -386,7 +386,11 @@ public static class BorrowAnalysis
             _diagnostics.Add(new CompilerDiagnostic(
                 code,
                 DiagnosticSeverity.Error,
-                $"'{name}' {problem}; the {kind} loan{(borrowed == name ? "" : $" of '{borrowed}'")} from line {origin.StartLine}, column {origin.StartColumn} {Reason(loan.Holder)}",
+                loan.Hold is null
+                    ? $"'{name}' {problem}; the {kind} loan{(borrowed == name ? "" : $" of '{borrowed}'")} from line {origin.StartLine}, column {origin.StartColumn} {Reason(loan.Holder)}"
+                    : $"'{name}' {problem}; C# has already loaded {(borrowed is null ? "the object" : $"'{borrowed}'")} at line {origin.StartLine}, column {origin.StartColumn}, "
+                        + "so it must stay in its place until the assignment, call or index that needs it"
+                        + (loan.Place.Path.Any(p => p is MirProjection.Index) ? "; the compiler does not tell elements apart by their indexes" : ""),
                 span));
         }
 

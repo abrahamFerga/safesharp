@@ -28,6 +28,7 @@ If an owner was moved out of a place behind a reference, it must be assigned aga
 - Inside the method, every loan of the returned reference must start at one of these parameters. Everything else ends with the method or is declared as `scoped`, so it is rejected (SS203): a part of an object in a variable, of a parameter passed by value, of a temporary object, of an `out` parameter, or of a `scoped` parameter. C# accepts many of these programs, because the garbage collector keeps the object.
 - For classes, `scoped` is therefore stricter than in C#. There it only protects the variable, here also the object in it.
 - A method that returns `ref` into its own object borrows it exclusively, like a method that changes it. With `ref readonly` it can be shared.
+- A `ref readonly` result protects everything behind it, as `in` does (ADR-0009): `View(ref b).Value++` is rejected (SS209), where C# only protects the variable that the result refers to.
 - Not supported: references as type arguments, in fields or in `ref struct` types, and conditional references (`ref (c ? ref a : ref b)`).
 
 ### 3. Lent objects
