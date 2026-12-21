@@ -26,7 +26,32 @@ internal sealed record Fixture(
     string Input,
     string ExpectedOutput)
 {
+    /// <summary>The hosts whose tests run the fixture.</summary>
+    public static readonly string[] AllPlatforms = ["windows", "linux"];
+
+    /// <summary>The name of this host in <see cref="Platforms"/>.</summary>
+    public static string HostPlatform => HostTarget.IsWindows ? "windows" : "linux";
+
     public required string SourcePath { get; init; }
+
+    /// <summary>
+    /// The hosts on which the fixture applies, from "platforms" in its metadata; every host if it has none. On other hosts
+    /// its tests are skipped with the reason, never counted as passed (ADR-0015).
+    /// </summary>
+    public IReadOnlyList<string> Platforms { get; init; } = AllPlatforms;
+
+    public bool RunsOn(string platform) => Platforms.Contains(platform);
+
+    /// <summary>Skips the current test on a host that the fixture does not apply to.</summary>
+    public Fixture RequireHost()
+    {
+        if (!RunsOn(HostPlatform))
+        {
+            Assert.Skip($"{Id} applies to {string.Join(" and ", Platforms)} only: {ExpectedReason}");
+        }
+
+        return this;
+    }
 
     public static IReadOnlyDictionary<string, Fixture> Load(string kind)
     {
@@ -61,10 +86,20 @@ internal sealed record Fixture(
             root.TryGetProperty("expectedOutput", out var output) ? output.GetString()! : "")
         {
             SourcePath = Path.ChangeExtension(metadataPath, ".cs"),
+            Platforms = root.TryGetProperty("platforms", out var platforms) ? ParsePlatforms(metadataPath, platforms) : AllPlatforms,
         };
         return fixture.Id == Path.GetFileNameWithoutExtension(metadataPath)
             ? fixture
             : throw new InvalidOperationException($"{metadataPath}: id does not match the file name.");
+    }
+
+    /// <summary>A misspelled host would skip the fixture everywhere, so only the known names are accepted.</summary>
+    private static string[] ParsePlatforms(string metadataPath, JsonElement platforms)
+    {
+        string[] names = [.. platforms.EnumerateArray().Select(p => p.GetString()!)];
+        return names.Length > 0 && names.All(AllPlatforms.Contains) && names.Distinct().Count() == names.Length
+            ? names
+            : throw new InvalidOperationException($"{metadataPath}: \"platforms\" must list some of {string.Join(", ", AllPlatforms)}.");
     }
 }
 
@@ -74,7 +109,7 @@ internal sealed class FixtureRun<TResult>(IReadOnlyDictionary<string, Fixture> f
     private readonly Lazy<ConcurrentDictionary<string, Lazy<TResult>>> _results = new(() =>
     {
         var results = new ConcurrentDictionary<string, Lazy<TResult>>();
-        Load.ForEach(fixtures.Values, fixture =>
+        Load.ForEach(fixtures.Values.Where(f => f.RunsOn(SafeSharp.IntegrationTests.Fixture.HostPlatform)), fixture =>
         {
             var result = results.GetOrAdd(fixture.Id, _ => new Lazy<TResult>(() => run(fixture)));
             try
@@ -89,9 +124,14 @@ internal sealed class FixtureRun<TResult>(IReadOnlyDictionary<string, Fixture> f
         return results;
     });
 
-    public Fixture Fixture(string id) => fixtures[id];
+    /// <summary>Skips the test on a host that the fixture does not apply to; see <see cref="Fixture.Platforms"/>.</summary>
+    public Fixture Fixture(string id) => fixtures[id].RequireHost();
 
-    public TResult Result(string id) => _results.Value[id].Value;
+    public TResult Result(string id)
+    {
+        _ = Fixture(id);
+        return _results.Value[id].Value;
+    }
 }
 
 public class DifferentialFixtureTests
