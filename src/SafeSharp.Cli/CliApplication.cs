@@ -166,17 +166,19 @@ internal static class CliApplication
     /// On Linux, refuses an output path whose existing file is the source (ADR-0015, "Invariants"): rename(2) replaces
     /// what the path names even while the source is open, and a symbolic link to the source's folder reaches the source.
     /// The path is the one that the rename uses; stat follows every symbolic link in it, so a symbolic link to the source
-    /// and a hard link are refused as well. A change between this check and the rename is not detected. On Windows the
-    /// open source protects itself; on every other host <see cref="FileIdentity"/> fails closed.
+    /// and a hard link are refused as well. The source is both the open file, which may have moved, and the file that its
+    /// path names now, which an editor may have saved by rename meanwhile. A change between this check and the rename is
+    /// not detected. On Windows the open source protects itself; on every other host <see cref="FileIdentity"/> fails
+    /// closed.
     /// </summary>
     private static void RefuseSource(string fullPath, FileStream source)
     {
-        if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows() || FileIdentity.OfPath(fullPath) is not { } output)
         {
             return;
         }
 
-        if (FileIdentity.OfPath(fullPath) is { } output && output == FileIdentity.OfHandle(source.SafeFileHandle))
+        if (output == FileIdentity.OfHandle(source.SafeFileHandle) || output == FileIdentity.OfPath(source.Name))
         {
             throw new IOException($"the output file '{fullPath}' is the source file");
         }
