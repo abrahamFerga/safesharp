@@ -72,31 +72,71 @@ public sealed record NativeToolchain(
     }
 
     /// <summary>
-    /// Never searches the NuGet cache, whose copy of the pack is not checked: only the folder that the bootstrap checked
-    /// and printed. Probes run like the tools themselves (<see cref="NativeBackend.LinuxEnvironment"/>).
+    /// Only the folder that <see cref="LlvmVariable"/> names, never the NuGet cache, whose copy of the pack is not checked.
+    /// The bootstrap prints a folder that it checked, but discovery cannot tell a checked copy from another: it trusts
+    /// whatever folder the variable names if its tools report the right version and target. Probes run like the tools
+    /// themselves (<see cref="NativeBackend.LinuxEnvironment"/>).
     /// </summary>
     private static NativeToolchain LocateLinux()
     {
-        string llvm = Override(LlvmVariable)
-            ?? throw new ToolchainException(
+        string llvm = Environment.GetEnvironmentVariable(LlvmVariable) is { Length: > 0 } configured
+            ? configured
+            : throw new ToolchainException(
                 $"{LlvmVariable} is not set; run {LinuxBootstrap}, which checks LLVM {RequiredLlvmVersion} for Linux x64 and prints the value");
-        if (!IsLinuxLlvm(llvm))
+        if (!Path.IsPathFullyQualified(llvm))
         {
-            throw new ToolchainException($"{LlvmVariable} does not contain opt and llc {RequiredLlvmVersion} with the x86-64 target: '{llvm}'");
+            throw new ToolchainException($"{LlvmVariable} must be an absolute path: '{llvm}'");
+        }
+
+        foreach (string tool in new[] { "opt", "llc" })
+        {
+            if (LinuxLlvmProblem(llvm, tool) is { } problem)
+            {
+                throw new ToolchainException($"{LlvmVariable}: {problem}");
+            }
         }
 
         return new NativeToolchain(NativeTarget.LinuxX64, Path.Combine(llvm, "opt"), Path.Combine(llvm, "llc"), LocateLinuxLinker(), null, []);
     }
 
-    private static bool IsLinuxLlvm(string directory) =>
-        new[] { "opt", "llc" }.All(tool =>
+    /// <summary>Why the tool cannot be used, or null if it reports LLVM 19.1.0 and, for llc, the x86-64 target.</summary>
+    private static string? LinuxLlvmProblem(string directory, string tool)
+    {
+        string path = Path.Combine(directory, tool);
+        if (!File.Exists(path))
         {
-            string path = Path.Combine(directory, tool);
-            return File.Exists(path)
-                && ProbeLinux(path, "--version") is { Succeeded: true } result
-                && Lines(result).Contains($"LLVM version {RequiredLlvmVersion}")
-                && (tool != "llc" || Lines(result).Any(line => line.StartsWith("x86-64 ", StringComparison.Ordinal)));
-        });
+            return $"'{directory}' has no {tool}; run {LinuxBootstrap}, which checks LLVM {RequiredLlvmVersion} for Linux x64 and prints the folder";
+        }
+
+        ProcessResult result;
+        try
+        {
+            result = RunLinuxProbe(path, "--version");
+        }
+        catch (Win32Exception exception)
+        {
+            return $"'{path}' cannot be run: {exception.Message}";
+        }
+
+        if (!result.Succeeded)
+        {
+            string status = result.TimedOut ? "timed out" : $"exit status {result.ExitCode}";
+            string? reason = result.StandardError.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            return $"'{path}' cannot be run ({status}){(reason is null ? "" : $": {reason}")}";
+        }
+
+        string[] lines = Lines(result);
+        string expected = $"LLVM version {RequiredLlvmVersion}";
+        if (!lines.Contains(expected))
+        {
+            string found = lines.FirstOrDefault(line => line.StartsWith("LLVM version ", StringComparison.Ordinal)) ?? "no LLVM version";
+            return $"'{path}' reports '{found}', not LLVM {RequiredLlvmVersion}";
+        }
+
+        return tool == "llc" && !lines.Any(line => line.StartsWith("x86-64 ", StringComparison.Ordinal))
+            ? $"'{path}' does not include the x86-64 target"
+            : null;
+    }
 
     /// <summary>The GCC driver. It finds ld itself, in its own folders and then in the PATH of the tools.</summary>
     private static string LocateLinuxLinker()
@@ -125,15 +165,24 @@ public sealed record NativeToolchain(
     /// <summary>Returns null if the file is not an executable program.</summary>
     private static ProcessResult? ProbeLinux(string path, params string[] arguments)
     {
+        try
+        {
+            return RunLinuxProbe(path, arguments);
+        }
+        catch (Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Throws <see cref="Win32Exception"/> if the file is not an executable program.</summary>
+    private static ProcessResult RunLinuxProbe(string path, params string[] arguments)
+    {
         var work = Directory.CreateTempSubdirectory("safesharp-");
         try
         {
             return ProcessRunner.Run(
                 path, arguments, ProbeTimeout, work.FullName, e => NativeBackend.LinuxEnvironment(e, work.FullName), Encoding.UTF8);
-        }
-        catch (Win32Exception)
-        {
-            return null;
         }
         finally
         {

@@ -116,8 +116,9 @@ public class CliTests
     /// <summary>
     /// If they reached the tools, COMPILER_PATH and GCC_EXEC_PREFIX would make gcc run a planted ld that fails,
     /// LD_LIBRARY_PATH would give opt and llc a planted libc++ that is not a library, and LD_RUN_PATH would add a RUNPATH.
-    /// LIBRARY_PATH and LD_PRELOAD are set too, but this test cannot tell whether they were removed: gcc on Ubuntu searches
-    /// the system's folders before LIBRARY_PATH, and the loader ignores a preload that is not a library.
+    /// LD_PRELOAD names a real library that leaves a mark for every program that loads it: safesharp itself must load it,
+    /// which shows that the variable works, and no tool may. LIBRARY_PATH is set too, but this test cannot tell whether
+    /// it was removed: gcc on Ubuntu searches the system's folders before LIBRARY_PATH.
     /// </summary>
     [Fact]
     [SupportedOSPlatform("linux")]
@@ -138,19 +139,55 @@ public class CliTests
             File.SetUnixFileMode(directory.PathOf($"planted/{program}"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
         }
 
+        string marks = Directory.CreateDirectory(directory.PathOf("marks")).FullName;
+        string preload = PreloadThatMarks(directory, marks);
+
         var result = SafeSharpCli.Run(
             e =>
             {
                 e["LIBRARY_PATH"] = e["COMPILER_PATH"] = e["LD_LIBRARY_PATH"] = planted;
                 e["GCC_EXEC_PREFIX"] = $"{planted}/";
                 e["LD_RUN_PATH"] = planted;
-                e["LD_PRELOAD"] = directory.PathOf("planted/libz.so.1");
+                e["LD_PRELOAD"] = preload;
             },
             "build", source, "-o", directory.PathOf("p"));
 
         Assert.True(result.Succeeded, result.AllOutput);
+        Assert.Equal(["safesharp"], Directory.GetFiles(marks).Select(Path.GetFileName).Order());
         Assert.Equal(42, NativeProgram.Execute(directory.PathOf("p")).ExitCode);
         GateTests.AssertLinuxExecutable(directory.PathOf("p"));
+    }
+
+    /// <summary>A shared library whose constructor creates a file named after the program that loads it.</summary>
+    private static string PreloadThatMarks(TempDirectory directory, string marks)
+    {
+        string code = directory.Write("preload.c", """
+            #define _GNU_SOURCE
+            #include <errno.h>
+            #include <fcntl.h>
+            #include <stdio.h>
+            #include <unistd.h>
+
+            __attribute__((constructor)) static void mark(void)
+            {
+                char path[4096];
+                if (snprintf(path, sizeof path, "%s/%s", MARKS, program_invocation_short_name) < (int)sizeof path)
+                {
+                    int file = open(path, O_WRONLY | O_CREAT, 0644);
+                    if (file >= 0) close(file);
+                }
+            }
+
+            """);
+        string library = directory.PathOf("preload.so");
+        var compiled = ProcessRunner.Run(
+            "/usr/bin/gcc",
+            ["-shared", "-fPIC", $"-DMARKS=\"{marks}\"", "-o", library, code],
+            TimeSpan.FromMinutes(1),
+            directory.Root,
+            e => NativeBackend.LinuxEnvironment(e, directory.Root));
+        Assert.True(compiled.Succeeded, compiled.AllOutput);
+        return library;
     }
 
     [Fact]
@@ -165,6 +202,71 @@ public class CliTests
         Assert.Equal(3, result.ExitCode);
         Assert.Contains($"error SS300: {NativeToolchain.LlvmVariable} is not set; run {NativeToolchain.LinuxBootstrap}", result.StandardError);
         Assert.Single(Directory.GetFileSystemEntries(directory.Root));
+    }
+
+    /// <summary>
+    /// opt and llc are scripts that print what LLVM prints. The first case passes discovery: the build fails later, when
+    /// the scripts are used, and not because of the folder. Each other case changes one thing and must name it.
+    /// </summary>
+    [Theory]
+    [InlineData("19.1.0", "19.1.0", true, null)]
+    [InlineData("18.1.3", "19.1.0", true, "opt' reports 'LLVM version 18.1.3', not LLVM 19.1.0")]
+    [InlineData("19.1.0", "19.1.1", true, "llc' reports 'LLVM version 19.1.1', not LLVM 19.1.0")]
+    [InlineData("19.1.0", "19.1.0", false, "llc' does not include the x86-64 target")]
+    [InlineData("missing", "19.1.0", true, "has no opt")]
+    [InlineData("broken", "19.1.0", true, "opt' cannot be run (exit status 127): opt: error while loading shared libraries: libz.so.1: file too short")]
+    [SupportedOSPlatform("linux")]
+    public void Linux_checks_the_llvm_that_it_is_given(string opt, string llc, bool x86, string? error)
+    {
+        HostTarget.RequireLinux("the LLVM of the bootstrap");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string llvm = Directory.CreateDirectory(directory.PathOf("llvm")).FullName;
+        string targets = x86 ? "    x86     - 32-bit X86: Pentium-Pro and above\\n    x86-64  - 64-bit X86: EM64T and AMD64\\n" : "    x86     - 32-bit X86: Pentium-Pro and above\\n";
+        foreach (var (tool, version) in new[] { ("opt", opt), ("llc", llc) })
+        {
+            string script = version switch
+            {
+                "missing" => "",
+                "broken" => "#!/bin/sh\necho 'opt: error while loading shared libraries: libz.so.1: file too short' >&2\nexit 127\n",
+                _ => $"#!/bin/sh\nprintf 'LLVM (http://llvm.org/):\\n  LLVM version {version}\\n  Optimized build.\\n\\n  Registered Targets:\\n{targets}'\n",
+            };
+            if (script.Length > 0)
+            {
+                directory.Write($"llvm/{tool}", script);
+                File.SetUnixFileMode(directory.PathOf($"llvm/{tool}"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            }
+        }
+
+        var result = SafeSharpCli.Run(e => e[NativeToolchain.LlvmVariable] = llvm, "build", source, "-o", directory.PathOf("p"));
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("error SS300: ", result.StandardError);
+        if (error is null)
+        {
+            Assert.DoesNotContain(NativeToolchain.LlvmVariable, result.StandardError);
+        }
+        else
+        {
+            Assert.Contains($"error SS300: {NativeToolchain.LlvmVariable}: ", result.StandardError);
+            Assert.Contains(error, result.StandardError);
+        }
+
+        Assert.False(File.Exists(directory.PathOf("p")));
+    }
+
+    [Fact]
+    public void Linux_llvm_folder_must_be_an_absolute_path()
+    {
+        HostTarget.RequireLinux("the LLVM of the bootstrap");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        const string relative = "artifacts/llvm-linux-x64/10.0.12/bin";
+
+        var result = SafeSharpCli.Run(e => e[NativeToolchain.LlvmVariable] = relative, "build", source, "-o", directory.PathOf("p"));
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains($"error SS300: {NativeToolchain.LlvmVariable} must be an absolute path: '{relative}'", result.StandardError);
     }
 
     [Theory]

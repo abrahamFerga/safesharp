@@ -31,7 +31,7 @@ The .NET SDK's Mono AOT cross-compiler packs, already installed as a workload de
 - No module reaches `llc` without passing the LLVM verifier.
 - Tools are started without a shell, in a private temporary directory. `link.exe` searches the current directory for libraries first, so running it in the caller's directory would let a local `libcmt.lib` or `libucrt.lib` replace the C runtime.
 - `LINK`, `_LINK_`, `LIB` and `LINK_REPRO` are removed from the environment of the tools.
-- Output is written to a temporary file and renamed only on success. The source file stays open without write or delete sharing until then, so no spelling of the output path can replace it.
+- Output is written to a temporary file and renamed only on success. The source file stays open without write or delete sharing until then, so no spelling of the output path can replace it. This holds on Windows only: Linux ignores open files when it renames, and until step 7 of [ADR-0015](ADR-0015-linux-x64-target.md) a symbolic link to the source's folder can replace the source there.
 - Every external process has a time limit that also covers descendants holding its output open.
 
 ## Test coverage

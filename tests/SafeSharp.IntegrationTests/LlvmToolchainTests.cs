@@ -119,12 +119,17 @@ public class LlvmToolchainTests
         Assert.Contains("__chkstk", reference.StandardOutput);
     }
 
-    /// <summary>The optimizer may add attributes, but it must keep the probes on every function that remains.</summary>
+    /// <summary>
+    /// The optimizer may add attributes, but it must keep the probes on every function that remains, and llc at O3 must
+    /// still allocate a large frame one page at a time. Every fixture that builds for Linux today folds into main at O3,
+    /// so the program is made here: Walk keeps two structs of 4,000 bytes in memory, because references to them escape
+    /// into the recursion.
+    /// </summary>
     [Fact]
     public void Linux_stack_probes_survive_the_optimizer()
     {
         using var directory = new TempDirectory();
-        string module = directory.Write("p.ll", Emit(Path.Combine(AppContext.BaseDirectory, "fixtures", "differential", "m5", "mutual_recursion.cs"), NativeTarget.LinuxX64));
+        string module = directory.Write("p.ll", Emit(directory.Write("p.cs", LargeFramesAtO3), NativeTarget.LinuxX64));
 
         var result = Tool(Toolchain.Opt, "-passes=default<O3>", "-S", module, "-o", "-");
 
@@ -132,10 +137,47 @@ public class LlvmToolchainTests
         var groups = Regex.Matches(result.StandardOutput, @"^attributes (#\d+) = \{ (.*) \}$", RegexOptions.Multiline)
             .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
         var defines = Regex.Matches(result.StandardOutput, @"^define .* (#\d+) \{$", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
-        Assert.NotEmpty(defines);
         Assert.Equal(Regex.Count(result.StandardOutput, "^define ", RegexOptions.Multiline), defines.Length);
+        Assert.Contains("@\"Program.Walk(", result.StandardOutput);
         Assert.All(defines, group => Assert.Contains("\"probe-stack\"=\"inline-asm\"", groups[group]));
+
+        var assembly = Tool(Toolchain.Llc, "-O3", "-filetype=asm", "-relocation-model=pic", directory.Write("o.ll", result.StandardOutput), "-o", "-");
+
+        Assert.True(assembly.Succeeded, assembly.AllOutput);
+        var allocations = Regex.Matches(assembly.StandardOutput, @"\tsubq\t\$(\d+), %rsp\b").Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToArray();
+        Assert.All(allocations, size => Assert.InRange(size, 1, 4096));
+        int pages = Regex.Count(assembly.StandardOutput, @"\tsubq\t\$4096, %rsp[^\n]*\n(?:\t\.cfi_[^\n]*\n)?\tmovq\t\$0, \(%rsp\)\n");
+        Assert.True(pages >= 1, string.Join(", ", allocations)); // Walk's frame has about 8 KB.
+        Assert.Equal(allocations.Count(size => size == 4096), pages);
     }
+
+    private static readonly string LargeFramesAtO3 = $$"""
+        struct Big
+        {
+        {{string.Join("\n", Enumerable.Range(0, 1000).Select(i => $"    public int F{i};"))}}
+        }
+
+        static class Program
+        {
+            static int Walk(ref Big parent, int n)
+            {
+                if (n < 2) return parent.F0 + parent.F999 + n;
+                Big mine = parent;
+                mine.F999 = mine.F999 + n;
+                Big other = mine;
+                other.F0 = n;
+                return Walk(ref mine, n - 1) + Walk(ref other, n - 2);
+            }
+
+            static int Main()
+            {
+                Big b = new Big();
+        {{string.Join("\n", Enumerable.Range(0, 1000).Select(i => $"        b.F{i} = {i};"))}}
+                return Walk(ref b, 20) & 63;
+            }
+        }
+
+        """;
 
     private static string Emit(string source, NativeTarget target)
     {
@@ -144,16 +186,21 @@ public class LlvmToolchainTests
         return LlvmEmitter.Emit(result.Program!, Path.GetFileName(source), target);
     }
 
-    /// <summary>Runs opt or llc of the host as the backend does on Linux: without the caller's environment.</summary>
+    /// <summary>
+    /// Runs opt or llc of the host as the backend does on Linux: without the caller's environment. On Windows, opt and llc
+    /// write text to standard output in text mode, with \r\n; the output is returned with \n, so that the patterns above
+    /// work on both hosts.
+    /// </summary>
     private static ProcessResult Tool(string tool, params string[] arguments)
     {
         using var work = new TempDirectory();
-        return ProcessRunner.Run(tool, arguments, TimeSpan.FromSeconds(60), work.Root, environment =>
+        var result = ProcessRunner.Run(tool, arguments, TimeSpan.FromSeconds(60), work.Root, environment =>
         {
             if (!HostTarget.IsWindows)
             {
                 NativeBackend.LinuxEnvironment(environment, work.Root);
             }
         });
+        return result with { StandardOutput = result.StandardOutput.ReplaceLineEndings("\n") };
     }
 }

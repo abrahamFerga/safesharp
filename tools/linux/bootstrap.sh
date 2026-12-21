@@ -61,7 +61,10 @@ actual_hex=$(sha512sum "$package/$PACKAGE.$VERSION.nupkg" | cut -d' ' -f1)
 
 # A fresh copy with only the checked files. opt and llc search their RUNPATH, $ORIGIN:$ORIGIN/../lib, for libraries,
 # so the copy lives in bin/ of a folder that this script creates anew, and nothing else is in either place.
+# The partial copy is removed however the script ends; after the rename it no longer exists. A build that starts
+# between rm and mv finds no tools and fails with SS300.
 rm -rf "$destination.partial"
+trap 'rm -rf "$destination.partial"' EXIT
 mkdir -p "$destination.partial/bin"
 for file in "${FILES[@]}"; do
   mode=0644
@@ -69,7 +72,7 @@ for file in "${FILES[@]}"; do
   install -m "$mode" "$package/tools/$file" "$destination.partial/bin/$file"
   expected=$(lock_value "$file" | lower)
   actual=$(sha256sum "$destination.partial/bin/$file" | cut -d' ' -f1)
-  [ "$actual" = "$expected" ] || { rm -rf "$destination.partial"; fail "the SHA-256 of $file is not the one in docs/toolchain-lock.json"; }
+  [ "$actual" = "$expected" ] || fail "the SHA-256 of $file is not the one in docs/toolchain-lock.json"
 done
 rm -rf "$destination"
 mv "$destination.partial" "$destination"

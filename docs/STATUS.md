@@ -5,7 +5,7 @@ Last updated: 2026-12-21.
 - Milestone: M0 to M6 complete. The programs in `examples/m5` and `examples/m6` show what the language can do: an expression calculator, a word counter with a generic hash table, a particle simulation, a balanced search tree, and a simulation that moves nodes between lists.
 - M6 was committed and merged into `main` on 2026-12-18, at the owner's request.
 - Next: the basic .NET library (M7 in docs/04). Work on it has started in a separate copy. Nothing of it is in this repository yet.
-- Linux x64 (ADR-0015): steps 2 and 3 are done on the branch `claude/beautiful-clarke-cxjkqk`, tested on a Claude Code cloud VM only. The compiler builds `examples/m1/Return42.cs` for Linux; every program that needs a runtime function fails with SS300. Next for Linux: step 4, the runtime on glibc. The Windows suite has not run on this change yet; see "Results".
+- Linux x64 (ADR-0015): steps 2 and 3 are implemented on the branch `claude/beautiful-clarke-cxjkqk` and tested on a Claude Code cloud VM only. They are not done by ADR-0015's own definition until the full suite has run on Windows with the counts of before. The compiler builds `examples/m1/Return42.cs` for Linux; every program that needs a runtime function fails with SS300. Next for Linux: step 4, the runtime on glibc. The Windows suite has not run on this change yet; see "Results".
 - Blockers: none.
 
 ## Decisions waiting for the owner
@@ -79,12 +79,12 @@ Integration tests by class:
 | TextTests | 0 | 22 | 0 |
 
 What this shows, and nothing more:
-- The slice of ADR-0015 passes: `GateTests` with `m1/Return42.cs` builds with `dotnet build` and natively at O0 and O3, all three exit with 42, the executables run with an empty environment, and the ELF checks pass. Three other M1 examples without runtime functions (`Sum`, `Arguments`, `Scope`) passed the same gate; they are not claimed as part of the slice.
+- The slice of ADR-0015 passes: `GateTests` with `m1/Return42.cs` builds with `dotnet build` and natively at O0 and O3, all three exit with 42, the executables run with an empty environment, and the ELF checks pass. Three other examples without runtime functions (`m1/Sum.cs`, `m3/Arguments.cs`, `m3/Scope.cs`) passed the same gate; they are not claimed as part of the slice.
 - The M1 fixtures with invalid syntax (`invalid_syntax`) and with an unsupported construct (for example `unsupported_dynamic`) are rejected for the intended reason, like all 356 negative fixtures.
 - The 182 tests of the Rust oracle pass with rustc 1.92.0 on Linux.
 
 Why the 522 failures fail. Each was read from the test results; none is counted as passed:
-- 473 need a runtime function and stop with SS300 "the native runtime function '…' is not implemented for x86_64-unknown-linux-gnu yet (ADR-0015)", as intended until step 4. 8 of them are the gates of the examples from M2 to M6; `GateTests` reports only the exit status 3 of `safesharp build`, and running it by hand shows the SS300 for `allocate`, `allocate_array` or `free`.
+- 473 need a runtime function and stop with SS300 "the native runtime function '…' is not implemented for x86_64-unknown-linux-gnu yet (ADR-0015)", as intended until step 4. 8 of them are the gates of the examples from M2 to M6; `GateTests` reports only the exit status 3 of `safesharp emit-llvm`, and running `safesharp build` by hand shows the SS300 for `allocate`, `allocate_array` or `free`.
 - 45 tests of the checked heap fail when gcc links the checked heap, which still calls `VirtualAlloc`, `VirtualFree`, `SetErrorMode`, `ExitProcess`, `_ui64toa` and `_write` of Windows (step 6).
 - 2 of `StackTests` (`Unlimited_recursion_with_large_frames_ends_the_program` at O0 and O3) end with 139, SIGSEGV, where the test expects `0xC00000FD` of Windows (step 5).
 - 2 expect an exit status that does not fit in 8 bits: `negative_exit_code` gets 255 instead of -1, and `Optimization_level_3_runs_the_optimizer` gets 24 instead of -1000 (step 8).
@@ -96,7 +96,7 @@ Checks outside the suite:
 - Two builds of `Return42` were identical. Every value of `docs/toolchain-lock.json` that the bootstrap checks was changed once on purpose; each time the bootstrap stopped and left the checked copy alone.
 
 ### Windows x64, this change
-Not run. Nothing of this change has run on Windows. Before a merge, `dotnet test SafeSharp.slnx` must run there. Expected: 560 unit tests instead of 547, all passing. In the integration suite, every test that existed before should keep its result; the new tests that run on Windows are the two cases of `The_host_tools_verify_and_compile_the_module_of_each_target`, the second case of `Data_layout_matches_the_installed_llvm`, `Linux_functions_allocate_large_frames_page_by_page` and `Linux_stack_probes_survive_the_optimizer`, and 9 new Linux tests (`ElfReaderTests` and 6 in `CliTests`) are reported as skipped. If the 1,200 earlier tests still pass, that is 1,214 integration tests: 1,205 passed and 9 skipped. 1,214 is also the total on Linux.
+Not run. Nothing of this change has run on Windows. Before a merge, `dotnet test SafeSharp.slnx` must run there. Expected: 560 unit tests instead of 547, all passing. In the integration suite, every test that existed before should keep its result; the new tests that run on Windows are the two cases of `The_host_tools_verify_and_compile_the_module_of_each_target`, the second case of `Data_layout_matches_the_installed_llvm`, `Linux_functions_allocate_large_frames_page_by_page` and `Linux_stack_probes_survive_the_optimizer`, and 16 new Linux tests (3 in `ElfReaderTests` and 13 in `CliTests`) are reported as skipped. If the 1,200 earlier tests still pass, that is 1,221 integration tests: 1,205 passed and 16 skipped. 1,221 is also the total on Linux. This is a prediction, not a result.
 
 ### Windows x64, before this change
 Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, about 6 minutes on 16 of the 32 logical processors.
@@ -156,9 +156,19 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
   - Known effect of a correction: a compound assignment to an indexer with a parameter of an owner type is now always rejected, also for the argument `null`, which worked before.
   - Not covered: hand-built MIR, whether each rejection of a random program was justified, and the order of `null` checks in 405 programs of the first round, which were not repeated.
 
+- ADR-0015, steps 2 and 3 (2026-12-21): reviewed against ADR-0015 by a separate agent that had not written the code. It rebuilt the compiler before and after the change and found the Windows module of all 297 emitted sources identical, ran all 66 sources that build for Linux through the gate's import rules at O0 and O3, tampered with each checked file and value of the bootstrap, and tried mutations of discovery and of the tools' environment. It found no blocker. What it found, and what was done:
+  - Two new toolchain tests would probably fail on Windows: they matched the text output of `opt` and `llc` with `\n`, which is `\r\n` there according to the LLVM sources. Corrected; the tests turn the output into `\n` first. Not run on Windows.
+  - The version check of discovery and the x86-64 check of `llc` had no test; removing them was not noticed. Tests added; removing either is now noticed.
+  - The injection test could not see `LD_PRELOAD`. It now preloads a real library that marks each program that loads it; keeping `LD_PRELOAD` for the tools is now noticed.
+  - The test of probes at O3 checked a single function without a frame. It now uses a program whose recursive function keeps a frame of about 8 KB at O3, and checks the assembly as well.
+  - Discovery accepted a relative `SAFESHARP_LLVM_BIN` and dropped the reason why a tool could not run. Now the path must be absolute, and each rejection names its reason. That discovery trusts any folder whose tools report the right version, the NuGet cache's copy included, is documented in ADR-0015.
+  - The bootstrap left a partial copy behind if copying failed. Corrected.
+  - Documentation: steps 2 and 3 were called done before the Windows run that ADR-0015 requires; two examples were said to be in `m1`; the failing gates stop at `emit-llvm`, not `build`; the source can also be replaced through `emit-llvm` and `emit-mir`; two references pointed the wrong way; ADR-0002's invariant about the output path holds on Windows only; `libz.so.1` was missing from the README. All corrected.
+  - Its observation that `%` on `double` imports `fmod@GLIBC_2.38`, and the finding while correcting the O3 test that a struct of 4,000 bytes imports `memset` at O3, are recorded in ADR-0015 for later steps.
+
 ## Known limits
 - One complete platform: Windows x64. On Linux x64 only programs without runtime functions can be built (ADR-0015, steps 4 to 9 are open).
-- On Linux, `build -o` through a symbolic link to the source's folder replaces the source; the identity check is step 7 of ADR-0015. Windows is not affected.
+- On Linux, a command that writes its output (`build`, `emit-llvm`, `emit-mir`) through a symbolic link to the source's folder replaces the source; the identity check is step 7 of ADR-0015. Windows is not affected.
 - No sanitizer builds; the available LLVM tools do not include the runtimes. The checked heap covers heap memory only, not the stack.
 - rustc checks translated programs. The upstream Rust test suite is not used, because it would have to be downloaded.
 - Passing tests are evidence, not proof. There is no claim of soundness, safety or performance. The benchmarks are preliminary and were measured with M4.

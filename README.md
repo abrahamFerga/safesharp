@@ -85,7 +85,7 @@ Every index, division and array length is checked, and so is every `!`. Where .N
 - Visual Studio or Build Tools with the C++ x64 tools, and a Windows 10/11 SDK
 - LLVM 19.1.0 `opt.exe` and `llc.exe`. Found automatically if a .NET mobile workload installed them; otherwise set `SAFESHARP_LLVM_BIN`. See [ADR-0002](docs/decisions/ADR-0002-toolchain.md).
 
-Linux x64 is a second target in progress ([ADR-0015](docs/decisions/ADR-0015-linux-x64-target.md)). So far it builds only programs that need no runtime function, such as `examples/m1/Return42.cs`; every other program fails with SS300. It needs Debian or Ubuntu x64 with `gcc`, `libc6-dev` and `binutils`, and the .NET SDK. `tools/linux/bootstrap.sh` checks LLVM 19.1.0 for Linux and prints the variables to export; `tools/linux/bootstrap.sh test` runs the tests with them.
+Linux x64 is a second target in progress ([ADR-0015](docs/decisions/ADR-0015-linux-x64-target.md)). So far it builds only programs that need no runtime function, such as `examples/m1/Return42.cs`; every other program fails with SS300. It needs Debian or Ubuntu x64 with `gcc`, `libc6-dev`, `binutils` and `zlib1g` (for `libz.so.1`, which `opt` and `llc` load), and the .NET SDK. `tools/linux/bootstrap.sh` checks LLVM 19.1.0 for Linux and prints the variables to export; `tools/linux/bootstrap.sh test` runs the tests with them.
 
 ## Build and test
 ~~~powershell

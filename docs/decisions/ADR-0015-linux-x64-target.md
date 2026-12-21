@@ -1,9 +1,9 @@
 # ADR-0015: A second native target, Linux x64
 
-Status: accepted by the owner on 2026-12-18, with the recommended choices for LLVM, glibc and the stack. The same day the owner approved merging M6, the downloads on the VM and a local Linux. Only the GitHub Actions workflow is still open; see "Decisions for the owner". Steps 2 and 3 of the order of work were implemented on 2026-12-21 on a Claude Code cloud VM; see "Implementation of steps 2 and 3". Steps 4 to 9 are open. On Windows the executables stay the same, but some tests change (see "Consequences"). Where it applies, it extends [ADR-0002](ADR-0002-toolchain.md), [ADR-0003](ADR-0003-observable-semantics.md), [ADR-0007](ADR-0007-arrays.md), [ADR-0010](ADR-0010-recursion.md) and [ADR-0011](ADR-0011-text-and-console.md).
+Status: accepted by the owner on 2026-12-18, with the recommended choices for LLVM, glibc and the stack. The same day the owner approved merging M6, the downloads on the VM and a local Linux. Only the GitHub Actions workflow is still open; see "Decisions for the owner". Steps 2 and 3 of the order of work were implemented on 2026-12-21 and tested on a Claude Code cloud VM; see "Implementation of steps 2 and 3". By the definition in "The slice is done when", they are done only once the full suite has run on Windows with the counts of before. Steps 4 to 9 are open. On Windows the executables stay the same, but some tests change (see "Consequences"). Where it applies, it extends [ADR-0002](ADR-0002-toolchain.md), [ADR-0003](ADR-0003-observable-semantics.md), [ADR-0007](ADR-0007-arrays.md), [ADR-0010](ADR-0010-recursion.md) and [ADR-0011](ADR-0011-text-and-console.md).
 
 ## Context
-The integration suite can only run on Windows x64. `NativeToolchain.Locate` rejects every other host, so on Linux about 1,049 integration tests would fail, not skip. The 425 unit tests start no processes and look host-independent. That has not been checked on Linux yet.
+The integration suite can only run on Windows x64. `NativeToolchain.Locate` rejects every other host, so on Linux about 1,049 integration tests would fail, not skip. The 425 unit tests start no processes and look host-independent. That has not been checked on Linux yet. (On 2026-12-21 all unit tests, 560 by then, passed on Linux.)
 
 The motivating host is a Claude Code cloud VM: Ubuntu 24.04 x64, 4 vCPU, 16 GB RAM, 30 GB disk, with rustc, clang and gcc, and without .NET. The session that started this work reported those numbers. Nobody here had inspected that VM when this ADR was accepted; the facts found on 2026-12-21 are in "Implementation of steps 2 and 3".
 
@@ -215,19 +215,20 @@ Done on a Claude Code cloud VM; nothing of it has run on Windows yet. Results pe
 ### What exists
 - `NativeTarget` (`WindowsX64`, `LinuxX64`) with triple and data layout, and `NativeTargets.Host`. `LlvmEmitter.Emit` takes the target. A Linux module gives every function `#0` and ends with `attributes #0 = { "probe-stack"="inline-asm" }`. Otherwise it equals the Windows module except for the header; a unit test checks exactly that for three programs.
 - The runtime fails closed on Linux. Every runtime function is SS300 "the native runtime function '…' is not implemented for x86_64-unknown-linux-gnu yet (ADR-0015)" until step 4. Of the 297 modules that the Windows target emits for the sources in `tests/fixtures` and `examples`, 66 need no runtime function and emit for Linux. Most of the others need `free` or the allocation of arrays.
-- `NativeToolchain.Locate` and `NativeBackend.Build` for Linux, with the pipeline, options, environment and checks of "Toolchain on Linux". `SAFESHARP_LINKER` must be an absolute path.
+- `NativeToolchain.Locate` and `NativeBackend.Build` for Linux, with the pipeline, options, environment and checks of "Toolchain on Linux". `SAFESHARP_LLVM_BIN` and `SAFESHARP_LINKER` must be absolute paths. Each rejection of the LLVM folder names its reason: a missing tool, a tool that cannot run (with the first line of its error output, such as a missing `libz.so.1`), another version, or an `llc` without x86-64.
 - `tools/linux/bootstrap.sh` and the tools project `tools/linux/llvm-pack`. `tools/linux/bootstrap.sh test [arguments]` runs `dotnet test SafeSharp.slnx` with `ulimit -c 0` and the two variables.
-- Tests: `HostTarget`, `ElfFile` (the ELF reader), `ElfReaderTests`, the Linux check of `GateTests`, toolchain tests for both targets, and tests of the environment, the linker check and the missing LLVM in `CliTests`. Tests for one host only are skipped on the other, with the reason.
+- Tests: `HostTarget`, `ElfFile` (the ELF reader), `ElfReaderTests`, the Linux check of `GateTests`, toolchain tests for both targets (including probes in a frame of about 8 KB that survives O3), and in `CliTests` tests of the environment, the linker check, the missing LLVM and each reason to reject an LLVM folder. Tests for one host only are skipped on the other, with the reason. Deliberate mutations were caught: removing the probe attribute, the version check, the x86-64 check, the absolute-path check, `environment.Clear()`, and keeping only `LD_PRELOAD`.
 - The Windows module of every source in `tests/fixtures` and `examples` is byte for byte what the compiler before this change wrote (297 modules; the other 356 sources are rejected before emission).
 
 ### Deviations from the decision above
 - The bootstrap does not install the SDK. On the cloud VM `tools/cloud/setup.sh` does that, after checking its SHA-512; in the local image the SDK is part of the image. The bootstrap needs `dotnet` and prints `DOTNET_ROOT` for the SDK that it finds.
 - The bootstrap copies only `opt`, `llc`, `libc++.so.1` and `libc++abi.so.1`, not all of `tools/`, which also contains `mono-aot-cross`. It checks the SHA-256 of all four; the hashes of the two libraries were added to `toolchain-lock.json`. Besides NuGet's `.nupkg.sha512` file, it also hashes the `.nupkg` itself, and it compares `versions.txt`.
 - The bootstrap replaces the checked copy with `rm -rf` and `mv`. A build that starts in that moment fails with SS300; it cannot use an unchecked file.
+- Discovery cannot tell a checked copy from another, contrary to "so that discovery only ever sees a checked copy" above. It trusts whatever absolute folder `SAFESHARP_LLVM_BIN` names if its `opt` and `llc` report 19.1.0 and x86-64; the NuGet cache's own `tools/` folder passes. Through their RUNPATH, `opt` and `llc` also load libraries that someone places next to them or in `../lib` later. The bootstrap prints a checked folder, and nothing else is ever searched. Checking the hashes in the compiler as well would close this; it is not decided.
 - The comparison with `readelf` is a test (`ElfReaderTests`) that runs on every Linux run, not a single step of the bootstrap.
 - Whether `libm.so.6` must be needed is read from the undefined dynamic symbols of the executable, not from the object. With `--as-needed` the two agree: `fmod` and `fmodf` can only come from the object.
 - More checks than listed above: `BIND_NOW` (`DF_BIND_NOW` or `DF_1_NOW`), exactly one `PT_GNU_RELRO` and exactly one `PT_GNU_STACK`.
-- The executables run on the main thread with the stack of `ulimit -s` until step 5. The probes are there already: `Unlimited_recursion_with_large_frames_ends_the_program` ended with 139 at O0 and O3, where the test still expects the status of Windows.
+- The executables run on the main thread with the stack of `ulimit -s` until step 5. `Unlimited_recursion_with_large_frames_ends_the_program` ended with 139 at O0 and O3, where the test still expects the status of Windows. That status alone does not show the probes; the toolchain tests check them in the assembly.
 - The linker drops the property for Intel CET (IBT and shadow stack), because `llc`'s object does not have it. Nothing in this ADR asks for CET.
 
 ### Known gaps until later steps
@@ -235,13 +236,18 @@ Done on a Claude Code cloud VM; nothing of it has run on Windows yet. Results pe
 - Step 4: `WriteLine` still lowers to `"\r\n"`; on Linux it fails closed with the rest of the runtime.
 - Step 6: `CheckedHeap` still calls `VirtualAlloc` and `_write`. On Linux every program on the checked heap fails, either for the missing runtime or when gcc links it (undefined `VirtualAlloc`, `VirtualFree`, `SetErrorMode`, `ExitProcess`, `_ui64toa`, `_write`).
 - Step 8: `negative_exit_code` (255 instead of -1) and `Optimization_level_3_runs_the_optimizer` (24 instead of -1000) fail on Linux.
-- The injection test of `CliTests` cannot see whether `LIBRARY_PATH` and `LD_PRELOAD` were removed: Ubuntu's gcc searches `LIBRARY_PATH` after the system's folders, and the loader ignores an `LD_PRELOAD` that is not a library. The other variables do change the result, and a mutation that keeps the environment makes the test fail.
+- The injection test of `CliTests` cannot see whether `LIBRARY_PATH` was removed: Ubuntu's gcc searches it after the system's folders. Every other variable changes the result if it reaches the tools. `LD_PRELOAD` names a library that the test builds, which marks each program that loads it: `safesharp` must load it and no tool may.
+
+### Findings for later steps
+- At O3, LLVM turned the zero initialization of a struct of 4,000 bytes into a call to `memset`, which a Linux executable imports from `libc.so.6` (`memset@GLIBC_2.2.5`). Copies of large values can likewise become `memcpy`. Neither is on the list of imports above, so the gate would reject such a program, although it needs no runtime function. No fixture that builds for Linux today does this. The list needs `memset`, `memcpy` and probably `memmove` before such programs are tested; on Windows they come from the static C runtime.
+- A program that uses `%` on `double` imports `fmod@GLIBC_2.38` when linked against glibc 2.39. The oldest glibc that runs an executable therefore depends on the program; "glibc 2.34 or later" above holds for `Return42`. The gate does not check symbol versions.
+- On Windows, `opt -S` and `llc -filetype=asm` probably write `\r\n` to standard output: LLVM 19 opens text output with `OF_TextWithCRLF` and leaves standard output in text mode then. This was read in the LLVM sources, not observed. The toolchain tests turn the output into `\n` before they match it.
 
 ### Answers to the open questions
 Measured with .NET 10.0.12 on the VM:
 - `Process.ExitCode` reports a signal as 128 plus its number: SIGSEGV 139, SIGABRT 134. An exit status keeps only 8 bits: `exit 256` gives 0, `exit 300` gives 44.
 - An unhandled exception ends with SIGABRT, so `Process.ExitCode` is 134, and standard error starts with `Unhandled exception. System.InvalidOperationException`.
-- .NET ignores SIGPIPE (`SigIgn` contains bit 13). 200,000 lines written into `head -c 1` ended with status 0; the failed writes were dropped silently.
+- .NET ignores SIGPIPE (`SigIgn` is `0x1000`, the bit of signal 13). 200,000 lines written into `head -c 1` ended with status 0; the failed writes were dropped silently.
 - Children started with `Process.Start` inherit SIGPIPE ignored. A native program started by the tests therefore ignores SIGPIPE even without the runtime's `signal` call, and a test of that call would pass vacuously. Step 4 must start such a test with SIGPIPE at its default, for example through `env --default-signal=PIPE` (coreutils 9.4 on the VM has it). A shell cannot do it: POSIX does not let a non-interactive shell reset a signal that was ignored when it started.
 - On `EAGAIN` .NET waits and tries again: a program that wrote 2,000,000 bytes into a non-blocking pipe with a slow reader wrote all of them and ended with 0.
 
@@ -289,6 +295,6 @@ Still open:
 ## Open questions
 - A message for stack exhaustion on both targets.
 - Sanitizer builds with the official LLVM release.
-- Whether .NET on Linux ignores SIGPIPE and waits on `EAGAIN`, and how `Process.ExitCode` reports signals: answered on 2026-12-21, see "Answers to the open questions" below.
-- How a test of step 4 starts a native program with SIGPIPE at its default, so that the runtime's own `signal` call is what the test sees (see below).
+- Whether .NET on Linux ignores SIGPIPE and waits on `EAGAIN`, and how `Process.ExitCode` reports signals: answered on 2026-12-21, see "Answers to the open questions" above.
+- How a test of step 4 starts a native program with SIGPIPE at its default, so that the runtime's own `signal` call is what the test sees (see "Answers to the open questions" above).
 - Whether `Unusable_tools_are_toolchain_errors` and the other review regressions cover what step 7 asks for on Linux.
