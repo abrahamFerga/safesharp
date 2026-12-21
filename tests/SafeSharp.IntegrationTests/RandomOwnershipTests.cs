@@ -100,8 +100,12 @@ public class RandomOwnershipTests
             string assembly = directory.PathOf("managed.dll");
             var compilation = ManagedOracle.Compile(source, assembly);
             Assert.True(compilation.Succeeded, compilation.AllOutput);
-            if (ManagedOracle.ExceptionOf(assembly) is { } exception)
+            // In a process of its own, because the program writes its result.
+            var managed = ManagedOracle.ExecuteInHost(assembly);
+            if (managed.StandardError is { Length: > 0 } exception)
             {
+                // The program writes only at its end, so a failure comes before any output.
+                Assert.Equal("", managed.StandardOutput);
                 foreach (var level in new[] { OptimizationLevel.O0, OptimizationLevel.O3 })
                 {
                     foreach (var run in new[] { CheckedHeap.Run(source, level).Process, CheckedHeap.Execute(CheckedHeap.EmitModule(source), level) })
@@ -118,6 +122,7 @@ public class RandomOwnershipTests
 
         var result = DifferentialResult.Run(source);
         Assert.StartsWith("exit ", result.Managed);
+        Assert.True(ExitStatus.IsPortable(result.Managed), $"Linux cannot report the status unambiguously: {result.Managed}");
         Assert.Equal(new DifferentialResult(result.Managed, result.Managed, result.Managed), result);
         foreach (var level in new[] { OptimizationLevel.O0, OptimizationLevel.O3 })
         {

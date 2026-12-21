@@ -3,7 +3,8 @@
   "stage": "M5",
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
-  "expectedExitCode": 1235,
+  "expectedExitCode": 35,
+  "expectedOutput": "1235\r\n",
   "rustExpected": "accept",
   "expectedReason": "a variable can get a new object after its old one has moved away"
 }

@@ -3,7 +3,8 @@
   "stage": "M5",
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
-  "expectedExitCode": 357,
+  "expectedExitCode": 57,
+  "expectedOutput": "357\r\n",
   "rustExpected": "accept",
   "expectedReason": "several shared references to one object and its fields"
 }

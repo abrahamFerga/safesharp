@@ -1,3 +1,5 @@
+using System;
+
 static class Program
 {
     static void Fill(ref int[] items, int start) { for (int i = 0; i < items.Length; i++) items[i] = start + i; }
@@ -15,6 +17,8 @@ static class Program
         Fill(ref items, 5);
         Grow(ref items);
         items[items.Length - 1] = 7;
-        return Sum(in items) * 10 + items.Length;
+        int result = Sum(in items) * 10 + items.Length;
+        Console.WriteLine(result);
+        return result % 100;
     }
 }

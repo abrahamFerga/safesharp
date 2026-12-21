@@ -3,6 +3,7 @@
   "stage": "M2",
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
-  "expectedExitCode": 131,
+  "expectedExitCode": 31,
+  "expectedOutput": "131\r\n",
   "expectedReason": "every object has the size and layout of its own class"
 }

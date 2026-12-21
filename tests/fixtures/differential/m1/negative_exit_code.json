@@ -4,5 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": -1,
-  "expectedReason": "full 32-bit exit status; representable on Windows only (see ADR-0003)"
+  "platforms": ["windows"],
+  "expectedReason": "full 32-bit exit status; representable on Windows only (see ADR-0003 and ADR-0015)"
 }

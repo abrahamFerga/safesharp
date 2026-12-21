@@ -41,6 +41,7 @@ Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18
 - ADR-0001 to ADR-0015. ADR-0004 (self-hosting direction) and ADR-0015 (Linux x64) were accepted by the owner. Nothing of ADR-0004 is implemented yet.
 - ADR-0015, steps 2 and 3 (2026-12-21, merged into `main` the same day): `NativeTarget` and the target as a parameter of the emitter, inline stack probes in every function of a Linux module, the bootstrap of LLVM for Linux (`tools/linux/bootstrap.sh`), discovery and linking with gcc on Linux, host names in the tests, an ELF reader, and the Linux checks of `GateTests`. The runtime fails closed on Linux until step 4.
 - ADR-0015, step 4 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`): `WriteLine` lowers to the MIR statement `write_line_end`, which the backend writes as `\r\n` on Windows and `\n` on Linux; the runtime on glibc (`write`, `read`, `poll`, `signal`, `__errno_location`, `calloc`, `free`, `_exit`), which repeats partial writes, waits on a full non-blocking output and ignores SIGPIPE; the host's line end in the tests of text, fixtures and failing programs; and `LinuxRuntimeTests` and `FixtureRuleTests`. Details and every difference from .NET: ADR-0015, "Implementation of step 4".
+- ADR-0015, step 8 (2026-12-21, on the branch `claude/adr15-step8-exit-status-4ab337`, Windows only): tests no longer expect exit statuses that Linux cannot report or would confuse with a signal. Five fixtures, the O3 review test, the random programs and `NestingTests` write their results; `negative_exit_code` is Windows-only through a `"platforms"` marker that the fixture loader honors; `ExitStatusTests` guards the rule.
 
 ## Results
 ### Linux x64, step 4 of ADR-0015 (2026-12-21)
@@ -250,6 +251,33 @@ dotnet test tests/SafeSharp.IntegrationTests --no-build
 - So the failure occurs on `main` without this branch. The CS8078 results fit the probable cause above: the old search counts them as accepted. The diagnostics of the original failing run were not kept, so they are still unknown, but the same failure can now be produced on demand on `main`.
 
 The prediction before the run, for comparison: 560 unit tests instead of 547, all passing. In the integration suite, every test that existed before should keep its result; the new tests that run on Windows are the two cases of `The_host_tools_verify_and_compile_the_module_of_each_target`, the second case of `Data_layout_matches_the_installed_llvm`, `Linux_functions_allocate_large_frames_page_by_page` and `Linux_stack_probes_survive_the_optimizer`, and 16 new Linux tests (3 in `ElfReaderTests` and 13 in `CliTests`) are reported as skipped. If the 1,200 earlier tests still pass, that is 1,221 integration tests: 1,205 passed and 16 skipped. 1,221 is also the total on Linux.
+
+### Windows x64, step 8 of ADR-0015 (2026-12-21)
+Branch `claude/adr15-step8-exit-status-4ab337`, on `main` at 0de5afe. Tests that expected an exit status that Linux cannot report (outside 0 to 255), or would confuse with a signal (129 to 192), now write the value and return a small status; `negative_exit_code` is Windows-only; random programs write their result; a guard checks the rule. What changed and why: ADR-0015, "Implementation of step 8". Linux has not run this; ADR-0015 lists what the cloud must check after step 4.
+
+Command, on commit 69aa70b, the last commit that changes code, with only documentation uncommitted. Debug, Windows 11 Pro x64, SDK 10.0.401, no `SAFESHARP_*` variables. The machine's load was 32% at the start, and no other test run was active:
+
+~~~powershell
+dotnet test SafeSharp.slnx --logger trx --results-directory <a folder outside the repository>
+~~~
+
+| Suite | Time | Passed | Failed | Skipped |
+| --- | --- | --- | --- | --- |
+| Unit | 2 min 9 s | 560 | 0 | 0 |
+| Integration | 6 min 38 s | 1,210 | 0 | 16 |
+
+6 minutes 47 seconds in all. The prediction was 560 unit tests, and 1,210 passed and 16 skipped of 1,226 integration tests:
+- 1,226 is the 1,221 of steps 2 and 3 plus the 5 new tests of `ExitStatusTests`, which all passed.
+- The 16 skipped tests are the Linux-only ones, as before: 13 in `CliTests` and 3 in `ElfReaderTests`.
+- `negative_exit_code` ran and passed: it is Windows-only, so Windows runs it. On Linux it will be skipped.
+- No other test was added or removed. Changed tests keep their names, except the guard's own tests, which are new.
+- No unit test changed; none of them starts a process or compares an exit status.
+
+Runs of single classes before that, on the commits where they changed:
+- Fixture classes, checked heap, Rust oracle and review regressions together, on 6b829da: 1,066 passed. `owner_types_of_different_sizes` and `ExitStatusTests`, on 45eb745: 7 passed.
+- `RandomProgramTests` and `RandomOwnershipTests`, on 69aa70b: 5 passed. `NestingTests`, on 6b829da: 54 passed, twice.
+
+Not checked: Linux. Every changed test that writes its result needs `WriteLine`, so on Linux it fails with SS300 until step 4. ADR-0015, "To check on Linux", lists what the cloud must check after step 4.
 
 ### Windows x64, before this change
 Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, about 6 minutes on 16 of the 32 logical processors.

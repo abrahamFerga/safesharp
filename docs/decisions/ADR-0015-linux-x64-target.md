@@ -428,6 +428,54 @@ Whether `Unusable_tools_are_toolchain_errors` and the other review regressions c
 - `d/../p.cs` with `d` a symbolic link to a subfolder of the source's folder does not reach the source: .NET removes `..` from the text of the path, so the output is `p.cs` next to `d`. The identity check stats the same normalized path that the rename uses.
 - The lexical comparison is case-insensitive on Linux too: `-o P.cs` for the source `p.cs` exits with 2, although on Linux these are two files. This only rejects more; it is unchanged.
 
+## Implementation of step 8 (2026-12-21)
+Done and tested on Windows only, on the branch `claude/adr15-step8-exit-status-4ab337`, while steps 4 to 7 were in progress elsewhere. Linux has not run it; see "To check on Linux" below. Results are in STATUS.md.
+
+### What changed
+| Test | Before | Now, on both hosts |
+| --- | --- | --- |
+| `array_borrowed_by_functions` | status 256 | writes 256, status 56 |
+| `owner_borrowed_twice_for_reading` | status 357 | writes 357, status 57 |
+| `owner_moved_and_assigned_again` | status 1235 | writes 1235, status 35 |
+| `list_reversed` (M6) | status 321, the last three digits of 54321 | also writes 54321, status 21 |
+| `owner_types_of_different_sizes` (M2) | status 131 | writes 131, status 31 |
+| `Optimization_level_3_runs_the_optimizer` | status -1000 | writes -1000, status 0 |
+| `negative_exit_code` | status -1 | unchanged, marked `"platforms": ["windows"]` |
+| Random programs, four generators | the result, or its low 7 bits | write the result, status `result & 127` |
+| `NestingTests.The_deepest_accepted_program_behaves_like_dotnet` | the result, up to 32 bits | writes the result, status `result & 127` |
+
+- The fixtures write the value they returned and return its last two digits. Their computation, objects, ownership and borrowing are unchanged, and the output carries every digit. The Rust equivalents of the three M5 fixtures print the value too; `list_reversed.rs` already did, and `owner_types_of_different_sizes` has none. rustc still accepts all four.
+- The O3 test still proves that O3 ran the optimizer: 2^31 × 1,000 iterations finish within the limit of 60 seconds only if the loops are replaced by their result. Built at O0 instead, as a trial, the test failed with "p.exe did not finish within 60 seconds". It now compares status, output and error output; the output ends with the host's line end. It needs `WriteLine` now, so on Linux it fails with SS300 until step 4, instead of getting 24.
+- The random generators write the result with `Console.WriteLine` (`println!` in Rust, on the same line, so the lines of both programs still match). In `ProgramGenerator`, `Main` could also return early through a generated `return`; its body is now `Run()`, and `Main` writes what `Run()` returns.
+- To find out whether a random program that can fail throws, the test ran it inside the test process (`ManagedOracle.ExceptionOf`). Its output would now reach the console of the test host, so it runs in the managed host of the failing fixtures instead (`ExecuteInHost`), in a process of its own. `ExceptionOf` had no other user and is gone. The managed output of a failing program must now be empty, like the native one. The host's own status after an exception, -1, is not compared, as before.
+- The fixture loader reads `"platforms"`, a non-empty list of `windows` and `linux`; any other value fails to load, so a misspelled host cannot skip a fixture everywhere. Without it a fixture applies to both hosts. `FixtureRun`, which every fixture class uses (`DifferentialFixtureTests`, `FailingFixtureTests`, `NegativeFixtureTests`, `CheckedHeapTests` and `RustOracleTests`), skips the fixture's tests on other hosts with `Assert.Skip` and the fixture's reason, and does not run the fixture there. Tried on Windows in throwaway copies: with `array_borrowed_by_functions` marked `["linux"]`, its tests in `DifferentialFixtureTests`, `CheckedHeapTests` and `RustOracleTests` were reported as skipped with "array_borrowed_by_functions applies to linux only: …", and the program did not run; the reviewer saw the same in `FailingFixtureTests`.
+
+### Deviations from the decision above
+- Three more tests compared statuses that are not safe on Linux, and none is in the table of "Failing programs". `list_reversed` (321) came with M6, which was not merged when the table was written. `NestingTests` compares .NET with native code instead of expecting a status, and 3 of its 27 constructs end with 265, 7,645 and -1,428,489,830. Reading the tests found these two; the checks below then failed on them before they were changed. `owner_types_of_different_sizes` (131) fits in 8 bits; the stricter rule below caught it.
+- The guard is stricter than the invariant "No test compares an exit status that does not fit in 8 bits on Linux". .NET reports a Linux process that a signal ended as 128 plus the signal's number, 129 to 192. A test that expects such a status, and no error output, passes if the native program crashes after writing everything, for example while freeing at the end: 139 is SIGSEGV. So a status that a test of Linux expects or compares must be 0 to 128 or 193 to 255. The independent review proposed this. On 2026-12-21 the owner decided to keep it ("Keep the stricter rule"): on Linux, .NET reports a process killed by a signal as 128 plus the signal's number, so such a status cannot tell a crash from success.
+- On Windows, all 32 bits of each result are now compared through the output instead of the status, which keeps only a part of it. Nothing is compared less than before. On Linux, the random programs and `NestingTests` compare all 32 bits instead of the low 8 or 7.
+
+### The guard
+- `ExitStatusTests` reads every fixture, of all three kinds. Each one that applies to Linux must expect no status, or one from 0 to 128 or from 193 to 255 (`ExitStatus.IsPortable`). Only `negative_exit_code` may have a platform marker, and it must be `["windows"]`, so that skipping a host is a decision, not a way around the check or around one host's tests. Other tests give the check a fixture expecting 256, -1, 1235, `int.MinValue`, `int.MaxValue`, 129, 134, 139 or 192 and want it reported; 0, 1, 127, 128, 193, 200, 255, no status, and the marked `negative_exit_code` must be accepted, the unmarked or Linux-only one reported. It also checks the expected statuses of the twelve examples of `GateTests`.
+- Before the fixtures were changed, the check failed on exactly `array_borrowed_by_functions`, `list_reversed`, `owner_borrowed_twice_for_reading` and `owner_moved_and_assigned_again`, and with the stricter rule on exactly `owner_types_of_different_sizes`. The reviewer added, each in a throwaway copy, a fixture expecting 256, the same with -1 and no marker, the same marked `["windows"]`, and the same marked `["Windows"]`: each failed. The misspelled marker fails to load, so `DifferentialFixtureTests` fails too.
+- `RandomProgramTests`, `RandomOwnershipTests` and `NestingTests` fail every program whose status under .NET is not portable. This check works on Windows only, where the status has all 32 bits; on Linux the system has already cut it to 8. The generated programs are the same on both hosts, so Windows catches a generator that returns too much. Before the change it failed 5 of 6 random programs, seeds 1 and 2 of the objects and arrays about ownership, and the three constructs of `NestingTests`; and, with the result written only at the end of `Main`, still 5 of 100 random programs.
+- Programs written into other tests were checked by reading them, by this session and by the reviewer, and nothing checks a new one automatically. `CliTests`, `ReviewRegressionTests`, `TextTests`, `SourceTextTests`, `StackTests`, `CheckedHeapTests`, `ProcessRunnerTests` and `LlvmToolchainTests` expect constants from 0 to 99, a value `& 1` or `& 63`, or the compiler's own statuses 0 to 3. Native failures expect 134 together with their message on standard error, which tells them apart from SIGABRT. Two constants still break the invariant on Linux: `StackOverflow` (`0xC00000FD`) in `StackTests` and `AccessViolation` (`0xC0000005`) in `CheckedHeapTests`. They fail closed there, and steps 5 and 6 replace them with the status of each host. The unit tests start no processes.
+
+### Independent review
+A separate agent that did not write the change reviewed commits 0de5afe..6b829da. It found no blocking defect, and that every changed test still proves what it proved. It built and ran the changed fixtures by hand at O0 and O3, and type-checked their Rust versions with rustc 1.92.0. Its findings:
+- A fixture marked `["linux"]` was skipped on Windows without failing any check. Fixed: every marker is pinned.
+- Statuses 129 to 192 can mean a signal on Linux. Fixed as described above; `owner_types_of_different_sizes` changed. The owner kept this rule on 2026-12-21.
+- The run-time checks of the random and nesting tests cannot fail on Linux. Recorded above; the documentation no longer claims it.
+- The managed output of a failing random program was not checked. Fixed.
+- A program that can fail and does not now runs twice under .NET, in the host and in `DifferentialResult.Run`. Not changed; it only costs time.
+- `CheckedHeapTests` reads `Run.Fixture(id)` inside `Assert.All`, where a skip would become a failure; `Run.Result(id)` skips before that. Not changed.
+
+### To check on Linux
+After step 4, in the cloud:
+- `negative_exit_code` is reported as skipped by `DifferentialFixtureTests`, with the reason "negative_exit_code applies to windows only: …", and not as passed or failed. That is one more skipped test than before.
+- The five fixtures, `Optimization_level_3_runs_the_optimizer`, the random tests and `NestingTests` pass on Linux, with `\n` as the line end of the output.
+- `ExitStatusTests` passes there too (5 tests).
+
 ## Alternatives
 - The official LLVM 19.1.0 release: 1.66 GB compressed, a different build than on Windows, but it includes clang and lld, and probably the sanitizer runtimes (not checked). It is a candidate for later sanitizer builds, which STATUS.md lists as missing.
 - Ubuntu's `llvm-19`: needs `apt` on the system, and it is 19.1.1.
