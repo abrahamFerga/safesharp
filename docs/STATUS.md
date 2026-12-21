@@ -85,7 +85,7 @@ Not verified:
   - New and skipped on Windows, with the reason "Linux only": 24 cases in `ReviewRegressionTests` and 5 in `FileIdentityTests`. The skip reasons of `Libraries_in_the_current_directory_are_not_linked` and `Source_cannot_be_overwritten_through_an_equivalent_path` name the Linux tests.
   - Prediction for `dotnet test SafeSharp.slnx` on Windows: 560 unit tests passed; 1,254 integration tests, 1,209 passed and 45 skipped (before: 1,221, with 1,205 passed and 16 skipped).
 - A change of the output path between the second check and the rename; see ADR-0015.
-- `./p.cs` and `d/../p.cs` exit with 2, not 3 as ADR-0015 planned; the command line refuses them before the identity check. For the owner to confirm; see ADR-0015, "Deviations".
+- `./p.cs` and `d/../p.cs` exit with 2, not 3 as ADR-0015 planned; the command line refuses them before the identity check. The owner confirmed exit 2 on 2026-12-21; see ADR-0015, "Deviations".
 
 ### Linux x64, steps 2 and 3 of ADR-0015 (2026-12-21)
 Cloud VM above, commit 6731bd4 of the branch `claude/beautiful-clarke-cxjkqk`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:
