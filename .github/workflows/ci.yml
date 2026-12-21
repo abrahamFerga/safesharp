@@ -1,0 +1,225 @@
+# The full test suite on Windows x64 and Linux x64, for every pushed branch and pull request.
+# What runs where, the pins, and what this does not prove: docs/decisions/ADR-0022-continuous-integration.md.
+# A red job means that a step failed: a check of the toolchain, the build, or at least one test. Nothing is filtered out,
+# no step may fail without failing the job, and skipped tests are reported apart from passed ones.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A newer push replaces the run of a branch; every run of main is kept.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  windows:
+    name: Windows x64
+    # windows-2025 and not windows-latest: -latest moves to a newer Windows Server without notice. The Visual Studio of the
+    # image can still change; the job reports the MSVC and Windows SDK that the compiler finds.
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      # dotnet-sdk-10.0.401-win-x64.zip, from the .NET release metadata of 10.0.12 (release-notes/10.0/10.0.12/release.json
+      # in github.com/dotnet/core), whose value for linux-x64 is the one in docs/toolchain-lock.json.
+      SDK_VERSION: 10.0.401
+      SDK_SHA512: 24b670ad3d923bfcf47df6c3b034152398b42f6dbc388e10d783aee1cfb5e5817d399fc0ae2a12cfa822a55e61d34830ccb15c50ef6efee437ab874bb7c79430
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the .NET SDK of global.json, checked against its SHA-512
+        run: |
+          $pinned = (Get-Content -Raw global.json | ConvertFrom-Json).sdk.version
+          if ($pinned -cne $env:SDK_VERSION) { throw "global.json pins $pinned, but SDK_SHA512 is for $env:SDK_VERSION" }
+          $zip = Join-Path $env:RUNNER_TEMP "dotnet-sdk-$env:SDK_VERSION-win-x64.zip"
+          curl.exe -fsSL --retry 3 --connect-timeout 20 -o $zip "https://builds.dotnet.microsoft.com/dotnet/Sdk/$env:SDK_VERSION/dotnet-sdk-$env:SDK_VERSION-win-x64.zip"
+          if ($LASTEXITCODE -ne 0) { throw "could not download the .NET SDK" }
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA512).Hash.ToLowerInvariant()
+          if ($actual -cne $env:SDK_SHA512) { throw "the .NET SDK has the SHA-512 $actual, not the pinned one" }
+          $sdk = Join-Path $env:RUNNER_TEMP "dotnet-$env:SDK_VERSION"
+          New-Item -ItemType Directory -Path $sdk | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $sdk
+          if ($LASTEXITCODE -ne 0) { throw "could not unpack the .NET SDK" }
+          Remove-Item -LiteralPath $zip
+          # Only this SDK: the muxer looks for SDKs next to itself, not in the image's C:\Program Files\dotnet.
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $sdk
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "DOTNET_ROOT=$sdk"
+
+      - name: Check the .NET SDK
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP "dotnet-$env:SDK_VERSION"
+          $found = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+          if ($found -ne (Join-Path $sdk 'dotnet.exe')) { throw "dotnet is $found, not the SDK of this job" }
+          $version = dotnet --version
+          if ($version -cne $env:SDK_VERSION) { throw "dotnet --version is $version, not $env:SDK_VERSION" }
+          dotnet --list-sdks
+
+      - name: Install rustc of docs/toolchain-lock.json with rustup
+        run: |
+          $rust = (Get-Content -Raw docs/toolchain-lock.json | ConvertFrom-Json).rustOracle
+          rustup toolchain install $rust.rustc --profile minimal --no-self-update
+          if ($LASTEXITCODE -ne 0) { throw "rustup could not install rustc $($rust.rustc)" }
+          rustup default $rust.rustc
+          if ($LASTEXITCODE -ne 0) { throw "rustup could not select rustc $($rust.rustc)" }
+          $info = rustc -vV
+          if ($LASTEXITCODE -ne 0) { throw "rustc does not run" }
+          $info
+          if ($info -cnotcontains "release: $($rust.rustc)" -or $info -cnotcontains "commit-hash: $($rust.commit)") {
+            throw "rustc is not $($rust.rustc) of commit $($rust.commit)"
+          }
+
+      - name: Fetch LLVM and check opt.exe and llc.exe against docs/toolchain-lock.json
+        run: ./tools/windows/bootstrap.ps1
+
+      - name: Describe the runner and the toolchain the compiler finds
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          $memory = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB
+          $lock = Get-Content -Raw docs/toolchain-lock.json | ConvertFrom-Json
+          function Get-Sha256([string] $Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
+          function Get-Versioned([string] $Root) {
+            if (-not (Test-Path -LiteralPath $Root)) { return }
+            Get-ChildItem -LiteralPath $Root -Directory | Where-Object { $v = $null; [version]::TryParse($_.Name, [ref] $v) }
+          }
+          # The same choice as NativeToolchain.LocateMsvc and LocateWindowsSdk.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $installations = @(& $vswhere -products * -format json -utf8 | ConvertFrom-Json)
+          $msvc = $installations | ForEach-Object { Get-Versioned (Join-Path $_.installationPath 'VC\Tools\MSVC') } |
+            Where-Object { (Test-Path "$($_.FullName)\bin\Hostx64\x64\link.exe") -and (Test-Path "$($_.FullName)\lib\x64\libcmt.lib") } |
+            Sort-Object { [version] $_.Name } -Descending | Select-Object -First 1
+          $sdk = Get-Versioned (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Lib') |
+            Where-Object { (Test-Path "$($_.FullName)\ucrt\x64\libucrt.lib") -and (Test-Path "$($_.FullName)\um\x64\kernel32.lib") } |
+            Sort-Object { [version] $_.Name } -Descending | Select-Object -First 1
+          if (-not $msvc -or -not $sdk) { throw "the MSVC x64 linker or the Windows SDK libraries are missing" }
+          $link = "$($msvc.FullName)\bin\Hostx64\x64\link.exe"
+          $llvm = Join-Path $PWD 'artifacts\llvm-win-x64\10.0.12\bin'
+          $rows = @(
+            "| Runner image | $env:ImageOS $env:ImageVersion |"
+            "| Windows | $($os.Caption) $($os.Version) |"
+            "| Logical processors | $([Environment]::ProcessorCount); the tests use half (tests/CpuLimit.cs) |"
+            "| Memory | $($memory.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)) GiB |"
+            "| .NET SDK | $(dotnet --version) at $env:DOTNET_ROOT |"
+            "| rustc | $(rustc --version) |"
+            "| LLVM (checked) | opt.exe $(Get-Sha256 "$llvm\opt.exe"), llc.exe $(Get-Sha256 "$llvm\llc.exe") |"
+            ($installations | ForEach-Object { "| Visual Studio | $($_.displayName) $($_.installationVersion) |" })
+            "| MSVC (found) | $($msvc.Name), link.exe $((Get-Item -LiteralPath $link).VersionInfo.FileVersion) |"
+            "| MSVC SHA-256 | link.exe $(Get-Sha256 $link), libcmt.lib $(Get-Sha256 "$($msvc.FullName)\lib\x64\libcmt.lib") |"
+            "| Windows SDK (found) | $($sdk.Name) |"
+            "| Windows SDK SHA-256 | libucrt.lib $(Get-Sha256 "$($sdk.FullName)\ucrt\x64\libucrt.lib"), kernel32.lib $(Get-Sha256 "$($sdk.FullName)\um\x64\kernel32.lib") |"
+            "| Laptop (toolchain-lock.json) | MSVC $($lock.msvc.toolset), link.exe $($lock.msvc.linkerFileVersion), Windows SDK $($lock.windowsSdk.version) |"
+          )
+          $text = (@('## Windows x64 runner', '', '| | |', '| --- | --- |') + $rows) -join "`n"
+          $text
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "$text`n"
+
+      - name: Build
+        run: |
+          dotnet restore SafeSharp.slnx --locked-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build SafeSharp.slnx --no-restore
+          exit $LASTEXITCODE
+
+      - name: Test
+        run: ./tools/windows/bootstrap.ps1 test --no-build --logger trx
+
+      - name: Summarize the test results
+        if: ${{ !cancelled() }}
+        run: ./tools/ci/summarize-tests.ps1 'Windows x64 tests'
+
+      - name: Upload the TRX files
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-windows-x64
+          path: tests/*/TestResults/*.trx
+          retention-days: 30
+
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the .NET SDK and rustc with tools/cloud/setup.sh
+        run: |
+          # Not root, so the script installs the SDK, checked against its SHA-512, into the home folder. It reports
+          # problems instead of failing, so this step checks the results itself.
+          tools/cloud/setup.sh
+          version=$(jq -r .sdk.version global.json)
+          sdk=$HOME/.local/share/safesharp/dotnet-$version
+          "$sdk/dotnet" --list-sdks | grep -q "^$version " || { echo "setup.sh did not install the .NET SDK $version" >&2; exit 1; }
+          echo "$sdk" >> "$GITHUB_PATH"
+          echo "DOTNET_ROOT=$sdk" >> "$GITHUB_ENV"
+
+      - name: Check the .NET SDK and rustc
+        run: |
+          version=$(jq -r .sdk.version global.json)
+          [ "$(command -v dotnet)" = "$DOTNET_ROOT/dotnet" ] || { echo "dotnet is $(command -v dotnet), not the SDK of this job" >&2; exit 1; }
+          [ "$(dotnet --version)" = "$version" ] || { echo "dotnet --version is $(dotnet --version), not $version" >&2; exit 1; }
+          dotnet --list-sdks
+          rust=$(jq -r .rustOracle.rustc docs/toolchain-lock.json)
+          commit=$(jq -r .rustOracle.commit docs/toolchain-lock.json)
+          rustc -vV
+          rustc -vV | grep -qx "release: $rust" || { echo "rustc is not $rust" >&2; exit 1; }
+          rustc -vV | grep -qx "commit-hash: $commit" || { echo "rustc $rust is not of commit $commit" >&2; exit 1; }
+
+      - name: Fetch LLVM and check it against docs/toolchain-lock.json
+        run: tools/linux/bootstrap.sh
+
+      - name: Describe the runner
+        run: |
+          {
+            echo '## Linux x64 runner'
+            echo
+            echo '```'
+            echo "runner image: $ImageOS $ImageVersion"
+            echo "logical processors: $(nproc); the tests do not limit themselves on Linux (tests/CpuLimit.cs)"
+            echo "memory: $(free -h | awk '/^Mem:/ {print $2}')"
+            echo "vm.max_map_count: $(cat /proc/sys/vm/max_map_count)"
+            tools/linux/versions
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Build
+        run: |
+          dotnet restore SafeSharp.slnx --locked-mode
+          dotnet build SafeSharp.slnx --no-restore
+
+      - name: Test
+        run: tools/linux/bootstrap.sh test --no-build --logger trx
+
+      - name: Summarize the test results
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./tools/ci/summarize-tests.ps1 'Linux x64 tests'
+
+      - name: Upload the TRX files
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-linux-x64
+          path: tests/*/TestResults/*.trx
+          retention-days: 30
