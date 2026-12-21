@@ -296,6 +296,8 @@ public static class MirVerifier
                             }
 
                             break;
+                        case MirStatement.WriteLineEnd:
+                            break;
                         case MirStatement.Drop drop when isElaborated:
                             Require(method, where, drop.Owner, t => t.IsOwner, "an owner");
                             break;
@@ -861,7 +863,7 @@ public static class MirVerifier
                 MirStatement.Check check => Read(check.Place),
                 MirStatement.Rebind rebind => Read(rebind.Place),
                 MirStatement.Write write => ReadAll([write.Value]),
-                MirStatement.StorageDead or MirStatement.Drop => [],
+                MirStatement.StorageDead or MirStatement.Drop or MirStatement.WriteLineEnd => [],
                 _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}."),
             });
             return statements.Concat(block.Terminator switch

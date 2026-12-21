@@ -267,7 +267,7 @@ public static class OwnershipAnalysis
                         _output?.Add(rebind);
                         break;
 
-                    case MirStatement.Write:
+                    case MirStatement.Write or MirStatement.WriteLineEnd:
                         _output?.Add(statement); // Never an owner.
                         break;
 

@@ -125,6 +125,8 @@ public static class BorrowAnalysis
                     case MirStatement.Write write:
                         Read(write.Value, span: null);
                         break;
+                    case MirStatement.WriteLineEnd:
+                        break;
                     case MirStatement.StorageDead dead:
                         EndLoan(dead.Local);
                         break;

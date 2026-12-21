@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="../SafeSharp.IR/SafeSharp.IR.csproj" />
     <InternalsVisibleTo Include="SafeSharp.IntegrationTests" />
+    <InternalsVisibleTo Include="SafeSharp.UnitTests" />
   </ItemGroup>
 </Project>

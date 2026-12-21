@@ -107,6 +107,8 @@ public static class LlvmEmitter
 
         public MirProgram Program => program;
 
+        public NativeTarget Target => target;
+
         public LlvmRuntime Runtime { get; } = new(target);
 
         public StringBuilder Functions { get; } = new();
@@ -326,9 +328,9 @@ public static class LlvmEmitter
         {
             var entryPoint = program.Methods[program.EntryPoint.Index];
             Functions.Append("\ndefine i32 @main() {\nentry:\n");
-            if (Runtime.IsUsed(LlvmRuntime.SetBinaryMode))
+            foreach (string start in LlvmRuntime.StartFunctions.Where(Runtime.IsUsed))
             {
-                Functions.Append($"  call void {Runtime.Use(LlvmRuntime.SetBinaryMode)}()\n");
+                Functions.Append($"  call void {Runtime.Use(start)}()\n");
             }
 
             Functions.Append(entryPoint.ReturnType == MirType.Void
@@ -551,6 +553,10 @@ public static class LlvmEmitter
 
                 case MirStatement.Write write:
                     EmitWrite(write.Value);
+                    break;
+
+                case MirStatement.WriteLineEnd:
+                    EmitWrite(new MirOperand.ConstString(module.Target.LineEnd));
                     break;
 
                 case MirStatement.Drop drop:

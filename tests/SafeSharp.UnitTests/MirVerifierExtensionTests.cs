@@ -159,6 +159,7 @@ public class MirVerifierExtensionTests
         var first = new Place(new LocalId(2)).Referent();
         MirStatement[] start = [Set(1, MirOperand.ConstInt32(1)), Borrow(2, value, true), Borrow(3, first, true)];
         Check(null, [MirType.Int32, reference, reference], [.. start, End(3), Assign(first, new MirRvalue.Use(MirOperand.ConstInt32(2))), End(2), Zero]);
+        Check(null, [MirType.Int32, reference, reference], [.. start, new MirStatement.WriteLineEnd(), End(3), End(2), Zero]);
         Check("write to *_2 during a loan of *_2", [MirType.Int32, reference, reference], [.. start, Assign(first, new MirRvalue.Use(MirOperand.ConstInt32(2))), End(3), End(2), Zero]);
         Check("end of _2 during a loan of *_2", [MirType.Int32, reference, reference], [.. start, End(2), End(3), Zero]);
         Check("borrow of _2, which is not live", [MirType.Int32, reference, reference], start[0], start[2], End(3), Zero);

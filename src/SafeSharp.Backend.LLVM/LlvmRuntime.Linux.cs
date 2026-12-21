@@ -1,0 +1,223 @@
+namespace SafeSharp.Backend.LLVM;
+
+/// <summary>
+/// The runtime on glibc of ADR-0015. Every function that calls the C runtime of Windows has a counterpart here with the
+/// same signature; all other functions are shared. Declarations and constants are those of glibc on x86-64, where
+/// <c>size_t</c> and <c>ssize_t</c> have 64 bits. They belong to the trusted code; GlibcAbiTests compares them with the
+/// system's C headers.
+/// </summary>
+internal sealed partial class LlvmRuntime
+{
+    /// <summary>Called first by <c>main</c> of a Linux program that writes, see <see cref="StartFunctions"/>.</summary>
+    public const string IgnoreBrokenPipe = "ignore_broken_pipe";
+
+    private const string WriteAll = "write_all";
+    private const string WaitForOutput = "wait_for_output";
+    private const string ErrorNumber = "error_number";
+    private const string CPoll = "c_poll";
+
+    /// <summary><c>EINTR</c>: a signal interrupted the call before it did anything.</summary>
+    internal const int Interrupted = 4;
+
+    /// <summary><c>EAGAIN</c>, which is also <c>EWOULDBLOCK</c>: the descriptor is non-blocking and not ready.</summary>
+    internal const int TryAgain = 11;
+
+    /// <summary><c>POLLOUT</c>.</summary>
+    internal const int PollOutput = 4;
+
+    /// <summary><c>SIGPIPE</c>.</summary>
+    internal const int BrokenPipeSignal = 13;
+
+    /// <summary><c>SIG_IGN</c>, a handler that is the address 1.</summary>
+    internal const int IgnoreSignal = 1;
+
+    /// <summary><c>struct pollfd</c>: the descriptor, the events to wait for, and those that occurred.</summary>
+    internal const string PollRequest = "{ i32, i16, i16 }";
+
+    /// <summary>The functions that <c>main</c> calls before the program, if the program uses them.</summary>
+    public static readonly string[] StartFunctions = [SetBinaryMode, IgnoreBrokenPipe];
+
+    /// <summary>The functions of the Windows table that call the C runtime of Windows.</summary>
+    private static readonly HashSet<string> WindowsOnly = [CWrite, CRead, SetBinaryMode, Fail, WriteBytes, ReadInput];
+
+    private static readonly Function[] LinuxFunctions =
+    [
+        new(CWrite, [IgnoreBrokenPipe], "declare i64 @write(i32, ptr, i64)"),
+        new(CRead, [], "declare i64 @read(i32, ptr, i64)"),
+
+        // A write to a closed pipe would end the program with SIGPIPE. .NET ignores the signal, so the write fails with
+        // EPIPE instead and is ignored. Windows has no such signal; its _write simply fails.
+        new(IgnoreBrokenPipe, [], $$"""
+            declare ptr @signal(i32, ptr)
+
+            define internal void @safesharp_ignore_broken_pipe() {
+            entry:
+              %previous = call ptr @signal(i32 {{BrokenPipeSignal}}, ptr inttoptr (i64 {{IgnoreSignal}} to ptr))
+              ret void
+            }
+            """),
+
+        // errno is a variable of each thread; glibc gives its address.
+        new(ErrorNumber, [], """
+            declare ptr @__errno_location()
+
+            define internal i32 @safesharp_error_number() {
+            entry:
+              %location = call ptr @__errno_location()
+              %value = load i32, ptr %location
+              ret i32 %value
+            }
+            """),
+
+        new(CPoll, [], "declare i32 @poll(ptr, i64, i32)"),
+
+        // Waits until the descriptor can be written, as .NET does after EAGAIN. Returns false if poll fails for another
+        // reason than a signal, where .NET would write again and could repeat this forever.
+        new(WaitForOutput, [CPoll, ErrorNumber], $$"""
+            define internal i1 @safesharp_wait_for_output(i32 %descriptor) {
+            entry:
+              %request = alloca {{PollRequest}}
+              br label %wait
+            wait:
+              %events = getelementptr {{PollRequest}}, ptr %request, i32 0, i32 1
+              %occurred = getelementptr {{PollRequest}}, ptr %request, i32 0, i32 2
+              store i32 %descriptor, ptr %request
+              store i16 {{PollOutput}}, ptr %events
+              store i16 0, ptr %occurred
+              %result = call i32 @poll(ptr %request, i64 1, i32 -1)
+              %failed = icmp slt i32 %result, 0
+              br i1 %failed, label %error, label %ready
+            error:
+              %code = call i32 @safesharp_error_number()
+              %interrupted = icmp eq i32 %code, {{Interrupted}}
+              br i1 %interrupted, label %wait, label %give_up
+            give_up:
+              ret i1 false
+            ready:
+              ret i1 true
+            }
+            """),
+
+        // Writes all bytes, or stops at the first error, which it ignores (ADR-0011). write can write fewer bytes than it
+        // was asked to; the rest follows. As .NET does, it repeats after EINTR and waits after EAGAIN. A result of zero
+        // ends the write, so that it cannot repeat forever.
+        new(WriteAll, [CWrite, ErrorNumber, WaitForOutput], $$"""
+            define internal void @safesharp_write_all(i32 %descriptor, ptr %bytes, i64 %length) {
+            entry:
+              br label %next
+            next:
+              %offset = phi i64 [ 0, %entry ], [ %advanced, %advance ], [ %offset, %repeat ], [ %offset, %waited ]
+              %complete = icmp uge i64 %offset, %length
+              br i1 %complete, label %done, label %write
+            write:
+              %address = getelementptr i8, ptr %bytes, i64 %offset
+              %remaining = sub i64 %length, %offset
+              %written = call i64 @write(i32 %descriptor, ptr %address, i64 %remaining)
+              %progress = icmp sgt i64 %written, 0
+              br i1 %progress, label %advance, label %stopped
+            advance:
+              %advanced = add i64 %offset, %written
+              br label %next
+            stopped:
+              %failed = icmp slt i64 %written, 0
+              br i1 %failed, label %error, label %done
+            error:
+              %code = call i32 @safesharp_error_number()
+              %interrupted = icmp eq i32 %code, {{Interrupted}}
+              br i1 %interrupted, label %repeat, label %blocked
+            repeat:
+              br label %next
+            blocked:
+              %busy = icmp eq i32 %code, {{TryAgain}}
+              br i1 %busy, label %wait, label %done
+            wait:
+              %ready = call i1 @safesharp_wait_for_output(i32 %descriptor)
+              br i1 %ready, label %waited, label %done
+            waited:
+              br label %next
+            done:
+              ret void
+            }
+            """),
+
+        // The loop keeps the block terminated without assuming that _exit does not return.
+        new(Fail, [WriteAll, CExit], $$"""
+            define internal void @safesharp_fail(ptr %message, i32 %length) {
+            entry:
+              %count = zext i32 %length to i64
+              call void @safesharp_write_all(i32 2, ptr %message, i64 %count)
+              br label %exit
+            exit:
+              call void @_exit(i32 {{LlvmEmitter.FailureStatus}})
+              br label %exit
+            }
+            """),
+        new(WriteBytes, [WriteAll], """
+            define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) {
+            entry:
+              %count = zext i32 %length to i64
+              call void @safesharp_write_all(i32 1, ptr %bytes, i64 %count)
+              ret void
+            }
+            """),
+
+        // Returns -1 at the end of the input, and also if it cannot be read, as on Windows. As .NET does, it repeats
+        // after EINTR. .NET throws for every other error, also for EAGAIN.
+        new(ReadInput, [CRead, ErrorNumber, ToAscii], $$"""
+            @safesharp_input = internal global [4096 x i8] zeroinitializer
+            @safesharp_input_position = internal global i32 0
+            @safesharp_input_length = internal global i32 0
+
+            define internal i32 @safesharp_read_input() {
+            entry:
+              %position = load i32, ptr @safesharp_input_position
+              %length = load i32, ptr @safesharp_input_length
+              %available = icmp ult i32 %position, %length
+              br i1 %available, label %take, label %fill
+            fill:
+              %count = call i64 @read(i32 0, ptr @safesharp_input, i64 4096)
+              %any = icmp sgt i64 %count, 0
+              br i1 %any, label %filled, label %nothing
+            nothing:
+              %failed = icmp slt i64 %count, 0
+              br i1 %failed, label %error, label %end
+            error:
+              %code = call i32 @safesharp_error_number()
+              %interrupted = icmp eq i32 %code, {{Interrupted}}
+              br i1 %interrupted, label %fill, label %end
+            end:
+              ret i32 -1
+            filled:
+              %received = trunc i64 %count to i32
+              store i32 %received, ptr @safesharp_input_length
+              br label %take
+            take:
+              %index = phi i32 [ %position, %entry ], [ 0, %filled ]
+              %next = add i32 %index, 1
+              store i32 %next, ptr @safesharp_input_position
+              %offset = zext i32 %index to i64
+              %source = getelementptr i8, ptr @safesharp_input, i64 %offset
+              %byte = load i8, ptr %source
+              %wide = zext i8 %byte to i16
+              %ascii = call i8 @safesharp_to_ascii(i16 %wide)
+              %character = zext i8 %ascii to i32
+              ret i32 %character
+            }
+            """),
+    ];
+
+    /// <summary>The functions of each target, in the order in which a module contains them.</summary>
+    private static IEnumerable<Function> FunctionsOf(NativeTarget target) => target switch
+    {
+        NativeTarget.WindowsX64 => Functions,
+        NativeTarget.LinuxX64 => Functions.Where(f => !WindowsOnly.Contains(f.Name)).Concat(LinuxFunctions),
+        _ => [],
+    };
+
+    /// <summary>The names of all runtime functions of a target.</summary>
+    internal static IEnumerable<string> Names(NativeTarget target) => FunctionsOf(target).Select(f => f.Name);
+
+    private Function FunctionOf(string name) =>
+        FunctionsOf(target).SingleOrDefault(f => f.Name == name)
+        ?? throw new ToolchainException($"the native runtime function '{name}' is not implemented for {target.Triple} (ADR-0015)");
+}

@@ -96,6 +96,8 @@ internal sealed class MirOwnershipVerifier
                 case MirStatement.Write write:
                     Visit(write.Value);
                     break;
+                case MirStatement.WriteLineEnd:
+                    break;
                 case MirStatement.Drop drop:
                     Consume(drop.Owner, "drop of");
                     break;

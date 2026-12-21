@@ -454,6 +454,12 @@ public abstract record MirStatement
     public sealed record Write(MirOperand Value) : MirStatement;
 
     /// <summary>
+    /// Writes the end of a line to the standard output, as Environment.NewLine of .NET on the target: "\r\n" on Windows
+    /// and "\n" on Linux. MIR is the same for every target (ADR-0015).
+    /// </summary>
+    public sealed record WriteLineEnd : MirStatement;
+
+    /// <summary>
     /// The scope of an owner or reference ends, and with it the loan of the reference. For owners, it is only present
     /// before ownership analysis, which replaces it with a drop or with nothing.
     /// </summary>

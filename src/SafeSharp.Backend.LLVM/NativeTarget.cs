@@ -56,5 +56,13 @@ public static class NativeTargets
             NativeTarget.LinuxX64 => "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
             _ => throw new ArgumentOutOfRangeException(nameof(target)),
         };
+
+        /// <summary>What Console.WriteLine of .NET writes at the end of a line on the target: Environment.NewLine.</summary>
+        public string LineEnd => target switch
+        {
+            NativeTarget.WindowsX64 => "\r\n",
+            NativeTarget.LinuxX64 => "\n",
+            _ => throw new ArgumentOutOfRangeException(nameof(target)),
+        };
     }
 }

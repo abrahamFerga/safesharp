@@ -187,6 +187,10 @@ public class LlvmEmitterTests
     [Theory]
     [InlineData(Return42)]
     [InlineData(EveryOperation)]
+    [InlineData(EveryNumber)]
+    [InlineData(EveryOwnerOperation)]
+    [InlineData(EveryArrayOperation)]
+    [InlineData(EveryNullableOperation)]
     public void Linux_modules_carry_only_the_stack_probe_attribute(string source)
     {
         string module = Emit(source, NativeTarget.LinuxX64);
@@ -237,19 +241,119 @@ public class LlvmEmitterTests
             $"target datalayout = \"{target.DataLayout}\"\ntarget triple = \"{target.Triple}\"\n";
     }
 
-    /// <summary>Until step 4 of ADR-0015, a Linux module cannot use the runtime of the Windows C runtime.</summary>
+    /// <summary>As Environment.NewLine of .NET on each target. The same MIR gives both (ADR-0015).</summary>
+    [Fact]
+    public void Each_target_ends_a_line_like_dotnet_on_it()
+    {
+        const string Source = "static class Program { static int Main() { System.Console.WriteLine(\"a\"); System.Console.Write(\"\\n\"); return 0; } }";
+
+        Assert.Contains(
+            "\n@text.0 = private constant [1 x i16] [i16 97]\n@text.1 = private constant [2 x i16] [i16 13, i16 10]\n@text.2 = private constant [1 x i16] [i16 10]\n",
+            Emit(Source, NativeTarget.WindowsX64));
+        string linux = Emit(Source, NativeTarget.LinuxX64);
+        Assert.Contains("\n@text.0 = private constant [1 x i16] [i16 97]\n@text.1 = private constant [1 x i16] [i16 10]\n", linux);
+        Assert.DoesNotContain("@text.2", linux); // The program's own "\n" is the same text.
+        Assert.DoesNotContain("i16 13", linux);
+    }
+
+    /// <summary>The runtime on glibc of ADR-0015 calls nothing of the Windows C runtime.</summary>
     [Theory]
     [InlineData(EveryOwnerOperation)]
     [InlineData(EveryArrayOperation)]
     [InlineData(EveryNumber)]
     [InlineData(EveryNullableOperation)]
+    [InlineData(EveryTypeDeclaration)]
     [InlineData("static class Program { static int Main() { System.Console.Write(1); return 0; } }")]
     [InlineData("static class Program { static int D(int a, int b) { return a / b; } static int Main() { return D(4, 2); } }")]
-    public void Linux_modules_fail_closed_if_they_need_the_runtime(string source)
+    public void Linux_modules_call_only_glibc(string source)
     {
-        var error = Assert.Throws<ToolchainException>(() => Emit(source, NativeTarget.LinuxX64));
+        string module = Emit(source, NativeTarget.LinuxX64);
 
-        Assert.Matches(@"^the native runtime function '\w+' is not implemented for x86_64-unknown-linux-gnu yet \(ADR-0015\)$", error.Message);
+        Assert.Subset(GlibcDeclarations, Declarations(module).ToHashSet());
+        Assert.DoesNotMatch(@"@_(write|read|setmode)\b", module);
+        AssertCallsOnlyWhatExists(module);
+    }
+
+    [Fact]
+    public void Linux_modules_declare_only_what_the_program_uses()
+    {
+        Assert.Equal(
+            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)"],
+            Declarations(Emit(EveryOwnerOperation, NativeTarget.LinuxX64)));
+        Assert.Equal(
+            ["declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)"],
+            Declarations(Emit(EveryNumber, NativeTarget.LinuxX64)));
+        Assert.Empty(Declarations(Emit(EveryOperation, NativeTarget.LinuxX64)));
+    }
+
+    /// <summary>
+    /// As .NET does: a write to a closed pipe then fails and is ignored, instead of ending the program with SIGPIPE.
+    /// Writing the message of a failure is also a write; a program that reads can fail with one.
+    /// </summary>
+    [Theory]
+    [InlineData("static class Program { static int Main() { System.Console.Write(1); return 0; } }", true)]
+    [InlineData("static class Program { static int D(int a, int b) { return a / b; } static int Main() { return D(4, 2); } }", true)]
+    [InlineData("static class Program { static int Main() { return System.Console.Read(); } }", true)]
+    [InlineData(Return42, false)]
+    [InlineData(EveryOperation, false)]
+    public void Linux_programs_that_write_ignore_broken_pipes_before_anything_else(string source, bool writes)
+    {
+        string module = Emit(source, NativeTarget.LinuxX64);
+
+        string main = module[module.IndexOf("\ndefine i32 @main() #0 {\nentry:\n", StringComparison.Ordinal)..];
+        Assert.Equal(writes, main.Contains("\nentry:\n  call void @safesharp_ignore_broken_pipe()\n", StringComparison.Ordinal));
+        Assert.Equal(writes ? 1 : 0, Regex.Count(module, "call void @safesharp_ignore_broken_pipe"));
+        Assert.Equal(writes, module.Contains("  %previous = call ptr @signal(i32 13, ptr inttoptr (i64 1 to ptr))\n", StringComparison.Ordinal));
+        Assert.DoesNotContain("@_setmode", module);
+    }
+
+    /// <summary>Every runtime function either exists for a target or is SS300; none falls back to the other target's.</summary>
+    [Fact]
+    public void Runtime_functions_fail_closed_on_the_other_target()
+    {
+        var linux = Assert.Throws<ToolchainException>(() => new LlvmRuntime(NativeTarget.LinuxX64).Use(LlvmRuntime.SetBinaryMode));
+        Assert.Equal("the native runtime function 'set_binary_mode' is not implemented for x86_64-unknown-linux-gnu (ADR-0015)", linux.Message);
+        var windows = Assert.Throws<ToolchainException>(() => new LlvmRuntime(NativeTarget.WindowsX64).Use(LlvmRuntime.IgnoreBrokenPipe));
+        Assert.Equal("the native runtime function 'ignore_broken_pipe' is not implemented for x86_64-pc-windows-msvc (ADR-0015)", windows.Message);
+    }
+
+    /// <summary>All of the Linux runtime at once, also functions that no program above needs.</summary>
+    [Fact]
+    public void Linux_runtime_is_complete_and_calls_only_glibc()
+    {
+        var runtime = new LlvmRuntime(NativeTarget.LinuxX64);
+        foreach (string name in LlvmRuntime.Names(NativeTarget.LinuxX64))
+        {
+            runtime.Use(name);
+        }
+
+        var text = new System.Text.StringBuilder();
+        runtime.Emit(text);
+        string module = text.ToString();
+
+        Assert.Equal(GlibcDeclarations.Order(StringComparer.Ordinal), Declarations(module).Order(StringComparer.Ordinal));
+        Assert.DoesNotMatch(@"@_(write|read|setmode)\b", module);
+        AssertCallsOnlyWhatExists(module);
+    }
+
+    /// <summary>What a Linux module may declare; GlibcAbiTests compares these with the C headers of the system.</summary>
+    private static readonly HashSet<string> GlibcDeclarations =
+    [
+        "declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)",
+        "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)",
+        "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)",
+    ];
+
+    private static IEnumerable<string> Declarations(string module) =>
+        module.Split('\n').Where(l => l.StartsWith("declare", StringComparison.Ordinal));
+
+    /// <summary>Every call goes to a function of the module, to a declared one, or to an intrinsic of LLVM.</summary>
+    private static void AssertCallsOnlyWhatExists(string module)
+    {
+        var defined = Regex.Matches(module, @"^(?:define|declare) [^@]*(@[\w.]+)\(", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToHashSet();
+        var called = Regex.Matches(module, @"\bcall [^@]*(@[\w.]+)\(").Select(m => m.Groups[1].Value).Where(f => !f.StartsWith("@llvm.", StringComparison.Ordinal)).ToHashSet();
+        Assert.NotEmpty(called);
+        Assert.Subset(defined, called);
     }
 
     [Fact]

@@ -35,7 +35,7 @@ public static class NullAnalysis
         MirStatement.Check check => [check.Place],
         MirStatement.Rebind rebind => [rebind.Place],
         MirStatement.Write write => PlacesOf([write.Value]),
-        MirStatement.StorageDead => [],
+        MirStatement.StorageDead or MirStatement.WriteLineEnd => [],
         _ => throw new InvalidOperationException($"Unexpected statement {statement.GetType().Name}."),
     };
 

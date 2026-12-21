@@ -166,7 +166,7 @@ internal sealed partial class MethodLowerer
 
                 if (method == PlatformMethod.WriteLine)
                 {
-                    Write(new MirOperand.ConstString("\r\n")); // As .NET does on the only target, Windows.
+                    _current.Statements.Add(new MirStatement.WriteLineEnd());
                 }
 
                 return null;

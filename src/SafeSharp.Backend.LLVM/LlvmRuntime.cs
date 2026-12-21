@@ -7,10 +7,10 @@ namespace SafeSharp.Backend.LLVM;
 /// uses. They belong to the trusted code, because no analysis checks them.
 /// </summary>
 /// <param name="target">
-/// The functions below call the C runtime of Windows. A Linux module cannot use any of them until they exist for glibc
-/// (ADR-0015, step 4).
+/// The functions below call the C runtime of Windows. Those that do so directly have counterparts for glibc in
+/// LlvmRuntime.Linux.cs (ADR-0015).
 /// </param>
-internal sealed class LlvmRuntime(NativeTarget target)
+internal sealed partial class LlvmRuntime(NativeTarget target)
 {
     /// <summary>The address of the elements and their number. The length is not in memory, so no store can change it.</summary>
     public const string ArrayType = "{ ptr, i32 }";
@@ -352,21 +352,15 @@ internal sealed class LlvmRuntime(NativeTarget target)
             """),
     ];
 
-    private static readonly Dictionary<string, Function> ByName = Functions.ToDictionary(f => f.Name);
-
     private readonly HashSet<string> _used = [];
 
     /// <summary>Adds a function and everything that it needs, and returns its symbol.</summary>
     public string Use(string name)
     {
-        if (target != NativeTarget.WindowsX64)
-        {
-            throw new ToolchainException($"the native runtime function '{name}' is not implemented for {target.Triple} yet (ADR-0015)");
-        }
-
+        var function = FunctionOf(name);
         if (_used.Add(name))
         {
-            foreach (string needed in ByName[name].Needs)
+            foreach (string needed in function.Needs)
             {
                 Use(needed);
             }
@@ -379,7 +373,7 @@ internal sealed class LlvmRuntime(NativeTarget target)
 
     public void Emit(StringBuilder text)
     {
-        foreach (var function in Functions.Where(f => _used.Contains(f.Name)))
+        foreach (var function in FunctionsOf(target).Where(f => _used.Contains(f.Name)))
         {
             text.Append('\n').Append(function.Text.ReplaceLineEndings("\n")).Append('\n');
         }

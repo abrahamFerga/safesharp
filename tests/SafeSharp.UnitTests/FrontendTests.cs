@@ -74,6 +74,29 @@ public class FrontendTests
             ignoreLineEndingDifferences: true);
     }
 
+    /// <summary>MIR is the same for every target; the backend writes the line end of its target (ADR-0015).</summary>
+    [Fact]
+    public void Lowers_the_end_of_a_line_to_a_statement_of_its_own()
+    {
+        string mir = Lower("static class Program { static int Main() { System.Console.WriteLine(\"a\"); System.Console.WriteLine(); return 0; } }");
+
+        Assert.Equal(
+            """
+            fn Program.Main() -> i32 entry
+              locals:
+                _0: i32 (return)
+              bb0:
+                write const "a"
+                write_line_end
+                write_line_end
+                _0 = const 0
+                return
+
+            """,
+            mir,
+            ignoreLineEndingDifferences: true);
+    }
+
     [Fact]
     public void Reports_csharp_warnings_without_rejecting()
     {

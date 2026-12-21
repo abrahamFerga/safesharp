@@ -89,6 +89,7 @@ public static class MirPrinter
         MirStatement.Check c => $"check {c.Place}",
         MirStatement.Rebind r => $"rebind {r.Reference} = {r.Place}",
         MirStatement.Write w => $"write {Format(program, w.Value)}",
+        MirStatement.WriteLineEnd => "write_line_end",
         MirStatement.StorageDead s => $"storage_dead {s.Local}",
         MirStatement.Drop d => $"drop {d.Owner}",
         _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}."),
