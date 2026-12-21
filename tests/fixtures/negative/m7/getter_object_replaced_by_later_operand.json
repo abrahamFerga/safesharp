@@ -1,0 +1,10 @@
+{
+  "id": "getter_object_replaced_by_later_operand",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 16,
+  "rustExpected": "reject",
+  "expectedReason": "C# loads the object before the getter and the operand, so the operand cannot replace it, also after a getter that changes it"
+}

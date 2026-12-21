@@ -276,12 +276,22 @@ internal sealed partial class MethodLowerer
         string reason = (root.Name, _sharedResults.GetValueOrDefault(place.Root)) switch
         {
             ({ } name, _) => $"'{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
-            (_, { } call) when !root.Type.IsLent => $"'{call.Syntax}' returns a shared reference; use 'ref' instead of 'ref readonly'",
+            (_, { } call) when !root.Type.IsLent => $"'{call.Syntax}' returns a shared reference; use 'ref' instead of 'ref readonly'"
+                + (HasSharedParameter(call) ? ", and instead of 'in' for its parameters" : ""),
             (_, { } call) => $"'{call.Syntax}' lends its object here only for reading",
             _ => "it is reached through a shared reference",
         };
         Report(DiagnosticCodes.SharedMutation, $"'{operation.Syntax}' cannot be {change} here, because {reason}", operation);
         return false;
+
+        // C# does not let a method return a reference that allows changes to what it can only read.
+        static bool HasSharedParameter(IOperation call) =>
+            (call switch
+            {
+                IInvocationOperation invocation => invocation.TargetMethod.Parameters,
+                IPropertyReferenceOperation reference => reference.Property.Parameters,
+                _ => [],
+            }).Any(p => p.RefKind is RefKind.In or RefKind.RefReadOnlyParameter);
     }
 
     /// <summary>

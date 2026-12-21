@@ -1,0 +1,10 @@
+{
+  "id": "discards_in_methods_and_conditionals",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "2\r\n12\r\n",
+  "expectedExitCode": 3,
+  "rustExpected": "accept",
+  "expectedReason": "a discard in a method does not make it change its object, and a discarded conditional expression only loads the value that it chooses"
+}

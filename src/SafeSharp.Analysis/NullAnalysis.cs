@@ -249,11 +249,13 @@ public static class NullAnalysis
             return (isReferenced, isElement, name) switch
             {
                 (true, _, _) => $"{what} can be null here, and C# does not check for null when it takes a reference, also not with '!'; "
-                    + $"{(isElement ? "" : "compare it with null before, or ")}give the reference a type with '?'",
+                    + $"{(isElement || name is null ? "" : "compare it with null before, or ")}give the reference a type with '?'",
                 (_, true, { }) => $"{what} can be null here, and a comparison with null proves nothing about an element; {fail}",
                 (_, true, null) => $"{what} can be null here, and a comparison with null proves nothing about an element; let the program fail in that case with '!', which only works before a member or an index and in foreach",
                 (_, false, { }) => $"{what} can be null here; compare it with null before, or {fail}",
-                (_, false, null) => "this value can be null, but an object is needed here; compare it with null before",
+
+                // A value without a name is a new one each time, such as the result of a call.
+                (_, false, null) => "this value can be null here; let the program fail in that case with '!', which only works before a member or an index and in foreach",
             };
         }
 

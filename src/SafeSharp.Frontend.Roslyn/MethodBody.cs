@@ -124,13 +124,25 @@ internal sealed partial class MethodEffects
             IInvocationOperation invocation => invocation.Instance != operation,
             IArgumentOperation { Parameter.RefKind: not RefKind.None } => false,
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
-            ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation,
+            ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,
+            IConditionalOperation conditional => !IsDiscarded(conditional),
             IForEachLoopOperation => false,
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
             IIsPatternOperation => false,
             _ => true,
         };
+
+    /// <summary>
+    /// Whether C# only loads the value and drops it, as in <c>_ = c ? x : y;</c>. A discard does not move an owner, see
+    /// ADR-0018.
+    /// </summary>
+    private static bool IsDiscarded(IOperation value) => value.Parent switch
+    {
+        ISimpleAssignmentOperation { Target: IDiscardOperation } assignment => assignment.Value == value,
+        IConditionalOperation conditional => conditional.Condition != value && IsDiscarded(conditional),
+        _ => false,
+    };
 
     /// <summary>The place that an operation writes or borrows exclusively.</summary>
     private IOperation? Changed(IOperation operation) => operation switch

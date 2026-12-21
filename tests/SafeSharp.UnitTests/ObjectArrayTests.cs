@@ -7,14 +7,17 @@ namespace SafeSharp.UnitTests;
 public class ObjectArrayTests
 {
     private const string Prelude = """
-        sealed class Item { public int Value; public Item? Next; public int[] Kids = new int[3]; public Item(int value) { Value = value; } public void Grow() { Value++; } public void Add(int x) { Value += x; } }
+        sealed class Item { public int Value; public Item? Next; public int[] Kids = new int[3]; private int _reads; public Item(int value) { Value = value; } public void Grow() { Value++; } public void Add(int x) { Value += x; } public int Peek() { _ = Next; return 1; } public int Prop { get { _reads++; return Value; } set { Value = value; } } }
         sealed class Shelf { private Item?[] _items = new Item?[] { new Item(1) }; public Item? At(int i) => _items[i]; }
         static class Program {
         static Item? Take(ref Item? slot) { var taken = slot; slot = null; return taken; }
         static int Use(Item? item) => item == null ? 0 : item.Value;
         static int Renew(ref Item? slot) { slot = new Item(5); return 1; }
+        static int Clear(ref Item?[] a) { a = new Item?[1]; return 1; }
         static int Shrink(ref int[] kids) { kids = new int[1]; return 0; }
         static ref readonly Item?[] View(ref Item?[] a) => ref a;
+        static ref readonly Item?[] Pass(in Item?[] a) => ref a;
+        static ref Item? Slot(ref Item? x) => ref x;
         static Item? Front(ref Item?[] a) => a[0];
         static int Main() { return F(new Item?[] { new Item(1), new Item(2) }, 0); }
         static int F(Item?[] a, int i) {
@@ -76,6 +79,18 @@ public class ObjectArrayTests
     [InlineData("var p = a[0]; _ = p; return p!.Value;")]
     [InlineData("Front(ref a); _ = Front(ref a); View(ref a); return a[0]!.Value;")]
     [InlineData("var s = new Shelf(); s.At(0); _ = s.At(0); return s.At(0)!.Value;")]
+
+    // So does a discard in a method, and in a branch of a conditional expression.
+    [InlineData("var x = new Item(1); x.Next = new Item(2); return G(in x) + H(in x);", "static int G(in Item x) => x.Peek(); static int H(in Item x) { _ = x.Next; return 1; }")]
+    [InlineData("var x = new Item(1); x.Next = new Item(2); x.Next!.Value += x.Peek(); return x.Next.Value;")]
+    [InlineData("var s = new Shelf(); return G(in s);", "static int G(in Shelf s) { _ = s.At(0)!.Next; return 1; }")]
+    [InlineData("_ = i == 0 ? a[0] : a[1]; return a[0]!.Value;")]
+    [InlineData("var x = new Item(1); var y = new Item(2); _ = i == 0 ? x : i == 1 ? y : null; return x.Value + y.Value;")]
+
+    // A getter that changes its object, while a later operand replaces another owner.
+    [InlineData("Item? y = new Item(2); var x = new Item(1); x.Prop += Renew(ref y); return x.Value;")]
+    [InlineData("Item? y = new Item(2); a[0]!.Prop += Renew(ref y); return a[0]!.Value;")]
+    [InlineData("Item? y = new Item(2); var s = new Shelf(); s.At(0)!.Prop += Renew(ref y); return s.At(0)!.Value;")]
     public void Accepts(string body, string members = "")
     {
         Assert.Empty(Errors(body, members));
@@ -123,6 +138,11 @@ public class ObjectArrayTests
     [InlineData("a[0]!.Next = Take(ref a[1]); return 0;", "SS202 a[1]); return")]
     [InlineData("a[0]!.Kids[1] = Shrink(ref a[1]!.Kids); return 0;", "SS202 a[1]!.Kids); return")]
 
+    // Also after a getter that changes its object: the getter cannot replace it, but the operand can.
+    [InlineData("Item? x = new Item(1); x!.Prop += Renew(ref x); return 0;", "SS202 x); return")]
+    [InlineData("a[0]!.Prop += Renew(ref a[0]); return 0;", "SS202 a[0]); return")]
+    [InlineData("a[0]!.Prop += Clear(ref a); return 0;", "SS202 a); return")]
+
     // A new array has null in every element.
     [InlineData("var b = new Item[2]; return 0;", "SS212 new Item[2]")]
     [InlineData("return Pick(a, 0)!.Value;", "SS210 a[i]", "static Item? Pick(Item?[] a, int i) => a[i];")]
@@ -160,6 +180,25 @@ public class ObjectArrayTests
         "var x = new Item(1); x.Kids[0] = Shrink(ref x.Kids); return 0;",
         "'x.Kids' cannot be borrowed exclusively; C# has already loaded 'x.Kids' at line {line}, column 22, so it must stay in its place until the assignment, call or index that needs it")]
 
+    // The indexes are only named where they can differ.
+    [InlineData(
+        "a[0]!.Value += Renew(ref a[0]); return 0;",
+        "'a[...]' cannot be borrowed exclusively; C# has already loaded 'a[...]' at line {line}, column 1, so it must stay in its place until the assignment, call or index that needs it")]
+    [InlineData(
+        "a[i]!.Value += Renew(ref a[i]); return 0;",
+        "'a[...]' cannot be borrowed exclusively; C# has already loaded 'a[...]' at line {line}, column 1, so it must stay in its place until the assignment, call or index that needs it")]
+    [InlineData(
+        "a[0]!.Value += Clear(ref a); return 0;",
+        "'a' cannot be borrowed exclusively; C# has already loaded 'a[...]' at line {line}, column 1, so it must stay in its place until the assignment, call or index that needs it")]
+    [InlineData(
+        "a[i]!.Next!.Value += Renew(ref a[i]!.Next); return 0;",
+        "'a[...].Next' cannot be borrowed exclusively; C# has already loaded 'a[...].Next' at line {line}, column 1, so it must stay in its place until the assignment, call or index that needs it")]
+
+    // A 'ref readonly' result of a method with 'in' needs both changed.
+    [InlineData(
+        "foreach (var w in Pass(in a)) { w!.Value++; } return 0;",
+        "'Pass(in a)' cannot be changed through the variable of the loop here, because 'Pass(in a)' returns a shared reference; use 'ref' instead of 'ref readonly', and instead of 'in' for its parameters")]
+
     // A comparison with null proves nothing about an element, and C# does not check for null when it takes a reference.
     [InlineData(
         "return a[0].Value;",
@@ -170,6 +209,14 @@ public class ObjectArrayTests
     [InlineData(
         "var x = new Item(1); ref Item r = ref x.Next!; return r.Value;",
         "'x.Next' can be null here, and C# does not check for null when it takes a reference, also not with '!'; compare it with null before, or give the reference a type with '?'")]
+
+    // Nor can a comparison prove anything about a result, because each call gives a new one.
+    [InlineData(
+        "Item? y = new Item(1); if (Slot(ref y) != null) { ref Item r = ref Slot(ref y)!; r.Value++; } return 0;",
+        "this value can be null here, and C# does not check for null when it takes a reference, also not with '!'; give the reference a type with '?'")]
+    [InlineData(
+        "return Front(ref a).Value;",
+        "this value can be null here; let the program fail in that case with '!', which only works before a member or an index and in foreach")]
     public void Explains_errors(string body, string expected) =>
         Assert.Equal(expected.Replace("{line}", $"{FirstLine}", StringComparison.Ordinal), Assert.Single(Errors(body)).Message);
 

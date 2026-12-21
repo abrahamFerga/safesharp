@@ -130,11 +130,27 @@ internal sealed partial class MethodLowerer
     /// <summary>
     /// An expression statement, or the value of a discard. If it is an owner in a place, such as an element, a field or an
     /// object that a method lends, C# only loads it, so it stays where it is: this is an access, and not a move, see
-    /// ADR-0018. A new object is freed at once.
+    /// ADR-0018. The same holds for each value of a conditional expression. A new object is freed at once.
+    /// <see cref="MethodEffects"/> infers the same.
     /// </summary>
     private void LowerUnused(IOperation operation)
     {
-        if (TypeOf(operation).IsOwner && IsPlace(operation))
+        if (operation is IConditionalOperation { IsRef: false, WhenFalse: { } whenFalse } conditional && TypeOf(conditional).IsOwner)
+        {
+            // Only the chosen value is loaded, and it stays where it is.
+            var whenTrueBlock = NewBlock();
+            var whenFalseBlock = NewBlock();
+            var join = NewBlock();
+            LowerCondition(conditional.Condition, whenTrueBlock.Id, whenFalseBlock.Id);
+            _current = whenTrueBlock;
+            LowerUnused(conditional.WhenTrue);
+            GoTo(join);
+            _current = whenFalseBlock;
+            LowerUnused(whenFalse);
+            GoTo(join);
+            _current = join;
+        }
+        else if (TypeOf(operation).IsOwner && IsPlace(operation))
         {
             int mark = _open.Count;
             var place = LowerPlace(operation); // Can end the block, with a call.
@@ -354,7 +370,14 @@ internal sealed partial class MethodLowerer
         if (operation is IPropertyReferenceOperation { Property: var property } reference && IsComputed(property))
         {
             var access = PrepareAccess(reference, value);
+
+            // A getter that changes its object borrows it exclusively, which a guard of the object forbids. The getter
+            // cannot replace the object, nor anything on the way to it: a method only reaches what its object and its
+            // arguments lead to, and the validator only lets values be the arguments of an indexer here. So the guards end
+            // for the call, and start again for the value.
+            EndGuards(mark);
             before = CallAccessor(access, access.Property.GetMethod!)!;
+            Guard(access.Object, access.Instance, isItself: true, value);
             after = compute(before);
             EndGuards(mark);
             CallAccessor(access, access.Property.SetMethod!, after);
