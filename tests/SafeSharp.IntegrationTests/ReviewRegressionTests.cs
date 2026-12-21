@@ -79,12 +79,16 @@ public class ReviewRegressionTests
         Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60));
     }
 
-    /// <summary>2^31 * 1000 iterations finish only if the optimizer replaces the loops with their result.</summary>
+    /// <summary>
+    /// 2^31 * 1000 iterations finish only if the optimizer replaces the loops with their result. The program writes the
+    /// result, -1000, because a Linux exit status has only 8 bits (ADR-0015).
+    /// </summary>
     [Fact]
     public void Optimization_level_3_runs_the_optimizer()
     {
         using var directory = new TempDirectory();
         string source = directory.Write("p.cs", """
+            using System;
             static class Program
             {
                 static int Main()
@@ -97,14 +101,15 @@ public class ReviewRegressionTests
                         while (inner < 2147483647) { inner = inner + 1; total = total + 1; }
                         outer = outer + 1;
                     }
-                    return total;
+                    Console.WriteLine(total);
+                    return 0;
                 }
             }
             """);
 
         var run = NativeProgram.Execute(SafeSharpCli.Build(source, directory.PathOf("p.exe"), 3));
 
-        Assert.Equal(unchecked(int.MaxValue * 1000), run.ExitCode);
+        Assert.Equal((0, $"{unchecked(int.MaxValue * 1000)}{HostTarget.LineEnd}", ""), (run.ExitCode, run.StandardOutput, run.StandardError));
     }
 
     [Fact]
