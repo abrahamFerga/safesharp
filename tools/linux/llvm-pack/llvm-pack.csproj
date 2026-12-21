@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Downloads the LLVM pack of ADR-0015 into the NuGet cache with `dotnet restore`; nothing here is built or run.
+    tools/linux/bootstrap.sh checks the package against docs/toolchain-lock.json before anything uses it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm" Version="[10.0.12]" />
+  </ItemGroup>
+</Project>

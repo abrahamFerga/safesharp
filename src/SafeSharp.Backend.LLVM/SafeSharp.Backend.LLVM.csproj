@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../SafeSharp.IR/SafeSharp.IR.csproj" />
+    <InternalsVisibleTo Include="SafeSharp.IntegrationTests" />
   </ItemGroup>
 </Project>

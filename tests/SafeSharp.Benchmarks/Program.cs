@@ -158,7 +158,7 @@ string Source(string file) => File.ReadAllText(Path.Combine(programs, file));
 string Emit(string name)
 {
     var result = RoslynFrontend.Compile($"{name}.cs", File.ReadAllBytes(Path.Combine(programs, $"{name}.cs")));
-    return LlvmEmitter.Emit(result.Program ?? throw new InvalidOperationException(string.Join('\n', result.Diagnostics)), $"{name}.cs");
+    return LlvmEmitter.Emit(result.Program ?? throw new InvalidOperationException(string.Join('\n', result.Diagnostics)), $"{name}.cs", toolchain.Target);
 }
 
 string NativeLoop(string name, bool counts) => Once($"{name}-native{(counts ? "-counts" : "")}.exe", path =>

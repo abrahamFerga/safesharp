@@ -7,23 +7,26 @@ namespace SafeSharp.Backend.LLVM;
 
 /// <summary>
 /// Emits textual LLVM IR. Integer arithmetic is emitted without nsw/nuw because C# wraps by default, floating-point
-/// arithmetic without fast-math flags, and no pointer or function attributes are emitted: none has been justified yet.
-/// In particular, mustprogress must never be added, because C# permits side-effect-free infinite loops.
+/// arithmetic without fast-math flags, and no pointer attributes are emitted: none has been justified yet. The only
+/// function attribute is the stack probe of Linux modules (ADR-0015). In particular, mustprogress must never be added,
+/// because C# permits side-effect-free infinite loops.
 /// </summary>
 public static class LlvmEmitter
 {
-    public const string TargetTriple = "x86_64-pc-windows-msvc";
-
-    /// <summary>Layout of <see cref="TargetTriple"/> in LLVM 19.1; a test compares it with the installed tools.</summary>
-    public const string DataLayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128";
-
     /// <summary>The exit status of a program that ends with a failure, see ADR-0007.</summary>
     public const int FailureStatus = 134;
 
-    public static string Emit(VerifiedMirProgram verified, string sourceFileName)
+    /// <summary>
+    /// Makes a function allocate its frame one page at a time and write each page, so that a large frame cannot jump over
+    /// the guard area below the stack. It restricts code generation and promises LLVM nothing about the program.
+    /// </summary>
+    private const string StackProbes = "attributes #0 = { \"probe-stack\"=\"inline-asm\" }";
+
+    /// <summary>The same MIR gives the same module for every target, except for the details that ADR-0015 lists.</summary>
+    public static string Emit(VerifiedMirProgram verified, string sourceFileName, NativeTarget target)
     {
         var program = verified.Program;
-        var module = new Module(program);
+        var module = new Module(program, target);
         module.EmitDropFunctions();
 
         foreach (var method in program.Methods)
@@ -35,8 +38,8 @@ public static class LlvmEmitter
 
         var text = new StringBuilder();
         text.Append($"source_filename = {Quote(sourceFileName)}\n");
-        text.Append($"target datalayout = \"{DataLayout}\"\n");
-        text.Append($"target triple = \"{TargetTriple}\"\n");
+        text.Append($"target datalayout = \"{target.DataLayout}\"\n");
+        text.Append($"target triple = \"{target.Triple}\"\n");
         if (program.Classes.Length > 0)
         {
             text.Append('\n');
@@ -48,7 +51,28 @@ public static class LlvmEmitter
 
         module.Runtime.Emit(text);
         module.EmitStrings(text);
-        return text.Append(module.Functions).ToString();
+        text.Append(module.Functions);
+        return target == NativeTarget.LinuxX64 ? WithStackProbes(text.ToString()) : text.ToString();
+    }
+
+    /// <summary>
+    /// Gives every function of the module the stack probes, also those of the runtime. Windows probes large frames through
+    /// __chkstk by default; Linux does not. Every definition starts a line and ends it with its opening brace.
+    /// </summary>
+    private static string WithStackProbes(string module)
+    {
+        string[] lines = module.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (lines[i].StartsWith("define ", StringComparison.Ordinal))
+            {
+                lines[i] = lines[i].EndsWith(") {", StringComparison.Ordinal)
+                    ? $"{lines[i][..^2]} #0 {{"
+                    : throw new InvalidOperationException($"Unexpected function definition '{lines[i]}'.");
+            }
+        }
+
+        return $"{string.Join('\n', lines)}\n{StackProbes}\n";
     }
 
     private static string ClassName(MirClass type) => "%" + Quote(type.Name);
@@ -75,7 +99,7 @@ public static class LlvmEmitter
     }
 
     /// <summary>What the functions of a program share.</summary>
-    private sealed class Module(MirProgram program)
+    private sealed class Module(MirProgram program, NativeTarget target)
     {
         private readonly Dictionary<string, int> _strings = new(StringComparer.Ordinal);
         private readonly List<string> _stringsInOrder = [];
@@ -83,7 +107,7 @@ public static class LlvmEmitter
 
         public MirProgram Program => program;
 
-        public LlvmRuntime Runtime { get; } = new();
+        public LlvmRuntime Runtime { get; } = new(target);
 
         public StringBuilder Functions { get; } = new();
 

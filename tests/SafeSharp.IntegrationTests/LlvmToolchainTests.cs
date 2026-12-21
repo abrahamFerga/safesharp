@@ -1,4 +1,8 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using SafeSharp.Backend.LLVM;
+using SafeSharp.Frontend.Roslyn;
 
 namespace SafeSharp.IntegrationTests;
 
@@ -40,19 +44,116 @@ public class LlvmToolchainTests
         var error = Assert.Throws<ToolchainException>(
             () => new NativeBackend(Toolchain).Build("define i32 @main() {\n  ret i1 true\n}\n", level, directory.PathOf("p.exe")));
 
-        Assert.StartsWith("opt.exe failed", error.Message);
+        Assert.StartsWith($"{HostTarget.Executable("opt")} failed", error.Message);
         Assert.Empty(Directory.GetFileSystemEntries(directory.Root));
     }
 
-    [Fact]
-    public void Data_layout_matches_the_installed_llvm()
+    [Theory]
+    [InlineData(NativeTarget.WindowsX64)]
+    [InlineData(NativeTarget.LinuxX64)]
+    public void Data_layout_matches_the_installed_llvm(NativeTarget target)
     {
         using var directory = new TempDirectory();
-        string module = directory.Write("p.ll", $"target triple = \"{LlvmEmitter.TargetTriple}\"\n");
+        string module = directory.Write("p.ll", $"target triple = \"{target.Triple}\"\n");
 
-        var result = ProcessRunner.Run(Toolchain.Opt, ["-passes=verify", "-S", module, "-o", "-"], TimeSpan.FromSeconds(30));
+        var result = Tool(Toolchain.Opt, "-passes=verify", "-S", module, "-o", "-");
 
         Assert.True(result.Succeeded, result.AllOutput);
-        Assert.Contains($"target datalayout = \"{LlvmEmitter.DataLayout}\"", result.StandardOutput);
+        Assert.Contains($"target datalayout = \"{target.DataLayout}\"", result.StandardOutput);
+    }
+
+    /// <summary>
+    /// The modules of both targets for examples/m1/Return42.cs pass the verifier of the host's opt, and its llc turns them
+    /// into objects of the target: COFF for Windows, ELF for Linux. Linking needs the target's own system.
+    /// </summary>
+    [Theory]
+    [InlineData(NativeTarget.WindowsX64)]
+    [InlineData(NativeTarget.LinuxX64)]
+    public void The_host_tools_verify_and_compile_the_module_of_each_target(NativeTarget target)
+    {
+        using var directory = new TempDirectory();
+        string module = directory.Write("p.ll", Emit(Path.Combine(AppContext.BaseDirectory, "examples", "m1", "Return42.cs"), target));
+        new NativeBackend(Toolchain).Verify(File.ReadAllText(module));
+
+        var result = Tool(Toolchain.Llc, "-O0", "-filetype=obj", "-relocation-model=pic", module, "-o", directory.PathOf("p.o"));
+
+        Assert.True(result.Succeeded, result.AllOutput);
+        byte[] image = File.ReadAllBytes(directory.PathOf("p.o"));
+        if (target == NativeTarget.WindowsX64)
+        {
+            Assert.Equal(0x8664, BinaryPrimitives.ReadUInt16LittleEndian(image)); // IMAGE_FILE_MACHINE_AMD64
+        }
+        else
+        {
+            var elf = ElfFile.Read(image);
+            Assert.Equal((ElfFile.Relocatable, ElfFile.X86_64), (elf.Type, elf.Machine));
+        }
+    }
+
+    /// <summary>
+    /// Linux does not probe the stack by default. With the attribute of every Linux function, the frame of
+    /// fixtures/differential/m1/large_frame.cs is allocated one page at a time, and each page is written.
+    /// </summary>
+    [Fact]
+    public void Linux_functions_allocate_large_frames_page_by_page()
+    {
+        using var directory = new TempDirectory();
+        string module = directory.Write(
+            "p.ll", Emit(Path.Combine(AppContext.BaseDirectory, "fixtures", "differential", "m1", "large_frame.cs"), NativeTarget.LinuxX64));
+        string windows = directory.Write(
+            "w.ll", Emit(Path.Combine(AppContext.BaseDirectory, "fixtures", "differential", "m1", "large_frame.cs"), NativeTarget.WindowsX64));
+
+        var result = Tool(Toolchain.Llc, "-O0", "-filetype=asm", "-relocation-model=pic", module, "-o", "-");
+
+        Assert.True(result.Succeeded, result.AllOutput);
+        var allocations = Regex.Matches(result.StandardOutput, @"\tsubq\t\$(\d+), %rsp\b").Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToArray();
+        Assert.True(allocations.Count(size => size == 4096) >= 5, string.Join(", ", allocations)); // The frame has about 22 KB.
+        Assert.All(allocations, size => Assert.InRange(size, 1, 4096));
+        Assert.Equal(
+            allocations.Count(size => size == 4096),
+            Regex.Count(result.StandardOutput, @"\tsubq\t\$4096, %rsp[^\n]*\n(?:\t\.cfi_[^\n]*\n)?\tmovq\t\$0, \(%rsp\)\n"));
+
+        // The same frame on Windows, for comparison: one allocation, which __chkstk has probed before.
+        var reference = Tool(Toolchain.Llc, "-O0", "-filetype=asm", windows, "-o", "-");
+        Assert.True(reference.Succeeded, reference.AllOutput);
+        Assert.Contains("__chkstk", reference.StandardOutput);
+    }
+
+    /// <summary>The optimizer may add attributes, but it must keep the probes on every function that remains.</summary>
+    [Fact]
+    public void Linux_stack_probes_survive_the_optimizer()
+    {
+        using var directory = new TempDirectory();
+        string module = directory.Write("p.ll", Emit(Path.Combine(AppContext.BaseDirectory, "fixtures", "differential", "m5", "mutual_recursion.cs"), NativeTarget.LinuxX64));
+
+        var result = Tool(Toolchain.Opt, "-passes=default<O3>", "-S", module, "-o", "-");
+
+        Assert.True(result.Succeeded, result.AllOutput);
+        var groups = Regex.Matches(result.StandardOutput, @"^attributes (#\d+) = \{ (.*) \}$", RegexOptions.Multiline)
+            .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+        var defines = Regex.Matches(result.StandardOutput, @"^define .* (#\d+) \{$", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
+        Assert.NotEmpty(defines);
+        Assert.Equal(Regex.Count(result.StandardOutput, "^define ", RegexOptions.Multiline), defines.Length);
+        Assert.All(defines, group => Assert.Contains("\"probe-stack\"=\"inline-asm\"", groups[group]));
+    }
+
+    private static string Emit(string source, NativeTarget target)
+    {
+        var result = RoslynFrontend.Compile(source, File.ReadAllBytes(source));
+        Assert.Empty(result.Diagnostics);
+        return LlvmEmitter.Emit(result.Program!, Path.GetFileName(source), target);
+    }
+
+    /// <summary>Runs opt or llc of the host as the backend does on Linux: without the caller's environment.</summary>
+    private static ProcessResult Tool(string tool, params string[] arguments)
+    {
+        using var work = new TempDirectory();
+        return ProcessRunner.Run(tool, arguments, TimeSpan.FromSeconds(60), work.Root, environment =>
+        {
+            if (!HostTarget.IsWindows)
+            {
+                NativeBackend.LinuxEnvironment(environment, work.Root);
+            }
+        });
     }
 }

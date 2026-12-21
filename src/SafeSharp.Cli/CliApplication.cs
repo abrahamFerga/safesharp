@@ -118,7 +118,7 @@ internal static class CliApplication
 
             case Command.EmitLlvm:
             {
-                string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source));
+                string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source), NativeTargets.Host);
                 new NativeBackend(NativeToolchain.Locate()).Verify(module);
                 Publish(options.Output!, path => WriteText(path, module));
                 break;
@@ -126,7 +126,7 @@ internal static class CliApplication
 
             case Command.Build:
             {
-                string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source));
+                string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source), NativeTargets.Host);
                 var backend = new NativeBackend(NativeToolchain.Locate());
                 Publish(options.Output!, path => backend.Build(module, options.Optimization, path));
                 break;

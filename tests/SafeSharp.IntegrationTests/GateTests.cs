@@ -55,23 +55,76 @@ public class GateTests
 
         foreach (int optimization in new[] { 0, 3 })
         {
-            string executable = SafeSharpCli.Build(source, directory.PathOf($"program{optimization}.exe"), optimization);
-            AssertIndependentOfDotNet(executable);
+            string executable = SafeSharpCli.Build(source, directory.PathOf(HostTarget.Executable($"program{optimization}")), optimization);
+            if (HostTarget.IsWindows)
+            {
+                AssertIndependentOfDotNet(executable);
+            }
+            else
+            {
+                AssertLinuxExecutable(executable);
+            }
 
-            // No PATH, DOTNET_ROOT or anything else through which a runtime could be found.
+            // No PATH, DOTNET_ROOT or anything else through which a runtime could be found. Windows needs SystemRoot.
             var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input), configureEnvironment: environment =>
             {
-                string? systemRoot = environment["SystemRoot"];
+                string? systemRoot = HostTarget.IsWindows ? environment["SystemRoot"] : null;
                 environment.Clear();
-                environment["SystemRoot"] = systemRoot;
+                if (HostTarget.IsWindows)
+                {
+                    environment["SystemRoot"] = systemRoot;
+                }
             });
             Assert.Equal((expected, output, "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
         }
     }
 
-    /// <summary>With the line ends that .NET and SafeSharp write on Windows, whatever a checkout uses.</summary>
+    /// <summary>
+    /// What a Linux executable may import: the functions of the runtime of ADR-0015, the C library's fmod and fmodf, which
+    /// LLVM calls for the remainder of floating-point numbers, and what glibc's and GCC's start files bring.
+    /// </summary>
+    internal static readonly HashSet<string> LinuxImports =
+    [
+        "calloc", "free", "write", "read", "_exit", "signal", "poll",
+        "pthread_attr_init", "pthread_attr_setstacksize", "pthread_attr_setguardsize", "pthread_create", "pthread_join",
+        "fmod", "fmodf",
+        "__libc_start_main", "__cxa_finalize", "__gmon_start__", "_ITM_registerTMCloneTable", "_ITM_deregisterTMCloneTable",
+    ];
+
+    /// <summary>A runtime could be loaded dynamically or linked statically; its names would then be in the image.</summary>
+    private static readonly string[] DotNetNames =
+        ["hostfxr", "hostpolicy", "coreclr", "clrjit", "mscoree", "System.Private.CoreLib", "RhpNewFast", "RhpGcAlloc"];
+
+    /// <summary>With the line ends that .NET and SafeSharp write on this host, whatever a checkout uses.</summary>
     private static string ReadIfExists(string path) =>
-        File.Exists(path) ? File.ReadAllText(path).ReplaceLineEndings("\r\n") : "";
+        File.Exists(path) ? File.ReadAllText(path).ReplaceLineEndings(HostTarget.LineEnd) : "";
+
+    /// <summary>The checks of ADR-0015 on a position-independent executable that needs only glibc.</summary>
+    internal static void AssertLinuxExecutable(string executable)
+    {
+        byte[] image = File.ReadAllBytes(executable);
+        var elf = ElfFile.Read(image);
+        Assert.Equal((ElfFile.SharedObject, ElfFile.X86_64), (elf.Type, elf.Machine));
+        Assert.Equal("/lib64/ld-linux-x86-64.so.2", elf.Interpreter);
+
+        // --as-needed keeps libm exactly if something calls into it. libgcc_s and every other library are excluded.
+        var undefined = elf.DynamicSymbols.Where(s => s.IsUndefined).Select(s => s.Name).ToHashSet();
+        string[] libraries = undefined.Overlaps(["fmod", "fmodf"]) ? ["libc.so.6", "libm.so.6"] : ["libc.so.6"];
+        Assert.Equal(libraries, elf.Needed.Order(StringComparer.Ordinal));
+        Assert.Subset(LinuxImports, undefined);
+
+        Assert.False(elf.HasTag(ElfFile.RPathTag), "RPATH");
+        Assert.False(elf.HasTag(ElfFile.RunPathTag), "RUNPATH");
+        Assert.False(elf.HasTag(ElfFile.TextRelocationsTag) || (elf.Flags(ElfFile.FlagsTag) & ElfFile.TextRelocationsFlag) != 0, "TEXTREL");
+        Assert.True(
+            elf.HasTag(ElfFile.BindNowTag) || (elf.Flags(ElfFile.FlagsTag) & ElfFile.BindNowFlag) != 0 || (elf.Flags(ElfFile.Flags1Tag) & ElfFile.NowFlag1) != 0,
+            "BIND_NOW");
+        Assert.Equal(0u, Assert.Single(elf.Segments, s => s.Type == ElfFile.GnuStack).Flags & ElfFile.Executable);
+        Assert.Single(elf.Segments, s => s.Type == ElfFile.GnuRelro);
+
+        string text = Encoding.Latin1.GetString(image);
+        Assert.All(DotNetNames, name => Assert.DoesNotContain(name, text, StringComparison.OrdinalIgnoreCase));
+    }
 
     private static void AssertIndependentOfDotNet(string executable)
     {
@@ -86,9 +139,7 @@ public class GateTests
 
         // A runtime could also be loaded dynamically or linked statically; its names would then be in the image.
         string image = Encoding.Latin1.GetString(File.ReadAllBytes(executable));
-        Assert.All(
-            ["hostfxr", "hostpolicy", "coreclr", "clrjit", "mscoree", "System.Private.CoreLib", "RhpNewFast", "RhpGcAlloc"],
-            name => Assert.DoesNotContain(name, image, StringComparison.OrdinalIgnoreCase));
+        Assert.All(DotNetNames, name => Assert.DoesNotContain(name, image, StringComparison.OrdinalIgnoreCase));
     }
 
     private static List<string> ImportedLibraries(PEReader reader)

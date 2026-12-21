@@ -6,6 +6,25 @@ namespace SafeSharp.UnitTests;
 
 public class LlvmEmitterTests
 {
+    private const string ProbeAttributes = "attributes #0 = { \"probe-stack\"=\"inline-asm\" }";
+
+    /// <summary>examples/m1/Return42.cs.</summary>
+    private const string Return42 = """
+        static class Program
+        {
+            static int Main() { return 42; }
+        }
+        """;
+
+    private const string Recursion = """
+        static class Program
+        {
+            static int Fib(int n) { if (n < 2) { return n; } return Fib(n - 1) + Fib(n - 2); }
+            static void Ignore(int n) { }
+            static int Main() { Ignore(Fib(3)); return Fib(10) - 13; }
+        }
+        """;
+
     private const string EveryOperation = """
         static class Program
         {
@@ -161,8 +180,92 @@ public class LlvmEmitterTests
     [InlineData(EveryTypeDeclaration)]
     public void Never_emits_unjustified_optimizer_assumptions(string source)
     {
-        string module = Emit(source);
+        AssertNoOptimizerAssumptions(Emit(source));
+    }
 
+    /// <summary>The stack probes of ADR-0015 are the only attribute, and only on Linux.</summary>
+    [Theory]
+    [InlineData(Return42)]
+    [InlineData(EveryOperation)]
+    public void Linux_modules_carry_only_the_stack_probe_attribute(string source)
+    {
+        string module = Emit(source, NativeTarget.LinuxX64);
+
+        string[] defines = [.. module.Split('\n').Where(l => l.StartsWith("define ", StringComparison.Ordinal))];
+        Assert.NotEmpty(defines);
+        Assert.All(defines, line => Assert.EndsWith(") #0 {", line));
+        Assert.Equal(defines.Length + 1, Regex.Count(module, "#"));
+        Assert.EndsWith($"}}\n\n{ProbeAttributes}\n", module);
+        Assert.Single(Regex.Matches(module, "^attributes ", RegexOptions.Multiline));
+
+        AssertNoOptimizerAssumptions(module.Replace(") #0 {\n", ") {\n", StringComparison.Ordinal).Replace($"\n{ProbeAttributes}\n", "\n", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Linux_module_of_Return42()
+    {
+        string module = Emit(Return42, NativeTarget.LinuxX64, "Return42.cs");
+
+        Assert.StartsWith(
+            "source_filename = \"Return42.cs\"\n"
+            + "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\n"
+            + "target triple = \"x86_64-unknown-linux-gnu\"\n",
+            module);
+        Assert.Contains("\ndefine internal i32 @\"Program.Main()\"() #0 {\n", module);
+        Assert.Contains("\ndefine i32 @main() #0 {\nentry:\n  %status = call i32 @\"Program.Main()\"()\n  ret i32 %status\n}\n", module);
+        Assert.Equal(2, Regex.Count(module, "^define ", RegexOptions.Multiline));
+        Assert.DoesNotContain("declare", module);
+    }
+
+    /// <summary>MIR is the same for both targets; ADR-0015 lists the differences that the modules may have.</summary>
+    [Theory]
+    [InlineData(Return42)]
+    [InlineData(EveryOperation)]
+    [InlineData(Recursion)]
+    public void Both_targets_differ_only_in_the_intended_details(string source)
+    {
+        string windows = Emit(source, NativeTarget.WindowsX64);
+        string linux = Emit(source, NativeTarget.LinuxX64);
+
+        string expected = windows
+            .Replace(Header(NativeTarget.WindowsX64), Header(NativeTarget.LinuxX64), StringComparison.Ordinal)
+            .Replace(") {\n", ") #0 {\n", StringComparison.Ordinal)
+            + $"\n{ProbeAttributes}\n";
+        Assert.Equal(expected, linux);
+
+        static string Header(NativeTarget target) =>
+            $"target datalayout = \"{target.DataLayout}\"\ntarget triple = \"{target.Triple}\"\n";
+    }
+
+    /// <summary>Until step 4 of ADR-0015, a Linux module cannot use the runtime of the Windows C runtime.</summary>
+    [Theory]
+    [InlineData(EveryOwnerOperation)]
+    [InlineData(EveryArrayOperation)]
+    [InlineData(EveryNumber)]
+    [InlineData(EveryNullableOperation)]
+    [InlineData("static class Program { static int Main() { System.Console.Write(1); return 0; } }")]
+    [InlineData("static class Program { static int D(int a, int b) { return a / b; } static int Main() { return D(4, 2); } }")]
+    public void Linux_modules_fail_closed_if_they_need_the_runtime(string source)
+    {
+        var error = Assert.Throws<ToolchainException>(() => Emit(source, NativeTarget.LinuxX64));
+
+        Assert.Matches(@"^the native runtime function '\w+' is not implemented for x86_64-unknown-linux-gnu yet \(ADR-0015\)$", error.Message);
+    }
+
+    [Fact]
+    public void Targets_have_the_layouts_of_llvm_19()
+    {
+        Assert.Equal(
+            ("x86_64-pc-windows-msvc", "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"),
+            (NativeTarget.WindowsX64.Triple, NativeTarget.WindowsX64.DataLayout));
+        Assert.Equal(
+            ("x86_64-unknown-linux-gnu", "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"),
+            (NativeTarget.LinuxX64.Triple, NativeTarget.LinuxX64.DataLayout));
+        Assert.Equal(OperatingSystem.IsWindows() ? NativeTarget.WindowsX64 : NativeTarget.LinuxX64, NativeTargets.Host);
+    }
+
+    private static void AssertNoOptimizerAssumptions(string module)
+    {
         string[] forbidden =
         [
             "nsw", "nuw", "exact", "inbounds", "noalias", "readonly", "readnone", "nonnull", "dereferenceable", "align",
@@ -371,10 +474,13 @@ public class LlvmEmitterTests
         Assert.DoesNotContain("@text.1 =", module); // The comparison is constant.
     }
 
-    private static string Emit(string source, string fileName = "p.cs")
+    /// <summary>The tests above this helper describe the Windows module and its C runtime.</summary>
+    private static string Emit(string source, string fileName = "p.cs") => Emit(source, NativeTarget.WindowsX64, fileName);
+
+    private static string Emit(string source, NativeTarget target, string fileName = "p.cs")
     {
         var result = RoslynFrontend.Compile("p.cs", source);
         Assert.Empty(result.Diagnostics);
-        return LlvmEmitter.Emit(result.Program!, fileName);
+        return LlvmEmitter.Emit(result.Program!, fileName, target);
     }
 }

@@ -30,7 +30,7 @@
   },
   "rustOracle": { "rustc": "1.92.0", "commit": "ded5c06cf21d2b93bffd5d884aa6e96934ee4234", "usedBy": "RustOracleTests and RandomOwnershipTests; type and borrow checking only" },
   "linuxX64": {
-    "comment": "ADR-0015. Observed in the local Linux image safesharp-linux-dev on 2026-12-18. Nothing of the compiler uses this target yet.",
+    "comment": "ADR-0015. Observed in the local Linux image safesharp-linux-dev on 2026-12-18. Since 2026-12-21 the compiler builds examples/m1/Return42.cs for this target; programs that need the runtime fail with SS300 until step 4 of ADR-0015.",
     "host": { "image": "mcr.microsoft.com/dotnet/sdk:10.0.401-noble-amd64@sha256:0eeb52c76e35a5431ca707ad2bc75e38006a05393045d8532ae44c15d9474523", "os": "Ubuntu 24.04.5 LTS", "architecture": "x64" },
     "target": "x86_64-unknown-linux-gnu",
     "dotnetSdkCloud": { "comment": "tools/cloud/setup.sh installs this on a Claude Code cloud VM.", "version": "10.0.401", "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.401/dotnet-sdk-10.0.401-linux-x64.tar.gz", "sha512": "51c8b999af9e8dd9998c9edc5944e19a90788862068acd38694e098889054ce8c23d4f0c5cccfa16bf187d044562359e5ee69a9f8ad0bbe913ba90311fbce25b" },
@@ -41,9 +41,13 @@
       "versionsTxt": "95017c711e6afc1085133d440e42b4bd78155701 10.0.12",
       "sha256": {
         "opt": "99464211FF7BA2175408C935D17CA375A99C564E88B476581E9B3D59AF81D011",
-        "llc": "8B53230508C94CDA4EE541BE27E7F9957BECD32D5E2522F3BE1BBE4C61079662"
-      }
+        "llc": "8B53230508C94CDA4EE541BE27E7F9957BECD32D5E2522F3BE1BBE4C61079662",
+        "libc++.so.1": "9233FF02FD30ABA191B9A936EEB351D78682616FCE2DB29C08BBD1C3A581CA9C",
+        "libc++abi.so.1": "80BEF63649F325C706768ECF9F29598429C712721B58C990117E86C826DBE534"
+      },
+      "sha256Comment": "opt and llc find libc++ in their own folder through RUNPATH $ORIGIN. Its hashes were taken on 2026-12-21 on a Claude Code cloud VM, from the package whose own SHA-512 matched packageSha512. tools/linux/bootstrap.sh checks all four."
     },
-    "linker": { "gcc": "13.3.0-6ubuntu2~24.04.2", "machine": "x86_64-linux-gnu", "ld": "GNU ld (GNU Binutils for Ubuntu) 2.42", "glibc": "2.39-0ubuntu8.13" }
+    "linker": { "gcc": "13.3.0-6ubuntu2~24.04.2", "machine": "x86_64-linux-gnu", "ld": "GNU ld (GNU Binutils for Ubuntu) 2.42", "glibc": "2.39-0ubuntu8.13" },
+    "linkerCloudVm": { "comment": "Discovered, not pinned (ADR-0015). Observed on a Claude Code cloud VM on 2026-12-21: Ubuntu 24.04.5 LTS, kernel 6.18.44-fc-v3140.", "gcc": "13.3.0-6ubuntu2~24.04.1", "machine": "x86_64-linux-gnu", "ld": "GNU ld (GNU Binutils for Ubuntu) 2.42", "binutils": "2.42-4ubuntu2.10", "glibc": "2.39-0ubuntu8.12" }
   }
 }

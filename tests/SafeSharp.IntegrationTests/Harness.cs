@@ -42,7 +42,7 @@ internal sealed class TempDirectory : IDisposable
 
 internal static class SafeSharpCli
 {
-    private static readonly string Executable = Path.Combine(AppContext.BaseDirectory, "safesharp.exe");
+    private static readonly string Executable = Path.Combine(AppContext.BaseDirectory, HostTarget.Executable("safesharp"));
 
     /// <summary>
     /// The same entry point without a new process. Starting one costs most of a second, because Roslyn is compiled just
@@ -96,7 +96,7 @@ internal static class ManagedOracle
     private static readonly string RuntimeVersion = Metadata("RuntimeVersion");
     private static readonly string CompilerPath = Path.Combine(Root, "sdk", SdkVersion, "Roslyn", "bincore", "csc.dll");
 
-    public static string DotNet { get; } = Path.Combine(Root, "dotnet.exe");
+    public static string DotNet { get; } = Path.Combine(Root, HostTarget.Executable("dotnet"));
 
     public static string SdkVersion => Metadata("SdkVersion");
 

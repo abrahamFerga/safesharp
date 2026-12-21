@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using SafeSharp.Backend.LLVM;
 
 namespace SafeSharp.IntegrationTests;
@@ -84,7 +85,10 @@ public class CliTests
         using var directory = new TempDirectory();
         string source = directory.Write("p.cs", Valid);
 
-        foreach (string variable in new[] { NativeToolchain.LlvmVariable, NativeToolchain.MsvcVariable, NativeToolchain.WindowsSdkVariable })
+        string[] variables = HostTarget.IsWindows
+            ? [NativeToolchain.LlvmVariable, NativeToolchain.MsvcVariable, NativeToolchain.WindowsSdkVariable]
+            : [NativeToolchain.LlvmVariable, NativeToolchain.LinkerVariable];
+        foreach (string variable in variables)
         {
             var result = SafeSharpCli.Run(e => e[variable] = directory.Root, "build", source, "-o", directory.PathOf("p.exe"));
 
@@ -98,6 +102,7 @@ public class CliTests
     [Fact]
     public void Ignores_linker_options_injected_through_the_environment()
     {
+        HostTarget.RequireWindows("variables of link.exe; Linux has its own test");
         using var directory = new TempDirectory();
         string source = directory.Write("p.cs", Valid);
 
@@ -106,6 +111,93 @@ public class CliTests
             "build", source, "-o", directory.PathOf("p.exe"));
 
         Assert.True(result.Succeeded, result.AllOutput);
+    }
+
+    /// <summary>
+    /// If they reached the tools, COMPILER_PATH and GCC_EXEC_PREFIX would make gcc run a planted ld that fails,
+    /// LD_LIBRARY_PATH would give opt and llc a planted libc++ that is not a library, and LD_RUN_PATH would add a RUNPATH.
+    /// LIBRARY_PATH and LD_PRELOAD are set too, but this test cannot tell whether they were removed: gcc on Ubuntu searches
+    /// the system's folders before LIBRARY_PATH, and the loader ignores a preload that is not a library.
+    /// </summary>
+    [Fact]
+    [SupportedOSPlatform("linux")]
+    public void Ignores_tools_and_libraries_injected_through_the_environment_on_linux()
+    {
+        HostTarget.RequireLinux("variables of gcc, ld and the dynamic loader");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string planted = Directory.CreateDirectory(directory.PathOf("planted")).FullName;
+        foreach (string file in new[] { "libc.so", "libc.a", "libm.so", "libc++.so.1", "libz.so.1", "Scrt1.o", "crti.o", "crtn.o", "crtbeginS.o" })
+        {
+            directory.Write($"planted/{file}", "not a library");
+        }
+
+        foreach (string program in new[] { "ld", "collect2", "as" })
+        {
+            directory.Write($"planted/{program}", "#!/bin/sh\nexit 1\n");
+            File.SetUnixFileMode(directory.PathOf($"planted/{program}"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
+        var result = SafeSharpCli.Run(
+            e =>
+            {
+                e["LIBRARY_PATH"] = e["COMPILER_PATH"] = e["LD_LIBRARY_PATH"] = planted;
+                e["GCC_EXEC_PREFIX"] = $"{planted}/";
+                e["LD_RUN_PATH"] = planted;
+                e["LD_PRELOAD"] = directory.PathOf("planted/libz.so.1");
+            },
+            "build", source, "-o", directory.PathOf("p"));
+
+        Assert.True(result.Succeeded, result.AllOutput);
+        Assert.Equal(42, NativeProgram.Execute(directory.PathOf("p")).ExitCode);
+        GateTests.AssertLinuxExecutable(directory.PathOf("p"));
+    }
+
+    [Fact]
+    public void Linux_needs_the_checked_llvm_of_the_bootstrap()
+    {
+        HostTarget.RequireLinux("Windows also finds LLVM in the packs of the .NET SDK");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+
+        var result = SafeSharpCli.Run(e => e.Remove(NativeToolchain.LlvmVariable), "build", source, "-o", directory.PathOf("p"));
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains($"error SS300: {NativeToolchain.LlvmVariable} is not set; run {NativeToolchain.LinuxBootstrap}", result.StandardError);
+        Assert.Single(Directory.GetFileSystemEntries(directory.Root));
+    }
+
+    [Theory]
+    [InlineData("x86_64-alpine-linux-musl")]
+    [InlineData("x86_64-redhat-linux")]
+    [InlineData("aarch64-linux-gnu")]
+    [SupportedOSPlatform("linux")]
+    public void Linux_rejects_linkers_of_untested_systems(string machine)
+    {
+        HostTarget.RequireLinux("the GCC driver");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string linker = directory.Write("gcc", $"#!/bin/sh\necho {machine}\n");
+        File.SetUnixFileMode(linker, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+        var result = SafeSharpCli.Run(e => e[NativeToolchain.LinkerVariable] = linker, "build", source, "-o", directory.PathOf("p"));
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains($"error SS300: the GCC driver '{linker}' targets '{machine}', but only x86_64-linux-gnu", result.StandardError);
+        Assert.Equal(2, Directory.GetFileSystemEntries(directory.Root).Length);
+    }
+
+    [Fact]
+    public void Linux_linker_must_be_an_absolute_path()
+    {
+        HostTarget.RequireLinux("the GCC driver");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+
+        var result = SafeSharpCli.Run(e => e[NativeToolchain.LinkerVariable] = "gcc", "build", source, "-o", directory.PathOf("p"));
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains($"error SS300: {NativeToolchain.LinkerVariable} must be an absolute path: 'gcc'", result.StandardError);
     }
 
     [Fact]

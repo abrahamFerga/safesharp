@@ -8,7 +8,10 @@ public enum OptimizationLevel
     O3,
 }
 
-/// <summary>Drives opt, llc and link. Every module is checked by the LLVM verifier before anything else uses it.</summary>
+/// <summary>
+/// Drives opt, llc and the linker of the toolchain's target. Every module is checked by the LLVM verifier before anything
+/// else uses it.
+/// </summary>
 public sealed class NativeBackend(NativeToolchain toolchain)
 {
     private static readonly TimeSpan ToolTimeout = TimeSpan.FromMinutes(2);
@@ -21,6 +24,27 @@ public sealed class NativeBackend(NativeToolchain toolchain)
     /// the default of 1 MB would overflow in call chains that work under .NET. See ADR-0003.
     /// </summary>
     private const int StackReserve = 64 * 1024 * 1024;
+
+    /// <summary>
+    /// The options of ADR-0015. PIE is Ubuntu's default; it is stated so that the defaults of other systems do not matter.
+    /// --as-needed drops libm unless the object calls fmod or fmodf.
+    /// </summary>
+    private static readonly string[] LinuxLinkerOptions =
+        ["-Wl,-z,relro", "-Wl,-z,now", "-Wl,-z,noexecstack", "-Wl,--build-id=none", "-Wl,--as-needed", "-lm"];
+
+    /// <summary>
+    /// The complete environment of every tool on Linux, also of the probes of discovery. Nothing else is inherited: not
+    /// LIBRARY_PATH, COMPILER_PATH or GCC_EXEC_PREFIX, which choose libraries and programs of gcc, not LD_RUN_PATH, which
+    /// adds an RPATH, and not LD_LIBRARY_PATH or LD_PRELOAD, which could replace the libc++ of opt and llc. TMPDIR keeps
+    /// the temporary files of gcc in the private directory.
+    /// </summary>
+    internal static void LinuxEnvironment(IDictionary<string, string?> environment, string directory)
+    {
+        environment.Clear();
+        environment["PATH"] = "/usr/bin:/bin";
+        environment["LC_ALL"] = "C";
+        environment["TMPDIR"] = directory;
+    }
 
     /// <summary>Throws unless the LLVM verifier accepts the module.</summary>
     public void Verify(string llvmIr)
@@ -49,18 +73,27 @@ public sealed class NativeBackend(NativeToolchain toolchain)
             module = optimized;
         }
 
-        string objectFile = work.PathOf("program.obj");
-        RunTool(work, toolchain.Llc, $"-{level}", "-filetype=obj", module, "-o", objectFile);
-        RunTool(
-            work,
-            toolchain.Link,
-            [
-                "/NOLOGO", "/WX", "/MACHINE:X64", "/SUBSYSTEM:CONSOLE", "/INCREMENTAL:NO", "/Brepro", $"/STACK:{StackReserve}",
-                $"/OUT:{outputPath}",
-                .. toolchain.LibraryDirectories.Select(d => $"/LIBPATH:{d}"),
-                objectFile,
-                toolchain.RuntimeLibrary,
-            ]);
+        if (toolchain.Target == NativeTarget.LinuxX64)
+        {
+            string elfObject = work.PathOf("program.o");
+            RunTool(work, toolchain.Llc, $"-{level}", "-filetype=obj", "-relocation-model=pic", module, "-o", elfObject);
+            RunTool(work, toolchain.Link, ["-pie", "-o", outputPath, elfObject, .. LinuxLinkerOptions]);
+        }
+        else
+        {
+            string objectFile = work.PathOf("program.obj");
+            RunTool(work, toolchain.Llc, $"-{level}", "-filetype=obj", module, "-o", objectFile);
+            RunTool(
+                work,
+                toolchain.Link,
+                [
+                    "/NOLOGO", "/WX", "/MACHINE:X64", "/SUBSYSTEM:CONSOLE", "/INCREMENTAL:NO", "/Brepro", $"/STACK:{StackReserve}",
+                    $"/OUT:{outputPath}",
+                    .. toolchain.LibraryDirectories.Select(d => $"/LIBPATH:{d}"),
+                    objectFile,
+                    toolchain.RuntimeLibrary!,
+                ]);
+        }
 
         if (!File.Exists(outputPath))
         {
@@ -75,10 +108,16 @@ public sealed class NativeBackend(NativeToolchain toolchain)
     /// Runs in the private work directory: link.exe searches the current directory for libraries before /LIBPATH, so the
     /// caller's directory could otherwise replace the C runtime.
     /// </summary>
-    private static void RunTool(WorkDirectory work, string tool, params string[] arguments)
+    private void RunTool(WorkDirectory work, string tool, params string[] arguments)
     {
         var result = ProcessRunner.Run(tool, arguments, ToolTimeout, work.Root, environment =>
         {
+            if (toolchain.Target == NativeTarget.LinuxX64)
+            {
+                LinuxEnvironment(environment, work.Root);
+                return;
+            }
+
             foreach (string variable in LinkerVariables)
             {
                 environment.Remove(variable);

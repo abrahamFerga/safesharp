@@ -6,7 +6,11 @@ namespace SafeSharp.Backend.LLVM;
 /// The runtime functions of native programs, as LLVM IR on top of the C runtime. A module only gets the ones that it
 /// uses. They belong to the trusted code, because no analysis checks them.
 /// </summary>
-internal sealed class LlvmRuntime
+/// <param name="target">
+/// The functions below call the C runtime of Windows. A Linux module cannot use any of them until they exist for glibc
+/// (ADR-0015, step 4).
+/// </param>
+internal sealed class LlvmRuntime(NativeTarget target)
 {
     /// <summary>The address of the elements and their number. The length is not in memory, so no store can change it.</summary>
     public const string ArrayType = "{ ptr, i32 }";
@@ -355,6 +359,11 @@ internal sealed class LlvmRuntime
     /// <summary>Adds a function and everything that it needs, and returns its symbol.</summary>
     public string Use(string name)
     {
+        if (target != NativeTarget.WindowsX64)
+        {
+            throw new ToolchainException($"the native runtime function '{name}' is not implemented for {target.Triple} yet (ADR-0015)");
+        }
+
         if (_used.Add(name))
         {
             foreach (string needed in ByName[name].Needs)

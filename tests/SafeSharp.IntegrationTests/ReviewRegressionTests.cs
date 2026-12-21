@@ -15,6 +15,7 @@ public class ReviewRegressionTests
     [InlineData("kernel32.lib")]
     public void Libraries_in_the_current_directory_are_not_linked(string library)
     {
+        HostTarget.RequireWindows("libraries of link.exe; ADR-0015 step 7 plants those of Linux");
         using var directory = new TempDirectory();
         directory.Write("p.cs", Valid);
         directory.Write(library, "not a library");
@@ -40,6 +41,7 @@ public class ReviewRegressionTests
     [Fact]
     public void Source_cannot_be_overwritten_through_an_equivalent_path()
     {
+        HostTarget.RequireWindows(@"the \\?\ spelling of a path; ADR-0015 step 7 adds the spellings of Linux");
         using var directory = new TempDirectory();
         string source = directory.Write("p.cs", Valid);
 
@@ -55,8 +57,8 @@ public class ReviewRegressionTests
     {
         using var directory = new TempDirectory();
         string source = directory.Write("p.cs", Valid);
-        directory.Write("opt.exe", "not a program");
-        directory.Write("llc.exe", "not a program");
+        directory.Write(HostTarget.Executable("opt"), "not a program");
+        directory.Write(HostTarget.Executable("llc"), "not a program");
 
         var result = SafeSharpCli.Run(e => e[NativeToolchain.LlvmVariable] = directory.Root, "build", source, "-o", directory.PathOf("p.exe"));
 
@@ -67,6 +69,7 @@ public class ReviewRegressionTests
     [Fact]
     public void Processes_that_leave_their_output_open_are_bounded_by_the_timeout()
     {
+        HostTarget.RequireWindows("starts cmd; ADR-0015 step 7 adds the version with /bin/sh");
         string shell = Environment.GetEnvironmentVariable("ComSpec")!;
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
@@ -111,7 +114,10 @@ public class ReviewRegressionTests
         string source = directory.Write("p.cs", Valid);
         string temporary = Directory.CreateDirectory(directory.PathOf("temp")).FullName;
 
-        var result = SafeSharpCli.Run(e => e["TMP"] = e["TEMP"] = temporary, "build", source, "-o", directory.PathOf("p.exe"), "--opt", "3");
+        // .NET on Linux and gcc only read TMPDIR.
+        var result = HostTarget.IsWindows
+            ? SafeSharpCli.Run(e => e["TMP"] = e["TEMP"] = temporary, "build", source, "-o", directory.PathOf("p.exe"), "--opt", "3")
+            : SafeSharpCli.Run(e => e["TMPDIR"] = temporary, "build", source, "-o", directory.PathOf("p"), "--opt", "3");
 
         Assert.True(result.Succeeded, result.AllOutput);
         Assert.Empty(Directory.GetFileSystemEntries(temporary));

@@ -1,16 +1,18 @@
 # SafeSharp status
 
-Last updated: 2026-12-19.
+Last updated: 2026-12-21.
 
 - Milestone: M0 to M6 complete. The programs in `examples/m5` and `examples/m6` show what the language can do: an expression calculator, a word counter with a generic hash table, a particle simulation, a balanced search tree, and a simulation that moves nodes between lists.
 - M6 was committed and merged into `main` on 2026-12-18, at the owner's request.
 - Next: the basic .NET library (M7 in docs/04). Work on it has started in a separate copy. Nothing of it is in this repository yet.
+- Linux x64 (ADR-0015): steps 2 and 3 are done on the branch `claude/beautiful-clarke-cxjkqk`, tested on a Claude Code cloud VM only. The compiler builds `examples/m1/Return42.cs` for Linux; every program that needs a runtime function fails with SS300. Next for Linux: step 4, the runtime on glibc. The Windows suite has not run on this change yet; see "Results".
 - Blockers: none.
 
 ## Decisions waiting for the owner
 - Whether to keep or remove seven packages of the .NET SDK in the NuGet cache of this user, version 10.0.12, among them the Native AOT compiler. They were downloaded by accident on 2026-12-17, when a test program was started with `dotnet run file.cs`. Nothing uses them.
 - Whether to allow the Native AOT compiler package of .NET for the comparison that docs/04 plans.
-- Linux x64 as a second native target, so that the suite can also run on Linux: [ADR-0015](decisions/ADR-0015-linux-x64-target.md) was accepted on 2026-12-18, together with the merge of M6, the downloads on the VM and a local Linux (`tools/linux`). Nothing of the compiler is implemented for it yet. Still open: an optional GitHub Actions workflow.
+- Linux x64 as a second native target, so that the suite can also run on Linux: [ADR-0015](decisions/ADR-0015-linux-x64-target.md) was accepted on 2026-12-18, together with the merge of M6, the downloads on the VM and a local Linux (`tools/linux`). Steps 2 and 3 exist on a branch since 2026-12-21. Still open: an optional GitHub Actions workflow.
+- Whether the branch with steps 2 and 3 of ADR-0015 may be merged, after `dotnet test SafeSharp.slnx` has run on Windows (see "Results").
 
 The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0014 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
 - `in` protects everything behind a reference, not only the variable as in C# (ADR-0009).
@@ -21,9 +23,11 @@ The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to 
 ## Environment
 Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1.92.0, used only as a judge in tests. Visual Studio 2026 with MSVC 14.51. LLVM 19.1.0 `opt` and `llc` come from a .NET SDK workload pack; there is no other LLVM or Clang installation. No global software was installed. Exact versions and hashes: `toolchain-lock.json`.
 
-Local Linux (ADR-0015): the Docker image `safesharp-linux-dev`, built from `tools/linux/Dockerfile` on 2026-12-18. Ubuntu 24.04.5, .NET SDK 10.0.401, gcc 13.3.0, GNU ld 2.42, glibc 2.39; the base image is pinned by digest. In it, the Linux build of the same LLVM pack ran and linked a hand-written `Return42` as a PIE that exits with 42 at O0 and O3. The compiler itself does not target Linux yet.
+Local Linux (ADR-0015): the Docker image `safesharp-linux-dev`, built from `tools/linux/Dockerfile` on 2026-12-18. Ubuntu 24.04.5, .NET SDK 10.0.401, gcc 13.3.0, GNU ld 2.42, glibc 2.39; the base image is pinned by digest. In it, the Linux build of the same LLVM pack ran and linked a hand-written `Return42` as a PIE that exits with 42 at O0 and O3. The compiler, which targets Linux since 2026-12-21, has not run in this image yet.
 
-Cloud: `tools/cloud/setup.sh` prepares a Claude Code cloud VM (Ubuntu 24.04). It installs the .NET SDK 10.0.401, checked against its SHA-512, and rustc 1.92.0 through rustup. It runs as the setup script of a cloud environment, or from the SessionStart hook in `.claude/settings.json`, which does nothing outside the cloud. The environment must allow `builds.dotnet.microsoft.com`, which is not on the default allowlist. Tested on 2026-12-19 in the image `mcr.microsoft.com/dotnet/sdk:10.0.401-noble-amd64` with its own SDK hidden: the script installed the SDK, and the 547 unit tests passed on Linux. Not tested: a real cloud VM, the rustup step and runs without root. The integration tests need the Linux target of ADR-0015.
+Cloud: `tools/cloud/setup.sh` prepares a Claude Code cloud VM (Ubuntu 24.04). It installs the .NET SDK 10.0.401, checked against its SHA-512, and rustc 1.92.0 through rustup. It runs as the setup script of a cloud environment, or from the SessionStart hook in `.claude/settings.json`, which does nothing outside the cloud. The environment must allow `builds.dotnet.microsoft.com`, which is not on the default allowlist. Tested on 2026-12-19 in the image `mcr.microsoft.com/dotnet/sdk:10.0.401-noble-amd64` with its own SDK hidden: the script installed the SDK, and the 547 unit tests passed on Linux. On 2026-12-21 it ran on a real cloud VM, as root, after `builds.dotnet.microsoft.com` was added to the environment's allowed hosts: it installed the SDK into `/opt/dotnet-10.0.401` and checked its SHA-512. rustc 1.92.0 was already the default there, so the rustup step did not run. Not tested: the rustup step and runs without root.
+
+Cloud VM of 2026-12-21: Ubuntu 24.04.5 LTS, kernel 6.18.44-fc-v3140, x86_64, 4 vCPU, 15 GiB RAM, no swap. `ulimit -s` 8192, `ulimit -c` 0, `core_pattern` `core`, `vm.max_map_count` 65530. gcc 13.3.0-6ubuntu2~24.04.1 (`x86_64-linux-gnu`), GNU ld 2.42, glibc 2.39-0ubuntu8.12, rustc 1.92.0, git 2.43.0, clang 18.1.3 (not used). Details: ADR-0015, "Implementation of steps 2 and 3".
 
 Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18, under the MIT license (`LICENSE`). Only `main` is pushed.
 
@@ -34,9 +38,67 @@ Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18
 - M4: `int[]` with one owner, zero initialization, `Length`, checked indexing, references to elements, a defined end for programs that fail, and preliminary [benchmarks](benchmarks.md).
 - M5: all numeric types, operators, conversions and loops, `switch`, structs, enums, members of classes and structs, generics, strings, console input and output, recursion, owners inside of owners, replacing and borrowing owners, references through references, and separate loans for different fields.
 - M6: owners that can be `null`, proofs that there is an object before each use, moves out of fields and references, references that move on along lists and trees, and freeing structures of any size without recursion.
-- ADR-0001 to ADR-0015. ADR-0004 (self-hosting direction) and ADR-0015 (Linux x64) were accepted by the owner; nothing of them is implemented yet.
+- ADR-0001 to ADR-0015. ADR-0004 (self-hosting direction) and ADR-0015 (Linux x64) were accepted by the owner. Nothing of ADR-0004 is implemented yet.
+- ADR-0015, steps 2 and 3 (2026-12-21, on a branch): `NativeTarget` and the target as a parameter of the emitter, inline stack probes in every function of a Linux module, the bootstrap of LLVM for Linux (`tools/linux/bootstrap.sh`), discovery and linking with gcc on Linux, host names in the tests, an ELF reader, and the Linux checks of `GateTests`. The runtime fails closed on Linux until step 4.
 
 ## Results
+### Linux x64, steps 2 and 3 of ADR-0015 (2026-12-21)
+Cloud VM above, commit of the branch `claude/beautiful-clarke-cxjkqk`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:
+
+~~~bash
+tools/linux/bootstrap.sh test --logger trx
+~~~
+
+It ran `dotnet test SafeSharp.slnx`, Debug configuration, in 6 minutes 7 seconds: 45 seconds of unit tests, 5 minutes 15 seconds of integration tests.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 560 | 0 | 0 |
+| Integration | 685 | 522 | 7 |
+
+Integration tests by class:
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapTests | 0 | 225 | 0 |
+| CliTests | 28 | 0 | 1 |
+| DifferentialFixtureTests | 61 | 156 | 0 |
+| ElfReaderTests | 3 | 0 | 0 |
+| FailingFixtureTests | 0 | 68 | 0 |
+| GateTests | 4 | 8 | 0 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 27 | 27 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 0 | 4 | 0 |
+| RandomProgramTests | 0 | 1 | 0 |
+| ReviewRegressionTests | 6 | 1 | 6 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 0 | 10 | 0 |
+| TextTests | 0 | 22 | 0 |
+
+What this shows, and nothing more:
+- The slice of ADR-0015 passes: `GateTests` with `m1/Return42.cs` builds with `dotnet build` and natively at O0 and O3, all three exit with 42, the executables run with an empty environment, and the ELF checks pass. Three other M1 examples without runtime functions (`Sum`, `Arguments`, `Scope`) passed the same gate; they are not claimed as part of the slice.
+- The M1 fixtures with invalid syntax (`invalid_syntax`) and with an unsupported construct (for example `unsupported_dynamic`) are rejected for the intended reason, like all 356 negative fixtures.
+- The 182 tests of the Rust oracle pass with rustc 1.92.0 on Linux.
+
+Why the 522 failures fail. Each was read from the test results; none is counted as passed:
+- 473 need a runtime function and stop with SS300 "the native runtime function '…' is not implemented for x86_64-unknown-linux-gnu yet (ADR-0015)", as intended until step 4. 8 of them are the gates of the examples from M2 to M6; `GateTests` reports only the exit status 3 of `safesharp build`, and running it by hand shows the SS300 for `allocate`, `allocate_array` or `free`.
+- 45 tests of the checked heap fail when gcc links the checked heap, which still calls `VirtualAlloc`, `VirtualFree`, `SetErrorMode`, `ExitProcess`, `_ui64toa` and `_write` of Windows (step 6).
+- 2 of `StackTests` (`Unlimited_recursion_with_large_frames_ends_the_program` at O0 and O3) end with 139, SIGSEGV, where the test expects `0xC00000FD` of Windows (step 5).
+- 2 expect an exit status that does not fit in 8 bits: `negative_exit_code` gets 255 instead of -1, and `Optimization_level_3_runs_the_optimizer` gets 24 instead of -1000 (step 8).
+
+The 7 skipped tests apply to Windows only, each with its reason: `Ignores_linker_options_injected_through_the_environment` (variables of `link.exe`; Linux has its own test), the four cases of `Libraries_in_the_current_directory_are_not_linked`, `Source_cannot_be_overwritten_through_an_equivalent_path` and `Processes_that_leave_their_output_open_are_bounded_by_the_timeout`. Their Linux versions are step 7.
+
+Checks outside the suite:
+- The Windows module of every source in `tests/fixtures` and `examples` was emitted by the compiler before and after the change: all 297 are identical byte for byte; the other 356 sources are rejected before emission.
+- Two builds of `Return42` were identical. Every value of `docs/toolchain-lock.json` that the bootstrap checks was changed once on purpose; each time the bootstrap stopped and left the checked copy alone.
+
+### Windows x64, this change
+Not run. Nothing of this change has run on Windows. Before a merge, `dotnet test SafeSharp.slnx` must run there. Expected: 560 unit tests instead of 547, all passing. In the integration suite, every test that existed before should keep its result; the new tests that run on Windows are the two cases of `The_host_tools_verify_and_compile_the_module_of_each_target`, the second case of `Data_layout_matches_the_installed_llvm`, `Linux_functions_allocate_large_frames_page_by_page` and `Linux_stack_probes_survive_the_optimizer`, and 9 new Linux tests (`ElfReaderTests` and 6 in `CliTests`) are reported as skipped. If the 1,200 earlier tests still pass, that is 1,214 integration tests: 1,205 passed and 9 skipped. 1,214 is also the total on Linux.
+
+### Windows x64, before this change
 Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, about 6 minutes on 16 of the 32 logical processors.
 
 | Suite | Passed | Failed | Skipped |
@@ -95,7 +157,8 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
   - Not covered: hand-built MIR, whether each rejection of a random program was justified, and the order of `null` checks in 405 programs of the first round, which were not repeated.
 
 ## Known limits
-- One platform: Windows x64.
+- One complete platform: Windows x64. On Linux x64 only programs without runtime functions can be built (ADR-0015, steps 4 to 9 are open).
+- On Linux, `build -o` through a symbolic link to the source's folder replaces the source; the identity check is step 7 of ADR-0015. Windows is not affected.
 - No sanitizer builds; the available LLVM tools do not include the runtimes. The checked heap covers heap memory only, not the stack.
 - rustc checks translated programs. The upstream Rust test suite is not used, because it would have to be downloaded.
 - Passing tests are evidence, not proof. There is no claim of soundness, safety or performance. The benchmarks are preliminary and were measured with M4.

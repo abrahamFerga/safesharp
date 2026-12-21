@@ -8,18 +8,39 @@ namespace SafeSharp.Backend.LLVM;
 /// <summary>The native toolchain is missing, unsupported or failed. Never caused by an accepted source program.</summary>
 public sealed class ToolchainException(string message) : Exception(message);
 
-/// <summary>External tools trusted to turn LLVM IR into an executable. See docs/decisions/ADR-0002-toolchain.md.</summary>
+/// <summary>
+/// External tools trusted to turn LLVM IR into an executable for the host. See docs/decisions/ADR-0002-toolchain.md and
+/// docs/decisions/ADR-0015-linux-x64-target.md.
+/// </summary>
+/// <param name="Link">link.exe on Windows, the GCC driver on Linux.</param>
+/// <param name="RuntimeLibrary">libcmt.lib on Windows. On Linux, the linker chooses glibc itself.</param>
+/// <param name="LibraryDirectories">For link.exe; empty on Linux.</param>
 public sealed record NativeToolchain(
+    NativeTarget Target,
     string Opt,
     string Llc,
     string Link,
-    string RuntimeLibrary,
+    string? RuntimeLibrary,
     ImmutableArray<string> LibraryDirectories)
 {
     public const string RequiredLlvmVersion = "19.1.0";
 
-    /// <summary>Directory containing opt.exe and llc.exe; overrides discovery.</summary>
+    /// <summary>
+    /// Directory containing opt and llc (opt.exe and llc.exe on Windows). Overrides discovery on Windows; on Linux, it is
+    /// the only way to find them.
+    /// </summary>
     public const string LlvmVariable = "SAFESHARP_LLVM_BIN";
+
+    /// <summary>On Linux, the absolute path of a GCC driver that replaces /usr/bin/gcc.</summary>
+    public const string LinkerVariable = "SAFESHARP_LINKER";
+
+    /// <summary>Checks the LLVM pack for Linux and prints the value of <see cref="LlvmVariable"/>.</summary>
+    public const string LinuxBootstrap = "tools/linux/bootstrap.sh";
+
+    /// <summary>What <c>gcc -dumpmachine</c> prints on Debian and Ubuntu x64, the only Linux systems tested so far.</summary>
+    public const string LinuxMachine = "x86_64-linux-gnu";
+
+    private const string DefaultLinuxLinker = "/usr/bin/gcc";
 
     /// <summary>MSVC tools directory (the one containing bin and lib); overrides discovery.</summary>
     public const string MsvcVariable = "SAFESHARP_MSVC_DIR";
@@ -29,23 +50,99 @@ public sealed record NativeToolchain(
 
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(30);
 
-    public static NativeToolchain Locate()
+    public static NativeToolchain Locate() => NativeTargets.Host switch
     {
-        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
-        {
-            throw new ToolchainException("only Windows x64 hosts are supported by this version");
-        }
+        NativeTarget.WindowsX64 => LocateWindows(),
+        NativeTarget.LinuxX64 => LocateLinux(),
+        var other => throw new ToolchainException($"no toolchain for {other}"),
+    };
 
+    private static NativeToolchain LocateWindows()
+    {
         string llvm = LocateLlvm();
         string msvc = LocateMsvc();
         string sdk = LocateWindowsSdk();
         return new NativeToolchain(
+            NativeTarget.WindowsX64,
             Path.Combine(llvm, "opt.exe"),
             Path.Combine(llvm, "llc.exe"),
             Path.Combine(msvc, "bin", "Hostx64", "x64", "link.exe"),
             Path.Combine(msvc, "lib", "x64", "libcmt.lib"),
             [Path.Combine(msvc, "lib", "x64"), Path.Combine(sdk, "ucrt", "x64"), Path.Combine(sdk, "um", "x64")]);
     }
+
+    /// <summary>
+    /// Never searches the NuGet cache, whose copy of the pack is not checked: only the folder that the bootstrap checked
+    /// and printed. Probes run like the tools themselves (<see cref="NativeBackend.LinuxEnvironment"/>).
+    /// </summary>
+    private static NativeToolchain LocateLinux()
+    {
+        string llvm = Override(LlvmVariable)
+            ?? throw new ToolchainException(
+                $"{LlvmVariable} is not set; run {LinuxBootstrap}, which checks LLVM {RequiredLlvmVersion} for Linux x64 and prints the value");
+        if (!IsLinuxLlvm(llvm))
+        {
+            throw new ToolchainException($"{LlvmVariable} does not contain opt and llc {RequiredLlvmVersion} with the x86-64 target: '{llvm}'");
+        }
+
+        return new NativeToolchain(NativeTarget.LinuxX64, Path.Combine(llvm, "opt"), Path.Combine(llvm, "llc"), LocateLinuxLinker(), null, []);
+    }
+
+    private static bool IsLinuxLlvm(string directory) =>
+        new[] { "opt", "llc" }.All(tool =>
+        {
+            string path = Path.Combine(directory, tool);
+            return File.Exists(path)
+                && ProbeLinux(path, "--version") is { Succeeded: true } result
+                && Lines(result).Contains($"LLVM version {RequiredLlvmVersion}")
+                && (tool != "llc" || Lines(result).Any(line => line.StartsWith("x86-64 ", StringComparison.Ordinal)));
+        });
+
+    /// <summary>The GCC driver. It finds ld itself, in its own folders and then in the PATH of the tools.</summary>
+    private static string LocateLinuxLinker()
+    {
+        string linker = DefaultLinuxLinker;
+        if (Environment.GetEnvironmentVariable(LinkerVariable) is { Length: > 0 } configured)
+        {
+            linker = Path.IsPathFullyQualified(configured)
+                ? configured
+                : throw new ToolchainException($"{LinkerVariable} must be an absolute path: '{configured}'");
+        }
+
+        string source = linker == DefaultLinuxLinker ? $"install gcc, libc6-dev and binutils, or set {LinkerVariable}" : LinkerVariable;
+        if (!File.Exists(linker) || ProbeLinux(linker, "-dumpmachine") is not { Succeeded: true } result)
+        {
+            throw new ToolchainException($"the GCC driver '{linker}' cannot be run ({source})");
+        }
+
+        string machine = result.StandardOutput.Trim();
+        return machine == LinuxMachine
+            ? linker
+            : throw new ToolchainException(
+                $"the GCC driver '{linker}' targets '{machine}', but only {LinuxMachine} (Debian and Ubuntu) has been tested ({source})");
+    }
+
+    /// <summary>Returns null if the file is not an executable program.</summary>
+    private static ProcessResult? ProbeLinux(string path, params string[] arguments)
+    {
+        var work = Directory.CreateTempSubdirectory("safesharp-");
+        try
+        {
+            return ProcessRunner.Run(
+                path, arguments, ProbeTimeout, work.FullName, e => NativeBackend.LinuxEnvironment(e, work.FullName), Encoding.UTF8);
+        }
+        catch (Win32Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            work.Delete(recursive: true);
+        }
+    }
+
+    private static string[] Lines(ProcessResult result) =>
+        result.StandardOutput.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
     private static string LocateLlvm()
     {
