@@ -79,6 +79,7 @@ public class NestingTests
         var result = DifferentialResult.Run(directory.Write("p.cs", Nest(accepted)));
 
         Assert.StartsWith("exit ", result.Managed);
+        Assert.True(ExitStatus.FitsInEightBits(result.Managed), $"Linux cannot report the status: {result.Managed}");
         Assert.Equal(new DifferentialResult(result.Managed, result.Managed, result.Managed), result);
 
         string Nest(int depth) => Program(start + Repeat(open, depth) + middle + Repeat(close, depth) + end);
@@ -103,7 +104,9 @@ public class NestingTests
     private static string Repeat(string text, int count) =>
         string.Concat(Enumerable.Range(0, count).Select(i => text.Replace("#", $"{i}", StringComparison.Ordinal)));
 
+    /// <summary>The result is written, because a Linux exit status has only 8 bits (ADR-0015).</summary>
     private static string Program(string statement) => $$"""
+        using System;
         struct N
         {
             public int X;
@@ -124,9 +127,10 @@ public class NestingTests
                 var a = new int[1];
                 var n = new N { X = 3 };
                 {{statement}}
-                if (c) { return x + n.X * 7; }
-                return x + y * 11 + 100;
+                if (c) { return Result(x + n.X * 7); }
+                return Result(x + y * 11 + 100);
             }
+            static int Result(int value) { Console.WriteLine(value); return value & 127; }
         }
         """;
 }
