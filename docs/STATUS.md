@@ -6,7 +6,7 @@ Last updated: 2026-12-21.
 - M6 was committed and merged into `main` on 2026-12-18, at the owner's request.
 - Next: the basic .NET library (M7 in docs/04). Work on it has started in a separate copy. Nothing of it is in this repository yet.
 - Linux x64 (ADR-0015): steps 2 and 3 are implemented and were merged into `main` on 2026-12-21, at the owner's request. On Linux they were tested on a Claude Code cloud VM. On Windows, another Claude session ran the full suite three times at the owner's request. The first run had one intermittent failure of `NestingTests`. The cause was a flaw in the test, which also fails on `main`. The test was corrected with this work. The other two runs had the predicted counts, the last one on the corrected test. See "Results". The compiler builds `examples/m1/Return42.cs` for Linux; every program that needs a runtime function fails with SS300. Next for Linux: step 4, the runtime on glibc.
-- Linux x64, step 4 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`, not merged; the bullet above describes `main`): the runtime on glibc, the line end as a MIR statement, SIGPIPE, and the Linux versions of the text, fixture and failure tests. Requested by the owner through another Claude session. On the cloud VM all 575 unit tests pass, and 993 of 1,239 integration tests pass, 239 fail and 7 are skipped. Every failure belongs to step 5, 6 or 8 (see "Results"). Nothing of step 4 has run on Windows yet. Step 5, the stack thread, waits for this step.
+- Linux x64, step 4 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`, not merged; the bullet above describes `main`): the runtime on glibc, the line end as a MIR statement, SIGPIPE, and the Linux versions of the text, fixture and failure tests. Requested by the owner through another Claude session. On the cloud VM all 575 unit tests pass, and 993 of 1,239 integration tests pass, 239 fail and 7 are skipped. Every failure belongs to step 5, 6 or 8 (see "Results"). On Windows the owner's Windows session ran the full suite on 049dce7 and reported the predicted counts: 575 unit tests, and 1,206 passed and 33 skipped of 1,239 integration tests, none failed. Step 5, the stack thread, waits for this step.
 - Errors of reading and writing (2026-12-21): the owner decided that they become failures with a message and status 134, as .NET ends with 134 on them, except a closed pipe. Planned in [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md), to be implemented after step 5 of ADR-0015; the part for Windows needs measurements on Windows first.
 - Blockers: none.
 
@@ -100,7 +100,18 @@ Checks outside the suite:
 - Five deliberate mutations of the runtime and three of the fixtures were each caught by the tests (ADR-0015).
 
 ### Windows x64, step 4
-Not run. Only the Windows modules were compared, above. Predicted for `dotnet test SafeSharp.slnx` on Windows: 575 unit tests, all passing, and 1,239 integration tests: 1,206 passed, 0 failed and 33 skipped. That is the 1,205 passed and 16 skipped of the last Windows run, plus `FixtureRuleTests`, which runs on Windows, and the 17 `LinuxRuntimeTests`, which are skipped there with a reason.
+Reported by the owner's Windows session; this session did not observe the run. A clean detached checkout of 049dce7, no `SAFESHARP_*` variables, Debug, Windows 11 Pro x64, SDK 10.0.401, 2026-12-21, 8.1 minutes, just after another session's run had finished. Command:
+
+~~~powershell
+dotnet test SafeSharp.slnx --logger trx --results-directory <a scratch folder>
+~~~
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 575 | 0 | 0 |
+| Integration | 1,206 | 0 | 33 |
+
+The counts were read from the two TRX files. The 33 skipped tests are the Linux-only ones: `LinuxRuntimeTests`, `ElfReaderTests` and the Linux tests of `CliTests`. These are exactly the predicted counts: the 1,205 passed and 16 skipped of the last Windows run, plus `FixtureRuleTests`, which runs on Windows, and the 17 `LinuxRuntimeTests`, which are skipped there with a reason.
 
 ### Linux x64, steps 2 and 3 of ADR-0015 (2026-12-21)
 Cloud VM above, commit 6731bd4 of the branch `claude/beautiful-clarke-cxjkqk`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:
