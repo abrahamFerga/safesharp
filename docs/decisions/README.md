@@ -19,3 +19,4 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0013](ADR-0013-generics.md) | Generics |
 | [ADR-0014](ADR-0014-nullable-owners.md) | Owners that can be null, lists and trees |
 | [ADR-0015](ADR-0015-linux-x64-target.md) | A second native target, Linux x64 |
+| [ADR-0020](ADR-0020-csharp-15-unions.md) | C# 15 unions and the move to .NET 11 (proposed, not accepted) |

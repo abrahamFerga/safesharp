@@ -12,6 +12,7 @@ Last updated: 2026-12-21.
 - Whether to keep or remove seven packages of the .NET SDK in the NuGet cache of this user, version 10.0.12, among them the Native AOT compiler. They were downloaded by accident on 2026-12-17, when a test program was started with `dotnet run file.cs`. Nothing uses them.
 - Whether to allow the Native AOT compiler package of .NET for the comparison that docs/04 plans.
 - Linux x64 as a second native target, so that the suite can also run on Linux: [ADR-0015](decisions/ADR-0015-linux-x64-target.md) was accepted on 2026-12-18, together with the merge of M6, the downloads on the VM and a local Linux (`tools/linux`). Steps 2 and 3 are in `main` since 2026-12-21. Still open: an optional GitHub Actions workflow.
+- C# 15 unions, which the owner asked for on 2026-12-21: [ADR-0020](decisions/ADR-0020-csharp-15-unions.md) is proposed, not accepted. .NET 11 and C# 15 were released on 2026-11-10 and unions are stable in them. The ADR moves the SDK from 10.0.401 to 11.0.1xx and application sources from C# 12 to C# 15, keeps LLVM 19.1.0 from the packs 10.0.12, and adds unions of values first. Nothing is downloaded or changed until the owner decides; its "Decisions for the owner" lists ten questions.
 
 The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0014 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
 - `in` protects everything behind a reference, not only the variable as in C# (ADR-0009).
