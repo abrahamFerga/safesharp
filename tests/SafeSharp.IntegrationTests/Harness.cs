@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.Loader;
 using System.Text;
 using System.Text.Json;
 using SafeSharp.Backend.LLVM;
@@ -134,29 +133,6 @@ internal static class ManagedOracle
     public static ProcessResult ExecuteInHost(string assembly, string input = "") =>
         NativeProgram.RequireFinished(
             assembly, ProcessRunner.Run(DotNet, ["exec", Host.Value, assembly], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input)));
-
-    /// <summary>
-    /// The type of the exception that ends a program without input and output, or null. Runs in this process, which is
-    /// much faster than <see cref="ExecuteInHost"/>.
-    /// </summary>
-    public static string? ExceptionOf(string assembly)
-    {
-        var context = new AssemblyLoadContext(name: null, isCollectible: true);
-        try
-        {
-            using var content = new MemoryStream(File.ReadAllBytes(assembly));
-            context.LoadFromStream(content).EntryPoint!.Invoke(null, BindingFlags.DoNotWrapExceptions, null, null, null);
-            return null;
-        }
-        catch (Exception exception)
-        {
-            return exception.GetType().FullName;
-        }
-        finally
-        {
-            context.Unload();
-        }
-    }
 
     private static readonly Lazy<string> Host = new(() =>
     {

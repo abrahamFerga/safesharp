@@ -57,7 +57,7 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
 
     public OwnershipProgram Generate()
     {
-        Line(0, "", "#![allow(warnings)] fn Hold<T>(reference: T) { }");
+        Line(0, "using System;", "#![allow(warnings)] fn Hold<T>(reference: T) { }");
         string[] classes = ["Box", "Tiny", "Large"];
         _random.Shuffle(classes);
         foreach (string name in classes)
@@ -119,7 +119,9 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
             Line(2, "if (f) { h = h + 1; }", "if f { h = h + 1; }");
         }
 
-        Line(2, "return h;", "std::process::exit(h);");
+        // All 32 bits of the result, because a Linux exit status has only 8 (ADR-0015).
+        Line(2, "Console.WriteLine(h);", "println!(\"{}\", h);");
+        Line(2, "return h & 127;", "std::process::exit(h & 127);");
         Line(1, "}", "}");
         Line(0, "}", "");
         return new OwnershipProgram(_csharp.ToString(), _rust.ToString(), [.. _functionStarts]);

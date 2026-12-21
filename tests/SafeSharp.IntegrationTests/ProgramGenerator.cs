@@ -299,12 +299,16 @@ internal sealed class ProgramGenerator(int seed)
         _text.Append('\n');
     }
 
+    /// <summary>
+    /// The program's work is in Run, which can also return early. Main writes all 32 bits of its result, because a Linux
+    /// exit status has only 8 (ADR-0015).
+    /// </summary>
     private void GenerateMain()
     {
         _scope.Clear();
         _isLeaf = false;
         _returnType = "int";
-        Line(1, "static int Main()");
+        Line(1, "static int Run()");
         Line(1, "{");
         Line(2, "int h = 17;");
         Line(2, "var o = new C(\"object\");");
@@ -344,6 +348,13 @@ internal sealed class ProgramGenerator(int seed)
 
         Line(2, "Console.WriteLine($\"{cell.Writes} {o.Sets}\");");
         Line(2, "return h;");
+        Line(1, "}");
+        _text.Append('\n');
+        Line(1, "static int Main()");
+        Line(1, "{");
+        Line(2, "int result = Run();");
+        Line(2, "Console.WriteLine(result);");
+        Line(2, "return result & 127;");
         Line(1, "}");
     }
 

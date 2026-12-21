@@ -226,6 +226,9 @@ internal sealed class NullableOwnerGenerator(int seed)
         }
 
         UseReferences(2, 0);
+
+        // All 32 bits of the result, because a Linux exit status has only 8 (ADR-0015).
+        Line(2, "Console.WriteLine(h);", "println!(\"{}\", h);");
         Line(2, "return h & 127;", "std::process::exit(h & 127);");
         Line(1, "}", "}");
     }
