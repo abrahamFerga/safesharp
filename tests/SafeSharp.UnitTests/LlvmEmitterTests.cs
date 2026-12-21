@@ -336,7 +336,7 @@ public class LlvmEmitterTests
         AssertCallsOnlyWhatExists(module);
     }
 
-    /// <summary>What a Linux module may declare; GlibcAbiTests compares these with the C headers of the system.</summary>
+    /// <summary>What a Linux module may declare; LinuxRuntimeTests compares these with the C headers of the system.</summary>
     private static readonly HashSet<string> GlibcDeclarations =
     [
         "declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)",

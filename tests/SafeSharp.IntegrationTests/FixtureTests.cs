@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using SafeSharp.Backend.LLVM;
 
 namespace SafeSharp.IntegrationTests;
@@ -167,8 +168,9 @@ public class FixtureRuleTests
     /// <summary>
     /// The loader reads "\r\n" in an expected output as the host's line end (ADR-0015). That is right only if every "\r\n"
     /// comes from WriteLine, so no fixture may write a carriage return itself: no constant text or character of a fixture
-    /// that runs contains one, and no expected output has one outside of "\r\n". Without this, a "\r\n" that a program
-    /// writes itself would be expected as "\n" on Linux.
+    /// that runs contains one, nor the text of an interpolated string, and no expected output has one outside of "\r\n".
+    /// A character computed at run time, such as (char)x, is beyond this check. A "\r\n" that a program writes itself
+    /// would be expected as "\n" on Linux; the comparison with .NET would then fail, so a gap here fails closed.
     /// </summary>
     [Fact]
     public void No_fixture_writes_a_carriage_return_itself()
@@ -183,7 +185,8 @@ public class FixtureRuleTests
             var model = CSharpCompilation.Create("fixture", [tree], references).GetSemanticModel(tree);
             found.AddRange(tree.GetRoot(cancellation).DescendantNodes()
                 .Where(node => model.GetConstantValue(node, cancellation) is { HasValue: true, Value: string text } && text.Contains('\r')
-                    || model.GetConstantValue(node, cancellation) is { HasValue: true, Value: '\r' })
+                    || model.GetConstantValue(node, cancellation) is { HasValue: true, Value: '\r' }
+                    || node is InterpolatedStringTextSyntax part && part.TextToken.ValueText.Contains('\r'))
                 .Select(node => $"{fixture.Id}, line {node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: {node}"));
 
             using var metadata = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(fixture.SourcePath, ".json")));

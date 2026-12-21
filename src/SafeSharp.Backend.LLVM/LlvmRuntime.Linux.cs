@@ -3,8 +3,8 @@ namespace SafeSharp.Backend.LLVM;
 /// <summary>
 /// The runtime on glibc of ADR-0015. Every function that calls the C runtime of Windows has a counterpart here with the
 /// same signature; all other functions are shared. Declarations and constants are those of glibc on x86-64, where
-/// <c>size_t</c> and <c>ssize_t</c> have 64 bits. They belong to the trusted code; GlibcAbiTests compares them with the
-/// system's C headers.
+/// <c>size_t</c> and <c>ssize_t</c> have 64 bits. They belong to the trusted code; LinuxRuntimeTests compares them with
+/// the system's C headers.
 /// </summary>
 internal sealed partial class LlvmRuntime
 {

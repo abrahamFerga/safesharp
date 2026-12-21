@@ -129,6 +129,8 @@ public class LinuxRuntimeTests
     public static TheoryData<string, string, string, string, string, string, string, int> Scenarios => new()
     {
         // Program, results of write, of poll, of read, the calls, what reaches the standard output and error, status.
+        // Errors other than EINTR end a write, or count as the end of the input, as ADR-0011 says; a read after that reads
+        // again. .NET on Linux throws instead, except for EPIPE. ADR-0015 records this as a question for the owner.
         { Writer, "3,eintr,4", "", "", "write 1 10 -> 3|write 1 7 -> -1 eintr|write 1 7 -> 4|write 1 3 -> 3", "abcdefghij", "", 7 },
         { Writer, "eagain", "eintr,ready", "", "write 1 10 -> -1 eagain|poll 1 4 1 -1 -> -1 eintr|poll 1 4 1 -1 -> 1|write 1 10 -> 10", "abcdefghij", "", 7 },
         { Writer, "eagain,eagain", "", "", "write 1 10 -> -1 eagain|poll 1 4 1 -1 -> 1|write 1 10 -> -1 eagain|poll 1 4 1 -1 -> 1|write 1 10 -> 10", "abcdefghij", "", 7 },
