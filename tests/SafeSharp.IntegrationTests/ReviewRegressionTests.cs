@@ -298,15 +298,16 @@ public class ReviewRegressionTests
     public void A_failure_after_partial_output_publishes_nothing()
     {
         using var directory = new TempDirectory();
+        using var source = File.OpenRead(directory.Write("p.cs", Valid));
         string output = directory.Write("p.exe", "previous");
 
-        Assert.Throws<ToolchainException>(() => CliApplication.Publish(output, path =>
+        Assert.Throws<ToolchainException>(() => CliApplication.Publish(output, source, path =>
         {
             File.WriteAllText(path, "partial");
             throw new ToolchainException("failed");
         }));
 
         Assert.Equal("previous", File.ReadAllText(output));
-        Assert.Single(Directory.GetFileSystemEntries(directory.Root));
+        Assert.Equal(2, Directory.GetFileSystemEntries(directory.Root).Length);
     }
 }
