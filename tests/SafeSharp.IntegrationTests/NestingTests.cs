@@ -11,6 +11,12 @@ public class NestingTests
 {
     private const int DeeperThanAnyLimit = 12_000;
 
+    /// <summary>
+    /// The official compiler's parser ran out of stack. How deep it gets depends on the construct and on how far the JIT
+    /// has optimized the parser: the same program can get this at one time and SS103 at another.
+    /// </summary>
+    private const string ParserOutOfStack = "CS8078";
+
     /// <summary>The start of the statement, a part to repeat, the middle, another part to repeat, and the end.</summary>
     public static TheoryData<string, string, string, string, string> Constructs => new()
     {
@@ -47,16 +53,28 @@ public class NestingTests
     [MemberData(nameof(Constructs))]
     public void The_deepest_accepted_program_behaves_like_dotnet(string start, string open, string middle, string close, string end)
     {
+        // Accepted means no error at all. Too deep means SS103 or the parser's own limit; any other error fails the test,
+        // so that a program rejected for another reason can never count as accepted.
         int accepted = 1;
+        string rejectedBy = "";
         for (int rejected = DeeperThanAnyLimit; rejected - accepted > 1;)
         {
             int depth = (accepted + rejected) / 2;
-            bool isTooDeep = RoslynFrontend.Compile("p.cs", Nest(depth)).Diagnostics.Any(d => d.Code == DiagnosticCodes.ProgramTooComplex);
-            (accepted, rejected) = isTooDeep ? (accepted, depth) : (depth, rejected);
+            var errors = RoslynFrontend.Compile("p.cs", Nest(depth)).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+            if (errors.Length == 0)
+            {
+                accepted = depth;
+                continue;
+            }
+
+            var tooDeep = errors.FirstOrDefault(e => e.Code == DiagnosticCodes.ProgramTooComplex) ?? errors.FirstOrDefault(e => e.Code == ParserOutOfStack);
+            Assert.True(tooDeep is not null, $"depth {depth} is rejected for another reason: {string.Join("; ", errors.Select(e => $"{e.Code} {e.Message}"))}");
+            (rejected, rejectedBy) = (depth, tooDeep.Code);
         }
 
-        // Every construct has one to four syntax levels.
+        // Every construct has one to four syntax levels, and the limit is SafeSharp's, not the parser's.
         Assert.InRange(accepted, RoslynFrontend.MaxSyntaxDepth / 5, RoslynFrontend.MaxSyntaxDepth);
+        Assert.Equal(DiagnosticCodes.ProgramTooComplex, rejectedBy);
         using var directory = new TempDirectory();
         var result = DifferentialResult.Run(directory.Write("p.cs", Nest(accepted)));
 
@@ -78,7 +96,7 @@ public class NestingTests
         Assert.Equal(1, result.ExitCode);
 
         // Some constructs are too deep even for the parser of the official compiler, which then reports its own error.
-        Assert.Contains(JsonReport.Parse(result.StandardOutput).Diagnostics, d => d.Code is "SS103" or "CS8078");
+        Assert.Contains(JsonReport.Parse(result.StandardOutput).Diagnostics, d => d.Code is DiagnosticCodes.ProgramTooComplex or ParserOutOfStack);
     }
 
     /// <summary>Replaces # by a number, because C# does not allow two nested variables with the same name.</summary>
