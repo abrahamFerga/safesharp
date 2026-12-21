@@ -166,6 +166,30 @@ public class ReviewRegressionTests
         Assert.Equal(link == "symbolic", new FileInfo(directory.PathOf(output)).LinkTarget is not null);
     }
 
+    /// <summary>
+    /// The path is checked again just before the rename: here it names nothing at first, and the link to the source's
+    /// folder appears while the output is produced. A change after the second check is not detected.
+    /// </summary>
+    [Fact]
+    public void Linux_output_path_is_checked_again_before_the_rename()
+    {
+        HostTarget.RequireLinux("links on Linux");
+        using var directory = new TempDirectory();
+        Directory.CreateDirectory(directory.PathOf("src"));
+        string sourcePath = directory.Write("src/p.cs", Valid);
+        using var source = File.OpenRead(sourcePath);
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish(directory.PathOf("link/p.cs"), source, path =>
+        {
+            File.CreateSymbolicLink(directory.PathOf("link"), directory.PathOf("src"));
+            File.WriteAllText(path, "output");
+        }));
+
+        Assert.Equal($"the output file '{directory.PathOf("link/p.cs")}' is the source file", exception.Message);
+        Assert.Equal(Valid, File.ReadAllText(sourcePath));
+        Assert.Equal(["p.cs"], Directory.GetFileSystemEntries(directory.PathOf("src")).Select(Path.GetFileName));
+    }
+
     /// <summary>The identity check refuses only the source: another file in the linked folder is written as usual.</summary>
     [Fact]
     public void Linux_output_through_a_link_to_the_source_folder_is_written()
