@@ -15,6 +15,7 @@ Last updated: 2026-12-21.
 - Whether to keep or remove seven packages of the .NET SDK in the NuGet cache of this user, version 10.0.12, among them the Native AOT compiler. They were downloaded by accident on 2026-12-17, when a test program was started with `dotnet run file.cs`. Nothing uses them.
 - Whether to allow the Native AOT compiler package of .NET for the comparison that docs/04 plans.
 - Linux x64 as a second native target, so that the suite can also run on Linux: [ADR-0015](decisions/ADR-0015-linux-x64-target.md) was accepted on 2026-12-18, together with the merge of M6, the downloads on the VM and a local Linux (`tools/linux`). Steps 2 and 3 are in `main` since 2026-12-21. Still open: an optional GitHub Actions workflow.
+- The part for Windows of ADR-0019. Measured on Windows: .NET drops all output without an error when standard output is unusable when it starts (for example a file opened only for reading, or no handle), and reads the end of the input when there is no standard input handle. Either the native program does the same, with `GetStdHandle` and a `WriteFile` of zero bytes (proposed, details in [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md)), or it fails with 134 there, as the plan says.
 
 The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0014 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
 - `in` protects everything behind a reference, not only the variable as in C# (ADR-0009).
@@ -45,25 +46,25 @@ Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18
 - ADR-0015, step 4 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`): `WriteLine` lowers to the MIR statement `write_line_end`, which the backend writes as `\r\n` on Windows and `\n` on Linux; the runtime on glibc (`write`, `read`, `poll`, `signal`, `__errno_location`, `calloc`, `free`, `_exit`), which repeats partial writes, waits on a full non-blocking output and ignores SIGPIPE; the host's line end in the tests of text, fixtures and failing programs; and `LinuxRuntimeTests` and `FixtureRuleTests`. Details and every difference from .NET: ADR-0015, "Implementation of step 4".
 - ADR-0015, step 5 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`): on Linux, `main` ignores SIGPIPE and runs the program on a thread with a stack of 64 MiB and a guard of 64 KiB (`pthread_attr_setstacksize`, `pthread_attr_setguardsize`, `pthread_create`, `pthread_join`), and returns its status; every failure of these calls ends with a message and 134. A program that allocates first calls `mallopt(M_ARENA_MAX, 1)`, so that the thread keeps the heap of the first thread. `HostTarget.StackExhaustion` (139 on Linux) in `StackTests`, and new `LinuxRuntimeTests` for the stack and the thread. Windows modules are unchanged. Details: ADR-0015, "Implementation of step 5".
 
-- ADR-0019 on Linux (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`, after step 5): an error of writing other than `EPIPE`, a `write` of 0 bytes and a failed `poll` end the program with `cannot write the output` and 134; an error of reading other than `EINTR` ends it with `cannot read the input` and 134; an error while writing a failure message is ignored. Tests compare .NET and the native program at O0 and O3 on the real system, and run 16 scenarios on a fake system.
+- ADR-0019 on Linux (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`, after step 5): an error of writing other than `EPIPE`, a `write` of 0 bytes and a failed `poll` end the program with `cannot write the output` and 134; an error of reading other than `EINTR` ends it with `cannot read the input` and 134; an error while writing a failure message is ignored. Tests compare .NET and the native program at O0 and O3 in 7 cases on the real system, and run 16 scenarios on a fake system. Reviewed by a separate agent; its findings are corrected.
 ## Results
 ### Linux x64, ADR-0019 (2026-12-21)
-Cloud VM above, in a clean checkout of f871350, with the same command as for step 4 below. It ran in 8 minutes 49 seconds. f871350 was then placed after the record of the Windows run of step 5; on the branch it is faa675e, with the same code and tests (`git diff f871350 faa675e -- src tests` is empty).
+Cloud VM above, commit 90b1bcb of the branch `claude/beautiful-clarke-cxjkqk`, in a clean checkout, with the same command as for step 4 below; the commit after it changes only documentation. It ran in 7 minutes 30 seconds.
 
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
 | Unit | 579 | 0 | 0 |
-| Integration | 1,018 | 234 | 7 |
+| Integration | 1,021 | 234 | 7 |
 
-Compared test by test with the run of step 5: the same 234 tests fail, for the reasons given there (steps 6 and 8). `LinuxRuntimeTests` has 37 tests, all passing: the 4 cases of the real system at O0 and O3 against .NET are new, and the scenarios of the fake system went from 12 to 16, with 5 of the old ones expecting a failure now. Every other class has the outcomes of step 5. The new unit test pins the functions that write and read.
+Compared test by test with the run of step 5: the same 234 tests fail, for the reasons given there (steps 6 and 8), and every class but `LinuxRuntimeTests` has the same outcomes. `LinuxRuntimeTests` has 40 tests, all passing: 7 cases of the real system are new (5 against .NET, 2 of the native program only), and the scenarios of the fake system went from 12 to 16, with 5 of the old ones expecting a failure now. The new unit test pins the functions that write and read. An earlier run on f871350, before the review, had 1,018 passed, the same 234 failed and 7 skipped of 1,259; f871350 has the code of faa675e, which follows the record of the Windows run of step 5 on the branch.
 
 Checks outside the suite:
-- The Windows module of every source in `tests/fixtures` and `examples`, emitted by the compiler of f871350, is identical byte for byte to that of step 5: 297 modules; the other 356 sources are rejected before emission, as before.
-- The final tests, run against the runtime of step 5: the unit test and 11 of the 37 `LinuxRuntimeTests` fail, as they should.
-- .NET 10.0.12 throws an `UnauthorizedAccessException` for a closed standard output, and an `IOException` with the message of a sharing violation for an empty non-blocking input; both end with 134 (ADR-0019).
+- The Windows module of every source in `tests/fixtures` and `examples`, emitted by the compiler of f871350, is identical byte for byte to that of step 5: 297 modules; the other 356 sources are rejected before emission, as before. The runtime has not changed since; the independent review found the same.
+- The final tests, run against the runtime of step 5: the unit test and 14 of the 40 `LinuxRuntimeTests` fail, as they should.
+- .NET 10.0.12 throws an `UnauthorizedAccessException` for a standard output or input opened in the wrong direction, and an `IOException` with the message of a sharing violation for an empty non-blocking input; these end with 134. With standard input closed it waits forever (ADR-0019).
 
 ### Windows x64, ADR-0019
-Not run; nothing of Windows changed (above). Predicted for `dotnet test SafeSharp.slnx` on Windows: 579 unit tests, all passing, and 1,259 integration tests: 1,206 passed, 0 failed and 53 skipped, the prediction of step 5 plus the 8 new `LinuxRuntimeTests`, which are skipped there with a reason.
+Not run; nothing of Windows changed (above). Predicted for `dotnet test SafeSharp.slnx` on Windows: 579 unit tests, all passing, and 1,262 integration tests: 1,206 passed, 0 failed and 56 skipped, the reported run of step 5 plus the 11 new `LinuxRuntimeTests`, which are skipped there with a reason.
 
 ### Linux x64, step 5 of ADR-0015 (2026-12-21)
 Cloud VM above, commit f1631d4 of the branch `claude/beautiful-clarke-cxjkqk`, in a clean checkout, with the same command as for step 4 below; the commit after it changes only comments and documentation. It ran in 7 minutes 13 seconds: 1 minute 7 seconds of unit tests and 7 minutes 1 second of integration tests, side by side. The run on 6dd23f2, before the correction from the review, had the same outcome for every test that both have.
@@ -392,6 +393,12 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
   - Nit: a failure of `pthread_join` says `cannot start the main thread` after the program ran. glibc cannot fail that join; kept and recorded in ADR-0015.
   - Nit: no test shows that more than 32 MiB of stack can be used. Not added, because a recursion of fixed depth would depend on the frame sizes at O0 and O3; recorded in ADR-0015 with the checks that do exist.
   - Not verified by the reviewer: Windows, other versions of glibc, `vm.overcommit_memory=2`, and the full suite.
+- ADR-0019 on Linux (2026-12-21): reviewed by a separate agent that had not written the code, on commit f871350 (the code of faa675e). No blockers. It measured the native program against .NET 10.0.12 at O0 and O3 in the cases of the tests and more, including a write error in the middle of a long output under `RLIMIT_FSIZE` (the same bytes, MD5 checked, and 134 on both sides), verified all 297 Linux modules at O0 and O3, found the Windows modules unchanged, and ran 20 mutations of the runtime: all were caught by `LinuxRuntimeTests`. Details in ADR-0019.
+  - Should-fix: with standard input closed, .NET waits forever, and with standard output closed it fails on a pipe of its own runtime, not on the closed descriptor. Confirmed; those rows now run only the native program, and standard output and input opened in the wrong direction are new rows against .NET.
+  - Should-fix: stale documentation, among it `docs/diagnostics.md`, which also lacked the message of step 5. Corrected.
+  - Nit: two mutations, in code this change did not touch, survived the unit test: `poll` giving up after `EINTR`, and a partial write counted as complete. The unit test now pins both and fails for both.
+  - Nits not done: a real-system row for a write that fails after part of the output, a `poll` that reports `POLLERR` or `POLLHUP`, and the output assertion of rows whose standard output is not a pipe; reasons in ADR-0019.
+  - Not verified by the reviewer: Windows, reading from a terminal, `EINTR` in .NET, and a `poll` that keeps reporting ready while `write` keeps failing with `EAGAIN`.
 
 ## Known limits
 - One complete platform: Windows x64. On Linux x64 only programs without runtime functions can be built (ADR-0015, steps 4 to 9 are open).
