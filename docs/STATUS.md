@@ -41,6 +41,16 @@ Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18
 - ADR-0015, steps 2 and 3 (2026-12-21, on a branch): `NativeTarget` and the target as a parameter of the emitter, inline stack probes in every function of a Linux module, the bootstrap of LLVM for Linux (`tools/linux/bootstrap.sh`), discovery and linking with gcc on Linux, host names in the tests, an ELF reader, and the Linux checks of `GateTests`. The runtime fails closed on Linux until step 4.
 
 ## Results
+### Linux x64, step 6 of ADR-0015: `CheckedHeap` on `mmap` (2026-12-21)
+Branch `claude/admiring-cannon-p08icz`, from `main` at 0de5afe, on a Claude Code cloud VM like the one below; `vm.max_map_count` 65530, `vm.overcommit_memory` 0. The design, its deviations from the ADR and the review are in ADR-0015, "Implementation of step 6".
+
+State: the .NET SDK was missing on this VM, and installing it was not allowed in this session. So the C# of this change has not been compiled, and no test of the suite has run. What did run, with the VM's LLVM 18 (`/usr/bin/opt`, `llc`; the pin is 19.1.0) and gcc, through the project's pipeline at O0 and O3:
+- The runtime text of `CheckedHeap.cs`, evaluated from the source by a script, verified, linked and ran with hand-written modules: allocation, zero initialization, counters, 139 for an access after free, a double free and accesses past the end, 125 with the heap's message for a failing `mmap` (`ulimit -v`), `mprotect` (`ulimit -d`), `write` (closed standard output) and sizes beyond the region, 98 for frees of addresses that the heap did not allocate.
+- `vm.max_map_count`: at most about 32,750 live objects (32,700 passed, 32,800 ended with ENOMEM); 199,999 objects freed one after the other, and three rounds of 26,212 live objects, passed.
+- An independent reviewer subagent ran its own experiments; its seven findings are fixed or recorded in the ADR.
+
+Not verified yet: compiling the change, every test of `CheckedHeapLinuxTests`, the unit tests, the full suite on Linux, the Windows run, and `CheckedHeapTests` with compiled programs on Linux (needs step 4).
+
 ### Linux x64, steps 2 and 3 of ADR-0015 (2026-12-21)
 Cloud VM above, commit 6731bd4 of the branch `claude/beautiful-clarke-cxjkqk`. Command, after `tools/cloud/setup.sh` and with the SDK on `PATH`:
 

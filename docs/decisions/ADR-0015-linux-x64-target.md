@@ -251,6 +251,75 @@ Measured with .NET 10.0.12 on the VM:
 - Children started with `Process.Start` inherit SIGPIPE ignored. A native program started by the tests therefore ignores SIGPIPE even without the runtime's `signal` call, and a test of that call would pass vacuously. Step 4 must start such a test with SIGPIPE at its default, for example through `env --default-signal=PIPE` (coreutils 9.4 on the VM has it). A shell cannot do it: POSIX does not let a non-interactive shell reset a signal that was ignored when it started.
 - On `EAGAIN` .NET waits and tries again: a program that wrote 2,000,000 bytes into a non-blocking pipe with a slow reader wrote all of them and ended with 0.
 
+## Implementation of step 6 (2026-12-21)
+`CheckedHeap` on `mmap`, in `tests/SafeSharp.IntegrationTests/CheckedHeap.cs`. It replaces the gap "Step 6" under "Known gaps until later steps". Done on a Claude Code cloud VM (see "The VM" above), on the branch `claude/admiring-cannon-p08icz`, while step 4 was not merged. Results are in STATUS.md.
+
+### The Linux heap
+`CheckedHeap.Instrument` rewrites the module as on Windows: `main` becomes `checked_program`, and `calloc` and `free` become `checked_calloc` and `checked_free`. On Linux it then appends its own runtime, `LinuxRuntime`. The Windows branch is the old code; its output is unchanged (see "Windows unchanged" below).
+- `main` reserves 1 TiB with `mmap(NULL, 1 << 40, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0)` and compares the result with `MAP_FAILED`, -1. The constants are glibc's for x86-64; a C program compiled with gcc printed them.
+- Each object gets its own pages, which `mprotect` makes `PROT_READ | PROT_WRITE`. The object ends at their last byte, and a `PROT_NONE` guard page follows. The pages start with a header of 16 bytes: their address and size. The layout is that of Windows.
+- `free` makes the pages `PROT_NONE` again and then releases their memory with `madvise(MADV_DONTNEED)`. Nothing is ever unmapped, so no address is used twice.
+- `count * size` is computed in 128 bits. A size above the region, or one that no longer fits into the rest of it, is refused before any arithmetic on addresses.
+- Its own digit loop writes the counters behind the marker, with a single `i64 @write(i32, ptr, i64)` to standard output.
+- If `mmap`, `mprotect`, `madvise` or that `write` fails, or an object does not fit, the heap writes `checked heap: <call> failed, errno <n>` (or `checked heap: an object does not fit into the region`) to standard error and calls `_exit(125)`.
+  - `CheckedHeap.Judge` reports status 125 with that line as "a failure of the test environment, not of the program", so the test fails with that reason.
+  - 125 is neither 139 (SIGSEGV), nor 134 (a failing program), nor 99 (too many objects).
+- The heap declares `mmap`, `mprotect`, `madvise`, `__errno_location`, `write` and `_exit` only if the module does not already declare them. A module that declares one of them differently makes the test fail with a message; step 4 must use exactly these forms.
+- Every function of the heap has the stack probes `#0`. `Instrument` requires the emitter's `attributes #0` line in the module.
+
+### Deviations from the decision above, and why
+- **`MAP_NORESERVE`.** Without it, the kernel accounts the pages that `mprotect` makes writable and marks their mapping. Marked mappings do not merge with the unmarked reservation again, so every object ever allocated keeps two mappings. Measured with the heap built by the VM's LLVM 18 and gcc: a program that allocates and frees one object at a time ended with ENOMEM from `mprotect` after about 32,700 objects. With `MAP_NORESERVE`, 199,999 such objects end with the 25 mappings of the start.
+- **A primed first page.** The independent review found that freed objects still did not always merge. An object that is written while untouched pages surround it gets an anon_vma of its own, and mappings with different anon_vmas do not merge. Two rounds of 26,212 live objects ended the second round with ENOMEM, although each round alone needs only about 52,000 of the 65,530 mappings. The heap therefore makes the first page writable, writes it, makes it `PROT_NONE` and releases it, before the program runs. From then on the whole region has one anon_vma that every split shares. Objects start behind that page, so the region holds 4 KiB less. With it, three rounds of 26,212 live objects passed, also when every other object was freed first.
+  - This relies on how Linux merges mappings, which no interface promises.
+  - `Live_objects_give_their_mappings_back` would fail if a kernel merged differently.
+- **`madvise(MADV_DONTNEED)` on free.** The decision only asks for `PROT_NONE`, which keeps the pages in memory. Allocating and freeing 199,999 written objects of one page each then left 800 MB resident; with `madvise` it stayed at 1.6 MB. This matches Windows, where `VirtualFree` decommits.
+- **The free checks the header.** The review found that a free of an address whose 16 bytes in front are zero ran `mprotect(NULL, 0)`, which succeeds, and counted the free. So a leak could hide behind a wrong free, and garbage would have looked like a failure of the environment.
+  - Now the address in the header must be page-aligned and between the region's start and the next free place. The size must be a non-zero multiple of the page size and fit in front of that place, and the object must lie inside the pages, behind the header.
+  - Otherwise the heap writes `checked heap: free of an address that the heap did not allocate` and ends with 98. `Judge` reports that as a program error. A header forged with valid values is not detected.
+  - The Windows heap does not check the header and stays as it is.
+
+### `vm.max_map_count`
+- It is 65,530 on the VM. A process starts with about 25 mappings, and the reservation with its primed page is one more.
+- Each live object needs two: its pages and the guard page behind them. So at most about 32,750 objects can be live at once. Measured: 32,700 live objects passed and 32,800 ended with ENOMEM. The review measured 32,754 as the largest number.
+- Freed objects need none, because of the two measures above.
+- `MaxObjects`, 200,000, still limits the objects of a whole run; it was chosen on Windows.
+- A program that keeps more than about 32,750 objects live at once ends with status 125 and `checked heap: mprotect failed, errno 12`; `Judge` reports that as a failure of the test environment. Which fixtures come near this limit is measured in STATUS.md.
+- With `vm.overcommit_memory` 2, the kernel ignores `MAP_NORESERVE`. Then mappings stop merging again, and an object of nearly 1 TiB cannot be made writable. The heap still fails closed with 125 there. The three tests that depend on `MAP_NORESERVE` are skipped then, with that reason. The VM has 0.
+- With `MAP_NORESERVE`, a program that writes more memory than the machine has is ended by the OOM killer with SIGKILL, 137, not with 139.
+
+### Tests
+`CheckedHeapLinuxTests` tests the heap with modules written by hand in the form of the compiler's Linux modules: the declarations of the table "Runtime on glibc", `main` with `#0`, and the attribute line. Every test runs at O0 and O3. They mirror what `CheckedHeapTests` checks on Windows:
+- zero initialization and the place of the object at the end of its pages, for sizes 0 to 100,000;
+- a leak in the counters;
+- the marker and the counters behind the output, with every digit, for 0 and 123,456 objects;
+- 139 for an access after the free, a double free, a write 1, 2 or 3 bytes behind a one-byte object, and 8,000,000 bytes behind it;
+- the refusal of 200,001 objects.
+
+They add the cases of Linux:
+- 199,999 objects freed one after the other, and three rounds of 40 % of `vm.max_map_count` live objects;
+- too many live objects for `vm.max_map_count` (125, `mprotect` ENOMEM);
+- a failing `mmap` under `ulimit -v` of 1 GiB, a failing `mprotect` under `ulimit -d` of 64 MiB, and a closed standard output (`write` EBADF);
+- sizes whose product overflows, and sizes beyond the region;
+- the last object that fits into the region, and one byte more;
+- frees of addresses that the heap did not allocate;
+- the declarations that the module already has, and a conflicting one.
+
+Except for the Windows test below, they are skipped on Windows with the reason "Linux only". `CheckedHeapTests` itself changed in one place: an invalid access is `HostTarget.InvalidAccess`, `0xC0000005` on Windows and 139 on Linux.
+
+`The_Windows_module_is_unchanged` runs on both hosts. It instruments two hand-written Windows modules, with and without `_write`, and compares their SHA-256 with values that a Python script computed independently from the source of `CheckedHeap.cs` at 0de5afe. The independent review recomputed both values and compared the Windows runtime text with the old one.
+
+The compiled programs of `CheckedHeapTests` cannot run on Linux until step 4 is merged; most of them stop at SS300. The full run of `CheckedHeapTests` on Linux, and the live objects of the largest fixtures under the heap, remain to be checked then.
+
+### Independent review
+A reviewer subagent that had not written the code reviewed the heap adversarially before the C# was compiled. It checked constants and signatures against glibc 2.39, the size arithmetic, the failure paths at O0 and O3 (with LLVM 18), and the Windows identity. Its findings:
+1. A test that replaced `i64 1` also changed the size of the object. Fixed.
+2. Freed objects did not always merge again (anon_vma). Fixed with the primed page; a test was added.
+3. A free trusted its header. Fixed on Linux, recorded for Windows.
+4. Only `write` and `_exit` were checked for a second declaration; `__errno_location` from step 4 would have broken every program. Fixed: all six.
+5. `vm.overcommit_memory` 2 ignores `MAP_NORESERVE`. Recorded above; the dependent tests are skipped there.
+6. The OOM killer ends a program with 137. Recorded above.
+7. The heap's message was recognised only at the start of standard error. Fixed: at the start of any line.
+
 ## Alternatives
 - The official LLVM 19.1.0 release: 1.66 GB compressed, a different build than on Windows, but it includes clang and lld, and probably the sanitizer runtimes (not checked). It is a candidate for later sanitizer builds, which STATUS.md lists as missing.
 - Ubuntu's `llvm-19`: needs `apt` on the system, and it is 19.1.1.
