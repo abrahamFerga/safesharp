@@ -1,3 +1,5 @@
+using System;
+
 sealed class Tiny { public bool On; }
 sealed class Small { public int A; }
 sealed class Mixed { public bool A; public int B; public bool C; public bool D; public int E; }
@@ -22,6 +24,7 @@ static class Program
         small.A = 100;
         int total = FromLarge(large) + FromMixed(mixed);
         if (tiny.On) { total = total + small.A; }
-        return total;
+        Console.WriteLine(total);
+        return total % 100;
     }
 }
