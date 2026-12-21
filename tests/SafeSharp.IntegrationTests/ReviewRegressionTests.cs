@@ -190,6 +190,85 @@ public class ReviewRegressionTests
         Assert.Equal(["p.cs"], Directory.GetFileSystemEntries(directory.PathOf("src")).Select(Path.GetFileName));
     }
 
+    /// <summary>
+    /// An editor that saves by rename puts a new file at the source's path while the compiler runs. The open source is
+    /// then another file, but the path through the link names the new one, which the rename would destroy.
+    /// </summary>
+    [Fact]
+    public void Linux_output_is_not_the_file_that_the_source_path_names_now()
+    {
+        HostTarget.RequireLinux("links on Linux");
+        using var directory = new TempDirectory();
+        Directory.CreateDirectory(directory.PathOf("src"));
+        string sourcePath = directory.Write("src/p.cs", Valid);
+        File.CreateSymbolicLink(directory.PathOf("link"), directory.PathOf("src"));
+        using var source = File.OpenRead(sourcePath);
+        File.Move(directory.Write("src/saved.cs", "saved"), sourcePath, overwrite: true);
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish(directory.PathOf("link/p.cs"), source, path => File.WriteAllText(path, "output")));
+
+        Assert.Equal($"the output file '{directory.PathOf("link/p.cs")}' is the source file", exception.Message);
+        Assert.Equal("saved", File.ReadAllText(sourcePath));
+    }
+
+    /// <summary>The source was moved away after it was opened: its path names another file, but the open file is still the source.</summary>
+    [Fact]
+    public void Linux_output_is_not_the_open_source_after_it_moved()
+    {
+        HostTarget.RequireLinux("links on Linux");
+        using var directory = new TempDirectory();
+        Directory.CreateDirectory(directory.PathOf("src"));
+        string sourcePath = directory.Write("src/p.cs", Valid);
+        File.CreateSymbolicLink(directory.PathOf("link"), directory.PathOf("src"));
+        using var source = File.OpenRead(sourcePath);
+        File.Move(sourcePath, directory.PathOf("src/q.cs"));
+        directory.Write("src/p.cs", "another file");
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish(directory.PathOf("link/q.cs"), source, path => File.WriteAllText(path, "output")));
+
+        Assert.Equal($"the output file '{directory.PathOf("link/q.cs")}' is the source file", exception.Message);
+        Assert.Equal(Valid, File.ReadAllText(directory.PathOf("src/q.cs")));
+    }
+
+    /// <summary>A path that already names the source is refused before the output is produced, so no work is done.</summary>
+    [Fact]
+    public void Linux_output_that_is_the_source_is_refused_before_it_is_produced()
+    {
+        HostTarget.RequireLinux("links on Linux");
+        using var directory = new TempDirectory();
+        Directory.CreateDirectory(directory.PathOf("src"));
+        string sourcePath = directory.Write("src/p.cs", Valid);
+        File.CreateSymbolicLink(directory.PathOf("link"), directory.PathOf("src"));
+        using var source = File.OpenRead(sourcePath);
+        bool produced = false;
+
+        Assert.Throws<IOException>(() => CliApplication.Publish(directory.PathOf("link/p.cs"), source, path => produced = true));
+
+        Assert.False(produced);
+    }
+
+    /// <summary>
+    /// Every error of stat other than a missing file fails closed, also on the command line. A symbolic link to itself
+    /// gives ELOOP (40); the rename would only have replaced the link, but the check cannot tell.
+    /// </summary>
+    [Fact]
+    public void Linux_output_path_that_cannot_be_checked_is_refused()
+    {
+        HostTarget.RequireLinux("errors of stat");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        File.CreateSymbolicLink(directory.PathOf("loop"), "loop");
+
+        var result = SafeSharpCli.RunIn(directory.Root, "emit-mir", "p.cs", "-o", "loop");
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal(
+            $"error SS300: cannot check '{directory.PathOf("loop")}': {System.Runtime.InteropServices.Marshal.GetPInvokeErrorMessage(40)}",
+            result.StandardError.Trim());
+        Assert.Equal(Valid, File.ReadAllText(source));
+        Assert.Equal("loop", new FileInfo(directory.PathOf("loop")).LinkTarget);
+    }
+
     /// <summary>The identity check refuses only the source: another file in the linked folder is written as usual.</summary>
     [Fact]
     public void Linux_output_through_a_link_to_the_source_folder_is_written()

@@ -88,13 +88,16 @@ public class FileIdentityTests
     }
 
     /// <summary>
-    /// For a P/Invoke, .NET searches the folder of the assembly before the system, unless the method says otherwise. A
-    /// libc.so.6 next to the compiler would then replace glibc's stat and fstat; this one reports every file as missing,
-    /// so the source would be replaced. A copy of the compiler with that library next to it must still refuse.
+    /// For a P/Invoke, .NET searches the folder of the assembly, and every folder of native files that the host names,
+    /// before the system. Without deps.json the host names the compiler's own folder, as it does when a dependency has
+    /// native files. A libc.so.6 there would replace glibc's stat and fstat; this one reports every file as missing, so
+    /// the source would be replaced. A copy of the compiler with that library next to it must still refuse.
     /// </summary>
-    [Fact]
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     [SupportedOSPlatform("linux")]
-    public void A_libc_next_to_the_compiler_is_not_loaded()
+    public void A_libc_next_to_the_compiler_is_not_loaded(bool withDependencyFile)
     {
         HostTarget.RequireLinux("the search for glibc");
         using var directory = new TempDirectory();
@@ -106,6 +109,11 @@ public class FileIdentityTests
             {
                 File.Copy(file, Path.Combine(app, name));
             }
+        }
+
+        if (!withDependencyFile)
+        {
+            File.Delete(Path.Combine(app, "safesharp.deps.json"));
         }
 
         File.SetUnixFileMode(Path.Combine(app, "safesharp"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
