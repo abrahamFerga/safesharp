@@ -30,24 +30,21 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
     internal const int TypeBits = 0xF000;
 
     /// <summary>
-    /// The soname of glibc, which the process has loaded already. Not "libc": libc.so is a linker script on Debian and
-    /// Ubuntu. <c>stat</c> and <c>fstat</c> are exported since glibc 2.33; before, they were wrappers in
-    /// libc_nonshared.a around <c>__xstat</c> and <c>__fxstat</c>.
+    /// glibc, which the process has loaded already (<see cref="NativeLibraries.Glibc"/>). <c>stat</c> and <c>fstat</c>
+    /// are exported since glibc 2.33; before, they were wrappers in libc_nonshared.a around <c>__xstat</c> and
+    /// <c>__fxstat</c>.
     /// </summary>
-    private const string Glibc = "libc.so.6";
+    private const string Glibc = NativeLibraries.Glibc;
 
     /// <summary><c>ENOENT</c> on Linux.</summary>
     private const int NoSuchFile = 2;
 
     /// <summary>
-    /// Binds the P/Invokes below to the glibc that the process has loaded. Without this, .NET would first search the
-    /// folder of the assembly and every folder of native files that the host names, and a libc.so.6 there would replace
-    /// stat and fstat. NativeLibrary.Load with a bare name is dlopen, which returns the library that is loaded already.
+    /// Binds the P/Invokes below to the glibc that the process has loaded (<see cref="NativeLibraries"/>). Without this,
+    /// .NET would first search the folder of the assembly and every folder of native files that the host names, and a
+    /// libc.so.6 there would replace stat and fstat.
     /// </summary>
-    static FileIdentity() =>
-        NativeLibrary.SetDllImportResolver(
-            typeof(FileIdentity).Assembly,
-            (name, _, _) => name == Glibc ? NativeLibrary.Load(Glibc) : IntPtr.Zero);
+    static FileIdentity() => NativeLibraries.Bind();
 
     /// <summary>The managed and the marshalled size of the buffer that the C library writes; both must be <see cref="StatSize"/>.</summary>
     internal static (int Managed, int Marshalled) BufferSizes => (Unsafe.SizeOf<Stat>(), Marshal.SizeOf<Stat>());

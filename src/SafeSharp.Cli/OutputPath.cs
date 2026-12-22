@@ -21,11 +21,12 @@ internal static class OutputPath
     /// <item>On both hosts, a path whose existing file is not a regular file: a directory, a device, a FIFO or named pipe,
     /// a socket. On Linux the rename replaced such a file with a regular file; on Windows it failed with a message about
     /// the temporary file. On Linux, <c>stat</c> follows every symbolic link in the path, so a link to a device is refused.
-    /// On Windows the path is judged by its spelling (<see cref="WindowsDevice"/>) and by
+    /// On Windows the path is judged by its spelling (<see cref="WindowsDevice"/>), by
     /// <see cref="Directory.Exists(string?)"/>, which reads the attributes of a symbolic link itself, so a directory link
-    /// or a junction counts as a folder. A file link at the end of the path is not followed; a rename replaces a name, so
-    /// it should replace the link and not its target, which ADR-0015 records as not tried. Writing into such a file in
-    /// place is not supported.</item>
+    /// or a junction counts as a folder, and by the reparse tag of the file (<see cref="ReparseTag"/>), which tells the
+    /// file of a Unix domain socket; other reparse points, such as the files of OneDrive, are files. A file link at the
+    /// end of the path is not followed; a rename replaces a name, so it should replace the link and not its target, which
+    /// ADR-0015 records as not tried. Writing into such a file in place is not supported.</item>
     /// </list>
     /// On hosts other than Windows and Linux x64, <see cref="FileIdentity"/> fails closed.
     /// </summary>
@@ -34,7 +35,10 @@ internal static class OutputPath
     {
         if (OperatingSystem.IsWindows())
         {
-            if ((WindowsDevice(fullPath) ?? (Directory.Exists(fullPath) ? "a directory" : null)) is { } kind)
+            string? kind = WindowsDevice(fullPath)
+                ?? (Directory.Exists(fullPath) ? "a directory" : null)
+                ?? (ReparseTag.Of(fullPath) == ReparseTag.UnixSocket ? "a socket" : null);
+            if (kind is not null)
             {
                 throw NotRegularFile(fullPath, kind);
             }

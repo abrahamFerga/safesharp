@@ -470,6 +470,30 @@ public class ReviewRegressionTests
         }
     }
 
+    /// <summary>
+    /// An error of FindFirstFileExW other than a missing file fails closed, also on the command line. A colon in the
+    /// name, the syntax of an alternate data stream, gives ERROR_INVALID_NAME (123). Before the check, the command
+    /// failed with "The parameter is incorrect." and left an empty file <c>out</c> behind, the file of the temporary
+    /// stream.
+    /// </summary>
+    [Fact]
+    public void Windows_output_path_that_cannot_be_checked_is_refused()
+    {
+        HostTarget.RequireWindows("errors of FindFirstFileExW; Linux has Linux_output_path_that_cannot_be_checked_is_refused");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string[] entries = Entries(directory);
+
+        var result = SafeSharpCli.RunIn(directory.Root, "emit-mir", "p.cs", "-o", "out:stream");
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal(
+            $"error SS300: cannot check '{directory.PathOf("out:stream")}': {System.Runtime.InteropServices.Marshal.GetPInvokeErrorMessage(123)}",
+            result.StandardError.Trim());
+        Assert.Equal(entries, Entries(directory));
+        Assert.Equal(Valid, File.ReadAllText(source));
+    }
+
     /// <summary>A device at the output path is refused before the output is produced, so nothing is written.</summary>
     [Fact]
     public void Windows_device_output_is_refused_before_it_is_produced()
