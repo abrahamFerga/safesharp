@@ -20,6 +20,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0014](ADR-0014-nullable-owners.md) | Owners that can be null, lists and trees |
 | [ADR-0015](ADR-0015-linux-x64-target.md) | A second native target, Linux x64 |
 | [ADR-0019](ADR-0019-errors-of-reading-and-writing.md) | Errors of reading and writing are failures (implemented on Linux and Windows) |
+| [ADR-0020](ADR-0020-csharp-15-unions.md) | C# 15 unions and the move to .NET 11 (proposed, not accepted) |
 | [ADR-0021](ADR-0021-owners-as-type-arguments.md) | Owners as type arguments: generic code for objects, and `List<T>`, `Stack<T>`, `Queue<T>` and `Dictionary<K, V>` of objects |
 | [ADR-0022](ADR-0022-continuous-integration.md) | Continuous integration on GitHub Actions |
 | [ADR-0023](ADR-0023-library.md) | `List<T>`, `Stack<T>`, `Queue<T>` and more of `Math` |
