@@ -13,8 +13,9 @@
 # The SDK comes from builds.dotnet.microsoft.com, which is not on the default network allowlist. Add it under
 # Network access > Limited > Allowed domains, and keep "Allow package managers" checked.
 #
-# This only prepares the VM. On Linux, steps 5 and 6 of ADR-0015 are done on their own branches but not merged, and step 9 is
-# open, so part of the integration tests fail there (docs/STATUS.md); tools/linux/bootstrap.sh test runs them.
+# This only prepares the VM; tools/linux/bootstrap.sh test runs the tests. Steps 2 to 8 of ADR-0015 are merged into
+# main, and step 9 is open. On a Claude Code cloud VM with the pinned SDK and rustc, the unit and integration tests
+# pass, apart from the Windows-only tests, which are skipped (docs/STATUS.md).
 
 set -uo pipefail
 
@@ -132,7 +133,7 @@ if $session; then
 
   if [ -n "$sdk" ]; then sdk_text="$SDK_VERSION at $sdk"; else sdk_text=missing; fi
   echo "SafeSharp cloud setup: .NET SDK $sdk_text; rustc ${rust:-missing}."
-  echo "On Linux, steps 5 and 6 of ADR-0015 are done on their own branches but not merged into main, and step 9 is open: the unit tests pass, part of the integration tests fail (docs/STATUS.md). Run tools/linux/bootstrap.sh test for the suite here, and the full suite on Windows."
+  echo "Steps 2 to 8 of ADR-0015 are merged into main, and step 9 is open. On a cloud VM like this one, with .NET SDK $SDK_VERSION, rustc $RUST_VERSION and no setup problem below, the unit and integration tests pass, apart from the Windows-only tests, which are skipped (docs/STATUS.md). Run tools/linux/bootstrap.sh test for the suite here, and the full suite on Windows."
   for p in "${problems[@]}"; do echo "Setup problem: $p"; done
 fi
 
