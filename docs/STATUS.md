@@ -47,6 +47,8 @@ Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-21, on commi
 
 Earlier full runs on Windows: 893 and 1,391 tests on 2026-12-18, on the copy with M7 and M8, and before the corrections of the third and of the second M8 review 891 and 1,391, and 883 and 1,380 tests, all passed.
 
+The ADRs of this branch got new numbers on 2026-12-21, which changed 56 lines of comments in `src` and `tests`, and the `expectedReason` of five fixtures, which no test compares. The same command passed before, on bcbc5ff, and after, on 3d86c4e, with the same counts: 987 unit and 1,465 integration tests, none failed or skipped, in about 7 and 6 minutes.
+
 What the suites contain:
 - **Gates:** the sixteen programs in `examples/`, unchanged, through `dotnet build` and natively at O0 and O3, with the same output and exit status. The executables have no CLR header, import only KERNEL32.dll and run with an empty environment.
 - **Fixtures:** 269 programs compared across .NET, native O0 and native O3, and 409 programs that must be rejected with a given code and line. 109 programs must fail in the same way: the same output, then an exception on .NET, and the matching message and exit status 134 natively. The official compiler confirms which of them are valid C#.
