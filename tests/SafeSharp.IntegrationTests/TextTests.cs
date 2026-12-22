@@ -44,6 +44,29 @@ public class TextTests
         Assert.Equal((3, new string([.. bytes.Select(b => (char)b)]), ""), (run.ExitCode, run.StandardOutput, run.StandardError));
     }
 
+    /// <summary>
+    /// The runtime converts a string in chunks of 256 bytes. Strings shorter than one chunk, of exactly one, one byte
+    /// longer, of two, and of several with a rest, all of ASCII, are written as .NET writes them. No fixture writes 256
+    /// characters at once.
+    /// </summary>
+    [Theory]
+    [InlineData(255)]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(512)]
+    [InlineData(700)]
+    public void Long_strings_are_written_whole(int length)
+    {
+        using var directory = new TempDirectory();
+        string text = string.Concat(Enumerable.Range(0, length).Select(i => (char)('a' + i % 26)));
+        string source = directory.Write("p.cs", $$"""static class Program { static int Main() { System.Console.Write("{{text}}"); return 3; } }""");
+
+        var result = DifferentialResult.Run(source);
+
+        Assert.Equal($"exit 3, output '{text}'", result.Managed);
+        Assert.Equal(new DifferentialResult(result.Managed, result.Managed, result.Managed), result);
+    }
+
     [Theory]
     [MemberData(nameof(UnsupportedCharacters))]
     public void Writing_another_character_fails(int level, int character)
