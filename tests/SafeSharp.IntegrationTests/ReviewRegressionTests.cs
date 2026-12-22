@@ -288,9 +288,10 @@ public class ReviewRegressionTests
     }
 
     /// <summary>
-    /// rename(2) replaces whatever the path names. As root, -o /dev/null would replace the device with a regular file,
-    /// and -o /dev/stdout the link. Only a regular file or nothing may be replaced. Here a FIFO, a socket, a folder, and a
-    /// link to /dev/null, which the rename would replace as a link, without harm to /dev/null.
+    /// rename(2) replaces whatever the path names. As root, -o /dev/null would replace the device with a regular file.
+    /// Only a regular file or nothing may be replaced. Here a FIFO, a socket, a folder, and a link to /dev/null, which the
+    /// rename would replace as a link, without harm to /dev/null. stat follows links, so a link to a regular file is still
+    /// replaced as a link: also /dev/stdout, if the standard output is a regular file (see the test after the next).
     /// </summary>
     [Theory]
     [InlineData("emit-mir", "fifo")]
@@ -335,6 +336,58 @@ public class ReviewRegressionTests
         Assert.Equal(Valid, File.ReadAllText(source));
         Assert.Equal(before, Entries(directory));
         Assert.Equal(type, FileType(output));
+    }
+
+    /// <summary>The path is checked again just before the rename: here it becomes a FIFO or a folder while the output is produced.</summary>
+    [Theory]
+    [InlineData("fifo")]
+    [InlineData("folder")]
+    public void Linux_output_path_that_becomes_a_special_file_is_refused_before_the_rename(string kind)
+    {
+        HostTarget.RequireLinux("FIFOs on Linux");
+        using var directory = new TempDirectory();
+        string sourcePath = directory.Write("p.cs", Valid);
+        string output = directory.PathOf("out");
+        using var source = File.OpenRead(sourcePath);
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish(output, source, path =>
+        {
+            File.WriteAllText(path, "output");
+            if (kind == "fifo")
+            {
+                var made = ProcessRunner.Run("/usr/bin/mkfifo", [output], TimeSpan.FromMinutes(1));
+                Assert.True(made.Succeeded, made.AllOutput);
+            }
+            else
+            {
+                Directory.CreateDirectory(output);
+            }
+        }));
+
+        Assert.Equal($"the output file '{output}' exists and is not a regular file", exception.Message);
+        Assert.Equal(kind == "fifo" ? "fifo" : "directory", FileType(output));
+        Assert.Equal(["out", "p.cs"], Directory.GetFileSystemEntries(directory.Root).Select(Path.GetFileName).Order());
+    }
+
+    /// <summary>
+    /// A link to a regular file that is not the source is written as before: the rename replaces the link, and its target
+    /// stays as it was. The type of the output is that of the file the link names.
+    /// </summary>
+    [Fact]
+    public void Linux_output_that_is_a_link_to_a_regular_file_is_replaced_as_a_link()
+    {
+        HostTarget.RequireLinux("links on Linux");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string target = directory.Write("target.mir", "target");
+        File.CreateSymbolicLink(directory.PathOf("link.mir"), target);
+
+        var result = SafeSharpCli.RunIn(directory.Root, "emit-mir", "p.cs", "-o", "link.mir");
+
+        Assert.True(result.Succeeded, result.AllOutput);
+        Assert.Equal(("target", Valid), (File.ReadAllText(target), File.ReadAllText(source)));
+        Assert.Null(new FileInfo(directory.PathOf("link.mir")).LinkTarget);
+        Assert.StartsWith("fn ", File.ReadAllText(directory.PathOf("link.mir")));
     }
 
     /// <summary>The type of a file as stat(1) names it, without following a link.</summary>

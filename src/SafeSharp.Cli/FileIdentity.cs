@@ -5,7 +5,8 @@ using Microsoft.Win32.SafeHandles;
 namespace SafeSharp.Cli;
 
 /// <summary>
-/// The device and inode of a file, on Linux x64 with glibc. .NET has no public API for them, so this is a P/Invoke of
+/// The device and inode of a file, and whether it is a regular file, on Linux x64 with glibc. .NET has no public API for
+/// them, so this is a P/Invoke of
 /// glibc's <c>stat</c> and <c>fstat</c>: trusted code at an ABI boundary (ADR-0015, "Implementation of step 7"). Only
 /// <c>st_dev</c>, <c>st_ino</c> and, for the type of the file, <c>st_mode</c> are read. Their layout is that of
 /// <c>bits/struct_stat.h</c> on x86-64, which was
@@ -130,12 +131,12 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
         if (!OperatingSystem.IsLinux() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
         {
             throw new IOException(
-                $"cannot check whether the output file is the source file on {RuntimeInformation.OSDescription} {RuntimeInformation.ProcessArchitecture}");
+                $"cannot check the output file on {RuntimeInformation.OSDescription} {RuntimeInformation.ProcessArchitecture}");
         }
     }
 
     private static IOException Unavailable(Exception exception) =>
-        new($"cannot check whether the output file is the source file: {Glibc} has no stat or fstat ({exception.Message})");
+        new($"cannot check the output file: {Glibc} has no stat or fstat ({exception.Message})");
 
     /// <summary>Three fields of glibc's <c>struct stat</c> on x86-64, in a buffer of its full size.</summary>
     [StructLayout(LayoutKind.Explicit, Size = StatSize)]
