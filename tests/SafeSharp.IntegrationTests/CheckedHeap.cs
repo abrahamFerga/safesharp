@@ -19,6 +19,12 @@ internal sealed record CheckedRun(ProcessResult Process, long? Allocated, long? 
 /// clean up after a program with a million of them, and nothing could interrupt that. There is also a limit for the number
 /// of objects.
 /// </para>
+/// <para>
+/// On Linux (ADR-0015) mmap reserves the region with PROT_NONE, mprotect makes the pages of an object accessible and
+/// inaccessible again at its free, and madvise gives their memory back. The region is never unmapped. Unlike Windows, the
+/// Linux heap checks every call to the system: if one fails, it writes its own message and ends with
+/// <see cref="EnvironmentFailure"/>, which the tests report as a failure of the test environment, never as a crash.
+/// </para>
 /// </summary>
 internal static class CheckedHeap
 {
@@ -29,7 +35,42 @@ internal static class CheckedHeap
     private const int MaxObjects = 200_000;
     private const int TooManyObjects = 99;
 
-    private static readonly string Runtime = $$"""
+    /// <summary>
+    /// The status of the Linux heap when the system refuses it something. It is neither 139, the SIGSEGV that the tests of
+    /// crashes expect, nor 134, the status of a failing program, nor <see cref="TooManyObjects"/>.
+    /// </summary>
+    public const int EnvironmentFailure = 125;
+
+    /// <summary>The status of the Linux heap when a program frees an address that the heap did not return.</summary>
+    public const int InvalidFree = 98;
+
+    /// <summary>Starts the message of the Linux heap on standard error. The messages of SafeSharp programs start otherwise.</summary>
+    public const string FailurePrefix = "checked heap: ";
+
+    // The values of glibc's <sys/mman.h> on x86-64 Linux.
+    private const int ProtectionNone = 0; // PROT_NONE
+    private const int ProtectionReadWrite = 0x1 | 0x2; // PROT_READ | PROT_WRITE
+    private const int ReserveFlags = 0x02 | 0x20 | 0x4000; // MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE
+    private const int DoNotNeed = 4; // MADV_DONTNEED
+
+    /// <summary>The size of the base pages of x86-64, which Linux does not change.</summary>
+    private const int PageSize = 4096;
+
+    /// <summary>The address and size of the object's pages, in front of the object.</summary>
+    private const int HeaderSize = 16;
+
+    private const string ReserveFailed = FailurePrefix + "mmap failed";
+    private const string ProtectFailed = FailurePrefix + "mprotect failed";
+    private const string ReleaseFailed = FailurePrefix + "madvise failed";
+    private const string WriteFailed = FailurePrefix + "write failed";
+    private const string TooLarge = FailurePrefix + "an object does not fit into the region";
+    private const string NotAllocated = FailurePrefix + "free of an address that the heap did not allocate";
+    private const string ErrorNumber = ", errno ";
+
+    /// <summary>The emitter gives every function of a Linux module these stack probes (ADR-0015); the heap uses them too.</summary>
+    private const string StackProbes = "attributes #0 = { \"probe-stack\"=\"inline-asm\" }\n";
+
+    private static readonly string WindowsRuntime = $$"""
 
         declare ptr @VirtualAlloc(ptr, i64, i32, i32)
         declare i32 @VirtualFree(ptr, i64, i32)
@@ -112,6 +153,266 @@ internal static class CheckedHeap
         }
         """;
 
+    /// <summary>What the Linux heap calls in glibc. The module may declare some of them itself, but only like this.</summary>
+    private static readonly string[] LinuxDeclarations =
+    [
+        "declare ptr @mmap(ptr, i64, i32, i32, i32, i64)\n",
+        "declare i32 @mprotect(ptr, i64, i32)\n",
+        "declare i32 @madvise(ptr, i64, i32)\n",
+        "declare ptr @__errno_location()\n",
+        "declare i64 @write(i32, ptr, i64)\n",
+        "declare void @_exit(i32)\n",
+    ];
+
+    /// <summary>
+    /// The heap of <see cref="WindowsRuntime"/> on glibc. Each live object needs two mappings, its pages and the guard page
+    /// behind them, so vm.max_map_count, usually 65,530, allows about 32,750 live objects. The pages of a freed object
+    /// must merge again with the mappings around them, or every object ever written would keep a mapping. Two things make
+    /// that possible. MAP_NORESERVE: without it, the kernel accounts the pages that mprotect makes writable and marks them,
+    /// and marked mappings do not merge with unmarked ones. And the first page is written once at the start, which gives
+    /// the whole region one anon_vma that every later split shares; otherwise each object written next to untouched pages
+    /// gets an anon_vma of its own, and mappings with different ones do not merge. Objects start behind that page.
+    /// MAP_FAILED is -1, not null. A size that does not fit into the region, also one whose product overflows, is refused
+    /// before any arithmetic on addresses. A free checks the header before it trusts it. The counters are written with one
+    /// write, after the program.
+    /// </summary>
+    private static readonly string LinuxRuntime = $$"""
+
+        @checked_allocated = internal global i64 0
+        @checked_freed = internal global i64 0
+        @checked_start = internal global ptr null
+        @checked_place = internal global ptr null
+        @checked_end = internal global ptr null
+        @checked_mmap_failed = internal constant [{{ReserveFailed.Length}} x i8] c"{{ReserveFailed}}"
+        @checked_mprotect_failed = internal constant [{{ProtectFailed.Length}} x i8] c"{{ProtectFailed}}"
+        @checked_madvise_failed = internal constant [{{ReleaseFailed.Length}} x i8] c"{{ReleaseFailed}}"
+        @checked_write_failed = internal constant [{{WriteFailed.Length}} x i8] c"{{WriteFailed}}"
+        @checked_too_large = internal constant [{{TooLarge.Length}} x i8] c"{{TooLarge}}"
+        @checked_not_allocated = internal constant [{{NotAllocated.Length}} x i8] c"{{NotAllocated}}"
+        @checked_errno = internal constant [{{ErrorNumber.Length}} x i8] c"{{ErrorNumber}}"
+
+        define internal ptr @checked_digits(i64 %value, ptr %end) #0 {
+        entry:
+          br label %digit
+        digit:
+          %rest = phi i64 [ %value, %entry ], [ %next_rest, %digit ]
+          %after = phi ptr [ %end, %entry ], [ %place, %digit ]
+          %remainder = urem i64 %rest, 10
+          %next_rest = udiv i64 %rest, 10
+          %code = add i64 %remainder, 48
+          %character = trunc i64 %code to i8
+          %place = getelementptr i8, ptr %after, i64 -1
+          store i8 %character, ptr %place
+          %more = icmp ne i64 %next_rest, 0
+          br i1 %more, label %digit, label %done
+        done:
+          ret ptr %place
+        }
+
+        define internal void @checked_fail(ptr %message, i64 %length, i1 %with_errno, i32 %status) #0 {
+        entry:
+          %error = call ptr @__errno_location()
+          %number = load i32, ptr %error
+          %buffer = alloca [32 x i8]
+          %end = getelementptr i8, ptr %buffer, i64 32
+          %line_end = getelementptr i8, ptr %end, i64 -1
+          store i8 10, ptr %line_end
+          %written_message = call i64 @write(i32 2, ptr %message, i64 %length)
+          br i1 %with_errno, label %describe, label %finish
+        describe:
+          %written_label = call i64 @write(i32 2, ptr @checked_errno, i64 {{ErrorNumber.Length}})
+          %wide = zext i32 %number to i64
+          %digits = call ptr @checked_digits(i64 %wide, ptr %line_end)
+          br label %finish
+        finish:
+          %start = phi ptr [ %line_end, %entry ], [ %digits, %describe ]
+          %start_address = ptrtoint ptr %start to i64
+          %end_address = ptrtoint ptr %end to i64
+          %count = sub i64 %end_address, %start_address
+          %written_rest = call i64 @write(i32 2, ptr %start, i64 %count)
+          br label %exit
+        exit:
+          call void @_exit(i32 %status)
+          br label %exit
+        }
+
+        define internal ptr @checked_calloc(i64 %count, i64 %size) #0 {
+        entry:
+          %n = load i64, ptr @checked_allocated
+          %excessive = icmp uge i64 %n, {{MaxObjects}}
+          br i1 %excessive, label %end, label %measure
+        end:
+          call void @_exit(i32 {{TooManyObjects}})
+          br label %end
+        measure:
+          %wide_count = zext i64 %count to i128
+          %wide_size = zext i64 %size to i128
+          %wide_bytes = mul i128 %wide_count, %wide_size
+          %beyond_region = icmp ugt i128 %wide_bytes, {{RegionSize}}
+          br i1 %beyond_region, label %too_large, label %round
+        round:
+          %bytes = trunc i128 %wide_bytes to i64
+          %with_header = add i64 %bytes, {{HeaderSize + PageSize - 1}}
+          %committed = and i64 %with_header, {{-PageSize}}
+          %occupied = add i64 %committed, {{PageSize}}
+          %base = load ptr, ptr @checked_place
+          %region_end = load ptr, ptr @checked_end
+          %base_address = ptrtoint ptr %base to i64
+          %end_address = ptrtoint ptr %region_end to i64
+          %remaining = sub i64 %end_address, %base_address
+          %fits = icmp ule i64 %occupied, %remaining
+          br i1 %fits, label %protect, label %too_large
+        too_large:
+          call void @checked_fail(ptr @checked_too_large, i64 {{TooLarge.Length}}, i1 false, i32 {{EnvironmentFailure}})
+          br label %too_large
+        protect:
+          %next_place = getelementptr i8, ptr %base, i64 %occupied
+          store ptr %next_place, ptr @checked_place
+          %protected = call i32 @mprotect(ptr %base, i64 %committed, i32 {{ProtectionReadWrite}})
+          %refused = icmp ne i32 %protected, 0
+          br i1 %refused, label %cannot_protect, label %place
+        cannot_protect:
+          call void @checked_fail(ptr @checked_mprotect_failed, i64 {{ProtectFailed.Length}}, i1 true, i32 {{EnvironmentFailure}})
+          br label %cannot_protect
+        place:
+          %offset = sub i64 %committed, %bytes
+          %object = getelementptr i8, ptr %base, i64 %offset
+          %base_slot = getelementptr i8, ptr %object, i64 -16
+          store volatile ptr %base, ptr %base_slot, align 1
+          %size_slot = getelementptr i8, ptr %object, i64 -8
+          store volatile i64 %committed, ptr %size_slot, align 1
+          %next = add i64 %n, 1
+          store i64 %next, ptr @checked_allocated
+          ret ptr %object
+        }
+
+        define internal void @checked_free(ptr %object) #0 {
+        entry:
+          %missing = icmp eq ptr %object, null
+          br i1 %missing, label %done, label %check
+        check:
+          %base_slot = getelementptr i8, ptr %object, i64 -16
+          %base = load volatile ptr, ptr %base_slot, align 1
+          %size_slot = getelementptr i8, ptr %object, i64 -8
+          %committed = load volatile i64, ptr %size_slot, align 1
+          %start = load ptr, ptr @checked_start
+          %place = load ptr, ptr @checked_place
+          %start_address = ptrtoint ptr %start to i64
+          %place_address = ptrtoint ptr %place to i64
+          %base_address = ptrtoint ptr %base to i64
+          %object_address = ptrtoint ptr %object to i64
+          %base_offset = and i64 %base_address, {{PageSize - 1}}
+          %size_offset = and i64 %committed, {{PageSize - 1}}
+          %available = sub i64 %place_address, %base_address
+          %object_offset = sub i64 %object_address, %base_address
+          %whole_pages = icmp eq i64 %base_offset, 0
+          %whole_size = icmp eq i64 %size_offset, 0
+          %some_pages = icmp ne i64 %committed, 0
+          %after_start = icmp uge i64 %base_address, %start_address
+          %before_place = icmp ult i64 %base_address, %place_address
+          %allocated_pages = icmp ule i64 %committed, %available
+          %after_header = icmp uge i64 %object_offset, {{HeaderSize}}
+          %inside_pages = icmp ule i64 %object_offset, %committed
+          %valid1 = and i1 %whole_pages, %whole_size
+          %valid2 = and i1 %valid1, %some_pages
+          %valid3 = and i1 %valid2, %after_start
+          %valid4 = and i1 %valid3, %before_place
+          %valid5 = and i1 %valid4, %allocated_pages
+          %valid6 = and i1 %valid5, %after_header
+          %valid = and i1 %valid6, %inside_pages
+          br i1 %valid, label %free, label %invalid
+        invalid:
+          call void @checked_fail(ptr @checked_not_allocated, i64 {{NotAllocated.Length}}, i1 false, i32 {{InvalidFree}})
+          br label %invalid
+        free:
+          %protected = call i32 @mprotect(ptr %base, i64 %committed, i32 {{ProtectionNone}})
+          %refused = icmp ne i32 %protected, 0
+          br i1 %refused, label %cannot_protect, label %release
+        cannot_protect:
+          call void @checked_fail(ptr @checked_mprotect_failed, i64 {{ProtectFailed.Length}}, i1 true, i32 {{EnvironmentFailure}})
+          br label %cannot_protect
+        release:
+          %released = call i32 @madvise(ptr %base, i64 %committed, i32 {{DoNotNeed}})
+          %kept = icmp ne i32 %released, 0
+          br i1 %kept, label %cannot_release, label %count
+        cannot_release:
+          call void @checked_fail(ptr @checked_madvise_failed, i64 {{ReleaseFailed.Length}}, i1 true, i32 {{EnvironmentFailure}})
+          br label %cannot_release
+        count:
+          %n = load i64, ptr @checked_freed
+          %next = add i64 %n, 1
+          store i64 %next, ptr @checked_freed
+          br label %done
+        done:
+          ret void
+        }
+
+        define internal void @checked_report() #0 {
+        entry:
+          %buffer = alloca [64 x i8]
+          %end = getelementptr i8, ptr %buffer, i64 64
+          %freed = load i64, ptr @checked_freed
+          %freed_digits = call ptr @checked_digits(i64 %freed, ptr %end)
+          %separator = getelementptr i8, ptr %freed_digits, i64 -1
+          store i8 47, ptr %separator
+          %allocated = load i64, ptr @checked_allocated
+          %allocated_digits = call ptr @checked_digits(i64 %allocated, ptr %separator)
+          %marker = getelementptr i8, ptr %allocated_digits, i64 -1
+          store i8 {{(int)Marker}}, ptr %marker
+          %start_address = ptrtoint ptr %marker to i64
+          %end_address = ptrtoint ptr %end to i64
+          %length = sub i64 %end_address, %start_address
+          %written = call i64 @write(i32 1, ptr %marker, i64 %length)
+          %complete = icmp eq i64 %written, %length
+          br i1 %complete, label %done, label %incomplete
+        incomplete:
+          %refused = icmp eq i64 %written, -1
+          call void @checked_fail(ptr @checked_write_failed, i64 {{WriteFailed.Length}}, i1 %refused, i32 {{EnvironmentFailure}})
+          br label %incomplete
+        done:
+          ret void
+        }
+
+        define i32 @main() #0 {
+        entry:
+          %region = call ptr @mmap(ptr null, i64 {{RegionSize}}, i32 {{ProtectionNone}}, i32 {{ReserveFlags}}, i32 -1, i64 0)
+          %address = ptrtoint ptr %region to i64
+          %refused = icmp eq i64 %address, -1
+          br i1 %refused, label %cannot_reserve, label %run
+        cannot_reserve:
+          call void @checked_fail(ptr @checked_mmap_failed, i64 {{ReserveFailed.Length}}, i1 true, i32 {{EnvironmentFailure}})
+          br label %cannot_reserve
+        run:
+          %opened = call i32 @mprotect(ptr %region, i64 {{PageSize}}, i32 {{ProtectionReadWrite}})
+          %open_refused = icmp ne i32 %opened, 0
+          br i1 %open_refused, label %cannot_protect, label %prime
+        cannot_protect:
+          call void @checked_fail(ptr @checked_mprotect_failed, i64 {{ProtectFailed.Length}}, i1 true, i32 {{EnvironmentFailure}})
+          br label %cannot_protect
+        prime:
+          store volatile i8 1, ptr %region
+          %closed = call i32 @mprotect(ptr %region, i64 {{PageSize}}, i32 {{ProtectionNone}})
+          %close_refused = icmp ne i32 %closed, 0
+          br i1 %close_refused, label %cannot_protect, label %release
+        release:
+          %released = call i32 @madvise(ptr %region, i64 {{PageSize}}, i32 {{DoNotNeed}})
+          %kept = icmp ne i32 %released, 0
+          br i1 %kept, label %cannot_release, label %start
+        cannot_release:
+          call void @checked_fail(ptr @checked_madvise_failed, i64 {{ReleaseFailed.Length}}, i1 true, i32 {{EnvironmentFailure}})
+          br label %cannot_release
+        start:
+          %first = getelementptr i8, ptr %region, i64 {{PageSize}}
+          store ptr %first, ptr @checked_start
+          store ptr %first, ptr @checked_place
+          %region_end = getelementptr i8, ptr %region, i64 {{RegionSize}}
+          store ptr %region_end, ptr @checked_end
+          %status = call i32 @checked_program()
+          call void @checked_report()
+          ret i32 %status
+        }
+        """;
+
     private static readonly Lazy<NativeToolchain> Toolchain = new(NativeToolchain.Locate);
 
     public static CheckedRun Run(string source, OptimizationLevel level, string input = "") => RunModule(EmitModule(source), level, input);
@@ -126,7 +427,13 @@ internal static class CheckedHeap
         return File.ReadAllText(module);
     }
 
-    public static CheckedRun RunModule(string module, OptimizationLevel level, string input = "")
+    public static CheckedRun RunModule(string module, OptimizationLevel level, string input = "") =>
+        Judge(Execute(Instrument(module), level, input));
+
+    /// <summary>The module with the checked heap of this host in place of calloc and free.</summary>
+    public static string Instrument(string module) => Instrument(module, HostTarget.Target);
+
+    public static string Instrument(string module, NativeTarget target)
     {
         // The functions are renamed so that LLVM does not apply what it knows about the real ones.
         string instrumented = module;
@@ -137,20 +444,31 @@ internal static class CheckedHeap
             .Replace("@calloc(", "@checked_calloc(", StringComparison.Ordinal)
             .Replace("@free(", "@checked_free(", StringComparison.Ordinal);
 
-        // A program without a heap and without output does not need this function itself.
-        const string Write = "declare i32 @_write(i32, ptr, i32)\n";
-        string write = instrumented.Contains(Write, StringComparison.Ordinal) ? "" : Write;
-        var process = Execute(instrumented + Runtime + write, level, input);
-        Assert.False(
-            process.ExitCode == TooManyObjects && !process.StandardOutput.Contains(Marker, StringComparison.Ordinal),
-            $"the program creates more than {MaxObjects} objects, which is too much for the checked heap");
-        if (process.StandardOutput.Split(Marker) is not [var output, var counters])
+        if (target == NativeTarget.WindowsX64)
         {
-            return new CheckedRun(process, null, null);
+            // A program without a heap and without output does not need this function itself.
+            const string Write = "declare i32 @_write(i32, ptr, i32)\n";
+            string write = instrumented.Contains(Write, StringComparison.Ordinal) ? "" : Write;
+            return instrumented + WindowsRuntime + write;
         }
 
-        long[] counts = [.. counters.Split('/').Select(c => long.Parse(c, CultureInfo.InvariantCulture))];
-        return new CheckedRun(process with { StandardOutput = output }, counts[0], counts[1]);
+        Assert.Equal(NativeTarget.LinuxX64, target);
+        Assert.Equal(PageSize, Environment.SystemPageSize);
+        Assert.Contains(StackProbes, instrumented, StringComparison.Ordinal);
+        return instrumented + LinuxRuntime + "\n" + string.Concat(LinuxDeclarations.Select(Declare));
+
+        // The module may already declare what the heap needs, but not differently.
+        string Declare(string declaration)
+        {
+            if (instrumented.Contains(declaration, StringComparison.Ordinal))
+            {
+                return "";
+            }
+
+            string symbol = declaration[declaration.IndexOf('@')..(declaration.IndexOf('(') + 1)];
+            Assert.False(instrumented.Contains(symbol, StringComparison.Ordinal), $"the module uses {symbol} but not as '{declaration.Trim()}'");
+            return declaration;
+        }
 
         void Replace(string oldText, string newText)
         {
@@ -159,11 +477,44 @@ internal static class CheckedHeap
         }
     }
 
+    /// <summary>
+    /// Separates the output of an instrumented program from the counters. A failure of the checked heap itself, or a
+    /// program that needs more objects than it has, fails the test.
+    /// </summary>
+    public static CheckedRun Judge(ProcessResult process)
+    {
+        Assert.False(
+            process.ExitCode == TooManyObjects && !process.StandardOutput.Contains(Marker, StringComparison.Ordinal),
+            $"the program creates more than {MaxObjects} objects, which is too much for the checked heap");
+        Assert.False(
+            IsEnvironmentFailure(process),
+            $"the checked heap failed, which is a failure of the test environment, not of the program: {process.StandardError.Trim()}");
+        Assert.False(
+            IsHeapFailure(process, InvalidFree),
+            $"the program freed an address that the checked heap did not allocate: {process.StandardError.Trim()}");
+        if (process.StandardOutput.Split(Marker) is not [var output, var counters])
+        {
+            return new CheckedRun(process, null, null);
+        }
+
+        long[] counts = [.. counters.Split('/').Select(c => long.Parse(c, CultureInfo.InvariantCulture))];
+        return new CheckedRun(process with { StandardOutput = output }, counts[0], counts[1]);
+    }
+
+    public static bool IsEnvironmentFailure(ProcessResult process) => IsHeapFailure(process, EnvironmentFailure);
+
+    /// <summary>The status, and a line of standard error that starts with <see cref="FailurePrefix"/>.</summary>
+    public static bool IsHeapFailure(ProcessResult process, int status) =>
+        process.ExitCode == status && $"\n{process.StandardError}".Contains($"\n{FailurePrefix}", StringComparison.Ordinal);
+
     public static ProcessResult Execute(string module, OptimizationLevel level, string input = "")
     {
         using var directory = new TempDirectory();
         string executable = directory.PathOf("program.exe");
-        new NativeBackend(Toolchain.Value).Build(module, level, executable);
+        Build(module, level, executable);
         return NativeProgram.Execute(executable, input);
     }
+
+    public static void Build(string module, OptimizationLevel level, string executable) =>
+        new NativeBackend(Toolchain.Value).Build(module, level, executable);
 }

@@ -12,6 +12,12 @@ internal static class HostTarget
     /// <summary>What .NET writes at the end of a line on this host.</summary>
     public static string LineEnd => IsWindows ? "\r\n" : "\n";
 
+    /// <summary>
+    /// The exit status of a program that accessed memory that it may not access: STATUS_ACCESS_VIOLATION on Windows, SIGSEGV
+    /// (128 + 11) on Linux. On Linux it also means a full stack (ADR-0015).
+    /// </summary>
+    public static int InvalidAccess => IsWindows ? unchecked((int)0xC0000005) : 139;
+
     /// <summary>The file name of a program on this host.</summary>
     public static string Executable(string name) => IsWindows ? $"{name}.exe" : name;
 

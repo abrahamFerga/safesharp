@@ -6,8 +6,6 @@ namespace SafeSharp.IntegrationTests;
 /// <summary>Accepted programs free every object exactly once and never touch an object after its free.</summary>
 public class CheckedHeapTests
 {
-    private const int AccessViolation = unchecked((int)0xC0000005);
-
     private static readonly IReadOnlyDictionary<string, Fixture> Fixtures =
         Fixture.Load("differential").Where(f => f.Value.Stage != "M1").ToDictionary();
 
@@ -161,7 +159,7 @@ public class CheckedHeapTests
     {
         var run = CheckedHeap.RunModule(module, level);
 
-        Assert.Equal(AccessViolation, run.Process.ExitCode);
+        Assert.Equal(HostTarget.InvalidAccess, run.Process.ExitCode);
         Assert.Null(run.Allocated);
     }
 
