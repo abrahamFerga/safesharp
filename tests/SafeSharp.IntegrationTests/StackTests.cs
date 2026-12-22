@@ -64,7 +64,7 @@ public class StackTests
                     }
                     else if (shape == 5)
                     {
-                        // The way to the next tree leads through an element of an array of trees, see ADR-0018.
+                        // The way to the next tree leads through an element of an array of trees, see ADR-0026.
                         end.Kids = new Tree?[2];
                         end.Kids[0] = new Tree();
                         end = ref end.Kids[1];

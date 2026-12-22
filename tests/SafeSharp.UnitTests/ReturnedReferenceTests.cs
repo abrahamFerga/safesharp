@@ -3,7 +3,7 @@ using SafeSharp.IR;
 
 namespace SafeSharp.UnitTests;
 
-/// <summary>Methods, properties and indexers that return references, see ADR-0017, through the frontend and all analyses.</summary>
+/// <summary>Methods, properties and indexers that return references, see ADR-0025, through the frontend and all analyses.</summary>
 public class ReturnedReferenceTests
 {
     private const string Prelude = """
@@ -28,6 +28,7 @@ public class ReturnedReferenceTests
         static ref Box? Find(ref Box? slot, int key) { if (slot == null || slot.Value == key) { return ref slot; } return ref Find(ref slot.Next, key); }
         static int Add(ref int t, int v) { t = t + v; return t; }
         static int Take(Box b) => b.Value;
+        static ref readonly Box Look(ref Box b) => ref b;
         static int Main() { int x = 1; var b = new Box(); return F(new Box(), 2, true, ref x, ref b); }
         static int F(Box p, int n, bool c, ref int r, ref Box q) {
 
@@ -60,6 +61,9 @@ public class ReturnedReferenceTests
     [InlineData("ref int a = ref Either(c, ref n, ref r); a = 3; n = 4; return r + n;")]
     [InlineData("int v = First(ref n, ref r); n = v + 1; return n;")]
     [InlineData("ref readonly int a = ref Larger(in n, in r); int v = a; n = v; return n;")]
+
+    // A 'ref readonly' result can be read, also behind it.
+    [InlineData("return Look(ref q).Value + Look(ref q).Items[1] + (Look(ref q).Next == null ? 0 : 1);")]
 
     // Objects lend their parts.
     [InlineData("p.Slot() = 3; return p.View() + p.Slot();")]
@@ -101,6 +105,13 @@ public class ReturnedReferenceTests
     [InlineData("ref int a = ref Again(ref n, ref r); r = 2; a = 3; return n;", "SS208 r = 2")]
     [InlineData("return Add(ref First(ref n, ref r), n);", "SS208 n);")]
     [InlineData("ref int a = ref First(ref n, ref n); a = 3; return n;", "SS202 n); a")]
+
+    // A 'ref readonly' result protects everything behind it, as 'in' does (ADR-0009).
+    [InlineData("Look(ref q).Value++; return 0;", "SS209 Look(ref q).Value")]
+    [InlineData("Look(ref q).Next!.Value = 1; return 0;", "SS209 Look(ref q).Next!.Value")]
+    [InlineData("Look(ref q).Items[0]++; return 0;", "SS209 Look(ref q).Items[0]")]
+    [InlineData("var x = Look(ref q).Next; return 0;", "SS209 Look(ref q).Next")]
+    [InlineData("Look(ref q).Slot() = 2; return 0;", "SS209 Look(ref q)")]
 
     // And the whole object that lends a part of itself.
     [InlineData("ref int a = ref p.Slot(); Take(p); a = 3; return 0;", "SS201 p); a")]

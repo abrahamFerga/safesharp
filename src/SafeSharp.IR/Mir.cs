@@ -75,7 +75,7 @@ public enum MirTypeKind
 /// </param>
 /// <param name="IsLent">
 /// For a reference to an owner: whether it stands for the object itself, which C# lends, and not for the place of its
-/// owner, see ADR-0017. Nothing can replace, move or take the owner through it.
+/// owner, see ADR-0025. Nothing can replace, move or take the owner through it.
 /// </param>
 public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType? Element = null, bool IsLent = false)
 {
@@ -169,7 +169,7 @@ public enum MirLocalKind
 
 /// <param name="IsScoped">
 /// For a reference parameter: whether the caller lends the place only for the call, so that the method cannot return a
-/// reference to it. In C#, <c>scoped</c> and <c>out</c> parameters, and <c>this</c> of a struct, see ADR-0017.
+/// reference to it. In C#, <c>scoped</c> and <c>out</c> parameters, and <c>this</c> of a struct, see ADR-0025.
 /// </param>
 public sealed record MirLocal(LocalId Id, MirType Type, MirLocalKind Kind, string? Name, bool IsScoped = false);
 
@@ -202,7 +202,12 @@ public abstract record MirProjection
     /// Whether the source claims with <c>!</c> that there is an object, so that the compiler needs no proof. Not a part
     /// of the identity of the place.
     /// </param>
-    public sealed record NonNull(bool IsAsserted = false) : MirProjection
+    /// <param name="IsReferenced">
+    /// Whether a reference of a type without <c>?</c> refers to the object here. C# does not check for null when it takes
+    /// a reference, also not after <c>!</c>, so this needs a proof. Not a part of the identity of the place; only messages
+    /// use it.
+    /// </param>
+    public sealed record NonNull(bool IsAsserted = false, bool IsReferenced = false) : MirProjection
     {
         public bool Equals(NonNull? other) => other is not null;
 
@@ -240,7 +245,8 @@ public readonly struct Place(LocalId root, ImmutableArray<MirProjection> path) :
 
     public Place Element(LocalId index) => new(Root, Path.Add(new MirProjection.Index(index)));
 
-    public Place NonNull(bool isAsserted = false) => new(Root, Path.Add(new MirProjection.NonNull(isAsserted)));
+    public Place NonNull(bool isAsserted = false, bool isReferenced = false) =>
+        new(Root, Path.Add(new MirProjection.NonNull(isAsserted, isReferenced)));
 
     /// <summary>The place that the first projections lead to.</summary>
     public Place Prefix(int length) => new(Root, Path[..length]);
@@ -251,6 +257,15 @@ public readonly struct Place(LocalId root, ImmutableArray<MirProjection> path) :
     /// <summary>Whether this is the other place or a part of it. Elements are only the same if the index local is.</summary>
     public bool IsWithin(Place container) =>
         Root == container.Root && Path.Length >= container.Path.Length && Path.Take(container.Path.Length).SequenceEqual(container.Path);
+
+    /// <summary>
+    /// Whether this can be the other place or a part of it at run time. Two elements of the same array can be the same,
+    /// whatever their index locals are.
+    /// </summary>
+    public bool MayBeWithin(Place container) =>
+        Root == container.Root
+        && Path.Length >= container.Path.Length
+        && Path.Zip(container.Path).All(p => p.First == p.Second || p is (MirProjection.Index, MirProjection.Index));
 
     /// <summary>The place that has the same position in <paramref name="to"/> as this one has in <paramref name="from"/>.</summary>
     public Place Rebase(Place from, Place to) => IsWithin(from)
@@ -408,7 +423,7 @@ public abstract record MirRvalue
     public sealed record Borrow(Place Place, bool IsExclusive, bool IsWidened = false, bool IsLent = false) : MirRvalue;
 
     /// <summary>
-    /// A lent reference to a place that always holds null, for a method that lends an object or null, see ADR-0017. It
+    /// A lent reference to a place that always holds null, for a method that lends an object or null, see ADR-0025. It
     /// starts no loan.
     /// </summary>
     /// <param name="Referent">An owner that can be null.</param>
@@ -420,8 +435,11 @@ public abstract record MirRvalue
     /// </summary>
     public sealed record Hold(Place Place) : MirRvalue
     {
-        /// <summary>Whether a change of the other place can move or replace the owner.</summary>
-        public bool Forbids(Place changed) => Place.IsWithin(changed.WithoutNonNull());
+        /// <summary>
+        /// Whether a change of the other place can move or replace the owner. A change of any element of an array on the
+        /// way to the owner can, because its index can be the same, see ADR-0026.
+        /// </summary>
+        public bool Forbids(Place changed) => Place.MayBeWithin(changed.WithoutNonNull());
     }
 
     /// <summary>Takes the owner out of a part of a place that can be null, and leaves null there.</summary>
@@ -532,7 +550,7 @@ public sealed record MirBlock(ImmutableArray<MirStatement> Statements, MirTermin
 
 /// <param name="Name">Unique within a program: containing type, method name and parameter types.</param>
 /// <param name="ReturnType">
-/// A value, or a reference that refers to a place behind one of the reference parameters that are not scoped, see ADR-0017.
+/// A value, or a reference that refers to a place behind one of the reference parameters that are not scoped, see ADR-0025.
 /// </param>
 public sealed record MirMethod(
     MethodId Id,

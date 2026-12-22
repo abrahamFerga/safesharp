@@ -244,6 +244,19 @@ public class MirVerifierExtensionTests
 
         // A new array has null in every element, so the elements must be able to be null.
         Check("has invalid type", [MirType.Array(Node)], Zero);
+
+        // A hold of an element forbids replacing any element of the array, because two indexes can be equal. What is in
+        // the objects can still change.
+        var other = new Place(new LocalId(1)).Element(new LocalId(5));
+        MirType[] held = [.. types, MirType.Int32, MirType.Hold, MirType.Reference(Maybe, isExclusive: true)];
+        MirStatement[] hold = [.. start, new MirStatement.Replace(element, Move(4)), Set(5, MirOperand.ConstInt32(1)), Assign(6, new MirRvalue.Hold(element))];
+        Check(null, held, [.. hold, Set(other.NonNull().Field(new FieldId(0)), MirOperand.ConstInt32(5)), End(6), Drop(1), Zero]);
+        Check("exclusive borrow of _1[_5] during a hold of _1[_2]", held, [.. hold, Borrow(7, other, true), End(7), End(6), Drop(1), Zero]);
+        Check("write to _1[_5] during a hold of _1[_2]", held, [.. hold, new MirStatement.Replace(other, new MirOperand.ConstNull(Maybe)), End(6), Drop(1), Zero]);
+        Check(
+            "hold of _1[_2] conflicts with the loan of _1[_5]",
+            held,
+            [.. start, new MirStatement.Replace(element, Move(4)), Set(5, MirOperand.ConstInt32(1)), Borrow(7, other, true), Assign(6, new MirRvalue.Hold(element)), End(6), End(7), Drop(1), Zero]);
     }
 
     [Fact]
@@ -500,7 +513,7 @@ public class MirVerifierExtensionTests
     /// <param name="types">Of the locals after the return value, which is an int.</param>
     private static void Check(string? error, MirType[] types, params MirStatement[] statements)
     {
-        MirType[] all = [.. types, .. Enumerable.Repeat(Box, Spare - types.Length)];
+        MirType[] all = [.. types, .. Enumerable.Repeat(Box, Math.Max(0, Spare - types.Length))];
         var program = new MirProgram(
             [.. Classes],
             [

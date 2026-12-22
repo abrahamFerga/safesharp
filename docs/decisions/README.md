@@ -19,11 +19,11 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0013](ADR-0013-generics.md) | Generics |
 | [ADR-0014](ADR-0014-nullable-owners.md) | Owners that can be null, lists and trees |
 | [ADR-0015](ADR-0015-linux-x64-target.md) | A second native target, Linux x64 |
-| [ADR-0016](ADR-0016-dictionaries-and-sets.md) | `Dictionary<K, V>`, `HashSet<T>`, searching and sorting |
-| [ADR-0017](ADR-0017-lifetimes.md) | Lifetimes: loans that end at their last use, returned references, lent objects |
-| [ADR-0018](ADR-0018-arrays-of-owners.md) | Arrays of objects |
 | [ADR-0019](ADR-0019-errors-of-reading-and-writing.md) | Errors of reading and writing are failures (implemented on Linux and Windows) |
 | [ADR-0022](ADR-0022-continuous-integration.md) | Continuous integration on GitHub Actions |
 | [ADR-0023](ADR-0023-library.md) | `List<T>`, `Stack<T>`, `Queue<T>` and more of `Math` |
+| [ADR-0024](ADR-0024-dictionaries-and-sets.md) | `Dictionary<K, V>`, `HashSet<T>`, searching and sorting |
+| [ADR-0025](ADR-0025-lifetimes.md) | Lifetimes: loans that end at their last use, returned references, lent objects |
+| [ADR-0026](ADR-0026-arrays-of-owners.md) | Arrays of objects |
 
-Numbers: ADR-0016 to ADR-0018 and the library decision were written on the branches `m7`, `m8` and `m7s3`, in parallel with ADR-0015 for Linux x64 on `main`, and both lines used the number 0015. When `m7s3` was merged into `main` on 2026-12-22, the library decision became ADR-0023, after every number in use; ADR-0016 to ADR-0018 kept theirs. Texts written on those branches before the merge, such as commit messages, call it ADR-0015. ADR-0020 and ADR-0021 are not used in `main`. According to the Claude session on the owner's Windows computer, unpushed local heads of those branches number the four decisions ADR-0023 to ADR-0026, and unpushed proposals use ADR-0020 and ADR-0021; the numbers here may change when those are merged.
+Numbers: the decisions on the library, on dictionaries and sets, on lifetimes and on arrays of objects were written on the branches `m7`, `m8` and `m7s3`, in parallel with ADR-0015 for Linux x64 on `main`, and both lines used the number 0015; the branches numbered the other three ADR-0016 to ADR-0018. On 2026-12-21 the local heads of those branches, on the owner's Windows computer, renumbered the four ADR-0023 to ADR-0026, after every number in use or proposed then. The older heads pushed to GitHub were merged into `main` first, on 2026-12-22, with the library decision as ADR-0023 and the other three still ADR-0016 to ADR-0018; the merge of the local heads the same day gave those ADR-0024 to ADR-0026. ADR-0016 to ADR-0018 are no longer used. Texts written before, such as commit messages and the records in `docs/reviews`, keep the old numbers.

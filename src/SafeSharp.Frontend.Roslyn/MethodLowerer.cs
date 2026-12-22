@@ -39,7 +39,7 @@ internal sealed partial class MethodLowerer
     /// <summary>The object or struct of an instance method.</summary>
     private readonly Place? _this;
 
-    /// <summary>For a method that lends an object: whether this version lends it exclusively, see ADR-0017.</summary>
+    /// <summary>For a method that lends an object: whether this version lends it exclusively, see ADR-0025.</summary>
     private readonly bool _lendsExclusively;
 
     /// <summary>The new object or struct that an object initializer is filling.</summary>
@@ -51,6 +51,15 @@ internal sealed partial class MethodLowerer
 
     /// <summary>Variables of loops whose changes are already reported, because the loop cannot change its array.</summary>
     private readonly HashSet<ILocalSymbol> _reportedAsShared = new(SymbolEqualityComparer.Default);
+
+    /// <summary>
+    /// The temporaries with a shared reference that a call returns, by the call: of a method, property or indexer that
+    /// returns with <c>ref readonly</c>, or that lends an object only for reading. These have no name for messages.
+    /// </summary>
+    private readonly Dictionary<LocalId, IOperation> _sharedResults = [];
+
+    /// <summary>The temporaries of <see cref="_sharedResults"/> whose change is already reported where they were lent.</summary>
+    private readonly HashSet<LocalId> _reportedResults = [];
 
     private MethodLowerer(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively)
     {
@@ -79,7 +88,7 @@ internal sealed partial class MethodLowerer
 
     /// <summary>
     /// The type of what a method returns: a value, or a reference for a method that returns one or lends an object, see
-    /// ADR-0017.
+    /// ADR-0025.
     /// </summary>
     /// <param name="method">With type arguments, not type parameters.</param>
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller asks to change it.</param>

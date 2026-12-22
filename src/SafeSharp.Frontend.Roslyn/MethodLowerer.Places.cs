@@ -27,7 +27,7 @@ internal sealed partial class MethodLowerer
         && SubsetTypes.BackingField(property.OriginalDefinition) is null
         && property.RefKind == RefKind.None;
 
-    /// <summary>Whether the expression calls a method, property or indexer that returns a reference, see ADR-0017.</summary>
+    /// <summary>Whether the expression calls a method, property or indexer that returns a reference, see ADR-0025.</summary>
     private static bool ReturnsReference(IOperation operation) => operation is
         IInvocationOperation { TargetMethod.RefKind: not RefKind.None } or IPropertyReferenceOperation { Property.RefKind: not RefKind.None };
 
@@ -177,7 +177,7 @@ internal sealed partial class MethodLowerer
 
     /// <summary>
     /// Whether a place is an object that something else owns, which the method can neither give away nor replace, see
-    /// ADR-0017.
+    /// ADR-0025.
     /// </summary>
     private bool IsLentObject(Place place) =>
         place.Path is [MirProjection.Referent] or [MirProjection.Referent, MirProjection.NonNull] && _locals[place.Root.Index].Type.IsLent;
@@ -185,7 +185,7 @@ internal sealed partial class MethodLowerer
     private void ReportLentVariable(ILocalSymbol local, string restriction, IOperation operation) =>
         Report(DiagnosticCodes.MoveOutOfBorrow, $"'{local.Name}' refers to a lent object, so {restriction}", operation);
 
-    /// <summary>Lets a variable with a lent object move on to a part of that object, see ADR-0017.</summary>
+    /// <summary>Lets a variable with a lent object move on to a part of that object, see ADR-0025.</summary>
     private void LowerMoveOn(ISimpleAssignmentOperation assignment, ILocalSymbol local)
     {
         // Also in the object of which a part is taken: n = (b ? n : m)!.Next.
@@ -237,7 +237,7 @@ internal sealed partial class MethodLowerer
     /// enough.
     /// </summary>
     private Place ToReferent(Place place, MirType reference) =>
-        !reference.Referent.IsNullable && TypeOf(place) is { IsNullable: true } ? place.NonNull() : place;
+        !reference.Referent.IsNullable && TypeOf(place) is { IsNullable: true } ? place.NonNull(isReferenced: true) : place;
 
     /// <summary>Lets a reference move on to a part of what it refers to. Validation checked where the new place starts.</summary>
     private void LowerRebind(ISimpleAssignmentOperation assignment)
@@ -256,18 +256,42 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>
-    /// C# protects a variable that <c>in</c> refers to, but not the object or array that this refers to in turn.
+    /// C# protects a variable that <c>in</c> or <c>ref readonly</c> refers to, but not the object or array that this
+    /// refers to in turn. SafeSharp protects them as well, see ADR-0009.
     /// </summary>
-    private void RequireWritable(Place place, IOperation operation, string change = "changed")
+    /// <returns>Whether the place can be changed. If not, an error is reported, here or before.</returns>
+    private bool RequireWritable(Place place, IOperation operation, string change = "changed")
     {
-        if (place.IsReferent && _locals[place.Root.Index] is { Type.Kind: MirTypeKind.SharedReference, Name: { } name }
-            && !_reportedAsShared.Any(v => _variables.TryGetValue(v, out var variable) && variable == place.Root))
+        var root = _locals[place.Root.Index];
+        if (!place.IsReferent || root.Type.Kind != MirTypeKind.SharedReference)
         {
-            Report(
-                DiagnosticCodes.SharedMutation,
-                $"'{operation.Syntax}' cannot be {change} here, because '{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
-                operation);
+            return true;
         }
+
+        if (_reportedAsShared.Any(v => _variables.TryGetValue(v, out var variable) && variable == place.Root) || _reportedResults.Contains(place.Root))
+        {
+            return false;
+        }
+
+        string reason = (root.Name, _sharedResults.GetValueOrDefault(place.Root)) switch
+        {
+            ({ } name, _) => $"'{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
+            (_, { } call) when !root.Type.IsLent => $"'{call.Syntax}' returns a shared reference; use 'ref' instead of 'ref readonly'"
+                + (HasSharedParameter(call) ? ", and instead of 'in' for its parameters" : ""),
+            (_, { } call) => $"'{call.Syntax}' lends its object here only for reading",
+            _ => "it is reached through a shared reference",
+        };
+        Report(DiagnosticCodes.SharedMutation, $"'{operation.Syntax}' cannot be {change} here, because {reason}", operation);
+        return false;
+
+        // C# does not let a method return a reference that allows changes to what it can only read.
+        static bool HasSharedParameter(IOperation call) =>
+            (call switch
+            {
+                IInvocationOperation invocation => invocation.TargetMethod.Parameters,
+                IPropertyReferenceOperation reference => reference.Property.Parameters,
+                _ => [],
+            }).Any(p => p.RefKind is RefKind.In or RefKind.RefReadOnlyParameter);
     }
 
     /// <summary>

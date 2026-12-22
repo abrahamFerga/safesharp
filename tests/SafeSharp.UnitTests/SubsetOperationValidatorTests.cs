@@ -245,7 +245,7 @@ public class SubsetOperationValidatorTests
     [InlineData("static int F(scoped ref Box x, in int[] y) { return 0; }")]
     [InlineData("static int F(string x, char y, Color z, Point p) { return 0; }")]
 
-    // ADR-0017.
+    // ADR-0025.
     [InlineData("static ref int F() { while (true) { } }")]
     [InlineData("static ref readonly Box F(in Box x) => ref x;")]
     public void Accepts_signatures(string member) => Assert.Empty(Validate("return 0;", member));

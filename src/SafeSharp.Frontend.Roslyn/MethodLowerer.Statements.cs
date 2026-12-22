@@ -25,12 +25,12 @@ internal sealed partial class MethodLowerer
 
                 break;
 
-            case IExpressionStatementOperation statement:
-                if (LowerExpression(statement.Operation) is MirOperand.Move unused)
-                {
-                    End(unused.Source);
-                }
+            case IExpressionStatementOperation { Operation: ISimpleAssignmentOperation { Target: IDiscardOperation, Value: var discarded } }:
+                LowerUnused(discarded);
+                break;
 
+            case IExpressionStatementOperation statement:
+                LowerUnused(statement.Operation);
                 break;
 
             case IReturnOperation @return:
@@ -96,7 +96,7 @@ internal sealed partial class MethodLowerer
             }
 
             // A variable with a lent object borrows it. So does a ref variable that walks to the object that the method lends.
-            // See ADR-0017.
+            // See ADR-0025.
             type = isLent
                 ? MirType.Reference(type, isExclusive: _exclusiveLentLocals.Contains(symbol), isLent: true)
                 : MirType.Reference(type, isExclusive: symbol.RefKind == RefKind.Ref && (!_symbols.Effects.IsWalker(symbol) || _lendsExclusively));
@@ -180,7 +180,7 @@ internal sealed partial class MethodLowerer
         Terminate(new MirTerminator.Return());
     }
 
-    /// <summary>What a method that lends an object returns, see ADR-0017.</summary>
+    /// <summary>What a method that lends an object returns, see ADR-0025.</summary>
     private MirRvalue Lend(IOperation returned)
     {
         bool isExclusive = ReturnType.Kind == MirTypeKind.ExclusiveReference;
@@ -302,12 +302,11 @@ internal sealed partial class MethodLowerer
             var place = LowerObject(collection);
             EndGuards(mark);
             KeepTemporaries(mark);
-            // The loop changes an array of objects if it changes an object through its variable, see ADR-0018.
+            // The loop changes an array of objects if it changes an object through its variable, see ADR-0026.
             changes = variables.Any(v => v is not null && _exclusiveLentLocals.Contains(v));
-            if (changes && place.IsReferent && _locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference)
+            if (changes && !RequireWritable(place, collection, "changed through the variable of the loop"))
             {
-                // Reported here once, or already for the method that lends the array. The variable then only shares.
-                RequireWritable(place, collection, "changed through the variable of the loop");
+                // Reported once, here or where the array was lent. The variable then only shares.
                 changes = false;
                 _reportedAsShared.UnionWith(variables.OfType<ILocalSymbol>());
             }

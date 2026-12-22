@@ -1,4 +1,4 @@
-# ADR-0016: Dictionaries, sets, searching and sorting
+# ADR-0024: Dictionaries, sets, searching and sorting
 
 Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements the second step of M7. Extends [ADR-0023](ADR-0023-library.md).
 

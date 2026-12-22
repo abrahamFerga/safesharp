@@ -4,7 +4,7 @@ using SafeSharp.IR;
 namespace SafeSharp.Analysis;
 
 /// <summary>
-/// Borrow checking, as specified in ADR-0009 and ADR-0017. Computes which loans are active at every point and reports
+/// Borrow checking, as specified in ADR-0009 and ADR-0025. Computes which loans are active at every point and reports
 /// every access to a borrowed place that its loans do not permit.
 /// </summary>
 public static class BorrowAnalysis
@@ -308,7 +308,7 @@ public static class BorrowAnalysis
 
         /// <summary>
         /// For a call that returns a reference: the loans of the arguments for reference parameters that are not scoped, now
-        /// held by the result, see ADR-0017.
+        /// held by the result, see ADR-0025.
         /// </summary>
         private IEnumerable<Loan> Transferred(MirTerminator.Call call, LocalId result)
         {
@@ -388,8 +388,43 @@ public static class BorrowAnalysis
             _diagnostics.Add(new CompilerDiagnostic(
                 code,
                 DiagnosticSeverity.Error,
-                $"'{name}' {problem}; the {kind} loan{(borrowed == name ? "" : $" of '{borrowed}'")} from line {origin.StartLine}, column {origin.StartColumn} {Reason(loan.Holder)}",
+                loan.Hold is null
+                    ? $"'{name}' {problem}; the {kind} loan{(borrowed == name ? "" : $" of '{borrowed}'")} from line {origin.StartLine}, column {origin.StartColumn} {Reason(loan.Holder)}"
+                    : $"'{name}' {problem}; C# has already loaded {(borrowed is null ? "the object" : $"'{borrowed}'")} at line {origin.StartLine}, column {origin.StartColumn}, "
+                        + "so it must stay in its place until the assignment, call or index that needs it"
+                        + (MayBeOtherElement(loan.Place, accessed) ? "; the compiler does not tell elements apart by their indexes" : ""),
                 span));
+        }
+
+        /// <summary>
+        /// Whether a hold conflicts with an access only because two indexes are not known to be equal, as in
+        /// <c>a[0]!.Next = Take(ref a[1]);</c>. Only then does the message name the indexes.
+        /// </summary>
+        private bool MayBeOtherElement(Place held, Place accessed) =>
+            held.Path.Zip(accessed.WithoutNonNull().Path).Any(p => p is (MirProjection.Index first, MirProjection.Index second) && !IsSameIndex(first.Local, second.Local));
+
+        /// <summary>
+        /// Whether two indexes are written the same: the same constant, as for <c>a[0]</c> twice, or the same variable, as for
+        /// <c>a[i]</c> twice. Only the message depends on this, so it does not matter that the variable can change between.
+        /// </summary>
+        private bool IsSameIndex(LocalId first, LocalId second) => first == second || (SourceOf(first) is { } source && source == SourceOf(second));
+
+        /// <summary>The constant or variable that a temporary index copies, which is all that it is assigned.</summary>
+        private MirOperand? SourceOf(LocalId local)
+        {
+            if (_method.Locals[local.Index].Name is not null || _method.Blocks.Any(b => b.Terminator is MirTerminator.Call { Destination.Root: var root } && root == local))
+            {
+                return null;
+            }
+
+            var values = _method.Blocks.SelectMany(b => b.Statements).OfType<MirStatement.Assign>().Where(a => a.Destination.Root == local).Take(2).ToArray();
+            return values switch
+            {
+                [{ Destination.IsLocal: true, Value: MirRvalue.Use { Operand: MirOperand.ConstInteger constant } }] => constant,
+                [{ Destination.IsLocal: true, Value: MirRvalue.Use { Operand: MirOperand.Copy { Place: { IsLocal: true, Root: var root } } copy } }]
+                    when _method.Locals[root.Index].Name is not null => copy,
+                _ => null,
+            };
         }
 
         /// <summary>Why a loan is still active.</summary>

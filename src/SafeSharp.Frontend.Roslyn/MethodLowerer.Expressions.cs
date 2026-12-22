@@ -127,6 +127,42 @@ internal sealed partial class MethodLowerer
         _ => throw Unexpected($"a constant of type {value.GetType().Name}"),
     };
 
+    /// <summary>
+    /// An expression statement, or the value of a discard. If it is an owner in a place, such as an element, a field or an
+    /// object that a method lends, C# only loads it, so it stays where it is: this is an access, and not a move, see
+    /// ADR-0026. The same holds for each value of a conditional expression. A new object is freed at once.
+    /// <see cref="MethodEffects"/> infers the same.
+    /// </summary>
+    private void LowerUnused(IOperation operation)
+    {
+        if (operation is IConditionalOperation { IsRef: false, WhenFalse: { } whenFalse } conditional && TypeOf(conditional).IsOwner)
+        {
+            // Only the chosen value is loaded, and it stays where it is.
+            var whenTrueBlock = NewBlock();
+            var whenFalseBlock = NewBlock();
+            var join = NewBlock();
+            LowerCondition(conditional.Condition, whenTrueBlock.Id, whenFalseBlock.Id);
+            _current = whenTrueBlock;
+            LowerUnused(conditional.WhenTrue);
+            GoTo(join);
+            _current = whenFalseBlock;
+            LowerUnused(whenFalse);
+            GoTo(join);
+            _current = join;
+        }
+        else if (TypeOf(operation).IsOwner && IsPlace(operation))
+        {
+            int mark = _open.Count;
+            var place = LowerPlace(operation); // Can end the block, with a call.
+            _current.Statements.Add(new MirStatement.Check(place, SpanOf(operation)));
+            EndTemporaries(mark);
+        }
+        else if (LowerExpression(operation) is MirOperand.Move unused)
+        {
+            End(unused.Source);
+        }
+    }
+
     private MirOperand LowerRead(IOperation operation)
     {
         int mark = _open.Count;
@@ -145,7 +181,7 @@ internal sealed partial class MethodLowerer
 
         if (!type.IsCopy && place.Path.Any(p => p is MirProjection.Index))
         {
-            // The compiler cannot follow which index has a gap, see ADR-0018.
+            // The compiler cannot follow which index has a gap, see ADR-0026.
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,
                 $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts null in its place",
@@ -334,7 +370,14 @@ internal sealed partial class MethodLowerer
         if (operation is IPropertyReferenceOperation { Property: var property } reference && IsComputed(property))
         {
             var access = PrepareAccess(reference, value);
+
+            // A getter that changes its object borrows it exclusively, which a guard of the object forbids. The getter
+            // cannot replace the object, nor anything on the way to it: a method only reaches what its object and its
+            // arguments lead to, and the validator only lets values be the arguments of an indexer here. So the guards end
+            // for the call, and start again for the value.
+            EndGuards(mark);
             before = CallAccessor(access, access.Property.GetMethod!)!;
+            Guard(access.Object, access.Instance, isItself: true, value);
             after = compute(before);
             EndGuards(mark);
             CallAccessor(access, access.Property.SetMethod!, after);
@@ -404,7 +447,7 @@ internal sealed partial class MethodLowerer
                 var value = LowerValue(initializer.ElementValues[i], type.Element!);
                 Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(i)));
 
-                // An object moves into an element, which is still null, see ADR-0018.
+                // An object moves into an element, which is still null, see ADR-0026.
                 _current.Statements.Add(type.Element!.IsOwner
                     ? new MirStatement.Replace(array.Element(index.Root), value, SpanOf(initializer.ElementValues[i]))
                     : new MirStatement.Assign(array.Element(index.Root), new MirRvalue.Use(value)));

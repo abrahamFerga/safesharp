@@ -313,7 +313,7 @@ public static class LlvmEmitter
 
         /// <summary>
         /// Adds the elements of an array of objects of the group to the list of objects that are still to be freed, and
-        /// frees the array, see ADR-0018. So a tree whose nodes have an array of children is freed without recursion.
+        /// frees the array, see ADR-0026. So a tree whose nodes have an array of children is freed without recursion.
         /// </summary>
         private void EmitAddElements(MirClass element, int member, string array, string id)
         {
@@ -349,7 +349,7 @@ public static class LlvmEmitter
 
         /// <summary>
         /// For each class whose objects are elements of an array that is freed somewhere: a function that frees the
-        /// elements in the order of their indices, and then the array, see ADR-0018.
+        /// elements in the order of their indices, and then the array, see ADR-0026.
         /// </summary>
         public void EmitArrayDropFunctions()
         {

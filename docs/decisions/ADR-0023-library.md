@@ -30,9 +30,9 @@ Every program contains its own list. docs/04 asks for `List<T>`, `Stack<T>` and 
 | `Queue<T>` | `Queue()`, `Queue(int)`, `Count`, `Enqueue`, `Dequeue`, `Peek`, `TryDequeue`, `TryPeek`, `Clear`, `ToArray`, `foreach` |
 | `Math` | `Abs`, `Sign`, `Min`, `Max` and `Clamp` for the numeric types of SafeSharp, `Floor`, `Ceiling`, `Truncate`, `Round(double)`, and `Sqrt` from ADR-0011 |
 
-- `T` is a number, `bool`, `char`, an enum, a struct of the program, or `KeyValuePair<K, V>` of such types (ADR-0016): the same rule as for the elements of arrays.
+- `T` is a number, `bool`, `char`, an enum, a struct of the program, or `KeyValuePair<K, V>` of such types (ADR-0024): the same rule as for the elements of arrays.
 - The capacity is observable, so it grows exactly as in .NET: 4, then twice the last one.
-- A member that compares elements, such as `Contains`, needs the equality of .NET for every type. Step 2 of M7 added them ([ADR-0016](ADR-0016-dictionaries-and-sets.md)), because `Dictionary` and `HashSet` need the same.
+- A member that compares elements, such as `Contains`, needs the equality of .NET for every type. Step 2 of M7 added them ([ADR-0024](ADR-0024-dictionaries-and-sets.md)), because `Dictionary` and `HashSet` need the same.
 - `Math.Pow`, `Math.Sin` and similar functions are not exactly specified. They depend on the C runtime and stay rejected.
 
 ### Ownership

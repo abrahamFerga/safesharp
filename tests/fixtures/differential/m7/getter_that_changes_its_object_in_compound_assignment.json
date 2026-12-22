@@ -1,0 +1,10 @@
+{
+  "id": "getter_that_changes_its_object_in_compound_assignment",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "10\r\n12\r\n13\r\n7\r\n",
+  "expectedExitCode": 3,
+  "rustExpected": "accept",
+  "expectedReason": "a getter that changes its object cannot replace it, so a compound assignment may call it while a later operand replaces another object"
+}

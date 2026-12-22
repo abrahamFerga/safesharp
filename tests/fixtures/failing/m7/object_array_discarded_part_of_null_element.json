@@ -1,0 +1,10 @@
+{
+  "id": "object_array_discarded_part_of_null_element",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "2",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "a discard of a field loads the object that contains it, which is null"
+}
