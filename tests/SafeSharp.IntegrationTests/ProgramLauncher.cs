@@ -21,7 +21,8 @@ namespace SafeSharp.IntegrationTests;
 /// SIGABRT as 134, and any signal N as 128 + N; the wait status tells them apart. If the launcher's child cannot apply an
 /// option or start the program, it sends the reason through a pipe that <c>execv</c> closes, and the report ends with
 /// <c>launcher: </c> and the reason instead, so that the launcher's 125 or 126 is never taken for the program's status.
-/// Should even that write fail, the child ends itself with SIGKILL, which no test expects.
+/// Should even that write fail, the child ends itself with SIGKILL, so <c>signaled 9</c> fails the test too. A resource
+/// limit too low for <c>execv</c> itself shows as the program's ending, for example SIGSEGV or the dynamic loader's 127.
 /// </para>
 /// </summary>
 internal static class ProgramLauncher
@@ -46,7 +47,8 @@ internal static class ProgramLauncher
     /// <summary>
     /// Runs the program through the launcher with <c>--report</c>. A program that exited has its status as the exit code;
     /// one that signal N ended has -N, which no exit status can be. A program that runs too long is killed with the
-    /// launcher and keeps <see cref="ProcessResult.TimedOut"/>. Anything else the launcher reports fails the test.
+    /// launcher and keeps <see cref="ProcessResult.TimedOut"/>. SIGKILL, which may be the launcher's own failure, and
+    /// anything else the launcher reports fail the test.
     /// </summary>
     public static ProcessResult Run(
         string program,
@@ -86,11 +88,14 @@ internal static class ProgramLauncher
             [string started, string ending] when started.StartsWith("pid ", StringComparison.Ordinal)
                 && Number(ending, "exited ") is int status && status == result.ExitCode => result,
             [string started, string ending] when started.StartsWith("pid ", StringComparison.Ordinal)
-                && Number(ending, "signaled ") is int signal && 128 + signal == result.ExitCode => result with { ExitCode = HostTarget.Signaled(signal) },
+                && Number(ending, "signaled ") is int signal and not Killed && 128 + signal == result.ExitCode => result with { ExitCode = HostTarget.Signaled(signal) },
             _ => throw new Xunit.Sdk.XunitException(
                 $"the launcher did not report how {program} ended: '{string.Join('|', report)}', status {result.ExitCode}, standard error '{result.StandardError}'"),
         };
     }
+
+    /// <summary>SIGKILL.</summary>
+    private const int Killed = 9;
 
     private static int? Number(string line, string prefix) =>
         line.StartsWith(prefix, StringComparison.Ordinal)
