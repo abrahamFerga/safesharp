@@ -64,6 +64,16 @@ public class RandomOwnershipTests
         Check(Generate(kind, seed), CanFail(kind));
     }
 
+    /// <summary>The generator checks itself while it writes; this needs no compiler and covers more seeds.</summary>
+    [Fact]
+    public void The_nested_owner_generator_keeps_track_of_what_it_writes()
+    {
+        for (int seed = 1; seed <= 5_000; seed++)
+        {
+            _ = new NestedOwnerGenerator(seed).Generate();
+        }
+    }
+
     private static OwnershipProgram Generate(string kind, int seed) => kind switch
     {
         "nested owners" => new NestedOwnerGenerator(seed).Generate(),
