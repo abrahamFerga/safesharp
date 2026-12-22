@@ -18,17 +18,30 @@ namespace SafeSharp.IntegrationTests;
 /// <para>
 /// <c>--report</c>, which must come first, runs the program as a child and writes to the file <c>pid N</c> before the
 /// program starts and, once it has ended, <c>exited N</c> or <c>signaled N</c>. .NET reports both <c>_exit(134)</c> and
-/// SIGABRT as 134, and any signal N as 128 + N; the wait status tells them apart. If the launcher cannot apply an option
-/// or start the program, the child writes <c>launcher: </c> and the reason before <c>exited 125</c> or <c>exited 126</c>,
-/// so that its own failure is never taken for the program's status.
+/// SIGABRT as 134, and any signal N as 128 + N; the wait status tells them apart. If the launcher's child cannot apply an
+/// option or start the program, it sends the reason through a pipe that <c>execv</c> closes, and the report ends with
+/// <c>launcher: </c> and the reason instead, so that the launcher's 125 or 126 is never taken for the program's status.
+/// Should even that write fail, the child ends itself with SIGKILL, which no test expects.
 /// </para>
 /// </summary>
 internal static class ProgramLauncher
 {
-    private static readonly Lazy<(TempDirectory Directory, string Executable)> Compiled = new(Compile);
+    private static readonly Lock Gate = new();
+    private static (TempDirectory Directory, string Executable)? _compiled;
 
-    /// <summary>The launcher, compiled once for the test process.</summary>
-    public static string Executable => Compiled.Value.Executable;
+    /// <summary>The launcher, compiled once for the test process; a failed compile is tried again by the next test.</summary>
+    public static string Executable => Compiled.Executable;
+
+    private static (TempDirectory Directory, string Executable) Compiled
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return _compiled ??= Compile();
+            }
+        }
+    }
 
     /// <summary>
     /// Runs the program through the launcher with <c>--report</c>. A program that exited has its status as the exit code;
@@ -43,14 +56,17 @@ internal static class ProgramLauncher
         Action<IDictionary<string, string?>>? configureEnvironment = null,
         byte[]? input = null)
     {
-        string report = Compiled.Value.Directory.PathOf($"report-{Guid.NewGuid():N}.txt");
+        // The child calls execv, which searches no PATH and resolves a relative path against the working directory.
+        if (!Path.IsPathFullyQualified(program))
+        {
+            throw new Xunit.Sdk.XunitException($"the launcher needs the full path of the program, not '{program}'");
+        }
+
+        string report = Compiled.Directory.PathOf($"report-{Guid.NewGuid():N}.txt");
         try
         {
-            // The child calls execv, which neither searches PATH nor sees the test's current directory once the working
-            // directory is set.
-            string path = Path.GetFullPath(program);
-            var result = ProcessRunner.Run(Executable, ["--report", report, path, .. arguments], timeout, workingDirectory, configureEnvironment, input: input);
-            return Interpret(path, result, File.Exists(report) ? File.ReadAllLines(report) : []);
+            var result = ProcessRunner.Run(Executable, ["--report", report, program, .. arguments], timeout, workingDirectory, configureEnvironment, input: input);
+            return Interpret(program, result, File.Exists(report) ? File.ReadAllLines(report) : []);
         }
         finally
         {
@@ -80,7 +96,7 @@ internal static class ProgramLauncher
         line.StartsWith(prefix, StringComparison.Ordinal)
         && int.TryParse(line[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int value) ? value : null;
 
-    private static (TempDirectory, string) Compile()
+    private static (TempDirectory Directory, string Executable) Compile()
     {
         Assert.False(HostTarget.IsWindows, "the launcher is a program for Linux");
         var directory = new TempDirectory();
@@ -101,6 +117,7 @@ internal static class ProgramLauncher
     }
 
     private const string Source = """
+        #define _GNU_SOURCE /* pipe2 */
         #include <errno.h>
         #include <fcntl.h>
         #include <signal.h>
@@ -111,17 +128,21 @@ internal static class ProgramLauncher
         #include <sys/wait.h>
         #include <unistd.h>
 
-        /* The report file in the child of --report. A successful execv closes it (O_CLOEXEC). */
-        static int reported = -1;
+        /* In the child of --report, the pipe to the launcher. A successful execv closes it (O_CLOEXEC). */
+        static int failure = -1;
 
-        /* Ends the launcher before the program runs; with --report, writes why. An error of 0 means a wrong argument. */
+        /*
+         * Ends the launcher's child before the program runs. With --report, it sends why to the launcher, which ends the
+         * report with it; should that write fail, SIGKILL ends the child, so that its failure is never an exit status. An
+         * error of 0 means a wrong argument.
+         */
         static int refuse(const char *what, int error, int status)
         {
-            if (reported >= 0)
+            if (failure >= 0)
             {
                 char line[512];
-                int length = snprintf(line, sizeof line, "launcher: %s: %s\n", what, error != 0 ? strerror(error) : "not understood");
-                if (length > 0 && write(reported, line, (size_t)length) < 0) return status;
+                int length = snprintf(line, sizeof line, "launcher: %.400s: %s\n", what, error != 0 ? strerror(error) : "not understood");
+                if (length <= 0 || length >= (int)sizeof line || write(failure, line, (size_t)length) != length) kill(getpid(), SIGKILL);
             }
 
             return status;
@@ -135,16 +156,33 @@ internal static class ProgramLauncher
             return close(file);
         }
 
-        /* The launcher's part of --report. Only the child holds the standard streams, so that they end with it. */
-        static int report(const char *path, pid_t child)
+        /*
+         * The launcher's part of --report. Only the child holds the standard streams, so that they end with it. The pipe
+         * ends without data when execv has started the program, and with the reason when the child failed before that.
+         */
+        static int report(const char *path, pid_t child, int from_child)
         {
             close(0);
             close(1);
             close(2);
+            char reason[512];
+            ssize_t received = 0, got;
+            do
+            {
+                got = read(from_child, reason + received, sizeof reason - (size_t)received);
+                if (got > 0) received += got;
+            } while ((got > 0 || (got < 0 && errno == EINTR)) && (size_t)received < sizeof reason);
+            close(from_child);
             int status;
             pid_t waited;
             do waited = waitpid(child, &status, 0); while (waited < 0 && errno == EINTR);
-            if (waited != child) return 125;
+            if (waited != child || got < 0) return 125;
+            if (received > 0)
+            {
+                if (append(path, reason, (int)received) != 0) return 125;
+                return WIFEXITED(status) ? WEXITSTATUS(status) : 125;
+            }
+
             char line[32];
             int length = WIFEXITED(status) ? snprintf(line, sizeof line, "exited %d\n", WEXITSTATUS(status))
                 : WIFSIGNALED(status) ? snprintf(line, sizeof line, "signaled %d\n", WTERMSIG(status))
@@ -166,7 +204,7 @@ internal static class ProgramLauncher
             if (path == NULL) return -1;
             int opened = open(path, mode);
             if (opened < 0 || dup2(opened, descriptor) != descriptor) return -1;
-            return close(opened);
+            return opened == descriptor ? 0 : close(opened);
         }
 
         int main(int argc, char **argv)
@@ -175,18 +213,22 @@ internal static class ProgramLauncher
             if (argc > 2 && strcmp(argv[1], "--report") == 0)
             {
                 int file = open(argv[2], O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-                if (file < 0) return 125;
+                int ends[2];
+                if (file < 0 || pipe2(ends, O_CLOEXEC) != 0) return 125;
                 pid_t child = fork();
                 if (child < 0) return 125;
                 if (child > 0)
                 {
-                    close(file); /* The child holds the file too; the parent must wait for it in any case. */
-                    return report(argv[2], child);
+                    /* The parent must wait for the child in any case. */
+                    close(file);
+                    close(ends[1]);
+                    return report(argv[2], child, ends[0]);
                 }
+                close(ends[0]);
+                failure = ends[1];
                 char line[32];
                 int length = snprintf(line, sizeof line, "pid %d\n", (int)getpid());
-                if (length <= 0 || write(file, line, (size_t)length) != length) return 125;
-                reported = file;
+                if (length <= 0 || write(file, line, (size_t)length) != length || close(file) != 0) return refuse("--report", errno, 125);
                 i = 3;
             }
 

@@ -17,7 +17,8 @@ internal static class HostTarget
 
     /// <summary>
     /// The exit code with which <see cref="NativeProgram.Run"/> reports, on Linux, a program that signal N ended: -N, which
-    /// no exit status (0 to 255) can be. .NET alone would report 128 + N, the same as an exit with that status.
+    /// no exit status (0 to 255) can be. .NET alone would report 128 + N, the same as an exit with that status. SIGHUP's -1
+    /// is also the code of a program that had not ended at the time limit, which <see cref="ProcessResult.TimedOut"/> tells.
     /// </summary>
     public static int Signaled(int signal) => -signal;
 
