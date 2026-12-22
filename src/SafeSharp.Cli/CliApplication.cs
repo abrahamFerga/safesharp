@@ -143,17 +143,17 @@ internal static class CliApplication
 
     /// <summary>
     /// Produces the file next to its destination and renames it, so a failure never leaves a partial output. The
-    /// destination must not be the open <paramref name="source"/>.
+    /// destination must not be the open <paramref name="source"/>, and on Linux it must be a regular file if it exists.
     /// </summary>
     internal static void Publish(string destination, FileStream source, Action<string> produce)
     {
         string fullPath = Path.GetFullPath(destination);
-        RefuseSource(fullPath, source);
+        CheckOutput(fullPath, source);
         string temporary = $"{fullPath}.{Guid.NewGuid():N}.tmp";
         try
         {
             produce(temporary);
-            RefuseSource(fullPath, source); // The path may name another file by now.
+            CheckOutput(fullPath, source); // The path may name another file by now.
             File.Move(temporary, fullPath, overwrite: true);
         }
         finally
@@ -167,20 +167,26 @@ internal static class CliApplication
     /// what the path names even while the source is open, and a symbolic link to the source's folder reaches the source.
     /// The path is the one that the rename uses; stat follows every symbolic link in it, so a symbolic link to the source
     /// and a hard link are refused as well. The source is both the open file, which may have moved, and the file that its
-    /// path names now, which an editor may have saved by rename meanwhile. A change between this check and the rename is
-    /// not detected. On Windows the open source protects itself; on every other host <see cref="FileIdentity"/> fails
-    /// closed.
+    /// path names now, which an editor may have saved by rename meanwhile. The rename would also replace a FIFO, a
+    /// socket, a device or a folder that the path names, or a link to one, so an existing output must be a regular file:
+    /// as root, -o /dev/null would otherwise replace the device. A change between this check and the rename is not
+    /// detected. On Windows the open source protects itself; on every other host <see cref="FileIdentity"/> fails closed.
     /// </summary>
-    private static void RefuseSource(string fullPath, FileStream source)
+    private static void CheckOutput(string fullPath, FileStream source)
     {
-        if (OperatingSystem.IsWindows() || FileIdentity.OfPath(fullPath) is not { } output)
+        if (OperatingSystem.IsWindows() || FileIdentity.Describe(fullPath) is not { } output)
         {
             return;
         }
 
-        if (output == FileIdentity.OfHandle(source.SafeFileHandle) || output == FileIdentity.OfPath(source.Name))
+        if (output.Identity == FileIdentity.OfHandle(source.SafeFileHandle) || output.Identity == FileIdentity.OfPath(source.Name))
         {
             throw new IOException($"the output file '{fullPath}' is the source file");
+        }
+
+        if (!output.IsRegularFile)
+        {
+            throw new IOException($"the output file '{fullPath}' exists and is not a regular file");
         }
     }
 

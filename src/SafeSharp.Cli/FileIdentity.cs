@@ -7,7 +7,8 @@ namespace SafeSharp.Cli;
 /// <summary>
 /// The device and inode of a file, on Linux x64 with glibc. .NET has no public API for them, so this is a P/Invoke of
 /// glibc's <c>stat</c> and <c>fstat</c>: trusted code at an ABI boundary (ADR-0015, "Implementation of step 7"). Only
-/// <c>st_dev</c> and <c>st_ino</c> are read. Their layout is that of <c>bits/struct_stat.h</c> on x86-64, which was
+/// <c>st_dev</c>, <c>st_ino</c> and, for the type of the file, <c>st_mode</c> are read. Their layout is that of
+/// <c>bits/struct_stat.h</c> on x86-64, which was
 /// checked against the headers with gcc and is checked again by <c>FileIdentityTests</c> on every Linux run. Anything
 /// this code cannot do (another system or processor, a C library without the two functions) fails closed.
 /// </summary>
@@ -21,6 +22,15 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
 
     /// <summary><c>offsetof(struct stat, st_ino)</c>; <c>ino_t</c> has 8 bytes.</summary>
     internal const int InodeOffset = 8;
+
+    /// <summary><c>offsetof(struct stat, st_mode)</c>; <c>mode_t</c> has 4 bytes.</summary>
+    internal const int ModeOffset = 24;
+
+    /// <summary><c>S_IFMT</c>, the bits of <c>st_mode</c> that tell the type of the file.</summary>
+    internal const uint TypeBits = 0xF000;
+
+    /// <summary><c>S_IFREG</c>: a regular file.</summary>
+    internal const uint RegularFile = 0x8000;
 
     /// <summary>
     /// The soname of glibc, which the process has loaded already. Not "libc": libc.so is a linker script on Debian and
@@ -47,7 +57,14 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
 
     /// <summary>The file that <paramref name="path"/> names, after following symbolic links, or null if there is none.</summary>
     /// <exception cref="IOException">Any other error, or this host is not Linux x64.</exception>
-    public static FileIdentity? OfPath(string path)
+    public static FileIdentity? OfPath(string path) => Describe(path)?.Identity;
+
+    /// <summary>
+    /// The file that <paramref name="path"/> names, after following symbolic links, and whether it is a regular file;
+    /// null if there is none. The type is not part of the identity: a change of the mode never changes which file it is.
+    /// </summary>
+    /// <exception cref="IOException">Any other error, or this host is not Linux x64.</exception>
+    public static (FileIdentity Identity, bool IsRegularFile)? Describe(string path)
     {
         RequireLinuxX64();
         if (path.Contains('\0'))
@@ -69,7 +86,7 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
 
         if (result == 0)
         {
-            return new FileIdentity(buffer.Device, buffer.Inode);
+            return (new FileIdentity(buffer.Device, buffer.Inode), (buffer.Mode & TypeBits) == RegularFile);
         }
 
         int error = Marshal.GetLastPInvokeError();
@@ -120,7 +137,7 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
     private static IOException Unavailable(Exception exception) =>
         new($"cannot check whether the output file is the source file: {Glibc} has no stat or fstat ({exception.Message})");
 
-    /// <summary>The first two fields of glibc's <c>struct stat</c> on x86-64, in a buffer of its full size.</summary>
+    /// <summary>Three fields of glibc's <c>struct stat</c> on x86-64, in a buffer of its full size.</summary>
     [StructLayout(LayoutKind.Explicit, Size = StatSize)]
     private struct Stat
     {
@@ -130,6 +147,9 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
 
         [FieldOffset(InodeOffset)]
         public ulong Inode;
+
+        [FieldOffset(ModeOffset)]
+        public uint Mode;
 #pragma warning restore CS0649
     }
 

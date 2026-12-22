@@ -25,8 +25,9 @@ public class FileIdentityTests
             int main(void)
             {
                 struct stat s;
-                printf("%zu %zu %zu %zu %zu\n", sizeof s, offsetof(struct stat, st_dev), sizeof s.st_dev,
-                       offsetof(struct stat, st_ino), sizeof s.st_ino);
+                printf("%zu %zu %zu %zu %zu %zu %zu %u %u\n", sizeof s, offsetof(struct stat, st_dev), sizeof s.st_dev,
+                       offsetof(struct stat, st_ino), sizeof s.st_ino, offsetof(struct stat, st_mode), sizeof s.st_mode,
+                       (unsigned)S_IFMT, (unsigned)S_IFREG);
                 return 0;
             }
 
@@ -42,7 +43,9 @@ public class FileIdentityTests
         var run = NativeProgram.Execute(directory.PathOf("layout"));
 
         Assert.Equal(0, run.ExitCode);
-        Assert.Equal($"{FileIdentity.StatSize} {FileIdentity.DeviceOffset} 8 {FileIdentity.InodeOffset} 8\n", run.StandardOutput);
+        Assert.Equal(
+            $"{FileIdentity.StatSize} {FileIdentity.DeviceOffset} 8 {FileIdentity.InodeOffset} 8 {FileIdentity.ModeOffset} 4 {FileIdentity.TypeBits} {FileIdentity.RegularFile}\n",
+            run.StandardOutput);
         Assert.Equal((FileIdentity.StatSize, FileIdentity.StatSize), FileIdentity.BufferSizes);
     }
 
