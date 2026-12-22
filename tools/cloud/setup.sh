@@ -82,8 +82,8 @@ install_sdk() {
 }
 
 # .NET needs ICU unless it runs in invariant mode; Ubuntu 24.04 has libicu74. grep -c, not grep -q, reads all of the
-# list: grep -q stops at the first match, ldconfig then dies of SIGPIPE, and pipefail made the test fail in about 2 % of
-# the runs.
+# list: grep -q stops at the first match, ldconfig then dies of SIGPIPE, and pipefail made the test fail in some runs
+# (between 2 % and 12 % on a cloud VM).
 if ! ldconfig -p 2>/dev/null | grep -c 'libicuuc\.so\.' >/dev/null; then
   if [ "$(id -u)" -eq 0 ]; then
     log "installing libicu74"

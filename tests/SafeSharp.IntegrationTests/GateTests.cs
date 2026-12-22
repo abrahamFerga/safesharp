@@ -200,7 +200,7 @@ public class GateTests
         Assert.Single(elf.Segments, s => s.Type == ElfFile.GnuRelro);
         const uint writableCode = ElfFile.Writable | ElfFile.Executable;
         Assert.False(elf.Segments.Any(s => s.Type == ElfFile.Load && (s.Flags & writableCode) == writableCode), "a loadable segment is writable and executable");
-        Assert.True((elf.Flags(ElfFile.Flags1Tag) & ElfFile.PieFlag1) != 0, "DF_1_PIE");
+        Assert.True((elf.Flags(ElfFile.Flags1Tag) & ElfFile.PieFlag1) != 0, "DT_FLAGS_1 lacks DF_1_PIE: not linked as a position-independent executable");
 
         string text = Encoding.Latin1.GetString(image);
         Assert.All(DotNetNames, name => Assert.DoesNotContain(name, text, StringComparison.OrdinalIgnoreCase));

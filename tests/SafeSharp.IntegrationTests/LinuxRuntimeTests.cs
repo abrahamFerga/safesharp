@@ -128,8 +128,10 @@ public class LinuxRuntimeTests
 
     /// <summary>
     /// A reader that goes away while the program waits in poll for a full non-blocking output: poll reports an error on
-    /// the descriptor, the next write fails with EPIPE, and the program goes on, as .NET does. The test waits until a
-    /// thread of the program is in poll, system call 7 on x86-64, before it closes the pipe.
+    /// the descriptor, the next write fails with EPIPE, and the program goes on, as .NET does. The test waits until the
+    /// thread that writes is in poll, system call 7 on x86-64, before it closes the pipe. That is the first thread of .NET,
+    /// whose own threads wait in poll for other descriptors from the start, and the second thread of the native program,
+    /// whose first thread waits for it.
     /// </summary>
     [Fact]
     public void A_reader_that_goes_away_during_poll_is_ignored_like_on_dotnet()
@@ -143,7 +145,7 @@ public class LinuxRuntimeTests
             using var process = Start(launcher, ["--default-sigpipe", "--nonblocking-output", .. program]);
             Assert.NotNull(process.StandardOutput.ReadLine());
             var deadline = DateTime.UtcNow + NativeProgram.TimeLimit;
-            while (!InPoll(process.Id))
+            while (!WriterInPoll(process.Id, managed: program[0] == ManagedOracle.DotNet))
             {
                 Assert.True(DateTime.UtcNow < deadline, $"{program[0]} never waited in poll");
                 Thread.Sleep(10);
@@ -155,18 +157,33 @@ public class LinuxRuntimeTests
         }
     }
 
-    /// <summary>Whether a thread of the process is in poll. A thread that runs reports "running" instead of a number.</summary>
-    private static bool InPoll(int process) => Directory.GetDirectories($"/proc/{process}/task").Any(task =>
+    /// <summary>
+    /// Whether the thread of the process that writes is in poll: the first thread of .NET, any other thread of the native
+    /// program. A thread that runs reports "running" instead of a number. Reading the system call needs the access of a
+    /// debugger, which a parent has unless the system restricts it further.
+    /// </summary>
+    private static bool WriterInPoll(int process, bool managed)
     {
-        try
+        string tasks = $"/proc/{process}/task";
+        Assert.True(Directory.Exists(tasks), $"process {process} ended before it waited in poll");
+        return Directory.GetDirectories(tasks).Any(task =>
         {
-            return File.ReadAllText($"{task}/syscall").StartsWith("7 ", StringComparison.Ordinal);
-        }
-        catch (IOException)
-        {
-            return false; // The thread has ended.
-        }
-    });
+            bool first = Path.GetFileName(task) == process.ToString(CultureInfo.InvariantCulture);
+            try
+            {
+                return first == managed && File.ReadAllText($"{task}/syscall").StartsWith("7 ", StringComparison.Ordinal);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                Assert.Fail($"this system does not let a parent read {task}/syscall: {exception.Message}");
+                return false;
+            }
+            catch (IOException)
+            {
+                return false; // The thread has ended.
+            }
+        });
+    }
 
     public static TheoryData<string[], string, string, string?, string> SystemErrors => new()
     {
@@ -374,8 +391,9 @@ public class LinuxRuntimeTests
         """;
 
     /// <summary>
-    /// ADR-0015, step 5: the thread's stack is 64 MiB, the stack of Windows (ADR-0010). 6,000 frames of about 8 KB need
-    /// some 49 MB, more than half of it; 9,000 frames need some 73 MB, more than all of it, and reach the guard area.
+    /// ADR-0015, step 5: the thread's stack is 64 MiB, the stack of Windows (ADR-0010). A frame takes 8,144 bytes at O0,
+    /// so 64 MiB hold 8,240 of them, less what glibc keeps at the top of the stack; 8,238 run on this VM. 8,000 frames need
+    /// some 62.1 MiB and must run; 8,500 need some 66.0 MiB, more than the stack, and reach the guard area.
     /// </summary>
     [Fact]
     public void The_program_thread_has_a_stack_of_64_MiB()
@@ -383,13 +401,13 @@ public class LinuxRuntimeTests
         HostTarget.RequireLinux("the thread of the runtime on glibc");
         using var directory = new TempDirectory();
         long expected = 0;
-        for (long n = 6000; n >= 0; n--)
+        for (long n = 8000; n >= 0; n--)
         {
             expected = unchecked(expected * 3 + n);
         }
 
-        string within = SafeSharpCli.Build(directory.Write("within.cs", LargeFrames(6000)), directory.PathOf("within"), 0);
-        string beyond = SafeSharpCli.Build(directory.Write("beyond.cs", LargeFrames(9000)), directory.PathOf("beyond"), 0);
+        string within = SafeSharpCli.Build(directory.Write("within.cs", LargeFrames(8000)), directory.PathOf("within"), 0);
+        string beyond = SafeSharpCli.Build(directory.Write("beyond.cs", LargeFrames(8500)), directory.PathOf("beyond"), 0);
 
         Assert.Equal(((int)(expected & 63), "", ""), Run(within));
         Assert.Equal((HostTarget.StackExhaustion, "", ""), Run(beyond));

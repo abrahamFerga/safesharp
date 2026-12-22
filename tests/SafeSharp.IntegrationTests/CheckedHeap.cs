@@ -10,8 +10,9 @@ internal sealed record CheckedRun(ProcessResult Process, long? Allocated, long? 
 /// <summary>
 /// Runs a module produced by the compiler with a diagnostic allocator in place of the C runtime heap. Every object gets
 /// its own pages, ends at the last committed byte, and its pages are decommitted when it is freed. An access after the
-/// free, a second free or an access past the end therefore crashes the process. An access in front of an object is not
-/// detected: no guard page is there, and the rest of its first page and its header can be written. Like free of C, the
+/// free, a second free or an access past the end therefore crashes the process. An access just in front of an object is
+/// not detected: no guard page is there, and the rest of its first page and its header can be written; further in front,
+/// the guard page of the previous object or the start of the region catches it. Like free of C, the
 /// function ignores null;
 /// a missing free is still noticed, by the counters. Address space is never reused. Fresh
 /// pages are always zero, so missing zero initialization must be tested on the normal heap. At exit
@@ -46,8 +47,10 @@ internal static class CheckedHeap
     /// <summary>
     /// The status of the Linux heap when a program frees an address that the heap did not return, if the 16 bytes in front
     /// of the address can be read. If they cannot, as for an address in a guard page or just behind a freed object, the
-    /// free itself ends with SIGSEGV. A write into the header in front of an object, which no guard page protects, is also
-    /// reported here, at the free, as an address that the heap did not allocate.
+    /// free itself ends with SIGSEGV. A write into the header in front of an object, which no guard page protects, is
+    /// reported here, at the free, only if it makes the header invalid. A header that still looks valid, for example one
+    /// with a larger size in whole pages, makes the free decommit other pages: unnoticed, or with a SIGSEGV later and
+    /// elsewhere.
     /// </summary>
     public const int InvalidFree = 98;
 
