@@ -12,17 +12,27 @@ internal static class HostTarget
     /// <summary>What .NET writes at the end of a line on this host.</summary>
     public static string LineEnd => IsWindows ? "\r\n" : "\n";
 
-    /// <summary>
-    /// The exit status of a program that accessed memory that it may not access: STATUS_ACCESS_VIOLATION on Windows, SIGSEGV
-    /// (128 + 11) on Linux. On Linux it also means a full stack (ADR-0015).
-    /// </summary>
-    public static int InvalidAccess => IsWindows ? unchecked((int)0xC0000005) : 139;
+    /// <summary>SIGSEGV on Linux.</summary>
+    private const int SegmentationFault = 11;
 
     /// <summary>
-    /// How a program ends that runs out of stack: STATUS_STACK_OVERFLOW on Windows, and SIGSEGV on Linux, which .NET
-    /// reports as 128 + 11. SIGSEGV is weaker evidence: it does not tell a full stack from other invalid accesses (ADR-0015).
+    /// The exit code with which <see cref="NativeProgram.Run"/> reports, on Linux, a program that signal N ended: -N, which
+    /// no exit status (0 to 255) can be. .NET alone would report 128 + N, the same as an exit with that status.
     /// </summary>
-    public static int StackExhaustion => IsWindows ? unchecked((int)0xC00000FD) : 139;
+    public static int Signaled(int signal) => -signal;
+
+    /// <summary>
+    /// The exit code of a native program that accessed memory that it may not access: STATUS_ACCESS_VIOLATION on Windows,
+    /// SIGSEGV on Linux, see <see cref="Signaled"/>. On Linux it also means a full stack (ADR-0015).
+    /// </summary>
+    public static int InvalidAccess => IsWindows ? unchecked((int)0xC0000005) : Signaled(SegmentationFault);
+
+    /// <summary>
+    /// How a native program ends that runs out of stack: STATUS_STACK_OVERFLOW on Windows, and SIGSEGV on Linux, see
+    /// <see cref="Signaled"/>. SIGSEGV is weaker evidence: it does not tell a full stack from other invalid accesses
+    /// (ADR-0015).
+    /// </summary>
+    public static int StackExhaustion => IsWindows ? unchecked((int)0xC00000FD) : Signaled(SegmentationFault);
 
     /// <summary>The file name of a program on this host.</summary>
     public static string Executable(string name) => IsWindows ? $"{name}.exe" : name;

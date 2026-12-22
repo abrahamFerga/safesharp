@@ -95,7 +95,7 @@ public class StackTests
         string source = directory.Write("p.cs", Deep.Replace("END", "1000000", StringComparison.Ordinal));
         string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
 
-        var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit);
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
 
         Assert.Equal((7, "1\r\n101\r\n102\r\n103\r\n104\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
@@ -134,7 +134,7 @@ public class StackTests
         string source = directory.Write("p.cs", Recursive.Replace("END", "50000", StringComparison.Ordinal));
         string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
 
-        var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit);
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
 
         Assert.Equal((7, "", false), (run.ExitCode, run.StandardError, run.TimedOut));
     }
@@ -148,7 +148,7 @@ public class StackTests
         string source = directory.Write("p.cs", Recursive.Replace("END", "-1", StringComparison.Ordinal));
         string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
 
-        var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit);
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
 
         Assert.Equal((HostTarget.StackExhaustion, $"start{HostTarget.LineEnd}", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
@@ -180,7 +180,7 @@ public class StackTests
             """);
         string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
 
-        var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit);
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
 
         Assert.Equal((HostTarget.StackExhaustion, "", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }

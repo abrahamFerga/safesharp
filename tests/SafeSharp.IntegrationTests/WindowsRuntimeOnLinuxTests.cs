@@ -117,7 +117,7 @@ public class WindowsRuntimeOnLinuxTests
             using var directory = new TempDirectory();
             string log = directory.PathOf("calls.log");
 
-            var run = ProcessRunner.Run(Executable(source, level), [], NativeProgram.TimeLimit, directory.Root, environment =>
+            var run = NativeProgram.Run(Executable(source, level), [], NativeProgram.TimeLimit, directory.Root, environment =>
             {
                 foreach (string setting in system.Split(',', StringSplitOptions.RemoveEmptyEntries))
                 {

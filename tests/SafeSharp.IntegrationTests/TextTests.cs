@@ -115,6 +115,6 @@ public class TextTests
     {
         using var directory = new TempDirectory();
         string executable = SafeSharpCli.Build(directory.Write("p.cs", source), directory.PathOf("p.exe"), level);
-        return NativeProgram.RequireFinished(executable, ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, input: input));
+        return NativeProgram.RequireFinished(executable, NativeProgram.Run(executable, [], NativeProgram.TimeLimit, input: input));
     }
 }

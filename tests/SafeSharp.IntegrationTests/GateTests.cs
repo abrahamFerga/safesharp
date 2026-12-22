@@ -66,7 +66,7 @@ public class GateTests
             }
 
             // No PATH, DOTNET_ROOT or anything else through which a runtime could be found. Windows needs SystemRoot.
-            var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input), configureEnvironment: environment =>
+            var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input), configureEnvironment: environment =>
             {
                 string? systemRoot = HostTarget.IsWindows ? environment["SystemRoot"] : null;
                 environment.Clear();

@@ -10,7 +10,8 @@ namespace SafeSharp.IntegrationTests;
 /// <para>
 /// .NET also reports a process that a signal ended as 128 plus the signal's number, 129 to 192 on Linux: 134 for SIGABRT,
 /// 139 for SIGSEGV. A program that is expected to return such a status would pass if it crashed after writing everything,
-/// so these are refused as well.
+/// so these are refused as well. Native programs run through <see cref="ProgramLauncher"/> on Linux, which tells the two
+/// apart, but .NET itself does not, and the fixtures compare both.
 /// </para>
 /// </summary>
 internal static partial class ExitStatus

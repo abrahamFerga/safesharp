@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.Versioning;
+using SafeSharp.Backend.LLVM;
 
 namespace SafeSharp.IntegrationTests;
 
@@ -69,6 +70,24 @@ public class ProgramLauncherTests
 
         Assert.Contains(missing, failure.Message, StringComparison.Ordinal);
         Assert.Contains("No such file or directory", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The launcher's own failure is in the report, so that it is never taken for a status of the program.</summary>
+    [Fact]
+    public void An_option_that_the_launcher_cannot_apply_is_reported()
+    {
+        HostTarget.RequireLinux("processes of Linux");
+        using var directory = new TempDirectory();
+        string report = directory.PathOf("report");
+        string missing = directory.PathOf("missing/output");
+        string program = Script(directory, "exit 0\n");
+
+        var run = ProcessRunner.Run(ProgramLauncher.Executable, ["--report", report, "--output", missing, program], NativeProgram.TimeLimit);
+
+        string[] lines = File.ReadAllLines(report);
+        Assert.Equal((125, 3), (run.ExitCode, lines.Length));
+        Assert.StartsWith("pid ", lines[0], StringComparison.Ordinal);
+        Assert.Equal(("launcher: --output: No such file or directory", "exited 125"), (lines[1], lines[2]));
     }
 
     private static string Script(TempDirectory directory, string body)

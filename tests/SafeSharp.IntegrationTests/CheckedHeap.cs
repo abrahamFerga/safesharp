@@ -40,8 +40,8 @@ internal static class CheckedHeap
     private const int TooManyObjects = 99;
 
     /// <summary>
-    /// The status of the Linux heap when the system refuses it something. It is neither 139, the SIGSEGV that the tests of
-    /// crashes expect, nor 134, the status of a failing program, nor <see cref="TooManyObjects"/>.
+    /// The status of the Linux heap when the system refuses it something. It is neither a signal, the SIGSEGV that the
+    /// tests of crashes expect, nor 134, the status of a failing program, nor <see cref="TooManyObjects"/>.
     /// </summary>
     public const int EnvironmentFailure = 125;
 

@@ -634,7 +634,10 @@ public class CheckedHeapLinuxTests
         Assert.Contains("failure of the test environment", reported.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>Runs the instrumented module through /bin/sh, which first runs the given command, such as a ulimit.</summary>
+    /// <summary>
+    /// Runs the instrumented module through /bin/sh, which first runs the given command, such as a ulimit, and then
+    /// becomes the program. The launcher of <see cref="NativeProgram.Run"/> starts the shell and reports how it ended.
+    /// </summary>
     private static ProcessResult ExecuteLimited(string module, OptimizationLevel level, string command)
     {
         HostTarget.RequireLinux("limits of a Linux shell");
@@ -643,7 +646,7 @@ public class CheckedHeapLinuxTests
         CheckedHeap.Build(CheckedHeap.Instrument(module), level, executable);
         return NativeProgram.RequireFinished(
             executable,
-            ProcessRunner.Run("/bin/sh", ["-c", $"{command} && exec \"$0\"", executable], NativeProgram.TimeLimit));
+            NativeProgram.Run("/bin/sh", ["-c", $"{command} && exec \"$0\"", executable], NativeProgram.TimeLimit));
     }
 
     /// <summary>

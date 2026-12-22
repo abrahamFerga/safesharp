@@ -193,10 +193,26 @@ internal static class NativeProgram
 
     /// <summary>Runs a program that must finish.</summary>
     public static ProcessResult Execute(string path, string input = "") =>
-        RequireFinished(path, ProcessRunner.Run(path, [], TimeLimit, input: ToBytes(input)));
+        RequireFinished(path, Run(path, [], TimeLimit, input: ToBytes(input)));
 
     /// <summary>Runs a program that may still be running after the given time.</summary>
-    public static ProcessResult Execute(string path, TimeSpan timeout) => ProcessRunner.Run(path, [], timeout);
+    public static ProcessResult Execute(string path, TimeSpan timeout) => Run(path, [], timeout);
+
+    /// <summary>
+    /// Runs a native program. On Linux it runs through <see cref="ProgramLauncher"/>, so that one that signal N ended has
+    /// the exit code -N (<see cref="HostTarget.Signaled"/>) and is never taken for one that exited with 128 + N, as .NET
+    /// alone would report it: SIGABRT for the runtime's failure status 134, or SIGSEGV for an exit with 139.
+    /// </summary>
+    public static ProcessResult Run(
+        string path,
+        IEnumerable<string> arguments,
+        TimeSpan timeout,
+        string? workingDirectory = null,
+        Action<IDictionary<string, string?>>? configureEnvironment = null,
+        byte[]? input = null) =>
+        HostTarget.IsWindows
+            ? ProcessRunner.Run(path, arguments, timeout, workingDirectory, configureEnvironment, input: input)
+            : ProgramLauncher.Run(path, arguments, timeout, workingDirectory, configureEnvironment, input);
 
     public static ProcessResult RequireFinished(string path, ProcessResult result)
     {
