@@ -506,6 +506,55 @@ public class LinuxRuntimeTests
 
     private const string StartFailure = "safesharp: cannot start the main thread\n";
 
+    /// <summary>A program that allocates, so that main limits the heap to one arena before it starts the thread.</summary>
+    private const string Allocator = """
+        sealed class Box { public int Value; }
+        static class Program
+        {
+            static int Main()
+            {
+                Box box = new Box { Value = 7 };
+                System.Console.Write("abcdefghij");
+                return box.Value;
+            }
+        }
+        """;
+
+    public static TheoryData<string, string, string, string, int> HeapScenarios => new()
+    {
+        // The call that fails, the calls, what reaches the standard output and error, status.
+        { "", "mallopt -8 1 -> 1|init -> 0|stack size 67108864 -> 0|guard size 65536 -> 0|create with stack 67108864 and guard 65536 -> 0|join -> 0", "abcdefghij", "", 7 },
+        { "mallopt", "mallopt -8 1 -> 0", "", StartFailure, LlvmEmitter.FailureStatus },
+    };
+
+    /// <summary>
+    /// A program that allocates asks glibc for one arena (M_ARENA_MAX, -8) before the thread starts. If glibc refuses,
+    /// mallopt returns 0, the program ends like one whose thread cannot start, and none of its own code runs. Whether a
+    /// malloc that does not know the option should end the program at all is an open question of the review of step 9.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(HeapScenarios))]
+    public void The_heap_is_limited_before_the_thread_starts(string failing, string calls, string output, string error, int status)
+    {
+        HostTarget.RequireLinux("the fake replaces functions of glibc");
+        foreach (int level in new[] { 0, 3 })
+        {
+            using var directory = new TempDirectory();
+            string executable = LinkedWithFake(directory, Allocator, level, FakeThreads);
+            string log = directory.PathOf("calls.log");
+            var report = new Report(directory);
+
+            var run = ProcessRunner.Run(Launcher(directory), [.. report.Options, executable], NativeProgram.TimeLimit, directory.Root, environment =>
+            {
+                environment["FAKE_FAIL"] = failing;
+                environment["FAKE_LOG"] = log;
+            });
+
+            Assert.Equal((status, $"exited {status}", output, error, false), (run.ExitCode, report.Ending, run.StandardOutput, run.StandardError, run.TimedOut));
+            Assert.Equal(calls.Split('|'), File.ReadAllLines(log));
+        }
+    }
+
     /// <summary>
     /// The runtime, linked with fakes of the functions of glibc that start the thread. They do what glibc does, unless the
     /// scenario makes one of them fail, and record the sizes in the attributes that the thread is created with.
@@ -1050,8 +1099,9 @@ public class LinuxRuntimeTests
         """;
 
     /// <summary>
-    /// Fakes of the functions that start the thread. Each does what glibc does, through the next definition of its name,
-    /// unless FAKE_FAIL names it; then it returns an error, as glibc would. A failing join waits for the thread first.
+    /// Fakes of the functions that start the thread, and of mallopt, which limits the heap before. Each does what glibc
+    /// does, through the next definition of its name, unless FAKE_FAIL names it; then it returns an error, as glibc would:
+    /// mallopt returns 0. A failing join waits for the thread first.
     /// </summary>
     private const string FakeThreads = """
         #define _GNU_SOURCE
@@ -1092,6 +1142,14 @@ public class LinuxRuntimeTests
             void *function = dlsym(RTLD_NEXT, name);
             if (function == NULL) broken();
             return function;
+        }
+
+        int mallopt(int option, int value)
+        {
+            int (*real)(int, int) = next("mallopt");
+            int result = fails("mallopt") ? 0 : real(option, value);
+            record("mallopt %d %d -> %d\n", option, value, result);
+            return result;
         }
 
         int pthread_attr_init(pthread_attr_t *attributes)
