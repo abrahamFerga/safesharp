@@ -1,6 +1,6 @@
 # ADR-0022: Continuous integration on GitHub Actions
 
-Status: proposed on 2026-12-21. The owner approved building the workflow that day ("Yes, start the GitHub Actions workflow session"). It lives on the branch `claude/ci-github-actions-52ae3b`; merging it into `main`, and any branch protection, are the owner's decisions. Once merged, it settles decision 8 of [ADR-0015](ADR-0015-linux-x64-target.md), "a GitHub Actions workflow on `ubuntu-24.04`". Extends [ADR-0002](ADR-0002-toolchain.md) for the runners.
+Status: accepted on 2026-12-22, when it was merged into `main` at the owner's request to merge every branch that can be merged. Proposed on 2026-12-21; the owner approved building the workflow that day ("Yes, start the GitHub Actions workflow session"), on the branch `claude/ci-github-actions-52ae3b`. Branch protection is still the owner's decision. With the merge, it settles decision 8 of [ADR-0015](ADR-0015-linux-x64-target.md), "a GitHub Actions workflow on `ubuntu-24.04`". Extends [ADR-0002](ADR-0002-toolchain.md) for the runners.
 
 ## Context
 Until now the full suite (`dotnet test SafeSharp.slnx`) ran only on the owner's Windows laptop, one run at a time under the 50% CPU limit of `tests/CpuLimit.cs`, and on Claude Code cloud VMs (Ubuntu 24.04). Every branch waited for the laptop. The repository is public, so GitHub-hosted runners cost nothing.
