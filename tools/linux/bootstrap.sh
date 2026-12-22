@@ -2,7 +2,8 @@
 # Prepares LLVM 19.1.0 for the Linux x64 target of ADR-0015 (docs/decisions/ADR-0015-linux-x64-target.md).
 #
 #   tools/linux/bootstrap.sh              checks the LLVM pack and prints the variables to set
-#   tools/linux/bootstrap.sh test [args]  the same, then `dotnet test SafeSharp.slnx [args]` without core dumps
+#   tools/linux/bootstrap.sh test [args]  the same, then `dotnet test SafeSharp.slnx [args]` with a core file size
+#                                         limit of 1 byte, so that crashing tests leave no core dumps
 #
 # `dotnet restore` of tools/linux/llvm-pack downloads the pack into the NuGet cache. Before anything uses it, this script
 # checks the package against the SHA-512 of the NuGet catalog, copies opt, llc and their libc++ into artifacts/, which git
@@ -91,9 +92,18 @@ dotnet_root=${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}
 
 if [ "${1:-}" = test ]; then
   shift
-  # Some tests crash programs on purpose. Whether a crash helper in a piped core_pattern respects this is not checked.
-  ulimit -c 0
-  echo "bootstrap: core_pattern is '$(cat /proc/sys/kernel/core_pattern)', ulimit -c is $(ulimit -c)" >&2
+  # Some tests crash programs on purpose; their core dumps must not pile up on the test host. A limit of 0 is not
+  # enough: when core_pattern is a pipe to a helper, such as |/wsl-capture-crash on the WSL kernel that Docker Desktop
+  # uses, the kernel ignores the limit, except that exactly 1 byte makes it abort the dump (fs/coredump.c). With a
+  # plain pattern such as `core`, 1 byte is below the page that the ELF dumper needs at least, so no file is written
+  # either. bash's ulimit -c counts in blocks of 1024 or 512 bytes and cannot set 1 byte; prlimit of util-linux can.
+  # Soft and hard, so that nothing started by the tests raises it again.
+  command -v prlimit >/dev/null || fail "prlimit (util-linux) is needed to set the core file size limit to 1 byte"
+  prlimit --pid $$ --core=1:1 \
+    || fail "cannot set the core file size limit to 1 byte; a hard limit below 1 cannot be raised, and a piped core_pattern ignores 0"
+  core_limit=$(prlimit --pid $$ --core --output SOFT,HARD --noheadings | tr -s ' ' | sed 's/^ //; s/ $//')
+  [ "$core_limit" = "1 1" ] || fail "the core file size limit is '$core_limit' (soft, hard), not 1 byte"
+  echo "bootstrap: core_pattern is '$(cat /proc/sys/kernel/core_pattern)', core file size limit $core_limit bytes (soft, hard)" >&2
   export SAFESHARP_LLVM_BIN=$bin DOTNET_ROOT=$dotnet_root
   cd "$root"
   exec dotnet test SafeSharp.slnx "$@"
