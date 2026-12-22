@@ -35,7 +35,7 @@ Cloud VM of 2026-12-21: Ubuntu 24.04.5 LTS, kernel 6.18.44-fc-v3140, x86_64, 4 v
 
 CI ([ADR-0022](decisions/ADR-0022-continuous-integration.md), proposed on 2026-12-21 and merged into `main` on 2026-12-22): `.github/workflows/ci.yml` runs the full suite for every pushed branch and pull request on GitHub-hosted runners with 4 processors and 15 to 16 GiB, `windows-2025` (Visual Studio 2026 18.13, MSVC 14.52.37025) and `ubuntu-24.04`, with the pinned SDK, rustc and LLVM, each checked before use. On Windows LLVM comes from NuGet: another build of 10.0.12 than the laptop's workload pack, with other file hashes (`llvm.nuget` in `toolchain-lock.json`) but, by signtool, the same code. First runs: Windows 560 unit and 1,205 passed / 16 skipped integration tests, as on the laptop, in 28 minutes; Linux 560 unit and 692 passed / 522 failed / 7 skipped, as on the cloud VM, in 8 minutes.
 
-Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18, under the MIT license (`LICENSE`). Besides `main`, branches of work in progress are pushed. The merge of steps 4, 7 and 8 was pushed to `main` on GitHub on 2026-12-21, at the owner's request. Steps 2 to 5 of ADR-0015 were done on `claude/beautiful-clarke-cxjkqk`, step 6 on `claude/intelligent-planck-yk4hma` and step 7 on `claude/adoring-einstein-kr2mko`. Step 8 was done on the local branch `claude/adr15-step8-exit-status-4ab337`, which is not pushed.
+Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18, under the MIT license (`LICENSE`). Besides `main`, branches of work in progress are pushed. The merge of steps 4, 7 and 8 was pushed to `main` on GitHub on 2026-12-21, at the owner's request. Steps 2 to 5 of ADR-0015 were done on `claude/beautiful-clarke-cxjkqk`, step 6 on `claude/intelligent-planck-yk4hma` and step 7 on `claude/adoring-einstein-kr2mko`. Step 8 was done on the local branch `claude/adr15-step8-exit-status-4ab337`, which is not pushed. On 2026-12-22, at the owner's request, every pushed branch that could be merged was merged into `main`, among them `m7`, `m8` and `m7s3`; the branches were kept.
 
 ## Completed
 - M1: official C# compilation, allowlists, typed MIR with verifier, LLVM IR, native executables at O0 and O3, commands `check`, `emit-mir`, `emit-llvm` and `build`.
@@ -50,12 +50,324 @@ Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18
 - ADR-0001 to ADR-0019, ADR-0022 and ADR-0023; the numbers 0020 and 0021 are not used. ADR-0004 (self-hosting direction), ADR-0015 (Linux x64) and ADR-0019 (errors of reading and writing) were accepted by the owner, and ADR-0022 (CI) with its merge at the owner's request. ADR-0018 is proposed. Nothing of ADR-0004 is implemented yet.
 - ADR-0015, steps 2 and 3 (2026-12-21, merged into `main` the same day): `NativeTarget` and the target as a parameter of the emitter, inline stack probes in every function of a Linux module, the bootstrap of LLVM for Linux (`tools/linux/bootstrap.sh`), discovery and linking with gcc on Linux, host names in the tests, an ELF reader, and the Linux checks of `GateTests`. Until step 4, the runtime failed closed on Linux.
 - ADR-0015, step 4 (2026-12-21, merged into `main` the same day): `WriteLine` lowers to the MIR statement `write_line_end`, which the backend writes as `\r\n` on Windows and `\n` on Linux; the runtime on glibc (`write`, `read`, `poll`, `signal`, `__errno_location`, `calloc`, `free`, `_exit`), which repeats partial writes, waits on a full non-blocking output and ignores SIGPIPE; the host's line end in the tests of text, fixtures and failing programs; and `LinuxRuntimeTests` and `FixtureRuleTests`. Details and every difference from .NET: ADR-0015, "Implementation of step 4".
+- ADR-0015, step 5 (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`, merged into `main` on 2026-12-22): on Linux, `main` ignores SIGPIPE and runs the program on a thread with a stack of 64 MiB and a guard of 64 KiB (`pthread_attr_setstacksize`, `pthread_attr_setguardsize`, `pthread_create`, `pthread_join`), and returns its status; every failure of these calls ends with a message and 134. A program that allocates first calls `mallopt(M_ARENA_MAX, 1)`, so that the thread keeps the heap of the first thread. `HostTarget.StackExhaustion` (139 on Linux) in `StackTests`, and new `LinuxRuntimeTests` for the stack and the thread. Windows modules are unchanged. Details: ADR-0015, "Implementation of step 5".
+- ADR-0015, step 6 (2026-12-21, on the branches `claude/admiring-cannon-p08icz` and `claude/intelligent-planck-yk4hma`, merged into `main` on 2026-12-22): `CheckedHeap` on `mmap`, so that the checked heap of the tests links and catches accesses after a free on Linux. Details: ADR-0015, "Implementation of step 6".
 - ADR-0015, step 7 (2026-12-21, merged into `main` the same day): on Linux, `emit-mir`, `emit-llvm` and `build` refuse an output path whose existing file is the source, through `FileIdentity`, a P/Invoke of glibc's `stat` and `fstat` that is bound to the glibc the process has loaded; the Linux versions of the review regression tests; `HostTarget.Shell` and `FileIdentityTests`. Details: ADR-0015, "Implementation of step 7".
 - ADR-0015, step 8 (2026-12-21, merged into `main` the same day): tests no longer expect exit statuses that Linux cannot report or would confuse with a signal. Five fixtures, the O3 review test, the random programs and `NestingTests` write their results; `negative_exit_code` is Windows-only through a `"platforms"` marker that the fixture loader honors; `ExitStatusTests` guards the rule.
+- ADR-0015, step 9 (2026-12-22, on the branches `claude/adoring-einstein-kr2mko` and `claude/adr15-step9-random-tests`, merged into `main` the same day): an independent review of the Linux target and its fixes, among them a launcher through which every native program runs in the Linux tests, so that a program that a signal ended never passes as one that exited, and a CLI that refuses an existing output that is not a regular file; and the random tests at scale. Records: `docs/reviews/adr-0015-step9-review.md` and `docs/reviews/adr-0015-step9-random-tests.md`.
 
 - ADR-0019 on Linux (2026-12-21, on the branch `claude/beautiful-clarke-cxjkqk`, after step 5): an error of writing other than `EPIPE`, a `write` of 0 bytes and a failed `poll` end the program with `cannot write the output` and 134; an error of reading other than `EINTR` ends it with `cannot read the input` and 134; an error while writing a failure message is ignored. Tests compare .NET and the native program at O0 and O3 in 7 cases on the real system, and run 16 scenarios on a fake system. Reviewed by a separate agent; its findings are corrected.
 - ADR-0019 on Windows (2026-12-22, on the same branch, at the owner's choice of 2026-12-22): before the first write, `GetStdHandle` and a `WriteFile` of zero bytes decide whether the output is written or dropped, as .NET does; a missing standard input is the end of it; `_write` and `_read` errors other than a closed pipe end the program with a message and 134, read through `_get_doserrno`. After the independent review, a `_write` of fewer bytes than asked also ends the program, where .NET goes on, because the native program writes other pieces than .NET (946f17e). Unit tests, a fake system on Linux (`WindowsRuntimeOnLinuxTests`) and module checks here; the owner's Windows session reported that the suite, with the 8 `WindowsRuntimeTests`, passed on 5b92f13.
 ## Results
+### M7 and M8 merged into `main` (2026-12-22)
+Merge commit b9574d1, of `main` with `m7s3` (M7 steps 1, 2 and 3a, and M8), on the cloud VM above, in a separate worktree. Command, with the SDK and rustc 1.92.0 on `PATH`:
+
+```
+tools/linux/bootstrap.sh test --logger trx --results-directory <folder>
+```
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 974 | 0 | 0 |
+| Integration | 1,677 | 0 | 15 |
+
+The integration tests took 11 minutes 10 seconds, while an independent review used the same 4 processors. The 15 skipped tests are Windows-only, each with its reason: 8 `WindowsRuntimeTests`, 5 `ReviewRegressionTests`, 1 `CliTests` and the fixture `negative_exit_code`. Among the passing classes: `GateTests` 18 (the examples of `m1` to `m8`), `DifferentialFixtureTests` 266, `FailingFixtureTests` 107, `NegativeFixtureTests` 401, `RustOracleTests` 232, `CheckedHeapTests` 275, `RandomOwnershipTests` 9 (six kinds of programs against rustc), `RandomLibraryTests` 1 and `RandomMirTests` 20. The code was that of b9574d1 except two comments, which changed after the build.
+
+A first run, before the last ports of the merge, had 5 failures: `ExitStatusTests` refused three fixtures of M7 and M8 that returned 131, 171 and 140, and the self-check of `NestedOwnerGenerator` from step 9 refused a statement of M8 that ends loans without writing anything. Both are corrected in b9574d1; see its message.
+
+Not run: Windows. CI runs the full suite on Windows for the push of `main`.
+
+### Restored results of steps 5 and 6 and of ADR-0019
+The six sections below, up to "Steps 4, 7 and 8 of ADR-0015 merged", were written on the branches of steps 5 and 6. The merges of those branches for the review of step 9 (f7e2a23 and bee3e4a) dropped them; they were put back unchanged on 2026-12-22. Where they say that something is not merged, they describe the branch.
+
+#### Linux x64, step 6 of ADR-0015: `CheckedHeap` on `mmap` (2026-12-21)
+Written by one session on the branch `claude/admiring-cannon-p08icz`, from `main` at 0de5afe. Its VM had no .NET SDK, so it checked the heap's IR only with the VM's LLVM 18 and never compiled the C#. Another session compiled and tested it on the branch `claude/intelligent-planck-yk4hma`, which starts with those three commits. The design, its deviations from the ADR, the measurements and the review are in ADR-0015, "Implementation of step 6".
+
+The VM: a Claude Code cloud VM like the one below. Ubuntu 24.04.5, kernel 6.18.44-fc-v3140, .NET SDK 10.0.401 in `/opt/dotnet-10.0.401`, LLVM 19.1.0 from `tools/linux/bootstrap.sh`, gcc 13.3.0-6ubuntu2~24.04.2, GNU ld 2.42, glibc 2.39-0ubuntu8.13. `vm.max_map_count` 65530, `vm.overcommit_memory` 0, `core_pattern` `core`; the bootstrap sets `ulimit -c 0`.
+
+Commands, Debug configuration:
+
+~~~bash
+dotnet build SafeSharp.slnx
+tools/linux/bootstrap.sh test --no-build --logger trx --results-directory <a folder outside the repository>
+~~~
+
+Before the full run, the unit tests and `--filter "FullyQualifiedName~CheckedHeapLinuxTests"` ran alone.
+
+- The C# compiled at the first attempt, with warnings as errors. Nothing of the heap or its tests had to change.
+- `CheckedHeapLinuxTests`: 51 passed at O0 and O3, in 8 seconds. Five deliberate mutations of the heap were each caught (ADR-0015).
+- The two SHA-256 values of the instrumented Windows module were recomputed with the real code of 0de5afe and match.
+
+#### On the branch, without step 4
+6 minutes 56 seconds; the two suites run at the same time.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 560 | 0 | 0 |
+| Integration | 788 | 477 | 7 |
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapLinuxTests | 51 | 0 | 0 |
+| CheckedHeapTests | 45 | 180 | 0 |
+| CliTests | 35 | 0 | 1 |
+| DifferentialFixtureTests | 61 | 156 | 0 |
+| ElfReaderTests | 3 | 0 | 0 |
+| FailingFixtureTests | 0 | 68 | 0 |
+| GateTests | 4 | 8 | 0 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 27 | 27 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 0 | 4 | 0 |
+| RandomProgramTests | 0 | 1 | 0 |
+| ReviewRegressionTests | 6 | 1 | 6 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 0 | 10 | 0 |
+| TextTests | 0 | 22 | 0 |
+
+Against the run of steps 2 and 3 below, 51 tests are new and pass, and 45 tests of `CheckedHeapTests` pass that failed when gcc linked the Windows heap. Those 45 are fixtures that use no runtime function; they ran on the Linux heap and allocated nothing. Why the 477 failures fail; each was read from the test results:
+- 465 stop with SS300 "the native runtime function '…' is not implemented for x86_64-unknown-linux-gnu yet" (step 4): 180 in `CheckedHeapTests`, 155 in `DifferentialFixtureTests`, 68 in `FailingFixtureTests`, 27 in `NestingTests`, 22 in `TextTests`, 8 in `StackTests`, 4 in `RandomOwnershipTests` and 1 in `RandomProgramTests`.
+- 8 of `GateTests`: `safesharp emit-llvm` ends with 3 for the examples of M2 to M6, for the same reason.
+- 2 of `StackTests` end with 139 where the status of Windows is expected (step 5).
+- 2 expect a status that does not fit in 8 bits (step 8): `negative_exit_code` and `Optimization_level_3_runs_the_optimizer`.
+
+The 7 skipped tests are the Windows-only ones of the run below.
+
+#### Merged with step 4 (049dce7), locally
+A local branch that is not pushed. The code merged without conflicts; only STATUS.md and ADR-0015 conflicted, and the merge kept this branch's text of both. 8 minutes 7 seconds.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 575 | 0 | 0 |
+| Integration | 1,268 | 15 | 7 |
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapLinuxTests | 51 | 0 | 0 |
+| CheckedHeapTests | 221 | 4 | 0 |
+| CliTests | 35 | 0 | 1 |
+| DifferentialFixtureTests | 212 | 5 | 0 |
+| ElfReaderTests | 3 | 0 | 0 |
+| FailingFixtureTests | 68 | 0 | 0 |
+| FixtureRuleTests | 1 | 0 | 0 |
+| GateTests | 12 | 0 | 0 |
+| LinuxRuntimeTests | 17 | 0 | 0 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 54 | 0 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 4 | 0 | 0 |
+| RandomProgramTests | 1 | 0 | 0 |
+| ReviewRegressionTests | 6 | 1 | 6 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 5 | 5 | 0 |
+| TextTests | 22 | 0 | 0 |
+
+None of the 15 failures comes from the heap:
+- 5 of `StackTests` (step 5). `Unlimited_recursion_ends_the_program` and `Unlimited_recursion_with_large_frames_ends_the_program` end with 139 at O0 and O3 where the status of Windows is expected. `Very_deep_recursion_works` ends with 139 at O0, on the main thread's 8 MiB.
+- 10 expect a status that does not fit in 8 bits (step 8). In `DifferentialFixtureTests`: `negative_exit_code` (255 instead of -1), `array_borrowed_by_functions` (0 instead of 256), `owner_borrowed_twice_for_reading` (101 instead of 357), `owner_moved_and_assigned_again` (211 instead of 1235) and `list_reversed` (65 instead of 321). In `CheckedHeapTests`, the last four of these, with the same statuses; their counters balance at O0 and O3 (2/2, 1/1, 5/5 and 5/5). And `Optimization_level_3_runs_the_optimizer` (24 instead of -1000).
+
+Also with step 4 merged:
+- The heap matches step 4's declarations. The 297 Linux modules contain only the eight declarations of ADR-0015's "Declarations of a Linux module". `_exit`, `write` and `__errno_location` are written exactly as the heap expects, so it declares none of them a second time. All 297 instrumented modules pass `opt -passes=verify`.
+- `vm.max_map_count`: at most 32,753 live objects. 32,753 passed; 32,754 ended with 125 and `checked heap: mprotect failed, errno 12`.
+- The fixture with the most live objects at once is `m6/classes_that_contain_each_other`, with 53, so 130 of the 65,530 mappings. The largest of all programs on the heap is `StackTests.Frees_every_object_of_deep_structures`, with 1,500 live objects, so 3,024 mappings or 4.6 % of the limit.
+
+#### Merged with step 5 (1310161), locally
+Step 5 contains step 4. A merge in a separate working tree that is not pushed. 8 minutes 10 seconds.
+- **Conflict.** Besides STATUS.md and ADR-0015, `tests/SafeSharp.IntegrationTests/HostTarget.cs` conflicts: step 6 adds `InvalidAccess` and step 5 adds `StackExhaustion` at the same place. The resolution is to keep both properties, as this merge did.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 578 | 0 | 0 |
+| Integration | 1,285 | 10 | 7 |
+
+- Against the merge with step 4: `LinuxRuntimeTests` has 29 tests instead of 17, and `StackTests` passes all 10, among them `Frees_every_object_of_deep_structures` on the checked heap and the program's thread. All other classes have the counts of the table above.
+- The 10 failures are the step 8 failures above: 5 in `DifferentialFixtureTests`, 4 in `CheckedHeapTests` (counters balance), and `Optimization_level_3_runs_the_optimizer`.
+- `CheckedHeapLinuxTests` 51 passed, `CheckedHeapTests` 221 passed, `RandomOwnershipTests` 4 passed.
+
+Also with step 5 merged:
+- The heap matches step 5's declarations. Every one of the 297 Linux modules declares the five `pthread_*` functions and `_exit`, `write`, `signal`, `__errno_location` and `poll`; the 199 that declare `calloc` also declare `mallopt`. None of the new six is one that the heap declares, and the three that it shares are in its exact text. Instrumented, all 297 contain each declaration once and pass `opt -passes=verify`.
+- `main` is still `define i32 @main()`, which the heap renames. It starts the program's thread from inside `checked_program`; the heap's counters are written after the join. The runtime of step 5 calls no `calloc` or `free` of its own, so the counters remain the program's.
+- `vm.max_map_count`: the thread adds three mappings: its stack of 64 MiB, its guard of 64 KiB, and glibc's `[heap]` of 132 KiB from `brk`. A program has 27 + 2 × live mappings: 29 for 1 live object, 3,029 for 1,501. So at most 32,751 objects can be live: 32,751 passed (65,529 mappings), and 32,752 ended with 125 and `checked heap: mprotect failed, errno 12`.
+
+Not verified:
+- On Windows, only this branch alone ran, see below.
+- `vm.overcommit_memory` 2, where three tests are skipped.
+- Other kernels: the merging of freed mappings relies on how Linux merges them, which no interface promises.
+- Whether a crash helper in a piped `core_pattern` respects `ulimit -c 0`; this VM writes no pipe.
+
+#### Windows x64
+Reported by the owner's Windows session and relayed by another Claude session; this session did not observe the run. A clean detached checkout of 6816633, Debug, Windows 11 Pro x64, SDK 10.0.401, no `SAFESHARP_*` variables, 2026-12-21, 6.5 minutes:
+
+~~~powershell
+dotnet test SafeSharp.slnx --logger trx --results-directory <a folder outside the repository>
+~~~
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 560 | 0 | 0 |
+| Integration | 1,207 | 0 | 65 |
+
+These are exactly the predicted counts. The integration suite has 1,272 tests, 51 more than before.
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapLinuxTests | 2 | 0 | 49 |
+| CheckedHeapTests | 225 | 0 | 0 |
+| CliTests | 23 | 0 | 13 |
+| DifferentialFixtureTests | 217 | 0 | 0 |
+| ElfReaderTests | 0 | 0 | 3 |
+| FailingFixtureTests | 68 | 0 | 0 |
+| GateTests | 12 | 0 | 0 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 54 | 0 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 4 | 0 | 0 |
+| RandomProgramTests | 1 | 0 | 0 |
+| ReviewRegressionTests | 13 | 0 | 0 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 10 | 0 | 0 |
+| TextTests | 22 | 0 | 0 |
+
+- The two passed tests of `CheckedHeapLinuxTests` are the cases of `The_Windows_module_is_unchanged`. The pinned SHA-256 values held on Windows, so the Windows heap is unchanged for both modules.
+- `CheckedHeapTests` passed all 225; it expects `0xC0000005` through `HostTarget.InvalidAccess`.
+- Every skip reason starts with "Linux only":
+  - In `CheckedHeapLinuxTests`, 35 "the heap on mmap", 8 "MAP_NORESERVE of Linux", 4 "SIGSEGV of the Linux heap" and 2 "vm.max_map_count of Linux".
+  - In `CliTests`, 7 "the LLVM of the bootstrap", 4 "the GCC driver", 1 "variables of gcc, ld and the dynamic loader" and 1 "Windows also finds LLVM in the packs of the .NET SDK".
+  - The 3 tests of `ElfReaderTests`.
+- Not run on Windows: this branch merged with step 4 or 5. Merged, the counts should be those of the other steps plus these 51 tests: 2 passed and 49 skipped.
+
+#### Linux x64, ADR-0019 (2026-12-21)
+Cloud VM above, commit 90b1bcb of the branch `claude/beautiful-clarke-cxjkqk`, in a clean checkout, with the same command as for step 4 below; the commit after it changes only documentation. It ran in 7 minutes 30 seconds.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 579 | 0 | 0 |
+| Integration | 1,021 | 234 | 7 |
+
+Compared test by test with the run of step 5: the same 234 tests fail, for the reasons given there (steps 6 and 8), and every class but `LinuxRuntimeTests` has the same outcomes. `LinuxRuntimeTests` has 40 tests, all passing: 7 cases of the real system are new (5 against .NET, 2 of the native program only), and the scenarios of the fake system went from 12 to 16, with 5 of the old ones expecting a failure now. The new unit test pins the functions that write and read. An earlier run on f871350, before the review, had 1,018 passed, the same 234 failed and 7 skipped of 1,259; f871350 has the code of faa675e, which follows the record of the Windows run of step 5 on the branch.
+
+Checks outside the suite:
+- The Windows module of every source in `tests/fixtures` and `examples`, emitted by the compiler of f871350, is identical byte for byte to that of step 5: 297 modules; the other 356 sources are rejected before emission, as before. The runtime has not changed since; the independent review found the same.
+- The final tests, run against the runtime of step 5: the unit test and 14 of the 40 `LinuxRuntimeTests` fail, as they should.
+- .NET 10.0.12 throws an `UnauthorizedAccessException` for a standard output or input opened in the wrong direction, and an `IOException` with the message of a sharing violation for an empty non-blocking input; these end with 134. With standard input closed it waits forever (ADR-0019).
+
+#### ADR-0019 on Windows, checked on Linux (2026-12-22)
+Cloud VM above, in clean checkouts, with the same command as for step 4 below.
+- Commit 946f17e, after the review; it ran in 7 minutes 13 seconds. Unit: 582 passed, 0 failed, 0 skipped. Integration: 1,049 passed, 234 failed, 15 skipped of 1,298. Compared test by test with the run on c2e3122, the only changes are the 28 new `WindowsRuntimeOnLinuxTests`, which pass, and the new name of one `WindowsRuntimeTests` case, which is skipped here with a reason; the 234 failures are the same tests as on 90b1bcb.
+- Commit c2e3122, before the review; 6 minutes 49 seconds. Unit: 582 passed, 0 failed, 0 skipped. Integration: 1,021 passed, 234 failed, 15 skipped of 1,270. The only changes from 90b1bcb were the 8 new `WindowsRuntimeTests`, skipped here.
+- `WindowsRuntimeOnLinuxTests` failed only in the scenario of a short write before the change of 946f17e. Each of 20 mutations of the runtime made 1 to 22 of its 28 tests fail (list in ADR-0019).
+
+Checks outside the suite, all on the cloud VM, on c2e3122 and again on 946f17e:
+- The Linux modules of all 297 accepted sources in `examples` and `tests/fixtures` are identical to those of the commit before ADR-0019's part for Windows.
+- Of the 297 Windows modules, the 109 of programs that write changed (4 of them also read), only in `write_bytes`, `read_input`, the new functions, their globals and the three declarations; the other 188 are identical. The 356 other sources are rejected, as before.
+- All 297 Windows modules pass `opt -passes=verify`, `opt default<O3>` and `llc` at O0 and O3 into COFF objects. Nothing was linked: this needs MSVC's libraries, which are only on Windows.
+
+#### Windows x64, ADR-0019
+Reported by the owner's Windows session; this session did not observe the run. A clean detached worktree at 5b92f13, Windows 11 Pro 10.0.26300 x64, SDK 10.0.401, 2026-12-22 from 01:50 UTC, 5.9 minutes (unit 55 s, integration 5 min 38 s), with `tests/CpuLimit.cs` holding the tests to 16 of 32 processors. Command:
+
+~~~powershell
+dotnet test SafeSharp.slnx --disable-build-servers --logger trx
+~~~
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 582 | 0 | 0 |
+| Integration | 1,215 | 0 | 83 |
+
+- All 8 `WindowsRuntimeTests` ran and passed: `Standard_handles_are_used_as_on_dotnet` for (output, input) = (Usable, Usable), (Missing, Usable), (Invalid, Usable), (WrongDirection, Usable), (Usable, Missing), (Usable, Invalid) and (Usable, WrongDirection), and `Writing_to_a_closed_pipe_is_ignored_as_on_dotnet`.
+- The prediction was 1,214 passed and 84 skipped. It was wrong by one test: `WindowsRuntimeOnLinuxTests.The_fake_replaces_exactly_what_the_module_declares` only emits the Windows module and compares its declarations, needs no Linux, and ran and passed on Windows. The other 27 cases of that class were skipped.
+- All 83 skipped tests are "Linux only:" with a reason: 40 in `LinuxRuntimeTests`, 27 in `WindowsRuntimeOnLinuxTests`, 13 in `CliTests` and 3 in `ElfReaderTests`.
+- So the native programs, linked with the static C runtime, matched .NET 10 on Windows in every case of `WindowsRuntimeTests`, and every other test that writes passed with the new `write_bytes`. Cases that only the fake system covers stay untested on Windows (ADR-0019, "Known gaps"). The 109 Windows programs that write now also call `GetStdHandle`, `WriteFile` and `_get_doserrno`, so every text, fixture and failure test on Windows exercises the change.
+
+#### Linux x64, step 5 of ADR-0015 (2026-12-21)
+Cloud VM above, commit f1631d4 of the branch `claude/beautiful-clarke-cxjkqk`, in a clean checkout, with the same command as for step 4 below; the commit after it changes only comments and documentation. It ran in 7 minutes 13 seconds: 1 minute 7 seconds of unit tests and 7 minutes 1 second of integration tests, side by side. The run on 6dd23f2, before the correction from the review, had the same outcome for every test that both have.
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 578 | 0 | 0 |
+| Integration | 1,010 | 234 | 7 |
+
+Compared test by test with the run of step 4 on 52c393e, exactly 17 outcomes changed, and none for the worse: the 12 new `LinuxRuntimeTests` pass (the stack under a `ulimit -s` of 1 MiB, a program that allocates under an address space of 96 MiB, and a thread that cannot start, each at O0 and O3, and six scenarios with fakes of the pthread functions), and 5 `StackTests` that failed for step 5 pass now: both tests of unlimited recursion at O0 and O3 with 139, and `Very_deep_recursion_works` at O0. Of the unit tests, 3 are new, the five cases of `Linux_programs_that_write_ignore_broken_pipes_before_anything_else` were renamed to `Linux_programs_ignore_broken_pipes_before_anything_else`, now that every Linux program ignores SIGPIPE, and the expectations of five more were changed for the thread (the module of `Return42`, the comparison of both targets, the declarations of Linux modules, and the two tests that allow only glibc); all pass.
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapTests | 2 | 223 | 0 |
+| CliTests | 35 | 0 | 1 |
+| DifferentialFixtureTests | 212 | 5 | 0 |
+| ElfReaderTests | 3 | 0 | 0 |
+| FailingFixtureTests | 68 | 0 | 0 |
+| FixtureRuleTests | 1 | 0 | 0 |
+| GateTests | 12 | 0 | 0 |
+| LinuxRuntimeTests | 29 | 0 | 0 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 54 | 0 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 0 | 4 | 0 |
+| RandomProgramTests | 1 | 0 | 0 |
+| ReviewRegressionTests | 6 | 1 | 6 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 9 | 1 | 0 |
+| TextTests | 22 | 0 | 0 |
+
+Why the 234 failures fail, read from the test results:
+- 228 fail when gcc links the checked heap of the tests (step 6): 223 of `CheckedHeapTests`, all 4 of `RandomOwnershipTests`, and `StackTests.Frees_every_object_of_deep_structures`. The same tests as after step 4.
+- 6 expect a status that does not fit in 8 bits (step 8), the same 6 as after step 4: `array_borrowed_by_functions`, `owner_borrowed_twice_for_reading`, `owner_moved_and_assigned_again`, `negative_exit_code`, `list_reversed` and `Optimization_level_3_runs_the_optimizer`.
+
+The 7 skipped tests are the Windows-only ones of step 4 (step 7).
+
+Checks outside the suite:
+- The Windows module of every source in `tests/fixtures` and `examples` was emitted by the compilers of 6dd23f2 and of f1631d4 and compared with those of `main` (0de5afe): all 297 are identical byte for byte, and the other 356 sources are rejected before emission, as before.
+- A C program with the same attributes, on glibc 2.39, got a read-write stack mapping of 64 MiB and a separate guard of 64 KiB, and `_exit` on its thread ended the process while `main` waited in `pthread_join` (ADR-0015).
+- The imports of all 594 Linux executables of f1631d4 (297 sources at O0 and O3) are within the gate's list: the pthread functions in all of them, `mallopt` in the 398 whose program allocates before optimization. At O3, LLVM now removes the allocations of 17 more programs than with the compiler of step 4, because it inlines them into the program's thread; details in ADR-0015.
+- On f1631d4, each of the four mutations that only the Linux integration tests caught in the review fails the unit test of the whole thread function.
+- A program that allocates 100,000 objects, compiled by f1631d4, ran at O0 and O3 under an address space of 70 MiB and more, and ended with `cannot start the main thread` at 66 MiB and less and `out of memory` at 68 MiB.
+
+#### Windows x64, step 5
+Reported by the owner's Windows session; this session did not observe the run. A clean detached checkout of 1310161, no `SAFESHARP_*` variables, Debug, Windows 11 Pro x64, SDK 10.0.401, 2026-12-21, 6.9 minutes, with the machine at 17% CPU when it started. Command:
+
+~~~powershell
+dotnet test SafeSharp.slnx --logger trx --results-directory <a scratch folder>
+~~~
+
+| Suite | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Unit | 578 | 0 | 0 |
+| Integration | 1,206 | 0 | 45 |
+
+These are exactly the predicted counts: the reported run of step 4, plus the 12 new `LinuxRuntimeTests`, which are skipped there. Per class, read from the TRX file by that session (passed, failed, skipped):
+
+| Class | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CheckedHeapTests | 225 | 0 | 0 |
+| CliTests | 23 | 0 | 13 |
+| DifferentialFixtureTests | 217 | 0 | 0 |
+| ElfReaderTests | 0 | 0 | 3 |
+| FailingFixtureTests | 68 | 0 | 0 |
+| FixtureRuleTests | 1 | 0 | 0 |
+| GateTests | 12 | 0 | 0 |
+| LinuxRuntimeTests | 0 | 0 | 29 |
+| LlvmToolchainTests | 9 | 0 | 0 |
+| NegativeFixtureTests | 356 | 0 | 0 |
+| NestingTests | 54 | 0 | 0 |
+| ProcessRunnerTests | 1 | 0 | 0 |
+| RandomOwnershipTests | 4 | 0 | 0 |
+| RandomProgramTests | 1 | 0 | 0 |
+| ReviewRegressionTests | 13 | 0 | 0 |
+| RustOracleTests | 182 | 0 | 0 |
+| SourceTextTests | 8 | 0 | 0 |
+| StackTests | 10 | 0 | 0 |
+| TextTests | 22 | 0 | 0 |
+
+Every skipped test is Linux-only. The skip reasons of `LinuxRuntimeTests`: 18 "the fake replaces functions of glibc", 3 "Windows has no SIGPIPE", 2 "RLIMIT_AS and the arenas of glibc's malloc", 2 "threads of glibc", 2 "ulimit -s and threads of glibc", 1 "non-blocking descriptors and poll are of Linux" and 1 "the headers are those of glibc". All 10 `StackTests` pass, with `0xC00000FD` for stack exhaustion, as before.
+
 ### Steps 4, 7 and 8 of ADR-0015 merged (2026-12-21)
 Merge commits 5a90610, which merges step 7 into step 4 (049dce7), and f9ba2af, which merges step 8. Both runs below tested the tree of f9ba2af as commit 02cfa20. Before `main` moved, the message of the merge of step 7 was corrected, which gave both merge commits new hashes; the trees did not change. The commit after the merge changes only documentation, comments and a message of `tools/cloud/setup.sh`. The session that merged ran both suites in the owner's Windows session and read the counts from the TRX files.
 
@@ -470,6 +782,29 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
   - On Linux, as root, `-o` that names an existing special file replaces it. Found by reading, and confirmed by trying; see "Known limits". It is older than the merge.
   - Not covered: a Linux host with rustc, so step 8's changes to `RandomOwnershipTests` have not run on Linux.
 
+- ADR-0015, step 5 (2026-12-21): reviewed by a separate agent that had not written the code, on commit 6dd23f2. It checked the five pthread declarations against glibc's ABI for x86-64, the alignment of the attributes in the assembly at O0 and O3, that the status is read after `pthread_join` at O3, and with `strace` that SIGPIPE is ignored before the stack is mapped and that the mapping is 64 MiB with a guard of 64 KiB. A failure on the program's thread ended the whole process with its message and 134; 600 runs of a program that writes gave no wrong result; the programs ran with `ulimit -s` unlimited and as low as the loader allows; a frame of 684 KB was probed page by page and ended with 139. It emitted the Windows module of all 297 sources before and after the commit with its own harness: identical. It tried 27 mutations; 26 were caught, four of them only by the Linux integration tests and two only by the unit tests. It found no blocker. What it found, and what was done:
+  - Should-fix: a program that allocates needed about 190 MiB of address space, because glibc's `malloc` gives a second thread an arena of its own. Under a lower `RLIMIT_AS` it ended with `out of memory`, where it ran under 16 MiB before. Corrected in f1631d4: `mallopt(M_ARENA_MAX, 1)` before the thread starts, in programs that allocate; a test runs such a program under 96 MiB. Recorded as a deviation in ADR-0015.
+  - Nit: the unit test did not pin the control flow, so on a Windows host nothing caught a skipped call or a returned result of `pthread_create` or `pthread_join`. The unit test now compares the whole function.
+  - Nit: the store of 0 into the status before the thread starts was dead; removed. The fake pthread functions ended with `abort`, whose 134 equals the status of a failure; they now end with 99. A comment said that every function has stack probes; it now says every function of the module.
+  - Nit: a failure of `pthread_join` says `cannot start the main thread` after the program ran. glibc cannot fail that join; kept and recorded in ADR-0015.
+  - Nit: no test shows that more than 32 MiB of stack can be used. Not added, because a recursion of fixed depth would depend on the frame sizes at O0 and O3; recorded in ADR-0015 with the checks that do exist.
+  - Not verified by the reviewer: Windows, other versions of glibc, `vm.overcommit_memory=2`, and the full suite.
+- ADR-0019 on Linux (2026-12-21): reviewed by a separate agent that had not written the code, on commit f871350 (the code of faa675e). No blockers. It measured the native program against .NET 10.0.12 at O0 and O3 in the cases of the tests and more, including a write error in the middle of a long output under `RLIMIT_FSIZE` (the same bytes, MD5 checked, and 134 on both sides), verified all 297 Linux modules at O0 and O3, found the Windows modules unchanged, and ran 20 mutations of the runtime: all were caught by `LinuxRuntimeTests`. Details in ADR-0019.
+  - Should-fix: with standard input closed, .NET waits forever, and with standard output closed it fails on a pipe of its own runtime, not on the closed descriptor. Confirmed; those rows now run only the native program, and standard output and input opened in the wrong direction are new rows against .NET.
+  - Should-fix: stale documentation, among it `docs/diagnostics.md`, which also lacked the message of step 5. Corrected.
+  - Nit: two mutations, in code this change did not touch, survived the unit test: `poll` giving up after `EINTR`, and a partial write counted as complete. The unit test now pins both and fails for both.
+  - Nits not done: a real-system row for a write that fails after part of the output, a `poll` that reports `POLLERR` or `POLLHUP`, and the output assertion of rows whose standard output is not a pipe; reasons in ADR-0019.
+  - Not verified by the reviewer: Windows, reading from a terminal, `EINTR` in .NET, and a `poll` that keeps reporting ready while `write` keeps failing with `EAGAIN`.
+- ADR-0019 on Windows (2026-12-22): reviewed by a separate agent that had not written the code, on c2e3122, against the sources of .NET 10 and of the Universal C runtime; nothing could run on Windows. No error in the IR; Linux modules identical and Windows modules verified.
+  - Blocker: `WindowsRuntimeTests` expected `\n` at the end of the native program's message on standard error, which the C runtime writes as `\r\n`. Fixed in 946f17e.
+  - Should-fix: .NET on Windows does not write the rest after a short write. The native program now fails after a short write, because it cannot write the same bytes as .NET; see "Deviation from .NET" in ADR-0019.
+  - Should-fix: `WindowsRuntimeTests` would not catch 10 of the 20 mutations in the report. Its fake system became `WindowsRuntimeOnLinuxTests`, which catches all 20 mutations tried afterwards.
+  - Should-fix: the closed-pipe test could wait without a limit. Fixed.
+  - Nits: a handle of a type that the C runtime does not recognize (a known gap); .NET's unhandled exception, which Windows records (it now runs in the host of the harness); inherited handles of the test process (documented); stale documents (corrected).
+  - Not verified by the reviewer: anything on Windows, linking with the C runtime, interactive consoles.
+- ADR-0015, step 6 (2026-12-21): see "Independent review" under "Implementation of step 6" in ADR-0015.
+- ADR-0015, step 9 (2026-12-22): eight independent reviewers and four rounds of reviews of the fixes; see `docs/reviews/adr-0015-step9-review.md`. Its questions 2 to 7 to the owner are open.
+
 - M7, steps 1 and 2: reviewed by a separate agent that had not written the code, with 100 hand-written programs, 384 random programs of its own generator and 80 mutants of the M7 examples and fixtures. Every accepted program did the same as on .NET at O0 and O3, on the checked heap without leaks, except one mutant of the Life example that was not compared: it ran for more than 60 seconds on .NET. It found no miscompilation, but two internal compiler errors (SS900), both corrected:
   - A nested deconstruction in a `foreach` loop, such as `foreach (var (k, (a, b)) in map)`. It is now rejected with SS100.
   - A program that declares a type or method with the full name of one in the library, such as `System.Math.Min(long, long)`, and uses both. MIR names are now unique, and a fixture compares such a program with .NET.
@@ -488,10 +823,9 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
   - Not covered: Linux, the LLVM IR, `switch` statements, `do` and `goto` together with lent objects, programs with several files, and most generic methods that lend.
 
 ## Known limits
-- One complete platform: Windows x64. Linux x64 builds the same programs since steps 4, 7 and 8 of ADR-0015. Steps 5 and 6 are done on their own branches but not merged, so in `main` deep recursion has only the 8 MiB stack of the main thread, and the checked heap of the tests does not link. Step 9 is open. On Linux, stack exhaustion and invalid accesses both end with 139, and exit statuses have 8 bits.
-- On Linux, an error of writing other than a closed pipe, or any error of reading, makes .NET throw an exception and end with 134. The native program ignores the first and reads the end of the input after the second, as it does on Windows (ADR-0011, ADR-0015). ADR-0019, on the branch `claude/beautiful-clarke-cxjkqk` and not yet in `main`, plans to make both failures.
+- Two targets: Windows x64, and Linux x64 with all nine steps of ADR-0015 in `main` since 2026-12-22; the records of step 9 have open questions. M7 and M8 were built on Windows and first ran on Linux with their merge on 2026-12-22. On Linux, stack exhaustion and invalid accesses both end with SIGSEGV, and exit statuses have 8 bits.
+- An error of reading or writing, other than a closed pipe, ends a native program with a message and 134, where .NET throws an exception and also ends with 134 (ADR-0019). The bytes written before the error can differ from those of .NET, and on Windows a write of fewer bytes than asked ends the program, where .NET goes on; see ADR-0019.
 - On Linux, the identity check of the output path (ADR-0015, step 7) does not see a change of the path between its last check and the rename.
-- On Linux, `-o` that names an existing file which is not a regular file replaces it with a regular file that holds the output: the output is written to a temporary file next to it and renamed over it. Tried on 2026-12-21 as root, in a throwaway container of the local image, with `emit-mir`: a character device made with `mknod`, a FIFO and the container's own `/dev/null` each became a regular file of 98 bytes, and the command exited with 0. As a normal user, `-o /dev/zero` fails with SS300, because the temporary file cannot be created in `/dev`, and leaves the device alone. The cloud VM and the local image run as root.
 - Since step 7 of ADR-0015, `emit-mir`, `emit-llvm` and `build` fail with SS300 on hosts other than Windows and Linux x64. On Linux they need glibc 2.33 or later; older glibc, such as Ubuntu 20.04, Debian 11 or RHEL 8, fails closed with SS300.
 - `negative_exit_code` runs on Windows only, because Linux cannot report the status -1 (ADR-0015, step 8). On Linux no test compares a result outside 0 to 255 through the exit status; random programs and `NestingTests` compare their results through the output.
 - In the local image on this machine, where Docker runs on the WSL kernel, a native program that crashes leaves a dump on Windows, in `%LOCALAPPDATA%\Temp\wsl-crashes`: `ulimit -c 0` does not stop the pipe of `core_pattern` to `/wsl-capture-crash`. A Linux run of the suite leaves one for each program that crashes: 5 in the run of the merge, 47 MiB in all.

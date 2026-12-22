@@ -186,11 +186,11 @@ Tests that apply to one host only are reported on the other as skipped, with the
 2. Done, in `main` since 2026-12-21. On Windows, tests first: `NativeTarget`, the target as a parameter of the emitter, Linux IR for `examples/m1/Return42.cs`, unit tests, and toolchain tests in which `opt.exe` verifies the Linux module and `llc.exe` writes an ELF object.
 3. Done, in `main` since 2026-12-21. On Linux, the vertical slice: the bootstrap, which installs the SDK into a folder of the repository and prints `DOTNET_ROOT` (the `safesharp` apphost needs it to find the runtime there); `Locate` and `Build` for Linux; host names in the harness; the ELF reader; `GateTests` with `m1/Return42.cs`; the M1 fixtures with invalid syntax and with an unsupported construct.
 4. Done, in `main` since 2026-12-21. The runtime on glibc (`write`, `read`, line end, SIGPIPE), then text, fixtures and failing programs.
-5. Done on the branch `claude/beautiful-clarke-cxjkqk`, not merged. The stack thread and `StackTests`.
-6. Done on the branch `claude/intelligent-planck-yk4hma`, not merged. `CheckedHeap` on `mmap`.
+5. Done, in `main` since 2026-12-22. The stack thread and `StackTests`.
+6. Done, in `main` since 2026-12-22. `CheckedHeap` on `mmap`.
 7. Done, in `main` since 2026-12-21. Linux versions of the review regression tests, including the identity check of the output path.
 8. Done, in `main` since 2026-12-21. The tests that expect a large exit status, and random programs that write their result. These are needed on Linux and change Windows too.
-9. Open. Rust oracle and random tests, the full suite on Linux, an independent review, STATUS.md.
+9. Done, in `main` since 2026-12-22. Rust oracle and random tests, the full suite on Linux, an independent review, STATUS.md: `docs/reviews/adr-0015-step9-review.md` and `docs/reviews/adr-0015-step9-random-tests.md`. Their questions to the owner are still open.
 
 Steps 4, 7 and 8 were done in parallel, on three branches, and merged together.
 
@@ -236,7 +236,7 @@ Done on a Claude Code cloud VM; the full suite has also run on Windows since. Re
 ### Known gaps until later steps
 - Step 7: closed, in `main` since 2026-12-21. Before it, a command that wrote its output through a symbolic link to the source's folder (`-o link/p.cs`) replaced the source on Linux; this was tried on 2026-12-21. Such a path, a symbolic link to the source and a hard link to it are now refused with SS300 and exit status 3. `CommandLine` compares full paths only, so `-o ./p.cs` stays refused with exit status 2. See "Implementation of step 7".
 - Step 4: closed, in `main` since 2026-12-21; see "Implementation of step 4".
-- Step 6: still open in `main`. Step 6 is done on the branch `claude/intelligent-planck-yk4hma` and not merged; see "Known gaps until later steps" of step 4.
+- Step 6: closed, in `main` since 2026-12-22; see "Implementation of step 6".
 - Step 8: closed, in `main` since 2026-12-21. `negative_exit_code` runs on Windows only, and the O3 test writes -1000 and returns 0. See "Implementation of step 8".
 - The injection test of `CliTests` cannot see whether `LIBRARY_PATH` was removed: Ubuntu's gcc searches it after the system's folders. Every other variable changes the result if it reaches the tools. `LD_PRELOAD` names a library that the test builds, which marks each program that loads it: `safesharp` must load it and no tool may.
 
@@ -346,6 +346,172 @@ At O3, LLVM itself adds attributes to the declarations of the functions that it 
   - A single `EIO`, injected into the first of two writes: .NET ends with 134; the native program loses the first line, writes the second, and ends with its own status.
   - Standard input that is a directory (`EISDIR`) or non-blocking and empty (`EAGAIN`): .NET ends with 134; the native program reads -1 and goes on. A later `Console.Read` reads again and can get data after the -1, which a fake `read` in `LinuxRuntimeTests` shows.
   The review rated the case of `read` a blocker, because the program computes on an input that it did not get. Ending with a message such as `cannot read the input` or `cannot write the output` and status 134, as ADR-0007 does for other failures, would match .NET on Linux. It needs new messages and would change Windows too. Step 4 records it instead, as its request said to do with a decision that turns out to be wrong. ADR-0019, on the branch `claude/beautiful-clarke-cxjkqk` and not yet in `main`, plans to make such errors failures after step 5.
+
+## Implementation of step 5 (2026-12-21)
+Done on the same cloud VM, on the branch `claude/beautiful-clarke-cxjkqk`, as "Stack" above decided. The owner's Windows session ran the full suite on 1310161 and reported the predicted counts, with no failures: 578 unit tests, and 1,206 passed and 45 Linux-only skipped of 1,251 integration tests (STATUS.md). Results per class are in STATUS.md. As in step 4, the rest of this ADR is left as it was: this section takes the place of the step-5 entries in "Known gaps until later steps" of steps 2 to 4, and it changes some statements of step 4, listed below.
+
+This section was written on the branch `claude/beautiful-clarke-cxjkqk`. The merge of that branch for the review of step 9 (f7e2a23) dropped it, and it was put back unchanged on 2026-12-22. Step 5 has been in `main` since 2026-12-22; where this section says otherwise, it describes the branch.
+
+### What exists
+- A Linux `main` calls `safesharp_ignore_broken_pipe`, then `safesharp_run_main_thread(ptr @safesharp_main_thread)`, and returns its result. Windows keeps its `main`: the 297 modules of the examples and fixtures are byte-identical to those before step 4.
+- `safesharp_main_thread(ptr %status)` is written by the emitter, next to `main`. It calls the entry point, stores its status, or 0 for `void Main`, at the address that it is given, and returns `null`.
+- `safesharp_run_main_thread`, in `LlvmRuntime.Linux.cs`, initializes the attributes of a thread, sets a stack of 67,108,864 bytes (64 MiB, `NativeBackend.StackReserve` of Windows) and a guard of 65,536 bytes, creates the thread with the status on its own stack, joins it, and returns the status. The attributes are an `alloca [4 x i128]`: 64 bytes, aligned to 16 by `i128:128` of the data layout, because the unit tests forbid the word `align`. `pthread_t` is an `alloca i64`.
+- A program that allocates calls `safesharp_use_one_heap` before the thread starts: `mallopt(M_ARENA_MAX, 1)`, so that the thread uses the heap of the first thread. See the deviations below.
+- Every result of the five calls is checked. Any other result than 0 calls `safesharp_fail_thread_not_started`, which writes `safesharp: cannot start the main thread` to standard error and ends the process with 134, through `_exit`. There is no fallback to the main thread. `mallopt` must return 1; otherwise the same message ends the program.
+- A failure of the program ends the whole process from the program's thread: glibc's `_exit` is the system call `exit_group`. The same C program, calling `_exit(77)` on its thread, ended with 77 while `main` waited in `pthread_join`. A stack overflow of the program's thread is SIGSEGV, which ends the whole process with 139.
+
+### Deviations from the decision above
+- Every Linux program now ignores SIGPIPE and contains the code that writes a failure, because every program can fail to start its thread. In step 4 a program that does not write, divide or read declared nothing, and `main` called nothing before the program; "Tests" and "Declarations of a Linux module" of step 4 said so. Ignoring SIGPIPE in a program that does not write changes nothing.
+- "Stack" says that the program ends before any of its own code runs. That holds for the first four calls. `pthread_join` runs after the program, and POSIX lets it fail only for a thread that cannot be joined, a deadlock with itself, or a thread that does not exist; none of these can happen to the thread that was just created. If it failed all the same, the program's output would stand and the same message would follow, with 134. A separate message for a case that cannot happen did not seem worth a second string; the fake `pthread_join` of the tests shows what happens.
+- One heap, which "Stack" did not foresee; found by the independent review. On a thread other than the first, glibc's `malloc` creates an arena of its own: it maps 128 MiB without access to keep an aligned 64 MiB of it, or else 64 MiB. With the stack of the thread, that needs about 190 MiB of address space; under a lower `RLIMIT_AS` it fails, and `malloc` then maps each object on its own and tries the reservations again each time. A program that built a list of 100,000 objects ran under 16 MiB of address space before step 5; with the thread it ended with `safesharp: out of memory` at 68, 80 and 140 MiB, and `strace` counted 42,639 calls of `mmap` at 100 MiB, 34,105 of them failed. `mallopt(M_ARENA_MAX, 1)` before the thread starts makes the thread use the arena of the first thread, which grows with `brk` as before; `glibc.malloc.arena_max=1` showed the same. Now the program runs from 70 MiB: its stack of 64 MiB and its heap. Below that, it ends with `cannot start the main thread` (66 MiB and less) or `out of memory` (68 MiB), as intended. Only programs that allocate call `mallopt`, because only they use `malloc`; `M_ARENA_MAX` is -8 in glibc's `malloc.h`, which the test of the C headers checks.
+- The attributes are not destroyed. In glibc, `pthread_attr_init` allocates nothing; only `pthread_attr_setaffinity_np` and `pthread_attr_setsigmask_np` do, and the runtime calls neither. The process ends after the join.
+- glibc places the thread's descriptor and static TLS at the top of the 64 MiB and adds the guard below it, so the program has a little less than 64 MiB. Measured with glibc 2.39 in a C program with the same attributes: a read-write mapping of 67,108,864 bytes, a separate inaccessible one of 65,536 bytes below it, and the first frame of the thread 5,049 bytes below the top. On Windows, `/STACK:64MB` reserves the stack of the main thread, which also holds what runs before `main`. Neither target promises the program exactly 64 MiB.
+
+### Declarations of a Linux module
+These six lines join the eight of step 4. Every Linux module now declares the five pthread functions, and also `_exit`, `write`, `signal`, `__errno_location` and `poll`, which the message of a failure needs; a module that declares `calloc` also declares `mallopt`. `CheckedHeap` and other tests that rewrite declarations as text must match them.
+
+~~~llvm
+declare i32 @mallopt(i32, i32)
+declare i32 @pthread_attr_init(ptr)
+declare i32 @pthread_attr_setstacksize(ptr, i64)
+declare i32 @pthread_attr_setguardsize(ptr, i64)
+declare i32 @pthread_create(ptr, ptr, ptr, ptr)
+declare i32 @pthread_join(i64, ptr)
+~~~
+
+`GateTests` already allowed the pthread functions; `mallopt` was added to its list. The 297 sources at O0 and O3, 594 executables of f1631d4, import nothing beyond the list: the five symbols of the start files, `write`, `signal`, `poll`, `__errno_location`, `_exit` and the five pthread functions in all 594, `mallopt` in 398, `free` in 258, `calloc` in 257, `read` in 8 and `fmod` in 1. At O0, the 199 programs that allocate import `mallopt` and `calloc` together. At O3, 141 executables keep the call of `mallopt` in `main` although LLVM removed every `calloc` and `free` of the program, which is harmless. 17 of these 141 still imported `calloc` with the compiler of step 4, for example `m2/owner_discarded`: there, `safesharp_allocate` stayed a function of its own beside `main`; now LLVM inlines it into `safesharp_main_thread` and removes the unused allocations, as it did before in the other 124. The differential tests show the same output.
+
+### Tests
+- `HostTarget.StackExhaustion` is `0xC00000FD` on Windows and 139 on Linux. `StackTests` expects it from unlimited recursion, with small and with large frames.
+- Unit: the Linux `main` and `safesharp_main_thread` for `int Main` and `void Main`; the whole text of `safesharp_run_main_thread`, which on a Windows host is the only check of its calls, their arguments and the check of each result; `safesharp_use_one_heap` in programs that allocate, and not in others; the message; the declarations of every Linux module, in order; SIGPIPE ignored before the thread in every Linux program, also `Return42` and a program that only computes; and the comparison of both targets, which now leaves out the runtime and `main` and checks the rest as before.
+- `LinuxRuntimeTests`, Linux only:
+  - A launcher lowers the soft limit of the main thread's stack to 1 MiB; a shell started by it reports `ulimit -s` 1024. A recursion of 200,001 levels, which needs more than 1 MiB at O0 and at O3, still ends with its status.
+  - A program that allocates 100,000 objects runs under an address space of 96 MiB, at O0 and O3. Without `mallopt` it ended with `out of memory` there.
+  - The launcher lowers the address space (`RLIMIT_AS`) to 32 MiB: the program writes nothing of its own, writes `safesharp: cannot start the main thread`, and ends with 134. With 1 GiB, the control, it runs.
+  - Fakes of the five functions, linked into the executable, call glibc's own through `dlsym(RTLD_NEXT)`, unless a variable makes one of them fail. They record each call, and `pthread_create` records the stack and guard sizes that the attributes hold, as glibc's own getters read them. Six scenarios at O0 and O3: no failure, and a failure of each call. A fake that cannot work ends with 99, which no SafeSharp program uses.
+  - The declarations against the C headers now include the five functions, with `pthread_attr_t *` and `pthread_t` as their types, and `mallopt` too; `_Static_assert` checks that `pthread_attr_t` fits into 64 bytes aligned to 16, that `pthread_t` has 8 bytes, that `PTHREAD_STACK_MIN` is below 64 MiB, and that `M_ARENA_MAX` is -8.
+- The independent review mutated the code of 6dd23f2 (before the heap fix) and ran the unit tests of the emitter and the Linux and stack integration tests. Caught by both: stack sizes of 8 and 32 MiB and the sizes swapped, a guard of 4,096 bytes and of 0, each of the five checks removed, null attributes, a status of 0 or stored before the program runs, `Main` itself as the start routine, the program called from `main` with or without the thread code, a fallback to the program after a failure, a failure without the message, SIGPIPE not ignored, and an attribute buffer of 32 bytes. Caught only by the integration tests at that commit: skipping `setstacksize` or `setguardsize`, and returning the result of `pthread_join` or `pthread_create`; on f1631d4 the unit test of the whole function fails for each of the four as well. Caught only by the unit tests, with no effect at run time: SIGPIPE ignored on the thread instead of in `main`, and `align 1` on the buffer. The only survivor was the store of 0 into the status before the thread starts, which was dead and is gone. The test of the address space was written before `mallopt` was added, and failed then with `out of memory` at O0 and O3.
+
+### Known gaps until later steps
+- Step 6: every program on the checked heap still fails when gcc links it; `StackTests.Frees_every_object_of_deep_structures` is one of them.
+- Step 8: the tests whose status does not fit in 8 bits, as in step 4.
+- Stack exhaustion still ends without a message on both targets; "Stack" above leaves that open.
+- A program needs about 70 MiB of address space on Linux, most of it for its stack, where it needed a few MiB before step 5. On Windows the 64 MB are reserved as well. A message for an address space that is too small is `cannot start the main thread`.
+- Not shown end to end: that the thread can use more than 32 MiB of stack. The size is checked in the module's text, in the attributes that `pthread_create` receives, and in the mapping that glibc made for the same attributes in a C program; no test recurses that deep, because the frame sizes of O0 and O3 would make the depth fragile.
+
+## Implementation of step 6 (2026-12-21)
+`CheckedHeap` on `mmap`, in `tests/SafeSharp.IntegrationTests/CheckedHeap.cs`. It replaces the gap "Step 6" under "Known gaps until later steps". Written on a Claude Code cloud VM, on the branch `claude/admiring-cannon-p08icz`, while step 4 was not merged. That VM had no .NET SDK, so the C# was not compiled there. Another session compiled and tested it on 2026-12-21 on a cloud VM like the one above, on the branch `claude/intelligent-planck-yk4hma`, with the pinned LLVM 19.1.0. It also ran it merged locally with step 4 (049dce7) and with step 5 (1310161); those merges are not pushed. See "Compiled and tested" below. The owner's Windows session ran the full suite on 6816633 with the predicted counts and no failure. Results are in STATUS.md.
+
+This section was written on the branches `claude/admiring-cannon-p08icz` and `claude/intelligent-planck-yk4hma`. The merge of the latter for the review of step 9 (bee3e4a) dropped it, and it was put back unchanged on 2026-12-22. Step 6 has been in `main` since 2026-12-22; where this section says otherwise, it describes the branches.
+
+### The Linux heap
+`CheckedHeap.Instrument` rewrites the module as on Windows: `main` becomes `checked_program`, and `calloc` and `free` become `checked_calloc` and `checked_free`. On Linux it then appends its own runtime, `LinuxRuntime`. The Windows branch is the old code; its output is unchanged (see `The_Windows_module_is_unchanged` under "Tests" below).
+- `main` reserves 1 TiB with `mmap(NULL, 1 << 40, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0)` and compares the result with `MAP_FAILED`, -1. The constants are glibc's for x86-64; a C program compiled with gcc printed them.
+- Each object gets its own pages, which `mprotect` makes `PROT_READ | PROT_WRITE`. The object ends at their last byte, and a `PROT_NONE` guard page follows. The pages start with a header of 16 bytes: their address and size. The layout is that of Windows.
+- `free` makes the pages `PROT_NONE` again and then releases their memory with `madvise(MADV_DONTNEED)`. Nothing is ever unmapped, so no address is used twice.
+- `count * size` is computed in 128 bits. A size above the region, or one that no longer fits into the rest of it, is refused before any arithmetic on addresses.
+- Its own digit loop writes the counters behind the marker, with a single `i64 @write(i32, ptr, i64)` to standard output.
+- If `mmap`, `mprotect`, `madvise` or that `write` fails, or an object does not fit, the heap writes `checked heap: <call> failed, errno <n>` (or `checked heap: an object does not fit into the region`) to standard error and calls `_exit(125)`.
+  - `CheckedHeap.Judge` reports status 125 with that line as "a failure of the test environment, not of the program", so the test fails with that reason.
+  - 125 is neither 139 (SIGSEGV), nor 134 (a failing program), nor 99 (too many objects).
+- The heap declares `mmap`, `mprotect`, `madvise`, `__errno_location`, `write` and `_exit` only if the module does not already declare them. A module that declares one of them differently makes the test fail with a message; step 4 must use exactly these forms.
+- Every function of the heap has the stack probes `#0`. `Instrument` requires the emitter's `attributes #0` line in the module.
+
+### Deviations from the decision above, and why
+- **`MAP_NORESERVE`.** Without it, the kernel accounts the pages that `mprotect` makes writable and marks their mapping. Marked mappings do not merge with the unmarked reservation again, so every object ever allocated keeps two mappings. Measured with the heap built by the VM's LLVM 18 and gcc: a program that allocates and frees one object at a time ended with ENOMEM from `mprotect` after about 32,700 objects. With `MAP_NORESERVE`, 199,999 such objects end with the 25 mappings of the start.
+- **A primed first page.** The independent review found that freed objects still did not always merge. An object that is written while untouched pages surround it gets an anon_vma of its own, and mappings with different anon_vmas do not merge. Two rounds of 26,212 live objects ended the second round with ENOMEM, although each round alone needs only about 52,000 of the 65,530 mappings. The heap therefore makes the first page writable, writes it, makes it `PROT_NONE` and releases it, before the program runs. From then on the whole region has one anon_vma that every split shares. Objects start behind that page, so the region holds 4 KiB less. With it, three rounds of 26,212 live objects passed, also when every other object was freed first.
+  - This relies on how Linux merges mappings, which no interface promises.
+  - `Live_objects_give_their_mappings_back` would fail if a kernel merged differently.
+- **`madvise(MADV_DONTNEED)` on free.** The decision only asks for `PROT_NONE`, which keeps the pages in memory. Allocating and freeing 199,999 written objects of one page each then left 800 MB resident; with `madvise` it stayed at 1.6 MB. This matches Windows, where `VirtualFree` decommits.
+- **The free checks the header.** The review found that a free of an address whose 16 bytes in front are zero ran `mprotect(NULL, 0)`, which succeeds, and counted the free. So a leak could hide behind a wrong free, and garbage would have looked like a failure of the environment.
+  - Now the address in the header must be page-aligned and between the region's start and the next free place. The size must be a non-zero multiple of the page size and fit in front of that place, and the object must lie inside the pages, behind the header.
+  - Otherwise the heap writes `checked heap: free of an address that the heap did not allocate` and ends with 98. `Judge` reports that as a program error. A header forged with valid values is not detected.
+  - The Windows heap does not check the header and stays as it is.
+
+### `vm.max_map_count`
+- It is 65,530 on the VM.
+- Each live object needs two mappings: its pages and the guard page behind them. Freed objects need none, because of the two measures above.
+- Measured on 2026-12-21 with a compiled SafeSharp program on step 4's runtime, at O0. It keeps N objects live in a list and then waits for input, while `/proc/<pid>/maps` is read:
+  - The process has 23 mappings besides the region, and the region has 2 × live + 1. So the total is 24 + 2 × live: 26, 3,026, 64,026 and 65,506 mappings for 1, 1,501, 32,001 and 32,741 live objects.
+  - `/proc/<pid>/maps` also lists `[vsyscall]`, which the kernel does not count against the limit.
+  - So at most 32,753 objects can be live at once, exactly 65,530 mappings. 32,753 passed. 32,754 ended with status 125 and `checked heap: mprotect failed, errno 12`.
+  - With step 5 (1310161) merged, the thread adds three mappings: its stack, its guard area, and glibc's `[heap]` from `brk`. A program then has 27 + 2 × live mappings, and at most 32,751 objects can be live: 32,751 passed, 32,752 ended with 125 and the heap's message.
+  - The earlier estimates, made with hand-written modules and LLVM 18: 32,700 passed and 32,800 failed; the review found 32,754.
+- `MaxObjects`, 200,000, still limits the objects of a whole run; it was chosen on Windows.
+- A program that keeps more objects live ends with status 125 and that message; `Judge` reports it as a failure of the test environment.
+- How close the suite comes, measured with step 4 merged, in a copy of the heap that also counts the peak of live objects:
+  - Of the 200 fixtures that `CheckedHeapTests` runs, `m6/classes_that_contain_each_other` has the most, 53 live objects (130 mappings), then `m5/nested_owners` with 30.
+  - The largest of all runs is `StackTests.Frees_every_object_of_deep_structures`: 1,500 live objects of 3,550, so 3,024 mappings, 4.6 % of the limit.
+  - The random ownership programs of that run reached at most 58 live objects.
+- With `vm.overcommit_memory` 2, the kernel ignores `MAP_NORESERVE`. Then mappings stop merging again, and an object of nearly 1 TiB cannot be made writable. The heap still fails closed with 125 there. The three tests that depend on `MAP_NORESERVE` are skipped then, with that reason. The VM has 0.
+- With `MAP_NORESERVE`, a program that writes more memory than the machine has is ended by the OOM killer with SIGKILL, 137, not with 139.
+
+### Tests
+`CheckedHeapLinuxTests` tests the heap with modules written by hand in the form of the compiler's Linux modules: the declarations of the table "Runtime on glibc", `main` with `#0`, and the attribute line. Every test runs at O0 and O3. They mirror what `CheckedHeapTests` checks on Windows:
+- zero initialization and the place of the object at the end of its pages, for sizes 0 to 100,000;
+- a leak in the counters;
+- the marker and the counters behind the output, with every digit, for 0 and 123,456 objects;
+- 139 for an access after the free, a double free, a write 1, 2 or 3 bytes behind a one-byte object, and 8,000,000 bytes behind it;
+- the refusal of 200,001 objects.
+
+They add the cases of Linux:
+- 199,999 objects freed one after the other, and three rounds of 40 % of `vm.max_map_count` live objects;
+- too many live objects for `vm.max_map_count` (125, `mprotect` ENOMEM);
+- a failing `mmap` under `ulimit -v` of 1 GiB, a failing `mprotect` under `ulimit -d` of 64 MiB, and a closed standard output (`write` EBADF);
+- sizes whose product overflows, and sizes beyond the region;
+- the last object that fits into the region, and one byte more;
+- frees of addresses that the heap did not allocate;
+- the declarations that the module already has, and a conflicting one.
+
+Except for the Windows test below, they are skipped on Windows with the reason "Linux only". `CheckedHeapTests` itself changed in one place: an invalid access is `HostTarget.InvalidAccess`, `0xC0000005` on Windows and 139 on Linux.
+
+`The_Windows_module_is_unchanged` runs on both hosts. It instruments two hand-written Windows modules, with and without `_write`, and compares their SHA-256 with values that a Python script computed independently from the source of `CheckedHeap.cs` at 0de5afe. The independent review recomputed both values and compared the Windows runtime text with the old one.
+
+Without step 4, most compiled programs of `CheckedHeapTests` stop at SS300. With step 4 merged, they run on the heap; see below.
+
+### Compiled and tested (2026-12-21)
+On the branch `claude/intelligent-planck-yk4hma`, which starts with the three commits of step 6 on `main` (0de5afe). The VM: Ubuntu 24.04.5, kernel 6.18.44-fc-v3140, gcc 13.3.0-6ubuntu2~24.04.2, GNU ld 2.42 (binutils 2.42-4ubuntu2.11), glibc 2.39-0ubuntu8.13, `vm.max_map_count` 65530, `vm.overcommit_memory` 0. Counts per class are in STATUS.md.
+- The C# compiled at the first attempt, with warnings as errors. Nothing of the heap or its tests had to change.
+- `CheckedHeapLinuxTests`: all 51 passed at O0 and O3 with the pinned `opt` and `llc` 19.1.0.
+- Deliberate mutations of the heap, one at a time. Each was caught, at O0 and O3:
+
+  | Mutation | Tests that failed |
+  | --- | --- |
+  | Without `MAP_NORESERVE` | 10: freed objects and the map count, live objects, the counters of 123,456 objects, too many objects, the last object that fits |
+  | Without the write to the primed page | 2: `Live_objects_give_their_mappings_back` |
+  | A free that does not check the header | 4: the frees of addresses that the heap did not allocate |
+  | `mmap` compared with null instead of `MAP_FAILED` | 2: the failing `mmap` |
+  | No limit for the size | 4: the sizes whose product overflows, and size -1 |
+
+- `The_Windows_module_is_unchanged` pins two SHA-256 values that a script had computed. The `RunModule` of 0de5afe was run in a separate copy, with its `Execute` changed to write the module that it would build. The text it wrote has the same two values, so they hold for the real old code, not only for the script.
+- With step 4 (049dce7) merged locally:
+  - All 297 sources that emit write only the eight declarations of step 4. The three that the heap shares, `_exit`, `write` and `__errno_location`, are written exactly as the heap expects. Every module has the attribute line and one `main`.
+  - All 297, instrumented, contain each declaration once and pass `opt -passes=verify`. 200 of them also ran at O0 and O3 in `CheckedHeapTests`.
+  - The instrumented executable of a program that allocates and reads, at O0, imports only `mmap`, `mprotect`, `madvise` and step 4's `__errno_location`, `write`, `_exit`, `poll`, `read` and `signal` from glibc, and the five symbols of the start files. The 128-bit multiplication calls nothing from libgcc.
+  - `CheckedHeapTests`: 221 of 225 passed. The other 4 are fixtures that return a status above 255 (step 8). Their counters balance, and their status is the expected one modulo 256. Every other test that runs programs on the heap passed: `RandomOwnershipTests`, and `Frees_every_object_of_deep_structures` of `StackTests`.
+
+- With step 5 (1310161) merged locally:
+  - Its six new declarations, `mallopt` and five `pthread_*` functions, are none of the heap's six. Every module now declares `_exit`, `write` and `__errno_location`, in the heap's exact text. All 297 instrumented modules pass `opt -passes=verify`.
+  - `main` is still `define i32 @main()`. The heap renames it, so the program's thread starts inside `checked_program`, and the heap writes its counters after the join. A failure of the heap on the program's thread ends the whole process with 125, because `_exit` ends every thread.
+  - `CheckedHeapTests` 221 of 225, failing only for step 8 as above, and all 10 `StackTests` passed, among them `Frees_every_object_of_deep_structures` on the heap.
+  - `HostTarget.cs` conflicts: steps 5 and 6 each add a property at the same place. Both properties are kept.
+  - Nothing of the heap had to change for step 5.
+- On Windows, the owner's Windows session ran the full suite on 6816633: 560 unit tests passed, and 1,207 passed and 65 skipped integration tests, as predicted. The two cases of `The_Windows_module_is_unchanged` passed there. This session did not observe that run.
+- The region can lie directly above other accessible memory. In the run with step 5, the thread's stack ended where the region begins, with only the primed page between. The heap detects accesses past the end of an object, as on Windows, not accesses far in front of the first object. Checked indexing never produces them, and no test of the heap expects them.
+
+Not verified: this branch merged with step 4 or 5 on Windows; `vm.overcommit_memory` 2, where three tests are skipped; and other kernels, whose merging of mappings no interface promises.
+
+### Independent review
+A reviewer subagent that had not written the code reviewed the heap adversarially before the C# was compiled. It checked constants and signatures against glibc 2.39, the size arithmetic, the failure paths at O0 and O3 (with LLVM 18), and the Windows identity. Its findings:
+1. A test that replaced `i64 1` also changed the size of the object. Fixed.
+2. Freed objects did not always merge again (anon_vma). Fixed with the primed page; a test was added.
+3. A free trusted its header. Fixed on Linux, recorded for Windows.
+4. Only `write` and `_exit` were checked for a second declaration; `__errno_location` from step 4 would have broken every program. Fixed: all six.
+5. `vm.overcommit_memory` 2 ignores `MAP_NORESERVE`. Recorded above; the dependent tests are skipped there.
+6. The OOM killer ends a program with 137. Recorded above.
+7. The heap's message was recognised only at the start of standard error. Fixed: at the start of any line.
+
+That review took place before the C# was compiled. The heap's IR has not changed since (b5007eb), so it was not reviewed again.
 
 ## Implementation of step 7 (2026-12-21)
 Done on a Claude Code cloud VM like the one above (glibc 2.39-0ubuntu8.12, gcc 13.3.0, .NET SDK 10.0.401), on the branch `claude/adoring-einstein-kr2mko`, and merged into `main` on 2026-12-21 together with steps 4 and 8. Results per host are in STATUS.md. On Windows, another Claude session ran the full suite on accbe51 in the owner's Windows session and reported the predicted counts: 560 unit tests passed, and of 1,254 integration tests 1,209 passed, none failed and 45 were skipped. This session did not observe that run. Nothing of step 7 needs a runtime function: every program in its tests has the form of `Return42`, so no test waits for step 4.
@@ -520,13 +686,14 @@ Taken on 2026-12-18:
 6. The downloads on the VM are allowed: the .NET SDK 10.0.401, the NuGet restore including the LLVM pack, and rustc 1.92.0 through rustup if the VM has another version. Whether the VM's network allows `builds.dotnet.microsoft.com`, `api.nuget.org` and `static.rust-lang.org`, and whether it has `libicu`, is checked when the work reaches the VM.
 7. The local Linux is the image `safesharp-linux-dev`, see "The local Linux" above.
 
-Still open:
-8. Optionally, a GitHub Actions workflow on `ubuntu-24.04`. It needs a push. The owner approved building it on 2026-12-21; it is on the branch `claude/ci-github-actions-52ae3b`, with ADR-0022, and not merged. Merging it is the owner's decision.
-
 Taken on 2026-12-21:
+8. Optionally, a GitHub Actions workflow on `ubuntu-24.04`. It needs a push. The owner approved building it on 2026-12-21, on the branch `claude/ci-github-actions-52ae3b`, with ADR-0022. It was merged into `main` on 2026-12-22, at the owner's request to merge every branch that can be merged.
 9. `./p.cs` and `d/../p.cs` exit with 2, from the check of the command line, not with 3 (step 7).
 10. The guard of step 8 also refuses statuses 129 to 192 ("Keep the stricter rule").
 11. Steps 4, 7 and 8 are merged into `main`.
+
+Taken on 2026-12-22:
+12. Every branch that can be merged is merged into `main`: steps 5, 6 and 9, ADR-0019 and CI, then M7 and M8.
 
 ## Open questions
 - A message for stack exhaustion on both targets.

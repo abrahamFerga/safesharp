@@ -2,21 +2,21 @@
 
 An experimental compiler that turns a strict subset of standard C# into native executables without a CLR or garbage collector. Every accepted source file is also an ordinary C# program with the same behavior under .NET.
 
-> **Experimental.** The current milestone (M7) can compile realistic programs of one file, such as those in [examples/m5](examples/m5), [examples/m6](examples/m6) and [examples/m7](examples/m7). Nothing here is a claim of production readiness, memory safety or performance.
+> **Experimental.** The current milestone (M7) can compile realistic programs of one file, such as those in [examples/m5](examples/m5), [examples/m6](examples/m6), [examples/m7](examples/m7) and [examples/m8](examples/m8). Nothing here is a claim of production readiness, memory safety or performance.
 
 ## What works today
 - **Values:** all integer types, `float`, `double`, `bool`, `char`, enums, structs and strings.
-- **Objects:** sealed classes and arrays. Each object has exactly one owner.
+- **Objects:** sealed classes and arrays, also arrays of objects such as `Node?[]` ([ADR-0018](docs/decisions/ADR-0018-arrays-of-owners.md), review open). Each object has exactly one owner.
 - **Lists and trees:** fields, variables and results that can be `null`, such as `Node?`. SafeSharp proves that there is an object before every use.
 - **Members:** constructors, methods, properties, indexers, operators, and generic classes, structs and methods over types without references (`where T : unmanaged`).
 - **Control flow:** every loop, `switch`, recursion and all operators.
-- **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals.
+- **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals. A loan ends at the last use of its reference, methods can return references, and methods, properties and indexers can lend an object without giving it away, such as `people[0]` ([ADR-0017](docs/decisions/ADR-0017-lifetimes.md)).
 - **Console:** reading characters, and writing text, numbers and interpolated strings.
 - **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for numbers and structs, and parts of `Math`, with the results and failures of .NET.
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) has the complete list.
 
-Not supported yet: arrays of objects, strings that are created at run time, inheritance and interfaces, exceptions, delegates, threads, and most of the .NET library. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
+Not supported yet: objects and strings in collections, arrays of strings, strings that are created at run time, inheritance and interfaces, exceptions, delegates, threads, and most of the .NET library. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.
@@ -86,7 +86,7 @@ Every index, division and array length is checked, and so is every `!`. Where .N
 - Visual Studio or Build Tools with the C++ x64 tools, and a Windows 10/11 SDK
 - LLVM 19.1.0 `opt.exe` and `llc.exe`. Found automatically if a .NET mobile workload installed them; otherwise set `SAFESHARP_LLVM_BIN`. See [ADR-0002](docs/decisions/ADR-0002-toolchain.md).
 
-Linux x64 is a second target in progress ([ADR-0015](docs/decisions/ADR-0015-linux-x64-target.md)). With the runtime on glibc, it builds all 297 examples and fixtures that the Windows target builds. Until steps 5 and 6, which are done on their own branches, are merged, deep recursion has only the 8 MiB stack of the main thread and the checked heap of the tests does not link, so part of the integration suite still fails there (docs/STATUS.md). Exit statuses have 8 bits on Linux. It needs Debian or Ubuntu x64 with `gcc`, `libc6-dev`, `binutils` and `zlib1g` (for `libz.so.1`, which `opt` and `llc` load), and the .NET SDK. `tools/linux/bootstrap.sh` checks LLVM 19.1.0 for Linux and prints the variables to export; `tools/linux/bootstrap.sh test` runs the tests with them.
+Linux x64 is a second target ([ADR-0015](docs/decisions/ADR-0015-linux-x64-target.md)). With the runtime on glibc, it builds the same examples and fixtures as the Windows target. Programs run on a thread with a stack of 64 MiB, as on Windows. An error of reading or writing, other than a closed pipe, ends a program with a message and status 134, where .NET throws an exception ([ADR-0019](docs/decisions/ADR-0019-errors-of-reading-and-writing.md)); on Windows, a program without a usable standard output drops it, and one without a standard input reads its end, as .NET does. Exit statuses have 8 bits on Linux. It needs Debian or Ubuntu x64 with `gcc`, `libc6-dev`, `binutils` and `zlib1g` (for `libz.so.1`, which `opt` and `llc` load), and the .NET SDK. `tools/linux/bootstrap.sh` checks LLVM 19.1.0 for Linux and prints the variables to export; `tools/linux/bootstrap.sh test` runs the tests with them.
 
 ## Build and test
 ~~~powershell
