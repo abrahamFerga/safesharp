@@ -4,7 +4,7 @@ using SafeSharp.IR;
 
 namespace SafeSharp.UnitTests;
 
-/// <summary>The part of the .NET library that SafeSharp implements itself, see ADR-0015.</summary>
+/// <summary>The part of the .NET library that SafeSharp implements itself, see ADR-0023.</summary>
 public class StandardLibraryTests
 {
     private static readonly SymbolDisplayFormat Signature = new(

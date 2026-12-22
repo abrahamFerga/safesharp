@@ -8,7 +8,7 @@ using SafeSharp.IR;
 namespace SafeSharp.Frontend.Roslyn;
 
 /// <summary>
-/// The types of .NET that SafeSharp implements itself, see ADR-0015. The official compiler binds a program to the types of
+/// The types of .NET that SafeSharp implements itself, see ADR-0023. The official compiler binds a program to the types of
 /// .NET, as always. This class finds the implementation of a type or member by its exact signature; what it does not
 /// find is not supported. The implementation is a program in the subset that passes the same checks as that of a user.
 /// </summary>
