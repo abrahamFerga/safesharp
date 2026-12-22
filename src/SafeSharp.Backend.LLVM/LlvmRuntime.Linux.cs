@@ -320,7 +320,7 @@ internal sealed partial class LlvmRuntime
     /// <summary>The functions of each target, in the order in which a module contains them.</summary>
     private static IEnumerable<Function> FunctionsOf(NativeTarget target) => target switch
     {
-        NativeTarget.WindowsX64 => Functions,
+        NativeTarget.WindowsX64 => Functions.Concat(WindowsFunctions),
         NativeTarget.LinuxX64 => Functions.Where(f => !WindowsOnly.Contains(f.Name)).Concat(LinuxFunctions),
         _ => [],
     };
