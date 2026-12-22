@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Sockets;
 using System.Runtime.Versioning;
 using SafeSharp.Backend.LLVM;
 using SafeSharp.Cli;
@@ -68,14 +67,9 @@ public class FileIdentityTests
         using var directory = new TempDirectory();
         string folder = Directory.CreateDirectory(directory.PathOf("folder")).FullName;
         string fifo = directory.PathOf("fifo");
-        var made = ProcessRunner.Run("/usr/bin/mkfifo", [fifo], TimeSpan.FromMinutes(1));
-        Assert.True(made.Succeeded, made.AllOutput);
+        ReviewRegressionTests.MakeLinuxSpecialFile("FIFO", fifo);
         string socket = directory.PathOf("socket");
-        using (var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
-        {
-            listener.Bind(new UnixDomainSocketEndPoint(socket));
-        }
-
+        ReviewRegressionTests.MakeLinuxSpecialFile("socket", socket);
         File.CreateSymbolicLink(directory.PathOf("null"), "/dev/null");
         File.CreateSymbolicLink(directory.PathOf("link"), folder);
         (string Path, FileType Type)[] files =

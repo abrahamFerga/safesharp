@@ -509,7 +509,7 @@ public class ReviewRegressionTests
     /// /dev/loop0. mknod needs root (CAP_MKNOD), which the cloud VM and the local image have; elsewhere these cases are
     /// skipped. The symbolic link leads to the real /dev/null: a compiler without the check replaces only the link.
     /// </summary>
-    private static string MakeLinuxSpecialFile(string special, string path)
+    internal static string MakeLinuxSpecialFile(string special, string path)
     {
         switch (special)
         {
@@ -523,9 +523,12 @@ public class ReviewRegressionTests
                 Make("/usr/bin/mkfifo", path);
                 return "a FIFO";
             case "socket":
+                // .NET deletes the file of a Unix socket when the socket that bound it is disposed. So the file is bound
+                // under another name and renamed; the deletion then finds nothing, and the file stays.
                 using (var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
                 {
-                    socket.Bind(new UnixDomainSocketEndPoint(path));
+                    socket.Bind(new UnixDomainSocketEndPoint($"{path}.bound"));
+                    File.Move($"{path}.bound", path);
                 }
 
                 return "a socket";
