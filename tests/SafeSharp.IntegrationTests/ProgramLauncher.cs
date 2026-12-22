@@ -22,7 +22,8 @@ namespace SafeSharp.IntegrationTests;
 /// option or start the program, it sends the reason through a pipe that <c>execv</c> closes, and the report ends with
 /// <c>launcher: </c> and the reason instead, so that the launcher's 125 or 126 is never taken for the program's status.
 /// Should even that write fail, the child ends itself with SIGKILL, so <c>signaled 9</c> fails the test too. A resource
-/// limit too low for <c>execv</c> itself shows as the program's ending, for example SIGSEGV or the dynamic loader's 127.
+/// limit too low for <c>execv</c> either makes it fail, which the report shows as the launcher's failure, or ends the
+/// program, for example with SIGSEGV or the dynamic loader's 127.
 /// </para>
 /// </summary>
 internal static class ProgramLauncher
@@ -89,6 +90,8 @@ internal static class ProgramLauncher
                 && Number(ending, "exited ") is int status && status == result.ExitCode => result,
             [string started, string ending] when started.StartsWith("pid ", StringComparison.Ordinal)
                 && Number(ending, "signaled ") is int signal and not Killed && 128 + signal == result.ExitCode => result with { ExitCode = HostTarget.Signaled(signal) },
+            [_, "signaled 9"] => throw new Xunit.Sdk.XunitException(
+                $"SIGKILL ended {program}: the launcher's child could not report its own failure, or the system killed the program, for example for lack of memory: '{string.Join('|', report)}', status {result.ExitCode}, standard error '{result.StandardError}'"),
             _ => throw new Xunit.Sdk.XunitException(
                 $"the launcher did not report how {program} ended: '{string.Join('|', report)}', status {result.ExitCode}, standard error '{result.StandardError}'"),
         };
