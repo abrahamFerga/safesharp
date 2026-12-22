@@ -11,6 +11,15 @@ internal sealed partial class LlvmRuntime
     /// <summary>Called first by <c>main</c> of a Linux program that writes, see <see cref="StartFunctions"/>.</summary>
     public const string IgnoreBrokenPipe = "ignore_broken_pipe";
 
+    /// <summary>Runs the program on a thread of its own and returns its status; <c>main</c> calls it (ADR-0015, step 5).</summary>
+    public const string RunMainThread = "run_main_thread";
+
+    /// <summary>Called by <c>main</c> of a Linux program that allocates, before its thread starts.</summary>
+    public const string UseOneHeap = "use_one_heap";
+
+    private const string ThreadNotStarted = "thread_not_started";
+    private const string CannotWrite = "cannot_write";
+    private const string CannotRead = "cannot_read";
     private const string WriteAll = "write_all";
     private const string WaitForOutput = "wait_for_output";
     private const string ErrorNumber = "error_number";
@@ -21,6 +30,9 @@ internal sealed partial class LlvmRuntime
 
     /// <summary><c>EAGAIN</c>, which is also <c>EWOULDBLOCK</c>: the descriptor is non-blocking and not ready.</summary>
     internal const int TryAgain = 11;
+
+    /// <summary><c>EPIPE</c>: the pipe has no reader any more. Not an error, as on .NET (ADR-0019).</summary>
+    internal const int BrokenPipe = 32;
 
     /// <summary><c>POLLOUT</c>.</summary>
     internal const int PollOutput = 4;
@@ -34,8 +46,20 @@ internal sealed partial class LlvmRuntime
     /// <summary><c>struct pollfd</c>: the descriptor, the events to wait for, and those that occurred.</summary>
     internal const string PollRequest = "{ i32, i16, i16 }";
 
+    /// <summary>The stack of the program's thread: the 64 MiB that the linker reserves on Windows (ADR-0010).</summary>
+    internal const long ThreadStack = 64L * 1024 * 1024;
+
+    /// <summary>
+    /// The guard area below the stack. No frame of the program can jump over it, because every function of the module has
+    /// stack probes; the frames of glibc that run on the thread are small.
+    /// </summary>
+    internal const long ThreadGuard = 64 * 1024;
+
+    /// <summary><c>M_ARENA_MAX</c> of glibc's <c>malloc.h</c>, the option of <c>mallopt</c> that limits the arenas.</summary>
+    internal const int ArenaLimit = -8;
+
     /// <summary>The functions that <c>main</c> calls before the program, if the program uses them.</summary>
-    public static readonly string[] StartFunctions = [SetBinaryMode, IgnoreBrokenPipe];
+    public static readonly string[] StartFunctions = [SetBinaryMode, IgnoreBrokenPipe, UseOneHeap];
 
     /// <summary>The functions of the Windows table that call the C runtime of Windows.</summary>
     private static readonly HashSet<string> WindowsOnly = [CWrite, CRead, SetBinaryMode, Fail, WriteBytes, ReadInput];
@@ -98,11 +122,12 @@ internal sealed partial class LlvmRuntime
             }
             """),
 
-        // Writes all bytes, or stops at the first error, which it ignores (ADR-0011). write can write fewer bytes than it
-        // was asked to; the rest follows. As .NET does, it repeats after EINTR and waits after EAGAIN. A result of zero
-        // ends the write, so that it cannot repeat forever.
+        // Writes all bytes and returns true, also if the pipe has no reader any more (EPIPE), which .NET ignores as well.
+        // Returns false after any other error (ADR-0019). write can write fewer bytes than it was asked to; the rest
+        // follows. As .NET does, it repeats after EINTR and waits after EAGAIN. A result of zero and a failed poll are
+        // errors here, where .NET would write again and could repeat that forever.
         new(WriteAll, [CWrite, ErrorNumber, WaitForOutput], $$"""
-            define internal void @safesharp_write_all(i32 %descriptor, ptr %bytes, i64 %length) {
+            define internal i1 @safesharp_write_all(i32 %descriptor, ptr %bytes, i64 %length) {
             entry:
               br label %next
             next:
@@ -120,7 +145,7 @@ internal sealed partial class LlvmRuntime
               br label %next
             stopped:
               %failed = icmp slt i64 %written, 0
-              br i1 %failed, label %error, label %done
+              br i1 %failed, label %error, label %refused
             error:
               %code = call i32 @safesharp_error_number()
               %interrupted = icmp eq i32 %code, {{Interrupted}}
@@ -129,41 +154,54 @@ internal sealed partial class LlvmRuntime
               br label %next
             blocked:
               %busy = icmp eq i32 %code, {{TryAgain}}
-              br i1 %busy, label %wait, label %done
+              br i1 %busy, label %wait, label %closed
             wait:
               %ready = call i1 @safesharp_wait_for_output(i32 %descriptor)
-              br i1 %ready, label %waited, label %done
+              br i1 %ready, label %waited, label %refused
             waited:
               br label %next
+            closed:
+              %broken = icmp eq i32 %code, {{BrokenPipe}}
+              br i1 %broken, label %done, label %refused
             done:
-              ret void
+              ret i1 true
+            refused:
+              ret i1 false
             }
             """),
 
+        // An error while writing the message is ignored: nothing could report it, and the status still tells the failure.
         // The loop keeps the block terminated without assuming that _exit does not return.
         new(Fail, [WriteAll, CExit], $$"""
             define internal void @safesharp_fail(ptr %message, i32 %length) {
             entry:
               %count = zext i32 %length to i64
-              call void @safesharp_write_all(i32 2, ptr %message, i64 %count)
+              %ignored = call i1 @safesharp_write_all(i32 2, ptr %message, i64 %count)
               br label %exit
             exit:
               call void @_exit(i32 {{LlvmEmitter.FailureStatus}})
               br label %exit
             }
             """),
-        new(WriteBytes, [WriteAll], """
+        Message(CannotWrite, "cannot write the output"),
+        new(WriteBytes, [WriteAll, CannotWrite], $$"""
             define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) {
             entry:
               %count = zext i32 %length to i64
-              call void @safesharp_write_all(i32 1, ptr %bytes, i64 %count)
+              %written = call i1 @safesharp_write_all(i32 1, ptr %bytes, i64 %count)
+              br i1 %written, label %done, label %failed
+            done:
               ret void
+            failed:
+              call void @safesharp_fail_{{CannotWrite}}()
+              br label %failed
             }
             """),
 
-        // Returns -1 at the end of the input, and also if it cannot be read, as on Windows. As .NET does, it repeats
-        // after EINTR. .NET throws for every other error, also for EAGAIN.
-        new(ReadInput, [CRead, ErrorNumber, ToAscii], $$"""
+        // Returns -1 at the end of the input. As .NET does, it repeats after EINTR; every other error, also EAGAIN, ends
+        // the program, where .NET throws (ADR-0019).
+        Message(CannotRead, "cannot read the input"),
+        new(ReadInput, [CRead, ErrorNumber, ToAscii, CannotRead], $$"""
             @safesharp_input = internal global [4096 x i8] zeroinitializer
             @safesharp_input_position = internal global i32 0
             @safesharp_input_length = internal global i32 0
@@ -184,7 +222,10 @@ internal sealed partial class LlvmRuntime
             error:
               %code = call i32 @safesharp_error_number()
               %interrupted = icmp eq i32 %code, {{Interrupted}}
-              br i1 %interrupted, label %fill, label %end
+              br i1 %interrupted, label %fill, label %unreadable
+            unreadable:
+              call void @safesharp_fail_{{CannotRead}}()
+              br label %unreadable
             end:
               ret i32 -1
             filled:
@@ -204,12 +245,82 @@ internal sealed partial class LlvmRuntime
               ret i32 %character
             }
             """),
+
+        Message(ThreadNotStarted, "cannot start the main thread"),
+
+        // The stack of the main thread is what ulimit -s says, often 8 MiB. The program therefore runs on a thread with
+        // the stack of Windows, and main waits for it. pthread_attr_t is 56 bytes; [4 x i128] has 64, aligned to 16 by the
+        // data layout. pthread_t is an unsigned long. %program stores the status at the address that it is given before it
+        // returns; joining the thread makes the store visible here. If any call fails, the program ends with a message;
+        // until the thread has started, none of the program's own code has run. pthread_join cannot fail for a thread that
+        // was just created.
+        // On a thread other than the first, glibc's malloc creates an arena of its own: it maps 128 MiB without access to
+        // keep an aligned 64 MiB of it, or else 64 MiB. With the stack of the thread, that needs about 190 MiB of address
+        // space. Under a lower RLIMIT_AS it fails, and malloc then maps each object on its own until it runs out. With
+        // one arena the thread uses the heap of the first thread, as the program did before it had a thread of its own.
+        // mallopt returns 1 if it accepted the option.
+        new(UseOneHeap, [ThreadNotStarted], $$"""
+            declare i32 @mallopt(i32, i32)
+
+            define internal void @safesharp_{{UseOneHeap}}() {
+            entry:
+              %limited = call i32 @mallopt(i32 {{ArenaLimit}}, i32 1)
+              %limited_ok = icmp eq i32 %limited, 1
+              br i1 %limited_ok, label %done, label %failed
+            done:
+              ret void
+            failed:
+              call void @safesharp_fail_{{ThreadNotStarted}}()
+              br label %failed
+            }
+            """),
+
+        new(RunMainThread, [ThreadNotStarted], $$"""
+            declare i32 @pthread_attr_init(ptr)
+            declare i32 @pthread_attr_setstacksize(ptr, i64)
+            declare i32 @pthread_attr_setguardsize(ptr, i64)
+            declare i32 @pthread_create(ptr, ptr, ptr, ptr)
+            declare i32 @pthread_join(i64, ptr)
+
+            define internal i32 @safesharp_run_main_thread(ptr %program) {
+            entry:
+              %options = alloca [4 x i128]
+              %thread = alloca i64
+              %status = alloca i32
+              %initialized = call i32 @pthread_attr_init(ptr %options)
+              %initialized_ok = icmp eq i32 %initialized, 0
+              br i1 %initialized_ok, label %size, label %failed
+            size:
+              %sized = call i32 @pthread_attr_setstacksize(ptr %options, i64 {{ThreadStack}})
+              %sized_ok = icmp eq i32 %sized, 0
+              br i1 %sized_ok, label %guard, label %failed
+            guard:
+              %guarded = call i32 @pthread_attr_setguardsize(ptr %options, i64 {{ThreadGuard}})
+              %guarded_ok = icmp eq i32 %guarded, 0
+              br i1 %guarded_ok, label %create, label %failed
+            create:
+              %created = call i32 @pthread_create(ptr %thread, ptr %options, ptr %program, ptr %status)
+              %created_ok = icmp eq i32 %created, 0
+              br i1 %created_ok, label %join, label %failed
+            join:
+              %handle = load i64, ptr %thread
+              %joined = call i32 @pthread_join(i64 %handle, ptr null)
+              %joined_ok = icmp eq i32 %joined, 0
+              br i1 %joined_ok, label %done, label %failed
+            done:
+              %result = load i32, ptr %status
+              ret i32 %result
+            failed:
+              call void @safesharp_fail_{{ThreadNotStarted}}()
+              br label %failed
+            }
+            """),
     ];
 
     /// <summary>The functions of each target, in the order in which a module contains them.</summary>
     private static IEnumerable<Function> FunctionsOf(NativeTarget target) => target switch
     {
-        NativeTarget.WindowsX64 => Functions,
+        NativeTarget.WindowsX64 => Functions.Concat(WindowsFunctions),
         NativeTarget.LinuxX64 => Functions.Where(f => !WindowsOnly.Contains(f.Name)).Concat(LinuxFunctions),
         _ => [],
     };

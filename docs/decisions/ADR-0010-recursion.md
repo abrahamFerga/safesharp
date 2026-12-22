@@ -9,6 +9,7 @@ ADR-0003 rejected recursion, because .NET and native programs run out of stack a
 - Methods can call themselves, directly or through others. SS102 is no longer used.
 - Running out of stack is outside of the equivalence contract, like running out of memory. How deep a program can recurse depends on the target, the optimization level and the size of the parameters and locals.
 - A native program has a stack of 64 MB. If it needs more, Windows ends it with status 0xC00000FD, without a message. .NET also ends the process, and no C# program can catch that.
+- On Linux x64 ([ADR-0015](ADR-0015-linux-x64-target.md)) the program runs on a thread with a stack of 64 MiB and a guard area of 64 KiB, whatever `ulimit -s` says. If it needs more, SIGSEGV ends it without a message, status 139.
 - This never corrupts memory. The operating system protects the page after the stack, and LLVM touches the pages of a large frame in order, so a call cannot skip that page.
 - LLVM can turn a recursion into a loop. An unlimited recursion can then run forever instead of failing.
 
