@@ -427,6 +427,49 @@ public class ReviewRegressionTests
         stop.Cancel();
     }
 
+    /// <summary>
+    /// The file of a Unix domain socket on Windows is a reparse point with the tag IO_REPARSE_TAG_AF_UNIX. Tried on
+    /// 2026-12-21: `emit-mir -o` replaced it with a regular file and exited with 0, and no client could connect afterwards.
+    /// It is refused now, and the socket still accepts a client. A junction was refused before, because a file cannot be
+    /// renamed over a folder, and it is refused now as the folder that its attributes say it is.
+    /// </summary>
+    [Theory]
+    [InlineData("emit-mir", "socket")]
+    [InlineData("emit-llvm", "socket")]
+    [InlineData("build", "socket")]
+    [InlineData("emit-mir", "junction")]
+    [InlineData("emit-llvm", "junction")]
+    [InlineData("build", "junction")]
+    public void Windows_sockets_and_junctions_are_not_outputs(string command, string special)
+    {
+        HostTarget.RequireWindows("reparse points of Windows; Linux has Linux_special_files_are_not_replaced");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string output = directory.PathOf("out");
+        using var socket = special == "socket" ? ListeningSocket(output) : null;
+        if (socket is null)
+        {
+            MakeJunction(output, Directory.CreateDirectory(directory.PathOf("folder")).FullName);
+        }
+
+        string kind = socket is null ? "a directory" : "a socket";
+        var attributes = File.GetAttributes(output);
+        string[] entries = Entries(directory);
+
+        var result = SafeSharpCli.Run(command, source, "-o", output);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal($"error SS300: {NotRegularFile(output, kind)}", result.StandardError.Trim());
+        Assert.Equal(attributes, File.GetAttributes(output));
+        Assert.Equal(entries, Entries(directory));
+        Assert.Equal(Valid, File.ReadAllText(source));
+        if (socket is not null)
+        {
+            using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            client.Connect(new UnixDomainSocketEndPoint(output));
+        }
+    }
+
     /// <summary>A device at the output path is refused before the output is produced, so nothing is written.</summary>
     [Fact]
     public void Windows_device_output_is_refused_before_it_is_produced()
@@ -503,6 +546,27 @@ public class ReviewRegressionTests
 
     private static string NotRegularFile(string fullPath, string kind) =>
         $"the output file '{fullPath}' is {kind}, not a regular file; -o must name a regular file or a path that does not exist";
+
+    /// <summary>
+    /// A Unix domain socket that listens at <paramref name="path"/>. Its file exists while the socket is open; .NET
+    /// deletes it when the socket is disposed.
+    /// </summary>
+    internal static Socket ListeningSocket(string path)
+    {
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        socket.Bind(new UnixDomainSocketEndPoint(path));
+        socket.Listen(1);
+        return socket;
+    }
+
+    /// <summary>A junction at <paramref name="link"/> to the folder <paramref name="target"/>, which needs no administrator.</summary>
+    internal static void MakeJunction(string link, string target)
+    {
+        var made = ProcessRunner.Run(
+            Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "mklink", "/J", link, target], TimeSpan.FromMinutes(1));
+        Assert.True(made.Succeeded, made.AllOutput);
+        Assert.True(File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint), $"{link} is no junction");
+    }
 
     /// <summary>
     /// Makes a special file and returns what the refusal calls it. The two devices have the numbers of /dev/null and of
