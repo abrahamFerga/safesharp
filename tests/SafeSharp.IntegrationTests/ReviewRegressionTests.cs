@@ -588,6 +588,50 @@ public class ReviewRegressionTests
         Assert.Equal(Valid, File.ReadAllText(source));
     }
 
+    /// <summary>
+    /// The folder entry can only be read from a folder that the user may list. In a folder where the user may add files
+    /// but not list them, the command wrote the output before the check read folder entries (7f97032); without the entry
+    /// it cannot tell a regular file from the file of a socket, so it fails closed and names the right it needs. Found by
+    /// the second review of 2026-12-21. On Linux, <c>stat</c> needs only the right to search the folder.
+    /// </summary>
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void Windows_output_in_a_folder_that_cannot_be_listed_is_refused()
+    {
+        HostTarget.RequireWindows("access rights of Windows");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        var box = Directory.CreateDirectory(directory.PathOf("box"));
+        var security = box.GetAccessControl();
+        var denyListing = new System.Security.AccessControl.FileSystemAccessRule(
+            System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.ListDirectory,
+            System.Security.AccessControl.AccessControlType.Deny);
+        security.AddAccessRule(denyListing);
+        box.SetAccessControl(security);
+        ProcessResult result;
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => box.GetFileSystemInfos());
+
+            result = SafeSharpCli.RunIn(directory.Root, "emit-mir", "p.cs", "-o", @"box\out.mir");
+        }
+        finally
+        {
+            security.RemoveAccessRule(denyListing);
+            box.SetAccessControl(security);
+        }
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal(
+            $"error SS300: cannot check '{Path.Combine(box.FullName, "out.mir")}': "
+            + $"{System.Runtime.InteropServices.Marshal.GetPInvokeErrorMessage(5)} "
+            + $"The check needs the right to list the folder '{box.FullName}'.",
+            result.StandardError.Trim());
+        Assert.Empty(box.GetFileSystemInfos());
+        Assert.Equal(Valid, File.ReadAllText(source));
+    }
+
     /// <summary>A device at the output path is refused before the output is produced, so nothing is written.</summary>
     [Fact]
     public void Windows_device_output_is_refused_before_it_is_produced()

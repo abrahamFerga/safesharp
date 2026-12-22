@@ -107,6 +107,27 @@ public class FileEntryTests
         Assert.StartsWith($"cannot check '{path}': ", exception.Message);
     }
 
+    /// <summary>
+    /// The resolver binds the P/Invokes of <see cref="FileEntry"/> to the kernel32 of the system folder, whatever .NET's
+    /// search would find. Without it, nothing observable changed in the review of 2026-12-21: a <c>kernel32.dll</c> next
+    /// to the compiler was not used, or the runtime loaded it before the compiler ran. So this test checks the binding
+    /// itself; any other name is left to .NET.
+    /// </summary>
+    [Fact]
+    public void Kernel32_is_the_module_of_the_system_folder()
+    {
+        HostTarget.RequireWindows("kernel32");
+        var assembly = typeof(FileEntry).Assembly;
+
+        IntPtr bound = NativeLibraries.Resolve(NativeLibraries.Kernel32, assembly, null);
+
+        var module = System.Diagnostics.Process.GetCurrentProcess().Modules
+            .Cast<System.Diagnostics.ProcessModule>()
+            .Single(m => m.BaseAddress == bound);
+        Assert.Equal(Path.Combine(Environment.SystemDirectory, "kernel32.dll"), module.FileName, ignoreCase: true);
+        Assert.Equal(IntPtr.Zero, NativeLibraries.Resolve("user32.dll", assembly, null));
+    }
+
     /// <summary>A file or a folder, and its tag; a file that is a reparse point must have the attribute too.</summary>
     private static string? Describe(FileEntry? entry)
     {

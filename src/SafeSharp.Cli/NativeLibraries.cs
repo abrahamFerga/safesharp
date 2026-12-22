@@ -29,7 +29,7 @@ internal static class NativeLibraries
     /// already. On Windows, the full path of the system's kernel32 returns the module that is loaded already. Any other
     /// name is left to .NET.
     /// </summary>
-    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath) => name switch
+    internal static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath) => name switch
     {
         Glibc => NativeLibrary.Load(Glibc),
         Kernel32 => NativeLibrary.Load(Path.Combine(Environment.SystemDirectory, Kernel32)),
