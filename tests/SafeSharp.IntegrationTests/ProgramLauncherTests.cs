@@ -50,6 +50,7 @@ public class ProgramLauncherTests
 
         var failure = Assert.ThrowsAny<Exception>(() => NativeProgram.Execute(program));
 
+        Assert.Contains("SIGKILL ended", failure.Message, StringComparison.Ordinal);
         Assert.Contains("signaled 9", failure.Message, StringComparison.Ordinal);
     }
 
@@ -65,8 +66,9 @@ public class ProgramLauncherTests
         var run = NativeProgram.Execute(program, TimeSpan.FromSeconds(5));
 
         Assert.True(run.TimedOut);
-        Assert.True(File.Exists(pidFile), "the program did not start within the time limit; the machine may be too busy");
-        int pid = int.Parse(File.ReadAllText(pidFile).Trim(), CultureInfo.InvariantCulture);
+        string written = File.Exists(pidFile) ? File.ReadAllText(pidFile) : "";
+        Assert.True(written.EndsWith('\n'), "the program did not start within the time limit; the machine may be too busy");
+        int pid = int.Parse(written.Trim(), CultureInfo.InvariantCulture);
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while (Running(pid))
         {

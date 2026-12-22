@@ -688,7 +688,10 @@ public class LinuxRuntimeTests
         return (run.ExitCode, run.StandardOutput, run.StandardError);
     }
 
-    /// <summary>Starts a program and returns its status, whether it ignored SIGPIPE, and its standard error.</summary>
+    /// <summary>
+    /// Starts a program through the launcher with a report, closes its output, and returns its status, the report's ending,
+    /// whether it ignored SIGPIPE, and its standard error.
+    /// </summary>
     private static (int, string, bool, string) WriteIntoClosedPipe(TempDirectory directory, string launcher, params string[] program)
     {
         var report = new Report(directory);
