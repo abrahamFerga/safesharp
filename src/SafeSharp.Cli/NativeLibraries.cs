@@ -5,7 +5,7 @@ namespace SafeSharp.Cli;
 
 /// <summary>
 /// Binds the P/Invokes of this assembly to the system libraries that the process has loaded already: glibc on Linux
-/// (<see cref="FileIdentity"/>) and kernel32 on Windows (<see cref="ReparseTag"/>). Without this, .NET would first search
+/// (<see cref="FileIdentity"/>) and kernel32 on Windows (<see cref="FileEntry"/>). Without this, .NET would first search
 /// the folder of the assembly and every folder of native files that the host names, and a library of the same name there
 /// would replace the system's functions (ADR-0015, "Implementation of step 7").
 /// </summary>

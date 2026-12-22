@@ -402,6 +402,7 @@ public class ReviewRegressionTests
     [InlineData("emit-mir", "directory")]
     [InlineData("emit-llvm", "directory")]
     [InlineData("build", "directory")]
+    [InlineData("emit-mir", @"out\")]
     public void Windows_devices_pipes_and_directories_are_not_outputs(string command, string special)
     {
         HostTarget.RequireWindows("devices and pipes of Windows; Linux has Linux_special_files_are_not_replaced");
@@ -416,6 +417,7 @@ public class ReviewRegressionTests
             "pipe" => ($@"\\.\pipe\{pipeName}", $@"\\.\pipe\{pipeName}", "a named pipe"),
             "pipe over IPC$" => ($@"\\localhost\IPC$\{pipeName}", $@"\\localhost\IPC$\{pipeName}", "a named pipe"),
             "directory" => (directory.PathOf("out"), directory.PathOf("out"), "a directory"),
+            @"out\" => (special, directory.PathOf(special), "a directory"), // A folder that ends with a separator.
             _ => (special, @"\\.\NUL", "a device"), // Path.GetFullPath turns NUL, also in a folder, into \\.\NUL.
         };
         string[] entries = Entries(directory);
@@ -680,6 +682,51 @@ public class ReviewRegressionTests
     [InlineData(@"\\server\MAILSLOT\m", "a mailslot")]
     public void Windows_devices_and_pipes_are_known_from_the_path(string fullPath, string? kind) =>
         Assert.Equal(kind, OutputPath.WindowsDevice(fullPath));
+
+    /// <summary>
+    /// Which folder entries a rename must not replace. A folder, also a folder link or a junction; the file of a Unix
+    /// socket; the files that WSL makes for a FIFO and for devices. Not a file link, nor the link of WSL
+    /// (IO_REPARSE_TAG_LX_SYMLINK, 0xA000001D, which WSL gave a link on 2026-12-21), nor the reparse points that mark
+    /// regular files, such as IO_REPARSE_TAG_CLOUD_6 of OneDrive and IO_REPARSE_TAG_WOF of compressed files. Only data,
+    /// so it runs on both hosts.
+    /// </summary>
+    [Theory]
+    [InlineData(FileAttributes.Archive, 0u, null)]
+    [InlineData(FileAttributes.Normal, 0u, null)]
+    [InlineData(FileAttributes.Directory, 0u, "a directory")]
+    [InlineData(FileAttributes.Directory | FileAttributes.ReparsePoint, FileEntry.MountPoint, "a directory")]
+    [InlineData(FileAttributes.Directory | FileAttributes.ReparsePoint, FileEntry.SymbolicLink, "a directory")]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, FileEntry.SymbolicLink, null)]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, FileEntry.UnixSocket, "a socket")]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, FileEntry.LinuxFifo, "a FIFO")]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, FileEntry.LinuxCharacterDevice, "a character device")]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, FileEntry.LinuxBlockDevice, "a block device")]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, 0xA000001Du, null)]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, 0x9000601Au, null)]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, 0x80000017u, null)]
+    public void Windows_folder_entries_that_are_not_files_are_known(FileAttributes attributes, uint tag, string? kind) =>
+        Assert.Equal(kind, OutputPath.WindowsKind(new FileEntry(attributes, tag)));
+
+    [Fact]
+    public void Windows_no_folder_entry_is_no_file() => Assert.Null(OutputPath.WindowsKind(null));
+
+    /// <summary>
+    /// A root has no entry in a folder, so it is judged as a folder that exists, and a separator at the end of a path is
+    /// left out before its entry is read.
+    /// </summary>
+    [Fact]
+    public void Windows_roots_and_paths_with_a_separator_at_the_end_are_judged()
+    {
+        HostTarget.RequireWindows("folders of Windows");
+        using var directory = new TempDirectory();
+        Directory.CreateDirectory(directory.PathOf("folder"));
+        string file = directory.Write("p.cs", Valid);
+
+        Assert.Equal("a directory", OutputPath.WindowsEntry(Path.GetPathRoot(directory.Root)!));
+        Assert.Equal("a directory", OutputPath.WindowsEntry(directory.PathOf("folder") + @"\"));
+        Assert.Null(OutputPath.WindowsEntry(file + @"\"));
+        Assert.Null(OutputPath.WindowsEntry(directory.PathOf("missing") + @"\"));
+    }
 
     private static string NotRegularFile(string fullPath, string kind) =>
         $"the output file '{fullPath}' is {kind}, not a regular file; -o must name a regular file or a path that does not exist";
