@@ -144,6 +144,9 @@ internal static class ManagedOracle
         NativeProgram.RequireFinished(
             assembly, ProcessRunner.Run(DotNet, ["exec", Host.Value, assembly], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input)));
 
+    /// <summary>The command line of <see cref="ExecuteInHost"/>, for a test that starts the program itself.</summary>
+    public static string[] CommandInHost(string assembly) => [DotNet, "exec", Host.Value, assembly];
+
     private static readonly Lazy<string> Host = new(() =>
     {
         var directory = new TempDirectory();

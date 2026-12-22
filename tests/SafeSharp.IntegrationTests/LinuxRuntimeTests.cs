@@ -126,24 +126,99 @@ public class LinuxRuntimeTests
         }
     }
 
+    public static TheoryData<string[], string, string, string?, string> SystemErrors => new()
+    {
+        // Launcher options, program, the expected standard output, the exception of .NET, the message of the native program.
+        // .NET reports EBADF as an UnauthorizedAccessException around an IOException, and EAGAIN as a sharing violation.
+        // Without an exception, only the native program runs: when standard output or input is closed, the runtime of .NET
+        // opens pipes of its own, which get the free descriptor. It then fails on writing to a pipe's read end, or waits
+        // forever to read from it (ADR-0019).
+        { ["--output", "/dev/full"], Writer, "", "System.IO.IOException: No space left on device", CannotWrite },
+        { ["--close-output"], Writer, "", null, CannotWrite },
+        { ["--close-input"], WriteThenRead, "start ", null, CannotRead },
+        { ["--input", "/"], WriteThenRead, "start ", "System.IO.IOException: Is a directory", CannotRead },
+        { ["--nonblocking-input"], WriteThenRead, "start ", "System.IO.IOException: The process cannot access the file because it is being used by another process.", CannotRead },
+        { ["--read-only-output", "/dev/null"], Writer, "", "System.UnauthorizedAccessException: Access to the path is denied.", CannotWrite },
+        { ["--write-only-input", "/dev/null"], WriteThenRead, "start ", "System.UnauthorizedAccessException: Access to the path is denied.", CannotRead },
+    };
+
+    /// <summary>
+    /// ADR-0019, on the real system: a full standard output (ENOSPC), a standard input that is a directory (EISDIR) or
+    /// empty and non-blocking (EAGAIN), each opened in the wrong direction (EBADF), and, for the native program only, each
+    /// closed (EBADF). Unlike .NET on Windows, .NET on Linux does not drop the output of an unusable handle; it throws. .NET writes what it wrote before and then ends with an
+    /// unhandled exception and 134; the native program at O0 and O3 writes the same, then its message, and ends with 134.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SystemErrors))]
+    public void Errors_of_the_system_end_the_program_like_on_dotnet(string[] options, string source, string output, string? exception, string message)
+    {
+        HostTarget.RequireLinux("the errors of glibc");
+        using var directory = new TempDirectory();
+        string launcher = Launcher(directory);
+
+        bool managed = exception != null;
+        foreach (string[] program in Programs(directory, source, managed))
+        {
+            using var process = StartWithOpenInput(launcher, [.. options, .. program]);
+            string standardOutput = process.StandardOutput.ReadToEnd();
+            string error = process.StandardError.ReadToEnd();
+            int status = process.Finish();
+
+            Assert.Equal((LlvmEmitter.FailureStatus, output), (status, standardOutput));
+            if (managed)
+            {
+                Assert.StartsWith($"Unhandled exception. {exception}\n", error, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Equal(message, error);
+            }
+
+            managed = false;
+        }
+    }
+
     public static TheoryData<string, string, string, string, string, string, string, int> Scenarios => new()
     {
         // Program, results of write, of poll, of read, the calls, what reaches the standard output and error, status.
-        // Errors other than EINTR end a write, or count as the end of the input, as ADR-0011 says; a read after that reads
-        // again. .NET on Linux throws instead, except for EPIPE. ADR-0015 records this as a question for the owner.
+        // ADR-0019: errors other than EINTR, EAGAIN when writing, and EPIPE end the program with a message and 134, as an
+        // IOException ends .NET. Bytes written before stay written. An error while writing a message is ignored.
         { Writer, "3,eintr,4", "", "", "write 1 10 -> 3|write 1 7 -> -1 eintr|write 1 7 -> 4|write 1 3 -> 3", "abcdefghij", "", 7 },
         { Writer, "eagain", "eintr,ready", "", "write 1 10 -> -1 eagain|poll 1 4 1 -1 -> -1 eintr|poll 1 4 1 -1 -> 1|write 1 10 -> 10", "abcdefghij", "", 7 },
         { Writer, "eagain,eagain", "", "", "write 1 10 -> -1 eagain|poll 1 4 1 -1 -> 1|write 1 10 -> -1 eagain|poll 1 4 1 -1 -> 1|write 1 10 -> 10", "abcdefghij", "", 7 },
-        { Writer, "eagain", "einval", "", "write 1 10 -> -1 eagain|poll 1 4 1 -1 -> -1 einval", "", "", 7 },
-        { Writer, "2,eio", "", "", "write 1 10 -> 2|write 1 8 -> -1 eio", "ab", "", 7 },
-        { Writer, "2,zero", "", "", "write 1 10 -> 2|write 1 8 -> 0", "ab", "", 7 },
+        { Writer, "eagain", "einval", "", "write 1 10 -> -1 eagain|poll 1 4 1 -1 -> -1 einval|write 2 35 -> 35", "", CannotWrite, 134 },
+        { Writer, "2,eio", "", "", "write 1 10 -> 2|write 1 8 -> -1 eio|write 2 35 -> 35", "ab", CannotWrite, 134 },
+        { Writer, "2,zero", "", "", "write 1 10 -> 2|write 1 8 -> 0|write 2 35 -> 35", "ab", CannotWrite, 134 },
+        { Writer, "eio,eio", "", "", "write 1 10 -> -1 eio|write 2 35 -> -1 eio", "", "", 134 },
         { Writer, "epipe", "", "", "write 1 10 -> -1 epipe", "", "", 7 },
+        { TwoWrites, "epipe", "", "", "write 1 3 -> -1 epipe|write 1 4 -> 4", "defg", "", 7 },
         { Failure, "5", "", "", "write 2 28 -> 5|write 2 23 -> 23", "", "safesharp: division by zero\n", 134 },
         { Failure, "eio", "", "", "write 2 28 -> -1 eio", "", "", 134 },
         { Reader, "", "", "eintr", "read 0 4096 -> -1 eintr|read 0 4096 -> 2|write 1 3 -> 3|write 1 1 -> 1|write 1 3 -> 3", "120 121", "", 0 },
-        { Reader, "", "", "eagain", "read 0 4096 -> -1 eagain|read 0 4096 -> 2|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 3 -> 3", "-1 120", "", 0 },
-        { Reader, "", "", "eio,eio", "read 0 4096 -> -1 eio|read 0 4096 -> -1 eio|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1", "-1 -1", "", 0 },
+        { Reader, "", "", "eagain", "read 0 4096 -> -1 eagain|write 2 33 -> 33", "", CannotRead, 134 },
+        { Reader, "", "", "eio", "read 0 4096 -> -1 eio|write 2 33 -> 33", "", CannotRead, 134 },
+        { Reader, "", "", "zero,zero", "read 0 4096 -> 0|read 0 4096 -> 0|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1", "-1 -1", "", 0 },
+        { WriteThenRead, "", "", "eio", "write 1 6 -> 6|read 0 4096 -> -1 eio|write 2 33 -> 33", "start ", CannotRead, 134 },
     };
+
+    private const string CannotWrite = "safesharp: cannot write the output\n";
+
+    private const string CannotRead = "safesharp: cannot read the input\n";
+
+    private const string TwoWrites = "static class Program { static int Main() { System.Console.Write(\"abc\"); System.Console.Write(\"defg\"); return 7; } }";
+
+    private const string WriteThenRead = """
+        static class Program
+        {
+            static int Main()
+            {
+                System.Console.Write("start ");
+                int a = System.Console.Read();
+                System.Console.Write(a);
+                return 5;
+            }
+        }
+        """;
 
     private const string Writer = "static class Program { static int Main() { System.Console.Write(\"abcdefghij\"); return 7; } }";
 
@@ -178,7 +253,7 @@ public class LinuxRuntimeTests
         foreach (int level in new[] { 0, 3 })
         {
             using var directory = new TempDirectory();
-            string executable = LinkedWithFakeSystem(directory, source, level);
+            string executable = LinkedWithFake(directory, source, level, FakeSystem);
             string log = directory.PathOf("calls.log");
 
             var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, directory.Root, environment =>
@@ -193,6 +268,145 @@ public class LinuxRuntimeTests
             Assert.Equal((status, output, error, false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
             Assert.Equal(calls.Split('|'), recorded);
         }
+    }
+
+    /// <summary>
+    /// Recursion that needs much more than 1 MiB of stack at O0 and at O3, but less than 64 MiB. Each object is freed after
+    /// the call, so that the optimizer cannot turn the recursion into a loop.
+    /// </summary>
+    private const string DeepRecursion = """
+        sealed class Box { public int Value; }
+        static class Program
+        {
+            static long Deep(int n, int end)
+            {
+                var box = new Box { Value = n };
+                long below = n == end ? 0 : Deep(n + 1, end);
+                return below + box.Value;
+            }
+
+            static int Main() { return (int)(Deep(0, 200000) % 97); }
+        }
+        """;
+
+    /// <summary>
+    /// ADR-0015, step 5: the program runs on a thread with a stack of 64 MiB, so the limit of the main thread, which
+    /// ulimit -s sets, does not matter. The launcher lowers it to 1 MiB; the control shows that the limit is in force.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Programs_have_their_own_stack_whatever_the_limit_of_the_main_thread(int level)
+    {
+        HostTarget.RequireLinux("ulimit -s and threads of glibc");
+        using var directory = new TempDirectory();
+        string launcher = Launcher(directory);
+
+        using (var shell = Start(launcher, "--stack-limit", "1048576", "/bin/sh", "-c", "ulimit -s"))
+        {
+            Assert.Equal(("1024\n", 0), (shell.StandardOutput.ReadToEnd(), shell.Finish()));
+        }
+
+        using var process = Start(launcher, "--stack-limit", "1048576", Native(directory, DeepRecursion, level));
+        string error = process.StandardError.ReadToEnd();
+        Assert.Equal(((int)(200000L * 200001 / 2 % 97), ""), (process.Finish(), error));
+    }
+
+    /// <summary>
+    /// If the thread cannot start, here because the address space is too small for its stack, the program ends with a
+    /// message and the status of a failure before any of its own code runs, instead of running on the main thread.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void A_program_whose_thread_cannot_start_ends_with_a_message(int level)
+    {
+        HostTarget.RequireLinux("threads of glibc");
+        using var directory = new TempDirectory();
+        string launcher = Launcher(directory);
+        string executable = Native(directory, Writer, level);
+
+        // The control: with enough address space the program runs.
+        Assert.Equal((7, "abcdefghij", ""), Run(launcher, "--address-space-limit", "1073741824", executable));
+        Assert.Equal((LlvmEmitter.FailureStatus, "", "safesharp: cannot start the main thread\n"), Run(launcher, "--address-space-limit", "33554432", executable));
+    }
+
+    /// <summary>100,000 small objects, a few MiB of heap.</summary>
+    private const string ManyObjects = """
+        sealed class Node { public int Value; public Node? Next; }
+        static class Program
+        {
+            static int Main()
+            {
+                Node? head = null;
+                for (int i = 0; i < 100000; i++) { head = new Node { Value = i, Next = head }; }
+                long sum = 0;
+                for (Node? node = head; node != null; node = node.Next) { sum += node.Value; }
+                return (int)(sum % 251);
+            }
+        }
+        """;
+
+    /// <summary>
+    /// The thread uses the heap of the first thread. Its own arena would first map 128 MiB without access, and under a
+    /// lower limit glibc's malloc would fall back to a mapping for each object and soon fail: "out of memory" at 96 MiB,
+    /// where the program needs a few MiB of heap besides its stack of 64 MiB.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Programs_that_allocate_need_no_address_space_beyond_their_stack_and_heap(int level)
+    {
+        HostTarget.RequireLinux("RLIMIT_AS and the arenas of glibc's malloc");
+        using var directory = new TempDirectory();
+
+        Assert.Equal(
+            ((int)(99999L * 100000 / 2 % 251), "", ""),
+            Run(Launcher(directory), "--address-space-limit", "100663296", Native(directory, ManyObjects, level)));
+    }
+
+    public static TheoryData<string, string, string, string, int> ThreadScenarios => new()
+    {
+        // The call that fails, the calls, what reaches the standard output and error, status.
+        { "", "init -> 0|stack size 67108864 -> 0|guard size 65536 -> 0|create with stack 67108864 and guard 65536 -> 0|join -> 0", "abcdefghij", "", 7 },
+        { "init", "init -> 22", "", StartFailure, LlvmEmitter.FailureStatus },
+        { "stack size", "init -> 0|stack size 67108864 -> 22", "", StartFailure, LlvmEmitter.FailureStatus },
+        { "guard size", "init -> 0|stack size 67108864 -> 0|guard size 65536 -> 22", "", StartFailure, LlvmEmitter.FailureStatus },
+        { "create", "init -> 0|stack size 67108864 -> 0|guard size 65536 -> 0|create with stack 67108864 and guard 65536 -> 11", "", StartFailure, LlvmEmitter.FailureStatus },
+        { "join", "init -> 0|stack size 67108864 -> 0|guard size 65536 -> 0|create with stack 67108864 and guard 65536 -> 0|join -> 22", "abcdefghij", StartFailure, LlvmEmitter.FailureStatus },
+    };
+
+    private const string StartFailure = "safesharp: cannot start the main thread\n";
+
+    /// <summary>
+    /// The runtime, linked with fakes of the functions of glibc that start the thread. They do what glibc does, unless the
+    /// scenario makes one of them fail, and record the sizes in the attributes that the thread is created with.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ThreadScenarios))]
+    public void The_thread_is_started_and_awaited_with_every_result_of_the_system(string failing, string calls, string output, string error, int status)
+    {
+        HostTarget.RequireLinux("the fake replaces functions of glibc");
+        foreach (int level in new[] { 0, 3 })
+        {
+            using var directory = new TempDirectory();
+            string executable = LinkedWithFake(directory, Writer, level, FakeThreads);
+            string log = directory.PathOf("calls.log");
+
+            var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, directory.Root, environment =>
+            {
+                environment["FAKE_FAIL"] = failing;
+                environment["FAKE_LOG"] = log;
+            });
+
+            Assert.Equal((status, output, error, false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+            Assert.Equal(calls.Split('|'), File.ReadAllLines(log));
+        }
+    }
+
+    private static (int, string, string) Run(string program, params string[] arguments)
+    {
+        using var process = Start(program, arguments);
+        string output = process.StandardOutput.ReadToEnd();
+        string error = process.StandardError.ReadToEnd();
+        return (process.Finish(), output, error);
     }
 
     /// <summary>
@@ -214,6 +428,12 @@ public class LinuxRuntimeTests
             ["declare ptr @signal(i32, ptr)"] = "void (*(*const c_signal)(int, void (*)(int)))(int) = signal;",
             ["declare ptr @__errno_location()"] = "int *(*const c_errno_location)(void) = __errno_location;",
             ["declare i32 @poll(ptr, i64, i32)"] = "int (*const c_poll)(struct pollfd *, unsigned long, int) = poll;",
+            ["declare i32 @mallopt(i32, i32)"] = "int (*const c_mallopt)(int, int) = mallopt;",
+            ["declare i32 @pthread_attr_init(ptr)"] = "int (*const c_attr_init)(pthread_attr_t *) = pthread_attr_init;",
+            ["declare i32 @pthread_attr_setstacksize(ptr, i64)"] = "int (*const c_attr_setstacksize)(pthread_attr_t *, unsigned long) = pthread_attr_setstacksize;",
+            ["declare i32 @pthread_attr_setguardsize(ptr, i64)"] = "int (*const c_attr_setguardsize)(pthread_attr_t *, unsigned long) = pthread_attr_setguardsize;",
+            ["declare i32 @pthread_create(ptr, ptr, ptr, ptr)"] = "int (*const c_create)(unsigned long *, const pthread_attr_t *, void *(*)(void *), void *) = pthread_create;",
+            ["declare i32 @pthread_join(i64, ptr)"] = "int (*const c_join)(unsigned long, void **) = pthread_join;",
         };
         var runtime = new LlvmRuntime(NativeTarget.LinuxX64);
         foreach (string name in LlvmRuntime.Names(NativeTarget.LinuxX64))
@@ -231,7 +451,9 @@ public class LinuxRuntimeTests
         using var directory = new TempDirectory();
         string code = directory.Write("abi.c", $$"""
             #include <errno.h>
+            #include <malloc.h>
             #include <poll.h>
+            #include <pthread.h>
             #include <signal.h>
             #include <stddef.h>
             #include <stdlib.h>
@@ -243,16 +465,22 @@ public class LinuxRuntimeTests
             _Static_assert(EAGAIN == {{LlvmRuntime.TryAgain}} && EWOULDBLOCK == EAGAIN, "EAGAIN");
             _Static_assert(POLLOUT == {{LlvmRuntime.PollOutput}}, "POLLOUT");
             _Static_assert(SIGPIPE == {{LlvmRuntime.BrokenPipeSignal}}, "SIGPIPE");
+            _Static_assert(EPIPE == {{LlvmRuntime.BrokenPipe}}, "EPIPE");
             _Static_assert(sizeof(struct pollfd) == 8 && offsetof(struct pollfd, fd) == 0 && offsetof(struct pollfd, events) == 4
                 && offsetof(struct pollfd, revents) == 6, "struct pollfd is { i32, i16, i16 }");
             _Static_assert(sizeof(((struct pollfd *)0)->fd) == 4 && sizeof(((struct pollfd *)0)->events) == 2
                 && sizeof(((struct pollfd *)0)->revents) == 2 && sizeof(nfds_t) == 8, "the parts of poll");
             _Static_assert(sizeof(int) == 4 && sizeof(long) == 8 && sizeof(void *) == 8 && sizeof(size_t) == 8
                 && sizeof(ssize_t) == 8, "the sizes of the types");
+            _Static_assert(sizeof(pthread_attr_t) <= 64 && _Alignof(pthread_attr_t) <= 16, "pthread_attr_t fits into [4 x i128]");
+            _Static_assert(sizeof(pthread_t) == 8, "pthread_t is an i64");
+            _Static_assert(M_ARENA_MAX == {{LlvmRuntime.ArenaLimit}}, "the option of mallopt that limits the arenas");
+            _Static_assert(PTHREAD_STACK_MIN <= {{LlvmRuntime.ThreadStack}}, "the stack of the thread is large enough");
 
             int main(void)
             {
                 (void)c_calloc; (void)c_free; (void)c_exit; (void)c_write; (void)c_read; (void)c_signal; (void)c_errno_location; (void)c_poll;
+                (void)c_mallopt; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
                 return SIG_IGN == (void (*)(int)){{LlvmRuntime.IgnoreSignal}} ? 0 : 1;
             }
 
@@ -335,7 +563,12 @@ public class LinuxRuntimeTests
         }
     }
 
-    private static Watched Start(string program, params string[] arguments)
+    private static Watched Start(string program, params string[] arguments) => Start(program, arguments, closeInput: true);
+
+    /// <summary>Starts a program whose standard input is a pipe that stays open and empty until it is disposed.</summary>
+    private static Watched StartWithOpenInput(string program, params string[] arguments) => Start(program, arguments, closeInput: false);
+
+    private static Watched Start(string program, string[] arguments, bool closeInput)
     {
         var start = new ProcessStartInfo(program)
         {
@@ -350,7 +583,11 @@ public class LinuxRuntimeTests
         }
 
         var process = Process.Start(start)!;
-        process.StandardInput.Close();
+        if (closeInput)
+        {
+            process.StandardInput.Close();
+        }
+
         return new Watched(process);
     }
 
@@ -379,17 +616,38 @@ public class LinuxRuntimeTests
         SafeSharpCli.Build(directory.Write($"native{level}.cs", source), directory.PathOf($"native{level}"), level);
 
     /// <summary>
-    /// <c>launcher [--default-sigpipe] [--nonblocking-output] program [arguments]</c> starts the program with SIGPIPE at
-    /// its default, or with a non-blocking standard output. A shell cannot do the first: POSIX does not let it reset a
-    /// signal that was ignored when it started.
+    /// <c>launcher [--default-sigpipe] [--nonblocking-output] [--stack-limit bytes] [--address-space-limit bytes]
+    /// [--output path] [--input path] [--read-only-output path] [--write-only-input path] [--close-output] [--close-input]
+    /// [--nonblocking-input] program [arguments]</c> starts the program with SIGPIPE at its default, with a non-blocking
+    /// standard output, with a lower soft limit of the main thread's stack or of the address space, with a file as standard
+    /// output or input, also opened in the wrong direction, without a standard output or input, or with a non-blocking
+    /// standard input. A shell cannot do the first: POSIX does not let it reset a signal that was ignored when it started.
     /// </summary>
     private static string Launcher(TempDirectory directory)
     {
         string code = directory.Write("launcher.c", """
             #include <fcntl.h>
             #include <signal.h>
+            #include <stdlib.h>
             #include <string.h>
+            #include <sys/resource.h>
             #include <unistd.h>
+
+            static int limit(int resource, const char *value)
+            {
+                struct rlimit limits;
+                if (value == NULL || getrlimit(resource, &limits) != 0) return -1;
+                limits.rlim_cur = strtoull(value, NULL, 10);
+                return setrlimit(resource, &limits);
+            }
+
+            static int replace(int descriptor, const char *path, int mode)
+            {
+                if (path == NULL) return -1;
+                int opened = open(path, mode);
+                if (opened < 0 || dup2(opened, descriptor) != descriptor) return -1;
+                return close(opened);
+            }
 
             int main(int argc, char **argv)
             {
@@ -405,6 +663,43 @@ public class LinuxRuntimeTests
                         int flags = fcntl(1, F_GETFL);
                         if (flags < 0 || fcntl(1, F_SETFL, flags | O_NONBLOCK) < 0) return 125;
                     }
+                    else if (strcmp(argv[i], "--stack-limit") == 0)
+                    {
+                        if (limit(RLIMIT_STACK, argv[++i]) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--address-space-limit") == 0)
+                    {
+                        if (limit(RLIMIT_AS, argv[++i]) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--output") == 0)
+                    {
+                        if (replace(1, argv[++i], O_WRONLY) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--input") == 0)
+                    {
+                        if (replace(0, argv[++i], O_RDONLY) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--read-only-output") == 0)
+                    {
+                        if (replace(1, argv[++i], O_RDONLY) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--write-only-input") == 0)
+                    {
+                        if (replace(0, argv[++i], O_WRONLY) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--close-output") == 0)
+                    {
+                        if (close(1) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--close-input") == 0)
+                    {
+                        if (close(0) != 0) return 125;
+                    }
+                    else if (strcmp(argv[i], "--nonblocking-input") == 0)
+                    {
+                        int flags = fcntl(0, F_GETFL);
+                        if (flags < 0 || fcntl(0, F_SETFL, flags | O_NONBLOCK) < 0) return 125;
+                    }
                     else return 125;
                 }
 
@@ -417,8 +712,8 @@ public class LinuxRuntimeTests
         return Gcc(directory, ["-Wall", "-Werror", "-o", directory.PathOf("launcher"), code]);
     }
 
-    /// <summary>The pipeline of NativeBackend, with the fake system of fake.c linked into the executable.</summary>
-    private static string LinkedWithFakeSystem(TempDirectory directory, string source, int level)
+    /// <summary>The pipeline of NativeBackend, with a fake of functions of glibc linked into the executable.</summary>
+    private static string LinkedWithFake(TempDirectory directory, string source, int level, string fakeCode)
     {
         string module = directory.PathOf("p.ll");
         var emitted = SafeSharpCli.RunInProcess("emit-llvm", directory.Write("p.cs", source), "-o", module);
@@ -430,7 +725,7 @@ public class LinuxRuntimeTests
         }
 
         Tool(directory, toolchain.Llc, $"-O{level}", "-filetype=obj", "-relocation-model=pic", module, "-o", directory.PathOf("p.o"));
-        string fake = directory.Write("fake.c", FakeSystem);
+        string fake = directory.Write("fake.c", fakeCode);
         return Gcc(directory, ["-pie", "-Wall", "-Werror", "-o", directory.PathOf("p"), directory.PathOf("p.o"), fake]);
     }
 
@@ -450,6 +745,9 @@ public class LinuxRuntimeTests
         #include <sys/syscall.h>
         #include <unistd.h>
 
+        /* The fake itself failed; 99 is no status of a SafeSharp program. */
+        static void broken(void) { _exit(99); }
+
         static int error_number;
         static int writes, reads, polls;
 
@@ -467,7 +765,7 @@ public class LinuxRuntimeTests
 
             if (script == NULL || *script == 0) return NULL;
             size_t length = strcspn(script, ",");
-            if (length >= size) abort();
+            if (length >= size) broken();
             memcpy(buffer, script, length);
             buffer[length] = 0;
             return buffer;
@@ -481,7 +779,7 @@ public class LinuxRuntimeTests
             int length = vsnprintf(line, sizeof line, format, arguments);
             va_end(arguments);
             int log = open(getenv("FAKE_LOG"), O_WRONLY | O_APPEND | O_CREAT, 0644);
-            if (log < 0 || length < 0 || syscall(SYS_write, log, line, (size_t)length) != length) abort();
+            if (log < 0 || length < 0 || syscall(SYS_write, log, line, (size_t)length) != length) broken();
             close(log);
         }
 
@@ -529,7 +827,8 @@ public class LinuxRuntimeTests
             long result;
             if (name == NULL) result = syscall(SYS_read, descriptor, bytes, count);
             else if (failure(name) != 0) { error_number = failure(name); result = -1; }
-            else abort();
+            else if (strcmp(name, "zero") == 0) result = 0;
+            else broken();
             finish("read", descriptor, count, result, name);
             return result;
         }
@@ -541,7 +840,7 @@ public class LinuxRuntimeTests
             int result;
             if (name == NULL || strcmp(name, "ready") == 0) { requests[0].revents = POLLOUT; result = 1; }
             else if (failure(name) != 0) { error_number = failure(name); result = -1; }
-            else abort();
+            else broken();
             if (result < 0) record("poll %d %d %lu %d -> %d %s\n", requests[0].fd, requests[0].events, (unsigned long)count, timeout, result, name);
             else record("poll %d %d %lu %d -> %d\n", requests[0].fd, requests[0].events, (unsigned long)count, timeout, result);
             return result;
@@ -549,14 +848,104 @@ public class LinuxRuntimeTests
 
         """;
 
-    private static void Tool(TempDirectory directory, string tool, params string[] arguments)
+    /// <summary>
+    /// Fakes of the functions that start the thread. Each does what glibc does, through the next definition of its name,
+    /// unless FAKE_FAIL names it; then it returns an error, as glibc would. A failing join waits for the thread first.
+    /// </summary>
+    private const string FakeThreads = """
+        #define _GNU_SOURCE
+        #include <dlfcn.h>
+        #include <errno.h>
+        #include <fcntl.h>
+        #include <pthread.h>
+        #include <stdarg.h>
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+        #include <sys/syscall.h>
+        #include <unistd.h>
+
+        /// The fake itself failed; 99 is no status of a SafeSharp program.
+        static void broken(void) { _exit(99); }
+
+        static void record(const char *format, ...)
+        {
+            char line[256];
+            va_list arguments;
+            va_start(arguments, format);
+            int length = vsnprintf(line, sizeof line, format, arguments);
+            va_end(arguments);
+            int log = open(getenv("FAKE_LOG"), O_WRONLY | O_APPEND | O_CREAT, 0644);
+            if (log < 0 || length < 0 || syscall(SYS_write, log, line, (size_t)length) != length) broken();
+            close(log);
+        }
+
+        static int fails(const char *call)
+        {
+            const char *failing = getenv("FAKE_FAIL");
+            return failing != NULL && strcmp(failing, call) == 0;
+        }
+
+        static void *next(const char *name)
+        {
+            void *function = dlsym(RTLD_NEXT, name);
+            if (function == NULL) broken();
+            return function;
+        }
+
+        int pthread_attr_init(pthread_attr_t *attributes)
+        {
+            int (*real)(pthread_attr_t *) = next("pthread_attr_init");
+            int result = fails("init") ? EINVAL : real(attributes);
+            record("init -> %d\n", result);
+            return result;
+        }
+
+        int pthread_attr_setstacksize(pthread_attr_t *attributes, size_t size)
+        {
+            int (*real)(pthread_attr_t *, size_t) = next("pthread_attr_setstacksize");
+            int result = fails("stack size") ? EINVAL : real(attributes, size);
+            record("stack size %zu -> %d\n", size, result);
+            return result;
+        }
+
+        int pthread_attr_setguardsize(pthread_attr_t *attributes, size_t size)
+        {
+            int (*real)(pthread_attr_t *, size_t) = next("pthread_attr_setguardsize");
+            int result = fails("guard size") ? EINVAL : real(attributes, size);
+            record("guard size %zu -> %d\n", size, result);
+            return result;
+        }
+
+        int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*start)(void *), void *argument)
+        {
+            int (*real)(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *) = next("pthread_create");
+            size_t stack = 0, guard = 0;
+            if (pthread_attr_getstacksize(attributes, &stack) != 0 || pthread_attr_getguardsize(attributes, &guard) != 0) broken();
+            int result = fails("create") ? EAGAIN : real(thread, attributes, start, argument);
+            record("create with stack %zu and guard %zu -> %d\n", stack, guard, result);
+            return result;
+        }
+
+        int pthread_join(pthread_t thread, void **value)
+        {
+            int (*real)(pthread_t, void **) = next("pthread_join");
+            int result = real(thread, value);
+            if (result == 0 && fails("join")) result = EINVAL;
+            record("join -> %d\n", result);
+            return result;
+        }
+
+        """;
+
+    internal static void Tool(TempDirectory directory, string tool, params string[] arguments)
     {
         var result = ProcessRunner.Run(tool, arguments, TimeSpan.FromMinutes(1), directory.Root, e => NativeBackend.LinuxEnvironment(e, directory.Root));
         Assert.True(result.Succeeded, result.AllOutput);
     }
 
     /// <summary>Compiles and links C with the linker of the toolchain, in its environment, and returns the output.</summary>
-    private static string Gcc(TempDirectory directory, string[] arguments)
+    internal static string Gcc(TempDirectory directory, string[] arguments)
     {
         var result = ProcessRunner.Run(
             "/usr/bin/gcc", arguments, TimeSpan.FromMinutes(1), directory.Root, e => NativeBackend.LinuxEnvironment(e, directory.Root));

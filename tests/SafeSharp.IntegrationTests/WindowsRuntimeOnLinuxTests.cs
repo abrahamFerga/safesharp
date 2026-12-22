@@ -1,0 +1,325 @@
+using System.Collections.Concurrent;
+using SafeSharp.Backend.LLVM;
+using SafeSharp.Frontend.Roslyn;
+
+namespace SafeSharp.IntegrationTests;
+
+/// <summary>
+/// The runtime of Windows (ADR-0019), run on Linux: the Windows module of a program, given the triple and data layout of
+/// Linux, linked with a fake of the C runtime and kernel32 that returns what the scenario says and records every call.
+/// This checks the logic of the runtime against results that the measurements on Windows reported and that a real system
+/// does not return on demand. It checks neither the calling convention nor the real C runtime and Windows:
+/// <see cref="WindowsRuntimeTests"/> does that, on Windows.
+/// </summary>
+public class WindowsRuntimeOnLinuxTests
+{
+    public static TheoryData<string, string, string, string, string, string, string, int> Scenarios => new()
+    {
+        // Program, the standard handles and the probe, results of _write, results of _read, the calls, what reaches the
+        // standard output and error, status. The fake records GetStdHandle, WriteFile, _write, _read and _get_doserrno.
+        // Standard output is decided once, at the first write, as .NET creates Console.Out: no handle, or a WriteFile of
+        // zero bytes that fails, drops all output. Standard input without a handle is the end of the input.
+        { Writer, "", "", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 10 -> 10", "abcdefghij", "", 7 },
+        { TwoWrites, "", "", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 3 -> 3|_write 1 4 -> 4", "abcdefg", "", 7 },
+        { TwoWrites, "output=0", "", "", "GetStdHandle -11 -> 0", "", "", 7 },
+        { TwoWrites, "output=-1", "", "", "GetStdHandle -11 -> -1", "", "", 7 },
+        { TwoWrites, "probe=fails", "", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 0", "", "", 7 },
+        { WriteNothing, "", "", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1", "", "", 7 },
+        { Failure, "", "", "", "_write 2 28 -> 28", "", "safesharp: division by zero\n", 134 },
+
+        // A closed pipe is ignored, as .NET ignores it, and the next write is tried again. Every other error, and a write of
+        // fewer bytes than asked, ends the program; an error while writing the message is ignored.
+        { TwoWrites, "", "e232", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 3 -> -1|_get_doserrno -> 232|_write 1 4 -> 4", "defg", "", 7 },
+        { TwoWrites, "", "e109", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 3 -> -1|_get_doserrno -> 109|_write 1 4 -> 4", "defg", "", 7 },
+        { TwoWrites, "", "e233", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 3 -> -1|_get_doserrno -> 233|_write 1 4 -> 4", "defg", "", 7 },
+        { Writer, "", "e5", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 10 -> -1|_get_doserrno -> 5|_write 2 35 -> 35", "", CannotWrite, 134 },
+        { Writer, "", "e112", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 10 -> -1|_get_doserrno -> 112|_write 2 35 -> 35", "", CannotWrite, 134 },
+        { Writer, "", "e0", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 10 -> -1|_get_doserrno -> 0|_write 2 35 -> 35", "", CannotWrite, 134 },
+        { Writer, "", "3", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 10 -> 3|_write 2 35 -> 35", "abc", CannotWrite, 134 },
+        { Writer, "", "zero", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 10 -> 0|_write 2 35 -> 35", "", CannotWrite, 134 },
+        { Writer, "", "twice", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 10 -> 20", "abcdefghij", "", 7 },
+        { Writer, "", "e5,e5", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 10 -> -1|_get_doserrno -> 5|_write 2 35 -> -1", "", "", 134 },
+
+        // The input is "xy". A closed pipe is the end of the input, and the next read reads again, as on .NET. Every other
+        // error ends the program, also ERROR_PIPE_NOT_CONNECTED, which .NET ignores only when writing.
+        { Reader, "", "", "", "GetStdHandle -10 -> 10|_read 0 4096 -> 2|" + ReaderOutput + "|_write 1 3 -> 3|_write 1 1 -> 1|_write 1 3 -> 3", "120 121", "", 0 },
+        { Reader, "input=0", "", "", "GetStdHandle -10 -> 0|" + ReaderOutput + "|" + EndTwice, "-1 -1", "", 0 },
+        { Reader, "input=-1", "", "", "GetStdHandle -10 -> -1|" + ReaderOutput + "|" + EndTwice, "-1 -1", "", 0 },
+        { Reader, "", "", "zero,zero", "GetStdHandle -10 -> 10|_read 0 4096 -> 0|_read 0 4096 -> 0|" + ReaderOutput + "|" + EndTwice, "-1 -1", "", 0 },
+        { Reader, "", "", "e232", "GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 232|_read 0 4096 -> 2|" + ReaderOutput + "|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 3 -> 3", "-1 120", "", 0 },
+        { Reader, "", "", "e109", "GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 109|_read 0 4096 -> 2|" + ReaderOutput + "|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 3 -> 3", "-1 120", "", 0 },
+        { Reader, "", "", "e233", "GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 233|_write 2 33 -> 33", "", CannotRead, 134 },
+        { Reader, "", "", "e6", "GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 6|_write 2 33 -> 33", "", CannotRead, 134 },
+        { WriteThenRead, "", "", "e5", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 6 -> 6|GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 5|_write 2 33 -> 33", "start ", CannotRead, 134 },
+        { Reader, "probe=fails", "", "", "GetStdHandle -10 -> 10|_read 0 4096 -> 2|GetStdHandle -11 -> 11|WriteFile 11 0 -> 0", "", "", 0 },
+    };
+
+    private const string ReaderOutput = "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1";
+
+    /// <summary>"-1 -1": the sign and the digit of each number are written separately.</summary>
+    private const string EndTwice = "_write 1 1 -> 1|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 1 -> 1";
+
+    /// <summary>The fake writes the message as it is; the real C runtime writes "\r\n" for its end.</summary>
+    private const string CannotWrite = "safesharp: cannot write the output\n";
+
+    private const string CannotRead = "safesharp: cannot read the input\n";
+
+    private const string Writer = "static class Program { static int Main() { System.Console.Write(\"abcdefghij\"); return 7; } }";
+
+    private const string TwoWrites = "static class Program { static int Main() { System.Console.Write(\"abc\"); System.Console.Write(\"defg\"); return 7; } }";
+
+    private const string WriteNothing = "static class Program { static int Main() { System.Console.Write(\"\"); return 7; } }";
+
+    private const string Failure = "static class Program { static int Divide(int a, int b) { return a / b; } static int Main() { return Divide(1, 0); } }";
+
+    private const string WriteThenRead = """
+        static class Program
+        {
+            static int Main()
+            {
+                System.Console.Write("start ");
+                int a = System.Console.Read();
+                System.Console.Write(a);
+                return 5;
+            }
+        }
+        """;
+
+    private const string Reader = """
+        static class Program
+        {
+            static int Main()
+            {
+                int a = System.Console.Read();
+                int b = System.Console.Read();
+                System.Console.Write(a);
+                System.Console.Write(' ');
+                System.Console.Write(b);
+                return 0;
+            }
+        }
+        """;
+
+    /// <summary>
+    /// Each scenario at O0 and O3. "output=0", "output=-1", "input=0" and "input=-1" give the handle that GetStdHandle
+    /// returns, and "probe=fails" makes the WriteFile of zero bytes fail. Results of _write and _read: "eN" fails with
+    /// _doserrno N, "zero" returns 0, a number writes that many bytes, "twice" writes all and returns twice the count.
+    /// Each call that the script does not mention writes or reads the real descriptor.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Scenarios))]
+    public void The_runtime_handles_every_result_of_the_system(
+        string source, string system, string writes, string reads, string calls, string output, string error, int status)
+    {
+        HostTarget.RequireLinux("the module of Windows runs on Linux, with a fake of the C runtime and kernel32");
+        foreach (int level in new[] { 0, 3 })
+        {
+            using var directory = new TempDirectory();
+            string log = directory.PathOf("calls.log");
+
+            var run = ProcessRunner.Run(Executable(source, level), [], NativeProgram.TimeLimit, directory.Root, environment =>
+            {
+                foreach (string setting in system.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] parts = setting.Split('=');
+                    environment[$"FAKE_{parts[0].ToUpperInvariant()}"] = parts[1];
+                }
+
+                environment["FAKE_WRITES"] = writes;
+                environment["FAKE_READS"] = reads;
+                environment["FAKE_LOG"] = log;
+            }, input: "xy"u8.ToArray());
+
+            string[] recorded = File.Exists(log) ? File.ReadAllLines(log) : [];
+            Assert.Equal((status, output, error, false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+            Assert.Equal(calls.Split('|'), recorded);
+        }
+    }
+
+    /// <summary>The fake must not replace a function of glibc: the module of Windows calls no other.</summary>
+    [Fact]
+    public void The_fake_replaces_exactly_what_the_module_declares()
+    {
+        var compiled = RoslynFrontend.Compile("p.cs", WriteThenRead);
+        Assert.Empty(compiled.Diagnostics);
+        string module = LlvmEmitter.Emit(compiled.Program!, "p.cs", NativeTarget.WindowsX64);
+        string[] declared = module.Split('\n').Where(line => line.StartsWith("declare ", StringComparison.Ordinal)).ToArray();
+
+        Assert.Equal(
+            [
+                "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)",
+                "declare i32 @_setmode(i32, i32)", "declare ptr @GetStdHandle(i32)", "declare i32 @WriteFile(ptr, ptr, i32, ptr, ptr)",
+                "declare i32 @_get_doserrno(ptr)",
+            ],
+            declared);
+    }
+
+    private static readonly ConcurrentDictionary<(string, int), Lazy<string>> Built = new();
+
+    /// <summary>Each program once at each level: the scenarios differ only in what the fake returns.</summary>
+    private static string Executable(string source, int level) =>
+        Built.GetOrAdd((source, level), key => new Lazy<string>(() => Build(key.Item1, key.Item2))).Value;
+
+    /// <summary>The pipeline of NativeBackend for Linux, on the module of Windows with the header of the Linux module.</summary>
+    private static string Build(string source, int level)
+    {
+        var compiled = RoslynFrontend.Compile("p.cs", source);
+        Assert.Empty(compiled.Diagnostics);
+        string windows = LlvmEmitter.Emit(compiled.Program!, "p.cs", NativeTarget.WindowsX64);
+        string linux = LlvmEmitter.Emit(compiled.Program!, "p.cs", NativeTarget.LinuxX64);
+        foreach (string start in new[] { "target datalayout = ", "target triple = " })
+        {
+            windows = windows.Replace(Line(windows, start), Line(linux, start), StringComparison.Ordinal);
+        }
+
+        var directory = new TempDirectory();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => directory.Dispose();
+        string module = directory.Write("p.ll", windows);
+        var toolchain = NativeToolchain.Locate();
+        if (level == 3)
+        {
+            LinuxRuntimeTests.Tool(directory, toolchain.Opt, "-passes=default<O3>", "-S", module, "-o", module);
+        }
+
+        LinuxRuntimeTests.Tool(directory, toolchain.Llc, $"-O{level}", "-filetype=obj", "-relocation-model=pic", module, "-o", directory.PathOf("p.o"));
+        string fake = directory.Write("fake.c", FakeWindows);
+        return LinuxRuntimeTests.Gcc(directory, ["-pie", "-Wall", "-Werror", "-o", directory.PathOf("p"), directory.PathOf("p.o"), fake]);
+    }
+
+    private static string Line(string module, string start) =>
+        module.Split('\n').Single(line => line.StartsWith(start, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Fakes of the functions of the C runtime and kernel32 that the module of Windows declares, with their types on
+    /// Windows x64: <c>unsigned long</c> has 32 bits there. Real writes and reads go to the system directly.
+    /// </summary>
+    private const string FakeWindows = """
+        #define _GNU_SOURCE
+        #include <fcntl.h>
+        #include <stdarg.h>
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+        #include <sys/syscall.h>
+        #include <unistd.h>
+
+        /* The fake itself failed; 99 is no status of a SafeSharp program. */
+        static void broken(void) { _exit(99); }
+
+        /* _doserrno: a call that succeeds does not change it, as in the C runtime. 7777 until a call fails. */
+        static unsigned int system_error = 7777;
+        static int writes, reads;
+
+        /* The action of the call with this index, or NULL after the end of the script. */
+        static const char *action(const char *variable, int index, char *buffer, size_t size)
+        {
+            const char *script = getenv(variable);
+            for (int i = 0; script != NULL && i < index; i++)
+            {
+                script = strchr(script, ',');
+                if (script != NULL) script++;
+            }
+
+            if (script == NULL || *script == 0) return NULL;
+            size_t length = strcspn(script, ",");
+            if (length >= size) broken();
+            memcpy(buffer, script, length);
+            buffer[length] = 0;
+            return buffer;
+        }
+
+        static void record(const char *format, ...)
+        {
+            char line[256];
+            va_list arguments;
+            va_start(arguments, format);
+            int length = vsnprintf(line, sizeof line, format, arguments);
+            va_end(arguments);
+            int log = open(getenv("FAKE_LOG"), O_WRONLY | O_APPEND | O_CREAT, 0644);
+            if (log < 0 || length < 0 || syscall(SYS_write, log, line, (size_t)length) != length) broken();
+            close(log);
+        }
+
+        /* Fails with the code of an action "eN", and returns 1; otherwise 0. */
+        static int failed(const char *name)
+        {
+            if (name[0] != 'e') return 0;
+            char *end;
+            unsigned long code = strtoul(name + 1, &end, 10);
+            if (end == name + 1 || *end != 0) broken();
+            system_error = (unsigned int)code;
+            return 1;
+        }
+
+        void *GetStdHandle(int device)
+        {
+            const char *variable = device == -11 ? "FAKE_OUTPUT" : device == -10 ? "FAKE_INPUT" : NULL;
+            if (variable == NULL) broken();
+            const char *value = getenv(variable);
+            long handle = value != NULL ? strtol(value, NULL, 10) : -device;
+            record("GetStdHandle %d -> %ld\n", device, handle);
+            return (void *)handle;
+        }
+
+        int WriteFile(void *handle, const void *bytes, unsigned int count, unsigned int *written, void *overlapped)
+        {
+            if (bytes == NULL || written == NULL || overlapped != NULL) broken();
+            const char *probe = getenv("FAKE_PROBE");
+            int result = probe != NULL && strcmp(probe, "fails") == 0 ? 0 : 1;
+            *written = 0;
+            record("WriteFile %ld %u -> %d\n", (long)handle, count, result);
+            return result;
+        }
+
+        int _get_doserrno(unsigned int *value)
+        {
+            if (value == NULL) broken();
+            *value = system_error;
+            record("_get_doserrno -> %u\n", system_error);
+            return 0;
+        }
+
+        int _setmode(int descriptor, int mode)
+        {
+            if ((descriptor != 0 && descriptor != 1) || mode != 0x8000) broken();
+            return 0x4000;
+        }
+
+        int _write(int descriptor, const void *bytes, unsigned int count)
+        {
+            char buffer[32];
+            const char *name = action("FAKE_WRITES", writes++, buffer, sizeof buffer);
+            long result;
+            if (name == NULL) result = syscall(SYS_write, descriptor, bytes, count);
+            else if (failed(name)) result = -1;
+            else if (strcmp(name, "zero") == 0) result = 0;
+            else if (strcmp(name, "twice") == 0)
+            {
+                if (syscall(SYS_write, descriptor, bytes, count) != count) broken();
+                result = 2 * (long)count;
+            }
+            else
+            {
+                size_t part = strtoul(name, NULL, 10);
+                result = syscall(SYS_write, descriptor, bytes, part < count ? part : count);
+            }
+
+            record("_write %d %u -> %ld\n", descriptor, count, result);
+            return (int)result;
+        }
+
+        int _read(int descriptor, void *bytes, unsigned int count)
+        {
+            char buffer[32];
+            const char *name = action("FAKE_READS", reads++, buffer, sizeof buffer);
+            long result;
+            if (name == NULL) result = syscall(SYS_read, descriptor, bytes, count);
+            else if (failed(name)) result = -1;
+            else if (strcmp(name, "zero") == 0) result = 0;
+            else broken();
+            record("_read %d %u -> %ld\n", descriptor, count, result);
+            return (int)result;
+        }
+
+        """;
+}

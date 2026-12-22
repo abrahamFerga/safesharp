@@ -193,14 +193,35 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
               ret i1 false
             }
             """),
-        new(WriteBytes, [CWrite, SetBinaryMode], """
+        // ADR-0019: nothing if the output is dropped (LlvmRuntime.Windows.cs) and after a closed pipe, as on .NET. Every
+        // other error fails, and so does a write of fewer bytes than asked: .NET ignores the count, but it writes other
+        // pieces than this program, so after it the same bytes cannot follow. A larger count is accepted, as on .NET.
+        new(WriteBytes, [CWrite, SetBinaryMode, OutputUsable, SystemError, CannotWrite], $$"""
             define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) {
             entry:
+              %usable = call i1 @safesharp_output_usable()
+              br i1 %usable, label %check, label %done
+            check:
               %empty = icmp eq i32 %length, 0
               br i1 %empty, label %done, label %write
             write:
               %written = call i32 @_write(i32 1, ptr %bytes, i32 %length)
-              br label %done
+              %complete = icmp sge i32 %written, %length
+              br i1 %complete, label %done, label %stopped
+            stopped:
+              %failed = icmp slt i32 %written, 0
+              br i1 %failed, label %error, label %refused
+            error:
+              %code = call i32 @safesharp_system_error()
+              %broken = icmp eq i32 %code, {{BrokenPipeError}}
+              %closing = icmp eq i32 %code, {{NoDataError}}
+              %disconnected = icmp eq i32 %code, {{PipeNotConnectedError}}
+              %either = or i1 %broken, %closing
+              %closed = or i1 %either, %disconnected
+              br i1 %closed, label %done, label %refused
+            refused:
+              call void @safesharp_fail_{{CannotWrite}}()
+              br label %refused
             done:
               ret void
             }
@@ -316,8 +337,9 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             }
             """),
 
-        // Returns -1 at the end of the input, and also if it cannot be read.
-        new(ReadInput, [CRead, SetBinaryMode, ToAscii], """
+        // Returns -1 at the end of the input, which a missing handle (LlvmRuntime.Windows.cs) and a closed pipe also are,
+        // as on .NET (ADR-0019). _read already returns 0 when the writer of a pipe is gone. Every other error fails.
+        new(ReadInput, [CRead, SetBinaryMode, ToAscii, InputUsable, SystemError, CannotRead], $$"""
             @safesharp_input = internal global [4096 x i8] zeroinitializer
             @safesharp_input_position = internal global i32 0
             @safesharp_input_length = internal global i32 0
@@ -327,11 +349,26 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
               %position = load i32, ptr @safesharp_input_position
               %length = load i32, ptr @safesharp_input_length
               %available = icmp ult i32 %position, %length
-              br i1 %available, label %take, label %fill
+              br i1 %available, label %take, label %check
+            check:
+              %usable = call i1 @safesharp_input_usable()
+              br i1 %usable, label %fill, label %end
             fill:
               %count = call i32 @_read(i32 0, ptr @safesharp_input, i32 4096)
               %any = icmp sgt i32 %count, 0
-              br i1 %any, label %filled, label %end
+              br i1 %any, label %filled, label %nothing
+            nothing:
+              %failed = icmp slt i32 %count, 0
+              br i1 %failed, label %error, label %end
+            error:
+              %code = call i32 @safesharp_system_error()
+              %broken = icmp eq i32 %code, {{BrokenPipeError}}
+              %closing = icmp eq i32 %code, {{NoDataError}}
+              %ended = or i1 %broken, %closing
+              br i1 %ended, label %end, label %unreadable
+            unreadable:
+              call void @safesharp_fail_{{CannotRead}}()
+              br label %unreadable
             filled:
               store i32 %count, ptr @safesharp_input_length
               br label %take

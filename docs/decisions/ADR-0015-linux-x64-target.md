@@ -13,7 +13,7 @@ The motivating host is a Claude Code cloud VM: Ubuntu 24.04 x64, 4 vCPU, 16 GB R
 | `NativeToolchain` | Rejects hosts other than Windows x64. Finds `opt.exe` and `llc.exe` in the win-x64 pack, `link.exe` and `libcmt.lib` of MSVC, and the libraries of the Windows SDK. |
 | `NativeBackend` | `link.exe` with `/STACK:64MB` and `/Brepro`. Removes `LINK`, `_LINK_`, `LIB` and `LINK_REPRO` from the environment of the tools. |
 | `LlvmEmitter` | Triple `x86_64-pc-windows-msvc`, data layout with `m:w`. |
-| `LlvmRuntime` | `_write` and `_read` with 32-bit counts, `_exit`, `_setmode` for binary mode. Error messages end with `\n`, and the C runtime's text mode on standard error turns it into `\r\n`. |
+| `LlvmRuntime` | `_write` and `_read` with 32-bit counts, `_exit`, `_setmode` for binary mode; programs that write or read also call `GetStdHandle` and `WriteFile` of kernel32 and `_get_doserrno` ([ADR-0019](ADR-0019-errors-of-reading-and-writing.md)). Error messages end with `\n`, and the C runtime's text mode on standard error turns it into `\r\n`. |
 | Frontend | `Console.WriteLine` lowers to the literal `"\r\n"` (`MethodLowerer.Calls.cs`). |
 | CLI | `Publish` relies on Windows file sharing: renaming onto the open source file fails. On Linux `rename` ignores open files, so `-o link/p.cs`, through a symbolic link to the source's folder, would replace the source. |
 | Tests | Exit statuses `0xC00000FD` and `0xC0000005`. `ComSpec`. PE headers, `KERNEL32.DLL` as the only import, 64 MB stack reserve. `VirtualAlloc`, `SetErrorMode` and `_ui64toa` in `CheckedHeap`. `\r\n` in 34 fixture files and in the expected failure messages. `safesharp.exe`, `dotnet.exe`. The `\\?\` path spelling. Planted `kernel32.lib` and `libcmt.lib`. |
@@ -112,7 +112,7 @@ The runtime keeps its functions and messages. Only the declarations and a few de
 | | `poll`, for a non-blocking standard output |
 | | `pthread_attr_init`, `pthread_attr_setstacksize`, `pthread_attr_setguardsize`, `pthread_create`, `pthread_join`, for the stack |
 
-- `write` can write less than it was asked to. On Linux the runtime repeats until everything is written. On `EAGAIN`, which happens if standard output was left non-blocking, it waits with `poll` and tries again; .NET also waits there (to be confirmed). Other errors end the write and are ignored, as ADR-0011 says.
+- `write` can write less than it was asked to. On Linux the runtime repeats until everything is written. On `EAGAIN`, which happens if standard output was left non-blocking, it waits with `poll` and tries again; .NET also waits there (to be confirmed). Other errors end the write and are ignored, as ADR-0011 says. [ADR-0019](ADR-0019-errors-of-reading-and-writing.md) replaces this since 2026-12-21: on Linux they end the program with a message and 134.
 - Writing to a closed pipe ends a Linux process with SIGPIPE, unless the signal is ignored. .NET ignores it; a test must confirm this before the decision relies on it. The native program ignores SIGPIPE from its start, so it continues as .NET does and as the Windows build does, whose `_write` simply fails.
 
 ### Failing programs (ADR-0007)
@@ -276,6 +276,8 @@ Done on the same cloud VM, on the branch `claude/beautiful-clarke-cxjkqk`, and m
 - All 297 sources that the Windows target emits now emit for Linux too, and every Linux module passes `opt -passes=verify`. The Windows module of each is byte for byte what `main` (0de5afe) writes; the other 356 sources are rejected before emission, as before.
 
 ### Each result of the system
+This table describes the runtime of steps 4 and 5. Since ADR-0019 is implemented on Linux, a `write` of 0, a failed `poll` and every error of `write` other than `EPIPE`, `EINTR` and `EAGAIN` end the program with `cannot write the output` and 134; every error of `read` other than `EINTR` ends it with `cannot read the input` and 134.
+
 | Call | Result | The runtime | .NET 10 on Linux |
 | --- | --- | --- | --- |
 | `write` | fewer bytes than asked for | writes the rest | the same |

@@ -18,6 +18,12 @@ internal static class HostTarget
     /// </summary>
     public static int InvalidAccess => IsWindows ? unchecked((int)0xC0000005) : 139;
 
+    /// <summary>
+    /// How a program ends that runs out of stack: STATUS_STACK_OVERFLOW on Windows, and SIGSEGV on Linux, which .NET
+    /// reports as 128 + 11. SIGSEGV is weaker evidence: it does not tell a full stack from other invalid accesses (ADR-0015).
+    /// </summary>
+    public static int StackExhaustion => IsWindows ? unchecked((int)0xC00000FD) : 139;
+
     /// <summary>The file name of a program on this host.</summary>
     public static string Executable(string name) => IsWindows ? $"{name}.exe" : name;
 
