@@ -61,6 +61,9 @@ internal readonly record struct FileEntry(FileAttributes Attributes, uint Repars
     /// <summary><c>ERROR_FILE_NOT_FOUND</c> and <c>ERROR_PATH_NOT_FOUND</c>: no file, or no folder.</summary>
     private const int FileNotFound = 2, PathNotFound = 3;
 
+    /// <summary><c>ERROR_ACCESS_DENIED</c>, which the call gives for a folder that the user may not list.</summary>
+    private const int AccessDenied = 5;
+
     /// <summary><c>INVALID_HANDLE_VALUE</c>.</summary>
     private static readonly IntPtr InvalidHandle = new(-1);
 
@@ -78,7 +81,10 @@ internal readonly record struct FileEntry(FileAttributes Attributes, uint Repars
     /// or null if there is no file. A name with a wildcard of <c>FindFirstFileExW</c> (<c>* ? &lt; &gt; "</c>) is null
     /// without a call, because no file has such a name and the call would match other files.
     /// </summary>
-    /// <exception cref="IOException">Any other error, or this host is not Windows.</exception>
+    /// <exception cref="IOException">
+    /// Any other error, or this host is not Windows. The call reads the folder, so it needs the right to list it, which
+    /// creating a file there does not; the message then names that folder.
+    /// </exception>
     public static FileEntry? Of(string fullPath)
     {
         if (!OperatingSystem.IsWindows())
@@ -101,9 +107,14 @@ internal readonly record struct FileEntry(FileAttributes Attributes, uint Repars
         if (handle == InvalidHandle)
         {
             int error = Marshal.GetLastPInvokeError();
-            return error is FileNotFound or PathNotFound
-                ? null
-                : throw new IOException($"cannot check '{fullPath}': {Marshal.GetPInvokeErrorMessage(error)}");
+            string message = $"cannot check '{fullPath}': {Marshal.GetPInvokeErrorMessage(error)}";
+            return error switch
+            {
+                FileNotFound or PathNotFound => null,
+                AccessDenied => throw new IOException(
+                    $"{message} The check needs the right to list the folder '{Path.GetDirectoryName(fullPath)}'."),
+                _ => throw new IOException(message),
+            };
         }
 
         FindClose(handle);
@@ -112,8 +123,9 @@ internal readonly record struct FileEntry(FileAttributes Attributes, uint Repars
     }
 
     /// <summary>
-    /// The path with the prefix <c>\\?\</c>, which lifts the limit of 260 characters, as .NET's own file APIs do for long
-    /// paths. <see cref="Path.GetFullPath(string)"/> has already removed <c>.</c>, <c>..</c> and what the prefix would keep
+    /// The path with the prefix <c>\\?\</c>, or <c>\\?\UNC\</c> for a network path, which lifts the limit of 260
+    /// characters. Every path gets it, where .NET's own file APIs add it only to long paths; that makes no difference here,
+    /// because <see cref="Path.GetFullPath(string)"/> has already removed <c>.</c>, <c>..</c> and what the prefix would keep
     /// literally, and has turned <c>//?/</c> into <c>\\?\</c>. Device paths keep their prefix.
     /// </summary>
     private static string Extended(string fullPath) =>

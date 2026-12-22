@@ -5,9 +5,13 @@ namespace SafeSharp.Cli;
 
 /// <summary>
 /// Binds the P/Invokes of this assembly to the system libraries that the process has loaded already: glibc on Linux
-/// (<see cref="FileIdentity"/>) and kernel32 on Windows (<see cref="FileEntry"/>). Without this, .NET would first search
-/// the folder of the assembly and every folder of native files that the host names, and a library of the same name there
-/// would replace the system's functions (ADR-0015, "Implementation of step 7").
+/// (<see cref="FileIdentity"/>) and kernel32 on Windows (<see cref="FileEntry"/>). On Linux, .NET would otherwise first
+/// search the folder of the assembly and every folder of native files that the host names, and a <c>libc.so.6</c> there
+/// would replace the system's functions (ADR-0015, "Implementation of step 7"). On Windows, the review of 2026-12-21 saw
+/// no such effect for kernel32: a <c>kernel32.dll</c> next to the compiler was not used without the binding either, and
+/// where the host names the compiler's folder for native files, the runtime itself loaded such a file before the
+/// compiler ran. So the binding there only keeps the choice of kernel32 independent of how .NET searches; the folders of
+/// the compiler must be trusted either way (ADR-0015, "Hardening after the merge of steps 4, 7 and 8").
 /// </summary>
 internal static class NativeLibraries
 {
