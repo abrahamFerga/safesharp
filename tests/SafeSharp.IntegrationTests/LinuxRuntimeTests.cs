@@ -126,6 +126,48 @@ public class LinuxRuntimeTests
         }
     }
 
+    /// <summary>
+    /// A reader that goes away while the program waits in poll for a full non-blocking output: poll reports an error on
+    /// the descriptor, the next write fails with EPIPE, and the program goes on, as .NET does. The test waits until a
+    /// thread of the program is in poll, system call 7 on x86-64, before it closes the pipe.
+    /// </summary>
+    [Fact]
+    public void A_reader_that_goes_away_during_poll_is_ignored_like_on_dotnet()
+    {
+        HostTarget.RequireLinux("non-blocking descriptors and poll are of Linux");
+        using var directory = new TempDirectory();
+        string launcher = Launcher(directory);
+
+        foreach (string[] program in Programs(directory, ManyLines, managed: true))
+        {
+            using var process = Start(launcher, ["--default-sigpipe", "--nonblocking-output", .. program]);
+            Assert.NotNull(process.StandardOutput.ReadLine());
+            var deadline = DateTime.UtcNow + NativeProgram.TimeLimit;
+            while (!InPoll(process.Id))
+            {
+                Assert.True(DateTime.UtcNow < deadline, $"{program[0]} never waited in poll");
+                Thread.Sleep(10);
+            }
+
+            process.StandardOutput.Close();
+            string error = process.StandardError.ReadToEnd();
+            Assert.Equal((3, ""), (process.Finish(), error));
+        }
+    }
+
+    /// <summary>Whether a thread of the process is in poll. A thread that runs reports "running" instead of a number.</summary>
+    private static bool InPoll(int process) => Directory.GetDirectories($"/proc/{process}/task").Any(task =>
+    {
+        try
+        {
+            return File.ReadAllText($"{task}/syscall").StartsWith("7 ", StringComparison.Ordinal);
+        }
+        catch (IOException)
+        {
+            return false; // The thread has ended.
+        }
+    });
+
     public static TheoryData<string[], string, string, string?, string> SystemErrors => new()
     {
         // Launcher options, program, the expected standard output, the exception of .NET, the message of the native program.
@@ -309,6 +351,48 @@ public class LinuxRuntimeTests
         using var process = Start(launcher, "--stack-limit", "1048576", Native(directory, DeepRecursion, level));
         string error = process.StandardError.ReadToEnd();
         Assert.Equal(((int)(200000L * 200001 / 2 % 97), ""), (process.Finish(), error));
+    }
+
+    /// <summary>
+    /// A recursion whose frames hold a struct of 1,000 longs, about 8 KB each at O0, where the struct is not optimized
+    /// away. The result depends on every level, so the recursion cannot become a loop; it wraps around, as C# does.
+    /// </summary>
+    private static string LargeFrames(int depth) => $$"""
+        struct Large { public long {{string.Join(", ", Enumerable.Range(0, 1000).Select(i => $"F{i}"))}}; }
+        static class Program
+        {
+            static long Down(long n, long end)
+            {
+                Large large = new Large();
+                large.F0 = n;
+                long below = n == end ? 0 : Down(n + 1, end);
+                return below * 3 + large.F0;
+            }
+
+            static int Main() { return (int)(Down(0, {{depth}}) & 63); }
+        }
+        """;
+
+    /// <summary>
+    /// ADR-0015, step 5: the thread's stack is 64 MiB, the stack of Windows (ADR-0010). 6,000 frames of about 8 KB need
+    /// some 49 MB, more than half of it; 9,000 frames need some 73 MB, more than all of it, and reach the guard area.
+    /// </summary>
+    [Fact]
+    public void The_program_thread_has_a_stack_of_64_MiB()
+    {
+        HostTarget.RequireLinux("the thread of the runtime on glibc");
+        using var directory = new TempDirectory();
+        long expected = 0;
+        for (long n = 6000; n >= 0; n--)
+        {
+            expected = unchecked(expected * 3 + n);
+        }
+
+        string within = SafeSharpCli.Build(directory.Write("within.cs", LargeFrames(6000)), directory.PathOf("within"), 0);
+        string beyond = SafeSharpCli.Build(directory.Write("beyond.cs", LargeFrames(9000)), directory.PathOf("beyond"), 0);
+
+        Assert.Equal(((int)(expected & 63), "", ""), Run(within));
+        Assert.Equal((HostTarget.StackExhaustion, "", ""), Run(beyond));
     }
 
     /// <summary>
