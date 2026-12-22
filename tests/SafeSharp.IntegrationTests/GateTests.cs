@@ -101,6 +101,81 @@ public class GateTests
     private static string ReadIfExists(string path) =>
         File.Exists(path) ? File.ReadAllText(path).ReplaceLineEndings(HostTarget.LineEnd) : "";
 
+    /// <summary>
+    /// Two checks of the Linux gate that no executable of the suite fails: a segment that is both writable and executable,
+    /// and an executable without DF_1_PIE. Each case changes one bit of a real executable, which the gate accepts as it is.
+    /// </summary>
+    [Theory]
+    [InlineData("writable code")]
+    [InlineData("no PIE flag")]
+    public void The_linux_gate_refuses_writable_code_and_a_missing_pie_flag(string change)
+    {
+        HostTarget.RequireLinux("executables for Linux");
+        using var directory = new TempDirectory();
+        string executable = SafeSharpCli.Build(Path.Combine(AppContext.BaseDirectory, "examples", "m1", "Return42.cs"), directory.PathOf("program"), 0);
+        AssertLinuxExecutable(executable);
+
+        byte[] image = File.ReadAllBytes(executable);
+        if (change == "writable code")
+        {
+            MakeCodeWritable(image);
+        }
+        else
+        {
+            ClearPieFlag(image);
+        }
+
+        string changed = directory.PathOf("changed");
+        File.WriteAllBytes(changed, image);
+
+        var failure = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertLinuxExecutable(changed));
+        Assert.Contains(change == "writable code" ? "writable and executable" : "DF_1_PIE", failure.Message);
+    }
+
+    /// <summary>Adds PF_W to the first loadable segment with PF_X, in the program headers of an ELF64 image.</summary>
+    private static void MakeCodeWritable(byte[] image)
+    {
+        foreach (int header in ProgramHeaders(image))
+        {
+            uint flags = BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(header + 4));
+            if (BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(header)) == ElfFile.Load && (flags & ElfFile.Executable) != 0)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(header + 4), flags | ElfFile.Writable);
+                return;
+            }
+        }
+
+        Assert.Fail("no executable segment");
+    }
+
+    /// <summary>Clears DF_1_PIE in the DT_FLAGS_1 entry of the dynamic segment.</summary>
+    private static void ClearPieFlag(byte[] image)
+    {
+        int dynamic = ProgramHeaders(image).Single(h => BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(h)) == ElfFile.DynamicSegment);
+        int start = checked((int)BinaryPrimitives.ReadUInt64LittleEndian(image.AsSpan(dynamic + 8)));
+        int size = checked((int)BinaryPrimitives.ReadUInt64LittleEndian(image.AsSpan(dynamic + 32)));
+        for (int entry = start; entry + 16 <= start + size; entry += 16)
+        {
+            ulong value = BinaryPrimitives.ReadUInt64LittleEndian(image.AsSpan(entry + 8));
+            if (BinaryPrimitives.ReadInt64LittleEndian(image.AsSpan(entry)) == ElfFile.Flags1Tag && (value & ElfFile.PieFlag1) != 0)
+            {
+                BinaryPrimitives.WriteUInt64LittleEndian(image.AsSpan(entry + 8), value & ~ElfFile.PieFlag1);
+                return;
+            }
+        }
+
+        Assert.Fail("no DF_1_PIE");
+    }
+
+    /// <summary>The offsets of the program headers: e_phoff, e_phentsize and e_phnum of the ELF64 header.</summary>
+    private static IEnumerable<int> ProgramHeaders(byte[] image)
+    {
+        int first = checked((int)BinaryPrimitives.ReadUInt64LittleEndian(image.AsSpan(0x20)));
+        int size = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(0x36));
+        int count = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(0x38));
+        return Enumerable.Range(0, count).Select(i => first + i * size);
+    }
+
     /// <summary>The checks of ADR-0015 on a position-independent executable that needs only glibc.</summary>
     internal static void AssertLinuxExecutable(string executable)
     {

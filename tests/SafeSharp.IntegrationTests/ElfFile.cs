@@ -27,6 +27,7 @@ internal sealed record ElfFile(
     public const uint GnuStack = 0x6474E551; // PT_GNU_STACK
     public const uint GnuRelro = 0x6474E552; // PT_GNU_RELRO
     public const uint Executable = 1; // PF_X
+    public const uint Writable = 2; // PF_W
 
     public const long NeededTag = 1; // DT_NEEDED
     public const long StringTableTag = 5; // DT_STRTAB
@@ -41,6 +42,7 @@ internal sealed record ElfFile(
     public const ulong TextRelocationsFlag = 0x4; // DF_TEXTREL
     public const ulong BindNowFlag = 0x8; // DF_BIND_NOW
     public const ulong NowFlag1 = 0x1; // DF_1_NOW
+    public const ulong PieFlag1 = 0x08000000; // DF_1_PIE
 
     private const uint DynamicSymbolSection = 11; // SHT_DYNSYM
     private const uint StringSection = 3; // SHT_STRTAB
