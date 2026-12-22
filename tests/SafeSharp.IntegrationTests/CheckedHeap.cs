@@ -10,7 +10,9 @@ internal sealed record CheckedRun(ProcessResult Process, long? Allocated, long? 
 /// <summary>
 /// Runs a module produced by the compiler with a diagnostic allocator in place of the C runtime heap. Every object gets
 /// its own pages, ends at the last committed byte, and its pages are decommitted when it is freed. An access after the
-/// free, a second free or an access past the end therefore crashes the process. Like free of C, the function ignores null;
+/// free, a second free or an access past the end therefore crashes the process. An access in front of an object is not
+/// detected: no guard page is there, and the rest of its first page and its header can be written. Like free of C, the
+/// function ignores null;
 /// a missing free is still noticed, by the counters. Address space is never reused. Fresh
 /// pages are always zero, so missing zero initialization must be tested on the normal heap. At exit
 /// the program prints how many objects were allocated and freed.
@@ -41,7 +43,12 @@ internal static class CheckedHeap
     /// </summary>
     public const int EnvironmentFailure = 125;
 
-    /// <summary>The status of the Linux heap when a program frees an address that the heap did not return.</summary>
+    /// <summary>
+    /// The status of the Linux heap when a program frees an address that the heap did not return, if the 16 bytes in front
+    /// of the address can be read. If they cannot, as for an address in a guard page or just behind a freed object, the
+    /// free itself ends with SIGSEGV. A write into the header in front of an object, which no guard page protects, is also
+    /// reported here, at the free, as an address that the heap did not allocate.
+    /// </summary>
     public const int InvalidFree = 98;
 
     /// <summary>Starts the message of the Linux heap on standard error. The messages of SafeSharp programs start otherwise.</summary>
@@ -307,6 +314,8 @@ internal static class CheckedHeap
           %object_offset = sub i64 %object_address, %base_address
           %whole_pages = icmp eq i64 %base_offset, 0
           %whole_size = icmp eq i64 %size_offset, 0
+          ; Implied by the others: an address at least 16 bytes behind the base and inside the pages needs pages, and whole
+          ; ones then mean at least one page. Kept as a statement of what a header must say.
           %some_pages = icmp ne i64 %committed, 0
           %after_start = icmp uge i64 %base_address, %start_address
           %before_place = icmp ult i64 %base_address, %place_address

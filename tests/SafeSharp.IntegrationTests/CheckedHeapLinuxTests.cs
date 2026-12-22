@@ -112,9 +112,24 @@ public class CheckedHeapLinuxTests
         Assert.Equal((3, "ok", "", (long?)count, (long?)count), Describe(CheckedHeap.Judge(process)));
     }
 
+    /// <summary>
+    /// SIGSEGV is the only sign of a detected error, and it also has other causes. The control, the same access before
+    /// the free, shows that the access itself is valid.
+    /// </summary>
     [Theory]
     [MemberData(nameof(Levels))]
-    public void An_access_after_the_free_crashes(OptimizationLevel level) =>
+    public void An_access_after_the_free_crashes(OptimizationLevel level)
+    {
+        Assert.Equal(
+            (41, "", "", 1L, 1L),
+            Describe(CheckedHeap.RunModule(Module("""
+                  %object = call ptr @calloc(i64 1, i64 4)
+                  store volatile i32 41, ptr %object
+                  %value = load volatile i32, ptr %object
+                  call void @free(ptr %object)
+                  ret i32 %value
+                """), level)));
+
         AssertCrashes(
             """
               %object = call ptr @calloc(i64 1, i64 4)
@@ -124,10 +139,21 @@ public class CheckedHeapLinuxTests
               ret i32 %value
             """,
             level);
+    }
 
+    /// <summary>The control frees the object once.</summary>
     [Theory]
     [MemberData(nameof(Levels))]
-    public void A_double_free_crashes(OptimizationLevel level) =>
+    public void A_double_free_crashes(OptimizationLevel level)
+    {
+        Assert.Equal(
+            (0, "", "", 1L, 1L),
+            Describe(CheckedHeap.RunModule(Module("""
+                  %object = call ptr @calloc(i64 1, i64 4)
+                  call void @free(ptr %object)
+                  ret i32 0
+                """), level)));
+
         AssertCrashes(
             """
               %object = call ptr @calloc(i64 1, i64 4)
@@ -136,6 +162,58 @@ public class CheckedHeapLinuxTests
               ret i32 0
             """,
             level);
+    }
+
+    /// <summary>
+    /// The pages of a freed object are never given out again, also not to the next object of the same size, so an access
+    /// through the old pointer crashes instead of reading the new object.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Freed_pages_are_not_given_out_again(OptimizationLevel level) =>
+        AssertCrashes(
+            """
+              %old = call ptr @calloc(i64 1, i64 8)
+              store volatile i64 1, ptr %old
+              call void @free(ptr %old)
+              %new = call ptr @calloc(i64 1, i64 8)
+              store volatile i64 2, ptr %new
+              %value = load volatile i64, ptr %old
+              call void @free(ptr %new)
+              %status = trunc i64 %value to i32
+              ret i32 %status
+            """,
+            level);
+
+    /// <summary>
+    /// The pages of a freed object are given back to the system: mincore reports the page as not resident, although both
+    /// of its ends were written.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Freed_pages_are_released(OptimizationLevel level)
+    {
+        string module = Module("""
+              %vector = alloca [1 x i8]
+              %object = call ptr @calloc(i64 1, i64 4096)
+              store volatile i8 1, ptr %object
+              %last = getelementptr i8, ptr %object, i64 4095
+              store volatile i8 1, ptr %last
+              call void @free(ptr %object)
+              %queried = call i32 @mincore(ptr %object, i64 4096, ptr %vector)
+              %failed = icmp ne i32 %queried, 0
+              br i1 %failed, label %error, label %look
+            error:
+              ret i32 50
+            look:
+              %flags = load i8, ptr %vector
+              %resident = and i8 %flags, 1
+              %status = zext i8 %resident to i32
+              ret i32 %status
+            """).Replace("declare i64 @write(i32, ptr, i64)\n", "declare i64 @write(i32, ptr, i64)\ndeclare i32 @mincore(ptr, i64, ptr)\n", StringComparison.Ordinal);
+
+        Assert.Equal((0, "", "", 1L, 1L), Describe(CheckedHeap.RunModule(module, level)));
+    }
 
     /// <summary>Just past the end of a one-byte object, and far behind it, where an unchecked index of an array could reach.</summary>
     [Theory]
@@ -158,6 +236,33 @@ public class CheckedHeapLinuxTests
             """;
         var run = CheckedHeap.RunModule(Module(body.Replace($"ptr %object, i64 {offset}", "ptr %object, i64 0", StringComparison.Ordinal)), level);
         Assert.Equal((9, "", "", 1L, 1L), Describe(run));
+
+        AssertCrashes(body, level);
+    }
+
+    /// <summary>
+    /// The same while the next object is live, so its pages are mapped: only the guard page behind the first object
+    /// separates the two. Without it, the write would land in the second object's pages and go unnoticed.
+    /// </summary>
+    [Theory]
+    [InlineData(OptimizationLevel.O0, 1)]
+    [InlineData(OptimizationLevel.O0, 4096)]
+    [InlineData(OptimizationLevel.O3, 1)]
+    [InlineData(OptimizationLevel.O3, 4096)]
+    public void An_access_past_the_end_crashes_while_the_next_object_is_live(OptimizationLevel level, int offset)
+    {
+        string body = $"""
+              %first = call ptr @calloc(i64 1, i64 1)
+              %second = call ptr @calloc(i64 1, i64 1)
+              store volatile i8 1, ptr %second
+              %place = getelementptr i8, ptr %first, i64 {offset}
+              store volatile i8 1, ptr %place
+              call void @free(ptr %second)
+              call void @free(ptr %first)
+              ret i32 9
+            """;
+        var run = CheckedHeap.RunModule(Module(body.Replace($"ptr %first, i64 {offset}", "ptr %first, i64 0", StringComparison.Ordinal)), level);
+        Assert.Equal((9, "", "", 2L, 2L), Describe(run));
 
         AssertCrashes(body, level);
     }
@@ -412,6 +517,80 @@ public class CheckedHeapLinuxTests
         var reported = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => CheckedHeap.Judge(result));
         Assert.Contains("freed an address that the checked heap did not allocate", reported.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// A header forged inside a live object of 8,192 bytes, in front of an address inside it. The object's pages run from
+    /// its base to base + 12,288, the object starts at base + 4,096, and the next free place is base + 16,384. Each case
+    /// breaks exactly one condition of the free, in the order of the code: a base that is not at the start of a page, a
+    /// size that is not whole pages, a base in front of the region's first object, pages beyond the next free place, an
+    /// address inside its own header, and an address behind the pages.
+    /// </summary>
+    [Theory]
+    [InlineData(OptimizationLevel.O0, 8, "%real_size", 32)]
+    [InlineData(OptimizationLevel.O3, 8, "%real_size", 32)]
+    [InlineData(OptimizationLevel.O0, 0, "12296", 32)]
+    [InlineData(OptimizationLevel.O3, 0, "12296", 32)]
+    [InlineData(OptimizationLevel.O0, -4096, "16384", 32)]
+    [InlineData(OptimizationLevel.O3, -4096, "16384", 32)]
+    [InlineData(OptimizationLevel.O0, 0, "20480", 32)]
+    [InlineData(OptimizationLevel.O3, 0, "20480", 32)]
+    [InlineData(OptimizationLevel.O0, 8192, "4096", 4104)]
+    [InlineData(OptimizationLevel.O3, 8192, "4096", 4104)]
+    [InlineData(OptimizationLevel.O0, 0, "4096", 32)]
+    [InlineData(OptimizationLevel.O3, 0, "4096", 32)]
+    public void A_free_after_a_forged_header_is_detected(OptimizationLevel level, int baseOffset, string size, int distance)
+    {
+        string module = Module($"""
+              %object = call ptr @calloc(i64 1, i64 8192)
+              %base_slot = getelementptr i8, ptr %object, i64 -16
+              %real_base = load ptr, ptr %base_slot, align 1
+              %size_slot = getelementptr i8, ptr %object, i64 -8
+              %real_size = load i64, ptr %size_slot, align 1
+              %forged_base = getelementptr i8, ptr %real_base, i64 {baseOffset}
+              %forged_size = add i64 {size}, 0
+              %address = getelementptr i8, ptr %object, i64 {distance}
+              %header = getelementptr i8, ptr %address, i64 -16
+              store ptr %forged_base, ptr %header, align 1
+              %forged_size_slot = getelementptr i8, ptr %address, i64 -8
+              store i64 %forged_size, ptr %forged_size_slot, align 1
+              call void @free(ptr %address)
+              ret i32 0
+            """);
+
+        AssertInvalidFree(CheckedHeap.Execute(CheckedHeap.Instrument(module), level));
+    }
+
+    /// <summary>A header forged on the stack, which is above the region: its base is behind the next free place.</summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void A_free_after_a_header_behind_the_next_free_place_is_detected(OptimizationLevel level)
+    {
+        string module = Module("""
+              %frame = alloca [32 x i8], align 16
+              %object = call ptr @calloc(i64 1, i64 8192)
+              %base_slot = getelementptr i8, ptr %object, i64 -16
+              %real_base = load ptr, ptr %base_slot, align 1
+              %address = getelementptr i8, ptr %frame, i64 16
+              %forged_base = getelementptr i8, ptr %real_base, i64 20480
+              %address_value = ptrtoint ptr %address to i64
+              %base_value = ptrtoint ptr %forged_base to i64
+              %distance = sub i64 %address_value, %base_value
+              %rounded = add i64 %distance, 4095
+              %forged_size = and i64 %rounded, -4096
+              store volatile ptr %forged_base, ptr %frame, align 1
+              %forged_size_slot = getelementptr i8, ptr %frame, i64 8
+              store volatile i64 %forged_size, ptr %forged_size_slot, align 1
+              call void @free(ptr %address)
+              ret i32 0
+            """);
+
+        AssertInvalidFree(CheckedHeap.Execute(CheckedHeap.Instrument(module), level));
+    }
+
+    private static void AssertInvalidFree(ProcessResult result) =>
+        Assert.Equal(
+            (CheckedHeap.InvalidFree, "", $"{CheckedHeap.FailurePrefix}free of an address that the heap did not allocate\n"),
+            (result.ExitCode, result.StandardOutput, result.StandardError));
 
     /// <summary>The module of the compiler declares what the heap needs; the heap must not declare it a second time.</summary>
     [Fact]
