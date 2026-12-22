@@ -37,6 +37,22 @@ public class ProgramLauncherTests
         Assert.Equal((status, "start\n", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
+    /// <summary>
+    /// SIGKILL may also be the launcher's own failure: its child ends itself with it when it cannot send why it failed. The
+    /// tests expect no SIGKILL of a program, so it fails the test.
+    /// </summary>
+    [Fact]
+    public void A_program_that_SIGKILL_ended_fails_the_test()
+    {
+        HostTarget.RequireLinux("signals of Linux");
+        using var directory = new TempDirectory();
+        string program = Script(directory, "kill -KILL $$\n");
+
+        var failure = Assert.ThrowsAny<Exception>(() => NativeProgram.Execute(program));
+
+        Assert.Contains("signaled 9", failure.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>The program, a child of the launcher, ends with the launcher at the time limit.</summary>
     [Fact]
     public void A_program_that_runs_too_long_is_ended()
@@ -49,6 +65,7 @@ public class ProgramLauncherTests
         var run = NativeProgram.Execute(program, TimeSpan.FromSeconds(5));
 
         Assert.True(run.TimedOut);
+        Assert.True(File.Exists(pidFile), "the program did not start within the time limit; the machine may be too busy");
         int pid = int.Parse(File.ReadAllText(pidFile).Trim(), CultureInfo.InvariantCulture);
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while (Running(pid))

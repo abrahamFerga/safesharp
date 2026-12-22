@@ -66,12 +66,12 @@ public class LinuxRuntimeTests
         using var directory = new TempDirectory();
         string launcher = ProgramLauncher.Executable;
 
-        // The control: at its default, SIGPIPE ends a program that goes on writing, with 128 + 13.
-        Assert.Equal((141, false, ""), WriteIntoClosedPipe(launcher, "/usr/bin/yes"));
+        // The control: at its default, SIGPIPE ends a program that goes on writing, which .NET reports as 128 + 13.
+        Assert.Equal((141, "signaled 13", false, ""), WriteIntoClosedPipe(directory, launcher, "/usr/bin/yes"));
 
         foreach (string[] program in Programs(directory, ManyLines, managed: true))
         {
-            Assert.Equal((3, true, ""), WriteIntoClosedPipe(launcher, program));
+            Assert.Equal((3, "exited 3", true, ""), WriteIntoClosedPipe(directory, launcher, program));
         }
     }
 
@@ -689,14 +689,16 @@ public class LinuxRuntimeTests
     }
 
     /// <summary>Starts a program and returns its status, whether it ignored SIGPIPE, and its standard error.</summary>
-    private static (int, bool, string) WriteIntoClosedPipe(string launcher, params string[] program)
+    private static (int, string, bool, string) WriteIntoClosedPipe(TempDirectory directory, string launcher, params string[] program)
     {
-        using var process = Start(launcher, ["--default-sigpipe", .. program]);
+        var report = new Report(directory);
+        using var process = Start(launcher, [.. report.Options, "--default-sigpipe", .. program]);
         Assert.NotNull(process.StandardOutput.ReadLine()); // It has started and writes.
-        bool ignored = (Status(process, "SigIgn") & BrokenPipeBit) != 0;
+        bool ignored = (Status(report.Pid, "SigIgn") & BrokenPipeBit) != 0;
         process.StandardOutput.Close();
         string error = process.StandardError.ReadToEnd();
-        return (process.Finish(), ignored, error);
+        int status = process.Finish();
+        return (status, report.Ending, ignored, error);
     }
 
     /// <summary>A started program that is killed if it runs longer than the time limit, so that a hang fails the test.</summary>
@@ -784,8 +786,6 @@ public class LinuxRuntimeTests
     }
 
     /// <summary>A hexadecimal field of /proc/[pid]/status.</summary>
-    private static ulong Status(Watched process, string field) => Status(process.Id, field);
-
     private static ulong Status(int pid, string field) => ulong.Parse(
         File.ReadAllLines($"/proc/{pid}/status").Single(l => l.StartsWith(field + ":", StringComparison.Ordinal))[(field.Length + 1)..].Trim(),
         NumberStyles.HexNumber,
