@@ -494,10 +494,13 @@ public class LinuxRuntimeTests
     {
         HostTarget.RequireLinux("RLIMIT_AS and the arenas of glibc's malloc");
         using var directory = new TempDirectory();
+        var report = new Report(directory);
 
+        // The status, 131, is also SIGQUIT's 128 + 3, so the report must say that the program exited.
         Assert.Equal(
             ((int)(99999L * 100000 / 2 % 251), "", ""),
-            Run(ProgramLauncher.Executable, "--address-space-limit", "100663296", Native(directory, ManyObjects, level)));
+            Run(ProgramLauncher.Executable, [.. report.Options, "--address-space-limit", "100663296", Native(directory, ManyObjects, level)]));
+        Assert.Equal("exited 131", report.Ending);
     }
 
     public static TheoryData<string, string, string, string, int> ThreadScenarios => new()

@@ -46,7 +46,7 @@ public class ProgramLauncherTests
         string pidFile = directory.PathOf("pid");
         string program = Script(directory, $"echo $$ > '{pidFile}'\nexec sleep 1000\n");
 
-        var run = NativeProgram.Execute(program, TimeSpan.FromSeconds(2));
+        var run = NativeProgram.Execute(program, TimeSpan.FromSeconds(5));
 
         Assert.True(run.TimedOut);
         int pid = int.Parse(File.ReadAllText(pidFile).Trim(), CultureInfo.InvariantCulture);
@@ -72,22 +72,77 @@ public class ProgramLauncherTests
         Assert.Contains("No such file or directory", failure.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>The launcher's own failure is in the report, so that it is never taken for a status of the program.</summary>
+    /// <summary>
+    /// The launcher's own failure ends the report with its reason instead of <c>exited N</c>, so that it is never taken for
+    /// a status of the program: the checked heap's tests expect 125, the launcher's status for an option it cannot apply.
+    /// </summary>
     [Fact]
     public void An_option_that_the_launcher_cannot_apply_is_reported()
     {
         HostTarget.RequireLinux("processes of Linux");
         using var directory = new TempDirectory();
-        string report = directory.PathOf("report");
         string missing = directory.PathOf("missing/output");
         string program = Script(directory, "exit 0\n");
 
-        var run = ProcessRunner.Run(ProgramLauncher.Executable, ["--report", report, "--output", missing, program], NativeProgram.TimeLimit);
+        var (status, lines) = Launch(directory, ["--output", missing, program]);
 
-        string[] lines = File.ReadAllLines(report);
-        Assert.Equal((125, 3), (run.ExitCode, lines.Length));
+        Assert.Equal((125, 2), (status, lines.Length));
         Assert.StartsWith("pid ", lines[0], StringComparison.Ordinal);
-        Assert.Equal(("launcher: --output: No such file or directory", "exited 125"), (lines[1], lines[2]));
+        Assert.Equal("launcher: --output: No such file or directory", lines[1]);
+    }
+
+    /// <summary>A long reason is cut, and the report holds only text.</summary>
+    [Fact]
+    public void A_long_reason_is_cut()
+    {
+        HostTarget.RequireLinux("processes of Linux");
+        using var directory = new TempDirectory();
+        string missing = directory.PathOf(string.Join('/', Enumerable.Repeat(new string('x', 99), 6)));
+
+        var (status, lines) = Launch(directory, [missing]);
+
+        Assert.Equal((126, 2), (status, lines.Length));
+        Assert.StartsWith("pid ", lines[0], StringComparison.Ordinal);
+        Assert.Equal($"launcher: {missing[..400]}: No such file or directory", lines[1]);
+    }
+
+    /// <summary>An output that the launcher opens after closing standard output is standard output, and stays open.</summary>
+    [Fact]
+    public void An_output_after_a_closed_output_stays_open()
+    {
+        HostTarget.RequireLinux("processes of Linux");
+        using var directory = new TempDirectory();
+        string output = directory.Write("output", "");
+        string program = Script(directory, "echo written\n");
+
+        var (status, lines) = Launch(directory, ["--close-output", "--output", output, program]);
+
+        Assert.Equal((0, "exited 0", "written\n"), (status, lines[^1], File.ReadAllText(output)));
+    }
+
+    /// <summary>
+    /// The launcher starts the program with execv, which searches no PATH and, with a working directory, would resolve a
+    /// relative path elsewhere than the test means, so a program is named by its full path.
+    /// </summary>
+    [Fact]
+    public void A_program_is_named_by_its_full_path()
+    {
+        HostTarget.RequireLinux("processes of Linux");
+
+        var failure = Assert.ThrowsAny<Exception>(() => NativeProgram.Execute("program"));
+
+        Assert.Contains("full path", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Runs the launcher with <c>--report</c> and the given arguments, and returns its status and the report.</summary>
+    private static (int Status, string[] Lines) Launch(TempDirectory directory, string[] arguments)
+    {
+        string report = directory.PathOf($"report-{Guid.NewGuid():N}");
+        var run = ProcessRunner.Run(ProgramLauncher.Executable, ["--report", report, .. arguments], NativeProgram.TimeLimit);
+        Assert.False(run.TimedOut);
+        byte[] bytes = File.ReadAllBytes(report);
+        Assert.All(bytes, b => Assert.True(b is (byte)'\n' or >= 0x20 and < 0x7F, $"the report holds byte {b}"));
+        return (run.ExitCode, File.ReadAllLines(report));
     }
 
     private static string Script(TempDirectory directory, string body)
