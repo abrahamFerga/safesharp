@@ -31,12 +31,12 @@ The .NET SDK's Mono AOT cross-compiler packs, already installed as a workload de
 - No module reaches `llc` without passing the LLVM verifier.
 - Tools are started without a shell, in a private temporary directory. `link.exe` searches the current directory for libraries first, so running it in the caller's directory would let a local `libcmt.lib` or `libucrt.lib` replace the C runtime.
 - `LINK`, `_LINK_`, `LIB` and `LINK_REPRO` are removed from the environment of the tools.
-- Output is written to a temporary file and renamed only on success. The source file stays open without write or delete sharing until then, so no spelling of the output path can replace it. This holds on Windows only: Linux ignores open files when it renames, and until step 7 of [ADR-0015](ADR-0015-linux-x64-target.md) a symbolic link to the source's folder can replace the source there.
+- Output is written to a temporary file and renamed only on success. The source file stays open without write or delete sharing until then, so no spelling of the output path can replace it. This holds on Windows only: Linux ignores open files when it renames. There, since step 7 of [ADR-0015](ADR-0015-linux-x64-target.md), the commands compare the device and inode of the output path with those of the source and refuse the path if they are equal; before, a symbolic link to the source's folder could replace the source.
 - Every external process has a time limit that also covers descendants holding its output open.
 
 ## Test coverage
 `LlvmToolchainTests` (verifier rejects bad modules, data layout matches), `LlvmEmitterTests` (no unjustified attributes or flags), `CliTests` (determinism, unusable toolchain, linker variables), `ReviewRegressionTests` (library search, optimizer use, temporary files, time limits), `GateTests` (PE header, imports and image contents).
 
 ## Open questions
-- Whether to add Linux x86-64, and with which LLVM distribution: decided in [ADR-0015](ADR-0015-linux-x64-target.md), which extends this ADR for Linux. Its steps 2 and 3 were implemented on 2026-12-21.
+- Whether to add Linux x86-64, and with which LLVM distribution: decided in [ADR-0015](ADR-0015-linux-x64-target.md), which extends this ADR for Linux. Its steps 2, 3, 4, 7 and 8 were implemented and merged into `main` on 2026-12-21.
 - Whether a sanitizer-capable toolchain should be installed before M2 introduces heap memory.

@@ -1,6 +1,6 @@
 # ADR-0015: A second native target, Linux x64
 
-Status: accepted by the owner on 2026-12-18, with the recommended choices for LLVM, glibc and the stack. The same day the owner approved merging M6, the downloads on the VM and a local Linux. Only the GitHub Actions workflow is still open; see "Decisions for the owner". Steps 2 and 3 of the order of work were implemented on 2026-12-21 and tested on a Claude Code cloud VM; see "Implementation of steps 2 and 3". On Windows another Claude session ran the full suite three times on 2026-12-21, at the owner's request. The first run had one intermittent failure in `NestingTests`. The cause was a flaw in the test that also fails on `main`, and the test was corrected. The second run and the run on the corrected test had the predicted counts: 560 unit tests, and 1,205 passed and 16 Linux-only skipped of 1,221 integration tests (STATUS.md). Steps 4 to 9 are open. On Windows the executables stay the same, but some tests change (see "Consequences"). Where it applies, it extends [ADR-0002](ADR-0002-toolchain.md), [ADR-0003](ADR-0003-observable-semantics.md), [ADR-0007](ADR-0007-arrays.md), [ADR-0010](ADR-0010-recursion.md) and [ADR-0011](ADR-0011-text-and-console.md).
+Status: accepted by the owner on 2026-12-18, with the recommended choices for LLVM, glibc and the stack. The same day the owner approved merging M6, the downloads on the VM and a local Linux. Only the GitHub Actions workflow is still open; see "Decisions for the owner". Steps 2 and 3 of the order of work were implemented on 2026-12-21 and tested on a Claude Code cloud VM; see "Implementation of steps 2 and 3". On Windows another Claude session ran the full suite three times on 2026-12-21, at the owner's request. The first run had one intermittent failure in `NestingTests`. The cause was a flaw in the test that also fails on `main`, and the test was corrected. The second run and the run on the corrected test had the predicted counts: 560 unit tests, and 1,205 passed and 16 Linux-only skipped of 1,221 integration tests (STATUS.md). Steps 4, 7 and 8 were done in parallel on three branches and merged into `main` together on 2026-12-21, at the owner's request; see their sections below. Steps 5 and 6 are done on their own branches and not merged: step 5 on `claude/beautiful-clarke-cxjkqk`, step 6 on `claude/intelligent-planck-yk4hma`. Step 9 is open. On Windows the executables stay the same, but some tests change (see "Consequences"). Where it applies, it extends [ADR-0002](ADR-0002-toolchain.md), [ADR-0003](ADR-0003-observable-semantics.md), [ADR-0007](ADR-0007-arrays.md), [ADR-0010](ADR-0010-recursion.md) and [ADR-0011](ADR-0011-text-and-console.md).
 
 ## Context
 The integration suite can only run on Windows x64. `NativeToolchain.Locate` rejects every other host, so on Linux about 1,049 integration tests would fail, not skip. The 425 unit tests start no processes and look host-independent. That has not been checked on Linux yet. (On 2026-12-21 all unit tests, 560 by then, passed on Linux.)
@@ -15,7 +15,7 @@ The motivating host is a Claude Code cloud VM: Ubuntu 24.04 x64, 4 vCPU, 16 GB R
 | `LlvmEmitter` | Triple `x86_64-pc-windows-msvc`, data layout with `m:w`. |
 | `LlvmRuntime` | `_write` and `_read` with 32-bit counts, `_exit`, `_setmode` for binary mode. Error messages end with `\n`, and the C runtime's text mode on standard error turns it into `\r\n`. |
 | Frontend | `Console.WriteLine` lowers to the literal `"\r\n"` (`MethodLowerer.Calls.cs`). |
-| CLI | `Publish` relies on Windows file sharing: renaming onto the open source file fails. On Linux `rename` ignores open files, so `-o ./p.cs` would replace the source. |
+| CLI | `Publish` relies on Windows file sharing: renaming onto the open source file fails. On Linux `rename` ignores open files, so `-o link/p.cs`, through a symbolic link to the source's folder, would replace the source. |
 | Tests | Exit statuses `0xC00000FD` and `0xC0000005`. `ComSpec`. PE headers, `KERNEL32.DLL` as the only import, 64 MB stack reserve. `VirtualAlloc`, `SetErrorMode` and `_ui64toa` in `CheckedHeap`. `\r\n` in 34 fixture files and in the expected failure messages. `safesharp.exe`, `dotnet.exe`. The `\\?\` path spelling. Planted `kernel32.lib` and `libcmt.lib`. |
 
 The uncommitted M6 (ADR-0014) adds a failure message, `null reference`, but no new imports from the operating system or the C runtime.
@@ -64,7 +64,7 @@ A hand-written module in the form of `Return42` (the method and `main`, both wit
 | Ubuntu 24.04 `llvm-toolchain-19` (universe) | | 19.1.1-1ubuntu1~24.04.2 | Apache-2.0 WITH LLVM-exception | Needs `apt` on the system. Not 19.1.0. |
 | clang already on the VM | | Probably 18, the default of Ubuntu 24.04 (`llvm-defaults` 0.59~exp2) | | Wrong major version for the pin. |
 
-The section "The local Linux" below shows that the Linux pack's `opt` and `llc` run on Ubuntu 24.04, report `LLVM version 19.1.0` and include the X86 target.
+The section "The local Linux" above shows that the Linux pack's `opt` and `llc` run on Ubuntu 24.04, report `LLVM version 19.1.0` and include the X86 target.
 
 The pack contains no linker. On Linux, the linker is the system's. The GCC driver and GNU ld (binutils, GPL-3.0-or-later) are tools; nothing of them ends up in the executable. What does end up in a PIE:
 - glibc's start files `Scrt1.o`, `crti.o` and `crtn.o`, and members of `libc_nonshared.a`, linked statically. Their license is LGPL-2.1-or-later. The start files carry an exception for linking; that still has to be checked file by file.
@@ -153,7 +153,7 @@ A test helper `HostTarget` holds what differs: the line end, the status for stac
 | `ProcessRunnerTests`, timeout test in `ReviewRegressionTests` | `/bin/sh -c` instead of `cmd`. |
 | `ReviewRegressionTests`, linking | Files planted in the current directory are not linked: the libraries `libc.so`, `libc.a` and `libm.so`, and the start files `Scrt1.o`, `crti.o`, `crtn.o` and `crtbeginS.o`. These are the names that `-lc`, `-lm` and a PIE look for. The linker's variables have no effect. |
 | `ReviewRegressionTests`, tools | `opt` and `llc` that are text files, with and without the executable bit, are SS300. |
-| `ReviewRegressionTests`, source path | Instead of `\\?\`, the source path spelled as `./p.cs`, as `d/../p.cs`, and through a symbolic link to its folder. Each must exit with 3 and leave the source unchanged. |
+| `ReviewRegressionTests`, source path | Instead of `\\?\`, the source path spelled as `./p.cs`, as `d/../p.cs`, and through a symbolic link to its folder. Each must exit with 3 and leave the source unchanged. `./p.cs` and `d/../p.cs` exit with 2 instead, as they did before this ADR: the command line refuses them first. The owner kept that on 2026-12-21 (see "Implementation of step 7"). |
 | `ReviewRegressionTests`, temporary files | `Builds_leave_no_temporary_files` sets `TMPDIR`. `TMP` and `TEMP` mean nothing to .NET on Linux, so as it is written, the test would pass without checking anything. |
 | The five tests above that expect a large status | They write the value and return a small status. |
 | `CliTests`, `LlvmToolchainTests` | The Linux override variables. Tool names without `.exe`. The data layout of each target. |
@@ -171,7 +171,7 @@ On Linux, the gate checks the executable with a small ELF reader in the tests: E
 - `mmap` signals failure with `MAP_FAILED`, not with null. Every mapping counts against `vm.max_map_count`, usually 65,530. If `mmap` or `mprotect` fails, the checked heap writes its own message and exits with a status of its own. The tests report that status as a failure of the test environment. A failure there must never look like the SIGSEGV that a test of a crash expects.
 - Its own digit loop replaces `_ui64toa`, and `write` replaces `_write`.
 
-Intentional crashes must not create core dumps on the test host. The bootstrap starts the test run with `ulimit -c 0` and records `/proc/sys/kernel/core_pattern`. Whether a helper such as apport, called through a pipe in that pattern, respects the limit is not checked yet.
+Intentional crashes must not create core dumps on the test host. The bootstrap starts the test run with `ulimit -c 0` and records `/proc/sys/kernel/core_pattern`. Whether a helper such as apport, called through a pipe in that pattern, respects the limit is not checked yet. In the local image on this machine, where Docker runs on the WSL kernel, the pipe to `/wsl-capture-crash` does not: on 2026-12-21 the run of the merge of steps 4, 7 and 8 left 5 dumps, 47 MiB in all, on Windows in `%LOCALAPPDATA%\Temp\wsl-crashes`, despite `ulimit -c 0`. Not changed yet.
 
 Tests that apply to one host only are reported on the other as skipped, with the reason (`Assert.Skip` in xunit v3). They never count as passed.
 
@@ -183,14 +183,16 @@ Tests that apply to one host only are reported on the other as skipped, with the
 
 ### Order of work
 1. Done on 2026-12-18: M6 is in `main`, and the Linux work continues on a branch from there. The local Linux exists (`tools/linux`).
-2. On Windows, tests first: `NativeTarget`, the target as a parameter of the emitter, Linux IR for `examples/m1/Return42.cs`, unit tests, and toolchain tests in which `opt.exe` verifies the Linux module and `llc.exe` writes an ELF object.
-3. On Linux, the vertical slice: the bootstrap, which installs the SDK into a folder of the repository and prints `DOTNET_ROOT` (the `safesharp` apphost needs it to find the runtime there); `Locate` and `Build` for Linux; host names in the harness; the ELF reader; `GateTests` with `m1/Return42.cs`; the M1 fixtures with invalid syntax and with an unsupported construct.
-4. The runtime on glibc (`write`, `read`, line end, SIGPIPE), then text, fixtures and failing programs.
-5. The stack thread and `StackTests`.
-6. `CheckedHeap` on `mmap`.
-7. Linux versions of the review regression tests, including the identity check of the output path.
-8. The tests that expect a large exit status, and random programs that write their result. These are needed on Linux and change Windows too.
-9. Rust oracle and random tests, the full suite on Linux, an independent review, STATUS.md.
+2. Done, in `main` since 2026-12-21. On Windows, tests first: `NativeTarget`, the target as a parameter of the emitter, Linux IR for `examples/m1/Return42.cs`, unit tests, and toolchain tests in which `opt.exe` verifies the Linux module and `llc.exe` writes an ELF object.
+3. Done, in `main` since 2026-12-21. On Linux, the vertical slice: the bootstrap, which installs the SDK into a folder of the repository and prints `DOTNET_ROOT` (the `safesharp` apphost needs it to find the runtime there); `Locate` and `Build` for Linux; host names in the harness; the ELF reader; `GateTests` with `m1/Return42.cs`; the M1 fixtures with invalid syntax and with an unsupported construct.
+4. Done, in `main` since 2026-12-21. The runtime on glibc (`write`, `read`, line end, SIGPIPE), then text, fixtures and failing programs.
+5. Done on the branch `claude/beautiful-clarke-cxjkqk`, not merged. The stack thread and `StackTests`.
+6. Done on the branch `claude/intelligent-planck-yk4hma`, not merged. `CheckedHeap` on `mmap`.
+7. Done, in `main` since 2026-12-21. Linux versions of the review regression tests, including the identity check of the output path.
+8. Done, in `main` since 2026-12-21. The tests that expect a large exit status, and random programs that write their result. These are needed on Linux and change Windows too.
+9. Open. Rust oracle and random tests, the full suite on Linux, an independent review, STATUS.md.
+
+Steps 4, 7 and 8 were done in parallel, on three branches, and merged together.
 
 The slice is done when:
 - all unit tests pass on Linux;
@@ -214,7 +216,7 @@ Done on a Claude Code cloud VM; the full suite has also run on Windows since. Re
 
 ### What exists
 - `NativeTarget` (`WindowsX64`, `LinuxX64`) with triple and data layout, and `NativeTargets.Host`. `LlvmEmitter.Emit` takes the target. A Linux module gives every function `#0` and ends with `attributes #0 = { "probe-stack"="inline-asm" }`. Otherwise it equals the Windows module except for the header; a unit test checks exactly that for three programs.
-- The runtime fails closed on Linux. Every runtime function is SS300 "the native runtime function '…' is not implemented for x86_64-unknown-linux-gnu yet (ADR-0015)" until step 4. Of the 297 modules that the Windows target emits for the sources in `tests/fixtures` and `examples`, 66 need no runtime function and emit for Linux. Most of the others need `free` or the allocation of arrays.
+- The runtime failed closed on Linux until step 4: every runtime function was SS300 "the native runtime function '…' is not implemented for x86_64-unknown-linux-gnu yet (ADR-0015)". Of the 297 modules that the Windows target emits for the sources in `tests/fixtures` and `examples`, 66 needed no runtime function and emitted for Linux then. Most of the others needed `free` or the allocation of arrays.
 - `NativeToolchain.Locate` and `NativeBackend.Build` for Linux, with the pipeline, options, environment and checks of "Toolchain on Linux". `SAFESHARP_LLVM_BIN` and `SAFESHARP_LINKER` must be absolute paths. Each rejection of the LLVM folder names its reason: a missing tool, a tool that cannot run (with the first line of its error output, such as a missing `libz.so.1`), another version, or an `llc` without x86-64.
 - `tools/linux/bootstrap.sh` and the tools project `tools/linux/llvm-pack`. `tools/linux/bootstrap.sh test [arguments]` runs `dotnet test SafeSharp.slnx` with `ulimit -c 0` and the two variables.
 - Tests: `HostTarget`, `ElfFile` (the ELF reader), `ElfReaderTests`, the Linux check of `GateTests`, toolchain tests for both targets (including probes in a frame of about 8 KB that survives O3), and in `CliTests` tests of the environment, the linker check, the missing LLVM and each reason to reject an LLVM folder. Tests for one host only are skipped on the other, with the reason. Deliberate mutations were caught: removing the probe attribute, the version check, the x86-64 check, the absolute-path check, `environment.Clear()`, and keeping only `LD_PRELOAD`.
@@ -232,10 +234,10 @@ Done on a Claude Code cloud VM; the full suite has also run on Windows since. Re
 - The linker drops the property for Intel CET (IBT and shadow stack), because `llc`'s object does not have it. Nothing in this ADR asks for CET.
 
 ### Known gaps until later steps
-- Step 7: a command that writes its output through a symbolic link to the source's folder (`-o link/p.cs`) replaces the source on Linux; this was tried on 2026-12-21. `CommandLine` compares full paths only, so `-o ./p.cs` is refused with exit status 2. A hard link or a symbolic link to the file itself is replaced as a link and leaves the source alone.
-- Step 4: `WriteLine` still lowers to `"\r\n"`; on Linux it fails closed with the rest of the runtime.
-- Step 6: `CheckedHeap` still calls `VirtualAlloc` and `_write`. On Linux every program on the checked heap fails, either for the missing runtime or when gcc links it (undefined `VirtualAlloc`, `VirtualFree`, `SetErrorMode`, `ExitProcess`, `_ui64toa`, `_write`).
-- Step 8: `negative_exit_code` (255 instead of -1) and `Optimization_level_3_runs_the_optimizer` (24 instead of -1000) fail on Linux.
+- Step 7: closed, in `main` since 2026-12-21. Before it, a command that wrote its output through a symbolic link to the source's folder (`-o link/p.cs`) replaced the source on Linux; this was tried on 2026-12-21. Such a path, a symbolic link to the source and a hard link to it are now refused with SS300 and exit status 3. `CommandLine` compares full paths only, so `-o ./p.cs` stays refused with exit status 2. See "Implementation of step 7".
+- Step 4: closed, in `main` since 2026-12-21; see "Implementation of step 4".
+- Step 6: still open in `main`. Step 6 is done on the branch `claude/intelligent-planck-yk4hma` and not merged; see "Known gaps until later steps" of step 4.
+- Step 8: closed, in `main` since 2026-12-21. `negative_exit_code` runs on Windows only, and the O3 test writes -1000 and returns 0. See "Implementation of step 8".
 - The injection test of `CliTests` cannot see whether `LIBRARY_PATH` was removed: Ubuntu's gcc searches it after the system's folders. Every other variable changes the result if it reaches the tools. `LD_PRELOAD` names a library that the test builds, which marks each program that loads it: `safesharp` must load it and no tool may.
 
 ### Findings for later steps
@@ -252,7 +254,7 @@ Measured with .NET 10.0.12 on the VM:
 - On `EAGAIN` .NET waits and tries again: a program that wrote 2,000,000 bytes into a non-blocking pipe with a slow reader wrote all of them and ended with 0.
 
 ## Implementation of step 4 (2026-12-21)
-Done on the same cloud VM, on the branch `claude/beautiful-clarke-cxjkqk`. Nothing of it has run on Windows. Results per class are in STATUS.md. Steps 6 to 8 are done in parallel on other branches, and step 5 follows this one, so the rest of this ADR is left as it was: this section takes the place of "Steps 4 to 9 are open" in the status above and of the step-4 entry in "Known gaps until later steps" of steps 2 and 3. It confirms what "Runtime on glibc" left "to be confirmed", and answers the open question of how a test starts a program with SIGPIPE at its default.
+Done on the same cloud VM, on the branch `claude/beautiful-clarke-cxjkqk`, and merged into `main` on 2026-12-21 together with steps 7 and 8. On Windows the full suite ran on 049dce7 in the owner's Windows session: 575 unit tests passed, and of 1,239 integration tests 1,206 passed, none failed and 33 were skipped. Results per class are in STATUS.md. This section confirms what "Runtime on glibc" left "to be confirmed", and answers the open question of how a test starts a program with SIGPIPE at its default.
 
 ### What exists
 - MIR has a statement for the end of a line, `write_line_end` (`MirStatement.WriteLineEnd`), and `WriteLine` lowers to it. `NativeTarget.LineEnd` is `"\r\n"` or `"\n"`, and the emitter writes it like any other constant text. The verifiers and analyses treat the statement as one that uses no place. `emit-mir` now prints `write_line_end` where it printed `write const "\r\n"`, on both hosts.
@@ -297,8 +299,8 @@ The column for .NET was read in the sources of .NET 10.0.0 (`ConsolePal.Unix.cs`
 
 ### Deviations from the decision above
 - The runtime also imports `__errno_location`, which is not in the table of "Runtime on glibc". `errno` belongs to each thread, and in glibc the macro `errno` is `*__errno_location()`. It is in `libc.so.6`, and the gate's list now allows it.
-- `memset`, `memcpy` and `memmove` stay off the gate's list. The 297 sources at O0 and O3, 594 executables, import nothing beyond the list: the five symbols of the start files in all 594, `signal` in 462, `write`, `poll` and `__errno_location` in 385, `_exit` in 381, `free` in 275, `calloc` in 274, `read` in 8 and `fmod` in 1. A program that needs one of the three fails the gate, which is closed. The `memset` of "Findings for later steps" came from a test program, not from a fixture.
-- 77 of the executables at O3 call `signal` but no longer `write`: O3 removed every write, and `main` keeps the call. Ignoring SIGPIPE in a program that does not write changes nothing.
+- `memset`, `memcpy` and `memmove` stay off the gate's list. On 52c393e, the 297 sources at O0 and O3, 594 executables, imported nothing beyond the list: the five symbols of the start files in all 594, `signal` in 462, `write`, `poll` and `__errno_location` in 385, `_exit` in 381, `free` in 275, `calloc` in 274, `read` in 8 and `fmod` in 1. A program that needs one of the three fails the gate, which is closed. The `memset` of "Findings for later steps" came from a test program, not from a fixture.
+- On 52c393e, 77 of the executables at O3 called `signal` but no longer `write`: O3 removed every write, and `main` keeps the call. Ignoring SIGPIPE in a program that does not write changes nothing.
 - The tests do not use `env --default-signal=PIPE`, which "Answers to the open questions" suggests. They build a small launcher in C with gcc. It sets SIGPIPE to its default, or makes standard output non-blocking, and then calls `execv`. It does not depend on the version of coreutils.
 - `LlvmRuntime.cs` changes only where it chooses the table of the target; the Windows functions keep their place and their text.
 
@@ -334,23 +336,23 @@ At O3, LLVM itself adds attributes to the declarations of the functions that it 
 ### Known gaps until later steps
 - Step 5: the program runs on the main thread, with 8 MiB of stack. `Very_deep_recursion_works` fails at O0 with 139, and the two tests of unlimited recursion get 139 at O0 and O3, where they still expect the status of Windows.
 - Step 6: every program on the checked heap fails when gcc links it (undefined `VirtualAlloc`, `VirtualFree`, `SetErrorMode`, `ExitProcess`, `_ui64toa`, `_write`).
-- Step 8: the tests whose status does not fit in 8 bits. Besides the five in "Failing programs" above, `list_reversed` (321) fails too; it was not in the table.
+- Step 8: closed, `list_reversed` included; see "Implementation of step 8".
 
 ### Open questions of step 4
 - Errors of `write` and `read` on Linux. .NET throws for every error of `write` except `EPIPE`, and for every error of `read`; an unhandled exception ends with 134 there. The native program ignores the errors of `write` and reads -1 after an error of `read`, as ADR-0011 says and as the request for step 4 asked for writes. So the invariant "On each host, a native program writes the same bytes as .NET on that host, or fails as ADR-0007 says" does not hold when the system reports an error; on Windows this was not checked. The independent review measured on the VM, with .NET 10.0.12 and the native program at O0 and O3:
   - Standard output `/dev/full` (`ENOSPC`) or closed (`EBADF`): .NET ends with 134; the native program ends with its own status and writes nothing.
   - A single `EIO`, injected into the first of two writes: .NET ends with 134; the native program loses the first line, writes the second, and ends with its own status.
   - Standard input that is a directory (`EISDIR`) or non-blocking and empty (`EAGAIN`): .NET ends with 134; the native program reads -1 and goes on. A later `Console.Read` reads again and can get data after the -1, which a fake `read` in `LinuxRuntimeTests` shows.
-  The review rated the case of `read` a blocker, because the program computes on an input that it did not get. Ending with a message such as `cannot read the input` or `cannot write the output` and status 134, as ADR-0007 does for other failures, would match .NET on Linux. It needs new messages and would change Windows too. Step 4 records it instead, as its request said to do with a decision that turns out to be wrong. Not decided; a question for the owner.
+  The review rated the case of `read` a blocker, because the program computes on an input that it did not get. Ending with a message such as `cannot read the input` or `cannot write the output` and status 134, as ADR-0007 does for other failures, would match .NET on Linux. It needs new messages and would change Windows too. Step 4 records it instead, as its request said to do with a decision that turns out to be wrong. ADR-0019, on the branch `claude/beautiful-clarke-cxjkqk` and not yet in `main`, plans to make such errors failures after step 5.
 
 ## Implementation of step 7 (2026-12-21)
-Done on a Claude Code cloud VM like the one above (glibc 2.39-0ubuntu8.12, gcc 13.3.0, .NET SDK 10.0.401), on the branch `claude/adoring-einstein-kr2mko`. Results per host are in STATUS.md. On Windows, another Claude session ran the full suite on accbe51 in the owner's Windows session and reported the predicted counts: 560 unit tests passed, and of 1,254 integration tests 1,209 passed, none failed and 45 were skipped. This session did not observe that run. Nothing of step 7 needs a runtime function: every program in its tests has the form of `Return42`, so no test waits for step 4.
+Done on a Claude Code cloud VM like the one above (glibc 2.39-0ubuntu8.12, gcc 13.3.0, .NET SDK 10.0.401), on the branch `claude/adoring-einstein-kr2mko`, and merged into `main` on 2026-12-21 together with steps 4 and 8. Results per host are in STATUS.md. On Windows, another Claude session ran the full suite on accbe51 in the owner's Windows session and reported the predicted counts: 560 unit tests passed, and of 1,254 integration tests 1,209 passed, none failed and 45 were skipped. This session did not observe that run. Nothing of step 7 needs a runtime function: every program in its tests has the form of `Return42`, so no test waits for step 4.
 
 ### The identity check
 - Before this step, `emit-mir src/p.cs -o link/p.cs`, with `link` a symbolic link to `src`, exited with 0, and `src/p.cs` held the MIR afterwards. `emit-llvm` and `build` did the same.
 - `CliApplication.Publish` now receives the open source. On Linux it compares `stat` of the output path with `fstat` of the open source, and with `stat` of the source's path, before the output is produced and again just before the rename. If device and inode equal either, the command fails with SS300 "the output file '…' is the source file" and exit status 3, and nothing is written. The path that is checked is the path that the rename uses: `Path.GetFullPath` of the argument.
 - `stat` follows every symbolic link in the path, so a symbolic link to the source's folder, a symbolic link to the source itself and a hard link to it are all refused. `lstat` would not follow the last component.
-- The comparison with the source's path goes beyond the invariant above, which names only `fstat`. Editors often save by writing a new file and renaming it over the old one. If that happens while the compiler runs, the open source is the old file, and `-o link/p.cs` would replace the newly saved one. The comparison with `fstat` stays, for a source that was moved away after it was opened. Comparing `stat` with `stat` also does not depend on `stat` and `fstat` agreeing, which the review doubts for overlayfs on kernels before 4.19 (not reproducible here).
+- The comparison with the source's path goes beyond the invariant as this ADR first wrote it, which named only `fstat`; "Invariants" below now names both. Editors often save by writing a new file and renaming it over the old one. If that happens while the compiler runs, the open source is the old file, and `-o link/p.cs` would replace the newly saved one. The comparison with `fstat` stays, for a source that was moved away after it was opened. Comparing `stat` with `stat` also does not depend on `stat` and `fstat` agreeing, which the review doubts for overlayfs on kernels before 4.19 (not reproducible here).
 - Fail closed. Only `ENOENT` means that there is no file to compare. Every other error is SS300 with the error's text, for example `ENOTDIR` or `ELOOP` for a link to itself; before, `rename` would have replaced such a link. A path with a null character is refused, because the C string would end there. On hosts other than Windows and Linux x64 every output command is now SS300; before, `emit-mir` worked there. A C library without the two functions is SS300 as well: glibc before 2.33, for example Ubuntu 20.04 and Debian 11 (2.31) or RHEL 8 (2.28), and every system without `libc.so.6`, such as musl.
 - Windows: `RefuseSource` returns at once, and the source stays open without write or delete sharing as before. Nothing else changes there.
 - Not detected: a change of the path between the second check and the rename. The check protects against mistakes, such as a link that the user forgot. It does not protect against another process that changes the folders while the compiler runs.
@@ -429,7 +431,7 @@ Whether `Unusable_tools_are_toolchain_errors` and the other review regressions c
 - The lexical comparison is case-insensitive on Linux too: `-o P.cs` for the source `p.cs` exits with 2, although on Linux these are two files. This only rejects more; it is unchanged.
 
 ## Implementation of step 8 (2026-12-21)
-Done and tested on Windows only, on the branch `claude/adr15-step8-exit-status-4ab337`, while steps 4 to 7 were in progress elsewhere. Linux has not run it; see "To check on Linux" below. Results are in STATUS.md.
+Done and tested on Windows, on the branch `claude/adr15-step8-exit-status-4ab337`, while steps 4 to 7 were in progress elsewhere. Merged into `main` on 2026-12-21 together with steps 4 and 7, where Linux ran it for the first time; see "Checked on Linux" below. Results are in STATUS.md.
 
 ### What changed
 | Test | Before | Now, on both hosts |
@@ -445,21 +447,21 @@ Done and tested on Windows only, on the branch `claude/adr15-step8-exit-status-4
 | `NestingTests.The_deepest_accepted_program_behaves_like_dotnet` | the result, up to 32 bits | writes the result, status `result & 127` |
 
 - The fixtures write the value they returned and return its last two digits. Their computation, objects, ownership and borrowing are unchanged, and the output carries every digit. The Rust equivalents of the three M5 fixtures print the value too; `list_reversed.rs` already did, and `owner_types_of_different_sizes` has none. rustc still accepts all four.
-- The O3 test still proves that O3 ran the optimizer: 2^31 × 1,000 iterations finish within the limit of 60 seconds only if the loops are replaced by their result. Built at O0 instead, as a trial, the test failed with "p.exe did not finish within 60 seconds". It now compares status, output and error output; the output ends with the host's line end. It needs `WriteLine` now, so on Linux it fails with SS300 until step 4, instead of getting 24.
+- The O3 test still proves that O3 ran the optimizer: 2^31 × 1,000 iterations finish within the limit of 60 seconds only if the loops are replaced by their result. Built at O0 instead, as a trial, the test failed with "p.exe did not finish within 60 seconds". It now compares status, output and error output; the output ends with the host's line end. It needs `WriteLine` now, which Linux has since step 4; without step 4 it would fail there with SS300 instead of getting 24. That was not tried: Linux first ran the changed test on the merge with step 4, where it passed.
 - The random generators write the result with `Console.WriteLine` (`println!` in Rust, on the same line, so the lines of both programs still match). In `ProgramGenerator`, `Main` could also return early through a generated `return`; its body is now `Run()`, and `Main` writes what `Run()` returns.
 - To find out whether a random program that can fail throws, the test ran it inside the test process (`ManagedOracle.ExceptionOf`). Its output would now reach the console of the test host, so it runs in the managed host of the failing fixtures instead (`ExecuteInHost`), in a process of its own. `ExceptionOf` had no other user and is gone. The managed output of a failing program must now be empty, like the native one. The host's own status after an exception, -1, is not compared, as before.
 - The fixture loader reads `"platforms"`, a non-empty list of `windows` and `linux`; any other value fails to load, so a misspelled host cannot skip a fixture everywhere. Without it a fixture applies to both hosts. `FixtureRun`, which every fixture class uses (`DifferentialFixtureTests`, `FailingFixtureTests`, `NegativeFixtureTests`, `CheckedHeapTests` and `RustOracleTests`), skips the fixture's tests on other hosts with `Assert.Skip` and the fixture's reason, and does not run the fixture there. Tried on Windows in throwaway copies: with `array_borrowed_by_functions` marked `["linux"]`, its tests in `DifferentialFixtureTests`, `CheckedHeapTests` and `RustOracleTests` were reported as skipped with "array_borrowed_by_functions applies to linux only: …", and the program did not run; the reviewer saw the same in `FailingFixtureTests`.
 
 ### Deviations from the decision above
 - Three more tests compared statuses that are not safe on Linux, and none is in the table of "Failing programs". `list_reversed` (321) came with M6, which was not merged when the table was written. `NestingTests` compares .NET with native code instead of expecting a status, and 3 of its 27 constructs end with 265, 7,645 and -1,428,489,830. Reading the tests found these two; the checks below then failed on them before they were changed. `owner_types_of_different_sizes` (131) fits in 8 bits; the stricter rule below caught it.
-- The guard is stricter than the invariant "No test compares an exit status that does not fit in 8 bits on Linux". .NET reports a Linux process that a signal ended as 128 plus the signal's number, 129 to 192. A test that expects such a status, and no error output, passes if the native program crashes after writing everything, for example while freeing at the end: 139 is SIGSEGV. So a status that a test of Linux expects or compares must be 0 to 128 or 193 to 255. The independent review proposed this. On 2026-12-21 the owner decided to keep it ("Keep the stricter rule"): on Linux, .NET reports a process killed by a signal as 128 plus the signal's number, so such a status cannot tell a crash from success.
+- The guard is stricter than the invariant "No test compares an exit status that does not fit in 8 bits on Linux". .NET reports a Linux process that a signal ended as 128 plus the signal's number, 129 to 192. A test that expects such a status, and no error output, passes if the native program crashes after writing everything, for example while freeing at the end: 139 is SIGSEGV. So a status that a test of Linux expects or compares must be 0 to 128 or 193 to 255. The independent review proposed this. On 2026-12-21 the owner decided to keep it ("Keep the stricter rule"), when asked whether the guard should keep refusing statuses 129 to 192: on Linux, .NET reports a process killed by a signal as 128 plus the signal's number, so such a status cannot tell a crash from success. Written when steps 4, 7 and 8 were merged, and not yet put to the owner: the rule is about programs that should end normally, and about statuses compared between .NET and the native program. A test may expect a signal on purpose: `LinuxRuntimeTests` expects 141 from `/usr/bin/yes`, its control for SIGPIPE. On the branches of steps 5 and 6, which are not merged, `StackTests` expect 139 (SIGSEGV) for stack exhaustion and `CheckedHeapTests` expect 139 for invalid accesses. Failures expect 134 with their message, except two tests of step 4 named in "The guard".
 - On Windows, all 32 bits of each result are now compared through the output instead of the status, which keeps only a part of it. Nothing is compared less than before. On Linux, the random programs and `NestingTests` compare all 32 bits instead of the low 8 or 7.
 
 ### The guard
 - `ExitStatusTests` reads every fixture, of all three kinds. Each one that applies to Linux must expect no status, or one from 0 to 128 or from 193 to 255 (`ExitStatus.IsPortable`). Only `negative_exit_code` may have a platform marker, and it must be `["windows"]`, so that skipping a host is a decision, not a way around the check or around one host's tests. Other tests give the check a fixture expecting 256, -1, 1235, `int.MinValue`, `int.MaxValue`, 129, 134, 139 or 192 and want it reported; 0, 1, 127, 128, 193, 200, 255, no status, and the marked `negative_exit_code` must be accepted, the unmarked or Linux-only one reported. It also checks the expected statuses of the twelve examples of `GateTests`.
 - Before the fixtures were changed, the check failed on exactly `array_borrowed_by_functions`, `list_reversed`, `owner_borrowed_twice_for_reading` and `owner_moved_and_assigned_again`, and with the stricter rule on exactly `owner_types_of_different_sizes`. The reviewer added, each in a throwaway copy, a fixture expecting 256, the same with -1 and no marker, the same marked `["windows"]`, and the same marked `["Windows"]`: each failed. The misspelled marker fails to load, so `DifferentialFixtureTests` fails too.
 - `RandomProgramTests`, `RandomOwnershipTests` and `NestingTests` fail every program whose status under .NET is not portable. This check works on Windows only, where the status has all 32 bits; on Linux the system has already cut it to 8. The generated programs are the same on both hosts, so Windows catches a generator that returns too much. Before the change it failed 5 of 6 random programs, seeds 1 and 2 of the objects and arrays about ownership, and the three constructs of `NestingTests`; and, with the result written only at the end of `Main`, still 5 of 100 random programs.
-- Programs written into other tests were checked by reading them, by this session and by the reviewer, and nothing checks a new one automatically. `CliTests`, `ReviewRegressionTests`, `TextTests`, `SourceTextTests`, `StackTests`, `CheckedHeapTests`, `ProcessRunnerTests` and `LlvmToolchainTests` expect constants from 0 to 99, a value `& 1` or `& 63`, or the compiler's own statuses 0 to 3. Native failures expect 134 together with their message on standard error, which tells them apart from SIGABRT. Two constants still break the invariant on Linux: `StackOverflow` (`0xC00000FD`) in `StackTests` and `AccessViolation` (`0xC0000005`) in `CheckedHeapTests`. They fail closed there, and steps 5 and 6 replace them with the status of each host. The unit tests start no processes.
+- Programs written into other tests were checked by reading them, by this session and by the reviewer, and nothing checks a new one automatically. `CliTests`, `ReviewRegressionTests`, `TextTests`, `SourceTextTests`, `StackTests`, `CheckedHeapTests`, `ProcessRunnerTests` and `LlvmToolchainTests` expect constants from 0 to 99, a value `& 1` or `& 63`, or the compiler's own statuses 0 to 3. Native failures expect 134 together with their message on standard error, which tells them apart from SIGABRT. Steps 4 and 7 were written at the same time as this step, and their tests were checked when the steps were merged: `FileIdentityTests` and the new cases of `ReviewRegressionTests` expect 0, 2, 3 or 42. `LinuxRuntimeTests` expects 0, 3 or 7 from its programs, 141 from `/usr/bin/yes` as its control for SIGPIPE, and 134 with the message in the fake system's scenario for division by zero. Two of its expectations are 134 without a message: `A_failure_ends_with_its_status_when_the_standard_error_is_a_closed_pipe`, whose standard error is closed, and the scenario in which the fake `write` fails the failure message with `EIO`. These two cannot tell `_exit(134)` from SIGABRT. That is safe today only because the Linux runtime declares no `abort`, which `Declarations_and_constants_match_the_c_headers_of_the_system` checks, and these programs allocate nothing; in the scenario with `EIO`, the call log shows that the failure path was reached. A launcher that reports whether the program exited or was killed would close it. Two constants still break the invariant on Linux: `StackOverflow` (`0xC00000FD`) in `StackTests` and `AccessViolation` (`0xC0000005`) in `CheckedHeapTests`. They fail closed there, and steps 5 and 6 replace them with the status of each host. The unit tests start no processes.
 
 ### Independent review
 A separate agent that did not write the change reviewed commits 0de5afe..6b829da. It found no blocking defect, and that every changed test still proves what it proved. It built and ran the changed fixtures by hand at O0 and O3, and type-checked their Rust versions with rustc 1.92.0. Its findings:
@@ -470,11 +472,13 @@ A separate agent that did not write the change reviewed commits 0de5afe..6b829da
 - A program that can fail and does not now runs twice under .NET, in the host and in `DifferentialResult.Run`. Not changed; it only costs time.
 - `CheckedHeapTests` reads `Run.Fixture(id)` inside `Assert.All`, where a skip would become a failure; `Run.Result(id)` skips before that. Not changed.
 
-### To check on Linux
-After step 4, in the cloud:
-- `negative_exit_code` is reported as skipped by `DifferentialFixtureTests`, with the reason "negative_exit_code applies to windows only: …", and not as passed or failed. That is one more skipped test than before.
-- The five fixtures, `Optimization_level_3_runs_the_optimizer`, the random tests and `NestingTests` pass on Linux, with `\n` as the line end of the output.
-- `ExitStatusTests` passes there too (5 tests).
+### Checked on Linux
+Checked on 2026-12-21 on the merge of steps 4, 7 and 8 (02cfa20), in the local image, which has no rustc; results per class are in STATUS.md:
+- `negative_exit_code` is reported as skipped by `DifferentialFixtureTests`, with the reason "negative_exit_code applies to windows only: …", and does not run. Linux skips 7 tests in all, as many as in the run of step 4, whose seventh was the timeout test; it runs on Linux since step 7.
+- The five changed fixtures pass in `DifferentialFixtureTests`, with `\n` as the line end of the output. So do `Optimization_level_3_runs_the_optimizer`, `RandomProgramTests` and all 54 `NestingTests`.
+- All 5 `ExitStatusTests` pass.
+- None of the six failures that the run of step 4 gave to step 8 remains.
+- Not checked: the Rust versions of the fixtures and `RandomOwnershipTests`, which need rustc, and the cases of the five fixtures in `CheckedHeapTests`, which need step 6. On a host with rustc, `RandomOwnershipTests` would fail when gcc links the checked heap, until step 6 is merged; predicted, not run.
 
 ## Alternatives
 - The official LLVM 19.1.0 release: 1.66 GB compressed, a different build than on Windows, but it includes clang and lld, and probably the sanitizer runtimes (not checked). It is a candidate for later sanitizer builds, which STATUS.md lists as missing.
@@ -491,18 +495,18 @@ After step 4, in the cloud:
 - On Linux, the evidence for stack exhaustion and invalid accesses is weaker (SIGSEGV), and exit statuses have 8 bits.
 - A result on one host proves nothing about the other.
 - The command line needs an identity check on Linux before it replaces the output. .NET has no public API for the device and inode of a file, so this is a P/Invoke of `stat` and `fstat`: new trusted code in the compiler.
-- Five tests and the random programs change on Windows as well. They write values that they now return as the exit status.
+- Six tests (five fixtures and the O3 review test), `NestingTests` and the random programs changed on Windows as well: they write the values that they returned as the exit status before, and return a small status. `negative_exit_code` runs on Windows only. `emit-mir` writes `write_line_end` instead of `write const "\r\n"` on both hosts (step 4).
 
 ## Invariants
 - The invariants of ADR-0002 hold on Linux as well: only verified modules reach `llc`; tools run without a shell, in a private temporary directory, with a time limit and the environment above; output is written to a temporary file and renamed only on success.
-- On Linux, every command refuses an output path whose existing file is the source. That is: `stat` of the output path, which follows symbolic links, gives the same device and inode as `fstat` of the open source. A hard link to the source is refused as well, although replacing it would do no harm.
+- On Linux, every command refuses an output path whose existing file is the source. That is: `stat` of the output path, which follows symbolic links, gives the same device and inode as `fstat` of the open source, or as `stat` of the source's path (step 7). A hard link to the source is refused as well, although replacing it would do no harm.
 - Every function of a Linux module has inline stack probes.
 - A Linux executable needs only glibc (`libc.so.6`, `libm.so.6`), imports only the runtime's functions, has no RPATH, and runs with an empty environment.
-- No test compares an exit status that does not fit in 8 bits on Linux.
-- On each host, a native program writes the same bytes as .NET on that host, or fails as ADR-0007 says.
+- On Linux, no test compares an exit status that does not fit in 8 bits, and a program that should end normally is expected to end with 0 to 128 or 193 to 255, because 129 to 192 mean a signal (step 8; the owner kept the guard's refusal of 129 to 192 on 2026-12-21). Until steps 5 and 6 are merged into `main`, `StackTests` and `CheckedHeapTests` still expect the statuses of Windows there and fail closed.
+- On each host, a native program writes the same bytes as .NET on that host, or fails as ADR-0007 says. This does not hold yet when the system reports an error of reading or writing; see "Open questions of step 4".
 
 ## Test coverage
-Planned; see "Tests" above. What exists after steps 2 and 3 is listed in "Implementation of steps 2 and 3".
+Planned; see "Tests" above. What exists is listed in the sections of steps 2 and 3, 4, 7 and 8.
 
 ## Decisions for the owner
 Taken on 2026-12-18:
@@ -515,11 +519,16 @@ Taken on 2026-12-18:
 7. The local Linux is the image `safesharp-linux-dev`, see "The local Linux" above.
 
 Still open:
-8. Optionally, a GitHub Actions workflow on `ubuntu-24.04`. It needs a push.
+8. Optionally, a GitHub Actions workflow on `ubuntu-24.04`. It needs a push. The owner approved building it on 2026-12-21; it is on the branch `claude/ci-github-actions-52ae3b`, with ADR-0022, and not merged. Merging it is the owner's decision.
+
+Taken on 2026-12-21:
+9. `./p.cs` and `d/../p.cs` exit with 2, from the check of the command line, not with 3 (step 7).
+10. The guard of step 8 also refuses statuses 129 to 192 ("Keep the stricter rule").
+11. Steps 4, 7 and 8 are merged into `main`.
 
 ## Open questions
 - A message for stack exhaustion on both targets.
 - Sanitizer builds with the official LLVM release.
 - Whether .NET on Linux ignores SIGPIPE and waits on `EAGAIN`, and how `Process.ExitCode` reports signals: answered on 2026-12-21, see "Answers to the open questions" above.
-- How a test of step 4 starts a native program with SIGPIPE at its default, so that the runtime's own `signal` call is what the test sees (see "Answers to the open questions" above).
+- How a test of step 4 starts a native program with SIGPIPE at its default, so that the runtime's own `signal` call is what the test sees: answered by step 4, with a launcher in C; see "Implementation of step 4", "Deviations from the decision above".
 - Whether `Unusable_tools_are_toolchain_errors` and the other review regressions cover what step 7 asks for on Linux: answered on 2026-12-21, see "Implementation of step 7" above.

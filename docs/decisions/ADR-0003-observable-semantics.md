@@ -7,7 +7,7 @@ Status: accepted on 2026-12-17, under the authority that the owner delegated on 
 
 ## Decision
 - The observable result of a program is its process exit status, or the fact that it does not terminate.
-- On Windows the exit status is the full 32-bit `int`, for .NET and for native code. Linux would truncate it to 8 bits, so fixtures check values inside the program and return small codes. `negative_exit_code` is the exception and is Windows-only. Random programs compare the full 32 bits.
+- On Windows the exit status is the full 32-bit `int`, for .NET and for native code. Linux would truncate it to 8 bits, so fixtures check values inside the program and return small codes. `negative_exit_code` is the exception and is Windows-only. Random programs write their result and compare all 32 bits through the output (ADR-0015, step 8).
 - `+`, `-`, `*` and unary `-` wrap. They are emitted without `nsw` or `nuw`.
 - Operands, arguments and assigned values are evaluated left to right. Lowering copies each variable read to a temporary at its evaluation point.
 - `&&` and `||` become control flow. Constant operands are folded using the value computed by Roslyn. Comparison with a constant `bool` branches on the other operand, because C# definite assignment also looks through it.
