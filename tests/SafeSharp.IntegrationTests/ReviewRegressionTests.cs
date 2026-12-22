@@ -442,6 +442,42 @@ public class ReviewRegressionTests
         Assert.False(produced);
     }
 
+    /// <summary>
+    /// Devices, named pipes and mailslots of Windows are known from the spelling of the full path alone, so that none is
+    /// opened. Paths below a drive, a volume or a network share are left to the check for a folder. Only text, so it runs
+    /// on both hosts.
+    /// </summary>
+    [Theory]
+    [InlineData(@"C:\x\p.exe", null)]
+    [InlineData(@"\\?\C:\x\p.exe", null)]
+    [InlineData(@"\\.\C:\x\p.exe", null)]
+    [InlineData(@"//?/C:/x/p.exe", null)]
+    [InlineData(@"\??\C:\x\p.exe", null)]
+    [InlineData(@"\\?\C:\", null)]
+    [InlineData(@"\\server\share\p.exe", null)]
+    [InlineData(@"\\?\UNC\server\share\p.exe", null)]
+    [InlineData(@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\p.exe", null)]
+    [InlineData(@"\\server\pipes\p.exe", null)]
+    [InlineData(@"\\.\NUL", "a device")]
+    [InlineData(@"\\.\nul", "a device")]
+    [InlineData(@"\\.\CON", "a device")]
+    [InlineData(@"\\.\COM1", "a device")]
+    [InlineData(@"\\?\C:", "a device")]
+    [InlineData(@"\\.\PhysicalDrive0", "a device")]
+    [InlineData(@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}", "a device")]
+    [InlineData(@"\\?\GLOBALROOT\Device\Null", "a device")]
+    [InlineData(@"\??\NUL", "a device")]
+    [InlineData(@"\\.\", "a device")]
+    [InlineData(@"\\.\pipe\p", "a named pipe")]
+    [InlineData(@"\\?\PIPE\p", "a named pipe")]
+    [InlineData(@"//./pipe/p", "a named pipe")]
+    [InlineData(@"\\server\pipe\p", "a named pipe")]
+    [InlineData(@"\\.\UNC\server\Pipe\p", "a named pipe")]
+    [InlineData(@"\\.\mailslot\m", "a mailslot")]
+    [InlineData(@"\\server\MAILSLOT\m", "a mailslot")]
+    public void Windows_devices_and_pipes_are_known_from_the_path(string fullPath, string? kind) =>
+        Assert.Equal(kind, OutputPath.WindowsDevice(fullPath));
+
     private static string NotRegularFile(string fullPath, string kind) =>
         $"the output file '{fullPath}' is {kind}, not a regular file; -o must name a regular file or a path that does not exist";
 

@@ -61,7 +61,7 @@ internal static class CliApplication
 
         // Held open until the output is published. On Windows, without write or delete sharing, so that no spelling of
         // the output path (\\?\ prefix, short name, hard link) can replace the source. Linux ignores open files when
-        // it renames; there Publish compares the output with this file (FileIdentity).
+        // it renames; there Publish compares the output with this file (OutputPath.Check).
         FileStream source;
         byte[] content;
         try
@@ -143,44 +143,23 @@ internal static class CliApplication
 
     /// <summary>
     /// Produces the file next to its destination and renames it, so a failure never leaves a partial output. The
-    /// destination must not be the open <paramref name="source"/>.
+    /// destination must name a regular file or nothing, and not the open <paramref name="source"/>; see
+    /// <see cref="OutputPath.Check"/>. The path that is checked is the path that the rename uses.
     /// </summary>
     internal static void Publish(string destination, FileStream source, Action<string> produce)
     {
         string fullPath = Path.GetFullPath(destination);
-        RefuseSource(fullPath, source);
+        OutputPath.Check(fullPath, source);
         string temporary = $"{fullPath}.{Guid.NewGuid():N}.tmp";
         try
         {
             produce(temporary);
-            RefuseSource(fullPath, source); // The path may name another file by now.
+            OutputPath.Check(fullPath, source); // The path may name another file by now.
             File.Move(temporary, fullPath, overwrite: true);
         }
         finally
         {
             File.Delete(temporary);
-        }
-    }
-
-    /// <summary>
-    /// On Linux, refuses an output path whose existing file is the source (ADR-0015, "Invariants"): rename(2) replaces
-    /// what the path names even while the source is open, and a symbolic link to the source's folder reaches the source.
-    /// The path is the one that the rename uses; stat follows every symbolic link in it, so a symbolic link to the source
-    /// and a hard link are refused as well. The source is both the open file, which may have moved, and the file that its
-    /// path names now, which an editor may have saved by rename meanwhile. A change between this check and the rename is
-    /// not detected. On Windows the open source protects itself; on every other host <see cref="FileIdentity"/> fails
-    /// closed.
-    /// </summary>
-    private static void RefuseSource(string fullPath, FileStream source)
-    {
-        if (OperatingSystem.IsWindows() || FileIdentity.OfPath(fullPath) is not { } output)
-        {
-            return;
-        }
-
-        if (output == FileIdentity.OfHandle(source.SafeFileHandle) || output == FileIdentity.OfPath(source.Name))
-        {
-            throw new IOException($"the output file '{fullPath}' is the source file");
         }
     }
 

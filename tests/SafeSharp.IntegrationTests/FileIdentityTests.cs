@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Sockets;
 using System.Runtime.Versioning;
 using SafeSharp.Backend.LLVM;
 using SafeSharp.Cli;
@@ -25,8 +26,10 @@ public class FileIdentityTests
             int main(void)
             {
                 struct stat s;
-                printf("%zu %zu %zu %zu %zu\n", sizeof s, offsetof(struct stat, st_dev), sizeof s.st_dev,
-                       offsetof(struct stat, st_ino), sizeof s.st_ino);
+                printf("%zu %zu %zu %zu %zu %zu %zu\n", sizeof s, offsetof(struct stat, st_dev), sizeof s.st_dev,
+                       offsetof(struct stat, st_ino), sizeof s.st_ino, offsetof(struct stat, st_mode), sizeof s.st_mode);
+                printf("%#x %#x %#x %#x %#x %#x %#x %#x\n", (unsigned)S_IFMT, (unsigned)S_IFIFO, (unsigned)S_IFCHR,
+                       (unsigned)S_IFDIR, (unsigned)S_IFBLK, (unsigned)S_IFREG, (unsigned)S_IFLNK, (unsigned)S_IFSOCK);
                 return 0;
             }
 
@@ -41,9 +44,59 @@ public class FileIdentityTests
 
         var run = NativeProgram.Execute(directory.PathOf("layout"));
 
+        int[] types =
+        [
+            FileIdentity.TypeBits, (int)FileType.Fifo, (int)FileType.CharacterDevice, (int)FileType.Directory,
+            (int)FileType.BlockDevice, (int)FileType.Regular, (int)FileType.SymbolicLink, (int)FileType.Socket,
+        ];
         Assert.Equal(0, run.ExitCode);
-        Assert.Equal($"{FileIdentity.StatSize} {FileIdentity.DeviceOffset} 8 {FileIdentity.InodeOffset} 8\n", run.StandardOutput);
+        Assert.Equal(
+            $"{FileIdentity.StatSize} {FileIdentity.DeviceOffset} 8 {FileIdentity.InodeOffset} 8 {FileIdentity.ModeOffset} 4\n"
+                + $"{string.Join(' ', types.Select(t => $"0x{t:x}"))}\n",
+            run.StandardOutput);
         Assert.Equal((FileIdentity.StatSize, FileIdentity.StatSize), FileIdentity.BufferSizes);
+    }
+
+    /// <summary>
+    /// The type of each kind of file that a test can make without root, after following symbolic links, against the mode
+    /// that coreutils reports. The output check refuses every type but a regular file.
+    /// </summary>
+    [Fact]
+    public void Type_is_the_one_that_coreutils_reports()
+    {
+        HostTarget.RequireLinux("stat of glibc");
+        using var directory = new TempDirectory();
+        string folder = Directory.CreateDirectory(directory.PathOf("folder")).FullName;
+        string fifo = directory.PathOf("fifo");
+        var made = ProcessRunner.Run("/usr/bin/mkfifo", [fifo], TimeSpan.FromMinutes(1));
+        Assert.True(made.Succeeded, made.AllOutput);
+        string socket = directory.PathOf("socket");
+        using (var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
+        {
+            listener.Bind(new UnixDomainSocketEndPoint(socket));
+        }
+
+        File.CreateSymbolicLink(directory.PathOf("null"), "/dev/null");
+        File.CreateSymbolicLink(directory.PathOf("link"), folder);
+        (string Path, FileType Type)[] files =
+        [
+            (directory.Write("p.cs", "a"), FileType.Regular),
+            (directory.Write("empty", ""), FileType.Regular),
+            (folder, FileType.Directory),
+            (fifo, FileType.Fifo),
+            (socket, FileType.Socket),
+            ("/dev/null", FileType.CharacterDevice),
+            (directory.PathOf("null"), FileType.CharacterDevice),
+            (directory.PathOf("link"), FileType.Directory),
+        ];
+
+        foreach (var (path, type) in files)
+        {
+            var status = FileIdentity.StatusOfPath(path);
+            Assert.Equal((path, (int)type), (path, CoreutilsType(path)));
+            Assert.Equal((path, (FileType?)type), (path, status?.Type));
+            Assert.Equal<FileIdentity?>(Coreutils(path), status?.Identity);
+        }
     }
 
     [Fact]
@@ -155,6 +208,14 @@ public class FileIdentityTests
         Assert.Contains("is the source file", result.StandardError);
         Assert.Empty(Directory.GetFiles(marks));
         Assert.StartsWith("static class Program", File.ReadAllText(source));
+    }
+
+    /// <summary>The type bits of the mode that GNU stat prints in hexadecimal, following symbolic links.</summary>
+    private static int CoreutilsType(string path)
+    {
+        var result = ProcessRunner.Run("/usr/bin/stat", ["-L", "-c", "%f", path], TimeSpan.FromMinutes(1));
+        Assert.True(result.Succeeded, result.AllOutput);
+        return int.Parse(result.StandardOutput.Trim(), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) & 0xF000;
     }
 
     /// <summary>Device and inode as GNU stat prints them, following symbolic links.</summary>
