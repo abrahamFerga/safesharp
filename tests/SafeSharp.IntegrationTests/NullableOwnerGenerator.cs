@@ -677,7 +677,7 @@ internal sealed class NullableOwnerGenerator(int seed)
     }
 
     /// <summary>
-    /// Stops using a reference, so that its loan ends, see ADR-0017. The next iteration of a loop may need the references
+    /// Stops using a reference, so that its loan ends, see ADR-0025. The next iteration of a loop may need the references
     /// from outside, and other references may still refer to a part of the same object.
     /// </summary>
     private void Retire()

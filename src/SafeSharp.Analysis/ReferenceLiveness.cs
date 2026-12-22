@@ -4,7 +4,7 @@ using SafeSharp.IR;
 namespace SafeSharp.Analysis;
 
 /// <summary>
-/// Decides where local references end, as specified in ADR-0017. A reference is live at a point if some path from there
+/// Decides where local references end, as specified in ADR-0025. A reference is live at a point if some path from there
 /// uses it before it is bound again. This inserts <see cref="MirStatement.StorageDead"/> where a reference stops being
 /// live, so that every later analysis sees exact loans. Parameters live as long as the method.
 /// </summary>

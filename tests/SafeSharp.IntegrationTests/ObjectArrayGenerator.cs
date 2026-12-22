@@ -3,7 +3,7 @@ using System.Text;
 namespace SafeSharp.IntegrationTests;
 
 /// <summary>
-/// Renders the same random program in both languages, line by line, with arrays of objects (ADR-0018): <c>Item?[]</c> in
+/// Renders the same random program in both languages, line by line, with arrays of objects (ADR-0026): <c>Item?[]</c> in
 /// C# is <c>Box&lt;[Option&lt;Box&lt;Item&gt;&gt;]&gt;</c> in Rust. Arrays are owned by local variables, by parameters that
 /// are passed by value, by <c>ref</c> and by <c>in</c>, and by an object with an indexer that lends. Variables borrow
 /// elements, are read, changed, moved on to the next object and lent on, while the program assigns, takes and loops over

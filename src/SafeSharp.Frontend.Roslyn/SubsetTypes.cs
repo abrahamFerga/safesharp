@@ -72,7 +72,7 @@ internal static class SubsetTypes
             AllInterfaces.IsEmpty: true,
         } && IsDeclaredHere(type) && HasSupportedArguments(type);
 
-    /// <summary>An array of values that can be copied, or of objects of a class of the program, see ADR-0018.</summary>
+    /// <summary>An array of values that can be copied, or of objects of a class of the program, see ADR-0026.</summary>
     public static bool IsArray(ITypeSymbol? type) =>
         type is IArrayTypeSymbol { IsSZArray: true } array && (HasDefault(array.ElementType) || IsObjectElement(array.ElementType));
 
@@ -88,7 +88,7 @@ internal static class SubsetTypes
 
     /// <summary>
     /// An element of an array of objects, or a part of the object in one. It stays where it is, so reading it borrows it,
-    /// see ADR-0018.
+    /// see ADR-0026.
     /// </summary>
     public static bool IsInObjectArray(IOperation place) => place switch
     {

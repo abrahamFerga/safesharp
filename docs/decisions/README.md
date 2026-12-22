@@ -18,8 +18,8 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0012](ADR-0012-structs-and-classes.md) | Structs, classes and their members |
 | [ADR-0013](ADR-0013-generics.md) | Generics |
 | [ADR-0014](ADR-0014-nullable-owners.md) | Owners that can be null, lists and trees |
-| [ADR-0015](ADR-0015-library.md) | `List<T>`, `Stack<T>`, `Queue<T>` and more of `Math` |
-| [ADR-0016](ADR-0016-dictionaries-and-sets.md) | `Dictionary<K, V>`, `HashSet<T>`, searching and sorting |
-| [ADR-0017](ADR-0017-lifetimes.md) | Lifetimes: loans that end at their last use, returned references, lent objects |
-| [ADR-0018](ADR-0018-arrays-of-owners.md) | Arrays of objects |
+| [ADR-0023](ADR-0023-library.md) | `List<T>`, `Stack<T>`, `Queue<T>` and more of `Math` |
+| [ADR-0024](ADR-0024-dictionaries-and-sets.md) | `Dictionary<K, V>`, `HashSet<T>`, searching and sorting |
+| [ADR-0025](ADR-0025-lifetimes.md) | Lifetimes: loans that end at their last use, returned references, lent objects |
+| [ADR-0026](ADR-0026-arrays-of-owners.md) | Arrays of objects |
 | [ADR-0021](ADR-0021-owners-as-type-arguments.md) | Owners as type arguments: generic code for objects, and `List<T>`, `Stack<T>`, `Queue<T>` and `Dictionary<K, V>` of objects |

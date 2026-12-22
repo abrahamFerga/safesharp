@@ -205,7 +205,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         };
 
         // A property that returns a reference lends a place, so it can also lend an owner. One without a set accessor
-        // that returns an object or array lends it or gives it away, see ADR-0017.
+        // that returns an object or array lends it or gives it away, see ADR-0025.
         bool hasSupportedType = SubsetTypes.BackingField(property) is null
             ? property.RefKind == RefKind.None && property.SetMethod is not null ? SubsetTypes.IsCopy(property.Type) : SubsetTypes.IsValue(property.Type)
             : IsFieldType(property.ContainingType, property.Type) && HasNoBodies(property);

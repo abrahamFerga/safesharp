@@ -8,7 +8,7 @@ namespace SafeSharp.IntegrationTests;
 /// mistake are common. Loops are bounded by counters that only the loop itself changes, and conditions are never constant.
 /// <para>
 /// The generator decides at some point that it needs a reference no longer. Then its loan is over in both languages, see
-/// ADR-0017, unless the program uses the reference by mistake.
+/// ADR-0025, unless the program uses the reference by mistake.
 /// </para>
 /// </summary>
 /// <param name="hasArrays">Whether owners own an array instead of an object. Such a program can fail at run time.</param>
