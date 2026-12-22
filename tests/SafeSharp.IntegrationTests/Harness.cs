@@ -138,6 +138,9 @@ internal static class ManagedOracle
         NativeProgram.RequireFinished(
             assembly, ProcessRunner.Run(DotNet, ["exec", Host.Value, assembly], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input)));
 
+    /// <summary>The command line of <see cref="ExecuteInHost"/>, for a test that starts the program itself.</summary>
+    public static string[] CommandInHost(string assembly) => [DotNet, "exec", Host.Value, assembly];
+
     /// <summary>
     /// The type of the exception that ends a program without input and output, or null. Runs in this process, which is
     /// much faster than <see cref="ExecuteInHost"/>.

@@ -193,26 +193,21 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
               ret i1 false
             }
             """),
-        // As .NET on Windows (ADR-0019): nothing if the output is dropped (LlvmRuntime.Windows.cs), the rest after a
-        // partial write, nothing more after a closed pipe, and a failure after every other error.
+        // ADR-0019: nothing if the output is dropped (LlvmRuntime.Windows.cs) and after a closed pipe, as on .NET. Every
+        // other error fails, and so does a write of fewer bytes than asked: .NET ignores the count, but it writes other
+        // pieces than this program, so after it the same bytes cannot follow. A larger count is accepted, as on .NET.
         new(WriteBytes, [CWrite, SetBinaryMode, OutputUsable, SystemError, CannotWrite], $$"""
             define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) {
             entry:
               %usable = call i1 @safesharp_output_usable()
-              br i1 %usable, label %next, label %done
-            next:
-              %offset = phi i32 [ 0, %entry ], [ %advanced, %advance ]
-              %complete = icmp sge i32 %offset, %length
-              br i1 %complete, label %done, label %write
+              br i1 %usable, label %check, label %done
+            check:
+              %empty = icmp eq i32 %length, 0
+              br i1 %empty, label %done, label %write
             write:
-              %address = getelementptr i8, ptr %bytes, i32 %offset
-              %remaining = sub i32 %length, %offset
-              %written = call i32 @_write(i32 1, ptr %address, i32 %remaining)
-              %progress = icmp sgt i32 %written, 0
-              br i1 %progress, label %advance, label %stopped
-            advance:
-              %advanced = add i32 %offset, %written
-              br label %next
+              %written = call i32 @_write(i32 1, ptr %bytes, i32 %length)
+              %complete = icmp sge i32 %written, %length
+              br i1 %complete, label %done, label %stopped
             stopped:
               %failed = icmp slt i32 %written, 0
               br i1 %failed, label %error, label %refused

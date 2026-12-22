@@ -938,14 +938,14 @@ public class LinuxRuntimeTests
 
         """;
 
-    private static void Tool(TempDirectory directory, string tool, params string[] arguments)
+    internal static void Tool(TempDirectory directory, string tool, params string[] arguments)
     {
         var result = ProcessRunner.Run(tool, arguments, TimeSpan.FromMinutes(1), directory.Root, e => NativeBackend.LinuxEnvironment(e, directory.Root));
         Assert.True(result.Succeeded, result.AllOutput);
     }
 
     /// <summary>Compiles and links C with the linker of the toolchain, in its environment, and returns the output.</summary>
-    private static string Gcc(TempDirectory directory, string[] arguments)
+    internal static string Gcc(TempDirectory directory, string[] arguments)
     {
         var result = ProcessRunner.Run(
             "/usr/bin/gcc", arguments, TimeSpan.FromMinutes(1), directory.Root, e => NativeBackend.LinuxEnvironment(e, directory.Root));

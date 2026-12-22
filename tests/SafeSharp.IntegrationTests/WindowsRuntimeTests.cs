@@ -8,7 +8,10 @@ namespace SafeSharp.IntegrationTests;
 /// <summary>
 /// ADR-0019 on Windows, against .NET on the same host. <c>CreateProcessW</c> gives each program exactly the standard
 /// handles of a case, also none or an invalid one, which <see cref="Process"/> cannot. The tests run alone, because a
-/// child that inherits handles would also inherit those that other tests create at the same time.
+/// child that inherits handles would also inherit those that other tests create at the same time; it still inherits the
+/// inheritable handles of the test process, which it does not use. .NET runs in the host of <see cref="ManagedOracle"/>,
+/// which writes the type of an exception to the standard error and ends with -1, because Windows records unhandled
+/// exceptions in its event log.
 /// </summary>
 [CollectionDefinition(nameof(WindowsRuntimeTests), DisableParallelization = true)]
 [Collection(nameof(WindowsRuntimeTests))]
@@ -44,8 +47,8 @@ public sealed class WindowsRuntimeTests
         }
         """;
 
-    /// <summary>The status with which an unhandled exception ends .NET on Windows.</summary>
-    private const int UnhandledException = unchecked((int)0xE0434352);
+    /// <summary>The status of the host of <see cref="ManagedOracle"/> after an exception.</summary>
+    private const int HostException = -1;
 
     public enum Device
     {
@@ -64,8 +67,8 @@ public sealed class WindowsRuntimeTests
 
     public static TheoryData<Device, Device, string, string, int, int, string?, string> Cases => new()
     {
-        // Output, input, program, standard output, status of .NET and of the native program, the start of the exception
-        // of .NET (none if it has none), and the standard error of the native program.
+        // Output, input, program, standard output, status of .NET and of the native program, the exception of .NET (none if
+        // it has none), and the standard error of the native program, whose C runtime writes "\r\n" for "\n" there.
         // .NET drops all output when the handle is missing or refuses a write of zero bytes (ConsoleHandleIsWritable), and
         // reads the end of the input when the handle is missing (GetStandardFile); so does the native program.
         { Device.Usable, Device.Usable, WriteThenRead, "start -1", 5, 5, null, "" },
@@ -74,7 +77,7 @@ public sealed class WindowsRuntimeTests
         { Device.Invalid, Device.Usable, Writer, "", 7, 7, null, "" },
         { Device.Usable, Device.Missing, WriteThenRead, "start -1", 5, 5, null, "" },
         { Device.Usable, Device.Invalid, WriteThenRead, "start -1", 5, 5, null, "" },
-        { Device.Usable, Device.WrongDirection, WriteThenRead, "start ", UnhandledException, 134, "System.UnauthorizedAccessException: ", "safesharp: cannot read the input\n" },
+        { Device.Usable, Device.WrongDirection, WriteThenRead, "start ", HostException, 134, "System.UnauthorizedAccessException", $"safesharp: cannot read the input{HostTarget.LineEnd}" },
     };
 
     /// <summary>
@@ -97,15 +100,7 @@ public sealed class WindowsRuntimeTests
             Assert.Equal(expectedOutput, standardOutput);
             if (managed)
             {
-                Assert.Equal(managedStatus, status);
-                if (exception == null)
-                {
-                    Assert.Equal("", error);
-                }
-                else
-                {
-                    Assert.StartsWith($"Unhandled exception. {exception}", error, StringComparison.Ordinal);
-                }
+                Assert.Equal((managedStatus, exception ?? ""), (status, error));
             }
             else
             {
@@ -121,7 +116,7 @@ public sealed class WindowsRuntimeTests
     /// the rest into nothing and ends with its own status, without a message.
     /// </summary>
     [Fact]
-    public void Writing_to_a_closed_pipe_is_ignored_as_on_dotnet()
+    public async Task Writing_to_a_closed_pipe_is_ignored_as_on_dotnet()
     {
         HostTarget.RequireWindows("ERROR_NO_DATA of a pipe without a reader");
         using var directory = new TempDirectory();
@@ -141,12 +136,17 @@ public sealed class WindowsRuntimeTests
             }
 
             using var process = Process.Start(start)!;
+            var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
             process.StandardInput.Close();
             Assert.Equal("0123456789", process.StandardOutput.ReadLine());
             process.StandardOutput.Close();
-            string error = process.StandardError.ReadToEnd();
-            Assert.True(process.WaitForExit(NativeProgram.TimeLimit), $"{program[0]} did not finish");
-            Assert.Equal((3, ""), (process.ExitCode, error));
+            if (!process.WaitForExit(NativeProgram.TimeLimit))
+            {
+                process.Kill(entireProcessTree: true);
+                Assert.Fail($"{program[0]} did not finish within {NativeProgram.TimeLimit.TotalSeconds:0} seconds");
+            }
+
+            Assert.Equal((3, ""), (process.ExitCode, await error));
         }
     }
 
@@ -155,7 +155,7 @@ public sealed class WindowsRuntimeTests
         string assembly = directory.PathOf("managed.dll");
         var compiled = ManagedOracle.Compile(directory.Write("managed.cs", source), assembly);
         Assert.True(compiled.Succeeded, compiled.AllOutput);
-        yield return [ManagedOracle.DotNet, "exec", assembly];
+        yield return ManagedOracle.CommandInHost(assembly);
 
         foreach (int level in new[] { 0, 3 })
         {

@@ -468,20 +468,14 @@ public class LlvmEmitterTests
             define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) {
             entry:
               %usable = call i1 @safesharp_output_usable()
-              br i1 %usable, label %next, label %done
-            next:
-              %offset = phi i32 [ 0, %entry ], [ %advanced, %advance ]
-              %complete = icmp sge i32 %offset, %length
-              br i1 %complete, label %done, label %write
+              br i1 %usable, label %check, label %done
+            check:
+              %empty = icmp eq i32 %length, 0
+              br i1 %empty, label %done, label %write
             write:
-              %address = getelementptr i8, ptr %bytes, i32 %offset
-              %remaining = sub i32 %length, %offset
-              %written = call i32 @_write(i32 1, ptr %address, i32 %remaining)
-              %progress = icmp sgt i32 %written, 0
-              br i1 %progress, label %advance, label %stopped
-            advance:
-              %advanced = add i32 %offset, %written
-              br label %next
+              %written = call i32 @_write(i32 1, ptr %bytes, i32 %length)
+              %complete = icmp sge i32 %written, %length
+              br i1 %complete, label %done, label %stopped
             stopped:
               %failed = icmp slt i32 %written, 0
               br i1 %failed, label %error, label %refused
