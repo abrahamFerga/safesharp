@@ -13,6 +13,12 @@ internal static class HostTarget
     public static string LineEnd => IsWindows ? "\r\n" : "\n";
 
     /// <summary>
+    /// The exit status of a program that accessed memory that it may not access: STATUS_ACCESS_VIOLATION on Windows, SIGSEGV
+    /// (128 + 11) on Linux. On Linux it also means a full stack (ADR-0015).
+    /// </summary>
+    public static int InvalidAccess => IsWindows ? unchecked((int)0xC0000005) : 139;
+
+    /// <summary>
     /// How a program ends that runs out of stack: STATUS_STACK_OVERFLOW on Windows, and SIGSEGV on Linux, which .NET
     /// reports as 128 + 11. SIGSEGV is weaker evidence: it does not tell a full stack from other invalid accesses (ADR-0015).
     /// </summary>
