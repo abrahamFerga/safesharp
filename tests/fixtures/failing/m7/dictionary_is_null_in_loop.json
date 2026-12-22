@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_is_null_in_loop",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "",
+  "expectedReason": "the keys of a dictionary that is null"
+}

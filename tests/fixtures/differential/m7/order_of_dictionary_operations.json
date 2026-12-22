@@ -1,0 +1,9 @@
+{
+  "id": "order_of_dictionary_operations",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "abcdefghijklmn20opqrstu2021\r\n1=15 2=21 3=30 4=19 v12w1020\r\n15=2 3=30 4=19 3\r\n",
+  "expectedReason": "operands, keys and values are evaluated in the order of C#"
+}

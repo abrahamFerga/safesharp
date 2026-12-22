@@ -1,0 +1,9 @@
+{
+  "id": "owner_lent_from_reference",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "rustExpected": "accept",
+  "expectedReason": "returning the object behind a reference lends it, so the owner keeps it; rejected before M8"
+}

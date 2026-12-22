@@ -52,8 +52,14 @@ internal sealed partial class MethodLowerer
             case IPropertyReferenceOperation { Property: var property } reference when IsLength(property):
                 return LowerLength(reference);
 
+            case var _ when _symbols.Effects.IsLending(operation):
+                return LowerRead(operation); // Reports that the object cannot be given away.
+
             case IPropertyReferenceOperation { Property: var property } reference when IsComputed(property):
                 return LowerPropertyRead(reference);
+
+            case var _ when ReturnsReference(operation):
+                return LowerRead(operation);
 
             case ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation
                 or IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation:
@@ -127,6 +133,27 @@ internal sealed partial class MethodLowerer
         var type = TypeOf(operation);
         var place = LowerPlace(operation);
         MirRvalue read;
+        if (IsLentObject(place))
+        {
+            string reason = operation is ILocalReferenceOperation { Local: var borrower } && _symbols.Effects.BorrowsFromArray(borrower)
+                ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
+                : "its object is only lent to this method; use it here, or pass it on with 'in'";
+            Report(DiagnosticCodes.MoveOutOfBorrow, $"'{operation.Syntax}' cannot be given away, because {reason}", operation);
+            EndTemporaries(mark);
+            return Read(NewTemporary(type), type);
+        }
+
+        if (!type.IsCopy && place.Path.Any(p => p is MirProjection.Index))
+        {
+            // The compiler cannot follow which index has a gap, see ADR-0018.
+            Report(
+                DiagnosticCodes.MoveOutOfBorrow,
+                $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts null in its place",
+                operation);
+            EndTemporaries(mark);
+            return Read(NewTemporary(type), type);
+        }
+
         if (type.IsNullable && !place.IsLocal)
         {
             RequireWritable(place, operation, "moved from");
@@ -199,6 +226,12 @@ internal sealed partial class MethodLowerer
         if (assignment.IsRef)
         {
             LowerRebind(assignment);
+            return null;
+        }
+
+        if (assignment.Target is ILocalReferenceOperation { Local: var local } && _symbols.Effects.IsLentLocal(local))
+        {
+            LowerMoveOn(assignment, local);
             return null;
         }
 
@@ -348,9 +381,9 @@ internal sealed partial class MethodLowerer
 
         var outer = _initialized;
         _initialized = new Place(ToLocal(created, type));
-        foreach (var assignment in initializer.Initializers.Cast<ISimpleAssignmentOperation>())
+        foreach (var item in initializer.Initializers)
         {
-            LowerAssignment(assignment);
+            LowerExpression(item); // An assignment, or a call of Add.
         }
 
         var result = Read(_initialized, type);
@@ -368,9 +401,13 @@ internal sealed partial class MethodLowerer
             var index = NewTemporary(MirType.Int32);
             for (int i = 0; i < initializer.ElementValues.Length; i++)
             {
-                var value = LowerValue(initializer.ElementValues[i]);
+                var value = LowerValue(initializer.ElementValues[i], type.Element!);
                 Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(i)));
-                Assign(array.Element(index.Root), new MirRvalue.Use(value));
+
+                // An object moves into an element, which is still null, see ADR-0018.
+                _current.Statements.Add(type.Element!.IsOwner
+                    ? new MirStatement.Replace(array.Element(index.Root), value, SpanOf(initializer.ElementValues[i]))
+                    : new MirStatement.Assign(array.Element(index.Root), new MirRvalue.Use(value)));
             }
         }
 
@@ -380,6 +417,12 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerConditionalValue(IConditionalOperation conditional)
     {
         var type = TypeOf(conditional);
+        if (type.IsOwner && _symbols.Effects.Classify(conditional) is Handover.Lends or Handover.LendsShared)
+        {
+            _sink.Unsupported("a conditional expression that lends an object", conditional.Syntax.GetLocation());
+            return Read(NewTemporary(type), type);
+        }
+
         return Select(
             conditional.Condition,
             type,

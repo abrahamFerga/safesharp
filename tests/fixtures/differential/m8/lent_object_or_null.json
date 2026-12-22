@@ -1,0 +1,9 @@
+{
+  "id": "lent_object_or_null",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 51,
+  "rustExpected": "accept",
+  "expectedReason": "a recursive method lends the node that it finds, or null"
+}

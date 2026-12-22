@@ -506,10 +506,11 @@ public class MirVerifierTests
         var set = program.Methods[1];
 
         AssertRejected("field F has invalid type ExclusiveReference(Int32)", program with { Classes = [new MirClass(new ClassId(0), "Box", [new MirField("F", reference)])] });
-        AssertRejected("invalid return type ExclusiveReference(Int32)", program with { Methods = program.Methods.SetItem(1, set with
+        var twice = MirType.Reference(reference, isExclusive: false);
+        AssertRejected("invalid return type SharedReference(ExclusiveReference(Int32))", program with { Methods = program.Methods.SetItem(1, set with
         {
-            ReturnType = reference,
-            Locals = set.Locals.SetItem(0, new MirLocal(LocalId.Return, reference, MirLocalKind.Return, null)),
+            ReturnType = twice,
+            Locals = set.Locals.SetItem(0, new MirLocal(LocalId.Return, twice, MirLocalKind.Return, null)),
         }) });
         var toOwner = MirType.Reference(MirType.Owner(new ClassId(0)), isExclusive: true);
         AssertRejected("overwrites *_1 of type Owner(0)", program with { Methods = program.Methods.SetItem(1, set with

@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_key_missing_changed",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.Collections.Generic.KeyNotFoundException",
+  "nativeFailure": "key not found",
+  "expectedOutput": "next ",
+  "expectedReason": "a compound assignment reads the value before it evaluates the other operand"
+}

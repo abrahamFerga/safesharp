@@ -1,0 +1,10 @@
+{
+  "id": "lent_variable_moves_on_in_conditional_expression",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 20,
+  "expectedReason": "conditional expressions that lend are not supported yet, also when a variable with a lent object moves on",
+  "diagnosticConstruct": "a conditional expression that lends an object"
+}

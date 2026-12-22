@@ -1,0 +1,10 @@
+{
+  "id": "returned_reference_keeps_argument",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "the returned reference can refer to the first argument, which is not scoped"
+}

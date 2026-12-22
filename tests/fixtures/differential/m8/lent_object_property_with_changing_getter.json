@@ -1,0 +1,9 @@
+{
+  "id": "lent_object_property_with_changing_getter",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "rustExpected": "accept",
+  "expectedReason": "an increment of a property of a lent object also calls the getter, which changes the object, so the call lends exclusively"
+}

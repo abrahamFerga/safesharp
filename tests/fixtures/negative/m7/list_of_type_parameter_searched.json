@@ -1,0 +1,10 @@
+{
+  "id": "list_of_type_parameter_searched",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "'System.Collections.Generic.List<T>.Contains(T)', because the elements are not numbers, bools, chars, enums or structs of these",
+  "diagnosticLine": 7,
+  "expectedReason": "the analysis of a generic method does not know how to compare T"
+}

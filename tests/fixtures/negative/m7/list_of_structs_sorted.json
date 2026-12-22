@@ -1,0 +1,10 @@
+{
+  "id": "list_of_structs_sorted",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "'System.Collections.Generic.List<Point>.Sort()', because the elements are not integers, bools, chars or enums",
+  "diagnosticLine": 19,
+  "expectedReason": ".NET throws an exception if there are two or more, because nothing defines their order"
+}

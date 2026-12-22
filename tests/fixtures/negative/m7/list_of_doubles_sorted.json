@@ -1,0 +1,10 @@
+{
+  "id": "list_of_doubles_sorted",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "'System.Collections.Generic.List<double>.Sort()', because the elements are not integers, bools, chars or enums",
+  "diagnosticLine": 9,
+  "expectedReason": "equal zeros can be told apart, and their order after sorting is not specified"
+}

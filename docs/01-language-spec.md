@@ -16,10 +16,11 @@ Priority: 1) soundness of supported subset, 2) semantics/compatibility, 3) debug
 - M4 Arrays: owned one-dimensional int arrays, indexing, length, bounds; optional slices later.
 - M5 Realistic programs: all numeric types and operators, control flow, structs, enums, members of classes, nested and borrowed owners, generics over copyable types, strings, the console and recursion.
 - M6 Nullable owners: classes that contain themselves, lists and trees, moves out of fields, references that move on.
-- Later: owners in arrays, NLL (non-lexical lifetimes), field-sensitive moves, a library and safe concurrency. Separate acceptance gates.
+- M8 Lifetimes: loans that end at the last use of their reference, references that methods return, objects that methods and indexers lend.
+- Later: owners in arrays, field-sensitive moves, a library and safe concurrency. Separate acceptance gates.
 - No undefined behaviour should be reachable from supported well-defined programs through compiler/runtime defects; this is a design goal, not established guarantee. M1-M6 are experimental.
 
-The sections for M1 to M4 describe what each milestone started with. Where the sections for M5 and M6 say something else, they apply.
+The sections for M1 to M4 describe what each milestone started with. Where the sections for M5 to M8 say something else, they apply.
 
 ## 3. Initial language surface (whitelist, expand only with tests)
 Use fixed C# language version (proposed C# 12 or later stable version recorded in ADR), nullable enabled and overflow options explicitly pinned. Prefer supported stable LTS SDK; pin exact SDK after inspecting VM. Avoid floating latest/preview settings. Explicit Program.Main entrypoint. M1 single-file single static class; later multi-file. C# keywords retain meaning.
@@ -67,9 +68,9 @@ Types:
 | --- | --- | --- |
 | Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters | copies |
 | Text | `string`, only from literals with ASCII characters | copies |
-| Owners | sealed classes, `T[]` with values as elements | moves |
+| Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements | moves |
 
-- Struct fields, elements of arrays and type arguments are values. Fields of classes can have any of these types.
+- Struct fields and type arguments are values. Elements of arrays are values or objects that can be null (M7). Fields of classes can have any of these types.
 - Nothing can be `null`, except for the types that M6 adds. A field of type `string`, class or array gets its value from its initializer or from every constructor (SS211).
 
 Members:
@@ -113,6 +114,34 @@ References:
 - `in C?` also accepts a `C`. `ref C?` does not.
 
 Freeing a structure of any size and shape needs no stack.
+
+### M7 the basic .NET library
+[ADR-0023](decisions/ADR-0023-library.md) and [ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md) have the lists of members, the reasons and details.
+
+- `List<T>`, `Stack<T>` and `Queue<T>` of `System.Collections.Generic`, where `T` is a number, `bool`, `char`, an enum, a struct of the program, or a `KeyValuePair<K, V>` of these. More functions of `System.Math`.
+- Every member has the results, effects and failures of .NET, also the capacity of a list. All other members are rejected (SS206).
+- A collection is an owner, like an object of a class of the program: assigning it moves it, and it can be `null` only as `List<T>?`.
+- `Dictionary<K, V>`, `HashSet<T>` and `KeyValuePair<K, V>`. A key is an integer, a `bool`, a `char`, an enum or a struct of these. Elements are equal if `EqualityComparer<T>.Default` of .NET says so: NaN is equal to itself.
+- A loop over a dictionary or set has the order of .NET 10: a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
+- `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
+
+### M8 lifetimes
+[ADR-0017](decisions/ADR-0017-lifetimes.md) has the rules, the reasons and the differences from Rust. Where it says something else than the sections above, it applies.
+
+- A loan ends after the last use of its reference on every path, not at the end of the block. A `foreach` loop uses its collection until the next iteration, so a `break` or `return` ends that loan.
+- A method, property or indexer can return `ref T` or `ref readonly T`. The caller treats the result as a loan of the object of the method, if it is a class, and of every argument for a `ref` or `in` parameter that is not `scoped`. A returned reference must refer to one of these (SS203).
+- A method, property without `set` or indexer that returns an object or array of a class either gives it away or lends it. The returned expressions decide: `this`, a place behind `this` or a reference, a variable with a lent object or the result of a method that lends make it lend. All paths must agree (SS210).
+- A lent object stays with its owner. The caller can use its members, compare it with `null`, pass it with `in`, store it in a local variable and lend it on. It cannot give it away (SS210). Whether the loan is exclusive is inferred from what the caller does with the object, as for the object of a method (ADR-0009). Through `in` or `ref readonly`, a method only lends for reading (SS209). A `ref` variable that only walks to the object that the method lends borrows as the caller needs.
+- A local variable with a lent object can only move on to a part of that object, as in `n = n.Next` (SS210), and cannot be passed by `ref` or `out`.
+- Not supported: references in fields, in type arguments or in `ref struct` types such as `Span<T>`; conditional references; a conditional expression that lends an object.
+
+### M7 arrays of objects
+[ADR-0018](decisions/ADR-0018-arrays-of-owners.md) has the rules and the reasons.
+
+- `C?[]` holds objects of a class `C` of the program. The element type needs `?`, because a new array has `null` in every element (SS212). An initializer moves its values in.
+- An element stays in its array. It can be used in place, compared with `null`, borrowed with `ref` or `in`, and read into a variable, which then has a lent object (M8). `foreach` lends each element. A method that lends can return an element.
+- Assigning an element frees the object that was there. Moving an element out, or a part of the object in one, is rejected (SS210); a method with a `ref` parameter that takes the object and assigns `null` does it.
+- Freeing the array frees its elements. Arrays of arrays, arrays of library objects and the methods of `Array` for such arrays are not supported.
 
 ## 4. Illustrative code (valid only after corresponding features pass)
 
@@ -277,6 +306,6 @@ Memory safety requires bounds, null/proven initialization, arithmetic/allocation
 ## 6. Deferred features and rationale
 Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values and strings, destructors, pattern matching and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): arrays of owners, other generic constraints, Option<T>/Result<T,E>, closed sum representations in C#, strings created at run time or an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): other generic constraints, Option<T>/Result<T,E>, closed sum representations in C#, strings created at run time or an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.

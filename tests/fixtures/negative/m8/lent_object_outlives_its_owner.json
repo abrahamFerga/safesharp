@@ -1,0 +1,10 @@
+{
+  "id": "lent_object_outlives_its_owner",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 61,
+  "rustExpected": "reject",
+  "expectedReason": "the list ends with the method, so its node cannot be lent to the caller"
+}

@@ -73,7 +73,11 @@ public enum MirTypeKind
 /// The type of the elements of an array, of the owner that can be null, or of the borrowed place of a reference. Null for
 /// other kinds.
 /// </param>
-public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType? Element = null)
+/// <param name="IsLent">
+/// For a reference to an owner: whether it stands for the object itself, which C# lends, and not for the place of its
+/// owner, see ADR-0017. Nothing can replace, move or take the owner through it.
+/// </param>
+public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType? Element = null, bool IsLent = false)
 {
     public static readonly MirType Void = new(MirTypeKind.Void);
     public static readonly MirType Bool = new(MirTypeKind.Bool);
@@ -140,13 +144,13 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
     /// <param name="owner">An object or array.</param>
     public static MirType Nullable(MirType owner) => new(MirTypeKind.Nullable, Element: owner);
 
-    public static MirType Reference(MirType referent, bool isExclusive) =>
-        new(isExclusive ? MirTypeKind.ExclusiveReference : MirTypeKind.SharedReference, Element: referent);
+    public static MirType Reference(MirType referent, bool isExclusive, bool isLent = false) =>
+        new(isExclusive ? MirTypeKind.ExclusiveReference : MirTypeKind.SharedReference, Element: referent, IsLent: isLent);
 
     public override string ToString() => Kind switch
     {
         MirTypeKind.Struct or MirTypeKind.Owner => $"{Kind}({Class.Index})",
-        _ => Element is null ? Kind.ToString() : $"{Kind}({Element})",
+        _ => Element is null ? Kind.ToString() : $"{(IsLent ? "Lent" : "")}{Kind}({Element})",
     };
 }
 
@@ -163,7 +167,11 @@ public enum MirLocalKind
     Temporary,
 }
 
-public sealed record MirLocal(LocalId Id, MirType Type, MirLocalKind Kind, string? Name);
+/// <param name="IsScoped">
+/// For a reference parameter: whether the caller lends the place only for the call, so that the method cannot return a
+/// reference to it. In C#, <c>scoped</c> and <c>out</c> parameters, and <c>this</c> of a struct, see ADR-0017.
+/// </param>
+public sealed record MirLocal(LocalId Id, MirType Type, MirLocalKind Kind, string? Name, bool IsScoped = false);
 
 /// <summary>One step from a place to a part of it.</summary>
 public abstract record MirProjection
@@ -393,10 +401,18 @@ public abstract record MirRvalue
     /// receives it identifies the loan.
     /// </summary>
     /// <param name="IsWidened">
-    /// Whether the reference is one to an owner that can be null, although the place always has one. Only a shared
+    /// Whether the reference is one to an owner that can be null, although the place always has one. Only a shared or lent
     /// reference can be, because nothing can store null through it.
     /// </param>
-    public sealed record Borrow(Place Place, bool IsExclusive, bool IsWidened = false) : MirRvalue;
+    /// <param name="IsLent">Whether the reference stands for the object, see <see cref="MirType.IsLent"/>.</param>
+    public sealed record Borrow(Place Place, bool IsExclusive, bool IsWidened = false, bool IsLent = false) : MirRvalue;
+
+    /// <summary>
+    /// A lent reference to a place that always holds null, for a method that lends an object or null, see ADR-0017. It
+    /// starts no loan.
+    /// </summary>
+    /// <param name="Referent">An owner that can be null.</param>
+    public sealed record LendNull(MirType Referent, bool IsExclusive) : MirRvalue;
 
     /// <summary>
     /// A loan that keeps an owner in its place, while C# has already loaded it. It forbids everything that could move or
@@ -469,6 +485,17 @@ public abstract record MirStatement
     public sealed record Drop(LocalId Owner) : MirStatement;
 }
 
+/// <summary>Why the library ends a program. Failures of the language itself belong to the operations that can fail.</summary>
+public enum MirFailure
+{
+    ArgumentOutOfRange,
+    InvalidArgument,
+    EmptyCollection,
+    KeyNotFound,
+    ArithmeticOverflow,
+    NotANumber,
+}
+
 public abstract record MirTerminator
 {
     private MirTerminator() { }
@@ -488,12 +515,15 @@ public abstract record MirTerminator
     /// <summary>Returns the value held by <see cref="LocalId.Return"/>, if the method is not void.</summary>
     public sealed record Return : MirTerminator;
 
+    /// <summary>Ends the program with a message. Nothing is freed, and no block follows.</summary>
+    public sealed record Fail(MirFailure Reason) : MirTerminator;
+
     public IEnumerable<BlockId> Successors => this switch
     {
         Goto g => [g.Target],
         CondBranch b => [b.IfTrue, b.IfFalse],
         Call c => [c.Next],
-        Return => [],
+        Return or Fail => [],
         _ => throw new InvalidOperationException($"Unknown terminator {GetType().Name}."),
     };
 }
@@ -501,6 +531,9 @@ public abstract record MirTerminator
 public sealed record MirBlock(ImmutableArray<MirStatement> Statements, MirTerminator Terminator);
 
 /// <param name="Name">Unique within a program: containing type, method name and parameter types.</param>
+/// <param name="ReturnType">
+/// A value, or a reference that refers to a place behind one of the reference parameters that are not scoped, see ADR-0017.
+/// </param>
 public sealed record MirMethod(
     MethodId Id,
     string Name,

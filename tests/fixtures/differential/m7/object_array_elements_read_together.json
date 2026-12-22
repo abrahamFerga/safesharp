@@ -1,0 +1,9 @@
+{
+  "id": "object_array_elements_read_together",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 45,
+  "rustExpected": "accept",
+  "expectedReason": "two variables can borrow elements of the same array for reading at the same time"
+}

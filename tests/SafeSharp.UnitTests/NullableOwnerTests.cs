@@ -121,12 +121,12 @@ public class NullableOwnerTests
 
     [Theory]
     [InlineData("ref N? r = ref b; if (b == null) { } r = null; return 0;", "SS208 b == null")]
-    [InlineData("ref N? r = ref b; r = ref r!.L; b = null; return 0;", "SS208 b = null")]
-    [InlineData("ref N? r = ref b; ref N? s = ref r!.L; r = ref r.L; return 0;", "SS202 r.L; return")]
-    [InlineData("ref N? r = ref b; ref readonly N? s = ref r!.L; r = ref r.L; return 0;", "SS202 r.L; return")]
-    [InlineData("ref N? r = ref a.L; var x = a.L; return 0;", "SS201 a.L; return")]
-    [InlineData("if (b == null) return 0; ref N? r = ref b; return Use(b);", "SS201 b);")]
-    [InlineData("ref N r = ref a; N? x = a; return 0;", "SS201 a; return")]
+    [InlineData("ref N? r = ref b; r = ref r!.L; b = null; r = null; return 0;", "SS208 b = null")]
+    [InlineData("ref N? r = ref b; ref N? s = ref r!.L; r = ref r.L; s = null; return 0;", "SS202 r.L; s")]
+    [InlineData("ref N? r = ref b; ref readonly N? s = ref r!.L; r = ref r.L; return Look(in s);", "SS202 r.L; return")]
+    [InlineData("ref N? r = ref a.L; var x = a.L; r = null; return 0;", "SS201 a.L; r")]
+    [InlineData("if (b == null) return 0; ref N? r = ref b; int v = Use(b); r = null; return v;", "SS201 b);")]
+    [InlineData("ref N r = ref a; N? x = a; r.V = 1; return 0;", "SS201 a; r.V")]
     // C# has already loaded an object that the rest of the expression replaces.
     [InlineData("a.L!.V = Clear(ref a); return 0;", "SS202 a)")]
     [InlineData("a.L!.V += Clear(ref a); return 0;", "SS202 a)")]

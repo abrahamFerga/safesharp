@@ -2,7 +2,7 @@
 
 An experimental compiler that turns a strict subset of standard C# into native executables without a CLR or garbage collector. Every accepted source file is also an ordinary C# program with the same behavior under .NET.
 
-> **Experimental.** The current milestone (M6) can compile realistic programs of one file, such as those in [examples/m5](examples/m5) and [examples/m6](examples/m6). Nothing here is a claim of production readiness, memory safety or performance.
+> **Experimental.** The current milestone (M7) can compile realistic programs of one file, such as those in [examples/m5](examples/m5), [examples/m6](examples/m6) and [examples/m7](examples/m7). Nothing here is a claim of production readiness, memory safety or performance.
 
 ## What works today
 - **Values:** all integer types, `float`, `double`, `bool`, `char`, enums, structs and strings.
@@ -12,6 +12,7 @@ An experimental compiler that turns a strict subset of standard C# into native e
 - **Control flow:** every loop, `switch`, recursion and all operators.
 - **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals.
 - **Console:** reading characters, and writing text, numbers and interpolated strings.
+- **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for numbers and structs, and parts of `Math`, with the results and failures of .NET.
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) has the complete list.
 

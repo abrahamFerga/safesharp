@@ -1,0 +1,9 @@
+{
+  "id": "loan_ends_in_one_branch",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 17,
+  "rustExpected": "accept",
+  "expectedReason": "the reference is not used again on the path that assigns the variable"
+}

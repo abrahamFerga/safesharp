@@ -1,0 +1,10 @@
+{
+  "id": "loan_needed_on_one_path",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "one path still uses the reference"
+}

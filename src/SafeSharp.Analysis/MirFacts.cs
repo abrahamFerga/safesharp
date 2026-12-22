@@ -26,6 +26,85 @@ internal static class MirFacts
         _ => null,
     };
 
+    /// <summary>The places that a statement uses, in the order in which it uses them.</summary>
+    public static IEnumerable<Place> PlacesOf(MirStatement statement) => statement switch
+    {
+        MirStatement.Assign assign => PlacesOf(assign.Value).Append(assign.Destination),
+        MirStatement.Replace replace => PlacesOf([replace.Value]).Append(replace.Destination),
+        MirStatement.Check check => [check.Place],
+        MirStatement.Rebind rebind => [rebind.Place],
+        MirStatement.Write write => PlacesOf([write.Value]),
+        MirStatement.StorageDead or MirStatement.Drop or MirStatement.WriteLineEnd => [],
+        _ => throw new InvalidOperationException($"Unexpected statement {statement.GetType().Name}."),
+    };
+
+    public static IEnumerable<Place> PlacesOf(MirRvalue value) => value switch
+    {
+        MirRvalue.Use use => PlacesOf([use.Operand]),
+        MirRvalue.Unary unary => PlacesOf([unary.Operand]),
+        MirRvalue.Binary binary => PlacesOf([binary.Left, binary.Right]),
+        MirRvalue.Convert convert => PlacesOf([convert.Operand]),
+        MirRvalue.Construct construct => PlacesOf(construct.Fields),
+        MirRvalue.AllocateArray allocate => PlacesOf([allocate.Length]),
+        MirRvalue.LengthOf length => [length.Place],
+        MirRvalue.Borrow borrow => [borrow.Place],
+        MirRvalue.Hold hold => [hold.Place],
+        MirRvalue.Take take => [take.Place],
+        MirRvalue.IsNull test => [test.Place],
+        MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.ReadInput or MirRvalue.LendNull => [],
+        _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
+    };
+
+    private static IEnumerable<Place> PlacesOf(IEnumerable<MirOperand> operands) => operands.OfType<MirOperand.Copy>().Select(c => c.Place);
+
+    public static IEnumerable<Place> PlacesOf(MirTerminator terminator) => terminator switch
+    {
+        MirTerminator.CondBranch branch => PlacesOf([branch.Condition]),
+        MirTerminator.Call { Destination: { } destination } call => PlacesOf(call.Arguments).Append(destination),
+        MirTerminator.Call call => PlacesOf(call.Arguments),
+        _ => [],
+    };
+
+    /// <summary>The source of the nearest statement at or after a position that can use a local, if it is known.</summary>
+    public static SourceSpan? FindNextUse(MirMethod method, LocalId local, int block, int statement)
+    {
+        var visited = new HashSet<int>();
+        var pending = new Queue<(int Block, int Statement)>([(block, statement)]);
+        while (pending.TryDequeue(out var start))
+        {
+            var (statements, terminator) = method.Blocks[start.Block];
+            for (int i = start.Statement; i < statements.Length; i++)
+            {
+                if (PlacesOf(statements[i]).Any(p => p.Root == local) && SpanOf(statements[i]) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            if (terminator is MirTerminator.Call { Span: { } called } call
+                && (PlacesOf(call).Any(p => p.Root == local) || call.Arguments.Contains(new MirOperand.Move(local))))
+            {
+                return called;
+            }
+
+            foreach (var successor in terminator.Successors.Where(b => visited.Add(b.Index)))
+            {
+                pending.Enqueue((successor.Index, 0));
+            }
+        }
+
+        return null;
+    }
+
+    private static SourceSpan? SpanOf(MirStatement statement) => statement switch
+    {
+        MirStatement.Assign assign => assign.Span,
+        MirStatement.Replace replace => replace.Span,
+        MirStatement.Check check => check.Span,
+        MirStatement.Rebind rebind => rebind.Span,
+        _ => null,
+    };
+
     /// <summary>The place as C# writes it, or null if it starts at a temporary.</summary>
     public static string? Describe(MirProgram program, MirMethod method, Place place)
     {

@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_with_double_in_key",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "type 'Dictionary<Point, int>'; the keys must be integers, bools, chars, enums or structs of these",
+  "diagnosticLine": 18,
+  "expectedReason": "the hash of the struct would need the hash of a double"
+}

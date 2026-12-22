@@ -85,12 +85,23 @@ internal sealed partial class MethodLowerer
         var symbol = declarator.Symbol;
         var value = declarator.Initializer?.Value;
         var type = TypeOf(symbol, value);
-        if (symbol.RefKind != RefKind.None)
+        bool isLent = _symbols.Effects.IsLentLocal(symbol);
+        if (symbol.RefKind != RefKind.None || isLent)
         {
             int mark = _open.Count;
             var borrowed = value!;
-            type = MirType.Reference(type, isExclusive: symbol.RefKind == RefKind.Ref);
+            if (symbol.RefKind != RefKind.None && borrowed is ILocalReferenceOperation { Local: var lent } && _symbols.Effects.IsLentLocal(lent))
+            {
+                ReportLentVariable(lent, "no reference to the variable itself can be declared", borrowed);
+            }
+
+            // A variable with a lent object borrows it. So does a ref variable that walks to the object that the method lends.
+            // See ADR-0017.
+            type = isLent
+                ? MirType.Reference(type, isExclusive: _exclusiveLentLocals.Contains(symbol), isLent: true)
+                : MirType.Reference(type, isExclusive: symbol.RefKind == RefKind.Ref && (!_symbols.Effects.IsWalker(symbol) || _lendsExclusively));
             var borrow = LowerBorrow(borrowed, type);
+            EndGuards(mark);
             KeepTemporaries(mark);
             Assign(new Place(DeclareVariable(symbol, type, MirLocalKind.User)), borrow, SpanOf(borrowed));
             return;
@@ -152,6 +163,14 @@ internal sealed partial class MethodLowerer
             var created = new MirRvalue.Construct(ReturnType.Class, [.. values]);
             Assign(new Place(LocalId.Return), created, statement is null ? _sink.ToSpan(_method.OriginalDefinition.Locations[0]) : SpanOf(statement));
         }
+        else if (statement?.ReturnedValue is { } place && ReturnType.IsReference)
+        {
+            // The analyses check that the reference outlives the method, so temporaries that it could refer to can end.
+            int mark = _open.Count;
+            Assign(new Place(LocalId.Return), ReturnType.IsLent ? Lend(place) : LowerBorrow(place, ReturnType), SpanOf(place));
+            EndGuards(mark);
+            EndTemporaries(mark);
+        }
         else if (statement?.ReturnedValue is { } value)
         {
             Assign(new Place(LocalId.Return), new MirRvalue.Use(LowerValue(value, ReturnType)), SpanOf(value));
@@ -159,6 +178,40 @@ internal sealed partial class MethodLowerer
 
         EndScopes(downTo: 0, open);
         Terminate(new MirTerminator.Return());
+    }
+
+    /// <summary>What a method that lends an object returns, see ADR-0017.</summary>
+    private MirRvalue Lend(IOperation returned)
+    {
+        bool isExclusive = ReturnType.Kind == MirTypeKind.ExclusiveReference;
+        switch (_symbols.Effects.Classify(returned))
+        {
+            case Handover.Null when !ReturnType.Referent.IsNullable:
+                Report(DiagnosticCodes.MayBeNull, "null is used where an object is needed; only a type with '?' includes null", returned);
+                return Nothing();
+
+            case Handover.Null:
+                return new MirRvalue.LendNull(ReturnType.Referent, isExclusive);
+
+            case Handover.Gives:
+                Report(
+                    DiagnosticCodes.MoveOutOfBorrow,
+                    $"'{_method.Name}' gives an object away here, but lends one on another path; a method has to do one of them",
+                    returned);
+                return Nothing();
+
+            case var _ when returned is IConditionalOperation or ICoalesceOperation:
+                _sink.Unsupported("a conditional expression that lends an object", returned.Syntax.GetLocation());
+                return Nothing();
+
+            default:
+                return LowerBorrow(returned, ReturnType);
+        }
+
+        // Only after an error, so that the program still has valid types.
+        MirRvalue Nothing() => ReturnType.Referent.IsNullable
+            ? new MirRvalue.LendNull(ReturnType.Referent, isExclusive)
+            : new MirRvalue.Borrow(NewTemporary(ReturnType.Referent), isExclusive, IsLent: true);
     }
 
     private void LowerJump(IBranchOperation branch)
@@ -234,10 +287,11 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void LowerForEach(IForEachLoopOperation loop)
     {
-        var collection = SubsetOperationValidator.CollectionOf(loop);
+        var (collection, variables, members) = LoopSource.Of(loop, _arguments.Apply);
         var type = TypeOf(collection);
         var span = SpanOf(collection);
         Place elements;
+        bool changes = false;
         if (type == MirType.String)
         {
             elements = LowerCopy(collection);
@@ -246,9 +300,19 @@ internal sealed partial class MethodLowerer
         {
             int mark = _open.Count;
             var place = LowerObject(collection);
+            EndGuards(mark);
             KeepTemporaries(mark);
-            var array = new Place(NewVariable(MirType.Reference(type.Element is { IsOwner: true } owner ? owner : type, isExclusive: false), MirLocalKind.Temporary, name: null));
-            Assign(array, new MirRvalue.Borrow(place, IsExclusive: false), span);
+            // The loop changes an array of objects if it changes an object through its variable, see ADR-0018.
+            changes = variables.Any(v => v is not null && _exclusiveLentLocals.Contains(v));
+            if (changes && place.IsReferent && _locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference)
+            {
+                // Reported here once, or already for the method that lends the array. The variable then only shares.
+                RequireWritable(place, collection, "changed through the variable of the loop");
+                changes = false;
+                _reportedAsShared.UnionWith(variables.OfType<ILocalSymbol>());
+            }
+            var array = new Place(NewVariable(MirType.Reference(type.IsNullable ? type.Element! : type, isExclusive: changes), MirLocalKind.Temporary, name: null));
+            Assign(array, new MirRvalue.Borrow(place, IsExclusive: changes), span);
             elements = array.Referent();
         }
 
@@ -261,14 +325,38 @@ internal sealed partial class MethodLowerer
         GoTo(test);
 
         _current = test;
-        var length = Evaluate(MirType.Int32, new MirRvalue.LengthOf(elements), span);
+        var length = members is not null ? Call(collection, members.End, [Share()])! : Evaluate(MirType.Int32, new MirRvalue.LengthOf(elements), span);
         var inside = Evaluate(MirType.Bool, new MirRvalue.Binary(MirBinaryOperator.LessThan, new MirOperand.Copy(index), length));
         Terminate(new MirTerminator.CondBranch(inside, start.Id, exit.Id));
 
         _current = start;
-        var variable = ((IVariableDeclaratorOperation)loop.LoopControlVariable).Symbol;
-        var local = new Place(DeclareVariable(variable, ToMirType(variable.Type), MirLocalKind.User));
-        Assign(local, new MirRvalue.Use(new MirOperand.Copy(elements.Element(index.Root))), span);
+        if (members?.HasItemAt is { } hasItem)
+        {
+            var read = NewBlock();
+            Terminate(new MirTerminator.CondBranch(Call(collection, hasItem, [Share(), new MirOperand.Copy(index)])!, read.Id, next.Id));
+            _current = read;
+        }
+
+        for (int i = 0; i < variables.Length; i++)
+        {
+            if (variables[i] is { } borrower && _symbols.Effects.IsLentLocal(borrower))
+            {
+                // Each round borrows the next element, in the way in which the loop uses it.
+                var elementType = TypeOf(elements)!.Element!;
+                bool isExclusive = changes && _exclusiveLentLocals.Contains(borrower);
+                var lent = new Place(DeclareVariable(borrower, MirType.Reference(elementType, isExclusive, isLent: true), MirLocalKind.User));
+                Assign(lent, new MirRvalue.Borrow(elements.Element(index.Root), isExclusive, IsLent: true), span);
+            }
+            else if (variables[i] is { } variable)
+            {
+                var local = new Place(DeclareVariable(variable, ToMirType(variable.Type), MirLocalKind.User));
+                var element = members is not null
+                    ? Call(collection, members.ItemsAt[i], [Share(), new MirOperand.Copy(index)])!
+                    : new MirOperand.Copy(elements.Element(index.Root));
+                Assign(local, new MirRvalue.Use(element), span);
+            }
+        }
+
         LowerLoopBody(loop.Body, exit, next);
 
         _current = next;
@@ -276,6 +364,8 @@ internal sealed partial class MethodLowerer
         GoTo(test);
 
         _current = exit;
+
+        MirOperand Share() => Evaluate(MirType.Reference(TypeOf(elements)!, isExclusive: false), new MirRvalue.Borrow(elements, IsExclusive: false), span);
     }
 
     private void LowerSwitch(ISwitchOperation @switch)

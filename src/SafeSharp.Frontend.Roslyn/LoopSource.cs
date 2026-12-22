@@ -1,0 +1,59 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+/// <summary>What a <c>foreach</c> loop goes through.</summary>
+/// <param name="Collection">The array, string or collection. For <c>dictionary.Keys</c>, the dictionary.</param>
+/// <param name="Variables">Null for a discard. Empty if the loop has a form that is not supported.</param>
+/// <param name="Members">What the library has for such a loop, or null for an array or string.</param>
+internal sealed record LoopSource(IOperation Collection, ImmutableArray<ILocalSymbol?> Variables, StandardLibrary.LoopMembers? Members)
+{
+    /// <param name="loop">A loop of the program.</param>
+    /// <param name="type">The type of the collection, if it contains type parameters that have arguments.</param>
+    public static LoopSource Of(IForEachLoopOperation loop, Func<ITypeSymbol, ITypeSymbol>? type = null)
+    {
+        // The official compiler shows an array as converted to a collection interface, but does not convert it.
+        var collection = loop.Collection is IConversionOperation { IsImplicit: true, OperatorMethod: null } conversion ? conversion.Operand : loop.Collection;
+        string[] items = ["ItemAt"];
+        if (collection is IPropertyReferenceOperation { Instance: { } owner, Property.Name: var name and ("Keys" or "Values") } && IsDictionary(owner))
+        {
+            collection = owner;
+            items = [name == "Keys" ? "KeyAt" : "ValueAt"];
+        }
+
+        ImmutableArray<ILocalSymbol?> variables = [];
+        if (loop.LoopControlVariable is IVariableDeclaratorOperation { Symbol: var variable })
+        {
+            variables = [variable];
+        }
+        else if (TupleOf(loop.LoopControlVariable) is { Elements: [var key, var value] } && items is ["ItemAt"] && IsDictionary(collection))
+        {
+            items = ["KeyAt", "ValueAt"];
+            variables = IsVariable(key) && IsVariable(value) ? [VariableOf(key), VariableOf(value)] : [];
+        }
+
+        var members = StandardLibrary.FindClass(type is null ? collection.Type : type(collection.Type!)) is { } implementation
+            ? StandardLibrary.FindLoopMembers(implementation, items)
+            : null;
+        return new LoopSource(collection, variables, members);
+    }
+
+    private static bool IsDictionary(IOperation operation) => StandardLibrary.FindClass(operation.Type) is { Name: "Dictionary" };
+
+    private static ITupleOperation? TupleOf(IOperation variables) =>
+        (variables is IDeclarationExpressionOperation declaration ? declaration.Expression : variables) as ITupleOperation;
+
+    /// <summary>A nested deconstruction is not supported.</summary>
+    private static bool IsVariable(IOperation element) =>
+        element is IDiscardOperation or ILocalReferenceOperation or IDeclarationExpressionOperation { Expression: ILocalReferenceOperation or IDiscardOperation };
+
+    private static ILocalSymbol? VariableOf(IOperation element) => element switch
+    {
+        IDiscardOperation => null,
+        IDeclarationExpressionOperation declaration => VariableOf(declaration.Expression),
+        ILocalReferenceOperation local => local.Local,
+        _ => throw new InvalidOperationException($"Unexpected {element.Kind} as the variable of a loop."),
+    };
+}

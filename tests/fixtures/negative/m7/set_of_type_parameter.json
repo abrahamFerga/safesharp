@@ -1,0 +1,10 @@
+{
+  "id": "set_of_type_parameter",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "type 'HashSet<T>'; the keys must be integers, bools, chars, enums or structs of these",
+  "diagnosticLine": 9,
+  "expectedReason": "T could be a double"
+}

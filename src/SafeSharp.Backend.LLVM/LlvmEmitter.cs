@@ -35,6 +35,7 @@ public static class LlvmEmitter
         }
 
         module.EmitMain();
+        module.EmitArrayDropFunctions();
 
         var text = new StringBuilder();
         text.Append($"source_filename = {Quote(sourceFileName)}\n");
@@ -104,6 +105,9 @@ public static class LlvmEmitter
         private readonly Dictionary<string, int> _strings = new(StringComparer.Ordinal);
         private readonly List<string> _stringsInOrder = [];
         private readonly ClassGroups _groups = new(program);
+
+        /// <summary>The classes whose objects are elements of an array that is freed somewhere.</summary>
+        private readonly HashSet<int> _arrayDrops = [];
 
         public MirProgram Program => program;
 
@@ -175,7 +179,20 @@ public static class LlvmEmitter
                 string characters = string.Join(", ", _stringsInOrder[i].Select(c => $"i16 {(int)c}"));
                 text.Append(i == 0 ? "\n" : "").Append($"@text.{i} = private constant [{_stringsInOrder[i].Length} x i16] [{characters}]\n");
             }
+
+            if (LendsNull)
+            {
+                text.Append($"\n{NullOwner} = private constant {LlvmRuntime.ArrayType} zeroinitializer\n");
+            }
         }
+
+        /// <summary>
+        /// The place that a lent reference to null refers to. Its zeros are null for every owner that can be null, and the
+        /// verifier ensures that nothing stores anything there.
+        /// </summary>
+        public const string NullOwner = "@lent.null";
+
+        public bool LendsNull { get; set; }
 
         /// <summary>
         /// Functions that free an object and everything that it owns, if there is an object. Classes without owners only
@@ -268,6 +285,12 @@ public static class LlvmEmitter
                         continue;
                     }
 
+                    if (field.IsNullable ? field.Element!.Kind == MirTypeKind.Array : field.Kind == MirTypeKind.Array)
+                    {
+                        EmitAddElements(group[member], member, owner, id);
+                        continue;
+                    }
+
                     Functions.Append($$"""
                           %missing{{id}} = icmp eq ptr {{owner}}, null
                           br i1 %missing{{id}}, label %added{{id}}, label %add{{id}}
@@ -288,6 +311,77 @@ public static class LlvmEmitter
             Functions.Append($"next{group.Length}:\n  ret void\n}}\n");
         }
 
+        /// <summary>
+        /// Adds the elements of an array of objects of the group to the list of objects that are still to be freed, and
+        /// frees the array, see ADR-0018. So a tree whose nodes have an array of children is freed without recursion.
+        /// </summary>
+        private void EmitAddElements(MirClass element, int member, string array, string id)
+        {
+            Functions.Append($$"""
+                  %elements{{id}} = extractvalue {{LlvmRuntime.ArrayType}} {{array}}, 0
+                  %length{{id}} = extractvalue {{LlvmRuntime.ArrayType}} {{array}}, 1
+                  br label %start{{id}}
+                start{{id}}:
+                  br label %test{{id}}
+                test{{id}}:
+                  %index{{id}} = phi i32 [ 0, %start{{id}} ], [ %following{{id}}, %step{{id}} ]
+                  %more{{id}} = icmp slt i32 %index{{id}}, %length{{id}}
+                  br i1 %more{{id}}, label %element{{id}}, label %freed{{id}}
+                element{{id}}:
+                  %slot{{id}} = getelementptr ptr, ptr %elements{{id}}, i32 %index{{id}}
+                  %item{{id}} = load ptr, ptr %slot{{id}}
+                  %missing{{id}} = icmp eq ptr %item{{id}}, null
+                  br i1 %missing{{id}}, label %step{{id}}, label %add{{id}}
+                add{{id}}:
+                  %first{{id}} = load ptr, ptr %pending{{member}}
+                  %link{{id}} = getelementptr {{ClassName(element)}}, ptr %item{{id}}, i32 0, i32 {{element.Fields.Length}}
+                  store ptr %first{{id}}, ptr %link{{id}}
+                  store ptr %item{{id}}, ptr %pending{{member}}
+                  br label %step{{id}}
+                step{{id}}:
+                  %following{{id}} = add i32 %index{{id}}, 1
+                  br label %test{{id}}
+                freed{{id}}:
+                  call void {{Runtime.Use(LlvmRuntime.Free)}}(ptr %elements{{id}})
+
+                """.ReplaceLineEndings("\n"));
+        }
+
+        /// <summary>
+        /// For each class whose objects are elements of an array that is freed somewhere: a function that frees the
+        /// elements in the order of their indices, and then the array, see ADR-0018.
+        /// </summary>
+        public void EmitArrayDropFunctions()
+        {
+            foreach (var type in _arrayDrops.Order().Select(i => program.Classes[i]))
+            {
+                Functions.Append($$"""
+
+                    define internal void {{ArrayDropFunction(type)}}(ptr %elements, i32 %length) {
+                    entry:
+                      br label %test
+                    test:
+                      %index = phi i32 [ 0, %entry ], [ %following, %element ]
+                      %more = icmp slt i32 %index, %length
+                      br i1 %more, label %element, label %done
+                    element:
+                      %slot = getelementptr ptr, ptr %elements, i32 %index
+                      %item = load ptr, ptr %slot
+
+                    """.ReplaceLineEndings("\n"));
+                EmitDrop(MirType.Nullable(MirType.Owner(type.Id)), "%item", "%unused");
+                Functions.Append($$"""
+                      %following = add i32 %index, 1
+                      br label %test
+                    done:
+                      call void {{Runtime.Use(LlvmRuntime.Free)}}(ptr %elements)
+                      ret void
+                    }
+
+                    """.ReplaceLineEndings("\n"));
+            }
+        }
+
         /// <param name="suffix">Makes the names of the registers unique in the function.</param>
         private string EmitLoadOwner(MirClass type, string container, int field, string suffix)
         {
@@ -303,6 +397,17 @@ public static class LlvmEmitter
             if (type.IsNullable)
             {
                 type = type.Element!;
+            }
+
+            if (type is { Kind: MirTypeKind.Array, Element: { IsNullable: true, Element: var element } })
+            {
+                // An array of objects frees its elements first.
+                var elements = ClassOf(element!);
+                _arrayDrops.Add(elements.Id.Index);
+                Functions.Append($"  {register} = extractvalue {LlvmRuntime.ArrayType} {owner}, 0\n");
+                Functions.Append($"  {register}.length = extractvalue {LlvmRuntime.ArrayType} {owner}, 1\n");
+                Functions.Append($"  call void {ArrayDropFunction(elements)}(ptr {register}, i32 {register}.length)\n");
+                return;
             }
 
             if (type.Kind == MirTypeKind.Array)
@@ -374,6 +479,8 @@ public static class LlvmEmitter
 
         /// <summary>No method name contains a space before its first '('.</summary>
         private static string DropFunction(MirClass type) => "@" + Quote($"drop {type.Name}");
+
+        private static string ArrayDropFunction(MirClass type) => "@" + Quote($"drop {type.Name}[]");
     }
 
     private sealed class MethodEmitter(Module module, MirMethod method)
@@ -405,7 +512,7 @@ public static class LlvmEmitter
                     EmitStatement(statement);
                 }
 
-                EmitTerminator(method.Blocks[i].Terminator);
+                EmitTerminator(new BlockId(i), method.Blocks[i].Terminator);
             }
 
             _text.Append("}\n");
@@ -647,6 +754,10 @@ public static class LlvmEmitter
                 case MirRvalue.Borrow borrow:
                     return Locate(borrow.Place).Address;
 
+                case MirRvalue.LendNull:
+                    module.LendsNull = true;
+                    return Module.NullOwner;
+
                 case MirRvalue.Hold hold:
                     return Locate(hold.Place).Address;
 
@@ -825,7 +936,7 @@ public static class LlvmEmitter
             _ => throw new InvalidOperationException($"Unknown operator {@operator}."),
         };
 
-        private void EmitTerminator(MirTerminator terminator)
+        private void EmitTerminator(BlockId block, MirTerminator terminator)
         {
             switch (terminator)
             {
@@ -852,6 +963,11 @@ public static class LlvmEmitter
                     }
 
                     _text.Append($"  br label %{call.Next}\n");
+                    break;
+
+                case MirTerminator.Fail fail:
+                    // As in the runtime, the loop does not assume that the function never returns.
+                    _text.Append($"  call void {module.Runtime.UseFailure(fail.Reason)}()\n  br label %{block}\n");
                     break;
 
                 case MirTerminator.Return when method.ReturnType == MirType.Void:

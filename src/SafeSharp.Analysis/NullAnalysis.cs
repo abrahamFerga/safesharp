@@ -22,49 +22,10 @@ public static class NullAnalysis
     }
 
     private static bool UsesNullable(MirBlock block) =>
-        block.Statements.Any(s => s is MirStatement.Assign { Value: MirRvalue.Unwrap } || PlacesOf(s).Any(IsNonNull))
-        || PlacesOf(block.Terminator).Any(IsNonNull);
+        block.Statements.Any(s => s is MirStatement.Assign { Value: MirRvalue.Unwrap } || MirFacts.PlacesOf(s).Any(IsNonNull))
+        || MirFacts.PlacesOf(block.Terminator).Any(IsNonNull);
 
     private static bool IsNonNull(Place place) => place.Path.Any(p => p is MirProjection.NonNull);
-
-    /// <summary>The places that a statement uses, in the order in which it uses them.</summary>
-    private static IEnumerable<Place> PlacesOf(MirStatement statement) => statement switch
-    {
-        MirStatement.Assign assign => PlacesOf(assign.Value).Append(assign.Destination),
-        MirStatement.Replace replace => PlacesOf([replace.Value]).Append(replace.Destination),
-        MirStatement.Check check => [check.Place],
-        MirStatement.Rebind rebind => [rebind.Place],
-        MirStatement.Write write => PlacesOf([write.Value]),
-        MirStatement.StorageDead or MirStatement.WriteLineEnd => [],
-        _ => throw new InvalidOperationException($"Unexpected statement {statement.GetType().Name}."),
-    };
-
-    private static IEnumerable<Place> PlacesOf(MirRvalue value) => value switch
-    {
-        MirRvalue.Use use => PlacesOf([use.Operand]),
-        MirRvalue.Unary unary => PlacesOf([unary.Operand]),
-        MirRvalue.Binary binary => PlacesOf([binary.Left, binary.Right]),
-        MirRvalue.Convert convert => PlacesOf([convert.Operand]),
-        MirRvalue.Construct construct => PlacesOf(construct.Fields),
-        MirRvalue.AllocateArray allocate => PlacesOf([allocate.Length]),
-        MirRvalue.LengthOf length => [length.Place],
-        MirRvalue.Borrow borrow => [borrow.Place],
-        MirRvalue.Hold hold => [hold.Place],
-        MirRvalue.Take take => [take.Place],
-        MirRvalue.IsNull test => [test.Place],
-        MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.ReadInput => [],
-        _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
-    };
-
-    private static IEnumerable<Place> PlacesOf(IEnumerable<MirOperand> operands) => operands.OfType<MirOperand.Copy>().Select(c => c.Place);
-
-    private static IEnumerable<Place> PlacesOf(MirTerminator terminator) => terminator switch
-    {
-        MirTerminator.CondBranch branch => PlacesOf([branch.Condition]),
-        MirTerminator.Call { Destination: { } destination } call => PlacesOf(call.Arguments).Append(destination),
-        MirTerminator.Call call => PlacesOf(call.Arguments),
-        _ => [],
-    };
 
     private sealed class MethodAnalysis(MirProgram program, MirMethod method, ImmutableArray<CompilerDiagnostic>.Builder diagnostics)
     {
@@ -110,7 +71,7 @@ public static class NullAnalysis
 
             if (block.Terminator is MirTerminator.Call call)
             {
-                Use(PlacesOf(call), call.Span);
+                Use(MirFacts.PlacesOf(call), call.Span);
                 foreach (var argument in call.Arguments.OfType<MirOperand.Move>())
                 {
                     Forget(new Place(argument.Source));
@@ -123,7 +84,7 @@ public static class NullAnalysis
             }
             else
             {
-                Use(PlacesOf(block.Terminator), span: null);
+                Use(MirFacts.PlacesOf(block.Terminator), span: null);
             }
 
             return _objects;
@@ -134,12 +95,12 @@ public static class NullAnalysis
             switch (statement)
             {
                 case MirStatement.Assign assign:
-                    Use(PlacesOf(assign), assign.Span);
+                    Use(MirFacts.PlacesOf(assign), assign.Span);
                     Visit(assign);
                     break;
 
                 case MirStatement.Replace replace:
-                    Use(PlacesOf(replace), replace.Span);
+                    Use(MirFacts.PlacesOf(replace), replace.Span);
                     if (replace.Value is MirOperand.Move move)
                     {
                         MoveKnowledge(new Place(move.Source), replace.Destination, new Place(move.Source));
@@ -152,7 +113,7 @@ public static class NullAnalysis
                     break;
 
                 case MirStatement.Rebind rebind:
-                    Use(PlacesOf(rebind), rebind.Span);
+                    Use(MirFacts.PlacesOf(rebind), rebind.Span);
                     MoveKnowledge(rebind.Place, new Place(rebind.Reference).Referent(), new Place(rebind.Reference));
                     break;
 
@@ -161,7 +122,7 @@ public static class NullAnalysis
                     break;
 
                 default:
-                    Use(PlacesOf(statement), (statement as MirStatement.Check)?.Span);
+                    Use(MirFacts.PlacesOf(statement), (statement as MirStatement.Check)?.Span);
                     break;
             }
         }

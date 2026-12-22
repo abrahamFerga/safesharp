@@ -17,7 +17,7 @@ sealed class Box
 {
     private Node? _item;
 
-    public Node? Get() => _item;
+    public int Get() { var taken = _item; return taken == null ? 0 : taken.Value; }
 }
 
 static class Program

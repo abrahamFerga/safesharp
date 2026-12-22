@@ -1,0 +1,9 @@
+{
+  "id": "loan_ends_at_last_exclusive_use",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "rustExpected": "accept",
+  "expectedReason": "the variable can be read after the last use of the reference"
+}

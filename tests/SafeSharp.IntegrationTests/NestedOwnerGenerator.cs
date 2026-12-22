@@ -7,9 +7,9 @@ namespace SafeSharp.IntegrationTests;
 /// The programs move, replace and borrow owners and their parts, borrow again through references, and call methods.
 /// The generator tracks moves and loans, and breaks exactly one rule at a time, but rarely.
 /// <para>
-/// The programs avoid what SafeSharp rejects and Rust accepts, see ADR-0009: every reference is used at the end of its
-/// block, nothing moves a part out of an object in a variable, and no expression changes an object that another part of
-/// the same expression refers to. The Rust program evaluates the arguments of methods first, as SafeSharp does.
+/// The programs avoid what SafeSharp rejects and Rust accepts, see ADR-0009: nothing moves a part out of an object in a
+/// variable, and no expression changes an object that another part of the same expression refers to. The Rust program
+/// evaluates the arguments of methods first, as SafeSharp does.
 /// </para>
 /// </summary>
 internal sealed class NestedOwnerGenerator(int seed)
@@ -27,8 +27,11 @@ internal sealed class NestedOwnerGenerator(int seed)
         ["Tree"] = [("Node", "L"), ("Leaf", "X"), ("int[]", "Data"), ("int", "M")],
     };
 
-    /// <summary>Loans are the rarest reason for a rejection, because most programs have few of them.</summary>
-    private static readonly Broken[] Mistakes = [Broken.Moved, Broken.Moved, Broken.Shared, Broken.NotOwned, Broken.Loaned, Broken.Loaned];
+    /// <summary>
+    /// Loans are the rarest reason for a rejection, because most programs have few of them, and a loan only matters if its
+    /// reference is used later.
+    /// </summary>
+    private static readonly Broken[] Mistakes = [Broken.Moved, Broken.Moved, Broken.Shared, Broken.NotOwned, Broken.Loaned, Broken.Loaned, Broken.Loaned, Broken.Loaned];
 
     private static readonly string[] Owners = ["Leaf", "Node", "Tree", "int[]"];
 
@@ -39,6 +42,12 @@ internal sealed class NestedOwnerGenerator(int seed)
     private readonly List<Function> _functions = [];
     private readonly List<Variable> _scope = [];
     private readonly List<Loan> _loans = [];
+
+    /// <summary>The references that the program does not use any more.</summary>
+    private readonly HashSet<string> _retired = [];
+
+    /// <summary>The references whose loans a mistake broke. They are used later, which makes it a mistake in both languages.</summary>
+    private readonly HashSet<string> _broken = [];
 
     /// <summary>The variables whose object may be gone.</summary>
     private HashSet<string> _moved = [];
@@ -67,7 +76,8 @@ internal sealed class NestedOwnerGenerator(int seed)
     private sealed record Place(Code Code, string Path, string Type, Variable Root);
 
     /// <param name="Depth">The number of variables outside of the block that the loan belongs to.</param>
-    private sealed record Loan(string Path, bool IsExclusive, int Depth);
+    /// <param name="Holder">The reference whose use keeps the loan.</param>
+    private sealed record Loan(string Path, bool IsExclusive, int Depth, string? Holder = null);
 
     /// <param name="Class">For a method, its class and whether it changes its object.</param>
     private sealed record Function(string Name, string ReturnType, (string Type, Mode Mode)[] Parameters, bool IsLeaf, (string Type, Mode Mode)? Class = null);
@@ -258,13 +268,18 @@ internal sealed class NestedOwnerGenerator(int seed)
         _scope.RemoveRange(outer, _scope.Count - outer);
     }
 
-    /// <summary>Runs a statement. If it writes nothing, it must leave the moves, loans and variables as they were.</summary>
+    /// <summary>
+    /// Runs a statement. If it writes nothing, it must leave the moves, loans and variables as they were, except that it
+    /// can retire references (ADR-0017): then exactly the loans that they held end.
+    /// </summary>
     private void Checked(Action statement)
     {
         int line = _line;
-        var (moved, loans, scope) = (_moved.ToHashSet(), _loans.ToArray(), _scope.ToArray());
+        var (moved, loans, scope, retired) = (_moved.ToHashSet(), _loans.ToArray(), _scope.ToArray(), _retired.ToHashSet());
         statement();
-        if (_line == line && !(_moved.SetEquals(moved) && _loans.SequenceEqual(loans) && _scope.SequenceEqual(scope)))
+        string[] retiredNow = [.. _retired.Except(retired)];
+        var kept = loans.Where(l => l.Holder is null || !retiredNow.Contains(l.Holder));
+        if (_line == line && !(_moved.SetEquals(moved) && _loans.SequenceEqual(kept) && _scope.SequenceEqual(scope)))
         {
             throw new InvalidOperationException($"A statement that was not written at line {line} changed what the generator knows.");
         }
@@ -273,7 +288,7 @@ internal sealed class NestedOwnerGenerator(int seed)
     private void Statement(int indent)
     {
         bool canNest = indent < MaxIndent;
-        switch (_random.Next(16))
+        switch (_random.Next(18))
         {
             case 0:
                 string name = NextName("v");
@@ -335,6 +350,10 @@ internal sealed class NestedOwnerGenerator(int seed)
                 Loop(indent);
                 break;
 
+            case 15 or 16:
+                Retire();
+                break;
+
             default:
                 var added = Integer(0);
                 Line(indent, $"h = h * 3 + {added.CSharp};", $"h = h * 3 + {added.Rust};");
@@ -367,7 +386,7 @@ internal sealed class NestedOwnerGenerator(int seed)
             $"ref {(isExclusive ? "" : "readonly ")}{type} {name} = ref {place.Code.CSharp};",
             $"let {name}: {Reference(mode)}{RustType(type)} = {Reference(mode)}{place.Code.Rust};");
         _scope.Add(new Variable(name, type, mode));
-        _loans.Add(new Loan(place.Path, isExclusive, _scope.Count));
+        _loans.Add(new Loan(place.Path, isExclusive, _scope.Count, name));
     }
 
     private void Loop(int indent)
@@ -399,7 +418,6 @@ internal sealed class NestedOwnerGenerator(int seed)
 
     private void LeaveIteration(int indent)
     {
-        // Every reference is used after everything that breaks a rule on the way to the end of the loop.
         var (scope, before, after) = _loops.Peek();
         UseReferences(indent, scope);
         if (_moved.IsSubsetOf(before) && _random.Next(2) == 0)
@@ -413,12 +431,33 @@ internal sealed class NestedOwnerGenerator(int seed)
         }
     }
 
-    /// <summary>Uses the references that are declared after the first ones of the scope, so that Rust keeps their loans.</summary>
+    /// <summary>
+    /// Stops using a reference, so that its loan ends, see ADR-0017. The next iteration of a loop may need the references
+    /// from outside, and other references may still refer to a part of the same object.
+    /// </summary>
+    private void Retire()
+    {
+        int outer = _loops.Count == 0 ? 0 : _loops.Peek().Scope;
+        var references = _scope.Skip(outer)
+            .Where(v => v.Name.StartsWith('r') && !_retired.Contains(v.Name) && !_broken.Contains(v.Name) && !_loans.Exists(l => RootOf(l.Path) == v.Name))
+            .ToArray();
+        if (references.Length > 0)
+        {
+            string name = references[_random.Next(references.Length)].Name;
+            _retired.Add(name);
+            _loans.RemoveAll(l => l.Holder == name);
+        }
+    }
+
+    /// <summary>Uses most of the references that are declared after the first ones of the scope.</summary>
     private void UseReferences(int indent, int outer)
     {
-        foreach (var reference in _scope.Skip(outer).Where(v => v.Name.StartsWith('r')).Reverse())
+        foreach (var reference in _scope.Skip(outer).Where(v => v.Name.StartsWith('r') && !_retired.Contains(v.Name)).Reverse().ToArray())
         {
-            UseAtEnd(indent, reference);
+            if (_random.Next(4) != 0 || _broken.Contains(reference.Name))
+            {
+                UseAtEnd(indent, reference);
+            }
         }
     }
 
@@ -595,7 +634,18 @@ internal sealed class NestedOwnerGenerator(int seed)
             candidates = [.. Places(type).Where(p => (isReceiver || p.Path != "this") && Check(p, access) == Broken.None)];
         }
 
-        return candidates.Length == 0 ? null : WithIndexes(candidates[_random.Next(candidates.Length)]);
+        if (candidates.Length == 0)
+        {
+            return null;
+        }
+
+        var chosen = candidates[_random.Next(candidates.Length)];
+        if (Check(chosen, access).HasFlag(Broken.Loaned))
+        {
+            _broken.UnionWith(_loans.Where(l => (l.IsExclusive || access != Access.Read) && Overlap(l.Path, chosen.Path) && l.Holder is not null).Select(l => l.Holder!));
+        }
+
+        return WithIndexes(chosen);
     }
 
     private Broken Check(Place place, Access access)
@@ -636,7 +686,9 @@ internal sealed class NestedOwnerGenerator(int seed)
         || a.StartsWith(b + ".", StringComparison.Ordinal)
         || b.StartsWith(a + ".", StringComparison.Ordinal);
 
-    private IEnumerable<Place> Places(string type) => _scope.SelectMany(v => Parts(PlaceOf(v))).Where(p => p.Type == type);
+    private IEnumerable<Place> Places(string type) => _scope.Where(v => !_retired.Contains(v.Name)).SelectMany(v => Parts(PlaceOf(v))).Where(p => p.Type == type);
+
+    private static string RootOf(string path) => path.Split('.')[0];
 
     private static Place PlaceOf(Variable variable)
     {

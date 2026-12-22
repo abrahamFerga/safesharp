@@ -8,6 +8,18 @@ internal enum PlatformMethod
     WriteLine,
     Read,
     SquareRoot,
+
+    /// <summary>Only for the library itself, see <see cref="StandardLibrary.FindFailure"/>.</summary>
+    Fail,
+
+    /// <summary>Only for the library itself, see <c>SafeSharp.Library.Values</c>.</summary>
+    AreEqual,
+
+    /// <inheritdoc cref="AreEqual"/>
+    Hash,
+
+    /// <inheritdoc cref="AreEqual"/>
+    IsLess,
 }
 
 /// <summary>
@@ -19,7 +31,7 @@ internal static class PlatformMethods
     public static bool IsVerified(IMethodSymbol method) => Find(method) is not null;
 
     public static PlatformMethod? Find(IMethodSymbol method) =>
-        (method.ContainingAssembly.Name, method.ContainingType.ToDisplayString(), method.Name) switch
+        StandardLibrary.FindFailure(method) is not null ? PlatformMethod.Fail : StandardLibrary.FindIntrinsic(method) ?? (method.ContainingAssembly.Name, method.ContainingType.ToDisplayString(), method.Name) switch
         {
             ("System.Console", "System.Console", "Write") when method.Parameters is [{ Type: var type }] && IsWritable(type) => PlatformMethod.Write,
             ("System.Console", "System.Console", "WriteLine") when method.Parameters is [] => PlatformMethod.WriteLine,

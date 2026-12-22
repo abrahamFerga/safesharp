@@ -7,7 +7,7 @@ using SafeSharp.Backend.LLVM;
 
 namespace SafeSharp.IntegrationTests;
 
-/// <param name="IsConservative">Sound and accepted by Rust, but rejected by the lexical rules of ADR-0006.</param>
+/// <param name="IsConservative">Sound and accepted by Rust, but rejected by a rule that the specification documents as stricter than Rust.</param>
 /// <param name="ManagedException">The type of the exception that ends the program on .NET.</param>
 /// <param name="NativeFailure">The message of the native program when it fails.</param>
 /// <param name="Input">What the program can read.</param>

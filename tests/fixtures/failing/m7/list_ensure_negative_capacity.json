@@ -1,0 +1,10 @@
+{
+  "id": "list_ensure_negative_capacity",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "5",
+  "expectedReason": "a negative capacity"
+}

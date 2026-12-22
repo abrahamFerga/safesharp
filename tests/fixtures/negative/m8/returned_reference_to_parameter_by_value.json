@@ -1,0 +1,10 @@
+{
+  "id": "returned_reference_to_parameter_by_value",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 12,
+  "rustExpected": "reject",
+  "expectedReason": "the method owns the second object and frees it when it returns"
+}

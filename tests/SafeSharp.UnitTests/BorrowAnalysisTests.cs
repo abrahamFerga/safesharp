@@ -22,72 +22,110 @@ public class BorrowAnalysisTests
     private static FrontendResult Compile(string body) => RoslynFrontend.Compile("p.cs", $"{Prelude}{body}\n}} }}");
 
     [Theory]
-    [InlineData("ref int a = ref n; return n;",
-        "SS208 1:27 'n' cannot be read; the exclusive loan from line 1, column 17 lasts until the end of the block that declares 'a'")]
+    [InlineData("ref int a = ref n; int b = n; return a;",
+        "SS208 1:28 'n' cannot be read; the exclusive loan from line 1, column 17 is still needed, because 'a' is used at line 1, column 38")]
     [InlineData("ref readonly int a = ref n; n = 1; return a;",
-        "SS208 1:29 'n' cannot be assigned; the shared loan from line 1, column 26 lasts until the end of the block that declares 'a'")]
-    [InlineData("ref int a = ref n; ref int b = ref n; return 0;",
-        "SS202 1:36 'n' cannot be borrowed exclusively; the exclusive loan from line 1, column 17 lasts until the end of the block that declares 'a'")]
-    [InlineData("ref int a = ref n; ref readonly int b = ref n; return 0;",
-        "SS202 1:45 'n' cannot be borrowed again; the exclusive loan from line 1, column 17 lasts until the end of the block that declares 'a'")]
+        "SS208 1:29 'n' cannot be assigned; the shared loan from line 1, column 26 is still needed, because 'a' is used at line 1, column 43")]
+    [InlineData("ref int a = ref n; ref int b = ref n; a = 1; return 0;",
+        "SS202 1:36 'n' cannot be borrowed exclusively; the exclusive loan from line 1, column 17 is still needed, because 'a' is used at line 1, column 39")]
+    [InlineData("ref int a = ref n; ref readonly int b = ref n; a++; return 0;",
+        "SS202 1:45 'n' cannot be borrowed again; the exclusive loan from line 1, column 17 is still needed, because 'a' is used at line 1, column 48")]
     [InlineData("return Add(ref n, n);",
         "SS208 1:19 'n' cannot be read; the exclusive loan from line 1, column 16 lasts until the end of the call, assignment or loop that needs it")]
-    [InlineData("ref int a = ref p.Value; Take(p); return 0;",
-        "SS201 1:31 'p' cannot be moved; the exclusive loan of 'p.Value' from line 1, column 17 lasts until the end of the block that declares 'a'")]
+    [InlineData("ref int a = ref p.Value; Take(p); return Add(ref a, 1);",
+        "SS201 1:31 'p' cannot be moved; the exclusive loan of 'p.Value' from line 1, column 17 is still needed, because 'a' is used at line 1, column 50")]
+
+    // The loan of the variable lasts as long as anything that is derived from the first reference.
+    [InlineData("ref Box a = ref p; ref int b = ref a.Value; p = new Box(); return b;",
+        "SS208 1:45 'p' cannot be assigned; the exclusive loan from line 1, column 17 is still needed, because 'b' is used at line 1, column 67")]
+
+    // In a loop, the next use can be above.
+    [InlineData("ref int a = ref n; while (c) { c = a > 0; n = 1; } return 0;",
+        "SS208 1:43 'n' cannot be assigned; the exclusive loan from line 1, column 17 is still needed, because 'a' is used at line 1, column 36")]
 
     // An exclusive loan forbids more, so it is the one to report even if a shared loan is older.
-    [InlineData("ref readonly int a = ref n; ref int b = ref n; return n;",
-        "SS202 1:45 'n' cannot be borrowed exclusively; the shared loan from line 1, column 26 lasts until the end of the block that declares 'a'",
-        "SS208 1:55 'n' cannot be read; the exclusive loan from line 1, column 45 lasts until the end of the block that declares 'b'")]
+    [InlineData("ref readonly int a = ref n; ref int b = ref n; int d = n; b = a; return 0;",
+        "SS202 1:45 'n' cannot be borrowed exclusively; the shared loan from line 1, column 26 is still needed, because 'a' is used at line 1, column 63",
+        "SS208 1:56 'n' cannot be read; the exclusive loan from line 1, column 45 is still needed, because 'b' is used at line 1, column 59")]
     public void Names_the_access_and_the_loan(string body, params string[] expected) =>
         Assert.Equal(expected, Errors(body).Select(d => $"{d.Code} {d.Span!.StartLine - FirstLine + 1}:{d.Span.StartColumn} {Relative(d.Message)}"));
 
+    /// <summary>A loan ends with the last use of its reference. The same program with a later use is wrong.</summary>
+    /// <param name="use">What replaces the comment in the program.</param>
     [Theory]
 
     // Every read and write of a root, wherever it is.
-    [InlineData("ref int a = ref n; if (n > 1) { return 1; } return 0;", "SS208")]
-    [InlineData("ref int a = ref n; while (c && n > 1) { c = false; } return 0;", "SS208")]
-    [InlineData("ref int a = ref n; bool b = c || n > 1; return 0;", "SS208")]
-    [InlineData("ref int a = ref n; return -n;", "SS208")]
-    [InlineData("ref int a = ref n; return Take(new Box()) + n;", "SS208")]
-    [InlineData("ref int a = ref n; p.Value = n; return 0;", "SS208")]
-    [InlineData("ref int a = ref n; n = Take(p); return 0;", "SS208")]
-    [InlineData("ref bool a = ref c; if (c) { return 1; } return 0;", "SS208")]
-    [InlineData("ref bool a = ref c; if (!c) { return 1; } return 0;", "SS208")]
-    [InlineData("ref bool a = ref p.Flag; if (p.Flag) { return 1; } return 0;", "SS208")]
-    [InlineData("ref int a = ref p.Value; return p.Value;", "SS208")]
-    [InlineData("ref int a = ref p.Value; p.Value = 1; return 0;", "SS208")]
-    [InlineData("ref readonly int a = ref p.Value; p.Value++; return 0;", "SS208")]
-    [InlineData("ref int a = ref p.Value; p = new Box(); return 0;", "SS208")]
+    [InlineData("ref int a = ref n; if (n > 1) { return 1; } /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; while (c && n > 1) { c = false; } /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; bool b = c || n > 1; /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; int d = -n; /**/ return d;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; int d = Take(new Box()) + n; /**/ return d;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; p.Value = n; /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; n = Take(p); /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("ref bool a = ref c; if (c) { return 1; } /**/ return 0;", "a = false;", "SS208")]
+    [InlineData("ref bool a = ref c; if (!c) { return 1; } /**/ return 0;", "a = false;", "SS208")]
+    [InlineData("ref bool a = ref p.Flag; if (p.Flag) { return 1; } /**/ return 0;", "a = false;", "SS208")]
+    [InlineData("ref int a = ref p.Value; int d = p.Value; /**/ return d;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref p.Value; p.Value = 1; /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("ref readonly int a = ref p.Value; p.Value++; /**/ return 0;", "n = a;", "SS208")]
+    [InlineData("ref int a = ref p.Value; p = new Box(); /**/ return 0;", "a = 1;", "SS208")]
 
     // Borrowing an owner borrows everything it owns, and the other way around.
-    [InlineData("ref Box a = ref p; return p.Value;", "SS208")]
-    [InlineData("ref Box a = ref p; ref int b = ref p.Value; return 0;", "SS202")]
-    [InlineData("ref int a = ref p.Value; ref Box b = ref p; return 0;", "SS202")]
-    [InlineData("ref readonly Box a = ref p; p.Value = 1; return a.Value;", "SS208")]
-    [InlineData("ref readonly Box a = ref p; return Take(p);", "SS201")]
-    [InlineData("ref Box a = ref p; p = new Box(); return 0;", "SS208")]
+    [InlineData("ref Box a = ref p; int d = p.Value; /**/ return d;", "a.Value = 1;", "SS208")]
+    [InlineData("ref Box a = ref p; ref int b = ref p.Value; /**/ return 0;", "a.Value = 1;", "SS202")]
+    [InlineData("ref int a = ref p.Value; ref Box b = ref p; /**/ return 0;", "a = 1;", "SS202")]
+    [InlineData("ref readonly Box a = ref p; p.Value = 1; /**/ return 0;", "n = a.Value;", "SS208")]
+    [InlineData("ref readonly Box a = ref p; int d = Take(p); /**/ return d;", "n = a.Value;", "SS201")]
+    [InlineData("ref Box a = ref p; p = new Box(); /**/ return 0;", "a = new Box();", "SS208")]
 
     // A reference is out of use while something is borrowed through it.
-    [InlineData("ref int a = ref r; r = 1; return 0;", "SS208")]
-    [InlineData("ref int a = ref r; return r;", "SS208")]
-    [InlineData("ref int a = ref n; ref int b = ref a; a = 1; return b;", "SS208")]
-    [InlineData("ref int a = ref n; ref int b = ref a; return Read(in a);", "SS202")]
-    [InlineData("ref Box a = ref p; ref int b = ref a.Value; return a.Value;", "SS208")]
-    [InlineData("ref Box a = ref p; ref int b = ref a.Value; a = new Box(); return 0;", "SS208")]
+    [InlineData("ref int a = ref r; r = 1; /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref r; int d = r; /**/ return d;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; ref int b = ref a; a = 1; /**/ return 0;", "n = b;", "SS208")]
+    [InlineData("ref int a = ref n; ref int b = ref a; int d = Read(in a); /**/ return d;", "b = 1;", "SS202")]
+    [InlineData("ref Box a = ref p; ref int b = ref a.Value; int d = a.Value; /**/ return d;", "b = 1;", "SS208")]
+    [InlineData("ref Box a = ref p; ref int b = ref a.Value; a = new Box(); /**/ return 0;", "b = 1;", "SS208")]
+
+    // So is everything on the way to it, even if the references in between are not used again.
+    [InlineData("ref int a = ref n; ref int b = ref a; n = 1; /**/ return 0;", "b = 1;", "SS208")]
+    [InlineData("ref Box a = ref p; ref Box b = ref a; ref int d = ref b.Value; Take(p); /**/ return 0;", "d = 1;", "SS201")]
 
     // The second operand would change the first one after C# evaluated it.
-    [InlineData("int[] b = new int[3]; b[Add(ref n, 1)] = n; { ref int[] a = ref b; b[0] = 1; } return 0;", "SS208")]
-    [InlineData("var b = new int[3]; ref int a = ref n; return b[n];", "SS208")]
-    [InlineData("var b = new int[3]; ref int a = ref n; b[n] = 1; return 0;", "SS208")]
-    [InlineData("ref int a = ref n; var b = new int[n]; return 0;", "SS208")]
-    [InlineData("var b = new int[3]; ref int a = ref n; ref int d = ref b[n]; return 0;", "SS208")]
-    [InlineData("var b = new int[3]; ref int a = ref b[0]; return b.Length;", "SS208")]
-    [InlineData("var b = new int[3]; ref int a = ref b[0]; return b[1];", "SS208")]
-    [InlineData("var b = new int[3]; ref readonly int a = ref b[0]; b[1] = b.Length; return 0;", "SS208")]
-    [InlineData("var b = new int[3]; ref int a = ref b[0]; ref int d = ref b[1]; return 0;", "SS202")]
-    [InlineData("var b = new int[3]; ref int a = ref b[0]; var d = b; return 0;", "SS201")]
-    [InlineData("ref int a = ref p.Value; p = p; return 0;", "SS201", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref n; int d = b[n]; /**/ return d;", "a = 1;", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref n; b[n] = 1; /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; var b = new int[n]; /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref n; ref int d = ref b[n]; /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref b[0]; int d = b.Length; /**/ return d;", "a = 1;", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref b[0]; int d = b[1]; /**/ return d;", "a = 1;", "SS208")]
+    [InlineData("var b = new int[3]; ref readonly int a = ref b[0]; b[1] = b.Length; /**/ return 0;", "n = a;", "SS208")]
+    [InlineData("var b = new int[3]; ref int a = ref b[0]; ref int d = ref b[1]; /**/ return 0;", "a = 1;", "SS202")]
+    [InlineData("var b = new int[3]; ref int a = ref b[0]; var d = b; /**/ return 0;", "a = 1;", "SS201")]
+    [InlineData("ref int a = ref p.Value; p = p; /**/ return 0;", "a = 1;", "SS201", "SS208")]
+
+    // Only paths that lead to a use matter.
+    [InlineData("ref int a = ref n; if (c) { n = 1; } /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; if (c) { n = 1; /**/ } else { a = 1; } return 0;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; if (c) { n = 1; return n; } a = 1; n = 2; /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("ref int a = ref n; while (c) { c = n > 0; } /**/ return 0;", "a = 1;", "SS208")]
+    [InlineData("while (c) { ref int a = ref n; c = a > 0; n = 2; /**/ } return n;", "a = 1;", "SS208")]
+    [InlineData("ref readonly int a = ref n; while (c) { ref int b = ref n; c = false; } /**/ return 0;", "n = a;", "SS202")]
+
+    // The next iteration uses the reference again, unless the loop ends here.
+    [InlineData("ref int a = ref n; while (c) { a++; if (a > 3) { n = 1; /**/ break; } } return n;", "c = a > 0;", "SS208")]
+    [InlineData("ref int a = ref n; do { a++; n = 1; /**/ break; } while (c); return n;", "if (n > 5) continue;", "SS208", "SS208")]
+
+    // The same for the reference of a foreach loop.
+    [InlineData("var b = new int[3]; foreach (int x in b) { if (x > 0) { b[0] = x; /**/ break; } } return b[0];", "continue;", "SS208")]
+    [InlineData("var b = new int[3]; foreach (int x in b) { if (x > 0) { b = new int[1]; /**/ return b[0]; } } return b[0];", "if (c) continue;", "SS208")]
+    public void Lasts_until_the_last_use(string body, string use, params string[] expected)
+    {
+        Assert.Empty(Errors(body));
+        Assert.NotNull(Compile(body).Program);
+        Assert.Equal(expected, Errors(body.Replace("/**/", use, StringComparison.Ordinal)).Select(d => d.Code).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("int[] b = new int[3]; { ref int[] a = ref b; b[0] = 1; a[0] = 2; } return 0;", "SS208")]
 
     // Loans of arguments.
     [InlineData("return Add(ref n, Add(ref n, 1));", "SS202")]
@@ -96,12 +134,7 @@ public class BorrowAnalysisTests
     [InlineData("return Add(ref n, c && n > 1 ? 1 : 0);", "SS208")]
     [InlineData("return Add(ref p.Value, Take(p));", "SS201")]
     [InlineData("return Add(ref p.Value, p.Value);", "SS208")]
-
-    // Loans that start, end or matter on some paths only.
-    [InlineData("ref int a = ref n; if (c) { n = 1; } return 0;", "SS208")]
-    [InlineData("ref int a = ref n; while (c) { c = n > 0; } return 0;", "SS208")]
-    [InlineData("while (c) { ref int a = ref n; c = a > 0; n = 2; } return n;", "SS208")]
-    [InlineData("ref readonly int a = ref n; while (c) { ref int b = ref n; c = false; } return 0;", "SS202")]
+    [InlineData("ref int a = ref n; return Add(ref n, a);", "SS202")]
     public void Rejects(string body, params string[] expected) =>
         Assert.Equal(expected, Errors(body).Select(d => d.Code).Order(StringComparer.Ordinal));
 
@@ -129,6 +162,14 @@ public class BorrowAnalysisTests
     [InlineData("ref int a = ref r; a = 1; return a;")]
     [InlineData("ref int a = ref n; { ref int b = ref a; b = 1; } a = 2; return Add(ref a, 1);")]
     [InlineData("ref int a = ref n; ref readonly int b = ref a; return a + b;")]
+    [InlineData("ref int a = ref n; return 0;")]
+    [InlineData("ref int a = ref n; a = 1; ref int b = ref n; b = 2; return n;")]
+    [InlineData("ref int a = ref n; if (c) { a = 1; } else { n = 2; } n = 3; return n;")]
+    [InlineData("for (;;) { ref int a = ref n; if (a > 5) { n = 0; break; } a++; } return n;")]
+
+    // The value is read before the assignment, and the reference is not needed after that.
+    [InlineData("ref int a = ref n; n = a + 1; return n;")]
+    [InlineData("ref int a = ref n; n = Add(ref a, 1); return n;")]
     public void Accepts(string body)
     {
         var result = Compile(body);
@@ -138,18 +179,19 @@ public class BorrowAnalysisTests
     }
 
     [Fact]
-    public void Marks_the_end_of_every_reference_scope()
+    public void Marks_the_end_of_every_reference()
     {
         string mir = MirPrinter.Print(Compile("ref int a = ref p.Value; { ref readonly bool b = ref c; if (b) { return a; } } return r;").Program!.Program);
 
-        // On the early return: b, a and the parameter r, before the object is freed. On the other path b ends first.
+        // The condition needs b, and only the early return needs a. The parameter r ends with the method.
         string body = mir[mir.IndexOf("fn Program.F", StringComparison.Ordinal)..];
+        string[] statements = ["borrow", "copy *", "storage_dead", "drop", "branch", "bb", "return"];
         Assert.Equal(
-            ["borrow exclusive _1.0", "borrow shared _3", "storage_dead _6", "storage_dead _5", "storage_dead _4", "drop _1", "return",
-             "storage_dead _6", "storage_dead _5", "storage_dead _4", "drop _1", "return"],
-            body.Split('\n').Select(l => l.Trim()).Select(l => l.Contains("borrow", StringComparison.Ordinal) ? l.Split(" = ")[1] : l)
-                .Where(l => l.StartsWith("borrow", StringComparison.Ordinal) || l.StartsWith("storage_dead", StringComparison.Ordinal)
-                    || l.StartsWith("drop", StringComparison.Ordinal) || l == "return"));
+            ["bb0:", "borrow exclusive _1.0", "borrow shared _3", "copy *_6", "storage_dead _6", "branch copy _7 ? bb1 : bb2",
+             "bb1:", "copy *_5", "storage_dead _5", "storage_dead _4", "drop _1", "return",
+             "bb2:", "storage_dead _5", "copy *_4", "storage_dead _4", "drop _1", "return"],
+            body.Split('\n').Select(l => l.Trim()).Select(l => l.Contains(" = ", StringComparison.Ordinal) ? l.Split(" = ")[1] : l)
+                .Where(l => statements.Any(s => l.StartsWith(s, StringComparison.Ordinal))));
     }
 
     private static CompilerDiagnostic[] Errors(string body) =>

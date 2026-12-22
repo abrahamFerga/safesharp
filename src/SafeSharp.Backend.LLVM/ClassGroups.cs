@@ -53,10 +53,11 @@ internal sealed class ClassGroups
     /// <summary>The group of a recursive class, always in the same order.</summary>
     public ImmutableArray<MirClass> GroupOf(MirClass type) => _groups[type.Id];
 
-    /// <summary>The class of the object that a field of this type can own.</summary>
+    /// <summary>The class of the objects that a field of this type can own, also as the elements of an array.</summary>
     public static ClassId? OwnedClass(MirType type) => type switch
     {
         { IsNullable: true, Element: { } owner } => OwnedClass(owner),
+        { Kind: MirTypeKind.Array, Element: { } element } => OwnedClass(element),
         { Kind: MirTypeKind.Owner } => type.Class,
         _ => null,
     };

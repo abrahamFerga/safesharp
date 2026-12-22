@@ -1,0 +1,9 @@
+{
+  "id": "walker_from_in_parameter",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 21,
+  "rustExpected": "accept",
+  "expectedReason": "a ref variable that starts at an 'in' parameter lends shared, also in a method that changes its own object"
+}

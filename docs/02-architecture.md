@@ -64,7 +64,7 @@ Before drop elaboration represent scope-exit edges and logical lifetime actions 
 
 MIR verifier must validate type consistency, valid blocks/targets, terminators, initialization, local scope, legal operations, reachable exits, no use of references outside loan permissions, allocation/drop contracts. Validate before and after transformations; no backend access for an invalid graph. Produce deterministic MIR dumps and JSON diagnostics for tests.
 
-State after M6:
+State after M7:
 - A place is a local with any number of projections: field, element, or the referent of a reference. `Replace` stores an owner in a place that already has one. `Check` checks an index, or whether there is an object, earlier than the access, where C# does.
 - `Nullable(owner)` is a type of its own. The projection `NonNull` and the value `Unwrap` lead to the object, and both check for null at run time. `Take` moves an owner out of a place and leaves null, `IsNull` compares, and `Rebind` lets a reference go on to a part of what it refers to ([ADR-0014](decisions/ADR-0014-nullable-owners.md)).
 - `Hold` is a loan without a reference. It keeps an object, which C# has already loaded, in its place until the statement has used it, or, in the declaration of a reference, as long as that reference.
@@ -73,6 +73,7 @@ State after M6:
 - SS209 and SS210 are reported during lowering, because the MIR verifier rejects such programs. The analyses only run if there are none.
 - Three analyses run on MIR. `OwnershipAnalysis` tracks owners and the parts that were moved out of objects, and inserts frees. `BorrowAnalysis` tracks loans. `NullAnalysis` proves that there is an object before each use, and only runs if the other two find no error, because it relies on their rules. They share `ForwardAnalysis`, the fixed-point iteration.
 - The verifier checks types, owners and loans again, but neither the proofs about null nor the moved parts. An error there could end a program with a failure, or give it another result than on .NET, but no access to freed memory.
+- The collections of .NET are programs in the subset, embedded in the frontend and checked when a program uses one of them. `StandardLibrary` finds the implementation of a member of .NET by its exact signature, and lowering uses it in its place ([ADR-0023](decisions/ADR-0023-library.md)). The terminator `fail` ends the program with a message. Only the library contains it. The library compares and hashes values with the methods of its class `Values`, which lowering replaces by code for each type ([ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md)).
 - `ClassGroups` finds the classes whose objects can contain each other. The backend frees such objects in a loop, with one additional field per object as the link.
 
 ## Ownership analysis
@@ -89,7 +90,13 @@ Transfer:
 - Conditional ownership: conservatively reject if current drop handling cannot represent conditional liveness. When implemented use drop flags (initialize true on successful alloc/move in, false on move out/drop) and guarded cleanup per path, not unconditional free or leaking paths.
 - Drop elaboration includes normal return, block exits, break/continue and future exceptions. Verify drop order and exactly-once ownership destruction; drops should occur only after loans end. For POC free only memory, no user side effects.
 
-## Borrow analysis (lexical baseline, NLL later)
+## Borrow analysis
+Since M8, loans end at the last use of their reference ([ADR-0017](decisions/ADR-0017-lifetimes.md)). Lowering marks no end for local references. `ReferenceLiveness`, a backward fixed point over the control flow graph, inserts `storage_dead` after the last use on each path, and on the edges where a reference is no longer live. `BorrowAnalysis` stays a forward analysis: a reference holds the loan of its place and every loan of the references on the way to it, and a call result holds the loans of the arguments for references that are not `scoped`. The MIR verifier does not compute liveness; it checks the result like any other program, so a reference that ends too early is an error there.
+
+A lent object is a reference to the place of its owner, with a mark in its MIR type (`lent ref`, `lent in`). The MIR verifier forbids replacing, taking or writing that place, so the object stays with its owner. A method that lends null returns a reference to a constant null place. A lending method that callers use both ways becomes two MIR methods, one lending exclusively and one shared. `LentObjects` infers which methods lend and which uses need an exclusive loan, over the call graph like `MethodEffects`.
+
+The rest of this section is the original plan of M3.
+
 Represent loans independently of owner state. Each loan has place, kind Shared/Exclusive, originating span, scope, reference local or call. At conflict-check:
 1. determine overlapping places via conservative alias model; whole root overlaps all projections,
 2. reject read if overlapping exclusive loan, write/move/drop/new exclusive if any overlap, new shared if exclusive overlap,
@@ -97,7 +104,7 @@ Represent loans independently of owner state. Each loan has place, kind Shared/E
 4. reference cannot outlive referent or escape checker.
 At joins conservatively union possible loans, scoped exit kills matching loans only. Account for argument evaluation/order and conflicts across a complete invocation. A reference is not an owned allocation. Disallow copying exclusive reference handles initially. Full alias model must account for reference slots, projections, derefs, borrowed owners, temporary lifetimes and generic types as features expand; unknown overlap is conflict.
 
-For NLL milestone: compute backward liveness at program points, build region constraints (loan validity, outlives relationships, universal signature lifetimes), solve to fixed point; track both use-liveness and drop-liveness when destructors added. Model reborrows and expiration/invalidations; compare equivalent Rust compile tests. Do not implement NLL as simplistic last textual use. A precision improvement must not weaken soundness. Formalize inference/transfer rules in ADR before coding.
+For NLL milestone (done in M8 without region constraints, see ADR-0017): compute backward liveness at program points, build region constraints (loan validity, outlives relationships, universal signature lifetimes), solve to fixed point; track both use-liveness and drop-liveness when destructors added. Model reborrows and expiration/invalidations; compare equivalent Rust compile tests. Do not implement NLL as simplistic last textual use. A precision improvement must not weaken soundness. Formalize inference/transfer rules in ADR before coding.
 
 Concurrency is NOT part of initial POC. No threads, locks or sharing through statics. Later distinguish sendable ownership from shareable immutable/synchronized state (transitive structural capability model analogous to Rust Send/Sync), verified thread spawning/capture, atomics memory ordering, unsafe boundary. Borrow checking alone does not make arbitrary native/managed external calls race-free.
 

@@ -13,12 +13,23 @@ internal sealed record MethodBody(
     ImmutableArray<(IFieldSymbol Field, IOperation Value)> Initializers);
 
 /// <summary>What calling the methods of a program can change, directly or through other calls.</summary>
-internal sealed class MethodEffects
+internal sealed partial class MethodEffects
 {
-    private readonly HashSet<ISymbol> _exclusive;
-    private readonly HashSet<ISymbol> _replacingOwners;
+    private HashSet<ISymbol> _exclusive = new(SymbolEqualityComparer.Default);
+    private HashSet<ISymbol> _replacingOwners = new(SymbolEqualityComparer.Default);
 
     public MethodEffects(IReadOnlyCollection<MethodBody> bodies)
+    {
+        FindLending(bodies);
+
+        // Whether a ref variable only walks depends on whether the methods of structs that it calls change them. Those never
+        // lend, so a first round without walkers is right for them. The second round has the walkers.
+        Propagate(bodies);
+        FindWalkers(bodies);
+        Propagate(bodies);
+    }
+
+    private void Propagate(IReadOnlyCollection<MethodBody> bodies)
     {
         var exclusive = new Propagation();
         var replacing = new Propagation();
@@ -27,8 +38,11 @@ internal sealed class MethodEffects
             bool isConstructor = method.MethodKind == MethodKind.Constructor;
             foreach (var operation in body!.DescendantsAndSelf())
             {
-                bool isMoved = IsMoved(operation);
-                if ((isMoved ? operation : Changed(operation)) is { } place)
+                bool isMoved = IsMoved(operation, method);
+
+                // A returned reference that allows changes lends what it refers to exclusively, see ADR-0017.
+                var changed = operation is IReturnOperation { ReturnedValue: { } returned } && method.RefKind == RefKind.Ref ? returned : Changed(operation);
+                if ((isMoved ? operation : changed) is { } place)
                 {
                     if (!isConstructor && IsPartOfThis(place) && Setter(place) is null)
                     {
@@ -43,6 +57,21 @@ internal sealed class MethodEffects
 
                 foreach (var (callee, receiver) in Called(operation))
                 {
+                    if (EffectsInLibrary(callee) is { } known)
+                    {
+                        if (known.ReplacesOwner)
+                        {
+                            replacing.Add(method);
+                        }
+
+                        if (known.IsExclusive && !isConstructor && receiver is not null && IsPartOfThis(receiver))
+                        {
+                            exclusive.Add(method);
+                        }
+
+                        continue;
+                    }
+
                     replacing.AddCall(method, callee);
                     if (!isConstructor && receiver is not null && IsPartOfThis(receiver))
                     {
@@ -60,7 +89,7 @@ internal sealed class MethodEffects
     /// Whether an instance method changes its object or passes it on to something that can. It then borrows the object
     /// exclusively, while all others share it. C# has no syntax for this on classes, so it is inferred, see ADR-0009.
     /// </summary>
-    public bool IsExclusive(IMethodSymbol method) => _exclusive.Contains(method.OriginalDefinition);
+    public bool IsExclusive(IMethodSymbol method) => EffectsInLibrary(method)?.IsExclusive ?? _exclusive.Contains(method.OriginalDefinition);
 
     /// <summary>
     /// Whether an expression can store another object or array in an existing place. Outside of calls, only a whole
@@ -68,15 +97,27 @@ internal sealed class MethodEffects
     /// of that place.
     /// </summary>
     public bool MayReplaceOwner(IOperation expression) =>
-        expression.DescendantsAndSelf().SelectMany(Called).Any(c => _replacingOwners.Contains(c.Callee.OriginalDefinition));
+        expression.DescendantsAndSelf().SelectMany(Called).Any(c => EffectsInLibrary(c.Callee)?.ReplacesOwner ?? _replacingOwners.Contains(c.Callee.OriginalDefinition));
+
+    /// <summary>The library never calls the program, so its effects are the same for every program.</summary>
+    /// <param name="method">Of the program, of the library, or of .NET.</param>
+    private static (bool IsExclusive, bool ReplacesOwner)? EffectsInLibrary(IMethodSymbol method)
+    {
+        var implementation = StandardLibrary.Contains(method) ? method : PlatformMethods.IsVerified(method) ? null : StandardLibrary.FindMethod(method);
+        return implementation is null
+            ? null
+            : (StandardLibrary.Instance.Effects._exclusive.Contains(implementation.OriginalDefinition),
+               StandardLibrary.Instance.Effects._replacingOwners.Contains(implementation.OriginalDefinition));
+    }
 
     /// <summary>
     /// Whether the operation is a place from which the surrounding expression moves the owner, which leaves null there.
-    /// Everything that is not known to do something else with an owner moves it.
+    /// Everything that is not known to do something else with an owner moves it. A lent object is borrowed instead.
     /// </summary>
-    private static bool IsMoved(IOperation operation) =>
+    private bool IsMoved(IOperation operation, IMethodSymbol method) =>
         operation is IFieldReferenceOperation or IPropertyReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation
         && SubsetTypes.IsOwner(operation.Type)
+        && !IsLentContext(operation, method)
         && operation.Parent switch
         {
             IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
@@ -92,13 +133,14 @@ internal sealed class MethodEffects
         };
 
     /// <summary>The place that an operation writes or borrows exclusively.</summary>
-    private static IOperation? Changed(IOperation operation) => operation switch
+    private IOperation? Changed(IOperation operation) => operation switch
     {
         ISimpleAssignmentOperation { IsRef: true } => null, // Only lets a reference refer to a part of what it refers to now.
+        ISimpleAssignmentOperation { Target: ILocalReferenceOperation { Local: var local } } when IsLentLocal(local) => null, // The same.
         IAssignmentOperation assignment => assignment.Target, // Simple and compound.
         IIncrementOrDecrementOperation increment => increment.Target,
         IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument => argument.Value,
-        IVariableDeclaratorOperation { Symbol.RefKind: RefKind.Ref, Initializer.Value: { } value } => value,
+        IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol: { RefKind: RefKind.Ref } local }, Value: var value } when !IsWalker(local) => value,
         _ => null,
     };
 
@@ -108,7 +150,7 @@ internal sealed class MethodEffects
             : null;
 
     /// <summary>The methods that an operation can call, with their objects.</summary>
-    private static IEnumerable<(IMethodSymbol Callee, IOperation? Receiver)> Called(IOperation operation)
+    private IEnumerable<(IMethodSymbol Callee, IOperation? Receiver)> Called(IOperation operation)
     {
         switch (operation)
         {
@@ -150,12 +192,18 @@ internal sealed class MethodEffects
         _ => true,
     };
 
-    private static bool IsPartOfThis(IOperation place) => place switch
+    /// <summary>Also a part of an object that something on the way lends, see ADR-0017.</summary>
+    private bool IsPartOfThis(IOperation place) => place switch
     {
         IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } => true,
         IFieldReferenceOperation { Instance: { } container } => IsPartOfThis(container),
         IPropertyReferenceOperation { Instance: { } container } => IsPartOfThis(container),
         IArrayElementReferenceOperation element => IsPartOfThis(element.ArrayReference),
+        IInvocationOperation invocation when IsLending(invocation) =>
+            (invocation.Instance is { } receiver && IsPartOfThis(receiver))
+            || invocation.Arguments.Any(a => a.Parameter?.RefKind is RefKind.Ref or RefKind.In && IsPartOfThis(a.Value)),
+        IConversionOperation { Operand: var operand } => IsPartOfThis(operand),
+        ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && Initializer(local) is { } initializer => IsPartOfThis(initializer),
         _ => false,
     };
 

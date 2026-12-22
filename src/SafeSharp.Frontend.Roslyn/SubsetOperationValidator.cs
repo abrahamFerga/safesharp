@@ -31,7 +31,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return;
         }
 
-        bool supported = type.TypeKind == TypeKind.Enum || SubsetTypes.IsStruct(type) || SubsetTypes.IsOwnerClass(type)
+        bool supported = type.TypeKind == TypeKind.Enum || SubsetTypes.IsStruct(type) || SubsetTypes.IsClassOfProgram(type)
             || (type is { IsStatic: true, TypeKind: TypeKind.Class, IsFileLocal: false } && SubsetTypes.IsDeclaredHere(type));
         if (!supported)
         {
@@ -78,10 +78,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 IsExtern: false,
                 IsPartialDefinition: false,
                 IsVararg: false,
-                RefKind: RefKind.None,
+                RefKind: RefKind.None or RefKind.Ref or RefKind.RefReadOnly,
                 PartialDefinitionPart: null,
             }
-            || (method.MethodKind == MethodKind.Constructor && method.IsStatic))
+            || (method.MethodKind == MethodKind.Constructor && method.IsStatic)
+            || (method.RefKind != RefKind.None && method.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet)))
         {
             Unsupported($"this form of method '{method.Name}'", location);
         }
@@ -121,6 +122,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return;
         }
 
+        if (FindUnverified(operation) is { } member)
+        {
+            sink.UnverifiedCall(member, operation.Syntax.GetLocation());
+            return;
+        }
+
         if (Reject(operation) is { } reason)
         {
             Unsupported(reason, operation.Syntax.GetLocation());
@@ -132,6 +139,18 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             Validate(child);
         }
     }
+
+    /// <summary>A member that the library does not have, of a class that it has.</summary>
+    private static ISymbol? FindUnverified(IOperation operation) => operation switch
+    {
+        IObjectCreationOperation { Constructor: { } constructor } when IsInLibrary(constructor.ContainingType) =>
+            StandardLibrary.FindMethod(constructor) is null ? constructor : null,
+        IPropertyReferenceOperation { Property: var property } when IsInLibrary(property.ContainingType) =>
+            StandardLibrary.FindProperty(property) is null ? property : null,
+        _ => null,
+    };
+
+    private static bool IsInLibrary(INamedTypeSymbol type) => (StandardLibrary.FindClass(type) ?? StandardLibrary.FindStruct(type)) is not null;
 
     private void CheckLimit(string what, int count, int limit, string items, SyntaxToken identifier) =>
         CheckLimit(what, count, limit, items, identifier.GetLocation());
@@ -181,11 +200,14 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             IsExtern: false,
             IsRequired: false,
             IsPartialDefinition: false,
-            RefKind: RefKind.None,
+            RefKind: RefKind.None or RefKind.Ref or RefKind.RefReadOnly,
             ExplicitInterfaceImplementations.IsEmpty: true,
         };
+
+        // A property that returns a reference lends a place, so it can also lend an owner. One without a set accessor
+        // that returns an object or array lends it or gives it away, see ADR-0017.
         bool hasSupportedType = SubsetTypes.BackingField(property) is null
-            ? SubsetTypes.IsCopy(property.Type)
+            ? property.RefKind == RefKind.None && property.SetMethod is not null ? SubsetTypes.IsCopy(property.Type) : SubsetTypes.IsValue(property.Type)
             : IsFieldType(property.ContainingType, property.Type) && HasNoBodies(property);
         return isSupported && hasSupportedType ? null : $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' in this form";
     }
@@ -204,14 +226,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>The children to validate. Skips conversions that only exist in the operation tree.</summary>
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
     {
-        IForEachLoopOperation loop => [CollectionOf(loop), loop.Body],
+        IForEachLoopOperation loop => [LoopSource.Of(loop).Collection, loop.Body],
         _ when NullTest.Find(operation) is { Owner: var owner } => [owner],
         _ => operation.ChildOperations,
     };
-
-    /// <summary>The official compiler shows an array as converted to a collection interface, but does not convert it.</summary>
-    public static IOperation CollectionOf(IForEachLoopOperation loop) =>
-        loop.Collection is IConversionOperation { IsImplicit: true, OperatorMethod: null } conversion ? conversion.Operand : loop.Collection;
 
     private static bool IsInt(IOperation operation) => operation.Type?.SpecialType == SpecialType.System_Int32;
 
@@ -227,6 +245,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
         switch (operation)
         {
+            case IReturnOperation { Kind: OperationKind.Return, ReturnedValue: { Syntax.Parent: RefExpressionSyntax } returned }:
+                return RejectBorrow(returned);
+
             case IBlockOperation or IEmptyOperation:
             case IExpressionStatementOperation
             {
@@ -271,13 +292,15 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return SubsetTypes.HasDefault(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
 
             case IObjectCreationOperation creation:
-                return creation.Constructor is { } constructor && SubsetTypes.IsDeclaredHere(constructor.ContainingType)
+                return creation.Constructor is { } constructor
+                    && (SubsetTypes.IsDeclaredHere(constructor.ContainingType) || StandardLibrary.FindMethod(constructor) is not null)
                     && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsStruct(creation.Type))
                         ? null
                         : $"this form of creating '{creation.Type?.ToDisplayString()}'";
 
             case IObjectOrCollectionInitializerOperation initializer:
-                return initializer.Initializers.All(i => i is ISimpleAssignmentOperation { Target: IFieldReferenceOperation or IPropertyReferenceOperation { Arguments.IsEmpty: true } })
+                return initializer.Initializers.All(i => i is IInvocationOperation
+                    or ISimpleAssignmentOperation { Target: IFieldReferenceOperation or IPropertyReferenceOperation })
                     ? null
                     : "this form of initializer";
 
@@ -370,6 +393,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                     ? null
                     : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string";
 
+            case IExpressionStatementOperation { Operation: IDeconstructionAssignmentOperation }:
+                return "deconstruction into several variables";
+
             default:
                 return $"operation '{operation.Kind}'";
         }
@@ -437,7 +463,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         {
             { Name: "Length", IsIndexer: false, ContainingType.SpecialType: SpecialType.System_Array or SpecialType.System_String } => true,
             { IsIndexer: true, ContainingType.SpecialType: SpecialType.System_String } => reference.Arguments is [{ Value: var index }] && IsInt(index),
-            _ => SubsetTypes.IsDeclaredHere(property),
+            _ => SubsetTypes.IsDeclaredHere(property) || StandardLibrary.FindProperty(property) is not null,
         });
         return supported ? null : $"property '{property.ToDisplayString()}'";
     }
@@ -446,19 +472,33 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static bool CanRepeatArguments(IPropertyReferenceOperation reference) =>
         reference.Property.Parameters.All(p => p.RefKind == RefKind.None && SubsetTypes.IsCopy(p.Type));
 
-    private static string? RejectForEach(IForEachLoopOperation loop)
+    private string? RejectForEach(IForEachLoopOperation loop)
     {
-        var element = CollectionOf(loop).Type switch
+        var (collection, variables, members) = LoopSource.Of(loop);
+        ITypeSymbol[] elements = collection.Type switch
         {
-            IArrayTypeSymbol array when SubsetTypes.IsArray(array) => array.ElementType,
-            { SpecialType: SpecialType.System_String } => ((IVariableDeclaratorOperation)loop.LoopControlVariable).Symbol.Type,
-            _ => null,
+            IArrayTypeSymbol array when SubsetTypes.IsArray(array) => [array.ElementType],
+            { SpecialType: SpecialType.System_String } => [compilation.GetSpecialType(SpecialType.System_Char)],
+            { } type when SubsetTypes.IsOwner(type) && members is not null => [.. members.ItemsAt.Select(m => m.ReturnType)],
+            _ => [],
         };
-        return loop is { IsAsynchronous: false, LoopControlVariable: IVariableDeclaratorOperation { Symbol: { RefKind: RefKind.None } variable } }
-            && SymbolEqualityComparer.Default.Equals(element, variable.Type)
-            && (SubsetTypes.IsArray(CollectionOf(loop).Type) || variable.Type.SpecialType == SpecialType.System_Char)
-                ? null
-                : "foreach over anything other than the elements of an array or the characters of a string";
+        if (loop.IsAsynchronous || elements.Length == 0)
+        {
+            return "foreach over anything other than the elements of an array or collection or the characters of a string";
+        }
+
+        if (elements.Length != variables.Length || variables.Any(v => v?.RefKind is not (null or RefKind.None)))
+        {
+            return "this form of foreach; it needs one variable, or 'var (key, value)' for a dictionary";
+        }
+
+        return variables.Zip(elements).FirstOrDefault(p => p.First is not null && !HasType(p.First, p.Second)) is ({ } variable, { } element)
+            ? $"a foreach variable of type '{variable.Type.ToDisplayString()}' for elements of type '{element.ToDisplayString()}'; C# would convert each element"
+            : null;
+
+        // A struct of .NET is another symbol than its implementation.
+        static bool HasType(ILocalSymbol variable, ITypeSymbol type) =>
+            SymbolEqualityComparer.Default.Equals(StandardLibrary.FindStruct(variable.Type) ?? variable.Type, StandardLibrary.FindStruct(type) ?? type);
     }
 
     private static string? RejectUnary(IUnaryOperation unary)
@@ -516,11 +556,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         var method = invocation.TargetMethod;
         bool supported = invocation is { IsVirtual: false, ConstrainedToType: null }
-            && method is { MethodKind: MethodKind.Ordinary, RefKind: RefKind.None }
+            && method.MethodKind == MethodKind.Ordinary
+            && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && method.TypeArguments.All(SubsetTypes.HasDefault)
-            && (PlatformMethods.IsVerified(method) || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
+            && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && invocation.Arguments.Length == method.Parameters.Length;
-        return supported ? null : $"this form of call to '{method.ToDisplayString()}'";
+        return supported ? StandardLibrary.RejectElements(method) : $"this form of call to '{method.ToDisplayString()}'";
     }
 
     /// <summary>
@@ -561,7 +602,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static string? RejectBorrow(IOperation? place) => place switch
     {
         ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation => null,
-        _ => "borrowing anything other than a local, parameter, field or element",
+        IInvocationOperation { TargetMethod.RefKind: not RefKind.None } or IPropertyReferenceOperation { Property.RefKind: not RefKind.None } => null,
+        _ => "borrowing anything other than a local, parameter, field, element or a reference that a method returns",
     };
 
     private static string? RejectLocal(ILocalSymbol local)

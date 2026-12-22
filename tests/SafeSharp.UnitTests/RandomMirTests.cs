@@ -46,18 +46,28 @@ public class RandomMirTests
         Nullable,
     }
 
+    /// <param name="marksEnds">
+    /// Whether <see cref="ReferenceLiveness"/> decides where references end. Otherwise they end at random places, which
+    /// also tests programs that no frontend creates.
+    /// </param>
     [Theory]
-    [InlineData(Shape.Objects, 0, 500)]
-    [InlineData(Shape.Arrays, 0, 500)]
-    [InlineData(Shape.Nested, 0, 500)]
-    [InlineData(Shape.Objects, 2, 100)]
-    [InlineData(Shape.Arrays, 2, 100)]
-    [InlineData(Shape.Nested, 2, 100)]
-    [InlineData(Shape.Nested, 3, 50)]
-    [InlineData(Shape.Nullable, 0, 500)]
-    [InlineData(Shape.Nullable, 2, 100)]
-    [InlineData(Shape.Nullable, 3, 50)]
-    public void Analysis_is_exact_and_accepted_programs_are_memory_safe(Shape shape, int referenceCount, int minimumAccepted)
+    [InlineData(Shape.Objects, 0, 500, false)]
+    [InlineData(Shape.Arrays, 0, 500, false)]
+    [InlineData(Shape.Nested, 0, 500, false)]
+    [InlineData(Shape.Objects, 2, 100, false)]
+    [InlineData(Shape.Arrays, 2, 100, false)]
+    [InlineData(Shape.Nested, 2, 100, false)]
+    [InlineData(Shape.Nested, 3, 50, false)]
+    [InlineData(Shape.Nullable, 0, 500, false)]
+    [InlineData(Shape.Nullable, 2, 100, false)]
+    [InlineData(Shape.Nullable, 3, 50, false)]
+    [InlineData(Shape.Objects, 2, 100, true)]
+    [InlineData(Shape.Arrays, 2, 100, true)]
+    [InlineData(Shape.Nested, 2, 100, true)]
+    [InlineData(Shape.Nested, 3, 50, true)]
+    [InlineData(Shape.Nullable, 2, 100, true)]
+    [InlineData(Shape.Nullable, 3, 50, true)]
+    public void Analysis_is_exact_and_accepted_programs_are_memory_safe(Shape shape, int referenceCount, int minimumAccepted, bool marksEnds)
     {
         int firstSeed = Setting("SAFESHARP_MIR_SEED", 0);
         int count = Setting("SAFESHARP_MIR_COUNT", 4_000);
@@ -66,7 +76,7 @@ public class RandomMirTests
         int withoutProof = 0;
         for (int seed = firstSeed; seed < firstSeed + count; seed++)
         {
-            var outcome = Check(shape, referenceCount, seed);
+            var outcome = Check(shape, referenceCount, seed, marksEnds);
             accepted += outcome.IsAccepted ? 1 : 0;
             skipped += outcome.IsSkipped ? 1 : 0;
             withoutProof += outcome.NeedsProof ? 1 : 0;
@@ -95,7 +105,7 @@ public class RandomMirTests
         var statements = new Generator(new Random(seed), shape, referenceCount).Generate().Methods[0].Blocks.SelectMany(b => b.Statements).ToArray();
         Assert.Contains(statements, s => s is MirStatement.Rebind rebind
             && statements.Any(h => h is MirStatement.Assign { Value: MirRvalue.Hold hold } && hold.Place.Root == rebind.Reference));
-        Assert.True(Check(shape, referenceCount, seed).IsRun);
+        Assert.True(Check(shape, referenceCount, seed, marksEnds: false).IsRun);
     }
 
     /// <summary>
@@ -150,11 +160,17 @@ public class RandomMirTests
     /// <param name="NeedsProof">Whether the null analysis cannot prove the claims of an accepted program.</param>
     private readonly record struct Outcome(bool IsSkipped, bool IsRun, bool IsAccepted, bool NeedsProof);
 
-    private static Outcome Check(Shape shape, int referenceCount, int seed)
+    private static Outcome Check(Shape shape, int referenceCount, int seed, bool marksEnds)
     {
         var random = new Random(seed);
         var program = new Generator(random, shape, referenceCount).Generate();
         Assert.Empty(MirVerifier.CheckLowered(program));
+        if (marksEnds)
+        {
+            program = ReferenceLiveness.Run(program);
+            Assert.Empty(MirVerifier.CheckLowered(program));
+            CheckEnds(program, seed);
+        }
 
         var result = OwnershipAnalysis.Run(program);
         var diagnostics = result.Diagnostics.AddRange(BorrowAnalysis.Run(program));
@@ -223,6 +239,91 @@ public class RandomMirTests
 
         static HashSet<string> WithoutCertainty(IEnumerable<string> diagnostics) =>
             [.. diagnostics.Select(d => d.Replace(DiagnosticCodes.MaybeMoved, DiagnosticCodes.UseAfterMove, StringComparison.Ordinal))];
+    }
+
+    /// <summary>
+    /// Follows every path. Before every statement, something further on must be able to use each bound reference, and
+    /// after the end of a reference, nothing must. Holds end where the generator put it, and a reference has to last until
+    /// the end of every hold behind it.
+    /// </summary>
+    private static void CheckEnds(MirProgram program, int seed)
+    {
+        var method = program.Methods[0];
+
+        // By block and statement. The last one is the terminator.
+        var steps = method.Blocks
+            .Select(b => b.Statements
+                .Select(s => new MirBlock([s], new MirTerminator.Return()))
+                .Append(new MirBlock([], b.Terminator))
+                .Select(s => Steps(s, method).ToArray())
+                .ToArray())
+            .ToArray();
+        var references = method.Locals.Where(l => l.Type.IsReference).Select(l => l.Id).ToArray();
+        var heldThrough = steps.SelectMany(b => b).SelectMany(s => s).Where(s => s.Effect == Effect.Hold).ToLookup(s => s.Reference, s => s.Place.Root);
+        var visited = new HashSet<(int Block, long Bound)> { (0, 0) };
+        var pending = new Stack<(int Block, long Bound)>(visited);
+        while (pending.TryPop(out var state))
+        {
+            var (block, bound) = state;
+            for (int i = 0; i < steps[block].Length; i++)
+            {
+                LocalId[] ended = [.. steps[block][i].Where(s => s.Effect == Effect.End).Select(s => s.Place.Root).Where(references.Contains)];
+                bool isEnd = ended.Length > 0 && i < steps[block].Length - 1;
+                foreach (var reference in references.Where(r => (bound & (1L << r.Index)) != 0 && !isEnd))
+                {
+                    Assert.True(CanUse(reference, block, i), $"seed {seed}: {reference} should end before statement {i} of bb{block}\n{Print(program)}");
+                }
+
+                foreach (var step in steps[block][i].Where(s => s.Reference.Index > 0))
+                {
+                    bound |= 1L << step.Reference.Index;
+                }
+
+                foreach (var reference in ended)
+                {
+                    bound &= ~(1L << reference.Index);
+                    Assert.False(isEnd && CanUse(reference, block, i + 1), $"seed {seed}: {reference} ends too early in bb{block}\n{Print(program)}");
+                }
+            }
+
+            foreach (var successor in method.Blocks[block].Terminator.Successors)
+            {
+                if (visited.Add((successor.Index, bound)))
+                {
+                    pending.Push((successor.Index, bound));
+                }
+            }
+        }
+
+        bool CanUse(LocalId reference, int block, int statement)
+        {
+            var seen = new HashSet<int>();
+            var next = new Stack<(int Block, int Statement)>([(block, statement)]);
+            while (next.TryPop(out var start))
+            {
+                bool isBound = false;
+                foreach (var step in steps[start.Block].Skip(start.Statement).SelectMany(s => s))
+                {
+                    if (step.Effect == Effect.End ? heldThrough[step.Place.Root].Contains(reference) : step.Place.Root == reference)
+                    {
+                        return true;
+                    }
+
+                    if (step.Reference == reference)
+                    {
+                        isBound = true;
+                        break;
+                    }
+                }
+
+                foreach (var successor in method.Blocks[start.Block].Terminator.Successors.Where(b => !isBound && seen.Add(b.Index)))
+                {
+                    next.Push((successor.Index, 0));
+                }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>
@@ -855,8 +956,8 @@ public class RandomMirTests
     private static bool IsRelated(Place a, Place b) => a.Root == b.Root && a.Path.Zip(b.Path).All(p => p.First == p.Second);
 
     /// <param name="IsExact">
-    /// Whether every block always starts with the same references bound, each is bound when it is used or ended, none is
-    /// left at the end, and none ends before another one that was borrowed through it.
+    /// Whether every block always starts with the same references bound and the same loans, each reference is bound when it
+    /// is used or ended, none is left at the end, and none ends before a hold of something behind it.
     /// </param>
     /// <param name="Unproven">The uses of owners that can be null, if there are no other diagnostics.</param>
     private sealed record Expectation(string[] Diagnostics, bool IsExact, string[] Unproven)
@@ -1039,6 +1140,13 @@ public class RandomMirTests
 
         private const int MaximumStates = 4_000;
         private const int MaximumKeyLength = 500;
+        private const int MaximumReferences = 3;
+
+        /// <summary>The bits for all loans that one reference can hold.</summary>
+        private const long AllLoans = (1L << MaximumReferences) - 1;
+
+        /// <summary>The bit that says whether a reference holds the loan that another one, or it itself, was bound with.</summary>
+        private static long Loan(LocalId holder, LocalId origin) => 1L << (MaximumReferences * (holder.Index - FirstReference) + origin.Index - FirstReference);
 
         /// <summary>
         /// Returns null if there are too many combinations. Their number has no limit if a loop puts an object that is
@@ -1054,8 +1162,8 @@ public class RandomMirTests
             // For every use of an owner, whether some path reaches it with the owner live, and whether some path does without.
             var seen = new Dictionary<Step, (bool Live, bool Dead)>();
             bool isExact = true;
-            var visited = new HashSet<(int Block, long Live, long Bound, string Known)> { (0, 0, 0, new Knowledge().Key) };
-            var pending = new Stack<(int Block, long Live, long Bound, Knowledge Known)>([(0, 0, 0, new Knowledge())]);
+            var visited = new HashSet<(int Block, long Live, long Bound, long Held, string Known)> { (0, 0, 0, 0, new Knowledge().Key) };
+            var pending = new Stack<(int Block, long Live, long Bound, long Held, Knowledge Known)>([(0, 0, 0, 0, new Knowledge())]);
             while (pending.TryPop(out var state))
             {
                 if (visited.Count > MaximumStates || state.Known.Key.Length > MaximumKeyLength)
@@ -1063,7 +1171,7 @@ public class RandomMirTests
                     return null;
                 }
 
-                var (block, live, bound, known) = state;
+                var (block, live, bound, held, known) = state;
                 known = known.Branch(null, isNull: false);
                 foreach (var step in steps[block])
                 {
@@ -1085,14 +1193,23 @@ public class RandomMirTests
                     }
 
                     // A hold only protects the way to the owner, so it does not matter what happens inside the object.
-                    var loans = borrows.Where(b => (bound & (1L << b.Reference.Index)) != 0
+                    var loans = borrows.Where(b => Enumerable.Range(FirstReference, MaximumReferences).Any(h => (held & Loan(new LocalId(h), b.Reference)) != 0)
                         && (b.Effect == Effect.Hold ? b.Place.IsWithin(step.Place.WithoutNonNull())
                             : step.Effect == Effect.Hold ? step.Place.IsWithin(b.Place.WithoutNonNull())
                             : IsRelated(b.Place, step.Place))).ToArray();
                     if (step.Effect == Effect.End)
                     {
-                        isExact &= (bound & bit) != 0 && loans.Length == 0;
+                        isExact &= (bound & bit) != 0 && !loans.Any(l => l.Effect == Effect.Hold);
                         bound &= ~bit;
+                        held &= ~(Loan(root, new LocalId(FirstReference)) * AllLoans);
+                        foreach (var behind in borrows.Where(b => b.Place.Root == root))
+                        {
+                            for (int holder = FirstReference; holder < FirstReference + MaximumReferences; holder++)
+                            {
+                                held &= ~Loan(new LocalId(holder), behind.Reference);
+                            }
+                        }
+
                         continue;
                     }
 
@@ -1111,6 +1228,13 @@ public class RandomMirTests
                     {
                         isExact &= (bound & (1L << step.Reference.Index)) == 0;
                         bound |= 1L << step.Reference.Index;
+                        held |= Loan(step.Reference, step.Reference);
+                        if (step.Effect != Effect.Hold && IsReference(root, method))
+                        {
+                            // Everything that the other reference holds.
+                            long inherited = (held >> (MaximumReferences * (root.Index - FirstReference))) & AllLoans;
+                            held |= inherited << (MaximumReferences * (step.Reference.Index - FirstReference));
+                        }
                     }
 
                     if (IsReference(root, method))
@@ -1135,14 +1259,14 @@ public class RandomMirTests
                 foreach (var (position, successor) in method.Blocks[block].Terminator.Successors.Index())
                 {
                     var next = known.Branch(tested, isNull: position == 0);
-                    if (visited.Add((successor.Index, live, bound, next.Key)))
+                    if (visited.Add((successor.Index, live, bound, held, next.Key)))
                     {
-                        pending.Push((successor.Index, live, bound, next));
+                        pending.Push((successor.Index, live, bound, held, next));
                     }
                 }
             }
 
-            isExact &= visited.Select(v => (v.Block, v.Bound)).Distinct().GroupBy(v => v.Block).All(g => g.Count() == 1);
+            isExact &= visited.Select(v => (v.Block, v.Bound, v.Held)).Distinct().GroupBy(v => v.Block).All(g => g.Count() == 1);
             foreach (var (step, (live, _)) in seen.Where(s => s.Value.Dead))
             {
                 found.Add($"{(live ? DiagnosticCodes.MaybeMoved : DiagnosticCodes.UseAfterMove)} at {step.Line}");
@@ -1409,8 +1533,7 @@ public class RandomMirTests
                 return;
             }
 
-            var ended = Assert.IsType<Reference>(_variables.Cells[reference.Index]);
-            Assert.DoesNotContain(References(), r => ReferenceEquals(r.Parent, ended));
+            Assert.IsType<Reference>(_variables.Cells[reference.Index]);
             _variables.Cells[reference.Index] = null;
         }
 

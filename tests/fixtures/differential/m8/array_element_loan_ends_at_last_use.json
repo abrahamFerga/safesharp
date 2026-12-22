@@ -1,0 +1,9 @@
+{
+  "id": "array_element_loan_ends_at_last_use",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "rustExpected": "accept",
+  "expectedReason": "each element loan ends before the next one starts, and the array is read after both"
+}

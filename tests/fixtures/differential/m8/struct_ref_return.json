@@ -1,0 +1,9 @@
+{
+  "id": "struct_ref_return",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "rustExpected": "accept",
+  "expectedReason": "a method that returns a reference is declared next to methods with structs; rejected before M8"
+}

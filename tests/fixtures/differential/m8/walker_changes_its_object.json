@@ -1,0 +1,9 @@
+{
+  "id": "walker_changes_its_object",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 11,
+  "rustExpected": "accept",
+  "expectedReason": "a ref variable that calls a method that changes a struct, or to a part of which a ref variable is bound, changes the object, so the method always lends exclusively"
+}

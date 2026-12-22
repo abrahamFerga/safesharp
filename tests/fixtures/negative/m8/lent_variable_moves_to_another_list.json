@@ -1,0 +1,11 @@
+{
+  "id": "lent_variable_moves_to_another_list",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 64,
+  "rustExpected": "accept",
+  "expectedReason": "a variable with a lent object only moves on to a part of that object; Rust lets a reference move to another owner",
+  "conservative": true
+}

@@ -7,8 +7,8 @@ namespace SafeSharp.IntegrationTests;
 /// which variables are borrowed, and usually respects that, so that both valid programs and programs with a single
 /// mistake are common. Loops are bounded by counters that only the loop itself changes, and conditions are never constant.
 /// <para>
-/// In both programs, every reference is used once more at the end of its scope, because that is how long a loan lasts in
-/// SafeSharp, see ADR-0006.
+/// The generator decides at some point that it needs a reference no longer. Then its loan is over in both languages, see
+/// ADR-0017, unless the program uses the reference by mistake.
 /// </para>
 /// </summary>
 /// <param name="hasArrays">Whether owners own an array instead of an object. Such a program can fail at run time.</param>
@@ -33,11 +33,17 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
     private readonly List<Reference> _references = [];
     private readonly HashSet<string> _usable = [];
 
+    /// <summary>The references that the program should not use any more.</summary>
+    private readonly HashSet<string> _retired = [];
+
     /// <summary>Per variable: the number of shared loans, minus 1,000 for every exclusive one.</summary>
     private readonly Dictionary<string, int> _loans = [];
     private int _lines;
     private int _nextName;
     private int _loopDepth;
+
+    /// <summary>The number of references that are declared outside of the innermost loop, whose next iteration may need them.</summary>
+    private int _outerReferences;
     private string _returnType = "int";
 
     /// <summary>The same expression in both languages.</summary>
@@ -57,7 +63,7 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
 
     public OwnershipProgram Generate()
     {
-        Line(0, "using System;", "#![allow(warnings)] fn Hold<T>(reference: T) { }");
+        Line(0, "using System;", "#![allow(warnings)]");
         string[] classes = ["Box", "Tiny", "Large"];
         _random.Shuffle(classes);
         foreach (string name in classes)
@@ -210,7 +216,8 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
         Declare(2, isInt: false, "g", "n > 2");
         Statements(2, _random.Next(4, 10));
         Return(2);
-        Line(1, "}", EndScope(0) + "}");
+        EndScope(0);
+        Line(1, "}");
     }
 
     private void Line(int indent, string same) => Line(indent, same, same);
@@ -231,25 +238,26 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
     private void Return(int indent)
     {
         var value = _returnType == "int" ? Integer(1) : Owner(1);
-        string rust = _references.Count == 0
-            ? $"return {value.Rust};"
-            : $"{{ let result = {value.Rust}; {Hold(_references)}return result; }}";
-        Line(indent, $"return {value.CSharp};", rust);
+        Line(indent, $"return {value.CSharp};", $"return {value.Rust};");
     }
 
-    private static string Hold(IEnumerable<Reference> references) => string.Concat(references.Select(r => $"Hold({r.Name}); "));
-
-    /// <summary>Ends the loans of all references except the first ones, and returns their last uses in Rust.</summary>
-    private string EndScope(int firstCount)
+    /// <summary>Ends the loans of all references except the first ones.</summary>
+    private void EndScope(int firstCount)
     {
-        string uses = Hold(_references.Skip(firstCount));
         foreach (var reference in _references.Skip(firstCount))
         {
-            EndLoan(reference.Root, reference.IsExclusive);
+            Retire(reference);
         }
 
         _references.RemoveRange(firstCount, _references.Count - firstCount);
-        return uses;
+    }
+
+    private void Retire(Reference reference)
+    {
+        if (_retired.Add(reference.Name))
+        {
+            EndLoan(reference.Root, reference.IsExclusive);
+        }
     }
 
     private void StartLoan(string root, bool isExclusive) =>
@@ -280,7 +288,8 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
         Line(indent, "{");
         Statements(indent + 1, count);
         last?.Invoke();
-        Line(indent, "}", EndScope(references) + "}");
+        EndScope(references);
+        Line(indent, "}");
         _usable.ExceptWith(_owners.Skip(owners));
         _owners.RemoveRange(owners, _owners.Count - owners);
         _integers.RemoveRange(integers, _integers.Count - integers);
@@ -290,7 +299,7 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
     private void Statement(int indent)
     {
         bool canNest = indent < 5;
-        switch (_random.Next(21))
+        switch (_random.Next(24))
         {
             case 0 or 1:
                 string declared = $"v{_nextName++}";
@@ -380,6 +389,10 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
                     Line(indent, $"{assigned.CSharp} = {condition.CSharp};", $"{assigned.Rust} = {condition.Rust};");
                 }
 
+                break;
+
+            case 18 or 19 or 20 when _references.Skip(_outerReferences).Where(r => !_retired.Contains(r.Name)).ToArray() is { Length: > 0 } references:
+                Retire(references[_random.Next(references.Length)]);
                 break;
 
             default:
@@ -489,6 +502,8 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
             $"while ({counter} < {_random.Next(1, 4)}{(hasExtra ? $" && {extra.CSharp}" : "")})",
             $"while {counter} < 3{(hasExtra ? $" && {extra.Rust}" : "")}");
         _loopDepth++;
+        int outerReferences = _outerReferences;
+        _outerReferences = _references.Count;
         _integers.Add(new Scalar(counter, IsWritable: false, IsVariable: true));
 
         // A loop that consumes an outer owner is only valid if it puts one back, so usually do that.
@@ -503,6 +518,7 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
             Line(indent + 1, $"{counter} = {counter} + 1;");
         });
         _loopDepth--;
+        _outerReferences = outerReferences;
         _usable.IntersectWith(before);
     }
 
@@ -630,7 +646,7 @@ internal sealed class OwnershipProgramGenerator(int seed, bool hasArrays)
     private Code? Variable(List<Scalar> variables, Func<string, bool> isUsable, bool isWrite)
     {
         var valid = variables.Where(v => v.IsWritable || !isWrite).ToArray();
-        var candidates = _random.Next(MistakeRate) == 0 ? valid : valid.Where(v => !v.IsVariable || isUsable(v.Text.CSharp)).ToArray();
+        var candidates = _random.Next(MistakeRate) == 0 ? valid : valid.Where(v => v.IsVariable ? isUsable(v.Text.CSharp) : !_retired.Contains(v.Text.CSharp) || IgnoresLoan()).ToArray();
         return candidates.Length == 0 ? (Code?)null : candidates[_random.Next(candidates.Length)].Text;
     }
 

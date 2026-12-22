@@ -1,0 +1,10 @@
+{
+  "id": "list_too_large",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OutOfMemoryException",
+  "nativeFailure": "out of memory",
+  "expectedOutput": "before ",
+  "expectedReason": "no array can have this length"
+}

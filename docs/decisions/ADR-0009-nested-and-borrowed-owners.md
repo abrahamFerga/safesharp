@@ -1,6 +1,6 @@
 # ADR-0009: Nested, replaced and borrowed owners
 
-Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M5. Extends [ADR-0005](ADR-0005-ownership.md) and [ADR-0006](ADR-0006-borrowing.md) and replaces their rules where they differ.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M5. Extends [ADR-0005](ADR-0005-ownership.md) and [ADR-0006](ADR-0006-borrowing.md) and replaces their rules where they differ. [ADR-0017](ADR-0017-lifetimes.md) ends loans at their last use and infers lent objects in the way that this record infers methods that change their object.
 
 ## Context
 Until M4, an object could not contain another object, a function that only read an object had to take it and give it back, and a variable could not get a new object while it still had one. No realistic program can be written like that. ADR-0006 left reborrowing and loans of single fields open.

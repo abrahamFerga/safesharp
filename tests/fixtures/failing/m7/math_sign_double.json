@@ -1,0 +1,10 @@
+{
+  "id": "math_sign_double",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArithmeticException",
+  "nativeFailure": "not a number",
+  "expectedOutput": "0",
+  "expectedReason": "NaN has no sign"
+}

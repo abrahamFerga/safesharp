@@ -1,0 +1,10 @@
+{
+  "id": "returned_reference_from_parameter",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 40,
+  "expectedOutput": "105 35",
+  "rustExpected": "accept",
+  "expectedReason": "the second parameter is scoped, so the returned reference only borrows the first argument"
+}

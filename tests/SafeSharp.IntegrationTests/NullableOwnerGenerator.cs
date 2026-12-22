@@ -23,7 +23,7 @@ internal sealed class NullableOwnerGenerator(int seed)
     private const string Object = "Node";
     private const string Nullable = "Node?";
 
-    private static readonly Broken[] Mistakes = [Broken.Moved, Broken.Moved, Broken.Loaned, Broken.Loaned, Broken.Shared, Broken.NotOwned];
+    private static readonly Broken[] Mistakes = [Broken.Moved, Broken.Moved, Broken.Loaned, Broken.Loaned, Broken.Loaned, Broken.Loaned, Broken.Shared, Broken.NotOwned];
 
     /// <summary>
     /// Whether the program can move an owner out of a reference without assigning it again. SafeSharp reports the misuse
@@ -41,14 +41,17 @@ internal sealed class NullableOwnerGenerator(int seed)
     private readonly List<Variable> _scope = [];
     private readonly List<Loan> _loans = [];
 
+    /// <summary>The references that the program does not use any more.</summary>
+    private readonly HashSet<string> _retired = [];
+
+    /// <summary>The references whose loans a mistake broke. They are used later, which makes it a mistake in both languages.</summary>
+    private readonly HashSet<string> _broken = [];
+
     /// <summary>The variables and fields whose object may be gone.</summary>
     private HashSet<string> _moved = [];
 
     /// <summary>The places of type <c>Node?</c> that certainly have an object.</summary>
     private HashSet<string> _known = [];
-
-    /// <summary>The variables of the foreach loops around the current statement.</summary>
-    private readonly Stack<string> _iterators = [];
 
     /// <summary>Whether the current statement has moved something out of a field, or the value of such a move.</summary>
     private bool _hasMovedPart;
@@ -92,7 +95,8 @@ internal sealed class NullableOwnerGenerator(int seed)
     /// Whether the reference in the path has moved on. The loan is then one of the object before. Rust knows that, but
     /// for SafeSharp the same path is still the same place.
     /// </param>
-    private sealed record Loan(string Path, bool IsExclusive, int Depth, bool IsOutdated = false);
+    /// <param name="Holder">The reference whose use keeps the loan.</param>
+    private sealed record Loan(string Path, bool IsExclusive, int Depth, string? Holder = null, bool IsOutdated = false);
 
     private sealed record Function(string Name, string ReturnType, (string Type, Mode Mode)[] Parameters, bool IsLeaf);
 
@@ -283,7 +287,7 @@ internal sealed class NullableOwnerGenerator(int seed)
     private void Statement(int indent)
     {
         bool canNest = indent < MaxIndent;
-        switch (_random.Next(23))
+        switch (_random.Next(25))
         {
             case 0:
                 string name = NextName("v");
@@ -361,8 +365,12 @@ internal sealed class NullableOwnerGenerator(int seed)
                 Iterate(indent, array);
                 break;
 
-            case 21 when _scope.Where(v => v.Mode != Mode.Value && v.Type != "int").ToArray() is { Length: > 0 } references:
+            case 21 when _scope.Where(v => v.Mode != Mode.Value && v.Type != "int" && !_retired.Contains(v.Name)).ToArray() is { Length: > 0 } references:
                 MoveOn(indent, references[_random.Next(references.Length)]);
+                break;
+
+            case 22 or 23:
+                Retire();
                 break;
 
             default:
@@ -434,7 +442,7 @@ internal sealed class NullableOwnerGenerator(int seed)
             $"let mut {name}: {Reference(mode)}{RustType(type)} = {code.Rust};");
         var variable = new Variable(name, type, mode);
         _scope.Add(variable);
-        _loans.Add(new Loan(place.Path, mode == Mode.Exclusive, _scope.Count));
+        _loans.Add(new Loan(place.Path, mode == Mode.Exclusive, _scope.Count, name));
         return variable;
     }
 
@@ -494,7 +502,7 @@ internal sealed class NullableOwnerGenerator(int seed)
         _known.IntersectWith(knownAfterThen);
     }
 
-    /// <summary>Goes along a list with a reference, which is used until the end of the block.</summary>
+    /// <summary>Goes along a list with a reference, which the rest of the block can use.</summary>
     private void Walk(int indent)
     {
         if (Borrow(indent, Nullable) is not { } reference)
@@ -538,7 +546,6 @@ internal sealed class NullableOwnerGenerator(int seed)
         var code = Render(array, Access.Read);
         int loan = _loans.Count;
         _loans.Add(new Loan(array.Path, IsExclusive: false, Depth: 0));
-        _iterators.Push(name);
         Loop(indent, $"foreach (int {name} in {code.CSharp})", $"let a{name} = &{code.Rust}; for {name} in a{name}.iter()", inner =>
         {
             Line(inner, $"h = h * 3 + {name};", $"h = h * 3 + *{name};");
@@ -549,7 +556,6 @@ internal sealed class NullableOwnerGenerator(int seed)
 
             Block(inner, _random.Next(1, 5));
         });
-        _iterators.Pop();
         _loans.RemoveRange(loan, _loans.Count - loan);
     }
 
@@ -660,7 +666,6 @@ internal sealed class NullableOwnerGenerator(int seed)
 
     private void LeaveIteration(int indent)
     {
-        // Every reference is used after everything that breaks a rule on the way to the end of the loop.
         var (scope, before, after) = _loops.Peek();
         UseReferences(indent, scope);
         if (_moved.IsSubsetOf(before) && _random.Next(2) == 0)
@@ -669,18 +674,38 @@ internal sealed class NullableOwnerGenerator(int seed)
         }
         else
         {
-            // SafeSharp keeps the array of a loop until its end, even if no iteration follows.
-            Line(indent, "break;", string.Concat(_iterators.Select(i => $"let _ = a{i}.len(); ")) + "break;");
+            Line(indent, "break;", "break;");
             after.UnionWith(_moved);
         }
     }
 
-    /// <summary>Uses the references that are declared after the first ones of the scope, so that Rust keeps their loans.</summary>
+    /// <summary>
+    /// Stops using a reference, so that its loan ends, see ADR-0017. The next iteration of a loop may need the references
+    /// from outside, and other references may still refer to a part of the same object.
+    /// </summary>
+    private void Retire()
+    {
+        int outer = _loops.Count == 0 ? 0 : _loops.Peek().Scope;
+        var references = _scope.Skip(outer)
+            .Where(v => v.Name.StartsWith('r') && !_retired.Contains(v.Name) && !_broken.Contains(v.Name) && !_loans.Exists(l => RootOf(l.Path) == v.Name))
+            .ToArray();
+        if (references.Length > 0)
+        {
+            string name = references[_random.Next(references.Length)].Name;
+            _retired.Add(name);
+            _loans.RemoveAll(l => l.Holder == name);
+        }
+    }
+
+    /// <summary>Uses most of the references that are declared after the first ones of the scope.</summary>
     private void UseReferences(int indent, int outer)
     {
-        foreach (var reference in _scope.Skip(outer).Where(v => v.Name.StartsWith('r')).Reverse().ToArray())
+        foreach (var reference in _scope.Skip(outer).Where(v => v.Name.StartsWith('r') && !_retired.Contains(v.Name)).Reverse().ToArray())
         {
-            UseAtEnd(indent, reference);
+            if (_random.Next(4) != 0 || _broken.Contains(reference.Name))
+            {
+                UseAtEnd(indent, reference);
+            }
         }
     }
 
@@ -863,6 +888,7 @@ internal sealed class NullableOwnerGenerator(int seed)
         // An owner that can be null and is not proven to be an object is seldom asserted to be one.
         bool canFail = _random.Next(150) == 0;
         var places = _scope
+            .Where(v => !_retired.Contains(v.Name))
             .SelectMany(v => Parts(PlaceOf(v), 0))
             .Where(p => p.Type == type && (canFail || IsProven(p)))
             .Where(p => !p.Path.EndsWith('!') || isReceiver || (access != Access.Write && _known.Contains(p.Path[..^1])))
@@ -875,7 +901,18 @@ internal sealed class NullableOwnerGenerator(int seed)
             candidates = [.. places.Where(p => Check(p, access, isPutBack) == Broken.None)];
         }
 
-        return candidates.Length == 0 ? null : candidates[_random.Next(candidates.Length)];
+        if (candidates.Length == 0)
+        {
+            return null;
+        }
+
+        var chosen = candidates[_random.Next(candidates.Length)];
+        if (Check(chosen, access, isPutBack) == Broken.Loaned)
+        {
+            _broken.UnionWith(_loans.Where(l => (l.IsExclusive || access != Access.Read) && Overlap(l.Path, chosen.Path) && l.Holder is not null).Select(l => l.Holder!));
+        }
+
+        return chosen;
     }
 
     private bool IsProven(Place place)

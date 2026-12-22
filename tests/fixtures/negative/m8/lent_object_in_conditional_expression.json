@@ -1,0 +1,10 @@
+{
+  "id": "lent_object_in_conditional_expression",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "expectedReason": "conditional expressions that lend are not supported yet",
+  "diagnosticConstruct": "a conditional expression that lends an object"
+}

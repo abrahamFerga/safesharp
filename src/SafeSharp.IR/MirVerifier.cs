@@ -111,7 +111,7 @@ public static class MirVerifier
 
                 if (Errors.Count == before && isElaborated)
                 {
-                    MirOwnershipVerifier.Verify(method, Errors);
+                    MirOwnershipVerifier.Verify(program, method, Errors);
                 }
             }
 
@@ -144,7 +144,7 @@ public static class MirVerifier
 
                 foreach (var field in type.Fields)
                 {
-                    if (type.IsStruct ? !IsElement(field.Type) : !IsValue(field.Type))
+                    if (type.IsStruct ? !IsField(field.Type) : !IsValue(field.Type))
                     {
                         Errors.Add($"{type.Name}: field {field.Name} has invalid type {field.Type}");
                     }
@@ -178,7 +178,7 @@ public static class MirVerifier
         /// <summary>A type of fields, elements, return values and by-value variables.</summary>
         private bool IsValue(MirType? type) => type switch
         {
-            null => false,
+            null or { IsLent: true } => false,
 
             // The backend compares whole types, so a part that does not belong to the kind is never valid.
             { Class.Index: not 0 } when type.Kind is not (MirTypeKind.Struct or MirTypeKind.Owner) => false,
@@ -192,16 +192,31 @@ public static class MirVerifier
         };
 
         /// <summary>
-        /// A type of array elements and of struct fields. Both start as zero and are copied, so they can contain neither
-        /// owners nor a type without such a value.
+        /// A type of array elements. They start as zero, so they are values that can be copied and have such a value, or
+        /// objects that can be null, see ADR-0018.
         /// </summary>
-        private bool IsElement(MirType? type) => type is { HasDefault: true, IsCopy: true } && IsValue(type);
+        private bool IsElement(MirType? type) => IsField(type) || (type is { IsNullable: true, Element.Kind: MirTypeKind.Owner } && IsValue(type));
+
+        /// <summary>
+        /// A type of struct fields. They start as zero and are copied, so they can contain neither owners nor a type without
+        /// such a value.
+        /// </summary>
+        private bool IsField(MirType? type) => type is { HasDefault: true, IsCopy: true } && IsValue(type);
 
         /// <summary>An owner that always has an object or array.</summary>
         private static bool IsObject(MirType? type) => type is { IsOwner: true, IsNullable: false };
 
-        private bool IsVariable(MirType type) =>
-            IsValue(type) || type == MirType.Hold || (type.IsReference && type.Class == default && IsValue(type.Element));
+        private bool IsVariable(MirType type) => IsValue(type) || type == MirType.Hold || IsReturnedReference(type);
+
+        /// <summary>A lent reference stands for an object, so it refers to an owner, see ADR-0017.</summary>
+        private bool IsReturnedReference(MirType type) =>
+            type.IsReference && type.Class == default && IsValue(type.Element) && (!type.IsLent || type.Element!.IsOwner);
+
+        /// <summary>The object of a lent reference, which nothing can replace, move or take.</summary>
+        private static bool IsLentObject(MirMethod method, Place place) =>
+            place.Path is [MirProjection.Referent] or [MirProjection.Referent, MirProjection.NonNull]
+            && place.Root.Index >= 0 && place.Root.Index < method.Locals.Length
+            && method.Locals[place.Root.Index].Type.IsLent;
 
         private bool IsMethod(MethodId id) => id.Index >= 0 && id.Index < program.Methods.Length;
 
@@ -235,9 +250,14 @@ public static class MirVerifier
                 {
                     Errors.Add($"{method.Name}: local {local.Id} has invalid type {local.Type}");
                 }
+
+                if (local.IsScoped && !(local.Kind == MirLocalKind.Parameter && local.Type.IsReference))
+                {
+                    Errors.Add($"{method.Name}: local {local.Id} is scoped, but not a reference parameter");
+                }
             }
 
-            if (method.ReturnType != MirType.Void && !IsValue(method.ReturnType))
+            if (method.ReturnType != MirType.Void && !IsValue(method.ReturnType) && !IsReturnedReference(method.ReturnType))
             {
                 Errors.Add($"{method.Name}: invalid return type {method.ReturnType}");
             }
@@ -269,9 +289,17 @@ public static class MirVerifier
                     {
                         case MirStatement.Assign assign:
                             Expect(where, "assignment", TypeOfTarget(method, where, assign.Destination), TypeOf(method, where, assign.Value));
-                            if (assign.Value is MirRvalue.Borrow or MirRvalue.Hold && !bound.Add(assign.Destination.Root))
+                            if (assign.Value is MirRvalue.Borrow or MirRvalue.Hold or MirRvalue.LendNull)
                             {
-                                Errors.Add($"{where}: {assign.Destination} is bound by more than one statement");
+                                // Each return statement binds the returned reference.
+                                if (assign.Destination.Root != LocalId.Return && !bound.Add(assign.Destination.Root))
+                                {
+                                    Errors.Add($"{where}: {assign.Destination} is bound by more than one statement");
+                                }
+                            }
+                            else if (assign.Destination.IsLocal && IsLocal(method, assign.Destination.Root) && method.Locals[assign.Destination.Root.Index].Type.IsLoan)
+                            {
+                                Errors.Add($"{where}: {assign.Destination} can only be bound by a borrow");
                             }
 
                             break;
@@ -313,7 +341,7 @@ public static class MirVerifier
                     }
                 }
 
-                VerifyTerminator(method, where, block.Terminator);
+                VerifyTerminator(method, where, block.Terminator, bound);
             }
         }
 
@@ -321,17 +349,24 @@ public static class MirVerifier
             type.Kind is MirTypeKind.Bool or MirTypeKind.Char or MirTypeKind.String or MirTypeKind.Int32 or MirTypeKind.UInt32
                 or MirTypeKind.Int64 or MirTypeKind.UInt64;
 
-        private void VerifyTerminator(MirMethod method, string where, MirTerminator? terminator)
+        private void VerifyTerminator(MirMethod method, string where, MirTerminator? terminator, HashSet<LocalId> bound)
         {
             switch (terminator)
             {
                 case MirTerminator.Goto or MirTerminator.Return:
                     break;
+                case MirTerminator.Fail fail:
+                    if (!Enum.IsDefined(fail.Reason))
+                    {
+                        Errors.Add($"{where}: unknown failure {fail.Reason}");
+                    }
+
+                    break;
                 case MirTerminator.CondBranch branch:
                     Expect(where, "branch condition", MirType.Bool, TypeOf(method, where, branch.Condition));
                     break;
                 case MirTerminator.Call call:
-                    VerifyCall(method, where, call);
+                    VerifyCall(method, where, call, bound);
                     break;
                 default:
                     Errors.Add($"{where}: missing or unknown terminator");
@@ -347,7 +382,8 @@ public static class MirVerifier
             }
         }
 
-        private void VerifyCall(MirMethod method, string where, MirTerminator.Call call)
+        /// <param name="bound">The locals that a statement or call binds, which each reference may only be once.</param>
+        private void VerifyCall(MirMethod method, string where, MirTerminator.Call call, HashSet<LocalId> bound)
         {
             if (!IsMethod(call.Callee))
             {
@@ -376,6 +412,10 @@ public static class MirVerifier
                 else
                 {
                     Expect(where, "call result", TypeOfTarget(method, where, destination), callee.ReturnType);
+                    if (callee.ReturnType.IsReference && (!destination.IsLocal || destination.Root == LocalId.Return || !bound.Add(destination.Root)))
+                    {
+                        Errors.Add($"{where}: the reference that {callee.Name} returns needs a local of its own");
+                    }
                 }
             }
             else if (callee.ReturnType != MirType.Void)
@@ -409,6 +449,11 @@ public static class MirVerifier
             if (type is not null && !IsMutable(method, place))
             {
                 Errors.Add($"{where}: writes to {place}, which is read-only");
+            }
+
+            if (IsLentObject(method, place))
+            {
+                Errors.Add($"{where}: writes to {place}, which is a lent object");
             }
 
             if (type is not null && isReplaced != (type.IsOwner && !place.IsLocal))
@@ -562,16 +607,29 @@ public static class MirVerifier
                         return null;
                     }
 
+                    // Through an exclusive reference to a lent object that can be null, null could be stored in the
+                    // place that LendNull refers to.
                     if (!IsValue(referent)
                         || IsCharacter(method, borrow.Place)
                         || (borrow.IsExclusive && !IsMutable(method, borrow.Place))
-                        || (borrow.IsWidened && (borrow.IsExclusive || !IsObject(referent))))
+                        || (borrow.IsWidened && ((borrow.IsExclusive && !borrow.IsLent) || !IsObject(referent)))
+                        || (borrow.IsLent && !referent.IsOwner)
+                        || (borrow.IsExclusive && !borrow.IsLent && referent.IsNullable && IsLentObject(method, borrow.Place)))
                     {
                         Errors.Add($"{where}: {borrow.Place} cannot be borrowed");
                         return null;
                     }
 
-                    return MirType.Reference(borrow.IsWidened ? MirType.Nullable(referent) : referent, borrow.IsExclusive);
+                    return MirType.Reference(borrow.IsWidened ? MirType.Nullable(referent) : referent, borrow.IsExclusive, borrow.IsLent);
+
+                case MirRvalue.LendNull lent:
+                    if (!lent.Referent.IsNullable || !IsValue(lent.Referent))
+                    {
+                        Errors.Add($"{where}: lends null of type {lent.Referent}");
+                        return null;
+                    }
+
+                    return MirType.Reference(lent.Referent, lent.IsExclusive, isLent: true);
 
                 case MirRvalue.Hold hold:
                     if (TypeOf(method, where, hold.Place) is { } held && (!held.IsOwner || hold.Place != hold.Place.WithoutNonNull()))
@@ -583,7 +641,9 @@ public static class MirVerifier
 
                 case MirRvalue.Take take:
                     var taken = TypeOf(method, where, take.Place);
-                    if (taken is not null && (!taken.IsNullable || take.Place.IsLocal || !IsMutable(method, take.Place)))
+                    // Nothing can leave a gap in an array, see ADR-0018.
+                    if (taken is not null && (!taken.IsNullable || take.Place.IsLocal || !IsMutable(method, take.Place) || IsLentObject(method, take.Place)
+                        || take.Place.Path.Any(p => p is MirProjection.Index)))
                     {
                         Errors.Add($"{where}: takes {take.Place} of type {taken}");
                     }
@@ -852,7 +912,7 @@ public static class MirVerifier
                 MirRvalue.Hold hold => Read(hold.Place),
                 MirRvalue.Take take => Read(take.Place),
                 MirRvalue.IsNull test => Read(test.Place),
-                MirRvalue.ReadInput or MirRvalue.Wrap or MirRvalue.Unwrap => [],
+                MirRvalue.ReadInput or MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.LendNull => [],
                 _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
             };
 
@@ -871,7 +931,7 @@ public static class MirVerifier
                 MirTerminator.CondBranch branch => ReadAll([branch.Condition]),
                 MirTerminator.Call call => ReadAll(call.Arguments).Concat(call.Destination is { } destination ? Write(destination) : []),
                 MirTerminator.Return when method.ReturnType.IsCopy => [(LocalId.Return, false)],
-                MirTerminator.Return or MirTerminator.Goto => [],
+                MirTerminator.Return or MirTerminator.Goto or MirTerminator.Fail => [],
                 _ => throw new InvalidOperationException($"Unknown terminator {block.Terminator.GetType().Name}."),
             });
         }

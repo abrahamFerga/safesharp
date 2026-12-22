@@ -1,0 +1,10 @@
+{
+  "id": "list_read_at_count",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "before ",
+  "expectedReason": "the capacity is larger, but there are only two elements"
+}

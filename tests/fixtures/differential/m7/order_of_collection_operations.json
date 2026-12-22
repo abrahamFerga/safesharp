@@ -1,0 +1,9 @@
+{
+  "id": "order_of_collection_operations",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "abcdefgh3ijklmnopqr33\r\n8 5 7 8 4 s13 10 20\r\n1 16 False 0 True 0\r\n",
+  "expectedReason": "operands, indexes and elements are evaluated in the order of C#"
+}

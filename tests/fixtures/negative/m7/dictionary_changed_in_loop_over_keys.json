@@ -1,0 +1,9 @@
+{
+  "id": "dictionary_changed_in_loop_over_keys",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 11,
+  "expectedReason": "the keys are a part of the dictionary"
+}

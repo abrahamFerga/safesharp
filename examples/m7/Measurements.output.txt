@@ -1,0 +1,28 @@
+no measurements
+nothing to take back
+added as number 1
+added as number 1
+added as number 1
+added as number 2
+added as number 5
+5 from -7.00 to 100.12, mean 22.42, median 3.25, deviation 39.34
+removed
+4 from -7.00 to 12.50, mean 3.00, median 3.25, deviation 6.90
+there is no such measurement
+taken back
+taken back
+4 from -7.00 to 12.50, mean 3.00, median 3.25, deviation 6.90
+added as number 2
+added as number 6
+removed
+5 from 0.00 to 41.00, mean 12.00, median 3.25, deviation 15.09
+taken back
+taken back
+taken back
+taken back
+taken back
+taken back
+taken back
+nothing to take back
+no measurements
+unknown command x

@@ -1,0 +1,9 @@
+{
+  "id": "math_functions",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "integers 7047826505880237892\r\ntruncate 11151254741792246339\r\nfloor 4278635915040946011\r\nceiling 8383892550229972903\r\nround 3640919881964188602\r\nsqrt 12388558521332743663\r\nsteps 6062074858442063357\r\npairs 13548063921910522482\r\nclamp 2856526579801613167\r\n2 200 97 5 1\r\n",
+  "expectedReason": "every function gives the same bits as on .NET for all pairs of interesting values"
+}

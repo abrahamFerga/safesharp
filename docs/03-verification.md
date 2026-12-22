@@ -58,8 +58,19 @@ M6:
 - references that move on along lists and trees; objects that the rest of an expression would replace.
 - lists, trees and groups of classes that contain each other: no leak, no double free, and no stack use that depends on their size.
 - failing programs: `null reference` at the same moment as on .NET. No accepted program without `!` ends like that.
+M7:
+- every public member of the library has the signature of .NET. Every member runs on .NET and natively, at its limits and after them.
+- `Math`: every function for all pairs (`Clamp`: triples) of interesting values, compared bit by bit, including NaN, infinities and negative zero.
+- random sequences of operations on collections with several element types: elements and capacity after every step, and the failure at the end, are the same as on .NET. The checked heap finds no access outside of an object and no leak.
+- the order of loops over dictionaries and sets is the one of .NET after random insertions and removals.
+- members that are not supported are rejected with SS206; changing a collection in its own loop is rejected.
+M8:
+- loans that end at the last use on one path but not on another, in loops, after `break` and `return`, and through references that move on; the MIR verifier rejects references that end too early.
+- returned references from every kind of argument, `scoped` and not, through properties and indexers; every way in which a returned reference could outlive what it refers to is rejected with SS203.
+- lent objects from methods, properties, indexers and recursion, used shared and exclusive, stored in variables that move on; giving them away, replacing them, changing them through shared access, and changing their owner while they are used are rejected.
+- rustc gets an equivalent program for each fixture where one exists and agrees with its verdict, or the fixture says why SafeSharp is stricter. Random programs still agree with rustc now that loans end at their last use.
 Later:
-- structs deep Copy, non-copy owner fields, partial initialization; nested/drop paths; generics, reborrows, NLL region constraints, FFI validation, exception cleanup, concurrency/capability tests.
+- structs deep Copy, non-copy owner fields, partial initialization; nested/drop paths; generics, FFI validation, exception cleanup, concurrency/capability tests.
 
 Property-based tests: generate small well-typed supported programs (bounded loops and inputs, reproducible seeds), run C# vs native O0/O3; malformed/negative mutants (add use-after-move, conflicting borrow, scope escape). Minimize counterexamples, preserve seed and regression source. Generate MIR directly to stress dataflow solver separately. Time bound all fuzz runs. Do not execute arbitrary downloaded tests with unrestricted permissions; filter harnesses and isolate untrusted executables.
 

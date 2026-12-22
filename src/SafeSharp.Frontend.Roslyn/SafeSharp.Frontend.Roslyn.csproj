@@ -4,5 +4,6 @@
     <ProjectReference Include="../SafeSharp.Analysis/SafeSharp.Analysis.csproj" />
     <ProjectReference Include="../SafeSharp.IR/SafeSharp.IR.csproj" />
     <InternalsVisibleTo Include="SafeSharp.UnitTests" />
+    <EmbeddedResource Include="../SafeSharp.Library/*.cs" LogicalName="library/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

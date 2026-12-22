@@ -1,0 +1,9 @@
+{
+  "id": "list_from_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 8,
+  "expectedReason": "a constructor that is not among the supported members"
+}

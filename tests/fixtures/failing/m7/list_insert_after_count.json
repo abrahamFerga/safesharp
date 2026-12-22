@@ -1,0 +1,10 @@
+{
+  "id": "list_insert_after_count",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "3",
+  "expectedReason": "inserting at the end is possible, after it is not"
+}

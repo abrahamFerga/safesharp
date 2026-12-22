@@ -1,0 +1,18 @@
+shelf 0: 101x9 105x4 115x3 128x5 129x9 138x6 (last 138)
+shelf 1: 105x4 106x4 115x8 121x6 127x7 136x4 139x6 (last 139)
+shelf 2: 108x10 111x4 112x6 113x5 117x4 118x3 132x5 136x8 (last 136)
+order for 2 of 139: 2
+order for 6 of 112: 6
+order for 6 of 127: 6
+order for 1 of 118: 1
+order for 1 of 138: 1
+order for 4 of 118: 2
+order for 6 of 129: 6
+order for 4 of 128: 4
+order for 1 of 105: 1
+order for 1 of 129: 1
+order for 5 of 132: 5
+shelf 0: 108x10 111x4 113x5 117x4 136x8 (last 136)
+shelf 1: 101x9 105x7 106x4 115x11 121x6 127x1 128x1 129x2 136x4 138x5 139x4 (last 139)
+shelf 2:
+received 120, sold 35, emptied 3, moved 11

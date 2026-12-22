@@ -1,0 +1,9 @@
+{
+  "id": "lent_object_part_passed_by_ref",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 33,
+  "expectedOutput": "11 22\r\n",
+  "expectedReason": "passing a part of a lent object by ref changes it, so the call lends exclusively"
+}

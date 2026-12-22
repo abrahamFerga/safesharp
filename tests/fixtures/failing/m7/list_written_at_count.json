@@ -1,0 +1,10 @@
+{
+  "id": "list_written_at_count",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "next ",
+  "expectedReason": "the value is evaluated before the index is checked"
+}

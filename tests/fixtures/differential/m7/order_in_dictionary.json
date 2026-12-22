@@ -1,0 +1,9 @@
+{
+  "id": "order_in_dictionary",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1:10 2:20 3:30 4:40 5:50 6:60 7:70 1 2 3 5 7\r\n1:10 100:1 4:40 200:2 6:60 7:70 1 100 200 6\r\n1:10 300:4 100:1 4:3 200:2 6:60 7:70 400:5 1 300 100 200 8\r\n300:4 100:1 4:3 200:2 6:60 7:70 300 100 200 6\r\n9:6 8:7 9 8 2\r\n0\r\n6:9 7:8 2\r\n2000 4571540886500091992\r\n",
+  "expectedReason": "the order of a loop depends on insertions and removals only, as in .NET"
+}

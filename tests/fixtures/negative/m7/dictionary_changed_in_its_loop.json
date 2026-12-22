@@ -1,0 +1,9 @@
+{
+  "id": "dictionary_changed_in_its_loop",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 11,
+  "expectedReason": ".NET allows it for a key that exists, but SafeSharp does not know that"
+}

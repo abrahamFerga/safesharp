@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace SafeSharp.Frontend.Roslyn;
 
@@ -34,9 +35,30 @@ internal static class SubsetTypes
             IsFileLocal: false,
             ContainingType: null,
             AllInterfaces.IsEmpty: true,
-        } && IsDeclaredHere(type) && HasSupportedArguments(type);
+        } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && HasSupportedArguments(type);
 
-    public static bool IsOwnerClass(ITypeSymbol? type) =>
+    /// <summary>A class of the program, or one of .NET that the library implements.</summary>
+    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && HasSupportedArguments(found) && HasSupportedKeys(found));
+
+    /// <summary>Whether a class of the library needs no keys, or has some that can be compared and hashed.</summary>
+    public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name is not ("Dictionary" or "HashSet") || CanBeKey(type.TypeArguments[0]);
+
+    /// <summary>
+    /// Whether SafeSharp knows how .NET compares two values. Equal structs have equal fields, because structs cannot
+    /// define anything else in the subset.
+    /// </summary>
+    public static bool CanBeCompared(ITypeSymbol? type) => IsScalar(type) || AllFields(type, CanBeCompared);
+
+    /// <summary>As in Rust, floating-point numbers cannot be keys: zero has two representations, and NaN has many.</summary>
+    public static bool CanBeKey(ITypeSymbol? type) => (IsScalar(type) && !IsFloating(type)) || AllFields(type, CanBeKey);
+
+    /// <summary>The result of sorting is only unique if equal values cannot be told apart.</summary>
+    public static bool CanBeSorted(ITypeSymbol? type) => IsScalar(type) && !IsFloating(type);
+
+    private static bool AllFields(ITypeSymbol? type, Func<ITypeSymbol, bool> condition) =>
+        IsStruct(type) && InstanceFields(StandardLibrary.FindStruct(type) ?? (INamedTypeSymbol)type!).All(f => condition(f.Type));
+
+    public static bool IsClassOfProgram(ITypeSymbol? type) =>
         type is INamedTypeSymbol
         {
             TypeKind: TypeKind.Class,
@@ -50,7 +72,34 @@ internal static class SubsetTypes
             AllInterfaces.IsEmpty: true,
         } && IsDeclaredHere(type) && HasSupportedArguments(type);
 
-    public static bool IsArray(ITypeSymbol? type) => type is IArrayTypeSymbol { IsSZArray: true } array && HasDefault(array.ElementType);
+    /// <summary>An array of values that can be copied, or of objects of a class of the program, see ADR-0018.</summary>
+    public static bool IsArray(ITypeSymbol? type) =>
+        type is IArrayTypeSymbol { IsSZArray: true } array && (HasDefault(array.ElementType) || IsObjectElement(array.ElementType));
+
+    /// <summary>
+    /// The element type of an array of objects. A new array has null in every element, so it says that it can be null. The
+    /// library and arrays of arrays are not supported yet.
+    /// </summary>
+    public static bool IsObjectElement(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated && IsClassOfProgram(type);
+
+    /// <summary>An array of objects whose element type says that it cannot be null, which a new array contradicts.</summary>
+    public static bool LacksQuestionMark(ITypeSymbol? type) =>
+        type is IArrayTypeSymbol { IsSZArray: true, ElementType: var element } && element.NullableAnnotation != NullableAnnotation.Annotated && IsClassOfProgram(element);
+
+    /// <summary>
+    /// An element of an array of objects, or a part of the object in one. It stays where it is, so reading it borrows it,
+    /// see ADR-0018.
+    /// </summary>
+    public static bool IsInObjectArray(IOperation place) => place switch
+    {
+        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsObjectElement(array.ElementType),
+        IFieldReferenceOperation { Instance: { } container } => IsInObjectArray(container),
+        IPropertyReferenceOperation { Instance: { } container, Property: var property } =>
+            BackingField(property.OriginalDefinition) is not null && IsInObjectArray(container),
+        IConversionOperation { IsImplicit: true, Operand: var operand } => IsInObjectArray(operand),
+        IParenthesizedOperation { Operand: var operand } => IsInObjectArray(operand),
+        _ => false,
+    };
 
     public static bool IsOwner(ITypeSymbol? type) => IsOwnerClass(type) || IsArray(type);
 

@@ -1,0 +1,10 @@
+{
+  "id": "list_capacity_below_count",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "3",
+  "expectedReason": "the capacity can be equal to the number of elements, not less"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "walker_from_in_parameter_changed",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 34,
+  "expectedReason": "the method only has shared access to what it lends, because its ref variable starts at an 'in' parameter"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "lent_through_parameters",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 45,
+  "rustExpected": "accept",
+  "expectedReason": "static methods lend objects of the lists that they get by reference, shared or exclusive"
+}
