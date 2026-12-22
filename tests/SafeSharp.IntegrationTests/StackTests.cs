@@ -5,8 +5,6 @@ namespace SafeSharp.IntegrationTests;
 /// <summary>Recursion uses the stack of the operating system, which ends a program that needs more, see ADR-0010.</summary>
 public class StackTests
 {
-    private const int StackOverflow = unchecked((int)0xC00000FD);
-
     public static TheoryData<int> Levels => [0, 3];
 
     /// <summary>The object and the array must be freed after the call, so no optimization turns the recursion into a loop.</summary>
@@ -152,7 +150,7 @@ public class StackTests
 
         var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit);
 
-        Assert.Equal((StackOverflow, $"start{HostTarget.LineEnd}", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+        Assert.Equal((HostTarget.StackExhaustion, $"start{HostTarget.LineEnd}", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
     /// <summary>
@@ -184,6 +182,6 @@ public class StackTests
 
         var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit);
 
-        Assert.Equal((StackOverflow, "", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+        Assert.Equal((HostTarget.StackExhaustion, "", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 }
