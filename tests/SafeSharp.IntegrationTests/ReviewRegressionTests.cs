@@ -287,6 +287,64 @@ public class ReviewRegressionTests
         Assert.Equal(["p.cs", "p.mir"], Directory.GetFileSystemEntries(directory.PathOf("src")).Select(Path.GetFileName).Order());
     }
 
+    /// <summary>
+    /// rename(2) replaces whatever the path names. As root, -o /dev/null would replace the device with a regular file,
+    /// and -o /dev/stdout the link. Only a regular file or nothing may be replaced. Here a FIFO, a socket, a folder, and a
+    /// link to /dev/null, which the rename would replace as a link, without harm to /dev/null.
+    /// </summary>
+    [Theory]
+    [InlineData("emit-mir", "fifo")]
+    [InlineData("emit-llvm", "fifo")]
+    [InlineData("build", "fifo")]
+    [InlineData("emit-mir", "socket")]
+    [InlineData("build", "socket")]
+    [InlineData("emit-mir", "folder")]
+    [InlineData("emit-llvm", "device")]
+    [InlineData("build", "device")]
+    public void Linux_output_that_is_not_a_regular_file_is_refused(string command, string kind)
+    {
+        HostTarget.RequireLinux("FIFOs, sockets and devices on Linux");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string output = directory.PathOf(kind);
+        using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+        switch (kind)
+        {
+            case "fifo":
+                var made = ProcessRunner.Run("/usr/bin/mkfifo", [output], TimeSpan.FromMinutes(1));
+                Assert.True(made.Succeeded, made.AllOutput);
+                break;
+            case "socket":
+                socket.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(output));
+                break;
+            case "folder":
+                Directory.CreateDirectory(output);
+                break;
+            default:
+                File.CreateSymbolicLink(output, "/dev/null");
+                break;
+        }
+
+        string[] before = Entries(directory);
+        string type = FileType(output);
+
+        var result = SafeSharpCli.RunIn(directory.Root, command, "p.cs", "-o", kind);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal($"error SS300: the output file '{output}' exists and is not a regular file", result.StandardError.Trim());
+        Assert.Equal(Valid, File.ReadAllText(source));
+        Assert.Equal(before, Entries(directory));
+        Assert.Equal(type, FileType(output));
+    }
+
+    /// <summary>The type of a file as stat(1) names it, without following a link.</summary>
+    private static string FileType(string path)
+    {
+        var stat = ProcessRunner.Run("/usr/bin/stat", ["-c", "%F", path], TimeSpan.FromMinutes(1));
+        Assert.True(stat.Succeeded, stat.AllOutput);
+        return stat.StandardOutput.Trim();
+    }
+
     /// <summary>Every file and folder below the directory, without following links, with the target of each link.</summary>
     private static string[] Entries(TempDirectory directory) =>
         [.. new DirectoryInfo(directory.Root)
