@@ -102,8 +102,16 @@ Each fix was reviewed by a separate agent that had not written it. The first rev
 - `SafeSharp.UnitTests`: 586 passed, 0 failed, 0 skipped of 586. On f2a544b: 582. New: the two rows of the regression theory and the two of the theory on a null way.
 - `SafeSharp.IntegrationTests`: 1,377 passed, 0 failed, 15 skipped of 1,392. On f2a544b: 1,372, 0 and 15 of 1,387. New: the fixture in the differential and the checked-heap tests, the two regression rows, and the generator's self-check. The 15 skipped tests are Windows-only and say so ("Windows only: ..."); they are not counted as passed.
 
+## The full suite on Windows, reported by another session
+The session "Cloud VM test capacity" ran this on the owner's Windows machine and reported it; it was not run or checked here.
+- `dotnet test SafeSharp.slnx --disable-build-servers --logger trx` in a clean detached checkout of 590361f, 2026-12-22 12:52 to 13:01 UTC, on at most 16 of 32 logical processors. Windows 11 x64, .NET SDK 10.0.401, LLVM 19.1.0, MSVC link.exe, rustc as pinned.
+- `SafeSharp.UnitTests`: 586 passed, 0 failed, 0 skipped of 586.
+- `SafeSharp.IntegrationTests`: 1,231 passed, 0 failed, 161 skipped of 1,392. All 161 skipped tests are "Linux only:", the same as in a Windows run of the trial merge 44552f0, whose src, tests, tools, examples and SafeSharp.slnx trees equal f2a544b's (582 unit tests; 1,226 passed, 0 failed, 161 skipped of 1,387).
+- Compared test by test with that run: 4 unit tests and 5 integration tests were added, all passed; none was removed, and no outcome changed.
+- The command sets no seeds, so the random tests ran only their default seeds there. The scaled runs above were on Linux only.
+
 ## Open questions for the owner
-- Push: this session may push only to `claude/beautiful-clarke-cxjkqk`, and a request from another session cannot extend that, so the commits are local. They apply to f2a544b; a patch was handed over with the report.
+- Push: answered. The commits were first kept local, because this session could push only to `claude/beautiful-clarke-cxjkqk` and a request from another session cannot extend that, and a patch was handed over with the report. The owner then approved pushing this branch, which was pushed at 590361f. The trial merges under it, c7ed99d and f2a544b, went with it; their messages still say "not pushed".
 - ADR-0009 does not list moves among the things that make a method change its object; ADR-0014 does. The code follows ADR-0014. Should ADR-0009 say so too?
 - The follow-on SS209 of seed 4,680 is correct but may confuse: should a move that is already rejected (SS210) still make a method count as changing its object?
 - `NullableOwnerGenerator` keeps moves of values that it does not write, on purpose ("only counts as moved"). The review saw that this can mark a reference as moved in about one seed in 30,000. It did not cause a failure here. `OwnershipProgramGenerator` drops values in three places, which is harmless there because its Rust programs use every reference anyway.
