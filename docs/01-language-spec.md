@@ -115,7 +115,7 @@ References:
 Freeing a structure of any size and shape needs no stack.
 
 ### M7 the basic .NET library
-[ADR-0015](decisions/ADR-0015-library.md) and [ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md) have the lists of members, the reasons and details.
+[ADR-0023](decisions/ADR-0023-library.md) and [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md) have the lists of members, the reasons and details.
 
 - `List<T>`, `Stack<T>` and `Queue<T>` of `System.Collections.Generic`, where `T` is a number, `bool`, `char`, an enum, a struct of the program, or a `KeyValuePair<K, V>` of these. More functions of `System.Math`.
 - Every member has the results, effects and failures of .NET, also the capacity of a list. All other members are rejected (SS206).

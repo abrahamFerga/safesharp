@@ -18,5 +18,5 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0012](ADR-0012-structs-and-classes.md) | Structs, classes and their members |
 | [ADR-0013](ADR-0013-generics.md) | Generics |
 | [ADR-0014](ADR-0014-nullable-owners.md) | Owners that can be null, lists and trees |
-| [ADR-0015](ADR-0015-library.md) | `List<T>`, `Stack<T>`, `Queue<T>` and more of `Math` |
-| [ADR-0016](ADR-0016-dictionaries-and-sets.md) | `Dictionary<K, V>`, `HashSet<T>`, searching and sorting |
+| [ADR-0023](ADR-0023-library.md) | `List<T>`, `Stack<T>`, `Queue<T>` and more of `Math` |
+| [ADR-0024](ADR-0024-dictionaries-and-sets.md) | `Dictionary<K, V>`, `HashSet<T>`, searching and sorting |

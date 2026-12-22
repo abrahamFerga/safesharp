@@ -1,6 +1,6 @@
 # SafeSharp status
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-21.
 
 - Milestone: M0 to M6 complete, and the first two of the three steps of M7: `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>`, `HashSet<T>` and more of `Math`, for numbers and structs. The programs in `examples/m5` to `examples/m7` show what the language can do: an expression calculator, a word counter, a particle simulation, a balanced search tree, a simulation that moves nodes between lists, a search for the shortest way across a map, a sorted list of measurements with undo, and the Game of Life.
 - M6 and M7 are not committed or merged yet.
@@ -14,12 +14,12 @@ Last updated: 2026-12-17.
 - Whether to keep or remove seven packages of the .NET SDK in the NuGet cache of this user, version 10.0.12, among them the Native AOT compiler. They were downloaded by accident on 2026-12-17, when a test program was started with `dotnet run file.cs`. Nothing uses them.
 - Whether to allow the Native AOT compiler package of .NET for the comparison that docs/04 plans.
 
-The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003 and ADR-0005 to ADR-0016 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
+The owner delegated all decisions about the language on 2026-12-16. ADR-0001 to ADR-0003, ADR-0005 to ADR-0014, ADR-0023 and ADR-0024 were accepted under that authority and can be changed at any time. These are the ones that shape the language most:
 - `in` protects everything behind a reference, not only the variable as in C# (ADR-0009).
 - A possible `null` needs a proof or a `!`, where C# only warns. An object that leaves a field must be replaced before anything can see the gap (ADR-0014).
 - Strings are only literals, and only ASCII can be read or written (ADR-0011).
 - Type parameters need the constraint `unmanaged` (ADR-0013).
-- The library of .NET is replaced member by member, with the same results and failures. A loop over a dictionary has the order of .NET 10, which .NET does not document (ADR-0015, ADR-0016).
+- The library of .NET is replaced member by member, with the same results and failures. A loop over a dictionary has the order of .NET 10, which .NET does not document (ADR-0023, ADR-0024).
 
 ## Environment
 Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1.92.0, used only as a judge in tests. Visual Studio 2026 with MSVC 14.51. LLVM 19.1.0 `opt` and `llc` come from a .NET SDK workload pack; there is no other LLVM or Clang installation. No global software was installed. Exact versions and hashes: `toolchain-lock.json`.
@@ -32,7 +32,7 @@ Windows 11 Pro x64, 32 logical processors, 31 GB RAM. .NET SDK 10.0.401. rustc 1
 - M5: all numeric types, operators, conversions and loops, `switch`, structs, enums, members of classes and structs, generics, strings, console input and output, recursion, owners inside of owners, replacing and borrowing owners, references through references, and separate loans for different fields.
 - M6: owners that can be `null`, proofs that there is an object before each use, moves out of fields and references, references that move on along lists and trees, and freeing structures of any size without recursion.
 - M7, steps 1 and 2: a library written in the subset, compiled with the program and checked like it. `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>`, `HashSet<T>` and `KeyValuePair<K, V>` for numbers, enums and structs, `foreach` over them, searching, sorting, and more of `Math`.
-- ADR-0001 to ADR-0016. ADR-0004 (self-hosting direction) was accepted by the owner; nothing of it is implemented.
+- ADR-0001 to ADR-0014, ADR-0023 and ADR-0024. ADR-0004 (self-hosting direction) was accepted by the owner; nothing of it is implemented. ADR-0023 and ADR-0024 were ADR-0015 and ADR-0016 until 2026-12-21: `main` has its own ADR-0015 (Linux x64 target), and other branches use ADR-0019 to ADR-0022. Commit messages from before keep the old numbers.
 
 ## Results
 Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-17, about 7 minutes on 16 of the 32 logical processors.
@@ -125,4 +125,4 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
 - A program that uses the library takes longer to compile, see the compile time above.
 
 ## Not supported, rejected with a diagnostic
-`?.`, `??` and `??=`, `string?` and nullable values such as `int?`, `out` parameters of owner types and properties with a body that return owners, comparing two references, arrays of owners or strings, owners as type arguments, moving an owner out of a field that cannot be `null`, strings that are created at run time, writing floating-point numbers, inheritance, interfaces, static fields, nested types, delegates and lambdas, pattern matching, tuples, `checked`, exceptions, threads, reference returns, binding a reference to another variable, non-lexical lifetimes, more than one source file, and the .NET library except for the members in ADR-0011, ADR-0015 and ADR-0016.
+`?.`, `??` and `??=`, `string?` and nullable values such as `int?`, `out` parameters of owner types and properties with a body that return owners, comparing two references, arrays of owners or strings, owners as type arguments, moving an owner out of a field that cannot be `null`, strings that are created at run time, writing floating-point numbers, inheritance, interfaces, static fields, nested types, delegates and lambdas, pattern matching, tuples, `checked`, exceptions, threads, reference returns, binding a reference to another variable, non-lexical lifetimes, more than one source file, and the .NET library except for the members in ADR-0011, ADR-0023 and ADR-0024.
