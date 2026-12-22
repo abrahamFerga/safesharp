@@ -355,9 +355,9 @@ public class LinuxRuntimeTests
                 environment["FAKE_LOG"] = log;
             }, input: "xy"u8.ToArray());
 
-            string[] recorded = File.Exists(log) ? File.ReadAllLines(log) : [];
-            Assert.Equal((status, $"exited {status}", output, error, false), (run.ExitCode, report.Ending, run.StandardOutput, run.StandardError, run.TimedOut));
-            Assert.Equal(calls.Split('|'), recorded);
+            // The calls first: a failure then shows them together with the status, even if the program crashed.
+            string recorded = File.Exists(log) ? string.Join('|', File.ReadAllLines(log)) : "";
+            Assert.Equal((calls, status, $"exited {status}", output, error, false), (recorded, run.ExitCode, report.Ending, run.StandardOutput, run.StandardError, run.TimedOut));
         }
     }
 

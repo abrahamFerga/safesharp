@@ -11,13 +11,13 @@ internal sealed record CheckedRun(ProcessResult Process, long? Allocated, long? 
 /// Runs a module produced by the compiler with a diagnostic allocator in place of the C runtime heap. Every object gets
 /// its own pages, ends at the last committed byte, and its pages are decommitted when it is freed. An access after the
 /// free, a second free or an access past the end therefore crashes the process. An access in front of an object crashes
-/// only where it reaches memory without access: the rest of the object's first page and its header can be written, the
-/// guard page of the previous object catches the page before, and further in front the pages of the previous object can
-/// be written while it is live. Like free of C, the
-/// function ignores null;
-/// a missing free is still noticed, by the counters. Address space is never reused. Fresh
-/// pages are always zero, so missing zero initialization must be tested on the normal heap. At exit
-/// the program prints how many objects were allocated and freed.
+/// only where it reaches memory without access. The object's pages in front of it, up to almost a page, and its header
+/// can be written; before them, the page after the previous object catches one page, and further in front the pages of
+/// the previous object can be written while it is live. In front of the first object lies, on Linux, the first page of
+/// the region, which has no access, and on Windows whatever precedes the region. Like free of C, the function ignores
+/// null; a missing free is still noticed, by the counters. Address space is never reused. Fresh pages are always zero,
+/// so missing zero initialization must be tested on the normal heap. At exit the program prints how many objects were
+/// allocated and freed.
 /// <para>
 /// All pages are in one region that is reserved at the start. With a region for each object, Windows needed hours to
 /// clean up after a program with a million of them, and nothing could interrupt that. There is also a limit for the number
