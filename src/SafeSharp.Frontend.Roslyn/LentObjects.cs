@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace SafeSharp.Frontend.Roslyn;
 
-/// <summary>What an expression that a method returns does with the object or array, see ADR-0017.</summary>
+/// <summary>What an expression that a method returns does with the object or array, see ADR-0025.</summary>
 internal enum Handover
 {
     /// <summary><c>null</c>, which fits both.</summary>
@@ -20,7 +20,7 @@ internal enum Handover
     LendsShared,
 }
 
-/// <summary>Methods that lend an object instead of giving it away, and variables with such objects, see ADR-0017.</summary>
+/// <summary>Methods that lend an object instead of giving it away, and variables with such objects, see ADR-0025.</summary>
 internal sealed partial class MethodEffects
 {
     private readonly HashSet<ISymbol> _lending = new(SymbolEqualityComparer.Default);
@@ -65,7 +65,7 @@ internal sealed partial class MethodEffects
     /// <summary>
     /// Whether a <c>ref</c> variable only walks to the object that its method lends: the method returns it or a part of it,
     /// and otherwise only compares it with null, reads values through it and moves it on to a part of what it refers to.
-    /// It then borrows in the way in which the version of the method lends, see ADR-0017. Rust would have one method with
+    /// It then borrows in the way in which the version of the method lends, see ADR-0025. Rust would have one method with
     /// <c>&amp;</c> and one with <c>&amp;mut</c>.
     /// </summary>
     public bool IsWalker(ILocalSymbol local) =>

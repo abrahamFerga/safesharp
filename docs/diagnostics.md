@@ -13,10 +13,10 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS200 | An owner is used after it was moved, or an object from which a part was moved. | 1 |
 | SS201 | An owner is moved while it is borrowed. | 1 |
 | SS202 | A new reference conflicts with an existing one to the same place, or could replace an object that the statement still uses. | 1 |
-| SS203 | A returned reference or lent object can refer to something that ends with the method or that the caller lends only for the call (`scoped`). See [ADR-0017](decisions/ADR-0017-lifetimes.md). | 1 |
+| SS203 | A returned reference or lent object can refer to something that ends with the method or that the caller lends only for the call (`scoped`). See [ADR-0025](decisions/ADR-0025-lifetimes.md). | 1 |
 | SS204 | Like SS200, but the owner or part was only moved on some path to this point. | 1 |
 | SS206 | Use of a method, constructor or property that is neither declared in the program nor listed in [ADR-0011](decisions/ADR-0011-text-and-console.md), [ADR-0023](decisions/ADR-0023-library.md) or [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). | 1 |
-| SS208 | A variable is read or assigned while a reference to it forbids that: a reference that is used later, or the result of a method that can refer to it. A loan ends with the last use of its reference, see [ADR-0017](decisions/ADR-0017-lifetimes.md). | 1 |
+| SS208 | A variable is read or assigned while a reference to it forbids that: a reference that is used later, or the result of a method that can refer to it. A loan ends with the last use of its reference, see [ADR-0025](decisions/ADR-0025-lifetimes.md). | 1 |
 | SS209 | Something is changed through a shared reference (`in` or `ref readonly`), or through an object that a method lends only for reading. | 1 |
 | SS210 | An owner is moved out of a field or a reference that cannot be `null`, or it is not assigned again before the last use of the reference. A lent object is given away, a variable with one is assigned something other than a part of it or passed by `ref`, or a method gives an object on one path and lends one on another. | 1 |
 | SS211 | A constructor does not give a value to a field that has no default value, or uses it before. | 1 |

@@ -3,7 +3,7 @@ using SafeSharp.IR;
 
 namespace SafeSharp.UnitTests;
 
-/// <summary>Methods, properties and indexers that return references, see ADR-0017, through the frontend and all analyses.</summary>
+/// <summary>Methods, properties and indexers that return references, see ADR-0025, through the frontend and all analyses.</summary>
 public class ReturnedReferenceTests
 {
     private const string Prelude = """

@@ -1,4 +1,4 @@
-# ADR-0017: Lifetimes
+# ADR-0025: Lifetimes
 
 Status: proposed on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M8. Extends [ADR-0006](ADR-0006-borrowing.md), [ADR-0009](ADR-0009-nested-and-borrowed-owners.md) and [ADR-0014](ADR-0014-nullable-owners.md) and replaces their rules where they differ.
 

@@ -20,4 +20,4 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0014](ADR-0014-nullable-owners.md) | Owners that can be null, lists and trees |
 | [ADR-0023](ADR-0023-library.md) | `List<T>`, `Stack<T>`, `Queue<T>` and more of `Math` |
 | [ADR-0024](ADR-0024-dictionaries-and-sets.md) | `Dictionary<K, V>`, `HashSet<T>`, searching and sorting |
-| [ADR-0017](ADR-0017-lifetimes.md) | Lifetimes: loans that end at their last use, returned references, lent objects |
+| [ADR-0025](ADR-0025-lifetimes.md) | Lifetimes: loans that end at their last use, returned references, lent objects |

@@ -40,7 +40,7 @@ internal sealed partial class MethodEffects
             {
                 bool isMoved = IsMoved(operation, method);
 
-                // A returned reference that allows changes lends what it refers to exclusively, see ADR-0017.
+                // A returned reference that allows changes lends what it refers to exclusively, see ADR-0025.
                 var changed = operation is IReturnOperation { ReturnedValue: { } returned } && method.RefKind == RefKind.Ref ? returned : Changed(operation);
                 if ((isMoved ? operation : changed) is { } place)
                 {
@@ -192,7 +192,7 @@ internal sealed partial class MethodEffects
         _ => true,
     };
 
-    /// <summary>Also a part of an object that something on the way lends, see ADR-0017.</summary>
+    /// <summary>Also a part of an object that something on the way lends, see ADR-0025.</summary>
     private bool IsPartOfThis(IOperation place) => place switch
     {
         IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } => true,
