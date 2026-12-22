@@ -103,7 +103,14 @@ if [ "${1:-}" = test ]; then
     || fail "cannot set the core file size limit to 1 byte; a hard limit below 1 cannot be raised, and a piped core_pattern ignores 0"
   core_limit=$(prlimit --pid $$ --core --output SOFT,HARD --noheadings | tr -s ' ' | sed 's/^ //; s/ $//')
   [ "$core_limit" = "1 1" ] || fail "the core file size limit is '$core_limit' (soft, hard), not 1 byte"
-  echo "bootstrap: core_pattern is '$(cat /proc/sys/kernel/core_pattern)', core file size limit $core_limit bytes (soft, hard)" >&2
+  core_pattern=$(cat /proc/sys/kernel/core_pattern)
+  echo "bootstrap: core_pattern is '$core_pattern', core file size limit $core_limit bytes (soft, hard)" >&2
+  # Newer kernels also send a dump to a socket, for a pattern '@/path' (fs/coredump.c of the mainline); the limit of
+  # 1 byte stops a dump only for a file or a pipe. The tests still run there, since the dumps waste space but do not
+  # change a result; the warning says that they may appear.
+  case "$core_pattern" in
+    @*) echo "bootstrap: warning: core_pattern names a socket, and the limit of 1 byte stops core dumps only for a file or a pipe; crashing tests may leave dumps" >&2 ;;
+  esac
   export SAFESHARP_LLVM_BIN=$bin DOTNET_ROOT=$dotnet_root
   cd "$root"
   exec dotnet test SafeSharp.slnx "$@"
