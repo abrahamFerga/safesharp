@@ -20,7 +20,7 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS210 | An owner is moved out of a field or a reference that cannot be `null`, or it is not assigned again while the reference lasts. | 1 |
 | SS211 | A constructor does not give a value to a field that has no default value, or uses it before. | 1 |
 | SS212 | `null`, or a value that can be `null`, is used where an object is needed. | 1 |
-| SS300 | The native toolchain is missing, has the wrong version or failed, or the output cannot be written. Also: the program needs a runtime function that the host's target does not have ([ADR-0015](decisions/ADR-0015-linux-x64-target.md)); since step 4, every function that a program can use exists on both targets. | 3 |
+| SS300 | The native toolchain is missing, has the wrong version or failed, or the output cannot be written. Also: the output path names the source, on Linux, or an existing file that is not a regular file, such as a device, a named pipe, a FIFO, a socket or a folder, or the output path cannot be checked ([ADR-0015](decisions/ADR-0015-linux-x64-target.md)). Also: the program needs a runtime function that the host's target does not have ([ADR-0015](decisions/ADR-0015-linux-x64-target.md)); since step 4, every function that a program can use exists on both targets. | 3 |
 | SS900 | Internal compiler error. Always a SafeSharp bug. | 3 |
 
 A native program that fails at run time writes `safesharp: ` and the reason to standard error and ends with exit status 134. See [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
