@@ -1,6 +1,6 @@
 # SafeSharp status
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-18, and on 2026-12-21 only for the new numbers of the ADRs.
 
 - Milestone: M0 to M6 and M8 complete, and the first two of the three steps of M7. M8 adds loans that end at their last use, methods that return references, and methods, properties and indexers that lend an object without giving it away, such as `people[0]`. M7 adds `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>`, `HashSet<T>` and more of `Math`, for numbers and structs. The programs in `examples/m5` to `examples/m7` show what the language can do: an expression calculator, a word counter, a particle simulation, a balanced search tree, a simulation that moves nodes between lists, a search for the shortest way across a map, a sorted list of measurements with undo, and the Game of Life. `examples/m8` keeps items on shelves and changes them where they are.
 - M6, M7 and M8 are not committed or merged yet. M7 and M8 exist in separate copies on this machine, each with a local repository of its own; the branch `m8` contains M7.
