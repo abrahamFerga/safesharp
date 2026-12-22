@@ -4,7 +4,7 @@ using SafeSharp.IR;
 namespace SafeSharp.Analysis;
 
 /// <summary>
-/// Borrow checking, as specified in ADR-0009 and ADR-0017. Computes which loans are active at every point and reports
+/// Borrow checking, as specified in ADR-0009 and ADR-0025. Computes which loans are active at every point and reports
 /// every access to a borrowed place that its loans do not permit.
 /// </summary>
 public static class BorrowAnalysis
@@ -306,7 +306,7 @@ public static class BorrowAnalysis
 
         /// <summary>
         /// For a call that returns a reference: the loans of the arguments for reference parameters that are not scoped, now
-        /// held by the result, see ADR-0017.
+        /// held by the result, see ADR-0025.
         /// </summary>
         private IEnumerable<Loan> Transferred(MirTerminator.Call call, LocalId result)
         {

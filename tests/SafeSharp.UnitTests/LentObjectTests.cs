@@ -4,7 +4,7 @@ using SafeSharp.IR;
 namespace SafeSharp.UnitTests;
 
 /// <summary>
-/// Methods, properties and indexers that lend an object instead of giving it away, see ADR-0017, through the frontend and
+/// Methods, properties and indexers that lend an object instead of giving it away, see ADR-0025, through the frontend and
 /// all analyses.
 /// </summary>
 public class LentObjectTests

@@ -5,5 +5,5 @@
   "safeSharpExpected": "accept",
   "expectedExitCode": 44,
   "rustExpected": "accept",
-  "expectedReason": "an indexer lends an element of an array field, as ADR-0017 allows for fields"
+  "expectedReason": "an indexer lends an element of an array field, as ADR-0025 allows for fields"
 }

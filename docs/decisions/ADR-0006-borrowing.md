@@ -1,6 +1,6 @@
 # ADR-0006: Lexical borrowing
 
-Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M3. [ADR-0017](ADR-0017-lifetimes.md) replaces its rules about when a loan ends and allows references as results.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M3. [ADR-0025](ADR-0025-lifetimes.md) replaces its rules about when a loan ends and allows references as results.
 
 ## Context
 C# lets any number of references and direct accesses to the same variable coexist. docs/01 asks for exclusive mutable loans and shared read-only loans that last until the end of a lexical scope or call, and leaves the exact rules to this decision.

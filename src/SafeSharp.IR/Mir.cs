@@ -75,7 +75,7 @@ public enum MirTypeKind
 /// </param>
 /// <param name="IsLent">
 /// For a reference to an owner: whether it stands for the object itself, which C# lends, and not for the place of its
-/// owner, see ADR-0017. Nothing can replace, move or take the owner through it.
+/// owner, see ADR-0025. Nothing can replace, move or take the owner through it.
 /// </param>
 public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType? Element = null, bool IsLent = false)
 {
@@ -169,7 +169,7 @@ public enum MirLocalKind
 
 /// <param name="IsScoped">
 /// For a reference parameter: whether the caller lends the place only for the call, so that the method cannot return a
-/// reference to it. In C#, <c>scoped</c> and <c>out</c> parameters, and <c>this</c> of a struct, see ADR-0017.
+/// reference to it. In C#, <c>scoped</c> and <c>out</c> parameters, and <c>this</c> of a struct, see ADR-0025.
 /// </param>
 public sealed record MirLocal(LocalId Id, MirType Type, MirLocalKind Kind, string? Name, bool IsScoped = false);
 
@@ -423,7 +423,7 @@ public abstract record MirRvalue
     public sealed record Borrow(Place Place, bool IsExclusive, bool IsWidened = false, bool IsLent = false) : MirRvalue;
 
     /// <summary>
-    /// A lent reference to a place that always holds null, for a method that lends an object or null, see ADR-0017. It
+    /// A lent reference to a place that always holds null, for a method that lends an object or null, see ADR-0025. It
     /// starts no loan.
     /// </summary>
     /// <param name="Referent">An owner that can be null.</param>
@@ -544,7 +544,7 @@ public sealed record MirBlock(ImmutableArray<MirStatement> Statements, MirTermin
 
 /// <param name="Name">Unique within a program: containing type, method name and parameter types.</param>
 /// <param name="ReturnType">
-/// A value, or a reference that refers to a place behind one of the reference parameters that are not scoped, see ADR-0017.
+/// A value, or a reference that refers to a place behind one of the reference parameters that are not scoped, see ADR-0025.
 /// </param>
 public sealed record MirMethod(
     MethodId Id,

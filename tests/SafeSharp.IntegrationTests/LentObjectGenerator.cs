@@ -4,7 +4,7 @@ namespace SafeSharp.IntegrationTests;
 
 /// <summary>
 /// Renders the same random program in both languages, line by line, with objects that methods and indexers lend
-/// (ADR-0017): <c>Node? First()</c> in C# is <c>First</c> and <c>First_mut</c> in Rust. Lists are owned by local
+/// (ADR-0025): <c>Node? First()</c> in C# is <c>First</c> and <c>First_mut</c> in Rust. Lists are owned by local
 /// variables and by parameters that are passed by value, by <c>ref</c> and by <c>in</c>. Variables with lent objects are
 /// read, changed, moved on along the list and lent on, while the program changes, replaces and moves the lists.
 /// <para>

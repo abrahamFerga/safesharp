@@ -27,7 +27,7 @@ internal sealed partial class MethodLowerer
         && SubsetTypes.BackingField(property.OriginalDefinition) is null
         && property.RefKind == RefKind.None;
 
-    /// <summary>Whether the expression calls a method, property or indexer that returns a reference, see ADR-0017.</summary>
+    /// <summary>Whether the expression calls a method, property or indexer that returns a reference, see ADR-0025.</summary>
     private static bool ReturnsReference(IOperation operation) => operation is
         IInvocationOperation { TargetMethod.RefKind: not RefKind.None } or IPropertyReferenceOperation { Property.RefKind: not RefKind.None };
 
@@ -177,7 +177,7 @@ internal sealed partial class MethodLowerer
 
     /// <summary>
     /// Whether a place is an object that something else owns, which the method can neither give away nor replace, see
-    /// ADR-0017.
+    /// ADR-0025.
     /// </summary>
     private bool IsLentObject(Place place) =>
         place.Path is [MirProjection.Referent] or [MirProjection.Referent, MirProjection.NonNull] && _locals[place.Root.Index].Type.IsLent;
@@ -185,7 +185,7 @@ internal sealed partial class MethodLowerer
     private void ReportLentVariable(ILocalSymbol local, string restriction, IOperation operation) =>
         Report(DiagnosticCodes.MoveOutOfBorrow, $"'{local.Name}' refers to a lent object, so {restriction}", operation);
 
-    /// <summary>Lets a variable with a lent object move on to a part of that object, see ADR-0017.</summary>
+    /// <summary>Lets a variable with a lent object move on to a part of that object, see ADR-0025.</summary>
     private void LowerMoveOn(ISimpleAssignmentOperation assignment, ILocalSymbol local)
     {
         // Also in the object of which a part is taken: n = (b ? n : m)!.Next.

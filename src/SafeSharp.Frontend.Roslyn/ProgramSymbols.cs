@@ -7,7 +7,7 @@ namespace SafeSharp.Frontend.Roslyn;
 /// <summary>One method as MIR has it.</summary>
 /// <param name="Method">With type arguments, not type parameters.</param>
 /// <param name="LendsExclusively">
-/// For a method that lends an object: whether the caller can change it. The two are lowered separately, see ADR-0017.
+/// For a method that lends an object: whether the caller can change it. The two are lowered separately, see ADR-0025.
 /// </param>
 internal readonly record struct MethodInstance(IMethodSymbol Method, bool LendsExclusively);
 

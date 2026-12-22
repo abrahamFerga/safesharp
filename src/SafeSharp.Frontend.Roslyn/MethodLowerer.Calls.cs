@@ -85,7 +85,7 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>
-    /// The object that a method, property or indexer lends, where its owner keeps it, see ADR-0017. Whether the loan is
+    /// The object that a method, property or indexer lends, where its owner keeps it, see ADR-0025. Whether the loan is
     /// exclusive depends on what the code does with the object.
     /// </summary>
     private Place LowerLentPlace(IOperation operation)
