@@ -73,9 +73,25 @@ tools/linux/bootstrap.sh test --logger trx --results-directory <folder>
 
 The integration tests took 11 minutes 10 seconds, while an independent review used the same 4 processors. The 15 skipped tests are Windows-only, each with its reason: 8 `WindowsRuntimeTests`, 5 `ReviewRegressionTests`, 1 `CliTests` and the fixture `negative_exit_code`. Among the passing classes: `GateTests` 18 (the examples of `m1` to `m8`), `DifferentialFixtureTests` 266, `FailingFixtureTests` 107, `NegativeFixtureTests` 401, `RustOracleTests` 232, `CheckedHeapTests` 275, `RandomOwnershipTests` 9 (six kinds of programs against rustc), `RandomLibraryTests` 1 and `RandomMirTests` 20. The code was that of b9574d1 except two comments, which changed after the build.
 
-A first run, before the last ports of the merge, had 5 failures: `ExitStatusTests` refused three fixtures of M7 and M8 that returned 131, 171 and 140, and the self-check of `NestedOwnerGenerator` from step 9 refused a statement of M8 that ends loans without writing anything. Both are corrected in b9574d1; see its message.
+A first run, before the last ports of the merge, had 5 failures: `ExitStatusTests` refused three fixtures of M7 and M8 that returned 131, 171 and 140, and the self-check of `NestedOwnerGenerator` from step 9 refused a statement of M8 that ends loans without writing anything. The merge changed these tests, and the run above is after the changes:
+- `m7/object_array_element_taken` and `m7/object_array_elements_exchanged` write their result, 131 and 171, and return 31 and 71; `m8/returned_reference_from_parameter` returns 40 instead of 140. The Rust versions changed the same way. See the table of step 8 in ADR-0015.
+- `LentObjectGenerator` and `ObjectArrayGenerator` write their result and return `result & 127`, as the other generators have since step 8.
+- `NestedOwnerGenerator.Checked` lets a statement that writes nothing retire references; then exactly the loans that they held may end. It does not check `_broken`: a statement that writes nothing can still mark a reference whose loan it would have broken, which only means that the reference is used later and not retired. Verdicts are not affected.
+- M8 changed the random draws of `NestedOwnerGenerator`, so seeds 4,182 and 4,680 of `Programs_that_failed_once_pass` no longer give the programs that failed in step 9. The bug they found is still guarded: the reviewer put back each of the three faults that step 9 fixed, and each time `The_nested_owner_generator_keeps_track_of_what_it_writes` failed.
+
+The independent review of the merge found no blocker. Besides the points above, it found a reference to the library that still said ADR-0015 (corrected), and that `LlvmEmitter` writes the drop functions of arrays after `main`, which on Linux decides from the runtime functions in use which start functions to call. The drops of arrays use only `free`, so this is correct today, and it breaks silently if a drop ever needs one of those functions. Not changed.
 
 Not run: Windows. CI runs the full suite on Windows for the push of `main`.
+
+#### CI on `main` before this merge (997c0d4, run 51094465546)
+The first run of CI on `main`, on the commit before this merge, on GitHub's `windows-2025` and `ubuntu-24.04`:
+
+| Job | Unit | Integration passed | Failed | Skipped |
+| --- | --- | --- | --- | --- |
+| Windows x64 | 586 of 586 | 1,236 | 0 | 217 |
+| Linux x64 | 586 of 586 | 1,400 | 36 | 17 |
+
+The 217 skipped tests on Windows are those for Linux only. All 36 failures on Linux are tests of `CheckedHeapTests` and `CheckedHeapLinuxTests` that expect a program to crash, and each ended with "program.exe did not finish within 60 seconds". They pass on the cloud VM. The likely cause, not yet confirmed: the runner sends a crash to `systemd-coredump` through a pipe (`core_pattern` is `|/usr/lib/systemd/systemd-coredump ...`), for which the kernel ignores `ulimit -c 0`, and the checked heap reserves 1 TiB, part of which the dump then writes. The VM has `core_pattern` `core` and `ulimit -c 0`, so it writes no dump. The 2 more skips than on the VM are `Live_objects_give_their_mappings_back` at O0 and O3, which skips when `vm.max_map_count` is too large for its rounds. Not fixed in this merge.
 
 ### Restored results of steps 5 and 6 and of ADR-0019
 The six sections below, up to "Steps 4, 7 and 8 of ADR-0015 merged", were written on the branches of steps 5 and 6. The merges of those branches for the review of step 9 (f7e2a23 and bee3e4a) dropped them; they were put back unchanged on 2026-12-22. Where they say that something is not merged, they describe the branch.
@@ -825,6 +841,7 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
 ## Known limits
 - Two targets: Windows x64, and Linux x64 with all nine steps of ADR-0015 in `main` since 2026-12-22; the records of step 9 have open questions. M7 and M8 were built on Windows and first ran on Linux with their merge on 2026-12-22. On Linux, stack exhaustion and invalid accesses both end with SIGSEGV, and exit statuses have 8 bits.
 - An error of reading or writing, other than a closed pipe, ends a native program with a message and 134, where .NET throws an exception and also ends with 134 (ADR-0019). The bytes written before the error can differ from those of .NET, and on Windows a write of fewer bytes than asked ends the program, where .NET goes on; see ADR-0019.
+- CI fails on Linux: the tests of the checked heap that expect a crash do not finish within 60 seconds on GitHub's runner, see "CI on `main` before this merge" under "Results".
 - On Linux, the identity check of the output path (ADR-0015, step 7) does not see a change of the path between its last check and the rename.
 - Since step 7 of ADR-0015, `emit-mir`, `emit-llvm` and `build` fail with SS300 on hosts other than Windows and Linux x64. On Linux they need glibc 2.33 or later; older glibc, such as Ubuntu 20.04, Debian 11 or RHEL 8, fails closed with SS300.
 - `negative_exit_code` runs on Windows only, because Linux cannot report the status -1 (ADR-0015, step 8). On Linux no test compares a result outside 0 to 255 through the exit status; random programs and `NestingTests` compare their results through the output.
@@ -849,4 +866,4 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
 - A program that uses the library takes longer to compile, see the compile time above.
 
 ## Not supported, rejected with a diagnostic
-`?.`, `??` and `??=`, `string?` and nullable values such as `int?`, `out` parameters of owner types, comparing two references, arrays of strings, arrays of objects whose element type lacks `?` (SS212) and arrays of arrays or of collections, owners as type arguments, moving an owner out of a field that cannot be `null`, strings that are created at run time, writing floating-point numbers, inheritance, interfaces, static fields, nested types, delegates and lambdas, pattern matching, tuples, `checked`, exceptions, threads, moving a reference on to anything but a part of what it refers to, conditional expressions that lend an object, references stored in `ref struct` types such as `Span<T>`, more than one source file, and the .NET library except for the members in ADR-0011, ADR-0015 and ADR-0016.
+`?.`, `??` and `??=`, `string?` and nullable values such as `int?`, `out` parameters of owner types, comparing two references, arrays of strings, arrays of objects whose element type lacks `?` (SS212) and arrays of arrays or of collections, owners as type arguments, moving an owner out of a field that cannot be `null`, strings that are created at run time, writing floating-point numbers, inheritance, interfaces, static fields, nested types, delegates and lambdas, pattern matching, tuples, `checked`, exceptions, threads, moving a reference on to anything but a part of what it refers to, conditional expressions that lend an object, references stored in `ref struct` types such as `Span<T>`, more than one source file, and the .NET library except for the members in ADR-0011, ADR-0023 and ADR-0016.

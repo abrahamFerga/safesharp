@@ -613,6 +613,10 @@ Done and tested on Windows, on the branch `claude/adr15-step8-exit-status-4ab337
 | `negative_exit_code` | status -1 | unchanged, marked `"platforms": ["windows"]` |
 | Random programs, four generators | the result, or its low 7 bits | write the result, status `result & 127` |
 | `NestingTests.The_deepest_accepted_program_behaves_like_dotnet` | the result, up to 32 bits | writes the result, status `result & 127` |
+| `object_array_element_taken` (M7, merged 2026-12-22) | status 131 | writes 131, status 31 |
+| `object_array_elements_exchanged` (M7, merged 2026-12-22) | status 171 | writes 171, status 71 |
+| `returned_reference_from_parameter` (M8, merged 2026-12-22) | status 140 | status 40; it already wrote `105 35` |
+| Random programs of M8, `LentObjectGenerator` and `ObjectArrayGenerator` (merged 2026-12-22) | the result | write the result, status `result & 127` |
 
 - The fixtures write the value they returned and return its last two digits. Their computation, objects, ownership and borrowing are unchanged, and the output carries every digit. The Rust equivalents of the three M5 fixtures print the value too; `list_reversed.rs` already did, and `owner_types_of_different_sizes` has none. rustc still accepts all four.
 - The O3 test still proves that O3 ran the optimizer: 2^31 × 1,000 iterations finish within the limit of 60 seconds only if the loops are replaced by their result. Built at O0 instead, as a trial, the test failed with "p.exe did not finish within 60 seconds". It now compares status, output and error output; the output ends with the host's line end. It needs `WriteLine` now, which Linux has since step 4; without step 4 it would fail there with SS300 instead of getting 24. That was not tried: Linux first ran the changed test on the merge with step 4, where it passed.

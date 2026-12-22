@@ -58,7 +58,10 @@ public class RandomOwnershipTests
         }
     }
 
-    /// <summary>Programs that failed once, outside the default seeds, because of the generator.</summary>
+    /// <summary>
+    /// Programs that failed once, outside the default seeds, because of the generator (ADR-0015, step 9). M8 changed the
+    /// generator's random draws, so these seeds now give other programs; the self-check below still guards that bug.
+    /// </summary>
     [Theory]
     [InlineData("nested owners", 4_182)]
     [InlineData("nested owners", 4_680)]
