@@ -116,7 +116,7 @@ References:
 Freeing a structure of any size and shape needs no stack.
 
 ### M7 the basic .NET library
-[ADR-0015](decisions/ADR-0015-library.md) and [ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md) have the lists of members, the reasons and details.
+[ADR-0023](decisions/ADR-0023-library.md) and [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md) have the lists of members, the reasons and details.
 
 - `List<T>`, `Stack<T>` and `Queue<T>` of `System.Collections.Generic`, where `T` is a number, `bool`, `char`, an enum, a struct of the program, or a `KeyValuePair<K, V>` of these. More functions of `System.Math`.
 - Every member has the results, effects and failures of .NET, also the capacity of a list. All other members are rejected (SS206).
@@ -126,7 +126,7 @@ Freeing a structure of any size and shape needs no stack.
 - `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
 
 ### M8 lifetimes
-[ADR-0017](decisions/ADR-0017-lifetimes.md) has the rules, the reasons and the differences from Rust. Where it says something else than the sections above, it applies.
+[ADR-0025](decisions/ADR-0025-lifetimes.md) has the rules, the reasons and the differences from Rust. Where it says something else than the sections above, it applies.
 
 - A loan ends after the last use of its reference on every path, not at the end of the block. A `foreach` loop uses its collection until the next iteration, so a `break` or `return` ends that loan.
 - A method, property or indexer can return `ref T` or `ref readonly T`. The caller treats the result as a loan of the object of the method, if it is a class, and of every argument for a `ref` or `in` parameter that is not `scoped`. A returned reference must refer to one of these (SS203).

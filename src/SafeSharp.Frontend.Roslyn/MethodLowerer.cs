@@ -39,7 +39,7 @@ internal sealed partial class MethodLowerer
     /// <summary>The object or struct of an instance method.</summary>
     private readonly Place? _this;
 
-    /// <summary>For a method that lends an object: whether this version lends it exclusively, see ADR-0017.</summary>
+    /// <summary>For a method that lends an object: whether this version lends it exclusively, see ADR-0025.</summary>
     private readonly bool _lendsExclusively;
 
     /// <summary>The new object or struct that an object initializer is filling.</summary>
@@ -79,7 +79,7 @@ internal sealed partial class MethodLowerer
 
     /// <summary>
     /// The type of what a method returns: a value, or a reference for a method that returns one or lends an object, see
-    /// ADR-0017.
+    /// ADR-0025.
     /// </summary>
     /// <param name="method">With type arguments, not type parameters.</param>
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller asks to change it.</param>

@@ -1,6 +1,6 @@
 # ADR-0014: Owners that can be null
 
-Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M6. Extends [ADR-0009](ADR-0009-nested-and-borrowed-owners.md) and replaces its rules where they differ. Under [ADR-0017](ADR-0017-lifetimes.md), an owner that was moved out behind a reference must be back before the last use of the reference, and a method that returns a field lends the object instead of moving it out.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M6. Extends [ADR-0009](ADR-0009-nested-and-borrowed-owners.md) and replaces its rules where they differ. Under [ADR-0025](ADR-0025-lifetimes.md), an owner that was moved out behind a reference must be back before the last use of the reference, and a method that returns a field lends the object instead of moving it out.
 
 ## Context
 Until M5, a field of a class type always had an object. A class could therefore not contain itself, and there were no lists and no trees. Four questions had to be answered:

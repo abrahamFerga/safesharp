@@ -13,10 +13,10 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS200 | An owner is used after it was moved, or an object from which a part was moved. | 1 |
 | SS201 | An owner is moved while it is borrowed. | 1 |
 | SS202 | A new reference conflicts with an existing one to the same place, or could replace an object that the statement still uses. | 1 |
-| SS203 | A returned reference or lent object can refer to something that ends with the method or that the caller lends only for the call (`scoped`). See [ADR-0017](decisions/ADR-0017-lifetimes.md). | 1 |
+| SS203 | A returned reference or lent object can refer to something that ends with the method or that the caller lends only for the call (`scoped`). See [ADR-0025](decisions/ADR-0025-lifetimes.md). | 1 |
 | SS204 | Like SS200, but the owner or part was only moved on some path to this point. | 1 |
-| SS206 | Use of a method, constructor or property that is neither declared in the program nor listed in [ADR-0011](decisions/ADR-0011-text-and-console.md), [ADR-0015](decisions/ADR-0015-library.md) or [ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md). | 1 |
-| SS208 | A variable is read or assigned while a reference to it forbids that: a reference that is used later, or the result of a method that can refer to it. A loan ends with the last use of its reference, see [ADR-0017](decisions/ADR-0017-lifetimes.md). | 1 |
+| SS206 | Use of a method, constructor or property that is neither declared in the program nor listed in [ADR-0011](decisions/ADR-0011-text-and-console.md), [ADR-0023](decisions/ADR-0023-library.md) or [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). | 1 |
+| SS208 | A variable is read or assigned while a reference to it forbids that: a reference that is used later, or the result of a method that can refer to it. A loan ends with the last use of its reference, see [ADR-0025](decisions/ADR-0025-lifetimes.md). | 1 |
 | SS209 | Something is changed through a shared reference (`in` or `ref readonly`), or through an object that a method lends only for reading. | 1 |
 | SS210 | An owner is moved out of a field or a reference that cannot be `null`, or it is not assigned again before the last use of the reference. An element of an array of objects, or a part of the object in one, is moved out. A lent object is given away, a variable with one is assigned something other than a part of it or passed by `ref`, or a method gives an object on one path and lends one on another. | 1 |
 | SS211 | A constructor does not give a value to a field that has no default value, or uses it before. | 1 |
@@ -34,10 +34,10 @@ A native program that fails at run time writes `safesharp: ` and the reason to s
 | `division by zero` | `/` or `%` of integers with a zero divisor. |
 | `arithmetic overflow` | The smallest `int` or `long` divided by -1, or `Math.Abs` of the smallest number of a type. |
 | `null reference` | `x!` followed by a member, an index or a `foreach` loop, and `x` is `null`. See [ADR-0014](decisions/ADR-0014-nullable-owners.md). |
-| `argument out of range` | A collection has no such element, position or capacity. See [ADR-0015](decisions/ADR-0015-library.md) for this and the next two. |
+| `argument out of range` | A collection has no such element, position or capacity. See [ADR-0023](decisions/ADR-0023-library.md) for this and the next two. |
 | `invalid argument` | A range ends after the last element of a list, the minimum of `Math.Clamp` is larger than the maximum, or `Add` gets a key that the dictionary already has. |
 | `empty collection` | `Pop`, `Dequeue` or `Peek` without an element. |
-| `key not found` | A dictionary has no value for this key. See [ADR-0016](decisions/ADR-0016-dictionaries-and-sets.md). |
+| `key not found` | A dictionary has no value for this key. See [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). |
 | `not a number` | `Math.Sign` of NaN. |
 | `unexpected null; this is a bug of SafeSharp` | A proof of the compiler was wrong. |
 | `character outside of ASCII` | Such a character is written or read. .NET does not fail here, see [ADR-0011](decisions/ADR-0011-text-and-console.md). |

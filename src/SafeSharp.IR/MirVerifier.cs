@@ -208,7 +208,7 @@ public static class MirVerifier
 
         private bool IsVariable(MirType type) => IsValue(type) || type == MirType.Hold || IsReturnedReference(type);
 
-        /// <summary>A lent reference stands for an object, so it refers to an owner, see ADR-0017.</summary>
+        /// <summary>A lent reference stands for an object, so it refers to an owner, see ADR-0025.</summary>
         private bool IsReturnedReference(MirType type) =>
             type.IsReference && type.Class == default && IsValue(type.Element) && (!type.IsLent || type.Element!.IsOwner);
 
