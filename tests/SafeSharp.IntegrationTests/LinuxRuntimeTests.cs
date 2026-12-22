@@ -75,7 +75,10 @@ public class LinuxRuntimeTests
         }
     }
 
-    /// <summary>A failure still ends with its status if its message cannot be written.</summary>
+    /// <summary>
+    /// A failure still ends with its status if its message cannot be written. The launcher reports that the program
+    /// exited with 134, which SIGABRT, also reported as 134, would not.
+    /// </summary>
     [Theory]
     [MemberData(nameof(Levels))]
     public void A_failure_ends_with_its_status_when_the_standard_error_is_a_closed_pipe(int level)
@@ -83,14 +86,33 @@ public class LinuxRuntimeTests
         HostTarget.RequireLinux("Windows has no SIGPIPE");
         using var directory = new TempDirectory();
         string executable = Native(directory, ManyLinesThenFailure, level);
+        var report = new Report(directory);
 
-        using var process = Start(Launcher(directory), "--default-sigpipe", executable);
+        using var process = Start(Launcher(directory), [.. report.Options, "--default-sigpipe", executable]);
         process.StandardError.Close();
         Assert.Equal("0123456789", process.StandardOutput.ReadLine());
-        bool ignored = (Status(process, "SigIgn") & BrokenPipeBit) != 0;
+        bool ignored = (Status(report.Pid, "SigIgn") & BrokenPipeBit) != 0;
         string rest = process.StandardOutput.ReadToEnd();
 
-        Assert.Equal((LlvmEmitter.FailureStatus, true, 99_999 * 11), (process.Finish(), ignored, rest.Length));
+        Assert.Equal((LlvmEmitter.FailureStatus, "exited 134", true, 99_999 * 11), (process.Finish(), report.Ending, ignored, rest.Length));
+    }
+
+    /// <summary>
+    /// The same for programs that fail before they write anything, and for one that writes nothing at all: each ignores
+    /// SIGPIPE before its first write, the failure message included. The launcher breaks the pipe before the program starts.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void A_failure_that_wrote_nothing_ends_with_its_status_when_the_standard_error_is_a_closed_pipe(int level)
+    {
+        HostTarget.RequireLinux("Windows has no SIGPIPE");
+        using var directory = new TempDirectory();
+        string executable = Native(directory, Failure, level);
+        var report = new Report(directory);
+
+        var (status, output, error) = Run(Launcher(directory), [.. report.Options, "--default-sigpipe", "--broken-error", executable]);
+
+        Assert.Equal((LlvmEmitter.FailureStatus, "exited 134", "", ""), (status, report.Ending, output, error));
     }
 
     /// <summary>
@@ -218,12 +240,14 @@ public class LinuxRuntimeTests
         bool managed = exception != null;
         foreach (string[] program in Programs(directory, source, managed))
         {
-            using var process = StartWithOpenInput(launcher, [.. options, .. program]);
+            var report = new Report(directory);
+            using var process = StartWithOpenInput(launcher, [.. report.Options, .. options, .. program]);
             string standardOutput = process.StandardOutput.ReadToEnd();
             string error = process.StandardError.ReadToEnd();
             int status = process.Finish();
 
-            Assert.Equal((LlvmEmitter.FailureStatus, output), (status, standardOutput));
+            // .NET aborts; the native program exits by itself. Process.ExitCode reports both as 134.
+            Assert.Equal((LlvmEmitter.FailureStatus, managed ? "signaled 6" : "exited 134", output), (status, report.Ending, standardOutput));
             if (managed)
             {
                 Assert.StartsWith($"Unhandled exception. {exception}\n", error, StringComparison.Ordinal);
@@ -314,8 +338,9 @@ public class LinuxRuntimeTests
             using var directory = new TempDirectory();
             string executable = LinkedWithFake(directory, source, level, FakeSystem);
             string log = directory.PathOf("calls.log");
+            var report = new Report(directory);
 
-            var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, directory.Root, environment =>
+            var run = ProcessRunner.Run(Launcher(directory), [.. report.Options, executable], NativeProgram.TimeLimit, directory.Root, environment =>
             {
                 environment["FAKE_WRITES"] = writes;
                 environment["FAKE_POLLS"] = polls;
@@ -324,7 +349,7 @@ public class LinuxRuntimeTests
             }, input: "xy"u8.ToArray());
 
             string[] recorded = File.Exists(log) ? File.ReadAllLines(log) : [];
-            Assert.Equal((status, output, error, false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+            Assert.Equal((status, $"exited {status}", output, error, false), (run.ExitCode, report.Ending, run.StandardOutput, run.StandardError, run.TimedOut));
             Assert.Equal(calls.Split('|'), recorded);
         }
     }
@@ -428,7 +453,11 @@ public class LinuxRuntimeTests
 
         // The control: with enough address space the program runs.
         Assert.Equal((7, "abcdefghij", ""), Run(launcher, "--address-space-limit", "1073741824", executable));
-        Assert.Equal((LlvmEmitter.FailureStatus, "", "safesharp: cannot start the main thread\n"), Run(launcher, "--address-space-limit", "33554432", executable));
+        var report = new Report(directory);
+        Assert.Equal(
+            (LlvmEmitter.FailureStatus, "", "safesharp: cannot start the main thread\n"),
+            Run(launcher, [.. report.Options, "--address-space-limit", "33554432", executable]));
+        Assert.Equal("exited 134", report.Ending);
     }
 
     /// <summary>100,000 small objects, a few MiB of heap.</summary>
@@ -491,14 +520,15 @@ public class LinuxRuntimeTests
             using var directory = new TempDirectory();
             string executable = LinkedWithFake(directory, Writer, level, FakeThreads);
             string log = directory.PathOf("calls.log");
+            var report = new Report(directory);
 
-            var run = ProcessRunner.Run(executable, [], NativeProgram.TimeLimit, directory.Root, environment =>
+            var run = ProcessRunner.Run(Launcher(directory), [.. report.Options, executable], NativeProgram.TimeLimit, directory.Root, environment =>
             {
                 environment["FAKE_FAIL"] = failing;
                 environment["FAKE_LOG"] = log;
             });
 
-            Assert.Equal((status, output, error, false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+            Assert.Equal((status, $"exited {status}", output, error, false), (run.ExitCode, report.Ending, run.StandardOutput, run.StandardError, run.TimedOut));
             Assert.Equal(calls.Split('|'), File.ReadAllLines(log));
         }
     }
@@ -656,7 +686,7 @@ public class LinuxRuntimeTests
             _expired = true;
             try
             {
-                _process.Kill();
+                _process.Kill(entireProcessTree: true); // With --report, the program is a child of the launcher.
             }
             catch (InvalidOperationException)
             {
@@ -694,10 +724,30 @@ public class LinuxRuntimeTests
     }
 
     /// <summary>A hexadecimal field of /proc/[pid]/status.</summary>
-    private static ulong Status(Watched process, string field) => ulong.Parse(
-        File.ReadAllLines($"/proc/{process.Id}/status").Single(l => l.StartsWith(field + ":", StringComparison.Ordinal))[(field.Length + 1)..].Trim(),
+    private static ulong Status(Watched process, string field) => Status(process.Id, field);
+
+    private static ulong Status(int pid, string field) => ulong.Parse(
+        File.ReadAllLines($"/proc/{pid}/status").Single(l => l.StartsWith(field + ":", StringComparison.Ordinal))[(field.Length + 1)..].Trim(),
         NumberStyles.HexNumber,
         CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The file of the launcher's <c>--report</c>: the program's pid, written before it starts, and, once it has ended,
+    /// <c>exited N</c> or <c>signaled N</c>. <see cref="Process.ExitCode"/> reports both <c>_exit(134)</c> and SIGABRT
+    /// as 134, and any signal as 128 plus its number; the wait status tells them apart.
+    /// </summary>
+    private sealed class Report(TempDirectory directory)
+    {
+        private readonly string _path = directory.PathOf($"report-{Guid.NewGuid():N}.txt");
+
+        public string[] Options => ["--report", _path];
+
+        public int Pid => int.Parse(Lines()[0].Split(' ')[1], CultureInfo.InvariantCulture);
+
+        public string Ending => Lines() is [_, string ending] ? ending : $"incomplete report: {string.Join('|', Lines())}";
+
+        private string[] Lines() => File.Exists(_path) ? File.ReadAllLines(_path) : [];
+    }
 
     /// <summary>The same program on .NET, if asked, and natively at O0 and O3, as command lines.</summary>
     private static IEnumerable<string[]> Programs(TempDirectory directory, string source, bool managed)
@@ -718,22 +768,53 @@ public class LinuxRuntimeTests
         SafeSharpCli.Build(directory.Write($"native{level}.cs", source), directory.PathOf($"native{level}"), level);
 
     /// <summary>
-    /// <c>launcher [--default-sigpipe] [--nonblocking-output] [--stack-limit bytes] [--address-space-limit bytes]
+    /// <c>launcher [--report path] [--default-sigpipe] [--broken-error] [--nonblocking-output] [--stack-limit bytes] [--address-space-limit bytes]
     /// [--output path] [--input path] [--read-only-output path] [--write-only-input path] [--close-output] [--close-input]
     /// [--nonblocking-input] program [arguments]</c> starts the program with SIGPIPE at its default, with a non-blocking
     /// standard output, with a lower soft limit of the main thread's stack or of the address space, with a file as standard
     /// output or input, also opened in the wrong direction, without a standard output or input, or with a non-blocking
     /// standard input. A shell cannot do the first: POSIX does not let it reset a signal that was ignored when it started.
+    /// <c>--broken-error</c> makes standard error a pipe without a reader before the program starts. <c>--report</c>, which
+    /// must come first, runs the program as a child and writes how it ended to the file, see <see cref="Report"/>.
     /// </summary>
     private static string Launcher(TempDirectory directory)
     {
         string code = directory.Write("launcher.c", """
+            #include <errno.h>
             #include <fcntl.h>
             #include <signal.h>
+            #include <stdio.h>
             #include <stdlib.h>
             #include <string.h>
             #include <sys/resource.h>
+            #include <sys/wait.h>
             #include <unistd.h>
+
+            /* Appends a line to the report; the child wrote the first one. */
+            static int append(const char *path, const char *line, int length)
+            {
+                int file = open(path, O_WRONLY | O_APPEND);
+                if (file < 0 || length <= 0 || write(file, line, (size_t)length) != length) return -1;
+                return close(file);
+            }
+
+            /* The launcher's part of --report. Only the child holds the standard streams, so that they end with it. */
+            static int report(const char *path, pid_t child)
+            {
+                close(0);
+                close(1);
+                close(2);
+                int status;
+                pid_t waited;
+                do waited = waitpid(child, &status, 0); while (waited < 0 && errno == EINTR);
+                if (waited != child) return 125;
+                char line[32];
+                int length = WIFEXITED(status) ? snprintf(line, sizeof line, "exited %d\n", WEXITSTATUS(status))
+                    : WIFSIGNALED(status) ? snprintf(line, sizeof line, "signaled %d\n", WTERMSIG(status))
+                    : snprintf(line, sizeof line, "wait status %d\n", status);
+                if (append(path, line, length) != 0) return 125;
+                return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+            }
 
             static int limit(int resource, const char *value)
             {
@@ -754,11 +835,29 @@ public class LinuxRuntimeTests
             int main(int argc, char **argv)
             {
                 int i = 1;
+                if (argc > 2 && strcmp(argv[1], "--report") == 0)
+                {
+                    int file = open(argv[2], O_WRONLY | O_CREAT | O_TRUNC, 0644);
+                    if (file < 0) return 125;
+                    pid_t child = fork();
+                    if (child < 0) return 125;
+                    if (child > 0) return close(file) == 0 ? report(argv[2], child) : 125;
+                    char line[32];
+                    int length = snprintf(line, sizeof line, "pid %d\n", (int)getpid());
+                    if (length <= 0 || write(file, line, (size_t)length) != length || close(file) != 0) return 125;
+                    i = 3;
+                }
+
                 for (; i < argc && strncmp(argv[i], "--", 2) == 0; i++)
                 {
                     if (strcmp(argv[i], "--default-sigpipe") == 0)
                     {
                         if (signal(SIGPIPE, SIG_DFL) == SIG_ERR) return 125;
+                    }
+                    else if (strcmp(argv[i], "--broken-error") == 0)
+                    {
+                        int ends[2];
+                        if (pipe(ends) != 0 || close(ends[0]) != 0 || dup2(ends[1], 2) != 2 || close(ends[1]) != 0) return 125;
                     }
                     else if (strcmp(argv[i], "--nonblocking-output") == 0)
                     {
