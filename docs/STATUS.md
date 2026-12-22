@@ -1,6 +1,6 @@
 # SafeSharp status
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-17, and on 2026-12-21 only for the new numbers of the ADRs.
 
 - Milestone: M0 to M6 complete, and the first two of the three steps of M7: `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>`, `HashSet<T>` and more of `Math`, for numbers and structs. The programs in `examples/m5` to `examples/m7` show what the language can do: an expression calculator, a word counter, a particle simulation, a balanced search tree, a simulation that moves nodes between lists, a search for the shortest way across a map, a sorted list of measurements with undo, and the Game of Life.
 - M6 and M7 are not committed or merged yet.
