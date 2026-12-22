@@ -1,3 +1,5 @@
+using System.IO.Pipes;
+using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
 using SafeSharp.Backend.LLVM;
@@ -285,6 +287,218 @@ public class ReviewRegressionTests
         Assert.Equal(Valid, File.ReadAllText(source));
         Assert.StartsWith("fn ", File.ReadAllText(directory.PathOf("src/p.mir")));
         Assert.Equal(["p.cs", "p.mir"], Directory.GetFileSystemEntries(directory.PathOf("src")).Select(Path.GetFileName).Order());
+    }
+
+    /// <summary>
+    /// The rename replaces whatever the output path names. Run as root, a character device, a FIFO and /dev/null each
+    /// became a regular file that held the output, and the command exited with 0 (found by the review of the merge of
+    /// steps 4, 7 and 8 of ADR-0015). Every command that takes -o refuses a path whose existing file is not a regular file,
+    /// after following symbolic links, before anything is written; the special file and the folder stay as they were.
+    /// </summary>
+    [Theory]
+    [InlineData("emit-mir", "character device")]
+    [InlineData("emit-llvm", "character device")]
+    [InlineData("build", "character device")]
+    [InlineData("emit-mir", "block device")]
+    [InlineData("emit-llvm", "block device")]
+    [InlineData("build", "block device")]
+    [InlineData("emit-mir", "FIFO")]
+    [InlineData("emit-llvm", "FIFO")]
+    [InlineData("build", "FIFO")]
+    [InlineData("emit-mir", "socket")]
+    [InlineData("emit-llvm", "socket")]
+    [InlineData("build", "socket")]
+    [InlineData("emit-mir", "directory")]
+    [InlineData("emit-llvm", "directory")]
+    [InlineData("build", "directory")]
+    [InlineData("emit-mir", "link to /dev/null")]
+    [InlineData("emit-llvm", "link to /dev/null")]
+    [InlineData("build", "link to /dev/null")]
+    public void Linux_special_files_are_not_replaced(string command, string special)
+    {
+        HostTarget.RequireLinux("special files of Linux; Windows has Windows_devices_pipes_and_directories_are_not_outputs");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string output = directory.PathOf("out");
+        string kind = MakeLinuxSpecialFile(special, output);
+        string before = LinuxFileStatus(output);
+        string[] entries = Entries(directory);
+
+        var result = SafeSharpCli.Run(command, source, "-o", output);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal($"error SS300: {NotRegularFile(output, kind)}", result.StandardError.Trim());
+        Assert.Equal(before, LinuxFileStatus(output));
+        Assert.Equal(entries, Entries(directory));
+        Assert.Equal(Valid, File.ReadAllText(source));
+    }
+
+    /// <summary>A special file at the output path is refused before the output is produced, so nothing is written.</summary>
+    [Fact]
+    public void Linux_special_output_is_refused_before_it_is_produced()
+    {
+        HostTarget.RequireLinux("FIFOs on Linux");
+        using var directory = new TempDirectory();
+        using var source = File.OpenRead(directory.Write("p.cs", Valid));
+        string output = directory.PathOf("out");
+        MakeLinuxSpecialFile("FIFO", output);
+        bool produced = false;
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish(output, source, _ => produced = true));
+
+        Assert.Equal(NotRegularFile(output, "a FIFO"), exception.Message);
+        Assert.False(produced);
+    }
+
+    /// <summary>
+    /// The type is checked again just before the rename, like the identity: here the FIFO appears while the output is
+    /// produced. The temporary file is removed, and the FIFO stays.
+    /// </summary>
+    [Fact]
+    public void Linux_output_type_is_checked_again_before_the_rename()
+    {
+        HostTarget.RequireLinux("FIFOs on Linux");
+        using var directory = new TempDirectory();
+        using var source = File.OpenRead(directory.Write("p.cs", Valid));
+        string output = directory.PathOf("out");
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish(output, source, path =>
+        {
+            File.WriteAllText(path, "output");
+            MakeLinuxSpecialFile("FIFO", output);
+        }));
+
+        Assert.Equal(NotRegularFile(output, "a FIFO"), exception.Message);
+        Assert.StartsWith("fifo ", LinuxFileStatus(output));
+        Assert.Equal(["out", "p.cs"], Directory.GetFileSystemEntries(directory.Root).Select(Path.GetFileName).Order());
+    }
+
+    /// <summary>
+    /// Windows never replaced these: next to a device or a pipe the temporary file cannot be created, and a file cannot
+    /// be renamed over a folder. But the command failed with "Could not find file '\\.\NUL.&lt;guid&gt;.tmp'", with
+    /// link.exe's LNK1104 for the same file, or with "Access to the path is denied." after the temporary file was written
+    /// next to the folder. The rule of Linux now refuses them first, with a message about the path that was given.
+    /// Devices and pipes are judged from the path alone: on Windows even reading the attributes of a named pipe connects
+    /// to it, and this test's pipe must see no client.
+    /// </summary>
+    [Theory]
+    [InlineData("emit-mir", "NUL")]
+    [InlineData("emit-llvm", "NUL")]
+    [InlineData("build", "NUL")]
+    [InlineData("emit-mir", @"\\.\NUL")]
+    [InlineData("emit-llvm", @"\\.\NUL")]
+    [InlineData("build", @"\\.\NUL")]
+    [InlineData("emit-mir", @"d\NUL")]
+    [InlineData("emit-llvm", @"d\NUL")]
+    [InlineData("build", @"d\NUL")]
+    [InlineData("emit-mir", "pipe")]
+    [InlineData("emit-llvm", "pipe")]
+    [InlineData("build", "pipe")]
+    [InlineData("emit-mir", "directory")]
+    [InlineData("emit-llvm", "directory")]
+    [InlineData("build", "directory")]
+    public void Windows_devices_pipes_and_directories_are_not_outputs(string command, string special)
+    {
+        HostTarget.RequireWindows("devices and pipes of Windows; Linux has Linux_special_files_are_not_replaced");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        Directory.CreateDirectory(directory.PathOf("d"));
+        Directory.CreateDirectory(directory.PathOf("out"));
+        string pipeName = $"safesharp-test-{Guid.NewGuid():N}";
+        using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        using var stop = new CancellationTokenSource();
+        var connected = pipe.WaitForConnectionAsync(stop.Token);
+        var (output, fullPath, kind) = special switch
+        {
+            "pipe" => ($@"\\.\pipe\{pipeName}", $@"\\.\pipe\{pipeName}", "a named pipe"),
+            "directory" => (directory.PathOf("out"), directory.PathOf("out"), "a directory"),
+            _ => (special, @"\\.\NUL", "a device"), // Path.GetFullPath turns NUL, also in a folder, into \\.\NUL.
+        };
+        string[] entries = Entries(directory);
+
+        var result = SafeSharpCli.RunIn(directory.Root, command, "p.cs", "-o", output);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal($"error SS300: {NotRegularFile(fullPath, kind)}", result.StandardError.Trim());
+        Assert.Equal(entries, Entries(directory));
+        Assert.Equal(Valid, File.ReadAllText(source));
+        Thread.Sleep(200); // A client would complete the wait on a thread of the pool.
+        Assert.False(connected.IsCompleted, "the compiler connected to the pipe");
+        stop.Cancel();
+    }
+
+    /// <summary>A device at the output path is refused before the output is produced, so nothing is written.</summary>
+    [Fact]
+    public void Windows_device_output_is_refused_before_it_is_produced()
+    {
+        HostTarget.RequireWindows("devices of Windows");
+        using var directory = new TempDirectory();
+        using var source = File.OpenRead(directory.Write("p.cs", Valid));
+        bool produced = false;
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish("NUL", source, _ => produced = true));
+
+        Assert.Equal(NotRegularFile(@"\\.\NUL", "a device"), exception.Message);
+        Assert.False(produced);
+    }
+
+    private static string NotRegularFile(string fullPath, string kind) =>
+        $"the output file '{fullPath}' is {kind}, not a regular file; -o must name a regular file or a path that does not exist";
+
+    /// <summary>
+    /// Makes a special file and returns what the refusal calls it. The two devices have the numbers of /dev/null and of
+    /// /dev/loop0. mknod needs root (CAP_MKNOD), which the cloud VM and the local image have; elsewhere these cases are
+    /// skipped. The symbolic link leads to the real /dev/null: a compiler without the check replaces only the link.
+    /// </summary>
+    private static string MakeLinuxSpecialFile(string special, string path)
+    {
+        switch (special)
+        {
+            case "character device":
+                Make("/usr/bin/mknod", path, "c", "1", "3");
+                return "a character device";
+            case "block device":
+                Make("/usr/bin/mknod", path, "b", "7", "0");
+                return "a block device";
+            case "FIFO":
+                Make("/usr/bin/mkfifo", path);
+                return "a FIFO";
+            case "socket":
+                using (var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
+                {
+                    socket.Bind(new UnixDomainSocketEndPoint(path));
+                }
+
+                return "a socket";
+            case "directory":
+                Directory.CreateDirectory(path);
+                return "a directory";
+            case "link to /dev/null":
+                File.CreateSymbolicLink(path, "/dev/null");
+                return "a character device";
+            default:
+                throw new ArgumentOutOfRangeException(nameof(special), special, null);
+        }
+
+        static void Make(string program, string path, params string[] arguments)
+        {
+            var made = ProcessRunner.Run(program, [path, .. arguments], TimeSpan.FromMinutes(1));
+            Assert.SkipWhen(
+                !made.Succeeded && made.StandardError.Contains("Operation not permitted", StringComparison.Ordinal),
+                "Linux as root only: mknod needs CAP_MKNOD");
+            Assert.True(made.Succeeded, made.AllOutput);
+        }
+    }
+
+    /// <summary>What GNU stat reports about the file itself and, after following symbolic links, about what it names.</summary>
+    private static string LinuxFileStatus(string path)
+    {
+        const string format = "%F %d %i %t:%T %s";
+        var own = ProcessRunner.Run("/usr/bin/stat", ["-c", format, path], TimeSpan.FromMinutes(1));
+        var followed = ProcessRunner.Run("/usr/bin/stat", ["-L", "-c", format, path], TimeSpan.FromMinutes(1));
+        Assert.True(own.Succeeded, own.AllOutput);
+        Assert.True(followed.Succeeded, followed.AllOutput);
+        return $"{own.StandardOutput.Trim()} -> {followed.StandardOutput.Trim()}";
     }
 
     /// <summary>Every file and folder below the directory, without following links, with the target of each link.</summary>
