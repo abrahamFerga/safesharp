@@ -276,11 +276,17 @@ internal sealed class NestedOwnerGenerator(int seed)
 
             case 3 or 4 or 5:
                 string type = _random.Next(3) == 0 ? "int" : Pick(Owners);
+                var movedBefore = _moved.ToHashSet();
                 var value = type == "int" ? Integer(0) : Owner(type);
                 if (PickPlace(type, Access.Write) is { } target)
                 {
                     Line(indent, $"{target.Code.CSharp} = {value.CSharp};", $"{target.Code.Rust} = {value.Rust};");
                     _moved.Remove(target.Path);
+                }
+                else
+                {
+                    // Without a place for it, the value is not written, and nothing in it is moved.
+                    _moved = movedBefore;
                 }
 
                 break;
@@ -599,8 +605,12 @@ internal sealed class NestedOwnerGenerator(int seed)
 
         if (access == Access.Move && (place.Root.Mode != Mode.Value || !isWhole))
         {
-            // Rust allows taking a part out of an object in a variable.
-            result |= place.Root.Mode == Mode.Value ? Broken.NotOwned | Broken.Shared : Broken.NotOwned;
+            // Rust allows taking a part out of an object in a variable. Taking one out of the object of a method that
+            // only reads is no single mistake either: SafeSharp then infers that the method changes its object, which
+            // makes every call of it through a shared reference an error too, while Rust keeps the signature.
+            result |= place.Root.Mode == Mode.Value || (place.Root.Name == "this" && place.Root.Mode == Mode.Shared)
+                ? Broken.NotOwned | Broken.Shared
+                : Broken.NotOwned;
         }
 
         return result;
