@@ -34,15 +34,10 @@ public class RandomOwnershipTests
             Enumerable.Range(firstSeed, count),
             seed =>
             {
-                var program = kind switch
-                {
-                    "nested owners" => new NestedOwnerGenerator(seed).Generate(),
-                    "owners that can be null" => new NullableOwnerGenerator(seed).Generate(),
-                    _ => new OwnershipProgramGenerator(seed, hasArrays: kind == "arrays").Generate(),
-                };
+                var program = Generate(kind, seed);
                 try
                 {
-                    verdicts.Add(Check(program, canFail: kind is "arrays" or "owners that can be null"));
+                    verdicts.Add(Check(program, CanFail(kind)));
                 }
                 catch (Exception failure)
                 {
@@ -59,6 +54,34 @@ public class RandomOwnershipTests
             Assert.All(["accept", "moved", "borrowed"], v => Assert.True(verdicts.Count(x => x == v) > count / 10, $"too few programs with verdict '{v}': {Summary()}"));
         }
     }
+
+    /// <summary>Programs that failed once, outside the default seeds, because of the generator.</summary>
+    [Theory]
+    [InlineData("nested owners", 4_182)]
+    [InlineData("nested owners", 4_680)]
+    public void Programs_that_failed_once_pass(string kind, int seed)
+    {
+        Check(Generate(kind, seed), CanFail(kind));
+    }
+
+    /// <summary>The generator checks itself while it writes; this needs no compiler and covers more seeds.</summary>
+    [Fact]
+    public void The_nested_owner_generator_keeps_track_of_what_it_writes()
+    {
+        for (int seed = 1; seed <= 5_000; seed++)
+        {
+            _ = new NestedOwnerGenerator(seed).Generate();
+        }
+    }
+
+    private static OwnershipProgram Generate(string kind, int seed) => kind switch
+    {
+        "nested owners" => new NestedOwnerGenerator(seed).Generate(),
+        "owners that can be null" => new NullableOwnerGenerator(seed).Generate(),
+        _ => new OwnershipProgramGenerator(seed, hasArrays: kind == "arrays").Generate(),
+    };
+
+    private static bool CanFail(string kind) => kind is "arrays" or "owners that can be null";
 
     /// <summary>Returns the verdict: "accept", "fails", "borrowed", "reference" or "moved".</summary>
     private static string Check(OwnershipProgram program, bool canFail)

@@ -198,7 +198,7 @@ internal sealed class NestedOwnerGenerator(int seed)
                 DeclareOwner(2, Pick(Owners));
             }
 
-            CallStatement(2, function);
+            Checked(() => CallStatement(2, function));
         }
 
         Statements(2, _random.Next(2, 6));
@@ -241,7 +241,7 @@ internal sealed class NestedOwnerGenerator(int seed)
     {
         for (int i = 0; i < count; i++)
         {
-            Statement(indent);
+            Checked(() => Statement(indent));
         }
     }
 
@@ -256,6 +256,18 @@ internal sealed class NestedOwnerGenerator(int seed)
         _loans.RemoveAll(l => l.Depth > outer);
         _moved.ExceptWith(_scope.Skip(outer).Select(v => v.Name));
         _scope.RemoveRange(outer, _scope.Count - outer);
+    }
+
+    /// <summary>Runs a statement. If it writes nothing, it must leave the moves, loans and variables as they were.</summary>
+    private void Checked(Action statement)
+    {
+        int line = _line;
+        var (moved, loans, scope) = (_moved.ToHashSet(), _loans.ToArray(), _scope.ToArray());
+        statement();
+        if (_line == line && !(_moved.SetEquals(moved) && _loans.SequenceEqual(loans) && _scope.SequenceEqual(scope)))
+        {
+            throw new InvalidOperationException($"A statement that was not written at line {line} changed what the generator knows.");
+        }
     }
 
     private void Statement(int indent)
@@ -276,11 +288,17 @@ internal sealed class NestedOwnerGenerator(int seed)
 
             case 3 or 4 or 5:
                 string type = _random.Next(3) == 0 ? "int" : Pick(Owners);
+                var movedBefore = _moved.ToHashSet();
                 var value = type == "int" ? Integer(0) : Owner(type);
                 if (PickPlace(type, Access.Write) is { } target)
                 {
                     Line(indent, $"{target.Code.CSharp} = {value.CSharp};", $"{target.Code.Rust} = {value.Rust};");
                     _moved.Remove(target.Path);
+                }
+                else
+                {
+                    // Without a place for it, the value is not written, and nothing in it is moved.
+                    _moved = movedBefore;
                 }
 
                 break;
@@ -428,13 +446,16 @@ internal sealed class NestedOwnerGenerator(int seed)
     private void CallStatement(int indent, Function function)
     {
         int loans = _loans.Count;
+        var moved = _moved.ToHashSet();
         var arguments = new List<Code>();
         foreach (var (type, mode) in function.Parameters)
         {
             var argument = mode == Mode.Value ? type == "int" ? Integer(1) : Owner(type) : Lend(type, mode);
             if (argument is null)
             {
+                // The call is not written, so its arguments neither borrow nor move anything.
                 _loans.RemoveRange(loans, _loans.Count - loans);
+                _moved = moved;
                 return;
             }
 
@@ -449,6 +470,7 @@ internal sealed class NestedOwnerGenerator(int seed)
             if (PickPlace(@class.Type, @class.Mode == Mode.Exclusive ? Access.Change : Access.Read, isReceiver: true) is not { } receiver)
             {
                 _loans.RemoveRange(loans, _loans.Count - loans);
+                _moved = moved;
                 return;
             }
 
@@ -599,8 +621,12 @@ internal sealed class NestedOwnerGenerator(int seed)
 
         if (access == Access.Move && (place.Root.Mode != Mode.Value || !isWhole))
         {
-            // Rust allows taking a part out of an object in a variable.
-            result |= place.Root.Mode == Mode.Value ? Broken.NotOwned | Broken.Shared : Broken.NotOwned;
+            // Rust allows taking a part out of an object in a variable. Taking one out of the object of a method that
+            // only reads is no single mistake either: SafeSharp then infers that the method changes its object, which
+            // makes every call of it through a shared reference an error too, while Rust keeps the signature.
+            result |= place.Root.Mode == Mode.Value || (place.Root.Name == "this" && place.Root.Mode == Mode.Shared)
+                ? Broken.NotOwned | Broken.Shared
+                : Broken.NotOwned;
         }
 
         return result;

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using SafeSharp.Analysis;
 using SafeSharp.IR;
 
@@ -9,7 +10,8 @@ namespace SafeSharp.UnitTests;
 /// source produces. The expected results come from visiting every reachable combination of block, live owners and bound
 /// references, which is exact but exponential in the number of locals. Accepted programs then run on a model heap along
 /// random paths. For owners that can be null, the combinations also contain the moved parts and what is known about null,
-/// and the model heap notices if a program could see a difference from C#.
+/// and the model heap notices if a program could see a difference from C#. Set SAFESHARP_MIR_SEED and SAFESHARP_MIR_COUNT
+/// to explore other programs than seeds 0 to 3,999; the bounds that guard the generator grow with the count, from 4,000.
 /// </summary>
 public class RandomMirTests
 {
@@ -57,84 +59,164 @@ public class RandomMirTests
     [InlineData(Shape.Nullable, 3, 50)]
     public void Analysis_is_exact_and_accepted_programs_are_memory_safe(Shape shape, int referenceCount, int minimumAccepted)
     {
+        int firstSeed = Setting("SAFESHARP_MIR_SEED", 0);
+        int count = Setting("SAFESHARP_MIR_COUNT", 4_000);
         int accepted = 0;
         int skipped = 0;
         int withoutProof = 0;
-        for (int seed = 0; seed < 4_000; seed++)
+        for (int seed = firstSeed; seed < firstSeed + count; seed++)
         {
-            var random = new Random(seed);
-            var program = new Generator(random, shape, referenceCount).Generate();
-            Assert.Empty(MirVerifier.CheckLowered(program));
+            var outcome = Check(shape, referenceCount, seed);
+            accepted += outcome.IsAccepted ? 1 : 0;
+            skipped += outcome.IsSkipped ? 1 : 0;
+            withoutProof += outcome.NeedsProof ? 1 : 0;
+        }
 
-            var result = OwnershipAnalysis.Run(program);
-            var diagnostics = result.Diagnostics.AddRange(BorrowAnalysis.Run(program));
+        // Guards against a generator that only explores one side, for every 4,000 programs. Fewer say too little.
+        if (count >= 4_000)
+        {
+            int Scaled(int bound) => (int)((long)bound * count / 4_000);
+            Assert.InRange(accepted, Scaled(minimumAccepted), Scaled(3_600));
+            Assert.InRange(skipped, 0, shape == Shape.Nullable ? Scaled(40) : 0);
+            Assert.True(shape != Shape.Nullable || withoutProof > Scaled(100), $"only {withoutProof} programs need a proof that they do not have");
+        }
 
-            if (Expectation.Of(program.Methods[0]) is not { } expected)
+        static int Setting(string name, int defaultValue) =>
+            Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? int.Parse(value, CultureInfo.InvariantCulture) : defaultValue;
+    }
+
+    /// <summary>Programs that failed once, outside the default seeds.</summary>
+    [Theory]
+    [InlineData(Shape.Nullable, 2, 74_352)]
+    [InlineData(Shape.Nullable, 3, 57_554)]
+    public void Programs_that_failed_once_pass(Shape shape, int referenceCount, int seed)
+    {
+        // A hold through a reference that is rebound before the hold ends.
+        var statements = new Generator(new Random(seed), shape, referenceCount).Generate().Methods[0].Blocks.SelectMany(b => b.Statements).ToArray();
+        Assert.Contains(statements, s => s is MirStatement.Rebind rebind
+            && statements.Any(h => h is MirStatement.Assign { Value: MirRvalue.Hold hold } && hold.Place.Root == rebind.Reference));
+        Assert.True(Check(shape, referenceCount, seed).IsRun);
+    }
+
+    /// <summary>
+    /// <c>o = new Node(1, new Node(1, null, null), null)</c>, a hold of <c>o!!.1</c>, then <c>o = null</c>. C# would fail
+    /// when it uses the loaded object; the model heap must report the hold instead.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_model_reports_a_hold_whose_way_became_null(bool isAnalyzed)
+    {
+        var o = new LocalId(1);
+        var hold = new LocalId(2);
+        var inner = new LocalId(3);
+        var wrapped = new LocalId(4);
+        var outer = new LocalId(5);
+        var nothing = new MirOperand.ConstNull(Node);
+        MirLocal Temporary(LocalId id, MirType type) => new(id, type, MirLocalKind.Temporary, null);
+        var method = new MirMethod(
+            new MethodId(0),
+            "Program.Main()",
+            MirType.Int32,
+            ParameterCount: 0,
+            [
+                new MirLocal(new LocalId(0), MirType.Int32, MirLocalKind.Return, null),
+                new MirLocal(o, Node, MirLocalKind.User, "o"),
+                new MirLocal(hold, MirType.Hold, MirLocalKind.User, "r"),
+                Temporary(inner, Node.Element!),
+                Temporary(wrapped, Node),
+                Temporary(outer, Node.Element!),
+            ],
+            [
+                new MirBlock(
+                    [
+                        new MirStatement.Assign(new Place(inner), new MirRvalue.Construct(new ClassId(2), [MirOperand.ConstInt32(1), nothing, nothing])),
+                        new MirStatement.Assign(new Place(wrapped), new MirRvalue.Wrap(inner)),
+                        new MirStatement.Assign(new Place(outer), new MirRvalue.Construct(new ClassId(2), [MirOperand.ConstInt32(1), new MirOperand.Move(wrapped), nothing])),
+                        new MirStatement.Assign(new Place(o), new MirRvalue.Wrap(outer)),
+                        new MirStatement.Assign(new Place(hold), new MirRvalue.Hold(new Place(o).NonNull(isAsserted: true).Field(new FieldId(1)))),
+                        new MirStatement.Replace(new Place(o), nothing),
+                        new MirStatement.StorageDead(hold),
+                        new MirStatement.Drop(o),
+                    ],
+                    new MirTerminator.Return()),
+            ]);
+
+        var e = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => new ModelMachine(method, isAnalyzed).Run(new Random(0)));
+        Assert.Contains("hold", e.Message, StringComparison.Ordinal);
+    }
+
+    /// <param name="IsRun">Whether the model heap ran the program.</param>
+    /// <param name="NeedsProof">Whether the null analysis cannot prove the claims of an accepted program.</param>
+    private readonly record struct Outcome(bool IsSkipped, bool IsRun, bool IsAccepted, bool NeedsProof);
+
+    private static Outcome Check(Shape shape, int referenceCount, int seed)
+    {
+        var random = new Random(seed);
+        var program = new Generator(random, shape, referenceCount).Generate();
+        Assert.Empty(MirVerifier.CheckLowered(program));
+
+        var result = OwnershipAnalysis.Run(program);
+        var diagnostics = result.Diagnostics.AddRange(BorrowAnalysis.Run(program));
+
+        if (Expectation.Of(program.Methods[0]) is not { } expected)
+        {
+            return new Outcome(IsSkipped: true, IsRun: false, IsAccepted: false, NeedsProof: false);
+        }
+
+        string[] actual = Lines(diagnostics);
+        string Difference() => $"seed {seed}: expected [{string.Join(", ", expected.Diagnostics)}], actual [{string.Join(", ", actual)}]\n{Print(program)}";
+        if (shape == Shape.Nullable)
+        {
+            // The model does not distinguish whether a part was moved on every path.
+            Assert.True(WithoutCertainty(expected.Diagnostics).SetEquals(WithoutCertainty(actual)), Difference());
+        }
+        else
+        {
+            Assert.True(expected.Diagnostics.SequenceEqual(actual), Difference());
+        }
+
+        bool isProven = true;
+        if (shape == Shape.Nullable && diagnostics.IsEmpty)
+        {
+            string[] unproven = Lines(NullAnalysis.Run(program));
+            Assert.True(
+                expected.Unproven.SequenceEqual(unproven),
+                $"seed {seed}: expected [{string.Join(", ", expected.Unproven)}], actual [{string.Join(", ", unproven)}]\n{Print(program)}");
+            isProven = unproven.Length == 0;
+        }
+
+        if (!diagnostics.IsEmpty)
+        {
+            // The verifier must find every wrong loan on its own.
+            Assert.False(
+                result.Program is { } invalid && MirVerifier.TryVerify(invalid, out _, out _),
+                $"seed {seed}: the verifier accepts\n{Print(program)}");
+            return new Outcome(IsSkipped: false, IsRun: false, IsAccepted: false, NeedsProof: false);
+        }
+
+        // Lexical scopes always give every block one set of bound references, but these graphs may not.
+        var elaborated = result.Program!;
+        bool isValid = MirVerifier.TryVerify(elaborated, out _, out var errors);
+        Assert.True(isValid == expected.IsExact, $"seed {seed}: {string.Join('\n', errors)}\n{Print(elaborated)}");
+        for (int mutation = 0; isValid && mutation < 4; mutation++)
+        {
+            CheckMutant(elaborated, random, seed);
+        }
+
+        for (int walk = 0; isValid && walk < 20; walk++)
+        {
+            try
             {
-                skipped++;
-                continue;
+                new ModelMachine(elaborated.Methods[0], isProven).Run(random);
             }
-
-            string[] actual = Lines(diagnostics);
-            string Difference() => $"seed {seed}: expected [{string.Join(", ", expected.Diagnostics)}], actual [{string.Join(", ", actual)}]\n{Print(program)}";
-            if (shape == Shape.Nullable)
+            catch (Xunit.Sdk.XunitException e)
             {
-                // The model does not distinguish whether a part was moved on every path.
-                Assert.True(WithoutCertainty(expected.Diagnostics).SetEquals(WithoutCertainty(actual)), Difference());
-            }
-            else
-            {
-                Assert.True(expected.Diagnostics.SequenceEqual(actual), Difference());
-            }
-
-            bool isProven = true;
-            if (shape == Shape.Nullable && diagnostics.IsEmpty)
-            {
-                string[] unproven = Lines(NullAnalysis.Run(program));
-                Assert.True(
-                    expected.Unproven.SequenceEqual(unproven),
-                    $"seed {seed}: expected [{string.Join(", ", expected.Unproven)}], actual [{string.Join(", ", unproven)}]\n{Print(program)}");
-                isProven = unproven.Length == 0;
-                withoutProof += isProven ? 0 : 1;
-            }
-
-            if (!diagnostics.IsEmpty)
-            {
-                // The verifier must find every wrong loan on its own.
-                Assert.False(
-                    result.Program is { } invalid && MirVerifier.TryVerify(invalid, out _, out _),
-                    $"seed {seed}: the verifier accepts\n{Print(program)}");
-            }
-            else
-            {
-                // Lexical scopes always give every block one set of bound references, but these graphs may not.
-                var elaborated = result.Program!;
-                bool isValid = MirVerifier.TryVerify(elaborated, out _, out var errors);
-                Assert.True(isValid == expected.IsExact, $"seed {seed}: {string.Join('\n', errors)}\n{Print(elaborated)}");
-                accepted += isValid && isProven ? 1 : 0;
-                for (int mutation = 0; isValid && mutation < 4; mutation++)
-                {
-                    CheckMutant(elaborated, random, seed);
-                }
-
-                for (int walk = 0; isValid && walk < 20; walk++)
-                {
-                    try
-                    {
-                        new ModelMachine(elaborated.Methods[0], isProven).Run(random);
-                    }
-                    catch (Xunit.Sdk.XunitException e)
-                    {
-                        Assert.Fail($"seed {seed}: {e.Message}\n{Print(elaborated)}");
-                    }
-                }
+                Assert.Fail($"seed {seed}: {e.Message}\n{Print(elaborated)}");
             }
         }
 
-        // Guards against a generator that only explores one side.
-        Assert.InRange(accepted, minimumAccepted, 3_600);
-        Assert.InRange(skipped, 0, shape == Shape.Nullable ? 40 : 0);
-        Assert.True(shape != Shape.Nullable || withoutProof > 100, $"only {withoutProof} programs need a proof that they do not have");
+        return new Outcome(IsSkipped: false, IsRun: isValid, IsAccepted: isValid && isProven, NeedsProof: !isProven);
 
         static string[] Lines(IEnumerable<CompilerDiagnostic> diagnostics) =>
             [.. diagnostics.Select(d => $"{d.Code} at {d.Span!.StartLine}").Distinct().Order(StringComparer.Ordinal)];
@@ -1109,7 +1191,11 @@ public class RandomMirTests
     private sealed record Reference(Address Target, bool IsShared, Reference? Parent);
 
     /// <summary>The place must have the same owner when the hold ends.</summary>
-    private sealed record Holding(Place Place, object? Owner);
+    /// <param name="Way">
+    /// The reference at the start of the place, as it was when the hold began. A rebind lets the reference refer to a part
+    /// of what it referred to, but moves no owner, so the hold still keeps the one that it found then.
+    /// </param>
+    private sealed record Holding(Place Place, object? Owner, Reference? Way);
 
     /// <summary>Runs a random path and checks every access against the objects and references that exist at that moment.</summary>
     /// <param name="isAnalyzed">
@@ -1223,7 +1309,8 @@ public class RandomMirTests
                     break;
                 case MirStatement.Assign { Value: MirRvalue.Hold hold } assign:
                     Assert.Null(_variables.Cells[assign.Destination.Root.Index]);
-                    _variables.Cells[assign.Destination.Root.Index] = new Holding(hold.Place, Access(hold.Place, isWrite: false).Target.Content);
+                    _variables.Cells[assign.Destination.Root.Index] = new Holding(
+                        hold.Place, Access(hold.Place, isWrite: false).Target.Content, _variables.Cells[hold.Place.Root.Index] as Reference);
                     break;
                 case MirStatement.Assign assign:
                     var result = Evaluate(assign.Value);
@@ -1300,7 +1387,24 @@ public class RandomMirTests
         {
             if (_variables.Cells[reference.Index] is Holding holding)
             {
-                Assert.Same(holding.Owner, Access(holding.Place, isWrite: false).Target.Content);
+                // Through the reference as it was then, while it still exists.
+                var root = new Address(_variables, holding.Place.Root.Index);
+                var current = root.Content;
+                root.Content = holding.Way is not null && current is Reference ? holding.Way : current;
+                try
+                {
+                    Assert.Same(holding.Owner, Access(holding.Place, isWrite: false).Target.Content);
+                }
+                catch (FailureException)
+                {
+                    // Not a failure of the program: the end of a hold is no operation of C#.
+                    Assert.Fail($"the way to the hold of {holding.Place} is null when it ends");
+                }
+                finally
+                {
+                    root.Content = current;
+                }
+
                 _variables.Cells[reference.Index] = null;
                 return;
             }

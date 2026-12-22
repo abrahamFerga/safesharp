@@ -75,6 +75,7 @@ public bool TryPop(out int value)
 ### Representation
 - MIR has the type `Nullable(owner)`. It can be turned into an owner in two ways only: as a place, through the projection `NonNull`, and as a value, with `Unwrap`. Both check for `null` at run time, like an index is checked against the length. No MIR can express an unchecked use.
 - `Take` moves an owner out of a place and leaves `null`. `Replace` works as before, and frees nothing if the place is `null`. `Rebind` lets a reference refer to a part of what it refers to. `Hold` is the loan that keeps a loaded object in its place.
+- A hold stays with the owner that it found, like a loan. A `Rebind` of the reference at the start of the held place moves no owner, and the loan of that reference keeps protecting the held one. The analyses still compare the hold with its place as written, which forbids more than needed. C# produces this when a reference is declared with an index that calls a method, and another reference moves on in the same scope (fixture `m6/hold_while_reference_moves_on`).
 - The proof for SS212 and the rules about moved places are separate analyses. If one of them had an error, a program could fail or behave differently from .NET, but it could not access freed memory. The MIR verifier therefore does not repeat them.
 - In LLVM IR `null` is a null pointer, also as the address of the elements of an array. Pointers still have no `nonnull` attribute.
 
