@@ -46,7 +46,7 @@ Command: `dotnet test SafeSharp.slnx`, Debug configuration, 2026-12-18, on the c
 
 Runs before the corrections of the third and of the second M8 review also passed, with 891 and 1,391, and with 883 and 1,380 tests.
 
-The ADRs of this branch got new numbers on 2026-12-21, which changed 51 lines of comments in `src` and `tests`, and the `expectedReason` of five fixtures, which no test compares. With step 3a, the same command passed before, on b1301f3, and after, on a575f48, with the same counts: 935 unit and 1,439 integration tests, none failed or skipped, in about 6 minutes each.
+The ADRs of this branch got new numbers on 2026-12-21, which changed 51 lines of comments in `src` and `tests`, and the `expectedReason` of five fixtures, which no test compares. This branch adds only documents to `m7s3`. The same command passed after, on 50c56d8, with 935 unit and 1,439 integration tests, none failed or skipped, in about 6 minutes: the same counts as before, on b1301f3, which outside `docs/` is the same tree as 20f4952. No project and no test reads `docs/`.
 
 What the suites contain:
 - **Gates:** the sixteen programs in `examples/`, unchanged, through `dotnet build` and natively at O0 and O3, with the same output and exit status. The executables have no CLR header, import only KERNEL32.dll and run with an empty environment.
