@@ -11,6 +11,19 @@
     "sha256": {
       "opt.exe": "11346723BE36D5BE88943A804004570C430D3DADD69BC5857195C9B9EEA9DCBB",
       "llc.exe": "EA42AB185D6651ED417CC3E94A2AF2DBB26604A15AE37621927C4FB44E7EA2F7"
+    },
+    "nuget": {
+      "comment": "ADR-0022. The NuGet package of the same name and version, which tools/windows/bootstrap.ps1 restores and checks on machines without the workload, such as the GitHub Actions runners. It is another build of 10.0.12 than the workload pack above, whose versions.txt is 'f3c422da807f2a8698a7b1b95cb1badd4572ac4c 10.0.12' and whose files were signed on 2026-08-18; so opt.exe and llc.exe have other SHA-256 values. catalogSha512 is the SHA-512 of the package in the NuGet catalog; versionsFile is its Microsoft.NETCore.App.MonoCrossAOT.versions.txt; the file hashes were taken on a GitHub Actions runner on 2026-12-21, from the package whose own SHA-512 matched catalogSha512. authenticodeSha256 is what signtool reports as the hash of each file without its signature, for the workload pack's files on the laptop on 2026-12-21. On a runner the same day, signtool reported the same values for the NuGet copies: the two builds differ only in their signatures. The Windows CI job shows them in its summary.",
+      "catalogSha512": "+QDaHscBi663GzBrDnlwv0LtsfQRCVY1ezboto8JYn/ZW69XlcR9VoWMAJKQkxOR+5zbHhE1si2ehd61O82NPw==",
+      "versionsFile": "95017c711e6afc1085133d440e42b4bd78155701 10.0.12",
+      "sha256": {
+        "opt.exe": "C62584C4A162C7F1D753A629A31B00C1722261AB3A8957DBCAED5CCA3EC23BAA",
+        "llc.exe": "A204FABC4B62759CF742D041F8A631C97737C150F0F4AFC2DCCAD9FFFF86A4E7"
+      },
+      "authenticodeSha256": {
+        "opt.exe": "37D26CD4FAA8C209FFB51DEB2B3611E2634056ED100CCA2981D08A58FAD2AE76",
+        "llc.exe": "B1BBB21FF09A710A30A6D0263E417507C70578BED6EE525B319847245037ECFA"
+      }
     }
   },
   "msvc": {

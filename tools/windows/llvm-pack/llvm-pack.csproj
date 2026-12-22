@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Downloads the LLVM pack of docs/toolchain-lock.json (llvm) into the NuGet cache with `dotnet restore`; nothing here
+    is built or run. tools/windows/bootstrap.ps1 checks opt.exe and llc.exe against docs/toolchain-lock.json before
+    anything uses them. It is the package of the .NET SDK workload pack that the laptop uses (ADR-0022).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.NETCore.App.Runtime.AOT.win-x64.Cross.android-arm" Version="[10.0.12]" />
+  </ItemGroup>
+</Project>
