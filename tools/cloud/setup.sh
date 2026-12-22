@@ -44,7 +44,7 @@ fi
 find_sdk() {
   local dir
   for dir in /opt/dotnet-$SDK_VERSION "$HOME/.local/share/safesharp/dotnet-$SDK_VERSION"; do
-    if [ -x "$dir/dotnet" ] && "$dir/dotnet" --list-sdks 2>/dev/null | grep -q "^$SDK_VERSION "; then
+    if [ -x "$dir/dotnet" ] && "$dir/dotnet" --list-sdks 2>/dev/null | grep -c "^$SDK_VERSION " >/dev/null; then
       echo "$dir"
       return 0
     fi
@@ -81,8 +81,10 @@ install_sdk() {
   mv "$target.partial" "$target"
 }
 
-# .NET needs ICU unless it runs in invariant mode; Ubuntu 24.04 has libicu74.
-if ! ldconfig -p 2>/dev/null | grep -q 'libicuuc\.so\.'; then
+# .NET needs ICU unless it runs in invariant mode; Ubuntu 24.04 has libicu74. grep -c, not grep -q, reads all of the
+# list: grep -q stops at the first match, ldconfig then dies of SIGPIPE, and pipefail made the test fail in about 2 % of
+# the runs.
+if ! ldconfig -p 2>/dev/null | grep -c 'libicuuc\.so\.' >/dev/null; then
   if [ "$(id -u)" -eq 0 ]; then
     log "installing libicu74"
     { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libicu74 >/dev/null; } \
