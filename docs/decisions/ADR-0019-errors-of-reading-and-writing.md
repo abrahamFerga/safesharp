@@ -1,6 +1,6 @@
 # ADR-0019: Errors of reading and writing are failures
 
-Status: accepted by the owner on 2026-12-21, as a plan. The part for Linux is implemented (2026-12-21, after step 5 of [ADR-0015](ADR-0015-linux-x64-target.md); see "Implementation on Linux"). On Windows the rule of [ADR-0011](ADR-0011-text-and-console.md) stays in force until its part is implemented. The part for Windows is decided only in its goal. It was measured on Windows (see "Measurements on Windows"); how it treats a standard handle that .NET replaces with a null writer or reader waits for the owner. The number skips 0016 to 0018, which branches that are not merged yet use.
+Status: accepted by the owner on 2026-12-21, as a plan. The part for Linux is implemented (2026-12-21, after step 5 of [ADR-0015](ADR-0015-linux-x64-target.md); see "Implementation on Linux"). The part for Windows was measured on Windows (see "Measurements on Windows"); on 2026-12-22 the owner chose that Windows programs do what .NET does there, also with a standard handle that .NET replaces with a null writer or reader. It is implemented (see "Implementation on Windows"), but has not yet been linked or run on Windows. The number skips 0016 to 0018, which branches that are not merged yet use.
 
 ## Context
 ADR-0011 says that the native program ignores errors of the operating system, and that .NET also ignores most of them. Step 4 of ADR-0015 kept that rule on Linux. Its independent review showed that .NET does not ignore them:
@@ -16,7 +16,9 @@ An error of the system when reading or writing is a failure as in ADR-0007: a me
 | --- | --- |
 | Writing to a closed pipe: `EPIPE` on Linux; `ERROR_NO_DATA`, `ERROR_BROKEN_PIPE` or `ERROR_PIPE_NOT_CONNECTED` on Windows | Ignored, as now. Later writes are tried again and ignored the same way. |
 | Every other error of writing, also a `write` that writes nothing and a `poll` that fails other than with `EINTR` | `safesharp: cannot write the output`, status 134 |
-| Reading from a closed pipe on Windows: `ERROR_NO_DATA` or `ERROR_BROKEN_PIPE` | The end of the input, as now |
+| Reading from a closed pipe on Windows: `_read` returns 0, or fails with `ERROR_NO_DATA` or `ERROR_BROKEN_PIPE` | The end of the input, as now |
+| Windows: no standard output handle (0 or `INVALID_HANDLE_VALUE`), or one that refuses a `WriteFile` of zero bytes, checked before the first write | All output is dropped, without a message, as .NET's `TextWriter.Null` (decided on 2026-12-22) |
+| Windows: no standard input handle (0 or `INVALID_HANDLE_VALUE`) | The end of the input, as .NET's `Stream.Null` (decided on 2026-12-22) |
 | Every other error of reading, also `EAGAIN` | `safesharp: cannot read the input`, status 134 |
 | `EINTR` on Linux | Repeated, as now |
 | `EAGAIN` when writing on Linux | Waits with `poll` and writes again, as now |
@@ -24,7 +26,7 @@ An error of the system when reading or writing is a failure as in ADR-0007: a me
 
 - The bytes written before the failing call stay written. .NET writes them as well, because `Console.Out` flushes after every call, and neither side has a buffer of its own.
 - The two messages join the list of ADR-0007 and `docs/diagnostics.md`. On .NET the same programs end with an unhandled `IOException`; the tests compare that, as they compare other failures.
-- The runtime changes on both targets, in the functions for writing, reading and failing only. On Linux they are in `LlvmRuntime.Linux.cs`. On Windows it is one small change in `LlvmRuntime.cs`, which branches for M7 and M8 also change.
+- The runtime changes on both targets, in the functions for writing, reading and failing only. On Linux they are in `LlvmRuntime.Linux.cs`. On Windows `write_bytes` and `read_input` change in `LlvmRuntime.cs`, which branches for M7 and M8 also change, and the rest is in `LlvmRuntime.Windows.cs`.
 
 ## Implementation on Linux (2026-12-21)
 On the branch `claude/beautiful-clarke-cxjkqk`, after the commit of step 5 of ADR-0015, at the request of the owner, relayed by another Claude session. Only `LlvmRuntime.Linux.cs` changes. The Windows module of every accepted source in `tests/fixtures` and `examples` is identical byte for byte to that of step 5 (297 modules; 356 sources are rejected before emission, as before).
@@ -83,14 +85,39 @@ It behaves as its sources say, once `GetStandardFile` and `ConsoleHandleIsWritab
 - An unhandled exception ends .NET on Windows with 0xE0434352, not 134.
 - Not measured: 109 on a write, a console window that is closed, a full disk, errors on standard error, interactive console input, text mode, `/MD`, ARM64 and other versions of Windows. cmd rejects `1>&-` and `0<&-`; Git Bash, the launcher and the programs themselves covered those. The .NET runs in which the program closes its own handle are not deterministic, because Windows reuses the handle's value.
 
-### What follows for the part for Windows (not decided)
+### What follows for the part for Windows (decided on 2026-12-22)
 - A closed pipe must be recognized by `_doserrno` 232 or 233, and 109 to follow .NET's source. `_read` already returns 0 for a pipe whose writer is gone; 232 on reading is also the end of the input there, as on .NET.
 - The plan's Windows test "a file opened only for reading as standard output, against .NET" assumed that .NET throws. It does not: .NET writes nothing and ends normally. A native program that ends with `cannot write the output` and 134 there would fail where .NET does not. ADR-0007 allows that, as for characters outside of ASCII, but it would also fail every program started without a standard output, for example detached, where .NET runs normally.
 - On reading, the C runtime gives -1, `EBADF` and 6 both for a null or invalid handle, where .NET reads the end of the input, and for a dangling handle, where .NET throws. Telling them apart needs `GetStdHandle`.
 - A file opened only for writing as standard input fails on both sides; the native program should end with `cannot read the input` and 134.
-- Proposal of this session, for the owner: do what .NET does where it decides before the first write or read. Before the first write to a handle, `GetStdHandle` and a `WriteFile` of zero bytes; if the handle is 0 or `INVALID_HANDLE_VALUE` or that write fails, drop all output to it, as `TextWriter.Null` does. Before the first read, a handle of 0 or `INVALID_HANDLE_VALUE` is the end of the input. After that, ignore 109, 232 and 233 when writing, read 0, 109 and 232 as the end of the input, and fail on every other error. This needs `GetStdHandle` and `WriteFile` of kernel32 in Windows programs that read or write, and the gate's list of Windows imports grows. The simpler alternative is the plan as written: fail on every error but a closed pipe, which differs from .NET for programs without a usable standard handle.
+- Proposal of this session, which the owner chose on 2026-12-22: do what .NET does where it decides before the first write or read. Before the first write to a handle, `GetStdHandle` and a `WriteFile` of zero bytes; if the handle is 0 or `INVALID_HANDLE_VALUE` or that write fails, drop all output to it, as `TextWriter.Null` does. Before the first read, a handle of 0 or `INVALID_HANDLE_VALUE` is the end of the input. After that, ignore 109, 232 and 233 when writing, read 0, 109 and 232 as the end of the input, and fail on every other error. This needs `GetStdHandle` and `WriteFile` of kernel32 in Windows programs that read or write, and the gate's list of Windows imports grows. The simpler alternative is the plan as written: fail on every error but a closed pipe, which differs from .NET for programs without a usable standard handle.
 
 On Linux .NET has no such check: with standard output opened only for reading, or standard input opened only for writing, .NET 10.0.12 throws an `UnauthorizedAccessException` and ends with 134, and the native program of faa675e at O0 and O3 writes the same bytes, then its message, and ends with 134 (measured on the cloud VM, and now two cases of the tests).
+
+## Implementation on Windows (2026-12-22)
+On the same branch, after the part for Linux, at the owner's choice. Not yet linked or run on Windows: this container has no Windows and no MSVC. The owner's Windows session is asked to run the suite.
+
+### What exists
+- `safesharp_output_usable`, in `LlvmRuntime.Windows.cs`, decides once, at the first call of `safesharp_write_bytes`, whether the program writes its output: `GetStdHandle(STD_OUTPUT_HANDLE)` must be neither 0 nor `INVALID_HANDLE_VALUE`, and a `WriteFile` of zero bytes to it must succeed, as in .NET's `GetStandardFile` and `ConsoleHandleIsWritable`. Otherwise all output is dropped. .NET decides when `Console.Out` is created, at its first use; a SafeSharp program cannot change its handles in between.
+- `safesharp_input_usable` decides once, at the first read that needs data, whether there is a standard input handle; without one, every read is the end of the input.
+- `safesharp_write_bytes` writes the rest after a partial `_write`, as .NET's loop does. After a failure it reads `_doserrno` with `_get_doserrno`: 109, 232 and 233 end the call without a message, and later writes are tried again; every other code, and a `_write` that returns 0, ends the program with `cannot write the output` and 134.
+- `safesharp_read_input` reads the end of the input when `_read` returns 0 or fails with 109 or 232, and ends the program with `cannot read the input` and 134 after every other failure.
+- `safesharp_fail` is unchanged: it writes the message once to standard error and ignores the result.
+- New declarations, only in programs that write or read: `GetStdHandle` and `WriteFile` of kernel32, and `_get_doserrno` of the C runtime. The executables already import kernel32 only; the C runtime uses both functions itself.
+
+### Checks done here
+- Unit tests pin the whole text of every changed and new function, the declarations, and that a program that neither writes nor reads declares none of them.
+- Linux modules of all 297 accepted sources in `examples` and `tests/fixtures` are identical to those before. Of the 297 Windows modules, the 109 that write (4 of them also read) changed, only in these functions, their globals and declarations; the other 188 are identical. All 297 pass `opt -passes=verify`, `opt default<O3>` and `llc` at O0 and O3 into COFF objects, which still call `GetStdHandle`, `WriteFile` and `_get_doserrno` at O3.
+
+### Tests for Windows, not yet run
+- `WindowsRuntimeTests.Standard_handles_are_used_as_on_dotnet` starts .NET and the native program at O0 and O3 with `CreateProcessW`, `STARTF_USESTDHANDLES` and `DETACHED_PROCESS`: standard output a file opened only for reading, missing, or `INVALID_HANDLE_VALUE` (both write nothing and end with the program's status 7); standard input missing or `INVALID_HANDLE_VALUE` (both read -1); standard input a file opened only for writing (.NET throws an `UnauthorizedAccessException` and ends with 0xE0434352; the native program writes the same bytes before, then its message, and ends with 134); and a control with a file and `NUL`. The class runs alone, so that the child inherits no handles of other tests.
+- `WindowsRuntimeTests.Writing_to_a_closed_pipe_is_ignored_as_on_dotnet`: the reader closes the pipe after the first line; both end with the program's status and no message.
+- The existing text, fixture and failure tests exercise the new `write_bytes` in every program that writes.
+
+### Known gaps
+- A standard handle of a type that the C runtime does not recognize: the C runtime then stores -2 for the descriptor, while `GetStdHandle` returns the handle. If that handle accepts the write of zero bytes, `_write` fails with 6 and the program fails, where .NET writes. Not measured.
+- `_write` returns 0 only for a device when the first byte is Ctrl+Z (26) and nothing was written; the native program then fails. .NET writes to a console with `WriteConsoleW` and would not. Not measured.
+- Not covered by the tests: a disconnected named pipe (233 when writing is ignored, when reading it fails), an empty non-blocking named pipe (232 when reading is the end), a handle that breaks after the first write, and a full disk.
 
 ## Alternatives
 - Keep ignoring the errors (ADR-0011): simpler, but the native program then does something that .NET never does, without a message.
@@ -107,7 +134,7 @@ On Linux .NET has no such check: with standard output opened only for reading, o
 - A failure caused by an error of writing to the standard output still writes its message to the standard error, if that can be written.
 
 ## Test coverage
-Linux: implemented as planned, see "Implementation on Linux". Windows: planned. The plan:
+Linux: implemented as planned, see "Implementation on Linux". Windows: implemented as decided on 2026-12-22, not yet run, see "Implementation on Windows"; the planned test of a file opened only for reading as standard output now expects that both write nothing. The plan:
 - Linux, the real system: standard output `/dev/full` and closed; standard input a directory, and empty and non-blocking. .NET and the native program at O0 and O3 write the same bytes before the failure; then .NET throws an `IOException` and the native program writes its message and ends with 134. Writing to a closed pipe stays ignored.
 - Linux, the fake system of `LinuxRuntimeTests`: every result of `write`, `read` and `poll`, with the new outcomes.
 - Windows: a file opened only for reading as standard output, and only for writing as standard input, against .NET; a closed pipe stays ignored. Run by a Windows session.
@@ -115,4 +142,5 @@ Linux: implemented as planned, see "Implementation on Linux". Windows: planned. 
 
 ## Open questions
 - Answered by the measurements on Windows above: which codes the static C runtime leaves (`_doserrno` 232 and 233 for a closed pipe; `_read` returns 0 when the writer is gone), and whether .NET on Windows behaves as its sources say (yes, counting `ConsoleHandleIsWritable`).
-- Open: how the part for Windows treats a standard handle that .NET replaces with `TextWriter.Null` or `Stream.Null`; see "What follows for the part for Windows". A decision for the owner.
+- Decided on 2026-12-22 by the owner: the part for Windows treats a standard handle that .NET replaces with `TextWriter.Null` or `Stream.Null` as .NET does.
+- Open until the Windows run: whether the measured behaviour holds for the native program as implemented; see "Tests for Windows, not yet run".

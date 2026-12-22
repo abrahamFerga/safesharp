@@ -35,8 +35,8 @@ A native program that fails at run time writes `safesharp: ` and the reason to s
 | `null reference` | `x!` followed by a member, an index or a `foreach` loop, and `x` is `null`. See [ADR-0014](decisions/ADR-0014-nullable-owners.md). |
 | `unexpected null; this is a bug of SafeSharp` | A proof of the compiler was wrong. |
 | `character outside of ASCII` | Such a character is written or read. .NET does not fail here, see [ADR-0011](decisions/ADR-0011-text-and-console.md). |
-| `cannot write the output` | Linux: the system reports an error when the program writes to standard output, other than a closed pipe. .NET throws an exception. See [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md). Windows programs still ignore it. |
-| `cannot read the input` | Linux: the system reports an error when the program reads standard input, also a non-blocking input that is empty. .NET throws an exception. See ADR-0019. Windows programs still read the end of the input. |
+| `cannot write the output` | The system reports an error when the program writes to standard output, other than a closed pipe. .NET throws an exception. See [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md). On Windows, a program without a usable standard output drops its output instead, as .NET does. |
+| `cannot read the input` | The system reports an error when the program reads standard input, other than a closed pipe; on Linux also a non-blocking input that is empty. .NET throws an exception. See ADR-0019. On Windows, a program without a standard input reads the end of the input, as .NET does. |
 | `cannot start the main thread` | Linux: the thread with a stack of 64 MiB, or its heap, cannot be set up, for example because the address space is limited. No code of the program has run. See [ADR-0015](decisions/ADR-0015-linux-x64-target.md). |
 
 A program that runs out of stack ends without a message, with status 0xC00000FD on Windows and 139 (SIGSEGV) on Linux, see [ADR-0010](decisions/ADR-0010-recursion.md).
