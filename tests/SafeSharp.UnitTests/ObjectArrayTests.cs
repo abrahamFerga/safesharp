@@ -3,7 +3,7 @@ using SafeSharp.IR;
 
 namespace SafeSharp.UnitTests;
 
-/// <summary>Arrays whose elements are objects, see ADR-0018.</summary>
+/// <summary>Arrays whose elements are objects, see ADR-0026.</summary>
 public class ObjectArrayTests
 {
     private const string Prelude = """

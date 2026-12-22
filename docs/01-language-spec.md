@@ -136,7 +136,7 @@ Freeing a structure of any size and shape needs no stack.
 - Not supported: references in fields, in type arguments or in `ref struct` types such as `Span<T>`; conditional references; a conditional expression that lends an object.
 
 ### M7 arrays of objects
-[ADR-0018](decisions/ADR-0018-arrays-of-owners.md) has the rules and the reasons.
+[ADR-0026](decisions/ADR-0026-arrays-of-owners.md) has the rules and the reasons.
 
 - `C?[]` holds objects of a class `C` of the program. The element type needs `?`, because a new array has `null` in every element (SS212). An initializer moves its values in.
 - An element stays in its array. It can be used in place, compared with `null`, borrowed with `ref` or `in`, and read into a variable, which then has a lent object (M8). `foreach` lends each element. A method that lends can return an element.

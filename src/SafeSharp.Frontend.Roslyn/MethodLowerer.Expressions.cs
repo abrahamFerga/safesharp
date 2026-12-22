@@ -145,7 +145,7 @@ internal sealed partial class MethodLowerer
 
         if (!type.IsCopy && place.Path.Any(p => p is MirProjection.Index))
         {
-            // The compiler cannot follow which index has a gap, see ADR-0018.
+            // The compiler cannot follow which index has a gap, see ADR-0026.
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,
                 $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts null in its place",
@@ -404,7 +404,7 @@ internal sealed partial class MethodLowerer
                 var value = LowerValue(initializer.ElementValues[i], type.Element!);
                 Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(i)));
 
-                // An object moves into an element, which is still null, see ADR-0018.
+                // An object moves into an element, which is still null, see ADR-0026.
                 _current.Statements.Add(type.Element!.IsOwner
                     ? new MirStatement.Replace(array.Element(index.Root), value, SpanOf(initializer.ElementValues[i]))
                     : new MirStatement.Assign(array.Element(index.Root), new MirRvalue.Use(value)));

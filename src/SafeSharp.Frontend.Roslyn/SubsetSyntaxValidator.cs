@@ -471,7 +471,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return false;
     }
 
-    /// <summary>A new array has null in every element, so an array of objects needs '?' on its element type, see ADR-0018.</summary>
+    /// <summary>A new array has null in every element, so an array of objects needs '?' on its element type, see ADR-0026.</summary>
     /// <param name="syntax">The type, or an array creation without one.</param>
     private bool VisitArrayType(SyntaxNode syntax, ITypeSymbol? type)
     {

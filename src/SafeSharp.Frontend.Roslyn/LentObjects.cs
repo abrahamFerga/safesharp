@@ -62,7 +62,7 @@ internal sealed partial class MethodEffects
     public bool IsLentLocal(ILocalSymbol local) =>
         _lentLocals.Contains(local) || (StandardLibrary.Contains(local) && StandardLibrary.Instance.Effects._lentLocals.Contains(local));
 
-    /// <summary>Whether a variable with a lent object borrows it from an array of objects, see ADR-0018.</summary>
+    /// <summary>Whether a variable with a lent object borrows it from an array of objects, see ADR-0026.</summary>
     public bool BorrowsFromArray(ILocalSymbol local) => Initializer(local) is { } value
         && (SubsetTypes.IsInObjectArray(value) || (value.Type is IArrayTypeSymbol { ElementType: var element } && SubsetTypes.IsObjectElement(element)));
 
@@ -172,7 +172,7 @@ internal sealed partial class MethodEffects
 
                     return false;
 
-                // A loop over an array of objects that changes an object through its variable, see ADR-0018.
+                // A loop over an array of objects that changes an object through its variable, see ADR-0026.
                 case IForEachLoopOperation loop when loop.Collection == current:
                     return LoopSource.Of(loop).Variables is [{ } variable] && IsLentLocal(variable) && isExclusive(variable);
 
@@ -256,7 +256,7 @@ internal sealed partial class MethodEffects
             }
         }
 
-        // The variable of a loop over an array of objects borrows each element in turn, see ADR-0018. The array decides
+        // The variable of a loop over an array of objects borrows each element in turn, see ADR-0026. The array decides
         // what the loop can lend.
         foreach (var loop in bodies.Where(b => b.Body is not null).SelectMany(b => b.Body!.Descendants().OfType<IForEachLoopOperation>()))
         {

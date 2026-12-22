@@ -193,7 +193,7 @@ public static class MirVerifier
 
         /// <summary>
         /// A type of array elements. They start as zero, so they are values that can be copied and have such a value, or
-        /// objects that can be null, see ADR-0018.
+        /// objects that can be null, see ADR-0026.
         /// </summary>
         private bool IsElement(MirType? type) => IsField(type) || (type is { IsNullable: true, Element.Kind: MirTypeKind.Owner } && IsValue(type));
 
@@ -639,7 +639,7 @@ public static class MirVerifier
 
                 case MirRvalue.Take take:
                     var taken = TypeOf(method, where, take.Place);
-                    // Nothing can leave a gap in an array, see ADR-0018.
+                    // Nothing can leave a gap in an array, see ADR-0026.
                     if (taken is not null && (!taken.IsNullable || take.Place.IsLocal || !IsMutable(method, take.Place) || IsLentObject(method, take.Place)
                         || take.Place.Path.Any(p => p is MirProjection.Index)))
                     {

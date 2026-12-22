@@ -302,7 +302,7 @@ internal sealed partial class MethodLowerer
             var place = LowerObject(collection);
             EndGuards(mark);
             KeepTemporaries(mark);
-            // The loop changes an array of objects if it changes an object through its variable, see ADR-0018.
+            // The loop changes an array of objects if it changes an object through its variable, see ADR-0026.
             changes = variables.Any(v => v is not null && _exclusiveLentLocals.Contains(v));
             if (changes && place.IsReferent && _locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference)
             {

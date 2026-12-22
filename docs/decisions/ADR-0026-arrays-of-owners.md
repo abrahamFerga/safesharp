@@ -1,6 +1,6 @@
-# ADR-0018: Arrays of objects
+# ADR-0026: Arrays of objects
 
-Status: proposed on 2026-12-18, under the authority that the owner delegated on 2026-12-16. First part of step 3 of M7. Extends [ADR-0007](ADR-0007-arrays.md), [ADR-0014](ADR-0014-nullable-owners.md) and [ADR-0017](ADR-0017-lifetimes.md).
+Status: proposed on 2026-12-18, under the authority that the owner delegated on 2026-12-16. First part of step 3 of M7. Extends [ADR-0007](ADR-0007-arrays.md), [ADR-0014](ADR-0014-nullable-owners.md) and [ADR-0025](ADR-0025-lifetimes.md).
 
 ## Context
 Until now, the elements of an array can only be values that can be copied. A program that keeps objects in an array, and every `List<T>` of objects, needs arrays whose elements are owners.
@@ -20,9 +20,9 @@ In C#, `var p = people[i];` copies a reference: the array and `p` refer to the s
 ### Using an element
 An element stays in its array. Everything that would take it out is rejected, the rest borrows it:
 - `a[i]!.Value = 1`, `a[i]!.Grow()`, `a[i] == null`, `a[i] is null`: use the element in place.
-- `var p = a[i];` declares a variable with a lent object, as for `var p = list.First();` in ADR-0017. The variable borrows the element, and with it the array. The borrow is exclusive if something changes the object through the variable, which is inferred as in ADR-0017. The variable can only move on to a part of its object.
+- `var p = a[i];` declares a variable with a lent object, as for `var p = list.First();` in ADR-0025. The variable borrows the element, and with it the array. The borrow is exclusive if something changes the object through the variable, which is inferred as in ADR-0025. The variable can only move on to a part of its object.
 - The same holds for a part of the object in an element: `var n = a[i]!.Next;` borrows it, and passing `a[i]!.Next` by value is rejected. Otherwise a gap could be filled again at another index, after `i` changed.
-- A method that lends can return an element of an array that it can reach, as a field of `this` or behind a reference: `return _items[i];`. This follows ADR-0017 without a change.
+- A method that lends can return an element of an array that it can reach, as a field of `this` or behind a reference: `return _items[i];`. This follows ADR-0025 without a change.
 - `ref a[i]` and `in a[i]` borrow the element, as for every array (ADR-0007).
 - `a[i] = x` moves `x` into the element and frees the object that was there. `a[i] = null` only frees it.
 - Taking an element out, by passing it by value, returning it, storing it in a field, assigning it to an owner or to another element, is rejected (SS210). The message names the way that works: a method with a `ref` parameter that takes the object and puts `null` in its place.
@@ -34,7 +34,7 @@ An element stays in its array. Everything that would take it out is rejected, th
 
   ADR-0014 already allows this method, because `slot` is assigned again before the method returns. Rust has the same method as `Option::take`.
 - `ref Node? r = ref a[i];` can move the object out of `r` only if it assigns `r` again while `r` refers to the element, on every path, as ADR-0014 requires of every reference (SS210).
-- A conditional expression does not lend (ADR-0017), so `var p = b ? a[0] : a[1];` would move an element, and is rejected (SS210).
+- A conditional expression does not lend (ADR-0025), so `var p = b ? a[0] : a[1];` would move an element, and is rejected (SS210).
 - `foreach (var p in a)` lends each element to `p` for one round, in the way in which the loop uses it. The array is borrowed until the loop ends, exclusively if the loop changes an object through `p`.
 - The methods of `Array`, such as `Array.Resize`, `Array.Fill`, `Array.Reverse` and `Array.Sort`, are not available for arrays of objects (SS206). They copy or move elements.
 
