@@ -1,3 +1,5 @@
+using System.IO.Pipes;
+using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
 using SafeSharp.Backend.LLVM;
@@ -288,12 +290,580 @@ public class ReviewRegressionTests
     }
 
     /// <summary>
-    /// rename(2) replaces a FIFO, a socket, a device or a link that the path names, and fails on a folder. As root,
-    /// -o /dev/null would replace the device with a regular file. Only a regular file or nothing may be replaced. Here a
-    /// FIFO, a socket, a folder (refused with the same message before anything is produced), and a link to /dev/null,
-    /// which the rename would replace as a link, without harm to /dev/null. stat follows links, so a link to a regular
-    /// file is still
-    /// replaced as a link: also /dev/stdout, if the standard output is a regular file, see
+    /// The rename replaces whatever the output path names. Run as root, a character device, a FIFO and /dev/null each
+    /// became a regular file that held the output, and the command exited with 0 (found by the review of the merge of
+    /// steps 4, 7 and 8 of ADR-0015). Every command that takes -o refuses a path whose existing file is not a regular file,
+    /// after following symbolic links, before anything is written; the special file and the folder stay as they were.
+    /// </summary>
+    [Theory]
+    [InlineData("emit-mir", "character device")]
+    [InlineData("emit-llvm", "character device")]
+    [InlineData("build", "character device")]
+    [InlineData("emit-mir", "block device")]
+    [InlineData("emit-llvm", "block device")]
+    [InlineData("build", "block device")]
+    [InlineData("emit-mir", "FIFO")]
+    [InlineData("emit-llvm", "FIFO")]
+    [InlineData("build", "FIFO")]
+    [InlineData("emit-mir", "socket")]
+    [InlineData("emit-llvm", "socket")]
+    [InlineData("build", "socket")]
+    [InlineData("emit-mir", "directory")]
+    [InlineData("emit-llvm", "directory")]
+    [InlineData("build", "directory")]
+    [InlineData("emit-mir", "link to /dev/null")]
+    [InlineData("emit-llvm", "link to /dev/null")]
+    [InlineData("build", "link to /dev/null")]
+    public void Linux_special_files_are_not_replaced(string command, string special)
+    {
+        HostTarget.RequireLinux("special files of Linux; Windows has Windows_devices_pipes_and_directories_are_not_outputs");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string output = directory.PathOf("out");
+        string kind = MakeLinuxSpecialFile(special, output);
+        string before = LinuxFileStatus(output);
+        string[] entries = Entries(directory);
+
+        var result = SafeSharpCli.Run(command, source, "-o", output);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal($"error SS300: {NotRegularFile(output, kind)}", result.StandardError.Trim());
+        Assert.Equal(before, LinuxFileStatus(output));
+        Assert.Equal(entries, Entries(directory));
+        Assert.Equal(Valid, File.ReadAllText(source));
+    }
+
+    /// <summary>A special file at the output path is refused before the output is produced, so nothing is written.</summary>
+    [Fact]
+    public void Linux_special_output_is_refused_before_it_is_produced()
+    {
+        HostTarget.RequireLinux("FIFOs on Linux");
+        using var directory = new TempDirectory();
+        using var source = File.OpenRead(directory.Write("p.cs", Valid));
+        string output = directory.PathOf("out");
+        MakeLinuxSpecialFile("FIFO", output);
+        bool produced = false;
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish(output, source, _ => produced = true));
+
+        Assert.Equal(NotRegularFile(output, "a FIFO"), exception.Message);
+        Assert.False(produced);
+    }
+
+    /// <summary>
+    /// The type is checked again just before the rename, like the identity: here the FIFO appears while the output is
+    /// produced. The temporary file is removed, and the FIFO stays.
+    /// </summary>
+    [Fact]
+    public void Linux_output_type_is_checked_again_before_the_rename()
+    {
+        HostTarget.RequireLinux("FIFOs on Linux");
+        using var directory = new TempDirectory();
+        using var source = File.OpenRead(directory.Write("p.cs", Valid));
+        string output = directory.PathOf("out");
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish(output, source, path =>
+        {
+            File.WriteAllText(path, "output");
+            MakeLinuxSpecialFile("FIFO", output);
+        }));
+
+        Assert.Equal(NotRegularFile(output, "a FIFO"), exception.Message);
+        Assert.StartsWith("fifo ", LinuxFileStatus(output));
+        Assert.Equal(["out", "p.cs"], Directory.GetFileSystemEntries(directory.Root).Select(Path.GetFileName).Order());
+    }
+
+    /// <summary>
+    /// Windows never replaced these: next to a device or a pipe the temporary file cannot be created, and a file cannot
+    /// be renamed over a folder. But the command failed with "Could not find file '\\.\NUL.&lt;guid&gt;.tmp'", with
+    /// link.exe's LNK1104 for the same file, or with "Access to the path is denied." after the temporary file was written
+    /// next to the folder. The rule of Linux now refuses them first, with a message about the path that was given.
+    /// Devices and pipes are judged from the path alone: on Windows even reading the attributes of a named pipe connects
+    /// to it, and this test's pipe must see no client. IPC$ is the share of a server's named pipes: the review of
+    /// 2026-12-21 found that <c>\\localhost\IPC$\name</c> was not known from its spelling, and that the check for a folder
+    /// connected to the pipe through the loopback of SMB.
+    /// </summary>
+    [Theory]
+    [InlineData("emit-mir", "NUL")]
+    [InlineData("emit-llvm", "NUL")]
+    [InlineData("build", "NUL")]
+    [InlineData("emit-mir", @"\\.\NUL")]
+    [InlineData("emit-llvm", @"\\.\NUL")]
+    [InlineData("build", @"\\.\NUL")]
+    [InlineData("emit-mir", @"d\NUL")]
+    [InlineData("emit-llvm", @"d\NUL")]
+    [InlineData("build", @"d\NUL")]
+    [InlineData("emit-mir", "pipe")]
+    [InlineData("emit-llvm", "pipe")]
+    [InlineData("build", "pipe")]
+    [InlineData("emit-mir", "pipe over IPC$")]
+    [InlineData("emit-llvm", "pipe over IPC$")]
+    [InlineData("build", "pipe over IPC$")]
+    [InlineData("emit-mir", "directory")]
+    [InlineData("emit-llvm", "directory")]
+    [InlineData("build", "directory")]
+    [InlineData("emit-mir", @"out\")]
+    public void Windows_devices_pipes_and_directories_are_not_outputs(string command, string special)
+    {
+        HostTarget.RequireWindows("devices and pipes of Windows; Linux has Linux_special_files_are_not_replaced");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        Directory.CreateDirectory(directory.PathOf("d"));
+        Directory.CreateDirectory(directory.PathOf("out"));
+        string pipeName = $"safesharp-test-{Guid.NewGuid():N}";
+        using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var (output, fullPath, kind) = special switch
+        {
+            "pipe" => ($@"\\.\pipe\{pipeName}", $@"\\.\pipe\{pipeName}", "a named pipe"),
+            "pipe over IPC$" => ($@"\\localhost\IPC$\{pipeName}", $@"\\localhost\IPC$\{pipeName}", "a named pipe"),
+            "directory" => (directory.PathOf("out"), directory.PathOf("out"), "a directory"),
+            @"out\" => (special, directory.PathOf(special), "a directory"), // A folder that ends with a separator.
+            _ => (special, @"\\.\NUL", "a device"), // Path.GetFullPath turns NUL, also in a folder, into \\.\NUL.
+        };
+        string[] entries = Entries(directory);
+
+        var result = SafeSharpCli.RunIn(directory.Root, command, "p.cs", "-o", output);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal($"error SS300: {NotRegularFile(fullPath, kind)}", result.StandardError.Trim());
+        Assert.Equal(entries, Entries(directory));
+        Assert.Equal(Valid, File.ReadAllText(source));
+        WindowsFileSystem.AssertNoClientConnected(pipeName);
+    }
+
+    /// <summary>
+    /// The file of a Unix domain socket on Windows is a reparse point with the tag IO_REPARSE_TAG_AF_UNIX. Tried on
+    /// 2026-12-21: `emit-mir -o` replaced it with a regular file and exited with 0, and no client could connect afterwards.
+    /// It is refused now, and the socket still accepts a client. The review of that day found the same for the reparse
+    /// points that WSL makes for a FIFO, a character device and a block device on a Windows folder, which a container's
+    /// bind mount also makes. A junction was refused before, because a file cannot be renamed over a folder, and it is
+    /// refused now as the folder that its attributes say it is.
+    /// </summary>
+    [Theory]
+    [InlineData("emit-mir", "socket")]
+    [InlineData("emit-llvm", "socket")]
+    [InlineData("build", "socket")]
+    [InlineData("emit-mir", "WSL FIFO")]
+    [InlineData("emit-llvm", "WSL FIFO")]
+    [InlineData("build", "WSL FIFO")]
+    [InlineData("emit-mir", "WSL character device")]
+    [InlineData("emit-llvm", "WSL character device")]
+    [InlineData("build", "WSL character device")]
+    [InlineData("emit-mir", "WSL block device")]
+    [InlineData("emit-llvm", "WSL block device")]
+    [InlineData("build", "WSL block device")]
+    [InlineData("emit-mir", "junction")]
+    [InlineData("emit-llvm", "junction")]
+    [InlineData("build", "junction")]
+    public void Windows_special_reparse_points_are_not_outputs(string command, string special)
+    {
+        HostTarget.RequireWindows("reparse points of Windows; Linux has Linux_special_files_are_not_replaced");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string output = directory.PathOf("out");
+        using var socket = special == "socket" ? ListeningSocket(output) : null;
+        string kind = special switch
+        {
+            "socket" => "a socket",
+            "WSL FIFO" => MakeTagged(WindowsFileSystem.LinuxFifo, "a FIFO"),
+            "WSL character device" => MakeTagged(WindowsFileSystem.LinuxCharacterDevice, "a character device"),
+            "WSL block device" => MakeTagged(WindowsFileSystem.LinuxBlockDevice, "a block device"),
+            _ => MakeFolderJunction(),
+        };
+        var attributes = File.GetAttributes(output);
+        string[] entries = Entries(directory);
+
+        var result = SafeSharpCli.Run(command, source, "-o", output);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal($"error SS300: {NotRegularFile(output, kind)}", result.StandardError.Trim());
+        Assert.Equal(attributes, File.GetAttributes(output));
+        Assert.Equal(entries, Entries(directory));
+        Assert.Equal(Valid, File.ReadAllText(source));
+        if (socket is not null)
+        {
+            using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            client.Connect(new UnixDomainSocketEndPoint(output));
+        }
+
+        string MakeTagged(uint tag, string refusal)
+        {
+            WindowsFileSystem.MakeTaggedFile(output, tag);
+            return refusal;
+        }
+
+        string MakeFolderJunction()
+        {
+            MakeJunction(output, Directory.CreateDirectory(directory.PathOf("folder")).FullName);
+            return "a directory";
+        }
+    }
+
+    /// <summary>
+    /// A folder link can lead into the namespace of named pipes: a junction to <c>\??\pipe\</c>, which mklink refuses
+    /// but FSCTL_SET_REPARSE_POINT makes without an administrator. The review of 2026-12-21 found that the check for a
+    /// folder, <see cref="Directory.Exists(string?)"/>, connected to the pipe behind it, which the command before the
+    /// check never did. The path is not known as a pipe, so the command still fails when it creates the temporary file,
+    /// with the message of before, but nothing connects to the pipe.
+    /// </summary>
+    [Theory]
+    [InlineData("emit-mir")]
+    [InlineData("emit-llvm")]
+    [InlineData("build")]
+    public void Windows_output_through_a_junction_into_the_pipe_namespace_connects_to_nothing(string command)
+    {
+        HostTarget.RequireWindows("named pipes of Windows");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        WindowsFileSystem.MakeJunctionTo(directory.PathOf("pipes"), @"\??\pipe\");
+        string pipeName = $"safesharp-test-{Guid.NewGuid():N}";
+        using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        string[] entries = TopEntries(); // Entries would list the pipes of the whole machine through the junction.
+
+        var result = SafeSharpCli.RunIn(directory.Root, command, "p.cs", "-o", $@"pipes\{pipeName}");
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.StartsWith("error SS300: ", result.StandardError, StringComparison.Ordinal);
+        Assert.Equal(entries, TopEntries());
+        Assert.Equal(Valid, File.ReadAllText(source));
+        WindowsFileSystem.AssertNoClientConnected(pipeName);
+
+        string[] TopEntries() =>
+            [.. new DirectoryInfo(directory.Root).EnumerateFileSystemInfos().Select(e => $"{e.Name} -> {e.LinkTarget}").Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// A path below a volume that is named by its NT device, <c>\\?\GLOBALROOT\Device\HarddiskVolume3\...</c>, or by
+    /// the DOS device of the same name, <c>\\.\HarddiskVolume3\...</c>, is a path on a file system like <c>C:\...</c>. The
+    /// review of 2026-12-21 found both refused as "a device", although the rename works with them.
+    /// </summary>
+    [Theory]
+    [InlineData("GLOBALROOT")]
+    [InlineData("DOS device")]
+    public void Windows_paths_below_a_volume_device_are_outputs(string spelling)
+    {
+        HostTarget.RequireWindows("volumes of Windows");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string drive = Path.GetPathRoot(directory.Root)![..2];
+        string device = WindowsFileSystem.DeviceOf(drive);
+        Assert.SkipUnless(
+            device.StartsWith(@"\Device\HarddiskVolume", StringComparison.Ordinal),
+            $"the temporary folder is on {device}, not on a volume of a disk");
+        string below = directory.PathOf("out.mir")[2..];
+        string dosDevice = device[@"\Device\".Length..];
+        string output = spelling == "GLOBALROOT" ? $@"\\?\GLOBALROOT{device}{below}" : $@"\\.\{dosDevice}{below}";
+
+        var result = SafeSharpCli.Run("emit-mir", source, "-o", output);
+
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+        Assert.Contains("fn Program.Main", File.ReadAllText(directory.PathOf("out.mir")), StringComparison.Ordinal);
+        Assert.Equal(["out.mir", "p.cs"], Directory.GetFileSystemEntries(directory.Root).Select(Path.GetFileName).Order());
+    }
+
+    /// <summary>
+    /// An error of FindFirstFileExW other than a missing file fails closed, also on the command line. A colon in the
+    /// name, the syntax of an alternate data stream, gives ERROR_INVALID_NAME (123). Before the check, the command
+    /// failed with "The parameter is incorrect." and left an empty file behind, the file of the temporary stream: here
+    /// <c>out</c>, or a file named <c>NUL</c>, which the review of 2026-12-21 found, or a stream of the source.
+    /// </summary>
+    [Theory]
+    [InlineData("out:stream")]
+    [InlineData("NUL:stream")]
+    [InlineData("p.cs:stream")]
+    public void Windows_output_path_that_cannot_be_checked_is_refused(string output)
+    {
+        HostTarget.RequireWindows("errors of FindFirstFileExW; Linux has Linux_output_path_that_cannot_be_checked_is_refused");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string[] entries = Entries(directory);
+
+        var result = SafeSharpCli.RunIn(directory.Root, "emit-mir", "p.cs", "-o", output);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal(
+            $"error SS300: cannot check '{directory.PathOf(output)}': {System.Runtime.InteropServices.Marshal.GetPInvokeErrorMessage(123)}",
+            result.StandardError.Trim());
+        Assert.Equal(entries, Entries(directory));
+        Assert.Equal(Valid, File.ReadAllText(source));
+    }
+
+    /// <summary>
+    /// The folder entry can only be read from a folder that the user may list. In a folder where the user may add files
+    /// but not list them, the command wrote the output before the check read folder entries (7f97032); without the entry
+    /// it cannot tell a regular file from the file of a socket, so it fails closed and names the right it needs. Found by
+    /// the second review of 2026-12-21. On Linux, <c>stat</c> needs only the right to search the folder.
+    /// </summary>
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void Windows_output_in_a_folder_that_cannot_be_listed_is_refused()
+    {
+        HostTarget.RequireWindows("access rights of Windows");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        var box = Directory.CreateDirectory(directory.PathOf("box"));
+        var security = box.GetAccessControl();
+        var denyListing = new System.Security.AccessControl.FileSystemAccessRule(
+            System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.ListDirectory,
+            System.Security.AccessControl.AccessControlType.Deny);
+        security.AddAccessRule(denyListing);
+        box.SetAccessControl(security);
+        ProcessResult result;
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => box.GetFileSystemInfos());
+
+            result = SafeSharpCli.RunIn(directory.Root, "emit-mir", "p.cs", "-o", @"box\out.mir");
+        }
+        finally
+        {
+            security.RemoveAccessRule(denyListing);
+            box.SetAccessControl(security);
+        }
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal(
+            $"error SS300: cannot check '{Path.Combine(box.FullName, "out.mir")}': "
+            + $"{System.Runtime.InteropServices.Marshal.GetPInvokeErrorMessage(5)} "
+            + $"The check needs the right to list the folder '{box.FullName}'.",
+            result.StandardError.Trim());
+        Assert.Empty(box.GetFileSystemInfos());
+        Assert.Equal(Valid, File.ReadAllText(source));
+    }
+
+    /// <summary>A device at the output path is refused before the output is produced, so nothing is written.</summary>
+    [Fact]
+    public void Windows_device_output_is_refused_before_it_is_produced()
+    {
+        HostTarget.RequireWindows("devices of Windows");
+        using var directory = new TempDirectory();
+        using var source = File.OpenRead(directory.Write("p.cs", Valid));
+        bool produced = false;
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish("NUL", source, _ => produced = true));
+
+        Assert.Equal(NotRegularFile(@"\\.\NUL", "a device"), exception.Message);
+        Assert.False(produced);
+    }
+
+    /// <summary>
+    /// The path is checked again just before the rename on Windows too: here a folder appears while the output is
+    /// produced. Without the second check, the rename failed with "Access to the path is denied.".
+    /// </summary>
+    [Fact]
+    public void Windows_output_type_is_checked_again_before_the_rename()
+    {
+        HostTarget.RequireWindows("folders of Windows; Linux has Linux_output_type_is_checked_again_before_the_rename");
+        using var directory = new TempDirectory();
+        using var source = File.OpenRead(directory.Write("p.cs", Valid));
+        string output = directory.PathOf("out");
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish(output, source, path =>
+        {
+            File.WriteAllText(path, "output");
+            Directory.CreateDirectory(output);
+        }));
+
+        Assert.Equal(NotRegularFile(output, "a directory"), exception.Message);
+        Assert.Empty(Directory.GetFileSystemEntries(output));
+        Assert.Equal(["out", "p.cs"], Directory.GetFileSystemEntries(directory.Root).Select(Path.GetFileName).Order());
+    }
+
+    /// <summary>
+    /// Devices, named pipes and mailslots of Windows are known from the spelling of the full path alone, so that none is
+    /// opened. Paths below a drive, a volume or a network share are left to the check of the folder entry. A volume may be
+    /// named by its NT device below GLOBALROOT, or by the DOS device of the same name; any other path below GLOBALROOT is
+    /// a device, also <c>Mup</c>, which reaches network shares and with them IPC$. Only text, so it runs on both hosts.
+    /// </summary>
+    [Theory]
+    [InlineData(@"C:\x\p.exe", null)]
+    [InlineData(@"\\?\C:\x\p.exe", null)]
+    [InlineData(@"\\.\C:\x\p.exe", null)]
+    [InlineData(@"//?/C:/x/p.exe", null)]
+    [InlineData(@"\??\C:\x\p.exe", null)]
+    [InlineData(@"\\?\C:\", null)]
+    [InlineData(@"\\server\share\p.exe", null)]
+    [InlineData(@"\\?\UNC\server\share\p.exe", null)]
+    [InlineData(@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\p.exe", null)]
+    [InlineData(@"\\server\pipes\p.exe", null)]
+    [InlineData(@"\\server\C$\p.exe", null)]
+    [InlineData(@"\\?\GLOBALROOT\Device\HarddiskVolume3\x\p.exe", null)]
+    [InlineData(@"\\?\globalroot\device\harddiskvolume3\p.exe", null)]
+    [InlineData(@"\??\GLOBALROOT\Device\HarddiskVolume3\p.exe", null)]
+    [InlineData(@"\\?\GLOBALROOT\Device\HarddiskVolume3\", null)]
+    [InlineData(@"\\?\HarddiskVolume3\x\p.exe", null)]
+    [InlineData(@"\\.\HarddiskVolume12\p.exe", null)]
+    [InlineData(@"\\.\NUL", "a device")]
+    [InlineData(@"\\.\nul", "a device")]
+    [InlineData(@"\\.\CON", "a device")]
+    [InlineData(@"\\.\COM1", "a device")]
+    [InlineData(@"\\?\C:", "a device")]
+    [InlineData(@"\\.\PhysicalDrive0", "a device")]
+    [InlineData(@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}", "a device")]
+    [InlineData(@"\\?\GLOBALROOT\Device\Null", "a device")]
+    [InlineData(@"\\?\GLOBALROOT\Device\NamedPipe\p", "a device")]
+    [InlineData(@"\\?\GLOBALROOT\Device\Mup\localhost\IPC$\p", "a device")]
+    [InlineData(@"\\?\GLOBALROOT\Device\HarddiskVolume3", "a device")]
+    [InlineData(@"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1\p.exe", "a device")]
+    [InlineData(@"\\?\GLOBALROOT\HarddiskVolume3\p.exe", "a device")]
+    [InlineData(@"\\?\HarddiskVolume3", "a device")]
+    [InlineData(@"\\?\HarddiskVolume\p.exe", "a device")]
+    [InlineData(@"\\?\HarddiskVolume3x\p.exe", "a device")]
+    [InlineData(@"\??\NUL", "a device")]
+    [InlineData(@"\\.\", "a device")]
+    [InlineData(@"\\.\pipe\p", "a named pipe")]
+    [InlineData(@"\\?\PIPE\p", "a named pipe")]
+    [InlineData(@"//./pipe/p", "a named pipe")]
+    [InlineData(@"\\server\pipe\p", "a named pipe")]
+    [InlineData(@"\\.\UNC\server\Pipe\p", "a named pipe")]
+    [InlineData(@"\\localhost\IPC$\p", "a named pipe")]
+    [InlineData(@"\\server\ipc$\p", "a named pipe")]
+    [InlineData(@"\\127.0.0.1\IPC$", "a named pipe")]
+    [InlineData(@"\\?\UNC\localhost\IPC$\p", "a named pipe")]
+    [InlineData(@"\\.\UNC\localhost\ipc$\p", "a named pipe")]
+    [InlineData(@"\\.\mailslot\m", "a mailslot")]
+    [InlineData(@"\\server\MAILSLOT\m", "a mailslot")]
+    public void Windows_devices_and_pipes_are_known_from_the_path(string fullPath, string? kind) =>
+        Assert.Equal(kind, OutputPath.WindowsDevice(fullPath));
+
+    /// <summary>
+    /// Which folder entries a rename must not replace. A folder, also a folder link or a junction; the file of a Unix
+    /// socket; the files that WSL makes for a FIFO and for devices. Not a file link, nor the link of WSL
+    /// (IO_REPARSE_TAG_LX_SYMLINK, 0xA000001D, which WSL gave a link on 2026-12-21), nor the reparse points that mark
+    /// regular files, such as IO_REPARSE_TAG_CLOUD_6 of OneDrive and IO_REPARSE_TAG_WOF of compressed files. Only data,
+    /// so it runs on both hosts.
+    /// </summary>
+    [Theory]
+    [InlineData(FileAttributes.Archive, 0u, null)]
+    [InlineData(FileAttributes.Normal, 0u, null)]
+    [InlineData(FileAttributes.Directory, 0u, "a directory")]
+    [InlineData(FileAttributes.Directory | FileAttributes.ReparsePoint, FileEntry.MountPoint, "a directory")]
+    [InlineData(FileAttributes.Directory | FileAttributes.ReparsePoint, FileEntry.SymbolicLink, "a directory")]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, FileEntry.SymbolicLink, null)]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, FileEntry.UnixSocket, "a socket")]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, FileEntry.LinuxFifo, "a FIFO")]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, FileEntry.LinuxCharacterDevice, "a character device")]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, FileEntry.LinuxBlockDevice, "a block device")]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, 0xA000001Du, null)]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, 0x9000601Au, null)]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint, 0x80000017u, null)]
+    public void Windows_folder_entries_that_are_not_files_are_known(FileAttributes attributes, uint tag, string? kind) =>
+        Assert.Equal(kind, OutputPath.WindowsKind(new FileEntry(attributes, tag)));
+
+    [Fact]
+    public void Windows_no_folder_entry_is_no_file() => Assert.Null(OutputPath.WindowsKind(null));
+
+    /// <summary>
+    /// A root has no entry in a folder, so it is judged as a folder that exists, and a separator at the end of a path is
+    /// left out before its entry is read.
+    /// </summary>
+    [Fact]
+    public void Windows_roots_and_paths_with_a_separator_at_the_end_are_judged()
+    {
+        HostTarget.RequireWindows("folders of Windows");
+        using var directory = new TempDirectory();
+        Directory.CreateDirectory(directory.PathOf("folder"));
+        string file = directory.Write("p.cs", Valid);
+
+        Assert.Equal("a directory", OutputPath.WindowsEntry(Path.GetPathRoot(directory.Root)!));
+        Assert.Equal("a directory", OutputPath.WindowsEntry(directory.PathOf("folder") + @"\"));
+        Assert.Null(OutputPath.WindowsEntry(file + @"\"));
+        Assert.Null(OutputPath.WindowsEntry(directory.PathOf("missing") + @"\"));
+    }
+
+    private static string NotRegularFile(string fullPath, string kind) =>
+        $"the output file '{fullPath}' is {kind}, not a regular file; -o must name a regular file or a path that does not exist";
+
+    /// <summary>
+    /// A Unix domain socket that listens at <paramref name="path"/>. Its file exists while the socket is open; .NET
+    /// deletes it when the socket is disposed.
+    /// </summary>
+    internal static Socket ListeningSocket(string path)
+    {
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        socket.Bind(new UnixDomainSocketEndPoint(path));
+        socket.Listen(1);
+        return socket;
+    }
+
+    /// <summary>A junction at <paramref name="link"/> to the folder <paramref name="target"/>, which needs no administrator.</summary>
+    internal static void MakeJunction(string link, string target)
+    {
+        var made = ProcessRunner.Run(
+            Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "mklink", "/J", link, target], TimeSpan.FromMinutes(1));
+        Assert.True(made.Succeeded, made.AllOutput);
+        Assert.True(File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint), $"{link} is no junction");
+    }
+
+    /// <summary>
+    /// Makes a special file and returns what the refusal calls it. The character device has the numbers of /dev/null; the
+    /// block device has 0:0, which no driver serves, so that a compiler that writes through the path as root does not
+    /// write to a disk. mknod needs root (CAP_MKNOD), which the cloud VM and the local image have; elsewhere these cases are
+    /// skipped. The symbolic link leads to the real /dev/null: a compiler without the check replaces only the link.
+    /// </summary>
+    internal static string MakeLinuxSpecialFile(string special, string path)
+    {
+        switch (special)
+        {
+            case "character device":
+                Make("/usr/bin/mknod", path, "c", "1", "3");
+                return "a character device";
+            case "block device":
+                Make("/usr/bin/mknod", path, "b", "0", "0");
+                return "a block device";
+            case "FIFO":
+                Make("/usr/bin/mkfifo", path);
+                return "a FIFO";
+            case "socket":
+                // .NET deletes the file of a Unix socket when the socket that bound it is disposed. So the file is bound
+                // under another name and renamed; the deletion then finds nothing, and the file stays.
+                using (var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
+                {
+                    socket.Bind(new UnixDomainSocketEndPoint($"{path}.bound"));
+                    File.Move($"{path}.bound", path);
+                }
+
+                return "a socket";
+            case "directory":
+                Directory.CreateDirectory(path);
+                return "a directory";
+            case "link to /dev/null":
+                File.CreateSymbolicLink(path, "/dev/null");
+                return "a character device";
+            default:
+                throw new ArgumentOutOfRangeException(nameof(special), special, null);
+        }
+
+        static void Make(string program, string path, params string[] arguments)
+        {
+            var made = ProcessRunner.Run(program, [path, .. arguments], TimeSpan.FromMinutes(1));
+            Assert.SkipWhen(
+                !made.Succeeded && made.StandardError.Contains("Operation not permitted", StringComparison.Ordinal),
+                "Linux as root only: mknod needs CAP_MKNOD");
+            Assert.True(made.Succeeded, made.AllOutput);
+        }
+    }
+
+    /// <summary>What GNU stat reports about the file itself and, after following symbolic links, about what it names.</summary>
+    private static string LinuxFileStatus(string path)
+    {
+        const string format = "%F %d %i %t:%T %s";
+        var own = ProcessRunner.Run("/usr/bin/stat", ["-c", format, path], TimeSpan.FromMinutes(1));
+        var followed = ProcessRunner.Run("/usr/bin/stat", ["-L", "-c", format, path], TimeSpan.FromMinutes(1));
+        Assert.True(own.Succeeded, own.AllOutput);
+        Assert.True(followed.Succeeded, followed.AllOutput);
+        return $"{own.StandardOutput.Trim()} -> {followed.StandardOutput.Trim()}";
+    }
+
+    /// <summary>
+    /// From the review of step 9 of ADR-0015 (1dcca0c), kept when the hardening of the output path was merged, with its
+    /// messages: rename(2) replaces a FIFO, a socket, a device or a link that the path names, and fails on a folder
+    /// (EISDIR). As root, -o /dev/null would replace the device with a regular file. Only a regular file or nothing may be
+    /// replaced. Unlike <see cref="Linux_special_files_are_not_replaced"/>, the output is a path relative to the working
+    /// folder, and the socket is still bound: a FIFO, a socket, a folder, and a link to /dev/null, which stat follows to
+    /// the character device. stat follows links, so a link to a regular file is still replaced as a link: also
+    /// /dev/stdout, if the standard output is a regular file, see
     /// <see cref="Linux_output_that_is_a_link_to_a_regular_file_is_replaced_as_a_link"/>.
     /// </summary>
     [Theory]
@@ -311,7 +881,7 @@ public class ReviewRegressionTests
         using var directory = new TempDirectory();
         string source = directory.Write("p.cs", Valid);
         string output = directory.PathOf(kind);
-        using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         switch (kind)
         {
             case "fifo":
@@ -319,7 +889,7 @@ public class ReviewRegressionTests
                 Assert.True(made.Succeeded, made.AllOutput);
                 break;
             case "socket":
-                socket.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(output));
+                socket.Bind(new UnixDomainSocketEndPoint(output));
                 break;
             case "folder":
                 Directory.CreateDirectory(output);
@@ -330,18 +900,28 @@ public class ReviewRegressionTests
         }
 
         string[] before = Entries(directory);
-        string type = FileType(output);
+        string type = StatFileType(output);
+        string refused = kind switch
+        {
+            "fifo" => "a FIFO",
+            "socket" => "a socket",
+            "folder" => "a directory",
+            _ => "a character device",
+        };
 
         var result = SafeSharpCli.RunIn(directory.Root, command, "p.cs", "-o", kind);
 
         Assert.Equal(3, result.ExitCode);
-        Assert.Equal($"error SS300: the output file '{output}' exists and is not a regular file", result.StandardError.Trim());
+        Assert.Equal($"error SS300: {NotRegularFile(output, refused)}", result.StandardError.Trim());
         Assert.Equal(Valid, File.ReadAllText(source));
         Assert.Equal(before, Entries(directory));
-        Assert.Equal(type, FileType(output));
+        Assert.Equal(type, StatFileType(output));
     }
 
-    /// <summary>The path is checked again just before the rename: here it becomes a FIFO or a folder while the output is produced.</summary>
+    /// <summary>
+    /// The path is checked again just before the rename: here it becomes a FIFO or a folder while the output is produced
+    /// (from the review of step 9; <see cref="Linux_output_type_is_checked_again_before_the_rename"/> has the FIFO alone).
+    /// </summary>
     [Theory]
     [InlineData("fifo")]
     [InlineData("folder")]
@@ -367,8 +947,8 @@ public class ReviewRegressionTests
             }
         }));
 
-        Assert.Equal($"the output file '{output}' exists and is not a regular file", exception.Message);
-        Assert.Equal(kind == "fifo" ? "fifo" : "directory", FileType(output));
+        Assert.Equal(NotRegularFile(output, kind == "fifo" ? "a FIFO" : "a directory"), exception.Message);
+        Assert.Equal(kind == "fifo" ? "fifo" : "directory", StatFileType(output));
         Assert.Equal(["out", "p.cs"], Directory.GetFileSystemEntries(directory.Root).Select(Path.GetFileName).Order());
     }
 
@@ -394,7 +974,7 @@ public class ReviewRegressionTests
     }
 
     /// <summary>The type of a file as stat(1) names it, without following a link.</summary>
-    private static string FileType(string path)
+    private static string StatFileType(string path)
     {
         var stat = ProcessRunner.Run("/usr/bin/stat", ["-c", "%F", path], TimeSpan.FromMinutes(1));
         Assert.True(stat.Succeeded, stat.AllOutput);

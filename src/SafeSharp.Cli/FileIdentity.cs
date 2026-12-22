@@ -5,12 +5,12 @@ using Microsoft.Win32.SafeHandles;
 namespace SafeSharp.Cli;
 
 /// <summary>
-/// The device and inode of a file, and whether it is a regular file, on Linux x64 with glibc. .NET has no public API for
-/// them, so this is a P/Invoke of glibc's <c>stat</c> and <c>fstat</c>: trusted code at an ABI boundary (ADR-0015,
-/// "Implementation of step 7"). Only <c>st_dev</c>, <c>st_ino</c> and, for the type of the file, <c>st_mode</c> are
-/// read. Their layout is that of <c>bits/struct_stat.h</c> on x86-64, which was checked against the headers with gcc
-/// and is checked again by <c>FileIdentityTests</c> on every Linux run. Anything this code cannot do (another system
-/// or processor, a C library without the two functions) fails closed.
+/// The device and inode of a file, on Linux x64 with glibc. .NET has no public API for them, so this is a P/Invoke of
+/// glibc's <c>stat</c> and <c>fstat</c>: trusted code at an ABI boundary (ADR-0015, "Implementation of step 7"). Only
+/// <c>st_dev</c>, <c>st_ino</c> and the type bits of <c>st_mode</c> are read. Their layout is that of
+/// <c>bits/struct_stat.h</c> on x86-64, which was checked against the headers with gcc and is checked again by
+/// <c>FileIdentityTests</c> on every Linux run. Anything this code cannot do (another system or processor, a C library
+/// without the two functions) fails closed.
 /// </summary>
 internal readonly record struct FileIdentity(ulong Device, ulong Inode)
 {
@@ -26,45 +26,39 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
     /// <summary><c>offsetof(struct stat, st_mode)</c>; <c>mode_t</c> has 4 bytes.</summary>
     internal const int ModeOffset = 24;
 
-    /// <summary><c>S_IFMT</c>, the bits of <c>st_mode</c> that tell the type of the file.</summary>
-    internal const uint TypeBits = 0xF000;
-
-    /// <summary><c>S_IFREG</c>: a regular file.</summary>
-    internal const uint RegularFile = 0x8000;
+    /// <summary><c>S_IFMT</c>: the bits of <c>st_mode</c> that give the type of the file, see <see cref="FileType"/>.</summary>
+    internal const int TypeBits = 0xF000;
 
     /// <summary>
-    /// The soname of glibc, which the process has loaded already. Not "libc": libc.so is a linker script on Debian and
-    /// Ubuntu. <c>stat</c> and <c>fstat</c> are exported since glibc 2.33; before, they were wrappers in
-    /// libc_nonshared.a around <c>__xstat</c> and <c>__fxstat</c>.
+    /// glibc, which the process has loaded already (<see cref="NativeLibraries.Glibc"/>). <c>stat</c> and <c>fstat</c>
+    /// are exported since glibc 2.33; before, they were wrappers in libc_nonshared.a around <c>__xstat</c> and
+    /// <c>__fxstat</c>.
     /// </summary>
-    private const string Glibc = "libc.so.6";
+    private const string Glibc = NativeLibraries.Glibc;
 
     /// <summary><c>ENOENT</c> on Linux.</summary>
     private const int NoSuchFile = 2;
 
     /// <summary>
-    /// Binds the P/Invokes below to the glibc that the process has loaded. Without this, .NET would first search the
-    /// folder of the assembly and every folder of native files that the host names, and a libc.so.6 there would replace
-    /// stat and fstat. NativeLibrary.Load with a bare name is dlopen, which returns the library that is loaded already.
+    /// Binds the P/Invokes below to the glibc that the process has loaded (<see cref="NativeLibraries"/>). Without this,
+    /// .NET would first search the folder of the assembly and every folder of native files that the host names, and a
+    /// libc.so.6 there would replace stat and fstat.
     /// </summary>
-    static FileIdentity() =>
-        NativeLibrary.SetDllImportResolver(
-            typeof(FileIdentity).Assembly,
-            (name, _, _) => name == Glibc ? NativeLibrary.Load(Glibc) : IntPtr.Zero);
+    static FileIdentity() => NativeLibraries.Bind();
 
     /// <summary>The managed and the marshalled size of the buffer that the C library writes; both must be <see cref="StatSize"/>.</summary>
     internal static (int Managed, int Marshalled) BufferSizes => (Unsafe.SizeOf<Stat>(), Marshal.SizeOf<Stat>());
 
     /// <summary>The file that <paramref name="path"/> names, after following symbolic links, or null if there is none.</summary>
     /// <exception cref="IOException">Any other error, or this host is not Linux x64.</exception>
-    public static FileIdentity? OfPath(string path) => Describe(path)?.Identity;
+    public static FileIdentity? OfPath(string path) => StatusOfPath(path)?.Identity;
 
     /// <summary>
-    /// The file that <paramref name="path"/> names, after following symbolic links, and whether it is a regular file;
-    /// null if there is none. The type is not part of the identity: a change of the mode never changes which file it is.
+    /// The file that <paramref name="path"/> names, after following symbolic links, with its type, from one call of
+    /// <c>stat</c>; or null if there is none.
     /// </summary>
     /// <exception cref="IOException">Any other error, or this host is not Linux x64.</exception>
-    public static (FileIdentity Identity, bool IsRegularFile)? Describe(string path)
+    public static FileStatus? StatusOfPath(string path)
     {
         RequireLinuxX64();
         if (path.Contains('\0'))
@@ -86,7 +80,7 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
 
         if (result == 0)
         {
-            return (new FileIdentity(buffer.Device, buffer.Inode), (buffer.Mode & TypeBits) == RegularFile);
+            return new FileStatus(new FileIdentity(buffer.Device, buffer.Inode), (FileType)(buffer.Mode & TypeBits));
         }
 
         int error = Marshal.GetLastPInvokeError();
@@ -137,7 +131,7 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
     private static IOException Unavailable(Exception exception) =>
         new($"cannot check the output file: {Glibc} has no stat or fstat ({exception.Message})");
 
-    /// <summary>Three fields of glibc's <c>struct stat</c> on x86-64, in a buffer of its full size.</summary>
+    /// <summary>The fields of glibc's <c>struct stat</c> on x86-64 that are read, in a buffer of its full size.</summary>
     [StructLayout(LayoutKind.Explicit, Size = StatSize)]
     private struct Stat
     {
@@ -149,7 +143,7 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
         public ulong Inode;
 
         [FieldOffset(ModeOffset)]
-        public uint Mode;
+        public int Mode;
 #pragma warning restore CS0649
     }
 
@@ -159,4 +153,36 @@ internal readonly record struct FileIdentity(ulong Device, ulong Inode)
 
     [DllImport(Glibc, EntryPoint = "fstat", ExactSpelling = true, SetLastError = true)]
     private static extern int StatHandle(int descriptor, out Stat buffer);
+}
+
+/// <summary>The identity of a file and its type, from one call of <c>stat</c>.</summary>
+internal readonly record struct FileStatus(FileIdentity Identity, FileType Type);
+
+/// <summary>
+/// The type of a file: the bits <c>S_IFMT</c> of <c>st_mode</c>, with the values of <c>bits/stat.h</c>, which Linux uses on
+/// every processor. <c>FileIdentityTests</c> compares them with the headers of the host. Any other value is a type that
+/// this list does not name, and is refused like every type but <see cref="Regular"/>.
+/// </summary>
+internal enum FileType
+{
+    /// <summary><c>S_IFIFO</c>, a named pipe.</summary>
+    Fifo = 0x1000,
+
+    /// <summary><c>S_IFCHR</c>.</summary>
+    CharacterDevice = 0x2000,
+
+    /// <summary><c>S_IFDIR</c>.</summary>
+    Directory = 0x4000,
+
+    /// <summary><c>S_IFBLK</c>.</summary>
+    BlockDevice = 0x6000,
+
+    /// <summary><c>S_IFREG</c>.</summary>
+    Regular = 0x8000,
+
+    /// <summary><c>S_IFLNK</c>. <c>stat</c> follows symbolic links, so it never reports one.</summary>
+    SymbolicLink = 0xA000,
+
+    /// <summary><c>S_IFSOCK</c>.</summary>
+    Socket = 0xC000,
 }
