@@ -443,6 +443,29 @@ public class ReviewRegressionTests
     }
 
     /// <summary>
+    /// The path is checked again just before the rename on Windows too: here a folder appears while the output is
+    /// produced. Without the second check, the rename failed with "Access to the path is denied.".
+    /// </summary>
+    [Fact]
+    public void Windows_output_type_is_checked_again_before_the_rename()
+    {
+        HostTarget.RequireWindows("folders of Windows; Linux has Linux_output_type_is_checked_again_before_the_rename");
+        using var directory = new TempDirectory();
+        using var source = File.OpenRead(directory.Write("p.cs", Valid));
+        string output = directory.PathOf("out");
+
+        var exception = Assert.Throws<IOException>(() => CliApplication.Publish(output, source, path =>
+        {
+            File.WriteAllText(path, "output");
+            Directory.CreateDirectory(output);
+        }));
+
+        Assert.Equal(NotRegularFile(output, "a directory"), exception.Message);
+        Assert.Empty(Directory.GetFileSystemEntries(output));
+        Assert.Equal(["out", "p.cs"], Directory.GetFileSystemEntries(directory.Root).Select(Path.GetFileName).Order());
+    }
+
+    /// <summary>
     /// Devices, named pipes and mailslots of Windows are known from the spelling of the full path alone, so that none is
     /// opened. Paths below a drive, a volume or a network share are left to the check for a folder. Only text, so it runs
     /// on both hosts.
