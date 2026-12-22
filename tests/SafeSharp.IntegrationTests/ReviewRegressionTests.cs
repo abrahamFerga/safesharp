@@ -291,7 +291,8 @@ public class ReviewRegressionTests
     /// rename(2) replaces whatever the path names. As root, -o /dev/null would replace the device with a regular file.
     /// Only a regular file or nothing may be replaced. Here a FIFO, a socket, a folder, and a link to /dev/null, which the
     /// rename would replace as a link, without harm to /dev/null. stat follows links, so a link to a regular file is still
-    /// replaced as a link: also /dev/stdout, if the standard output is a regular file (see the test after the next).
+    /// replaced as a link: also /dev/stdout, if the standard output is a regular file, see
+    /// <see cref="Linux_output_that_is_a_link_to_a_regular_file_is_replaced_as_a_link"/>.
     /// </summary>
     [Theory]
     [InlineData("emit-mir", "fifo")]

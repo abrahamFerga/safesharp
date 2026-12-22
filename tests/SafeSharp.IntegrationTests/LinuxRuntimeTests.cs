@@ -98,8 +98,8 @@ public class LinuxRuntimeTests
     }
 
     /// <summary>
-    /// The same for programs that fail before they write anything, and for one that writes nothing at all: each ignores
-    /// SIGPIPE before its first write, the failure message included. The launcher breaks the pipe before the program starts.
+    /// The same for a program that fails before it writes to standard output: it must ignore SIGPIPE before its first
+    /// write, which is the failure message. The launcher breaks the pipe before the program starts.
     /// </summary>
     [Theory]
     [MemberData(nameof(Levels))]
@@ -274,6 +274,8 @@ public class LinuxRuntimeTests
         { Writer, "2,zero", "", "", "write 1 10 -> 2|write 1 8 -> 0|write 2 35 -> 35", "ab", CannotWrite, 134 },
         { Writer, "eio,eio", "", "", "write 1 10 -> -1 eio|write 2 35 -> -1 eio", "", "", 134 },
         { Writer, "epipe", "", "", "write 1 10 -> -1 epipe", "", "", 7 },
+        // A string of 257 characters is converted in chunks of 256 bytes: the second write has the last byte.
+        { LongWriter, "", "", "", "write 1 256 -> 256|write 1 1 -> 1", LongText, "", 7 },
         { TwoWrites, "epipe", "", "", "write 1 3 -> -1 epipe|write 1 4 -> 4", "defg", "", 7 },
         { Failure, "5", "", "", "write 2 28 -> 5|write 2 23 -> 23", "", "safesharp: division by zero\n", 134 },
         { Failure, "eio", "", "", "write 2 28 -> -1 eio", "", "", 134 },
@@ -304,6 +306,11 @@ public class LinuxRuntimeTests
         """;
 
     private const string Writer = "static class Program { static int Main() { System.Console.Write(\"abcdefghij\"); return 7; } }";
+
+    /// <summary>One character more than the runtime's chunk of 256 bytes; 256 is no multiple of 26.</summary>
+    private static readonly string LongText = string.Concat(Enumerable.Range(0, 257).Select(i => (char)('a' + i % 26)));
+
+    private static readonly string LongWriter = $$"""static class Program { static int Main() { System.Console.Write("{{LongText}}"); return 7; } }""";
 
     private const string Failure = "static class Program { static int Divide(int a, int b) { return a / b; } static int Main() { return Divide(1, 0); } }";
 
@@ -791,7 +798,9 @@ public class LinuxRuntimeTests
 
         public string[] Options => ["--report", _path];
 
-        public int Pid => int.Parse(Lines()[0].Split(' ')[1], CultureInfo.InvariantCulture);
+        public int Pid => Lines() is [string first, ..] && first.StartsWith("pid ", StringComparison.Ordinal)
+            ? int.Parse(first["pid ".Length..], CultureInfo.InvariantCulture)
+            : throw new Xunit.Sdk.XunitException($"the launcher reported no pid: {string.Join('|', Lines())}");
 
         public string Ending => Lines() is [_, string ending] ? ending : $"incomplete report: {string.Join('|', Lines())}";
 
@@ -890,7 +899,11 @@ public class LinuxRuntimeTests
                     if (file < 0) return 125;
                     pid_t child = fork();
                     if (child < 0) return 125;
-                    if (child > 0) return close(file) == 0 ? report(argv[2], child) : 125;
+                    if (child > 0)
+                    {
+                        close(file); /* The child holds the file too; the parent must wait for it in any case. */
+                        return report(argv[2], child);
+                    }
                     char line[32];
                     int length = snprintf(line, sizeof line, "pid %d\n", (int)getpid());
                     if (length <= 0 || write(file, line, (size_t)length) != length || close(file) != 0) return 125;

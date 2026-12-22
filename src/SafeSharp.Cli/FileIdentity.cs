@@ -6,12 +6,11 @@ namespace SafeSharp.Cli;
 
 /// <summary>
 /// The device and inode of a file, and whether it is a regular file, on Linux x64 with glibc. .NET has no public API for
-/// them, so this is a P/Invoke of
-/// glibc's <c>stat</c> and <c>fstat</c>: trusted code at an ABI boundary (ADR-0015, "Implementation of step 7"). Only
-/// <c>st_dev</c>, <c>st_ino</c> and, for the type of the file, <c>st_mode</c> are read. Their layout is that of
-/// <c>bits/struct_stat.h</c> on x86-64, which was
-/// checked against the headers with gcc and is checked again by <c>FileIdentityTests</c> on every Linux run. Anything
-/// this code cannot do (another system or processor, a C library without the two functions) fails closed.
+/// them, so this is a P/Invoke of glibc's <c>stat</c> and <c>fstat</c>: trusted code at an ABI boundary (ADR-0015,
+/// "Implementation of step 7"). Only <c>st_dev</c>, <c>st_ino</c> and, for the type of the file, <c>st_mode</c> are
+/// read. Their layout is that of <c>bits/struct_stat.h</c> on x86-64, which was checked against the headers with gcc
+/// and is checked again by <c>FileIdentityTests</c> on every Linux run. Anything this code cannot do (another system
+/// or processor, a C library without the two functions) fails closed.
 /// </summary>
 internal readonly record struct FileIdentity(ulong Device, ulong Inode)
 {

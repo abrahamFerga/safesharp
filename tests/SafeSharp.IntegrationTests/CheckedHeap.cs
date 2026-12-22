@@ -10,9 +10,10 @@ internal sealed record CheckedRun(ProcessResult Process, long? Allocated, long? 
 /// <summary>
 /// Runs a module produced by the compiler with a diagnostic allocator in place of the C runtime heap. Every object gets
 /// its own pages, ends at the last committed byte, and its pages are decommitted when it is freed. An access after the
-/// free, a second free or an access past the end therefore crashes the process. An access just in front of an object is
-/// not detected: no guard page is there, and the rest of its first page and its header can be written; further in front,
-/// the guard page of the previous object or the start of the region catches it. Like free of C, the
+/// free, a second free or an access past the end therefore crashes the process. An access in front of an object crashes
+/// only where it reaches memory without access: the rest of the object's first page and its header can be written, the
+/// guard page of the previous object catches the page before, and further in front the pages of the previous object can
+/// be written while it is live. Like free of C, the
 /// function ignores null;
 /// a missing free is still noticed, by the counters. Address space is never reused. Fresh
 /// pages are always zero, so missing zero initialization must be tested on the normal heap. At exit

@@ -168,8 +168,9 @@ internal static class CliApplication
     /// The path is the one that the rename uses; stat follows every symbolic link in it, so a symbolic link to the source
     /// and a hard link are refused as well. The source is both the open file, which may have moved, and the file that its
     /// path names now, which an editor may have saved by rename meanwhile. The rename would also replace a FIFO, a
-    /// socket, a device or a folder that the path names, or a link to one, so an existing output must be a regular file:
-    /// as root, -o /dev/null would otherwise replace the device. A change between this check and the rename is not
+    /// socket or a device that the path names, or a link to one, so an existing output must be a regular file: as root,
+    /// -o /dev/null would otherwise replace the device. On a folder the rename fails anyway; the check names the output
+    /// instead of the temporary file. A change between this check and the rename is not
     /// detected. On Windows the open source protects itself; on every other host <see cref="FileIdentity"/> fails closed.
     /// </summary>
     private static void CheckOutput(string fullPath, FileStream source)
