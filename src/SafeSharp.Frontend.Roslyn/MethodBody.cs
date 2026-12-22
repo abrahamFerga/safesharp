@@ -135,7 +135,7 @@ internal sealed partial class MethodEffects
 
     /// <summary>
     /// Whether C# only loads the value and drops it, as in <c>_ = c ? x : y;</c>. A discard does not move an owner, see
-    /// ADR-0018.
+    /// ADR-0026.
     /// </summary>
     private static bool IsDiscarded(IOperation value) => value.Parent switch
     {

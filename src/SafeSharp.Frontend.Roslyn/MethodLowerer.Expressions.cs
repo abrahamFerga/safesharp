@@ -130,7 +130,7 @@ internal sealed partial class MethodLowerer
     /// <summary>
     /// An expression statement, or the value of a discard. If it is an owner in a place, such as an element, a field or an
     /// object that a method lends, C# only loads it, so it stays where it is: this is an access, and not a move, see
-    /// ADR-0018. The same holds for each value of a conditional expression. A new object is freed at once.
+    /// ADR-0026. The same holds for each value of a conditional expression. A new object is freed at once.
     /// <see cref="MethodEffects"/> infers the same.
     /// </summary>
     private void LowerUnused(IOperation operation)

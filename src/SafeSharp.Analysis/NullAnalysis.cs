@@ -237,7 +237,7 @@ public static class NullAnalysis
 
         /// <summary>
         /// Why an owner needs an object here, and what helps. A comparison with null proves nothing about an element,
-        /// because every access evaluates its index again, see ADR-0018.
+        /// because every access evaluates its index again, see ADR-0026.
         /// </summary>
         /// <param name="isReferenced">Whether a reference of a type without '?' refers to the object.</param>
         private string Explain(Place owner, bool isReferenced)

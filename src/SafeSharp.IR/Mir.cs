@@ -437,7 +437,7 @@ public abstract record MirRvalue
     {
         /// <summary>
         /// Whether a change of the other place can move or replace the owner. A change of any element of an array on the
-        /// way to the owner can, because its index can be the same, see ADR-0018.
+        /// way to the owner can, because its index can be the same, see ADR-0026.
         /// </summary>
         public bool Forbids(Place changed) => Place.MayBeWithin(changed.WithoutNonNull());
     }

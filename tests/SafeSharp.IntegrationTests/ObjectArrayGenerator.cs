@@ -654,7 +654,7 @@ internal sealed class ObjectArrayGenerator(int seed)
         switch (_plan)
         {
             // C# loads the object in an element before it evaluates the right operand, which takes out the same element or
-            // another one; two indexes can be equal (ADR-0018). The Rust line has the order of C#.
+            // another one; two indexes can be equal (ADR-0026). The Rust line has the order of C#.
             case Mistake.Loaned when _random.Next(2) == 0 && PickHolder() is { CanChange: true } holder && holder.Elements.Any(c => c != Content.Null):
                 _isMade = true; // Before Resolve, which would otherwise keep a variable as the mistake.
                 Resolve(Lents(holder), isExclusive: true);
