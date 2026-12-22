@@ -1,0 +1,9 @@
+{
+  "id": "hold_while_reference_moves_on",
+  "stage": "M6",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "9\r\n92\r\n92\r\n6\r\n",
+  "expectedReason": "a reference into an array keeps the owner of the array in place while the reference through which it was found moves on"
+}

@@ -11,7 +11,7 @@ namespace SafeSharp.UnitTests;
 /// references, which is exact but exponential in the number of locals. Accepted programs then run on a model heap along
 /// random paths. For owners that can be null, the combinations also contain the moved parts and what is known about null,
 /// and the model heap notices if a program could see a difference from C#. Set SAFESHARP_MIR_SEED and SAFESHARP_MIR_COUNT
-/// to explore other programs than seeds 0 to 3,999; the bounds that guard the generator grow with the count.
+/// to explore other programs than seeds 0 to 3,999; the bounds that guard the generator grow with the count, from 4,000.
 /// </summary>
 public class RandomMirTests
 {
@@ -72,11 +72,14 @@ public class RandomMirTests
             withoutProof += outcome.NeedsProof ? 1 : 0;
         }
 
-        // Guards against a generator that only explores one side, for every 4,000 programs.
-        int Scaled(int bound) => (int)((long)bound * count / 4_000);
-        Assert.InRange(accepted, Scaled(minimumAccepted), Scaled(3_600));
-        Assert.InRange(skipped, 0, shape == Shape.Nullable ? Scaled(40) : 0);
-        Assert.True(shape != Shape.Nullable || withoutProof > Scaled(100), $"only {withoutProof} programs need a proof that they do not have");
+        // Guards against a generator that only explores one side, for every 4,000 programs. Fewer say too little.
+        if (count >= 4_000)
+        {
+            int Scaled(int bound) => (int)((long)bound * count / 4_000);
+            Assert.InRange(accepted, Scaled(minimumAccepted), Scaled(3_600));
+            Assert.InRange(skipped, 0, shape == Shape.Nullable ? Scaled(40) : 0);
+            Assert.True(shape != Shape.Nullable || withoutProof > Scaled(100), $"only {withoutProof} programs need a proof that they do not have");
+        }
 
         static int Setting(string name, int defaultValue) =>
             Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? int.Parse(value, CultureInfo.InvariantCulture) : defaultValue;
@@ -88,11 +91,64 @@ public class RandomMirTests
     [InlineData(Shape.Nullable, 3, 57_554)]
     public void Programs_that_failed_once_pass(Shape shape, int referenceCount, int seed)
     {
-        Check(shape, referenceCount, seed);
+        // A hold through a reference that is rebound before the hold ends.
+        var statements = new Generator(new Random(seed), shape, referenceCount).Generate().Methods[0].Blocks.SelectMany(b => b.Statements).ToArray();
+        Assert.Contains(statements, s => s is MirStatement.Rebind rebind
+            && statements.Any(h => h is MirStatement.Assign { Value: MirRvalue.Hold hold } && hold.Place.Root == rebind.Reference));
+        Assert.True(Check(shape, referenceCount, seed).IsRun);
     }
 
+    /// <summary>
+    /// <c>o = new Node(1, new Node(1, null, null), null)</c>, a hold of <c>o!!.1</c>, then <c>o = null</c>. C# would fail
+    /// when it uses the loaded object; the model heap must report the hold instead.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_model_reports_a_hold_whose_way_became_null(bool isAnalyzed)
+    {
+        var o = new LocalId(1);
+        var hold = new LocalId(2);
+        var inner = new LocalId(3);
+        var wrapped = new LocalId(4);
+        var outer = new LocalId(5);
+        var nothing = new MirOperand.ConstNull(Node);
+        MirLocal Temporary(LocalId id, MirType type) => new(id, type, MirLocalKind.Temporary, null);
+        var method = new MirMethod(
+            new MethodId(0),
+            "Program.Main()",
+            MirType.Int32,
+            ParameterCount: 0,
+            [
+                new MirLocal(new LocalId(0), MirType.Int32, MirLocalKind.Return, null),
+                new MirLocal(o, Node, MirLocalKind.User, "o"),
+                new MirLocal(hold, MirType.Hold, MirLocalKind.User, "r"),
+                Temporary(inner, Node.Element!),
+                Temporary(wrapped, Node),
+                Temporary(outer, Node.Element!),
+            ],
+            [
+                new MirBlock(
+                    [
+                        new MirStatement.Assign(new Place(inner), new MirRvalue.Construct(new ClassId(2), [MirOperand.ConstInt32(1), nothing, nothing])),
+                        new MirStatement.Assign(new Place(wrapped), new MirRvalue.Wrap(inner)),
+                        new MirStatement.Assign(new Place(outer), new MirRvalue.Construct(new ClassId(2), [MirOperand.ConstInt32(1), new MirOperand.Move(wrapped), nothing])),
+                        new MirStatement.Assign(new Place(o), new MirRvalue.Wrap(outer)),
+                        new MirStatement.Assign(new Place(hold), new MirRvalue.Hold(new Place(o).NonNull(isAsserted: true).Field(new FieldId(1)))),
+                        new MirStatement.Replace(new Place(o), nothing),
+                        new MirStatement.StorageDead(hold),
+                        new MirStatement.Drop(o),
+                    ],
+                    new MirTerminator.Return()),
+            ]);
+
+        var e = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => new ModelMachine(method, isAnalyzed).Run(new Random(0)));
+        Assert.Contains("hold", e.Message, StringComparison.Ordinal);
+    }
+
+    /// <param name="IsRun">Whether the model heap ran the program.</param>
     /// <param name="NeedsProof">Whether the null analysis cannot prove the claims of an accepted program.</param>
-    private readonly record struct Outcome(bool IsSkipped, bool IsAccepted, bool NeedsProof);
+    private readonly record struct Outcome(bool IsSkipped, bool IsRun, bool IsAccepted, bool NeedsProof);
 
     private static Outcome Check(Shape shape, int referenceCount, int seed)
     {
@@ -105,7 +161,7 @@ public class RandomMirTests
 
         if (Expectation.Of(program.Methods[0]) is not { } expected)
         {
-            return new Outcome(IsSkipped: true, IsAccepted: false, NeedsProof: false);
+            return new Outcome(IsSkipped: true, IsRun: false, IsAccepted: false, NeedsProof: false);
         }
 
         string[] actual = Lines(diagnostics);
@@ -136,7 +192,7 @@ public class RandomMirTests
             Assert.False(
                 result.Program is { } invalid && MirVerifier.TryVerify(invalid, out _, out _),
                 $"seed {seed}: the verifier accepts\n{Print(program)}");
-            return new Outcome(IsSkipped: false, IsAccepted: false, NeedsProof: false);
+            return new Outcome(IsSkipped: false, IsRun: false, IsAccepted: false, NeedsProof: false);
         }
 
         // Lexical scopes always give every block one set of bound references, but these graphs may not.
@@ -160,7 +216,7 @@ public class RandomMirTests
             }
         }
 
-        return new Outcome(IsSkipped: false, IsAccepted: isValid && isProven, NeedsProof: !isProven);
+        return new Outcome(IsSkipped: false, IsRun: isValid, IsAccepted: isValid && isProven, NeedsProof: !isProven);
 
         static string[] Lines(IEnumerable<CompilerDiagnostic> diagnostics) =>
             [.. diagnostics.Select(d => $"{d.Code} at {d.Span!.StartLine}").Distinct().Order(StringComparer.Ordinal)];
@@ -1338,6 +1394,11 @@ public class RandomMirTests
                 try
                 {
                     Assert.Same(holding.Owner, Access(holding.Place, isWrite: false).Target.Content);
+                }
+                catch (FailureException)
+                {
+                    // Not a failure of the program: the end of a hold is no operation of C#.
+                    Assert.Fail($"the way to the hold of {holding.Place} is null when it ends");
                 }
                 finally
                 {
