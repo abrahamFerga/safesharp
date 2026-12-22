@@ -105,11 +105,12 @@ if [ "${1:-}" = test ]; then
   [ "$core_limit" = "1 1" ] || fail "the core file size limit is '$core_limit' (soft, hard), not 1 byte"
   core_pattern=$(cat /proc/sys/kernel/core_pattern)
   echo "bootstrap: core_pattern is '$core_pattern', core file size limit $core_limit bytes (soft, hard)" >&2
-  # Newer kernels also send a dump to a socket, for a pattern '@/path' (fs/coredump.c of the mainline); the limit of
-  # 1 byte stops a dump only for a file or a pipe. The tests still run there, since the dumps waste space but do not
+  # Newer kernels also send a dump to a socket, for a pattern '@/path' (fs/coredump.c of the mainline), and the limit of
+  # 1 byte stops a dump only for a file or a pipe. Older kernels read such a pattern as the name of a file, which the
+  # limit does stop, so there the warning is needless. The tests run either way, since the dumps waste space but do not
   # change a result; the warning says that they may appear.
   case "$core_pattern" in
-    @*) echo "bootstrap: warning: core_pattern names a socket, and the limit of 1 byte stops core dumps only for a file or a pipe; crashing tests may leave dumps" >&2 ;;
+    @*) echo "bootstrap: warning: core_pattern starts with '@', which newer kernels read as a socket, and the limit of 1 byte does not stop core dumps to a socket; crashing tests may leave dumps" >&2 ;;
   esac
   export SAFESHARP_LLVM_BIN=$bin DOTNET_ROOT=$dotnet_root
   cd "$root"
