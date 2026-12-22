@@ -29,7 +29,7 @@ Cloud: `tools/cloud/setup.sh` prepares a Claude Code cloud VM (Ubuntu 24.04). It
 
 Cloud VM of 2026-12-21: Ubuntu 24.04.5 LTS, kernel 6.18.44-fc-v3140, x86_64, 4 vCPU, 15 GiB RAM, no swap. `ulimit -s` 8192, `ulimit -c` 0, `core_pattern` `core`, `vm.max_map_count` 65530. gcc 13.3.0-6ubuntu2~24.04.1 (`x86_64-linux-gnu`), GNU ld 2.42, glibc 2.39-0ubuntu8.12, rustc 1.92.0, git 2.43.0, clang 18.1.3 (not used). Details: ADR-0015, "Implementation of steps 2 and 3".
 
-Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18, under the MIT license (`LICENSE`). Besides `main`, branches of work in progress are pushed. When this was written, the merge of steps 4, 7 and 8 was in the local `main` only: `main` on GitHub was still at 0de5afe, and pushing it waits for the owner. Steps 2 to 5 of ADR-0015 were done on `claude/beautiful-clarke-cxjkqk`, step 6 on `claude/intelligent-planck-yk4hma` and step 7 on `claude/adoring-einstein-kr2mko`. Step 8 was done on the local branch `claude/adr15-step8-exit-status-4ab337`, which is not pushed.
+Repository: public at https://github.com/abrahamFerga/safesharp since 2026-12-18, under the MIT license (`LICENSE`). Besides `main`, branches of work in progress are pushed. The merge of steps 4, 7 and 8 was pushed to `main` on GitHub on 2026-12-21, at the owner's request. Steps 2 to 5 of ADR-0015 were done on `claude/beautiful-clarke-cxjkqk`, step 6 on `claude/intelligent-planck-yk4hma` and step 7 on `claude/adoring-einstein-kr2mko`. Step 8 was done on the local branch `claude/adr15-step8-exit-status-4ab337`, which is not pushed.
 
 ## Completed
 - M1: official C# compilation, allowlists, typed MIR with verifier, LLVM IR, native executables at O0 and O3, commands `check`, `emit-mir`, `emit-llvm` and `build`.
