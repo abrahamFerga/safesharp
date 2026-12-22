@@ -18,9 +18,14 @@ internal static class OutputPath
     /// now, which an editor may have saved by rename meanwhile. A symbolic link to the source's folder, a symbolic link to
     /// the source and a hard link are refused. On Windows the open source protects itself: it is open without write or
     /// delete sharing.</item>
-    /// <item>On both hosts, a path whose existing file is not a regular file, after following symbolic links: a directory,
-    /// a device, a FIFO or named pipe, a socket. On Linux the rename replaced such a file with a regular file; on Windows
-    /// it failed with a message about the temporary file. Writing into such a file in place is not supported.</item>
+    /// <item>On both hosts, a path whose existing file is not a regular file: a directory, a device, a FIFO or named pipe,
+    /// a socket. On Linux the rename replaced such a file with a regular file; on Windows it failed with a message about
+    /// the temporary file. On Linux, <c>stat</c> follows every symbolic link in the path, so a link to a device is refused.
+    /// On Windows the path is judged by its spelling (<see cref="WindowsDevice"/>) and by
+    /// <see cref="Directory.Exists(string?)"/>, which reads the attributes of a symbolic link itself, so a directory link
+    /// or a junction counts as a folder. A file link at the end of the path is not followed; a rename replaces a name, so
+    /// it should replace the link and not its target, which ADR-0015 records as not tried. Writing into such a file in
+    /// place is not supported.</item>
     /// </list>
     /// On hosts other than Windows and Linux x64, <see cref="FileIdentity"/> fails closed.
     /// </summary>
