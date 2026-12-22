@@ -179,7 +179,11 @@ Not changed, from reviews 5 and 6: every native test on Linux now needs `/usr/bi
 - Integration tests: 1,231 passed, 0 failed, 203 skipped of 1,434 (6 min 27 s).
 - Compared test by test with a Windows run of 44552f0, whose source, tests and tools equal f7e2a23's (582 unit; 1,226 passed, 0 failed, 161 skipped of 1,387): 47 tests added, 0 removed, 0 outcomes changed. The 5 cases of `TextTests.Long_strings_are_written_whole` passed; the other 42 were skipped, each as "Linux only": `CheckedHeapLinuxTests` 22, `ReviewRegressionTests` 11, `LinuxRuntimeTests` 7, `GateTests` 2. Every skip in the run is "Linux only". This is the prediction exactly.
 
-**The launcher change (predicted, not run).** `NativeProgram.Run` calls `ProcessRunner.Run` on Windows, `HostTarget`'s Windows statuses are unchanged, and the launcher is compiled only when a Linux test first asks for it. Predicted, relative to the run of e61de84: unit tests unchanged; integration tests 14 more, all skipped as "Linux only" (`ProgramLauncherTests`), 0 failed.
+**Run of b02d2c8 (the launcher everywhere),** reported by the same session from the same machine with the same command, in a clean detached checkout, 2026-12-22 14:13 to 14:20 UTC, on at most 16 of 32 logical processors. `NativeProgram.Run` calls `ProcessRunner.Run` on Windows, `HostTarget`'s Windows statuses are unchanged, and the launcher is compiled only when a Linux test first asks for it.
+
+- Unit tests: 582 passed, 0 failed, 0 skipped of 582 (1 min 13 s).
+- Integration tests: 1,231 passed, 0 failed, 217 skipped of 1,448 (6 min 38 s).
+- Compared test by test with the Windows run of e61de84: 14 tests added, all of `ProgramLauncherTests`, all skipped as "Linux only" (8 "signals of Linux", 6 "processes of Linux"); 0 removed, 0 outcomes changed. Every skip in the run is "Linux only". This is the prediction exactly: Windows runs as before.
 
 ## For the owner's merge
 
@@ -192,7 +196,7 @@ Not changed, from reviews 5 and 6: every native test on Linux now needs `/usr/bi
 
 ## Exclusions
 
-- The Windows run was of e61de84; the launcher change was not run on Windows.
+- The Windows runs were of e61de84 and b02d2c8, on the branch; the merge with `main` has not run on Windows.
 - The suite ran only on this cloud VM, as root. Runs without root, under Yama `ptrace_scope` 2 or higher, and with a larger `vm.max_map_count` were not tried.
 - No test of `tools/cloud/setup.sh` as a whole: it installs into `/opt`. Its changed pieces were run alone.
 - The review was of the Linux target. The compiler's front end, MIR and ownership analysis were out of scope.
@@ -201,4 +205,4 @@ Not changed, from reviews 5 and 6: every native test on Linux now needs `/usr/bi
 
 1. The owner's answers to questions 2 to 7 above; question 1 is done. The four open notes of review 8, if wanted.
 2. Merge with the sections of steps 5 and 6 restored in ADR-0015, and STATUS updated.
-3. A Windows run of the merge, to check the prediction for the launcher change.
+3. A Windows run of the merge.
