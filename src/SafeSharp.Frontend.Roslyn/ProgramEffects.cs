@@ -47,6 +47,9 @@ internal sealed class ProgramEffects
     /// <param name="method">With type arguments. A type parameter stands for itself.</param>
     public bool Lends(IMethodSymbol method) => Find(method) is { Lends: true };
 
+    /// <summary>Whether a method of these bodies lends if all its type parameters that can stand for an owner do.</summary>
+    public bool LendsObjects(IMethodSymbol definition) => _methods[(definition, OwnersOf(definition, caller: null))].Lends;
+
     /// <inheritdoc cref="MethodEffects.LendsOnlyShared"/>
     /// <param name="method">With type arguments. A type parameter stands for itself.</param>
     public bool LendsOnlyShared(IMethodSymbol method) => Find(method) is { LendsOnlyShared: true };

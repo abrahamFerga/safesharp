@@ -467,7 +467,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return true;
         }
 
-        Unsupported($"type '{type}'; only a class, an array or a type parameter without a constraint can be nullable", type.GetLocation());
+        if (IsSupportedInside(type.ElementType))
+        {
+            Unsupported($"type '{type}'; only a class, an array or a type parameter without a constraint can be nullable", type.GetLocation());
+        }
+
         return false;
     }
 
@@ -489,18 +493,43 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return false;
     }
 
+    /// <summary>
+    /// Validates a part of a type before the type itself, so that the message is about the part if it is not supported.
+    /// </summary>
+    private bool IsSupportedInside(SyntaxNode part)
+    {
+        int known = sink.Count;
+        Visit(part);
+        return sink.Count == known;
+    }
+
     private bool VisitGenericName(GenericNameSyntax name)
     {
+        // The type of a static method that is called is not the type of an expression, so nothing else looks at it.
+        if (model.GetSymbolInfo(name).Symbol is INamedTypeSymbol program && SubsetTypes.IsDeclaredHere(program))
+        {
+            if (IsSupportedInside(name.TypeArgumentList) && SubsetTypes.FindUnsupportedArgument(program) is { } argument)
+            {
+                Unsupported($"type argument '{argument.ToDisplayString()}'", name.GetLocation());
+            }
+
+            return false;
+        }
+
         var type = model.GetTypeInfo(name).Type;
         if ((StandardLibrary.FindClass(type) ?? StandardLibrary.FindStruct(type)) is not { } implementation || SubsetTypes.IsOwner(type) || SubsetTypes.IsStruct(type))
         {
             return true;
         }
 
-        string reason = !SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums or structs of these"
-            : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
-            : "the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs, structs or classes of the program, or collections or arrays of these";
-        Unsupported($"type '{name}'; {reason}", name.GetLocation());
+        if (IsSupportedInside(name.TypeArgumentList))
+        {
+            string reason = !SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums or structs of these"
+                : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
+                : "the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs, structs or classes of the program, or collections or arrays of these";
+            Unsupported($"type '{name}'; {reason}", name.GetLocation());
+        }
+
         return false;
     }
 

@@ -346,7 +346,7 @@ internal sealed partial class MethodLowerer
                 var element = members is null ? elements.Element(index.Root) : LendItem(members.ItemsAt[i], isExclusive);
                 var elementType = TypeOf(element)!;
                 var declared = ToMirType(borrower.Type);
-                KeepsTypeArguments(elementType, declared, collection);
+                KeepsTypeArguments(elementType, declared, collection, $"an element of '{collection.Syntax}'");
                 if (members is not null && !IsVar(loop) && elementType.IsNullable && !declared.IsNullable)
                 {
                     Report(

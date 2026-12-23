@@ -51,7 +51,8 @@ internal sealed partial class MethodLowerer
     /// into a <c>Box&lt;Person?&gt;</c> and back, with a warning. Something could then store null where an object is
     /// expected, so this is an error, see ADR-0021.
     /// </summary>
-    private bool KeepsTypeArguments(MirType? from, MirType? to, IOperation operation)
+    /// <param name="what">What the message is about, if it is not the operation.</param>
+    private bool KeepsTypeArguments(MirType? from, MirType? to, IOperation operation, string? what = null)
     {
         if (from is not { IsOwner: true } || to is not { IsOwner: true } || Itself(from) == Itself(to))
         {
@@ -60,7 +61,7 @@ internal sealed partial class MethodLowerer
 
         Report(
             DiagnosticCodes.MayBeNull,
-            $"'{operation.Syntax}' is a '{Name(Itself(from))}', but this needs a '{Name(Itself(to))}'; the '?' of a type argument cannot change, because null could then be used as an object",
+            $"{what ?? $"'{operation.Syntax}'"} is a '{Name(Itself(from))}', but this needs a '{Name(Itself(to))}'; the '?' of a type argument cannot change, because null could then be used as an object",
             operation);
         return false;
 

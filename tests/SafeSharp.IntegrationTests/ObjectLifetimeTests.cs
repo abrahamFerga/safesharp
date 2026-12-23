@@ -21,6 +21,7 @@ public class ObjectLifetimeTests
         (-1, "list.RemoveAt(0);"),
         (-1, "list.RemoveAt(list.Count - 1);"),
         (-2, "list.RemoveRange(1, 2);"),
+        (-2, "list.RemoveRange(2, 2);"), // No other item moves to their places.
         (0, "list.RemoveRange(1, 0);"),
         (-4, "list.Clear();"),
         (0, "list.Reverse();"),
@@ -42,6 +43,7 @@ public class ObjectLifetimeTests
         (-1, "queue.Dequeue();"),
         (-1, "queue.TryDequeue(out _);"),
         (-4, "queue.Clear();"),
+        (-3, "queue.Dequeue(); Mark(); queue.Clear();"), // Its objects are at the end and at the start of the array.
         (-4, "while (queue.TryDequeue(out var x)) { }"),
 
         // Dictionaries.
@@ -54,6 +56,7 @@ public class ObjectLifetimeTests
         (0, "map.TryAdd(1, new Item(9));"), // The argument is freed.
         (1, "map.TryAdd(7, new Item(9));"),
         (-3, "map.Clear();"),
+        (-2, "map.Remove(1); Mark(); map.Clear();"), // The last value is behind an empty place.
 
         // Collections and arrays as elements. Each inner list has two items.
         (-4, "rows.RemoveAt(0);"),

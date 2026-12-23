@@ -333,16 +333,20 @@ internal sealed partial class MethodEffects
         }
     }
 
+    /// <summary>
+    /// Finds the variables that only walk, see <see cref="IsWalker"/>. Where generic code lends an object, it returns a copy
+    /// of a value. The variable walks there in the same way, or else the code could be valid for objects and not for values.
+    /// </summary>
     private void FindWalkers()
     {
-        if (!Lends)
+        if (!_program.LendsObjects(_method))
         {
             return;
         }
 
         var references = _operations
             .OfType<ILocalReferenceOperation>()
-            .Where(r => r.Local.RefKind == RefKind.Ref && IsOwner(r.Local.Type))
+            .Where(r => r.Local.RefKind == RefKind.Ref && SubsetTypes.IsOwner(r.Local.Type))
             .GroupBy(r => r.Local, SymbolEqualityComparer.Default);
         foreach (var group in references)
         {

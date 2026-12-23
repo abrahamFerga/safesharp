@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_hash_code",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 3,
+  "expectedReason": "a type parameter has no members"
+}

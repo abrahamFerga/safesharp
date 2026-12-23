@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_cast",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "type 'object'",
+  "expectedReason": "a cast would need the type"
+}

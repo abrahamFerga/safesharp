@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticLine": 2,
+  "diagnosticLine": 1,
   "diagnosticConstruct": "type parameter 'T' of a struct without exactly the constraint 'unmanaged'",
-  "expectedReason": "a struct is copied, so it can only contain values"
+  "expectedReason": "a struct can be copied, so it cannot contain an owner"
 }

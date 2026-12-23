@@ -293,12 +293,13 @@ public static class RoslynFrontend
 
     /// <summary>
     /// Reports an error in generic code once, whatever it is used with. The instance in which each type parameter stands for
-    /// itself has every error that another one can have, see ADR-0021. If one has an error of its own, it is a bug of the
-    /// compiler, so the message names the instance.
+    /// itself has every error that another one can have, perhaps with another code, see ADR-0021. If only another one has an
+    /// error, it is a bug of the compiler, so the message names the instance.
     /// </summary>
     private static void Report(IEnumerable<CompilerDiagnostic> diagnostics, ProgramSymbols symbols, DiagnosticSink sink)
     {
         var known = new HashSet<(string, SourceSpan?)>();
+        var invalid = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         foreach (var group in diagnostics.GroupBy(d => symbols.StandsForItself(MethodOf(d))).OrderByDescending(g => g.Key))
         {
             foreach (var diagnostic in group)
@@ -306,9 +307,10 @@ public static class RoslynFrontend
                 if (group.Key)
                 {
                     known.Add((diagnostic.Code, diagnostic.Span));
+                    invalid.Add(MethodOf(diagnostic).OriginalDefinition);
                     sink.Add(diagnostic with { Method = null });
                 }
-                else if (known.Add((diagnostic.Code, diagnostic.Span)))
+                else if (!invalid.Contains(MethodOf(diagnostic).OriginalDefinition) && known.Add((diagnostic.Code, diagnostic.Span)))
                 {
                     sink.Add(diagnostic with { Method = null, Message = $"{diagnostic.Message}; only found in '{MethodOf(diagnostic).ToDisplayString()}'" });
                 }

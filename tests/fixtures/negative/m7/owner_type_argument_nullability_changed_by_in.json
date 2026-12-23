@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_nullability_changed_by_in",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 20,
+  "expectedReason": "C# only warns about a changed '?' in a type argument: a shared reference"
+}

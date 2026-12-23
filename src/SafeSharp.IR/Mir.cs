@@ -295,7 +295,7 @@ public readonly struct Place(LocalId root, ImmutableArray<MirProjection> path) :
         MirProjection.Referent => $"*{text}",
         MirProjection.Field field => $"{text}.{field.Id.Index}",
         MirProjection.Index index => $"{text}[{index.Local}]",
-        MirProjection.NonNull nonNull => nonNull.IsAsserted ? $"{text}!!" : $"{text}!",
+        MirProjection.NonNull nonNull => $"{text}{(nonNull.IsAsserted ? "!!" : "!")}{(nonNull.IsTrusted ? "trusted" : "")}",
         _ => throw new InvalidOperationException($"Unknown projection {projection}."),
     });
 }

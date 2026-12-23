@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 11,
-  "diagnosticConstruct": "type 'Box<string>'",
+  "diagnosticConstruct": "type argument 'string'",
   "expectedReason": "strings are neither objects of the program nor values without references"
 }

@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_nullable_class_of_object_arrays",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 25,
+  "diagnosticConstruct": "the element type of an array of objects or arrays needs '?', as in 'Item?[]'",
+  "expectedReason": "the elements of a new array are null, so the type must say it; the message names the array and not the collection"
+}

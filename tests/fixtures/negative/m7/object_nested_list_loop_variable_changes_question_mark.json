@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_list_loop_variable_changes_question_mark",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "an element of 'rows' is a 'System.Collections.Generic.List<Item>', but this needs a 'System.Collections.Generic.List<Item?>'",
+  "expectedReason": "the variable says that the lists can contain null, which would let a program add it"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_walker",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 114,
+  "expectedOutput": "False True\r\nFalse False\r\n",
+  "expectedReason": "a ref variable that only walks to what a method returns changes nothing, also where the method returns a copy of a number; no Rust twin, because 'T?' is the number itself for a number, unlike Option<T>"
+}

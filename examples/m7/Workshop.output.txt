@@ -1,0 +1,31 @@
+customer 7 is new
+customer 3 is new
+job 1 waits behind 0 others
+job 2 waits behind 1 others
+job 3 waits behind 2 others
+nobody knows customer 9
+mechanic 2 finishes job 2
+customer 3 is back
+job 4 waits behind 0 others
+job 2 comes back
+mechanic 1 finishes job 1
+mechanic 2 finishes job 3
+customer 7 takes 3 1 and pays 225 after 1 visits
+mechanic 2 finishes job 2
+job 2 comes back
+mechanic 2 finishes job 2
+customer 12 is new
+job 5 waits behind 0 others
+job 6 waits behind 1 others
+mechanic 1 finishes job 4
+customer 3 takes 4 2 and pays 315 after 2 visits
+nobody knows customer 3
+job 7 waits behind 1 others
+mechanic 1 finishes job 6
+mechanic 1 finishes job 7
+job 8 waits behind 0 others
+job 9 waits behind 1 others
+waiting: 8(3) 9(2)
+finished: 7 6
+customer 12: 1 visits
+income 540

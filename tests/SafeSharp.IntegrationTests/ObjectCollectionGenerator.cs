@@ -68,6 +68,19 @@ internal sealed class ObjectCollectionGenerator(int seed)
                 foreach (var v in c) { Show(in v); }
                 End();
             }
+            static void StateOfNullable(in Stack<Item?> c)
+            {
+                Console.Write($" nullable stack {c.Count}:");
+                foreach (Item? v in c) { ShowMaybe(in v); }
+                End();
+            }
+            static void StateOfNullable(in Dictionary<int, Item?> c)
+            {
+                Console.Write($" nullable dictionary {c.Count}:");
+                foreach (int k in c.Keys) { Show(k); }
+                foreach (Item? v in c.Values) { ShowMaybe(in v); }
+                End();
+            }
             static void State(in Queue<Item> c)
             {
                 Console.Write($" queue {c.Count}:");
@@ -154,7 +167,7 @@ internal sealed class ObjectCollectionGenerator(int seed)
     {
         _code.Append(Declarations.ReplaceLineEndings("\n"));
         Line("static int Main() {");
-        foreach (char kind in "vvllnssqqddggttmma")
+        foreach (char kind in "vvllnssqqddggttmmakz")
         {
             Declare(kind);
         }
@@ -179,7 +192,7 @@ internal sealed class ObjectCollectionGenerator(int seed)
 
         if (_random.Next(3) != 0)
         {
-            Fail(PickOne("vlnsqdgtmaa"[_random.Next(11)]));
+            Fail(PickOne("vlnsqdgtmaakz"[_random.Next(13)]));
         }
 
         Line("return 0; } }");
@@ -208,6 +221,8 @@ internal sealed class ObjectCollectionGenerator(int seed)
         't' => "Stack<List<Item>>",
         'm' => "Dictionary<int, Queue<Item>>",
         'a' => "List<Item?[]>",
+        'k' => "Stack<Item?>",
+        'z' => "Dictionary<int, Item?>",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -219,7 +234,7 @@ internal sealed class ObjectCollectionGenerator(int seed)
             case 'v':
                 _things.Add(name, [null]);
                 break;
-            case 'd':
+            case 'd' or 'z':
                 _maps.Add(name, []);
                 break;
             case 'm':
@@ -252,7 +267,7 @@ internal sealed class ObjectCollectionGenerator(int seed)
 
     private void State(string name)
     {
-        Line($"State{(name[0] == 'n' ? "OfNullable" : "")}(in {name});");
+        Line($"State{(name[0] is 'n' or 'k' or 'z' ? "OfNullable" : "")}(in {name});");
         _live.Add(CountLive());
     }
 
@@ -270,6 +285,11 @@ internal sealed class ObjectCollectionGenerator(int seed)
     private string Value(string target, out Thing thing)
     {
         string[] sources = [.. _things.Where(t => t.Key[0] is 's' or 'q' && t.Key != target && t.Value.Count > 0).Select(t => t.Key)];
+        if (_random.Next(6) == 0)
+        {
+            return ValueOrNew(target, out thing);
+        }
+
         if (sources.Length == 0 || _random.Next(3) != 0)
         {
             return New(out thing);
@@ -278,6 +298,31 @@ internal sealed class ObjectCollectionGenerator(int seed)
         string source = Pick(sources);
         thing = Remove(source);
         return $"{source}.{(source[0] == 's' ? "Pop" : "Dequeue")}()";
+    }
+
+    /// <summary>An object that may leave another collection, or a new one if there is none.</summary>
+    private string ValueOrNew(string target, out Thing thing)
+    {
+        string source = Pick([.. Names.Where(n => n[0] is 's' or 'q' or 'd' && n != target)]);
+        int key = Key();
+        string made = New(out thing);
+        string found = $"found{_nextId}";
+        string call = source[0] switch
+        {
+            's' => $"{source}.TryPop(out var {found})",
+            'q' => $"{source}.TryDequeue(out var {found})",
+            _ => $"{source}.Remove({key}, out var {found})",
+        };
+        if (source[0] == 'd')
+        {
+            thing = Remove(_maps[source], key) ?? thing;
+        }
+        else if (_things[source].Count > 0)
+        {
+            thing = Remove(source);
+        }
+
+        return _random.Next(2) == 0 ? $"({call} ? {found} : {made})" : $"(!{call} ? {made} : {found})";
     }
 
     /// <summary>Takes the next object of a stack or queue.</summary>
@@ -321,6 +366,12 @@ internal sealed class ObjectCollectionGenerator(int seed)
                 break;
             case 'm':
                 ChangeQueues(name, _queues[name]);
+                break;
+            case 'k':
+                ChangeNullableStack(name, _things[name]);
+                break;
+            case 'z':
+                ChangeNullableMap(name, _maps[name]);
                 break;
             default:
                 ChangeArrays(name, _rows[name]);
@@ -677,6 +728,90 @@ internal sealed class ObjectCollectionGenerator(int seed)
         }
     }
 
+    private void ChangeNullableStack(string name, List<Thing?> stack)
+    {
+        string variable = PickOne('v');
+        var held = _things[variable];
+        switch (_random.Next(8))
+        {
+            case 0 or 1:
+                Line($"{name}.Push({Value(name, out var added)});");
+                stack.Add(added);
+                break;
+            case 2:
+                Line($"{name}.Push(null);");
+                stack.Add(null);
+                break;
+            case 3 when stack.Count > 0:
+                Line($"{variable} = {name}.Pop();");
+                held[0] = stack[^1];
+                stack.RemoveAt(stack.Count - 1);
+                break;
+            case 4:
+                Line($"Show({name}.TryPop(out {variable}));");
+                held[0] = stack.LastOrDefault();
+                stack.RemoveRange(Math.Max(stack.Count - 1, 0), Math.Min(stack.Count, 1));
+                break;
+            case 5 when stack.Count > 0 && stack[^1] is { } top:
+                Line($"{name}.Peek()!.Raise(3); {name}.Peek()!.Child = null;");
+                top.HasChild = false;
+                break;
+            case 6 when _random.Next(3) == 0:
+                Line($"{name}.Clear();");
+                stack.Clear();
+                break;
+            default:
+                Line($"{name}.Push(Take(ref {variable}));");
+                stack.Add(held[0]);
+                held[0] = null;
+                break;
+        }
+    }
+
+    private void ChangeNullableMap(string name, SortedDictionary<int, Thing?> map)
+    {
+        int key = _random.Next(6);
+        string variable = PickOne('v');
+        var held = _things[variable];
+        switch (_random.Next(9))
+        {
+            case 0 or 1:
+                Line($"{name}[{key}] = {Value(name, out var assigned)};");
+                map[key] = assigned;
+                break;
+            case 2:
+                Line($"{name}[{key}] = null;");
+                map[key] = null;
+                break;
+            case 3:
+                Line($"Show({name}.TryAdd({key}, Take(ref {variable})));");
+                map.TryAdd(key, held[0]);
+                held[0] = null;
+                break;
+            case 4:
+                Line($"Show({name}.Remove({key}, out {variable}));");
+                held[0] = Remove(map, key);
+                break;
+            case 5:
+                Line($"Show({name}.Remove({key}));");
+                map.Remove(key);
+                break;
+            case 6 when map.GetValueOrDefault(key) is { } value:
+                Line($"{name}[{key}]!.Raise(3); {name}[{key}]!.Child = null;");
+                value.HasChild = false;
+                break;
+            case 7 when _random.Next(3) == 0:
+                Line($"{name}.Clear();");
+                map.Clear();
+                break;
+            default:
+                Line($"{name}[{key}] = Take(ref {variable});");
+                map[key] = held[0];
+                held[0] = null;
+                break;
+        }
+    }
+
     private void ChangeRows(string name, List<List<Thing?>> rows)
     {
         int index = _random.Next(Math.Max(rows.Count, 1));
@@ -882,7 +1017,8 @@ internal sealed class ObjectCollectionGenerator(int seed)
         var (start, end) = name[0] switch
         {
             'l' or 's' or 'q' => ($"foreach (var x in {name}) {{", "}"),
-            'n' => ($"foreach (Item? x in {name}) {{ if (x != null) {{", "} }"),
+            'n' or 'k' => ($"foreach (Item? x in {name}) {{ if (x != null) {{", "} }"),
+            'z' => ($"foreach (Item? x in {name}.Values) {{ if (x != null) {{", "} }"),
             'd' => (Pick([$"foreach (var (k, x) in {name}) {{", $"foreach (var x in {name}.Values) {{"]), "}"),
             'g' or 't' => ($"foreach (var row in {name}) {{ foreach (var x in row) {{", "} }"),
             'm' => (Pick([$"foreach (var (k, row) in {name}) {{ foreach (var x in row) {{", $"foreach (var row in {name}.Values) {{ foreach (var x in row) {{"]), "} }"),
@@ -976,6 +1112,8 @@ internal sealed class ObjectCollectionGenerator(int seed)
             'd' => [$"{name}.Remove(3); {name}[3].Raise(1);", $"{name}[3] = {made}; {name}.Add(3, {New(out _)});", $"{name} = new {type} {{ {{ 1, {made} }}, {{ 1, {New(out _)} }} }};"],
             'g' => [$"{name}.Add(new List<Item>()); {name}[{count}][0].Raise(1);", $"{name}[{count}].Add({made});"],
             't' => [$"while (true) {{ Show({name}.Pop().Count); }}", $"{name}.Push(new List<Item>()); {name}.Peek()[0] = {made};"],
+            'k' => [$"{name}.Push(null); {name}.Peek()!.Raise(1);", $"while (true) {{ Item? x = {name}.Pop(); ShowMaybe(in x); }}"],
+            'z' => [$"{name}[3] = null; {name}[3]!.Raise(1);", $"{name}.Remove(3); {name}[3]!.Raise(1);", $"{name}[3] = null; {name}.Add(3, {made});"],
             'm' => [$"{name}.Remove(1); {name}[1].Enqueue({made});", $"{name}[1] = new Queue<Item>(); {name}[1].Dequeue();"],
             _ =>
             [

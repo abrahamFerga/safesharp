@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_moved_twice_if_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 9,
+  "expectedReason": "a comparison with null decides nothing in generic code, although its placeholder is never null"
+}

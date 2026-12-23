@@ -1,0 +1,9 @@
+{
+  "id": "object_field_replaced_by_argument_inside_receiver",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "expectedOutput": "",
+  "expectedReason": "the argument frees an object in a field of the receiver, which the call has not borrowed; the receiver itself stays"
+}

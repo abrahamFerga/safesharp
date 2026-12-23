@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_array_type_without_question_mark",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 3,
+  "expectedReason": "the type of an array says what a new one contains"
+}

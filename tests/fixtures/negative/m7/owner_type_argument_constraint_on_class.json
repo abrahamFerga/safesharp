@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_constraint_on_class",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "C# syntax 'ClassConstraint'",
+  "expectedReason": "as for methods"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "syntax_generic_over_owner",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "",
+  "expectedReason": "rejected until step 1 of ADR-0021, which accepts a type parameter without a constraint"
+}

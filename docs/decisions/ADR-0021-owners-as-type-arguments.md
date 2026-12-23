@@ -1,6 +1,6 @@
 # ADR-0021: Owners as type arguments
 
-Status: proposed on 2026-12-21, under the authority that the owner delegated on 2026-12-16. Second part of step 3 of M7. Extends [ADR-0013](ADR-0013-generics.md), [ADR-0014](ADR-0014-nullable-owners.md), [ADR-0023](ADR-0023-library.md), [ADR-0024](ADR-0024-dictionaries-and-sets.md), [ADR-0025](ADR-0025-lifetimes.md) and [ADR-0026](ADR-0026-arrays-of-owners.md), and replaces their rules where they differ. Nothing of it is implemented. An independent adversarial review of the first draft, on the same day, found ten problems; this version corrects all of them, see Review.
+Status: proposed on 2026-12-21, under the authority that the owner delegated on 2026-12-16; accepted on 2026-12-23, when the owner asked to implement it. All eight steps are implemented, with the differences in Implementation. Second part of step 3 of M7. Extends [ADR-0013](ADR-0013-generics.md), [ADR-0014](ADR-0014-nullable-owners.md), [ADR-0023](ADR-0023-library.md), [ADR-0024](ADR-0024-dictionaries-and-sets.md), [ADR-0025](ADR-0025-lifetimes.md) and [ADR-0026](ADR-0026-arrays-of-owners.md), and replaces their rules where they differ. An independent adversarial review of the first draft, on the same day, found ten problems; this version corrects all of them, see Review.
 
 ## Context
 ADR-0013 allows only type parameters with the constraint `unmanaged`, so a type argument is always a value that can be copied. `List<Person>`, `Stack<Job>`, `Dictionary<int, Account>` and a tree whose nodes have a `List<Node>` of children are rejected today (SS100). ADR-0026 gave arrays elements that are objects, and ADR-0025 lets an indexer lend an object without giving it away. Together they are what a collection of objects needs.
@@ -212,6 +212,21 @@ Differences:
 - Two elements of one collection cannot be used at once if one of them is changed: `var a = l[0]; var b = l[1]; a.Age = b.Age;` is SS202. rustc rejects the same; Rust has `split_at_mut`, C# has nothing that the compiler could recognize.
 - Generic code that compares a value of `T` with `null` has no Rust equivalent; such fixtures say so.
 
+## Implementation
+Implemented on 2026-12-22 and 2026-12-23, in the order below. What differs from the decision above, or was not decided there:
+
+- **Effects say which types a method can replace,** and not only whether it replaces an owner. `h.Ints.Add(NewItems(ref h))`, where `NewItems` replaces another list in the same object, is accepted; `h.Ints.Add(NewInts(ref h))` is SS202. A type parameter in these types means what the call gives it. In generic code, and after more than 100 types, the answer is "anything". Values gain from this as well: more programs are accepted than before. Every fixture, example and random test for values kept its verdict, except for the fixtures at the end of this list.
+- **Freeing an object counts as replacing everything that its type can contain.** With `sealed class Item { public List<Item> Kids = …; }`, `list.Add(ClearAndNew(ref list))` is SS202, although `Clear` leaves the list itself in place: as far as the types say, the list that is loaded could be the `Kids` of an `Item` that `Clear` frees. The same goes for `RemoveAt` in the argument. Without such a cycle through the type of the collection it is accepted. Assign the argument to a variable first.
+- **The variable of an `out` argument gets `null` at the argument,** and not when the call starts, after the later arguments. Its old object is freed there. A later argument cannot use the variable, so no program can tell. The caller assigns `null` in MIR, so the parameter of the method is an ordinary exclusive reference to a place that can be `null`. That it is assigned before the method returns, and not read before, is only checked by the official compiler (CS0177, CS0269); if it were wrong, the place would contain `null`, and nothing unsafe would follow.
+- **An `out` parameter cannot be passed on** as an `out` argument, because it is a reference. A local variable in between works.
+- **One error for an `out` argument.** Such an argument both assigns and borrows its variable, so a conflict gave SS202 and SS208 at the same place. The frontend reports only SS202.
+- **`Slot.Take` skips the default for values,** with `Values.IsOwner<T>()`. Writing it made `Insert` and `RemoveAt` for `List<int>` a third slower, more than the gate of 10 % allows. A free slot of a list of values thus keeps its old value, which nothing reads.
+- **An assignment through the indexer whose right side clears the list** (`list[0] = ClearAndZero(ref list);`) is accepted, as before, but fails with `argument out of range`, as on .NET. It is a failing fixture and not a differential one.
+- **More permissive than Rust:** a fixture with `"permissive": true` must be accepted by SafeSharp and rejected by rustc, with E0499 and no other error. Only programs that change a collection in an argument of its own call have it.
+- **Random tests:** programs with objects come from a class of their own, `ObjectCollectionGenerator`, and not from `LibraryProgramGenerator`. It covers `out` and collections of collections from the start.
+- **MIR tests that members free what they remove** are tests of the native program instead: `ObjectLifetimeTests` counts the live objects before and after each member, on the checked heap.
+- Fixtures that rejected what is valid now were removed or became positive ones: `syntax_generic_over_owner`, `class_generic`, `unsupported_generic`, `struct_generic` (now `owner_type_argument_struct_parameter`) and `list_of_objects`. `array_of_arrays` and `syntax_jagged_array` are now rejected with SS212 instead of SS100, because `int[][]` lacks a `?`.
+
 ## Alternatives
 - **Check each instance only,** as C++ does with templates. Generic code with `T` that is only used with `int` could copy. But adding a call with `T = Person` would make the generic code invalid, with errors in a place that the change did not touch, and the library would only be checked for objects in programs that use them.
 - **Effects for each generic definition only,** as today. Simpler, but programs with values would change their verdicts, see 3.
@@ -244,7 +259,7 @@ Differences:
 - A program that only uses values in collections and generic code has the same verdict and output as before this ADR.
 
 ## Test coverage
-To be written with the implementation, in the order below. Every accepted fixture also runs on the checked heap.
+Written with the implementation, in the order below. Every accepted fixture also runs on the checked heap.
 
 **Differential fixtures**, in `tests/fixtures/differential/m7`, on .NET, natively at O0 and O3, and on the checked heap with no leak:
 - `object_list_members`, `object_stack_members`, `object_queue_members` (also a queue that continues at the start of its array), `object_dictionary_members` (also collection initializers, and the order of a loop after `Remove`, `TryAdd` and replacing a value): every member in 5 for objects, with an `Id` in each object that the output shows.
@@ -270,7 +285,7 @@ To be written with the implementation, in the order below. Every accepted fixtur
 **Unit tests:**
 - The library: the official compiler accepts it with the same two kinds of warnings; every public member still has the signature of .NET; the placeholder check of every member for objects, with `C` and with `C?`, and of every member with `int`; the members that work only for values are exactly those in 4.
 - `OwnerTypeArgumentTests`: the placeholder check, both branches of a comparison with `null` in the placeholder, instances that differ only in `?` and in a nested `?`, effects and lending for each pattern, and `List<int>` programs that borrow nothing when they read an element.
-- MIR verifier tests with hand-built MIR: lending an element through `NonNull`, `Take` of an element (rejected), an `out` place that is not assigned before the return, which C# already rejects but MIR must not accept either.
+- MIR verifier tests with hand-built MIR: lending an element through `NonNull` and `Take` of an element (rejected). Not an `out` place that is not assigned before the return: MIR has no such place, see Implementation.
 - MIR tests that the setters, `RemoveAt`, `RemoveRange`, `Remove(key)`, `TryAdd` with an existing key, and `Clear` of a list, a stack, a dictionary and a queue that continues at the start of its array free what they remove.
 
 **Random tests:**
@@ -324,3 +339,12 @@ An independent reviewer that did not write this ADR attacked the first draft on 
 10. The test plan missed fixtures for many rejections and failures, faults to inject, a threshold for speed, and freeing without recursion from the first step that accepts objects in collections. All are added.
 
 The reviewer also checked and found sound: lent elements keep loans on the place of their collection through calls; freeing the argument of `TryAdd` cannot be observed; a wrong `IsOwner` cannot free twice; the setter of `List<T>` reads its array again after its right side, so a right side that clears the list fails as on .NET; the library's `!` is memory-safe because it is checked; and the facts about .NET above.
+
+### Review of the implementation
+Two independent reviewers that did not write the code attacked it on 2026-12-23, one the frontend and the analyses, the other the library, the backend and the tests. Neither found an accepted program that is unsafe or that behaves differently from .NET, in about 1,250 random programs of their own generators and more than 200 programs written by hand, most of them also under valgrind. What they found, and what changed:
+1. **An internal compiler error** (both): in `s.TryPop(out var x) ? x : new Item(0)` the type of the whole expression was computed before the condition had declared `x`, and again after it, with another result. The MIR verifier rejected the outcome, so no wrong program was built. The type of a variable that is not declared yet now comes from its declaration. `object_out_variable_in_conditional` has the forms, and the random programs of `ObjectCollectionGenerator` now take objects in this way.
+2. **Three places where the library could keep objects without a failing test:** the last places after `RemoveRange`, `Clear` of a queue that continues at the start of its array and is not full, and `Clear` of a dictionary with an empty place. The library is correct there. `ObjectLifetimeTests` now has all three; each notices its injected fault.
+3. **Two misleading messages:** `List<Item[]>` was rejected with a list of types that contains "arrays of these", instead of the missing `?`, and a loop variable with other `?`s than the elements was reported as if the collection had their type.
+4. **A rejection that this ADR did not mention:** the one of a type that contains its own collection, see Implementation. It stays.
+5. **Unit tests that failed at random,** because the library and the programs could get different symbols for the types of .NET when several threads started at once. CI found it at the same time. The command-line compiler uses one thread, so it was not affected.
+6. **Smaller points:** two fixtures no longer said why they are rejected, the printed MIR did not show which checks are trusted, and the test plan promised a verifier test that cannot exist. All are corrected. `ObjectCollectionGenerator` got `Stack<Item?>` and `Dictionary<int, Item?>`. It still has no generic classes of the program, no `Item?[]?[]`, and no class that contains its own collection; fixtures and `StackTests` cover those.

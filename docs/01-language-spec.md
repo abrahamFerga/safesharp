@@ -68,15 +68,15 @@ Types:
 | --- | --- | --- |
 | Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters | copies |
 | Text | `string`, only from literals with ASCII characters | copies |
-| Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements | moves |
+| Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements; since M7 collections, and arrays of arrays and collections | moves |
 
-- Struct fields and type arguments are values. Elements of arrays are values or objects that can be null (M7). Fields of classes can have any of these types.
+- Struct fields are values. So are the arguments of a type parameter with `unmanaged`. Elements of arrays are values, or objects, arrays and collections that can be null (M7). Fields of classes can have any of these types.
 - Nothing can be `null`, except for the types that M6 adds. A field of type `string`, class or array gets its value from its initializer or from every constructor (SS211).
 
 Members:
 - Static and instance methods, constructors, fields, constants, properties, indexers and operators.
-- Parameters by value, `ref`, `in` or `out` (`out` only for values and strings); optional parameters and named arguments. `ref`, `in` and `out` are written at the argument.
-- Type parameters of classes, structs and methods, with the constraint `unmanaged`.
+- Parameters by value, `ref`, `in` or `out` (`out` for values, strings and, since M7, objects that can be null); optional parameters and named arguments. `ref`, `in` and `out` are written at the argument.
+- Type parameters of classes, structs and methods, with the constraint `unmanaged`. Since M7, those of classes and methods can have no constraint instead.
 
 Statements and expressions:
 - `if`, `while`, `do`, `for`, `foreach` over arrays and strings, `switch` with constants, `break`, `continue`, `return`.
@@ -98,7 +98,7 @@ Size limits (SS103): 250 nested syntax levels, 1,024 fields in a type including 
 [ADR-0014](decisions/ADR-0014-nullable-owners.md) has the reasons and details. Everything from M5 still applies to types without `?`.
 
 Types and values:
-- `C?` for a class of the program, and `T[]?`, for fields, locals, parameters (not `out`) and results. A field of such a type starts as `null`, so a class can contain itself.
+- `C?` for a class of the program, and `T[]?`, for fields, locals, parameters and results. A field of such a type starts as `null`, so a class can contain itself.
 - `null`, `default`, `== null`, `!= null`, `is null`, `is not null`.
 
 Using an object:
@@ -125,6 +125,25 @@ Freeing a structure of any size and shape needs no stack.
 - A loop over a dictionary or set has the order of .NET 10: a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
 - `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
 
+### M7 owners as type arguments
+[ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules, the members and the reasons.
+
+Generic code:
+- A type parameter of a class or method without a constraint stands for any value, object, array or collection, with or without `?`. Strings, nullable values, and type parameters of structs without `unmanaged`, are not supported. All other constraints are rejected (SS100).
+- Generic code is checked once, for a `T` that can be anything: assigning a value of `T` moves it (SS200), and `T` can contain `null` only as `T?`. For a value, `T?` is `T`, as in C#. A new array needs `T?` as its element type (SS212).
+- `List<C>` and `List<C?>` are different types, and neither becomes the other (SS212), also inside other type arguments. C# only warns there.
+
+Collections of objects, arrays and collections:
+- The elements of `List<T>`, `Stack<T>` and `Queue<T>`, and the values of `Dictionary<K, V>`, can be objects, arrays and other collections, as in `List<Person>`, `List<Person?>`, `Dictionary<int, List<Item>>` and `List<int[]>`. Keys, and the elements of a `HashSet<T>`, are values.
+- Adding or assigning an element moves it into the collection, and removing or replacing one frees it. `Pop`, `Dequeue`, `TryPop`, `TryDequeue` and `Remove(key, out var value)` give it to the caller.
+- `list[i]`, `Peek()`, `map[key]` and the variable of a loop lend an element (M8). While it is used, the collection cannot change (SS202, SS208). A loop that changes its elements has the collection exclusively, so its body cannot even read the collection.
+- Members that would copy or compare objects are rejected (SS100): `Contains`, `IndexOf`, `LastIndexOf`, `Remove(item)`, `Sort`, `ToArray`, `TryPeek`, `TryGetValue`, and a loop over pairs with one variable. `foreach (var (key, value) in map)` works.
+- An element type of an array that is an object, an array or a collection needs `?`, as in `int[]?[]` and `List<int>?[]` (SS212).
+
+`out` for objects:
+- The parameter needs a type with `?`: `bool TryFind(int id, out Item? item)`. The argument is a variable, a new variable or `_`, but no field, element or reference (SS100). An object that the variable had is freed at the call.
+- If `TryPop`, `TryDequeue` or `Remove(key, out value)` returns `true`, the variable has an object. For other methods, compare it with `null`.
+
 ### M8 lifetimes
 [ADR-0025](decisions/ADR-0025-lifetimes.md) has the rules, the reasons and the differences from Rust. Where it says something else than the sections above, it applies.
 
@@ -144,7 +163,7 @@ Freeing a structure of any size and shape needs no stack.
 - C# loads the object in an element before it evaluates the rest of an assignment, the arguments of a call on the object, or an index into an array in it. Nothing there may replace an element of the same array, whatever the index (SS202).
 - A discard `_ = a[i];`, and a call whose result is not used, only load the object, which stays where it is. This holds for every owner in a place, and for each value of a discarded conditional expression, such as `_ = c ? a[0] : a[1];`. A method with such a discard does not change its object.
 - A reference of a type without `?` to an element is rejected (SS212), because C# does not check for `null` there and a comparison proves nothing about an element. `ref C? r = ref a[i];` works.
-- Freeing the array frees its elements. Arrays of arrays, arrays of library objects and the methods of `Array` for such arrays are not supported.
+- Freeing the array frees its elements. The methods of `Array` for such arrays are not supported.
 
 ## 4. Illustrative code (valid only after corresponding features pass)
 

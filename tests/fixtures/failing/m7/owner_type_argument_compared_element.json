@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_compared_element",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "False\r\n",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedReason": "a comparison of a number with null is false, but still reads the number"
+}

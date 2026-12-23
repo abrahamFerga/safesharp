@@ -217,7 +217,7 @@ internal sealed partial class MethodLowerer
     {
         _ when NullTest.IsNull(owner) => true,
         IDefaultValueOperation => true, // Of a type parameter that stands for an object. Otherwise it is a constant.
-        ILocalReferenceOperation { Local: var local } => _variables.TryGetValue(local, out var variable) && TypeOf(Variable(variable)) is { IsNullable: true },
+        ILocalReferenceOperation { Local: var local } => (_variables.TryGetValue(local, out var variable) ? TypeOf(Variable(variable)) : FutureTypeOf(local, owner)) is { IsNullable: true },
         IParameterReferenceOperation { Parameter.Type: var type } => IsNullableOwner(type),
         IFieldReferenceOperation { Field.Type: var type } => IsNullableOwner(type),
         IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsNullableOwner(array.ElementType),
@@ -229,6 +229,25 @@ internal sealed partial class MethodLowerer
         IConversionOperation conversion => CanBeNull(conversion.Operand),
         _ => false,
     };
+
+    /// <summary>
+    /// The type of a variable that is not declared yet. The condition of a conditional expression can declare a variable that
+    /// a branch gives, and the type of the whole expression is needed before the condition is lowered.
+    /// </summary>
+    private MirType? FutureTypeOf(ILocalSymbol local, IOperation use)
+    {
+        var root = use;
+        while (root.Parent is { } parent)
+        {
+            root = parent;
+        }
+
+        return root.DescendantsAndSelf()
+            .OfType<IArgumentOperation>()
+            .Where(a => a.Value is IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } && SymbolEqualityComparer.Default.Equals(declared, local))
+            .Select(a => DeclaredTypeOf((IDeclarationExpressionOperation)a.Value, local, OutTypeOf(a)))
+            .SingleOrDefault();
+    }
 
     /// <param name="type">As a declaration inside the method says it.</param>
     private bool IsNullableOwner(ITypeSymbol type) => SubsetTypes.IsNullableOwner(_arguments.Apply(type));

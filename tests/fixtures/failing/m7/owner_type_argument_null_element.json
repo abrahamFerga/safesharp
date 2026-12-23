@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_null_element",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "1 ",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedReason": "the source claims that a generic class holds an object"
+}

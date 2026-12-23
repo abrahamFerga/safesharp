@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_value_effects",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 35,
+  "expectedOutput": "3 5 0 2\r\n",
+  "expectedReason": "with numbers, clearing a field of a generic class replaces no object, and reading it borrows nothing; no Rust twin, because 'T?' is the number itself for a number, unlike Option<T>"
+}

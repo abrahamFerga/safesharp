@@ -74,6 +74,7 @@ public class OwnerTypeArgumentTests
     [InlineData("return Mix(a, 3L) + Mix(4, 5);", "static int Mix<T, U>(T x, U y) where U : unmanaged { U p = y; U q = y; return x == null ? 0 : 1; }")]
     [InlineData("T1(a); return 0;", "static void T1<T>(T x) { T? y = x; if (y != null) { T z = y; T1b(z); } } static void T1b<T>(T x) { }")]
     [InlineData("var x = new T2(); return x.Id(a).Value + x.Id(3);", "", "struct T2 { public T Id<T>(T x) => x; }")]
+    [InlineData("return Only<int>.Two(3) + Only<Item>.Two(a) + Only<Item?>.Two(null);", "} static class Only<T> { public static int Two(T x) => x == null ? 0 : 2;")]
     [InlineData("return new Tree<int>(1).Count() + new Tree<Item>(a).Count();", "", "sealed class Tree<T> { private T _value; public Tree<T>? Left; public Tree<T>? Right; public Tree(T value) { _value = value; } public T Value => _value; public int Count() => 1 + (Left == null ? 0 : Left.Count()) + (Right == null ? 0 : Right.Count()); }")]
     public void Accepts(string body, string members = "", string types = "")
     {
@@ -120,6 +121,7 @@ public class OwnerTypeArgumentTests
     [InlineData("static void G<T>(T x) { T y = x; T z = x; }", "G(1); G(2L); G(a);")]
     [InlineData("static void G<T>(T x) { T y = x; T z = x; }", "G<Item?>(null); G(a);")]
     [InlineData("static T G<T>(T? x) => x!;", "G<Item?>(null); G<Item>(null); G(3);")]
+    [InlineData("static void G<T>(in T x) { var y = x; }", "Item? n = null; G<Item?>(in n); G(in i);")] // Another code for Item?.
     public void Reports_an_error_in_generic_code_once(string member, string use)
     {
         var unused = Assert.Single(Errors(Compile("return a.Value;", member)));
@@ -165,15 +167,18 @@ public class OwnerTypeArgumentTests
     }
 
     [Theory]
-    [InlineData("return new Box<string>(\"a\").Value == \"a\" ? 1 : 0;", "", "type 'Box<string>'")]
-    [InlineData("return Same(\"a\") == \"a\" ? 1 : 0;", "", "call to 'Program.Same<string>(string)'")]
-    [InlineData("var b = new Box<string[]>(new string[1]); return 0;", "", "Box<string[]>")]
-    [InlineData("var b = new Box<int[,]>(new int[1, 1]); return 0;", "", "Box<int[*,*]>")]
+    [InlineData("return new Box<string>(\"a\").Value == \"a\" ? 1 : 0;", "", "type argument 'string'")]
+    [InlineData("return Same(\"a\") == \"a\" ? 1 : 0;", "", "type argument 'string'")]
+    [InlineData("return Same(new Box<Box<string>?>(null)).IsEmpty ? 1 : 0;", "", "type argument 'string'")]
+    [InlineData("return Tree<string>.Two();", "} sealed class Tree<T> { public static int Two() { T? x = default; return 2; }", "type argument 'string'")]
+    [InlineData("return Only<string>.Two();", "} static class Only<T> { public static int Two() { T? x = default; return 2; }", "type argument 'string'")]
+    [InlineData("var b = new Box<string[]>(new string[1]); return 0;", "", "type argument 'string[]'")]
+    [InlineData("var b = new Box<int[,]>(new int[1, 1]); return 0;", "", "type argument 'int[*,*]'")]
     [InlineData("var b = new Box<System.Collections.Generic.List<string>?>(null); return 0;", "", "List<string>")]
     [InlineData("return 0;", "static void G<T>(T x) { x.ToString(); }", "'object.ToString()' is not one of the members")]
     [InlineData("return 0;", "static bool G<T>(T x, T y) => Equals(x, y);", "object.Equals")]
     [InlineData("return 0;", "static bool G<T>(T x) => x is Item;", "C# syntax 'IsExpression'")]
-    [InlineData("return 0;", "static object? G<T>(T x) => x;", "type 'object?'")]
+    [InlineData("return 0;", "static object? G<T>(T x) => x;", "type 'object'")]
     [InlineData("return 0;", "static void G<T>(out T x) { x = default!; }", "an 'out' parameter of type 'T'; an object needs a type with '?' there")]
     [InlineData("return 0;", "static void G<T>(T x) { var l = new System.Collections.Generic.HashSet<T>(); }", "HashSet<T>")]
     public void Rejects_what_is_not_in_the_subset(string body, string members, string message)

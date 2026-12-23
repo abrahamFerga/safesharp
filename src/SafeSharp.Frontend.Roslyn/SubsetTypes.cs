@@ -36,7 +36,7 @@ internal static class SubsetTypes
             IsFileLocal: false,
             ContainingType: null,
             AllInterfaces.IsEmpty: true,
-        } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && ArgumentsOf(type).All(a => HasDefault(a) || IsLibraryParameter(a));
+        } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
 
     /// <summary>A class of the program, or one of .NET that the library implements.</summary>
     public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && HasSupportedElements(found) && HasSupportedKeys(found));
@@ -75,7 +75,7 @@ internal static class SubsetTypes
             ContainingType: null,
             BaseType.SpecialType: SpecialType.System_Object,
             AllInterfaces.IsEmpty: true,
-        } && IsDeclaredHere(type) && ArgumentsOf(type).All(IsTypeArgument);
+        } && IsDeclaredHere(type) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
 
     /// <summary>
     /// What a type parameter can stand for: a value, an object, an array, or another type parameter, see ADR-0021. For an
@@ -83,6 +83,14 @@ internal static class SubsetTypes
     /// </summary>
     public static bool IsTypeArgument(ITypeSymbol? type) =>
         HasDefault(type) || IsOwnerParameter(type) || (IsOwner(type) && type!.NullableAnnotation != NullableAnnotation.None);
+
+    /// <summary>
+    /// The first type argument that a class or struct of the program cannot have, or null. A struct has values only, like
+    /// a type parameter with the constraint for them.
+    /// </summary>
+    public static ITypeSymbol? FindUnsupportedArgument(INamedTypeSymbol type) => type.TypeParameters.Zip(type.TypeArguments)
+        .FirstOrDefault(p => !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) : IsTypeArgument(p.Second)))
+        .Second;
 
     /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026.</summary>
     public static bool IsArray(ITypeSymbol? type) =>
@@ -180,6 +188,4 @@ internal static class SubsetTypes
             or WellKnownMemberNames.IncrementOperatorName or WellKnownMemberNames.DecrementOperatorName);
 
     public static bool IsDeclaredHere(ISymbol symbol) => symbol.OriginalDefinition.DeclaringSyntaxReferences.Length == 1;
-
-    private static ImmutableArray<ITypeSymbol> ArgumentsOf(ITypeSymbol type) => ((INamedTypeSymbol)type).TypeArguments;
 }

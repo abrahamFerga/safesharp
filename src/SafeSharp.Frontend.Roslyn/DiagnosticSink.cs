@@ -12,6 +12,8 @@ internal sealed class DiagnosticSink(string displayPath)
 
     public bool HasErrors { get; private set; }
 
+    public int Count => _diagnostics.Count;
+
     /// <summary>One for the same file, without any diagnostics.</summary>
     public DiagnosticSink Empty() => new(displayPath);
 

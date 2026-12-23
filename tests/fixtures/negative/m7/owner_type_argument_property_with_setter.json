@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_property_with_setter",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "property 'Value' of type 'T' in this form",
+  "expectedReason": "as for objects"
+}

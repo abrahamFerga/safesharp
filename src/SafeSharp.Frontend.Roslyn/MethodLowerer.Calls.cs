@@ -218,7 +218,7 @@ internal sealed partial class MethodLowerer
             int position = (argument.Parameter ?? throw Unexpected("an argument without a parameter")).Ordinal;
             var parameter = method.Parameters[position];
             values[position] = parameter.RefKind == RefKind.Out
-                ? LowerOutArgument(argument.Value, ToMirType(ProgramSymbols.Implementation(method).Parameters[position].Type, RefKind.Out))
+                ? LowerOutArgument(argument.Value, OutTypeOf(argument))
                 : LowerArgument(argument.Value, ToMirType(parameter.Type, parameter.RefKind));
         }
 
@@ -247,17 +247,14 @@ internal sealed partial class MethodLowerer
     /// object it contains null, so an old object is freed here. C# loses it when the method assigns another one, and no
     /// program can tell the difference. See ADR-0021.
     /// </summary>
-    /// <param name="type">
-    /// The type of the parameter where it is implemented. .NET declares some as <c>out T</c>, although they can give null.
-    /// </param>
+    /// <param name="type">See <see cref="OutTypeOf"/>.</param>
     private MirOperand LowerOutArgument(IOperation value, MirType type)
     {
         Place variable;
         switch (value)
         {
             case IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var local } } declaration:
-                bool isInferred = declaration.Syntax is DeclarationExpressionSyntax { Type.IsVar: true };
-                var declared = isInferred ? type.Referent : ToMirType(local.Type);
+                var declared = DeclaredTypeOf(declaration, local, type);
                 variable = new Place(DeclareVariable(local, declared, MirLocalKind.User));
                 if (!KeepsTypeArguments(type.Referent, declared, value) || !CanTakeNull(declared, local.Name))
                 {
@@ -305,6 +302,20 @@ internal sealed partial class MethodLowerer
             return false;
         }
     }
+
+    /// <summary>
+    /// The type of an <c>out</c> parameter where it is implemented. .NET declares some as <c>out T</c>, although they can
+    /// give null.
+    /// </summary>
+    private MirType OutTypeOf(IArgumentOperation argument)
+    {
+        var parameter = argument.Parameter ?? throw Unexpected("an argument without a parameter");
+        return ToMirType(ProgramSymbols.Implementation((IMethodSymbol)parameter.ContainingSymbol).Parameters[parameter.Ordinal].Type, RefKind.Out);
+    }
+
+    /// <summary>The type of a variable that an <c>out</c> argument declares.</summary>
+    private MirType DeclaredTypeOf(IDeclarationExpressionOperation declaration, ILocalSymbol local, MirType parameter) =>
+        declaration.Syntax is DeclarationExpressionSyntax { Type.IsVar: true } ? parameter.Referent : ToMirType(local.Type);
 
     private MirOperand? LowerPlatformCall(PlatformMethod method, IInvocationOperation invocation)
     {

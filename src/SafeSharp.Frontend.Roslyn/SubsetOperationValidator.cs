@@ -568,10 +568,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         bool supported = invocation is { IsVirtual: false, ConstrainedToType: null }
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
-            && method.TypeArguments.All(SubsetTypes.IsTypeArgument)
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && invocation.Arguments.Length == method.Parameters.Length;
-        return supported ? StandardLibrary.RejectElements(method) : $"this form of call to '{method.ToDisplayString()}'";
+        var argument = method.TypeArguments.FirstOrDefault(a => !SubsetTypes.IsTypeArgument(a))
+            ?? (SubsetTypes.IsDeclaredHere(method) ? SubsetTypes.FindUnsupportedArgument(method.ContainingType) : null);
+        return supported && argument is not null ? $"type argument '{argument.ToDisplayString()}'"
+            : supported ? StandardLibrary.RejectElements(method) : $"this form of call to '{method.ToDisplayString()}'";
     }
 
     /// <summary>
