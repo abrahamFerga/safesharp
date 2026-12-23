@@ -5,7 +5,11 @@ namespace SafeSharp.IntegrationTests;
 
 /// <param name="Allocated">Number of objects allocated, or null if the program did not reach its end.</param>
 /// <param name="Process">Its standard output is only what the program itself wrote.</param>
-internal sealed record CheckedRun(ProcessResult Process, long? Allocated, long? Freed);
+/// <param name="Live">
+/// The number of objects that were allocated and not freed at each <see cref="CheckedHeap.CountMarker"/> of the program, if
+/// it was asked for.
+/// </param>
+internal sealed record CheckedRun(ProcessResult Process, long? Allocated, long? Freed, IReadOnlyList<int> Live);
 
 /// <summary>
 /// Runs a module produced by the compiler with a diagnostic allocator in place of the C runtime heap. Every object gets
@@ -34,6 +38,15 @@ internal static class CheckedHeap
 {
     /// <summary>Separates the output of the program from the counters. SafeSharp programs under test do not write it.</summary>
     private const char Marker = '\x01';
+
+    /// <summary>
+    /// A character that a program can write to ask for the number of its live objects. On .NET and on the normal heap it is
+    /// only a character, which <see cref="WithoutMarkers"/> removes.
+    /// </summary>
+    public const char CountMarker = '\x02';
+
+    /// <summary>The digits after each marker. They are enough for <see cref="MaxObjects"/>.</summary>
+    private const int CountDigits = 6;
 
     private const long RegionSize = 1L << 40;
     private const int MaxObjects = 200_000;
@@ -426,9 +439,61 @@ internal static class CheckedHeap
         }
         """;
 
+    /// <summary>
+    /// Takes the place of the function of the runtime that writes a character, and writes the number of live objects behind
+    /// each marker. The heap itself writes nothing before the program ends.
+    /// </summary>
+    private const string CountingWrite = $$"""
+
+        define internal void @safesharp_write_character(i16 %character) ATTRIBUTES{
+        entry:
+          call void @checked_write_character(i16 %character)
+          %is_marker = icmp eq i16 %character, 2
+          br i1 %is_marker, label %count, label %done
+        count:
+          %allocated = load i64, ptr @checked_allocated
+          %freed = load i64, ptr @checked_freed
+          %live = sub i64 %allocated, %freed
+          br label %digit
+        digit:
+          %rest = phi i64 [ %live, %count ], [ %next_rest, %digit ]
+          %unit = phi i64 [ 100000, %count ], [ %next_unit, %digit ]
+          %value = udiv i64 %rest, %unit
+          %next_rest = urem i64 %rest, %unit
+          %code = add i64 %value, 48
+          %written = trunc i64 %code to i16
+          call void @checked_write_character(i16 %written)
+          %next_unit = udiv i64 %unit, 10
+          %more = icmp ne i64 %next_unit, 0
+          br i1 %more, label %digit, label %done
+        done:
+          ret void
+        }
+        """;
+
     private static readonly Lazy<NativeToolchain> Toolchain = new(NativeToolchain.Locate);
 
+    /// <summary>What a program without the checked heap wrote besides the markers.</summary>
+    public static string WithoutMarkers(string output) => output.Replace($"{CountMarker}", "", StringComparison.Ordinal);
+
     public static CheckedRun Run(string source, OptimizationLevel level, string input = "") => RunModule(EmitModule(source), level, input);
+
+    /// <summary>Runs a program that asks for the number of its live objects with <see cref="CountMarker"/>.</summary>
+    public static CheckedRun RunCounting(string module, OptimizationLevel level)
+    {
+        const string Definition = "define internal void @safesharp_write_character(i16 %character)";
+        string instrumented = Instrument(module);
+        Assert.Equal(2, instrumented.Split(Definition).Length);
+        instrumented = instrumented.Replace(Definition, Definition.Replace("safesharp", "checked", StringComparison.Ordinal), StringComparison.Ordinal)
+            + CountingWrite.Replace("ATTRIBUTES", HostTarget.Target == NativeTarget.LinuxX64 ? "#0 " : "", StringComparison.Ordinal).ReplaceLineEndings("\n") + "\n";
+        var run = Judge(Execute(instrumented, level));
+        string[] parts = run.Process.StandardOutput.Split(CountMarker);
+        return run with
+        {
+            Process = run.Process with { StandardOutput = parts[0] + string.Concat(parts.Skip(1).Select(p => p[CountDigits..])) },
+            Live = [.. parts.Skip(1).Select(p => int.Parse(p[..CountDigits], CultureInfo.InvariantCulture))],
+        };
+    }
 
     /// <summary>The module exactly as the command line writes it.</summary>
     public static string EmitModule(string source)
@@ -507,11 +572,11 @@ internal static class CheckedHeap
             $"the program freed an address that the checked heap did not allocate: {process.StandardError.Trim()}");
         if (process.StandardOutput.Split(Marker) is not [var output, var counters])
         {
-            return new CheckedRun(process, null, null);
+            return new CheckedRun(process, null, null, []);
         }
 
         long[] counts = [.. counters.Split('/').Select(c => long.Parse(c, CultureInfo.InvariantCulture))];
-        return new CheckedRun(process with { StandardOutput = output }, counts[0], counts[1]);
+        return new CheckedRun(process with { StandardOutput = output }, counts[0], counts[1], []);
     }
 
     public static bool IsEnvironmentFailure(ProcessResult process) => IsHeapFailure(process, EnvironmentFailure);

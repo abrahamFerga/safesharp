@@ -93,6 +93,77 @@ public class StackTests
         }
         """;
 
+    /// <summary>
+    /// Builds chains of END nodes, in which each node owns the next one through collections and arrays, see ADR-0021. A node is
+    /// complete before it moves into the next one, because no reference can walk through an indexer.
+    /// </summary>
+    private const string DeepCollections = """
+        using System;
+        using System.Collections.Generic;
+        sealed class Node
+        {
+            public int Value;
+            public List<Node>? Children;
+            public Dictionary<int, Node>? Map;
+            public Queue<Job>? Jobs;
+            public Stack<List<Node>>? Groups;
+            public Node?[]?[]? Grid;
+            public List<Node?[]>? Rows;
+        }
+
+        sealed class Job { public Node? Node; public List<int> Numbers = new List<int>(); }
+
+        static class Program
+        {
+            static Node Build(int count, int shape)
+            {
+                var inner = new Node();
+                for (int i = 0; i < count; i++)
+                {
+                    var outer = new Node { Value = i & 1 };
+                    if (shape == 0) { outer.Children = new List<Node> { inner }; }
+                    else if (shape == 1) { outer.Map = new Dictionary<int, Node> { { i, inner } }; }
+                    else if (shape == 2)
+                    {
+                        outer.Jobs = new Queue<Job>();
+                        outer.Jobs.Enqueue(new Job());
+                        outer.Jobs.Enqueue(new Job { Node = inner });
+                    }
+                    else if (shape == 3)
+                    {
+                        outer.Groups = new Stack<List<Node>>();
+                        outer.Groups.Push(new List<Node> { new Node(), inner });
+                        outer.Groups.Push(new List<Node>());
+                    }
+                    else if (shape == 4)
+                    {
+                        outer.Grid = new Node?[]?[2];
+                        outer.Grid[1] = new Node?[] { null, inner };
+                    }
+                    else { outer.Rows = new List<Node?[]> { new Node?[1], new Node?[] { inner } }; }
+                    inner = outer;
+                }
+
+                return inner;
+            }
+
+            static int Main()
+            {
+                for (int shape = 0; shape < 6; shape++)
+                {
+                    var node = Build(END, shape);
+                    Console.WriteLine(node.Value + shape);
+                    if (shape == 0) { node.Children!.Clear(); }
+                    if (shape == 1) { Console.WriteLine(node.Map!.Remove(END - 1)); }
+                    if (shape == 2) { while (node.Jobs!.TryDequeue(out _)) { } }
+                    if (shape == 4) { node.Grid![1] = null; }
+                }
+
+                return 7;
+            }
+        }
+        """;
+
     /// <summary>Freeing needs no stack, whatever the shape is. There is room for about a hundred bytes per object here.</summary>
     [Theory]
     [MemberData(nameof(Levels))]
@@ -107,11 +178,27 @@ public class StackTests
         Assert.Equal((7, "1\r\n101\r\n102\r\n103\r\n104\r\n105\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
-    [Fact]
-    public void Frees_every_object_of_deep_structures()
+    /// <summary>The classes of the library belong to the cycle of classes, too.</summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Frees_collections_of_any_depth(int level)
     {
         using var directory = new TempDirectory();
-        string source = directory.Write("p.cs", Deep.Replace("END", "300", StringComparison.Ordinal));
+        string source = directory.Write("p.cs", DeepCollections.Replace("END", "1000000", StringComparison.Ordinal));
+        string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
+
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
+
+        Assert.Equal((7, "1\r\n2\r\nTrue\r\n3\r\n4\r\n5\r\n6\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+    }
+
+    [Theory]
+    [InlineData(Deep)]
+    [InlineData(DeepCollections)]
+    public void Frees_every_object_of_deep_structures(string program)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", program.Replace("END", "300", StringComparison.Ordinal));
 
         var result = DifferentialResult.Run(source);
         var run = CheckedHeap.Run(source, OptimizationLevel.O3);

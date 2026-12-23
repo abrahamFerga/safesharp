@@ -71,6 +71,85 @@ public class RandomLibraryTests
         TestContext.Current.SendDiagnosticMessage($"collections, seeds {firstSeed} to {firstSeed + count - 1}: {string.Join(", ", reasons.CountBy(r => r).OrderBy(r => r.Key).Select(r => $"{r.Value} {(r.Key.Length == 0 ? "end" : r.Key)}"))}");
     }
 
+    /// <summary>
+    /// Collections of objects, arrays and other collections, see ADR-0021. After each operation, the program also has exactly
+    /// the objects that it should have.
+    /// </summary>
+    [Fact]
+    public void Collections_of_objects_behave_like_those_of_dotnet_and_free_what_they_lose()
+    {
+        int firstSeed = RandomProgramTests.Setting("SAFESHARP_FUZZ_SEED", 1);
+        int count = RandomProgramTests.Setting("SAFESHARP_FUZZ_COUNT", 40);
+        var failures = new ConcurrentBag<string>();
+        var reasons = new ConcurrentBag<string>();
+        var expectedFailures = new Dictionary<string, string>(Failures)
+        {
+            ["System.NullReferenceException"] = $"safesharp: null reference{HostTarget.LineEnd}",
+            ["System.IndexOutOfRangeException"] = $"safesharp: index out of range{HostTarget.LineEnd}",
+        };
+
+        Load.ForEach(
+            Enumerable.Range(firstSeed, count),
+            seed =>
+            {
+                var generator = new ObjectCollectionGenerator(seed);
+                string source = generator.Generate();
+                using var directory = new TempDirectory();
+                string path = directory.Write("Program.cs", source);
+                var check = SafeSharpCli.RunInProcess("check", path);
+                if (!check.Succeeded)
+                {
+                    failures.Add($"seed {seed}: {check.AllOutput}\n{source}");
+                    return;
+                }
+
+                string assembly = directory.PathOf("managed.dll");
+                var compilation = ManagedOracle.Compile(path, assembly);
+                Assert.True(compilation.Succeeded, $"seed {seed}: {compilation.AllOutput}\n{source}");
+                var managed = ManagedOracle.ExecuteInHost(assembly);
+                reasons.Add(managed.StandardError);
+                if (!expectedFailures.TryGetValue(managed.StandardError, out string? message))
+                {
+                    failures.Add($"seed {seed}: {managed.AllOutput}\n{source}");
+                    return;
+                }
+
+                int exitCode = message.Length == 0 ? managed.ExitCode : LlvmEmitter.FailureStatus;
+                string output = CheckedHeap.WithoutMarkers(managed.StandardOutput);
+                string module = CheckedHeap.EmitModule(path);
+                foreach (var level in new[] { OptimizationLevel.O0, OptimizationLevel.O3 })
+                {
+                    var checkedRun = CheckedHeap.RunCounting(module, level);
+                    var plainRun = CheckedHeap.Execute(module, level);
+                    foreach (var native in new[] { checkedRun.Process, plainRun with { StandardOutput = CheckedHeap.WithoutMarkers(plainRun.StandardOutput) } })
+                    {
+                        if ((exitCode, output, message) != (native.ExitCode, native.StandardOutput, native.StandardError))
+                        {
+                            failures.Add($"seed {seed} at {level}: {native.ExitCode} '{native.StandardError}' instead of {exitCode} '{message}'\n"
+                                + $"{Difference(output, native.StandardOutput)}\n{source}");
+                        }
+                    }
+
+                    if (checkedRun.Allocated != checkedRun.Freed)
+                    {
+                        failures.Add($"seed {seed} at {level}: {checkedRun.Freed} of {checkedRun.Allocated} objects freed\n{source}");
+                    }
+
+                    if (!checkedRun.Live.SequenceEqual(generator.Live))
+                    {
+                        int marker = checkedRun.Live.Zip(generator.Live).TakeWhile(p => p.First == p.Second).Count();
+                        failures.Add($"seed {seed} at {level}: {checkedRun.Live.ElementAtOrDefault(marker)} live objects instead of {generator.Live.ElementAtOrDefault(marker)} "
+                            + $"at marker {marker + 1} of {generator.Live.Count}, line '{output.Split('\n').ElementAtOrDefault(marker)}'\n{source}");
+                    }
+                }
+            });
+
+        Assert.True(failures.IsEmpty, $"{failures.Count} failures\n" + string.Join("\n\n", failures.Take(3)));
+        bool reachesAll = (firstSeed == 1 && count >= 40) || count >= 400;
+        Assert.True(!reachesAll || reasons.Distinct().Count() == expectedFailures.Count, $"only {string.Join(", ", reasons.Distinct())}");
+        TestContext.Current.SendDiagnosticMessage($"collections of objects, seeds {firstSeed} to {firstSeed + count - 1}: {string.Join(", ", reasons.CountBy(r => r).OrderBy(r => r.Key).Select(r => $"{r.Value} {(r.Key.Length == 0 ? "end" : r.Key)}"))}");
+    }
+
     private static string Difference(string expected, string actual)
     {
         string[] left = expected.Split('\n');

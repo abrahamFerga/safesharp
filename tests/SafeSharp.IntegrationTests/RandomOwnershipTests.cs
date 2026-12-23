@@ -25,6 +25,7 @@ public class RandomOwnershipTests
     [InlineData("owners that can be null")]
     [InlineData("lent objects")]
     [InlineData("arrays of objects")]
+    [InlineData("collections of objects")]
     public void Verdicts_match_rust_and_accepted_programs_are_memory_safe(string kind)
     {
         int firstSeed = RandomProgramTests.Setting("SAFESHARP_FUZZ_SEED", 1);
@@ -53,7 +54,7 @@ public class RandomOwnershipTests
         if (count >= 40)
         {
             // Guards against a generator that only explores one side.
-            string[] expected = kind is "lent objects" or "arrays of objects" ? ["accept", "moved", "borrowed", "reference"] : ["accept", "moved", "borrowed"];
+            string[] expected = kind is "lent objects" or "arrays of objects" or "collections of objects" ? ["accept", "moved", "borrowed", "reference"] : ["accept", "moved", "borrowed"];
             Assert.All(expected, v => Assert.True(verdicts.Count(x => x == v) > count / 10, $"too few programs with verdict '{v}': {Summary()}"));
         }
     }
@@ -86,6 +87,7 @@ public class RandomOwnershipTests
         "owners that can be null" => new NullableOwnerGenerator(seed).Generate(),
         "lent objects" => new LentObjectGenerator(seed).Generate(),
         "arrays of objects" => new ObjectArrayGenerator(seed).Generate(),
+        "collections of objects" => new CollectionOwnerGenerator(seed).Generate(),
         _ => new OwnershipProgramGenerator(seed, hasArrays: kind == "arrays").Generate(),
     };
 
