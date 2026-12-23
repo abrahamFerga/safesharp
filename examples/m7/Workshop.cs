@@ -233,7 +233,8 @@ internal sealed class Shop
             Console.Write($" {job.Number}({job.HoursLeft})");
         }
 
-        Console.Write("\nfinished:");
+        Console.WriteLine();
+        Console.Write("finished:");
         foreach (var job in _finished)
         {
             Console.Write($" {job.Number}");
