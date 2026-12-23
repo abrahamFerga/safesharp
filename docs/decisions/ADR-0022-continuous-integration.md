@@ -38,8 +38,8 @@ The code is the same. `signtool verify /pa /v` reports the hash of a file withou
 ### Results
 - `dotnet test` writes one TRX file per test project (`--logger trx`). The job uploads them as an artifact for 30 days.
 - `tools/ci/summarize-tests.ps1` writes passed, failed, skipped and any other outcome per project and per class into the job summary, and lists failed tests. Skipped tests are never counted as passed. It fails if a test project has no TRX file, more than one, no results, or results that disagree with the counters of the TRX file.
-- No step has `continue-on-error`, and no test is filtered out. A red job means that a check, the build or a test failed. On Linux, `main` is red until steps 4 to 8 of ADR-0015 are merged; those failures are real.
-- A `concurrency` group per ref cancels a run when a newer commit of the same branch arrives; runs of `main` are never cancelled. Time limits: 60 minutes for Windows and 30 for Linux, at least twice the times below.
+- No step has `continue-on-error`, and no test is filtered out. A red job means that a check, the build or a test failed. Before steps 4 to 8 of ADR-0015 were merged, `main` was red on Linux, and those failures were real. The first run with steps 2 to 9 of ADR-0015, on 997c0d4 (run 51094465546), was still red on Linux, for another reason: 36 crash tests of the checked heap did not finish within 60 seconds, probably because the runner pipes core dumps to `systemd-coredump` (see "What CI does not prove"). Since the merge of the hardening of ADR-0015 on 2026-12-22 (d88d12f), the bootstrap sets a core file size limit of exactly 1 byte, at which the kernel aborts a dump to a pipe. That this ends the timeouts is not confirmed in CI yet.
+- A `concurrency` group per ref cancels a run when a newer commit of the same branch arrives; runs of `main` are never cancelled. Time limits: 60 minutes for Windows and 30 for Linux, at least twice the times of the runs of 2026-12-21 below. Since 2026-12-22 that no longer holds: on b0590d4, with steps 2 to 9 of ADR-0015 and with M7 and M8, the Windows job took 37 minutes and the Linux job 29 (see "Open questions").
 
 ## Results of the first runs (2026-12-21)
 All on GitHub-hosted standard runners with 4 logical processors: Windows with 16 GiB, Linux with 15 GiB. The Windows tests use 2 of the 4 processors (`tests/CpuLimit.cs`); the Linux tests use all 4.
@@ -58,7 +58,22 @@ All on GitHub-hosted standard runners with 4 logical processors: Windows with 16
 - Linux on `main` has exactly the counts of the cloud VM (STATUS.md), class by class: 560 unit tests, and 692 passed, 522 failed and 7 skipped integration tests. The failures are the ones that steps 4 to 8 of ADR-0015 address.
 - Windows on step 4 has the counts of a TRX file from another session's laptop run on 049dce7: 575 unit tests, and 1,206 passed and 33 skipped integration tests.
 - Linux on step 4 has the counts expected for 049dce7: 575 unit tests, and 993 passed, 239 failed and 7 skipped integration tests. The temporary branch was deleted afterwards; its runs stay visible.
-- The Linux runner: image `ubuntu24` 20261129.29.1, Ubuntu 24.04.5, kernel 7.0.0-1020-azure, gcc 13.3.0-6ubuntu2~24.04.1, GNU ld 2.42, glibc 2.39-0ubuntu8.12, `ulimit -s` 16384, `vm.max_map_count` 262144. Its `core_pattern` pipes to `systemd-coredump` with a fixed limit, so the `ulimit -c 0` of the bootstrap may not stop core dumps of the programs that the tests crash on purpose; this was not checked. The Windows runner: image `win25-vs2026` 20261213.340.1, Windows Server 2025.
+- The Linux runner: image `ubuntu24` 20261129.29.1, Ubuntu 24.04.5, kernel 7.0.0-1020-azure, gcc 13.3.0-6ubuntu2~24.04.1, GNU ld 2.42, glibc 2.39-0ubuntu8.12, `ulimit -s` 16384, `vm.max_map_count` 262144. Its `core_pattern` pipes to `systemd-coredump` with a fixed limit, so the `ulimit -c 0` of the bootstrap may not stop core dumps of the programs that the tests crash on purpose; this was not checked. (2026-12-22: by the kernel source it does not; see "What CI does not prove".) The Windows runner: image `win25-vs2026` 20261213.340.1, Windows Server 2025.
+
+## Runs on `main` (2026-12-22)
+These are the first runs on the branch `main` itself, after the merges of that day. The job time and the test step are from GitHub's timestamps; the time of the integration tests is the one that `dotnet test` reported.
+
+| Run | Commit | Job | Result | Unit passed / failed / skipped | Integration passed / failed / skipped | Job time | Test step | Integration tests |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [51094465546](https://github.com/abrahamFerga/safesharp/actions/runs/51094465546) | 997c0d4: steps 2 to 9 of ADR-0015, ADR-0019 and this ADR | Windows | green | 586 / 0 / 0 | 1,236 / 0 / 217 | 30 min 47 s | 29 min 16 s | 29 min 5 s |
+| [51094465546](https://github.com/abrahamFerga/safesharp/actions/runs/51094465546) | 997c0d4 | Linux | red: 36 crash tests of the checked heap did not finish | 586 / 0 / 0 | 1,400 / 36 / 17 | 28 min 32 s | 27 min 43 s | 27 min 38 s |
+| [51108532964](https://github.com/abrahamFerga/safesharp/actions/runs/51108532964) | b0590d4: also M7 and M8 | Windows | green | 974 / 0 / 0 | 1,475 / 0 / 217 | 37 min 25 s | 36 min 6 s | 35 min 51 s |
+| [51108532964](https://github.com/abrahamFerga/safesharp/actions/runs/51108532964) | b0590d4 | Linux | red: the same 36 tests | 974 / 0 / 0 | 1,639 / 36 / 17 | 29 min 2 s | 28 min 9 s | 28 min 2 s |
+
+- The 217 skipped tests on Windows are those for Linux only. On Linux, 15 of the 17 skipped tests are the Windows-only tests that the cloud VM also skips. The other 2 are `Live_objects_give_their_mappings_back` at O0 and O3, which skips when `vm.max_map_count` is too large for its rounds.
+- All 36 failures on Linux, in both runs, are tests of `CheckedHeapTests` and `CheckedHeapLinuxTests` that expect a program to crash. Each ended with "did not finish within 60 seconds". They pass on the cloud VM. See "What CI does not prove".
+- The Linux job used 28.5 and then 29 of its 30 minutes.
+- Neither run has the merges made on the owner's computer after b0590d4 on 2026-12-22, among them the hardening of ADR-0015.
 
 ## Alternatives
 - `actions/setup-dotnet`: one more action, and it installs through `dotnet-install` without a hash pinned in this repository.
@@ -83,16 +98,20 @@ All on GitHub-hosted standard runners with 4 logical processors: Windows with 16
 - The bootstrap failed closed twice on a runner: on the laptop's hash of `opt.exe`, and on a value of `llc.exe` that was not recorded yet. The second time the package checks passed, so the catalog SHA-512 and the versions file were confirmed on a real download.
 - `tools/ci/summarize-tests.ps1` was run on the two TRX files of a full Windows run, and on copies with a missing project, a failed and a timed-out result, and counters that disagree.
 - The step that describes the Windows runner was run on the laptop with the laptop's LLVM folder: it found MSVC 14.51.36231 and the Windows SDK 10.0.26100.0, with every hash in `toolchain-lock.json`.
-- A flaw of the workflow itself made the Linux job red twice although rustc was right: `rustc -vV | grep -qx …` under `pipefail`. `grep -q` stops reading at the first match, so rustc can die of SIGPIPE before it writes its last line, and the pipe fails. The checks now read the whole output first. `tools/cloud/setup.sh` has the same pattern in `find_sdk` (`dotnet --list-sdks | grep -q`), where a failure would only mean installing the SDK again.
+- A flaw of the workflow itself made the Linux job red twice although rustc was right: `rustc -vV | grep -qx …` under `pipefail`. `grep -q` stops reading at the first match, so rustc can die of SIGPIPE before it writes its last line, and the pipe fails. The checks now read the whole output first. `tools/cloud/setup.sh` had the same pattern in `find_sdk` (`dotnet --list-sdks | grep -q`); on 2026-12-22, 9fd4866 changed it to `grep -c`, which reads the whole output.
 
 ## What CI does not prove
 - That the laptop gives the same results: other MSVC, other Windows Server, another build of LLVM 19.1.0.
 - Anything about images that GitHub has not built yet: `windows-2025` and `ubuntu-24.04` change every week or two, and the workflow does not pin them.
 - Soundness. Tests do not prove it (CLAUDE.md).
 - The local Linux image of ADR-0015: the Linux job uses the gcc, ld and glibc of the runner image.
+- The cloud VM: the Linux job runs the tests as a normal user, where the VM runs them as root. The runner's `core_pattern` pipes to `systemd-coredump`, where the VM's is `core` and the local image's is a pipe to `/wsl-capture-crash`. The runner's `vm.max_map_count` of 262,144, against 65,530 on the VM, skips `Live_objects_give_their_mappings_back` at O0 and O3.
+- That the core dumps of the programs that the tests crash on purpose are stopped on the Linux runner. For a `core_pattern` that is a pipe, the kernel ignores the core file size limit, except that a limit of exactly 1 byte aborts the dump (`fs/coredump.c`; ADR-0015, "Core dumps of intentional crashes"). So `ulimit -c 0` does not stop a dump to `systemd-coredump`. The first run on the branch `main` (51094465546, on 997c0d4) had 36 timeouts of crash tests of the checked heap on Linux, and the run on b0590d4 (51108532964) the same 36. STATUS.md gives dumps through `systemd-coredump` as the likely cause. Since the hardening of ADR-0015 was merged on 2026-12-22, `tools/linux/bootstrap.sh test`, which the Linux job runs, sets the soft and hard core file size limit to 1 byte with `prlimit`, and fails if `prlimit` is missing or the limit is not 1 byte afterwards. Not yet run on a runner: that this ends the 36 timeouts is a hypothesis from the kernel source.
+- That the Windows tests of the hardening of ADR-0015 pass on `windows-2025`. They make files of Unix sockets, WSL reparse points with `FSCTL_SET_REPARSE_POINT`, a folder with an entry that denies listing it, and named pipes, and they read the devices of volumes with `QueryDosDevice`. They have run only on the laptop.
+- The 6 cases of `Linux_special_files_are_not_replaced` that make devices with `mknod`. The Linux job runs the tests as a normal user, so they will be skipped there with "Linux as root only: mknod needs CAP_MKNOD"; the test came with the hardening and has not run in CI yet. They need root, which the cloud VM and the local image have. They have run only in the local image, and not since the block device of the tests became 0:0 (81fa48f; ADR-0015, "Hardening after the merge of steps 4, 7 and 8").
 - That GitHub's runners and logs can be trusted. They are infrastructure of GitHub and Microsoft. A pull request from a fork runs its own code on them, with a read-only token and no secrets.
 
 ## Open questions
 - Whether CI becomes a required check of `main` (branch protection).
 - Whether the laptop should also take LLVM from NuGet, so that both use the same bytes.
-- The time limits, after more runs.
+- The time limits, after more runs. On b0590d4 the Linux job took 29 of its 30 minutes, and the Windows job 37 of its 60. In that Linux job, 36 tests waited 60 seconds each for a program that did not end.
