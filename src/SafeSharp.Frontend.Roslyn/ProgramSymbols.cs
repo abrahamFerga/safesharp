@@ -312,9 +312,11 @@ internal sealed class ProgramSymbols
     /// <param name="type">As a declaration says it, see <see cref="SubsetTypes.IsNullableOwner"/>.</param>
     public MirType ToMirType(ITypeSymbol type)
     {
-        if (SubsetTypes.IsNullableOwner(type))
+        if (type.NullableAnnotation == NullableAnnotation.Annotated)
         {
-            return MirType.Nullable(ToMirType(type.WithNullableAnnotation(NullableAnnotation.None)));
+            // Tells whether it is an owner. SubsetTypes would look at everything inside the type, again for each level of an array.
+            var declared = ToMirType(type.WithNullableAnnotation(NullableAnnotation.None));
+            return declared.IsOwner ? MirType.Nullable(declared) : declared;
         }
 
         switch (type)

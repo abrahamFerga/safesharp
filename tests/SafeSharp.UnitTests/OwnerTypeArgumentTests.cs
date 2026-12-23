@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 using SafeSharp.Frontend.Roslyn;
@@ -360,7 +362,10 @@ public class OwnerTypeArgumentTests
         Assert.Equal(FirstLine + 2, error.Span!.StartLine);
     }
 
-    /// <summary>The first two go on to use a field of the type that exceeds the limit. Then the types double at each step.</summary>
+    /// <summary>
+    /// The first two go on to use a field of the type that exceeds the limit. Then the types double at each step. The last one
+    /// has arrays of arrays.
+    /// </summary>
     [Theory]
     [InlineData("Grow(1, 2);", "struct One<T> where T : unmanaged { public T A; }", "where T : unmanaged { if (n > 0) { One<One<T>> c = default; c.A.A = x; Grow(c, n - 1); } }")]
     [InlineData("Grow(a, 2);", "sealed class Duo<T> { public Item I = new Item(1); }", "{ if (n > 0) { var b = new Duo<Duo<T>>(); b.I.Value = 3; Grow(b, n - 1); } }")]
@@ -368,6 +373,7 @@ public class OwnerTypeArgumentTests
     [InlineData("Grow(1, 2);", "struct Two<T, U> where T : unmanaged where U : unmanaged { public T A; public U B; }", "where T : unmanaged { if (n > 0) { Two<T, T> c = default; Grow(c, n - 1); } }")]
     [InlineData("Grow(a, 2);", "sealed class Pair<T, U> { }", "{ if (n > 0) { Grow(new Pair<T, T>(), n - 1); } }")]
     [InlineData("var c = new Chain0<int>();", "sealed class Pair<T, U> { }", "{ }", 27)]
+    [InlineData("Grow(1, 2);", "", "{ if (n > 0) { var b = new T?[2]; b[0] = x; Grow<T?[]>(b, n - 1); } }")]
     public void Too_many_or_too_large_types_are_too_complex(string use, string types, string grow = "{ }", int chain = 0)
     {
         string links = string.Join('\n', Enumerable.Range(0, chain).Select(i => $"sealed class Chain{i}<T> {{ public T? V; public Chain{i + 1}<Pair<T, T>>? N; }}"));
@@ -376,6 +382,77 @@ public class OwnerTypeArgumentTests
 
         Assert.Equal(DiagnosticCodes.ProgramTooComplex, error.Code);
     }
+
+    /// <summary>
+    /// A method that calls itself with <c>T?[]</c> is only too complex after 1,000 levels of arrays. To look at everything inside
+    /// a type again for each of its levels took 40 seconds. The memory that lowering allocates shows it at any speed: it doubles
+    /// with the depth, and would be four times as much.
+    /// </summary>
+    [Fact]
+    public void Lowering_looks_at_each_level_of_a_type_once()
+    {
+        AllocatedFor(depth: 10); // Everything that is only allocated once.
+
+        double growth = (double)AllocatedFor(depth: 800) / AllocatedFor(depth: 400);
+
+        Assert.InRange(growth, 1.5, 2.5);
+
+        static long AllocatedFor(int depth)
+        {
+            var tree = CSharpProgram.Parse(SourceText.From("static class Program { static void F<T>(T x) { } static void Main() { } }"), "p.cs");
+            var compilation = CSharpProgram.Create(tree);
+            var sink = new DiagnosticSink("p.cs");
+            var valid = SubsetValidation.Run(compilation, tree, sink)!;
+            var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
+            symbols.GetMethod(ProgramSymbols.Construct(valid.Bodies.Single(b => b.Symbol.Name == "F").Symbol, [ArrayOfArrays(compilation, depth)]));
+            long before = GC.GetAllocatedBytesForCurrentThread();
+
+            RoslynFrontend.LowerMethods(symbols, sink);
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    /// <summary>The official compiler compares a type with everything inside it, so the types inside need no comparison of their own.</summary>
+    [Fact]
+    public void Comparing_instances_looks_at_each_level_of_a_type_once()
+    {
+        var compilation = CSharpProgram.Create();
+        var type = (IArrayTypeSymbol)ArrayOfArrays(compilation, depth: 50);
+        var comparisons = new StrongBox<int>();
+
+        Assert.True(InstanceComparer.Instance.Equals(CountingSymbol.Of(type, comparisons), ArrayOfArrays(compilation, depth: 50)));
+
+        Assert.Equal(1, comparisons.Value);
+    }
+
+    /// <summary>An array type that counts how often it, or an array inside it, is compared.</summary>
+    private class CountingSymbol : DispatchProxy
+    {
+        private IArrayTypeSymbol? _symbol;
+        private StrongBox<int>? _comparisons;
+
+        public static IArrayTypeSymbol Of(IArrayTypeSymbol symbol, StrongBox<int> comparisons)
+        {
+            var created = Create<IArrayTypeSymbol, CountingSymbol>();
+            ((CountingSymbol)(object)created)._symbol = symbol;
+            ((CountingSymbol)(object)created)._comparisons = comparisons;
+            return created;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            _comparisons!.Value += targetMethod!.Name == nameof(ISymbol.Equals) ? 1 : 0;
+            object? result = targetMethod.Invoke(_symbol, args);
+            return result is IArrayTypeSymbol inside ? Of(inside, _comparisons) : result;
+        }
+    }
+
+    /// <summary><c>int[]?[]?[]</c> and so on.</summary>
+    private static ITypeSymbol ArrayOfArrays(Compilation compilation, int depth) =>
+        Enumerable.Range(0, depth).Aggregate(
+            (ITypeSymbol)compilation.GetSpecialType(SpecialType.System_Int32),
+            (element, i) => compilation.CreateArrayTypeSymbol(element, elementNullableAnnotation: i == 0 ? NullableAnnotation.None : NullableAnnotation.Annotated));
 
     /// <summary>The method that exceeds the limit is not lowered to its end, but what was found in it before is still an error.</summary>
     [Fact]

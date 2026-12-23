@@ -16,23 +16,29 @@ internal sealed class InstanceComparer : IEqualityComparer<ITypeSymbol>, IEquali
     {
     }
 
-    public bool Equals(ITypeSymbol? x, ITypeSymbol? y) => SymbolEqualityComparer.Default.Equals(x, y) && (x, y) switch
-    {
-        (INamedTypeSymbol { IsGenericType: true } a, INamedTypeSymbol b) => HaveSameArguments(a.TypeArguments, b.TypeArguments),
-        (IArrayTypeSymbol a, IArrayTypeSymbol b) => IsSameArgument(a.ElementType, b.ElementType),
-        _ => true,
-    };
+    public bool Equals(ITypeSymbol? x, ITypeSymbol? y) => SymbolEqualityComparer.Default.Equals(x, y) && HaveSameNulls(x, y);
 
     public bool Equals(IMethodSymbol? x, IMethodSymbol? y) => SymbolEqualityComparer.Default.Equals(x, y)
-        && (x is null || y is null || (Equals(x.ContainingType, y.ContainingType) && HaveSameArguments(x.TypeArguments, y.TypeArguments)));
+        && (x is null || y is null || (HaveSameNulls(x.ContainingType, y.ContainingType) && HaveSameNulls(x.TypeArguments, y.TypeArguments)));
 
     public int GetHashCode(ITypeSymbol type) => SymbolEqualityComparer.Default.GetHashCode(type);
 
     public int GetHashCode(IMethodSymbol method) => SymbolEqualityComparer.Default.GetHashCode(method);
 
-    private bool HaveSameArguments(IReadOnlyList<ITypeSymbol> x, IReadOnlyList<ITypeSymbol> y) => x.Zip(y).All(p => IsSameArgument(p.First, p.Second));
+    /// <summary>
+    /// Whether the same types inside two types can be null. The two are equal otherwise, and so is everything inside them.
+    /// Comparing the parts with <see cref="Equals(ITypeSymbol, ITypeSymbol)"/> would look at the innermost one once for each level.
+    /// </summary>
+    private static bool HaveSameNulls(ITypeSymbol? x, ITypeSymbol? y) => (x, y) switch
+    {
+        (INamedTypeSymbol { IsGenericType: true } a, INamedTypeSymbol b) => HaveSameNulls(a.TypeArguments, b.TypeArguments),
+        (IArrayTypeSymbol a, IArrayTypeSymbol b) => IsSameArgument(a.ElementType, b.ElementType),
+        _ => true,
+    };
+
+    private static bool HaveSameNulls(IReadOnlyList<ITypeSymbol> x, IReadOnlyList<ITypeSymbol> y) => x.Zip(y).All(p => IsSameArgument(p.First, p.Second));
 
     /// <summary>For a value, the official compiler sometimes says that it can be null: as T? where T is int. That means nothing.</summary>
-    private bool IsSameArgument(ITypeSymbol x, ITypeSymbol y) => Equals(x, y)
+    private static bool IsSameArgument(ITypeSymbol x, ITypeSymbol y) => HaveSameNulls(x, y)
         && (x.IsValueType || x.NullableAnnotation == NullableAnnotation.Annotated == (y.NullableAnnotation == NullableAnnotation.Annotated));
 }

@@ -182,13 +182,20 @@ internal sealed partial class MethodLowerer
     /// <summary>Overloads differ only by parameter types and type arguments, so the signature is part of the name.</summary>
     private string MethodName()
     {
-        // MIR has no enums, so their names only appear here.
-        string TypeName(ITypeSymbol type) => type switch
+        string TypeName(ITypeSymbol type)
         {
-            INamedTypeSymbol { TypeKind: TypeKind.Enum } => $"Enum<{ProgramSymbols.NameOf(type)}>",
-            IArrayTypeSymbol array => $"Own<{TypeName(array.ElementType)}[]>",
-            _ => MirPrinter.TypeName(_symbols.Classes, _symbols.ToMirType(type)),
-        };
+            // Arrays of arrays can be so deep that a string for each level would take most of the time.
+            int depth = 0;
+            for (; type is IArrayTypeSymbol array; type = array.ElementType)
+            {
+                depth++;
+            }
+
+            // MIR has no enums, so their names only appear here.
+            string element = type is INamedTypeSymbol { TypeKind: TypeKind.Enum } ? $"Enum<{ProgramSymbols.NameOf(type)}>"
+                : MirPrinter.TypeName(_symbols.Classes, _symbols.ToMirType(type));
+            return string.Concat([.. Enumerable.Repeat("Own<", depth), element, .. Enumerable.Repeat("[]>", depth)]);
+        }
 
         string Name(IParameterSymbol parameter)
         {
