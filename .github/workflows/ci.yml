@@ -93,7 +93,7 @@ jobs:
         run: |
           $os = Get-CimInstance Win32_OperatingSystem
           $memory = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB
-          # Runners differ in processor. With AVX-512 every exception frame is larger, which can matter for StackTests.
+          # Runners differ in processor. Logged to compare with the outcome of StackTests, which fails now and then (WP-16).
           $processor = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           $avx512 = try { [System.Runtime.Intrinsics.X86.Avx512F]::IsSupported } catch { 'not known' }
           $lock = Get-Content -Raw docs/toolchain-lock.json | ConvertFrom-Json

@@ -25,13 +25,23 @@ internal static class ReferenceAssemblies
     internal static string PackVersion { get; } = typeof(ReferenceAssemblies).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "ReferencePackVersion").Value!;
 
+    /// <summary>
+    /// The folder of the reference assemblies of <paramref name="packVersion"/> in the .NET root of
+    /// <paramref name="runtimeDirectory"/>, <c>&lt;root&gt;/shared/Microsoft.NETCore.App/&lt;version&gt;</c>. The version
+    /// of that folder plays no part: the runtime can be a newer patch than the pack.
+    /// </summary>
+    internal static string PackDirectory(string runtimeDirectory, string packVersion) =>
+        Path.Combine(
+            Path.GetFullPath(Path.Combine(runtimeDirectory, "..", "..", "..", "packs", "Microsoft.NETCore.App.Ref")),
+            packVersion,
+            "ref",
+            TargetFramework);
+
     private static ImmutableArray<MetadataReference> Load()
     {
-        // <root>/shared/Microsoft.NETCore.App/<version>/System.Private.CoreLib.dll
         string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)
             ?? throw new InvalidOperationException("The .NET runtime directory is unknown.");
-        string pack = Path.GetFullPath(Path.Combine(runtime, "..", "..", "..", "packs", "Microsoft.NETCore.App.Ref"));
-        string directory = Path.Combine(pack, PackVersion, "ref", TargetFramework);
+        string directory = PackDirectory(runtime, PackVersion);
         if (!Directory.Exists(directory))
         {
             throw new DirectoryNotFoundException(

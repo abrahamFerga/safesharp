@@ -1,0 +1,10 @@
+{
+  "id": "csharp14_partial_event",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "class modifier 'partial'",
+  "expectedReason": "partial events (C# 14) need partial types, which are outside the subset (ADR-0020)"
+}

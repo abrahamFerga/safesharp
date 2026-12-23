@@ -39,7 +39,7 @@ As C# requires, and tested with programs that write text in every operand:
 - Leaving conversions that do not fit unspecified: LLVM would return an arbitrary value, which can differ between two uses. Rejected.
 
 ## Consequences
-- Numbers behave like on .NET 9 or later. Older versions of .NET convert floating point to integers differently.
+- Numbers behave like on the pinned .NET ([ADR-0029](ADR-0029-decisions-and-direction.md), section 1). Other versions of .NET can convert floating point to integers differently: .NET 9 and 10 did for types smaller than `int`, and versions before 9 did for others too.
 - A constant expression that overflows or divides by zero is an error of the official compiler.
 
 ## Invariants
@@ -50,7 +50,7 @@ As C# requires, and tested with programs that write text in every operand:
 Fixtures in `tests/fixtures/{differential,failing,negative}/m5`; `RandomProgramTests` with every type, operator and statement; `EvaluationOrderTests`.
 
 ## Open questions
-Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): `checked` is in the backlog; `switch` expressions come with phase 1 of ADR-0020, and constant patterns after it. Not a question when this ADR was written: .NET 11 converts floating point to types smaller than `int` differently from .NET 10. The rule above changes with the move of the pin, after it was measured; ADR-0029, section 1, decided that the pinned runtime is the reference.
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): `checked` is in the backlog; `switch` expressions come with phase 1 of ADR-0020, and constant patterns after it. Not a question when this ADR was written: .NET 11 converts floating point to types smaller than `int` differently from .NET 10. The rule above changes with the move of the pin, after it was measured; ADR-0029, section 1, decided that the pinned runtime is the reference. Done with step 3 of ADR-0020 on 2026-12-23: the rule in "Decision" is that of .NET 11, and the fixture `differential/m5/floating_point_to_integer_at_the_borders` checks it for every pair of a floating-point and an integer type at the borders, with NaN and the infinities.
 
 - `checked` arithmetic.
 - `switch` expressions and constant patterns.

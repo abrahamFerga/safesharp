@@ -144,7 +144,23 @@ public class FrontendTests
     {
         // The runtime version that the SDK of global.json bundles (ADR-0020), whatever patch runtime the tests run on.
         Assert.Equal(11, Version.Parse(ReferenceAssemblies.PackVersion).Major);
+        string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+        string expected = ReferenceAssemblies.PackDirectory(runtime, ReferenceAssemblies.PackVersion) + Path.DirectorySeparatorChar;
         Assert.NotEmpty(ReferenceAssemblies.Net110);
+        Assert.All(ReferenceAssemblies.Net110, reference =>
+            Assert.StartsWith(expected, ((Microsoft.CodeAnalysis.PortableExecutableReference)reference).FilePath, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Takes_the_reference_pack_by_the_version_of_the_sdk_not_of_the_runtime()
+    {
+        // A runtime 11.0.99 installed without its SDK, beside the pack 11.0.1 of the SDK that built the compiler.
+        string root = Path.Combine(Path.GetTempPath(), "dotnet");
+        string runtime = Path.Combine(root, "shared", "Microsoft.NETCore.App", "11.0.99");
+
+        Assert.Equal(
+            Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", "11.0.1", "ref", "net11.0"),
+            ReferenceAssemblies.PackDirectory(runtime, "11.0.1"));
     }
 
     [Fact]
