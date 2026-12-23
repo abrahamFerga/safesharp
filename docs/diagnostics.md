@@ -10,7 +10,7 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS100 | Valid C# that is outside the supported subset. | 1 |
 | SS101 | The entry point is not `static int Main()` or `static void Main()` in a class named `Program`. | 1 |
 | SS103 | The program exceeds a size limit: 250 nested syntax levels, 1,024 fields in a type including those of structs inside it, 1,024 parameters per method, or 1,000 combinations of type arguments. | 1 |
-| SS200 | An owner is used after it was moved, or an object from which a part was moved. | 1 |
+| SS200 | An owner is used after it was moved, or an object from which a part was moved. Also a value of a type parameter without the constraint `unmanaged`, whatever its type arguments are. | 1 |
 | SS201 | An owner is moved while it is borrowed. | 1 |
 | SS202 | A new reference conflicts with an existing one to the same place, or could replace an object that the statement still uses. | 1 |
 | SS203 | A returned reference or lent object can refer to something that ends with the method or that the caller lends only for the call (`scoped`). See [ADR-0025](decisions/ADR-0025-lifetimes.md). | 1 |
@@ -20,7 +20,7 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS209 | Something is changed through a shared reference (`in` or `ref readonly`), or through an object that a method lends only for reading. | 1 |
 | SS210 | An owner is moved out of a field or a reference that cannot be `null`, or it is not assigned again before the last use of the reference. An element of an array of objects, or a part of the object in one, is moved out. A lent object is given away, a variable with one is assigned something other than a part of it or passed by `ref`, or a method gives an object on one path and lends one on another. | 1 |
 | SS211 | A constructor does not give a value to a field that has no default value, or uses it before. | 1 |
-| SS212 | `null`, or a value that can be `null`, is used where an object is needed. The element type of an array of objects lacks `?`. | 1 |
+| SS212 | `null`, or a value that can be `null`, is used where an object is needed. The element type of an array of objects lacks `?`. The `?` of a type argument changes, as from `Box<Item>` to `Box<Item?>`, see [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md). | 1 |
 | SS300 | The native toolchain is missing, has the wrong version or failed, or the output cannot be written. Also: the output path names the source, on Linux, or an existing file that is not a regular file, such as a device, a named pipe, a FIFO, a socket or a folder, or the output path cannot be checked ([ADR-0015](decisions/ADR-0015-linux-x64-target.md)). Also: the program needs a runtime function that the host's target does not have ([ADR-0015](decisions/ADR-0015-linux-x64-target.md)); since step 4, every function that a program can use exists on both targets. | 3 |
 | SS900 | Internal compiler error. Always a SafeSharp bug. | 3 |
 

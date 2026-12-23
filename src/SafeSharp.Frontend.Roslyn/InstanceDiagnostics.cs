@@ -7,8 +7,9 @@ namespace SafeSharp.Frontend.Roslyn;
 
 /// <summary>
 /// Decides which diagnostics of the instances of generic code a program gets, see ADR-0021. Those of the instance with
-/// which the code is checked are errors of the code. Another instance should have no more than these. If it does, the
-/// program is rejected all the same, and the message names the instance.
+/// which the code is checked are errors of the code. Another instance can only have errors if that one does, perhaps with
+/// other codes, and then they say nothing new. If it has errors all the same, the program is rejected, and the message
+/// names the instance.
 /// </summary>
 internal sealed class InstanceDiagnostics(SemanticModel model, DiagnosticSink sink)
 {
@@ -22,13 +23,15 @@ internal sealed class InstanceDiagnostics(SemanticModel model, DiagnosticSink si
     public void Report(ProgramSymbols symbols, IReadOnlyList<MirMethod> methods)
     {
         var reported = new HashSet<(string Code, SourceSpan? Span)>();
+        var invalid = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
         foreach (var diagnostic in _found.Where(d => !IsOfOtherInstance(d)))
         {
             reported.Add((diagnostic.Code, diagnostic.Span));
+            invalid.Add(DefinitionOf(diagnostic));
             sink.Add(Explain(diagnostic) with { Method = null });
         }
 
-        foreach (var diagnostic in _found.Where(IsOfOtherInstance))
+        foreach (var diagnostic in _found.Where(d => IsOfOtherInstance(d) && !invalid.Contains(DefinitionOf(d))))
         {
             if (reported.Add((diagnostic.Code, diagnostic.Span)))
             {
@@ -42,7 +45,14 @@ internal sealed class InstanceDiagnostics(SemanticModel model, DiagnosticSink si
         bool IsOfOtherInstance(CompilerDiagnostic diagnostic) =>
             ProgramSymbols.StandsForOwners(symbols.Methods[MethodOf(diagnostic).Index].Method) && !symbols.IsPlaceholder(MethodOf(diagnostic));
 
-        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) =>
+        IMethodSymbol DefinitionOf(CompilerDiagnostic diagnostic) => symbols.Methods[MethodOf(diagnostic).Index].Method.OriginalDefinition;
+
+        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => Suggest(diagnostic with
+        {
+            Message = diagnostic.Message.Replace(Placeholder.Name, NameOfPlaceholder(DefinitionOf(diagnostic)), StringComparison.Ordinal),
+        });
+
+        CompilerDiagnostic Suggest(CompilerDiagnostic diagnostic) =>
             diagnostic.Code is DiagnosticCodes.UseAfterMove or DiagnosticCodes.MaybeMoved
             && symbols.IsPlaceholder(MethodOf(diagnostic))
             && FindParameter(diagnostic.Span) is { } parameter
@@ -52,6 +62,13 @@ internal sealed class InstanceDiagnostics(SemanticModel model, DiagnosticSink si
                         + $"with 'where {parameter.Name} : unmanaged' its values are copied",
                 }
                 : diagnostic;
+    }
+
+    /// <summary>What a message calls the placeholder: the type parameter, if it can only be one.</summary>
+    private static string NameOfPlaceholder(IMethodSymbol definition)
+    {
+        ITypeParameterSymbol[] parameters = [.. definition.ContainingType.TypeParameters.Concat(definition.TypeParameters).Where(SubsetTypes.IsOwnerParameter)];
+        return parameters is [var only] ? only.Name : "any type";
     }
 
     private static MethodId MethodOf(CompilerDiagnostic diagnostic) =>

@@ -32,6 +32,7 @@ internal sealed class ProgramSymbols
     private readonly HashSet<MethodId> _placeholders = [];
     private readonly List<MethodInstance> _methods = [];
     private int _instances;
+    private int _maxInstances = MaxInstances;
 
     public ProgramSymbols(Compilation compilation, IReadOnlyCollection<INamedTypeSymbol> types, IReadOnlyCollection<MethodBody> bodies)
     {
@@ -55,7 +56,7 @@ internal sealed class ProgramSymbols
     public ImmutableArray<MirClass> Classes => [.. _classes];
 
     /// <summary>Whether there were more instances than supported. Everything that was lowered is then useless.</summary>
-    public bool HasTooManyInstances => _instances > MaxInstances;
+    public bool HasTooManyInstances => _instances > _maxInstances;
 
     /// <summary>
     /// The types with more fields than supported, counting those of structs inside them. Nested generic structs grow so
@@ -113,14 +114,17 @@ internal sealed class ProgramSymbols
     /// <summary>
     /// Adds the instance with which every generic method is checked, whatever the program does with it, see ADR-0021: with
     /// <see cref="Placeholder"/> for a type parameter that can stand for an owner, and with int for one that only stands
-    /// for values, which generic code can only copy. None of them is part of the native program, so they are counted anew.
+    /// for values, which generic code can only copy. None of them is part of the native program, so they are counted anew,
+    /// and only the instances that they need in turn are limited: a program has as many placeholders as definitions.
     /// </summary>
     public void AddPlaceholders()
     {
         _instances = 0;
+        _maxInstances = MaxInstances
+            + (2 * _bodies.Count)
+            + _bodies.Values.Select(b => b.Symbol.ContainingType).Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default).Count();
         var used = _methods.ToArray();
         var usedForValues = used.Select(m => m.Method.OriginalDefinition).ToHashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
-        var lentExclusively = used.Where(m => m.LendsExclusively).Select(m => m.Method.OriginalDefinition).ToHashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
         foreach (var definition in _bodies.Values.Select(b => b.Symbol).OrderBy(m => m.Locations[0].SourceSpan.Start))
         {
             if (!StandsForOwners(definition))
@@ -134,13 +138,27 @@ internal sealed class ProgramSymbols
                 continue;
             }
 
-            var method = WithPlaceholders(definition);
-            _placeholders.Add(GetMethod(method));
-            if (lentExclusively.Contains(definition))
-            {
-                _placeholders.Add(GetMethod(method, lendsExclusively: true));
-            }
+            _placeholders.Add(GetMethod(WithPlaceholders(definition)));
         }
+    }
+
+    /// <summary>
+    /// Adds the version that lends exclusively of every placeholder of which some instance so far has one. To be called
+    /// again after lowering what it adds, which can use more of them.
+    /// </summary>
+    /// <returns>Whether there were any.</returns>
+    public bool AddExclusivePlaceholders()
+    {
+        int count = _placeholders.Count;
+        foreach (var definition in _methods.Where(m => m.LendsExclusively && StandsForOwners(m.Method) && _bodies.ContainsKey(m.Method.OriginalDefinition))
+            .Select(m => m.Method.OriginalDefinition)
+            .Distinct<IMethodSymbol>(SymbolEqualityComparer.Default)
+            .ToArray())
+        {
+            _placeholders.Add(GetMethod(WithPlaceholders(definition), lendsExclusively: true));
+        }
+
+        return _placeholders.Count > count;
     }
 
     /// <summary>Whether a method is one with which generic code is checked, so that its errors are those of the code.</summary>

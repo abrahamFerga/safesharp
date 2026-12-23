@@ -4,6 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS211",
-  "diagnosticLine": 3,
+  "diagnosticLine": 1,
   "expectedReason": "a field of a type parameter would start as null"
 }

@@ -62,6 +62,7 @@ static class Program
         Console.WriteLine($"{Length(in items)} {Length(in numbers)} {numbers!.Spare} {numbers.Next!.Value}");
         Console.WriteLine($"{items.Spare!.Value} {items.Next.Value.Value} {items.Next.Next!.Value.Value}");
         Item? spare = items.Spare;
+        items.Spare = null;
         Console.WriteLine(items.Spare == null);
 
         Tree<Item>? tree = new Tree<Item> { Value = new Item(1), Left = new Tree<Item>(), Right = new Tree<Item> { Value = new Item(2) } };

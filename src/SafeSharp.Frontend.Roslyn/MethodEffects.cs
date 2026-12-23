@@ -69,6 +69,9 @@ internal sealed class MethodEffects
 
     public bool Lends(IMethodSymbol method, Func<ITypeSymbol, bool> isOwner) => Find(method, isOwner) is var (effects, pattern) && effects._lending.Contains(pattern);
 
+    /// <summary>Whether a method of this program lends if all its type parameters that can stand for owners do.</summary>
+    public bool LendsObjects(IMethodSymbol method) => _lending.Contains(MethodPattern.OfDefinition(method));
+
     public bool LendsOnlyShared(IMethodSymbol method, Func<ITypeSymbol, bool> isOwner) => Find(method, isOwner) is var (effects, pattern) && effects._lendingShared.Contains(pattern);
 
     /// <summary>

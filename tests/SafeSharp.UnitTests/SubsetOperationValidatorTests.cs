@@ -66,7 +66,7 @@ public class SubsetOperationValidatorTests
     [InlineData("static int F(params int[] x) { return 0; }", "parameter 'x' of type 'params int[]'|parameter 'x' of type 'int[]'")]
     [InlineData("static nuint F() { while (true) { } }", "return type 'nuint'")]
     [InlineData("static int F(__arglist) { return 0; }", "this form of method 'F'")]
-    [InlineData("static int F<T>() { return 0; }", "type parameter 'T' without exactly the constraint 'unmanaged'")]
+    [InlineData("static int F<T>() where T : notnull { return 0; }", "type parameter 'T' with a constraint other than 'unmanaged'")]
     [InlineData("static async void F() { }", "this form of method 'F'")]
     public void Rejects_signatures(string member, string expectedReasons)
     {
@@ -107,7 +107,7 @@ public class SubsetOperationValidatorTests
     [InlineData("Open", "this form of type 'Open'")]
     [InlineData("Derived", "this form of type 'Derived'")]
     [InlineData("WithInterface", "this form of type 'WithInterface'")]
-    [InlineData("AnyGeneric", "type parameter 'T' without exactly the constraint 'unmanaged'")]
+    [InlineData("AnyGeneric", "type parameter 'T' with a constraint other than 'unmanaged'")]
     [InlineData("WithFinalizer", "member 'Finalize' of type 'WithFinalizer'")]
     [InlineData("WithStaticConstructor", "member '.cctor' of type 'WithStaticConstructor'", "field 'Value' of type 'int' in this form")]
     [InlineData("WithEvent", "member 'Happened' of type 'WithEvent'")]
@@ -310,7 +310,7 @@ public class SubsetOperationValidatorTests
             interface IFace { }
             sealed class WithInterface : IFace { }
             sealed class Generic<T> where T : unmanaged { }
-            sealed class AnyGeneric<T> { }
+            sealed class AnyGeneric<T> where T : notnull { }
             sealed record Record;
             sealed class WithConstructor { public WithConstructor(int x) { } }
             sealed class WithFinalizer { ~WithFinalizer() { } }

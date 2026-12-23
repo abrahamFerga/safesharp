@@ -1,6 +1,6 @@
 # ADR-0013: Generics
 
-Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M5.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M5. [ADR-0021](ADR-0021-owners-as-type-arguments.md) also allows type parameters of classes and methods without a constraint.
 
 ## Context
 Without generics, every collection must be written once for each element type.

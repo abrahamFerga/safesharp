@@ -5,5 +5,5 @@
   "safeSharpExpected": "accept",
   "expectedExitCode": 35,
   "expectedOutput": "3 5 0 2\r\n",
-  "expectedReason": "with numbers, clearing a field of a generic class replaces no object, and reading it borrows nothing"
+  "expectedReason": "with numbers, clearing a field of a generic class replaces no object, and reading it borrows nothing; no Rust twin, because 'T?' is the number itself for a number, unlike Option<T>"
 }

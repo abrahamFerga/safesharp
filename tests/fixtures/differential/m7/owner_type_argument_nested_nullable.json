@@ -5,5 +5,5 @@
   "safeSharpExpected": "accept",
   "expectedExitCode": 91,
   "expectedOutput": "True\r\nFalse 4\r\nTrue 4\r\nFalse 0\r\n",
-  "expectedReason": "a generic class uses 'T?' as a type argument, which is an object that can be null or the number itself"
+  "expectedReason": "a generic class uses 'T?' as a type argument, which is an object that can be null or the number itself; no Rust twin, because 'T?' is the number itself for a number, unlike Option<T>"
 }

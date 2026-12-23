@@ -66,17 +66,17 @@ Types:
 
 | Kind | Types | Assignment |
 | --- | --- | --- |
-| Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters | copies |
+| Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters with the constraint `unmanaged` | copies |
 | Text | `string`, only from literals with ASCII characters | copies |
-| Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements | moves |
+| Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements, type parameters without a constraint (M7) | moves |
 
-- Struct fields and type arguments are values. Elements of arrays are values or objects that can be null (M7). Fields of classes can have any of these types.
+- Struct fields are values. Type arguments are values or, for a type parameter without a constraint, objects of a class of the program (M7). Elements of arrays are values or objects that can be null (M7). Fields of classes can have any of these types.
 - Nothing can be `null`, except for the types that M6 adds. A field of type `string`, class or array gets its value from its initializer or from every constructor (SS211).
 
 Members:
 - Static and instance methods, constructors, fields, constants, properties, indexers and operators.
 - Parameters by value, `ref`, `in` or `out` (`out` only for values and strings); optional parameters and named arguments. `ref`, `in` and `out` are written at the argument.
-- Type parameters of classes, structs and methods, with the constraint `unmanaged`.
+- Type parameters of classes, structs and methods, with the constraint `unmanaged`. Those of classes and methods can also have no constraint (M7).
 
 Statements and expressions:
 - `if`, `while`, `do`, `for`, `foreach` over arrays and strings, `switch` with constants, `break`, `continue`, `return`.
@@ -124,6 +124,15 @@ Freeing a structure of any size and shape needs no stack.
 - `Dictionary<K, V>`, `HashSet<T>` and `KeyValuePair<K, V>`. A key is an integer, a `bool`, a `char`, an enum or a struct of these. Elements are equal if `EqualityComparer<T>.Default` of .NET says so: NaN is equal to itself.
 - A loop over a dictionary or set has the order of .NET 10: a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
 - `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
+
+### M7 generic code for objects
+[ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the reasons and details. Only its first step is implemented: collections of the library still take values only.
+
+- A type parameter `T` of a class or method can have no constraint. It then stands for a value, or for an object of a class of the program with or without `?`. `string`, arrays, collections and nullable values are not type arguments. A type parameter of a struct needs `unmanaged`.
+- Generic code treats a `T` as an owner that cannot be `null`, whatever its type arguments are: assigning it moves it (SS200, SS204). It can be compared with `null`, which is always false for a value.
+- `T?` is a place that can be `null`; for a value it is the value itself, as in C#. An array has the type `T?[]` (SS212 for `T[]`).
+- The `?` of a type argument cannot change: a `Box<Item>` is no `Box<Item?>` (SS212). C# only warns.
+- Generic code is checked once, also if nothing uses it, and its errors do not depend on its callers. `Box<Item>` and `Box<Item?>` count as two combinations of type arguments.
 
 ### M8 lifetimes
 [ADR-0025](decisions/ADR-0025-lifetimes.md) has the rules, the reasons and the differences from Rust. Where it says something else than the sections above, it applies.

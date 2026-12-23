@@ -66,14 +66,14 @@ public static class RoslynFrontend
     private static FrontendResult Compile(string displayPath, SourceText source)
     {
         var sink = new DiagnosticSink(displayPath);
-        VerifiedMirProgram? program = null;
+        FrontendResult? result = null;
         ExceptionDispatchInfo? failure = null;
         var thread = new Thread(
             () =>
             {
                 try
                 {
-                    program = Compile(sink, displayPath, source);
+                    result = Compile(sink, displayPath, source);
                 }
                 catch (Exception exception)
                 {
@@ -84,10 +84,11 @@ public static class RoslynFrontend
         thread.Start();
         thread.Join();
         failure?.Throw();
-        return new FrontendResult(sink.ToSorted(), sink.HasErrors ? null : program);
+        return sink.HasErrors || result is null ? new FrontendResult(sink.ToSorted(), Program: null) : result with { Diagnostics = sink.ToSorted() };
     }
 
-    private static VerifiedMirProgram? Compile(DiagnosticSink sink, string displayPath, SourceText source)
+    /// <returns>Without the diagnostics, or null after an error.</returns>
+    private static FrontendResult? Compile(DiagnosticSink sink, string displayPath, SourceText source)
     {
         var tree = CSharpProgram.Parse(source, displayPath);
         if (FindExcessiveNesting(tree.GetRoot()) is { } nested)
@@ -189,7 +190,8 @@ public static class RoslynFrontend
         }
     }
 
-    private static VerifiedMirProgram? Lower(IMethodSymbol entryPoint, ProgramSymbols symbols, InstanceDiagnostics instances, DiagnosticSink sink)
+    /// <inheritdoc cref="Compile(DiagnosticSink, string, SourceText)"/>
+    private static FrontendResult? Lower(IMethodSymbol entryPoint, ProgramSymbols symbols, InstanceDiagnostics instances, DiagnosticSink sink)
     {
         // Lowering a method adds the instances of generic methods that it calls.
         var methods = new List<MirMethod>();
@@ -202,7 +204,11 @@ public static class RoslynFrontend
         if (!hasTooManyInstances)
         {
             symbols.AddPlaceholders();
-            LowerRemaining();
+            do
+            {
+                LowerRemaining();
+            }
+            while (!hasTooManyInstances && symbols.AddExclusivePlaceholders());
         }
 
         instances.Report(symbols, methods);
@@ -269,12 +275,12 @@ public static class RoslynFrontend
 
         if (methodCount == methods.Count && classCount == elaborated.Classes.Length)
         {
-            return verified;
+            return new FrontendResult([], verified);
         }
 
         var used = elaborated with { Methods = elaborated.Methods[..methodCount], Classes = elaborated.Classes[..classCount] };
         return MirVerifier.TryVerify(used, out verified, out errors)
-            ? verified
+            ? new FrontendResult([], verified) { OnlyChecked = [.. elaborated.Methods[methodCount..].Select(m => m.Name)] }
             : throw new InvalidOperationException($"The program depends on code that only checks generic code:\n{string.Join('\n', errors)}");
     }
 

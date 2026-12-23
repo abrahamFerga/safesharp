@@ -277,17 +277,21 @@ internal sealed partial class BodyEffects
     public IEnumerable<Handover> Returned() =>
         _body.Body?.Descendants().OfType<IReturnOperation>().Select(r => r.ReturnedValue).OfType<IOperation>().Select(Classify) ?? [];
 
-    /// <summary>Finds the variables of a method that lends that only walk, see <see cref="IsWalker"/>.</summary>
+    /// <summary>
+    /// Finds the variables of a method that lends that only walk, see <see cref="IsWalker"/>. Generic code that lends an
+    /// object returns a copy of a value. The variable walks in the same way there, and otherwise the code could be valid for
+    /// objects and not for values.
+    /// </summary>
     public void FindWalkers()
     {
-        if (_body.Body is not { } body || !Lends(Method))
+        if (_body.Body is not { } body || !_program.LendsObjects(Method))
         {
             return;
         }
 
         var references = body.Descendants()
             .OfType<ILocalReferenceOperation>()
-            .Where(r => r.Local.RefKind == RefKind.Ref && IsOwner(r.Local.Type))
+            .Where(r => r.Local.RefKind == RefKind.Ref && SubsetTypes.IsOwner(r.Local.Type))
             .GroupBy(r => r.Local, SymbolEqualityComparer.Default);
         foreach (var group in references)
         {

@@ -5,5 +5,5 @@
   "safeSharpExpected": "accept",
   "expectedExitCode": 32,
   "expectedOutput": "value value\r\nvalue null\r\nnull value\r\nnull null\r\nvalue value\r\nFalse True False 1\r\n",
-  "expectedReason": "a comparison with null is false for a number, and depends on the value for an object"
+  "expectedReason": "a comparison with null is false for a number, and depends on the value for an object; no Rust twin, because Rust cannot compare a T with null"
 }

@@ -467,7 +467,10 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return true;
         }
 
-        Unsupported($"type '{type}'; only a class of the program, an array or a type parameter without a constraint can be nullable", type.GetLocation());
+        string reason = model.GetTypeInfo(type.ElementType).Type is ITypeParameterSymbol
+            ? "a type parameter with a constraint cannot be nullable"
+            : "only a class of the program or an array can be nullable";
+        Unsupported($"type '{type}'; {reason}", type.GetLocation());
         return false;
     }
 

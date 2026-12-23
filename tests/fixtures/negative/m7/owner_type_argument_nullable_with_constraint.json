@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_nullable_with_constraint",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "type 'T?'; a type parameter with a constraint cannot be nullable",
+  "expectedReason": "with 'unmanaged', T? is a nullable value, which is not supported"
+}

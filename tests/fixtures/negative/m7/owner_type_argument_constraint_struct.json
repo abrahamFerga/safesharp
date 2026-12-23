@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 3,
-  "diagnosticConstruct": "type parameter 'T' with a constraint other than 'unmanaged'",
+  "diagnosticConstruct": "C# syntax 'StructConstraint'",
   "expectedReason": "only values and unconstrained type parameters are supported"
 }

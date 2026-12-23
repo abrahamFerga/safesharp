@@ -56,7 +56,7 @@ public class StandardLibraryTests
         var result = RoslynFrontend.Compile("library.cs", source + "static class Program { static void Main() { } }");
 
         Assert.Empty(result.Diagnostics.Where(d => d.Severity == IR.DiagnosticSeverity.Error));
-        string[] methods = [.. result.Program!.Program.Methods.Select(m => m.Name)];
+        string[] methods = [.. result.Program!.Program.Methods.Select(m => m.Name), .. result.OnlyChecked];
         Assert.Contains("System.Collections.Generic.List<int>.RemoveRange(i32,i32)", methods);
         Assert.Contains("System.Math.Round(f64)", methods);
         Assert.True(methods.Length > 90, $"{methods.Length}");

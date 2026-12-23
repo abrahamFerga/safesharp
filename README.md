@@ -8,7 +8,7 @@ An experimental compiler that turns a strict subset of standard C# into native e
 - **Values:** all integer types, `float`, `double`, `bool`, `char`, enums, structs and strings.
 - **Objects:** sealed classes and arrays, also arrays of objects such as `Node?[]` ([ADR-0026](docs/decisions/ADR-0026-arrays-of-owners.md), proposed). Each object has exactly one owner.
 - **Lists and trees:** fields, variables and results that can be `null`, such as `Node?`. SafeSharp proves that there is an object before every use.
-- **Members:** constructors, methods, properties, indexers, operators, and generic classes, structs and methods over types without references (`where T : unmanaged`).
+- **Members:** constructors, methods, properties, indexers, operators, and generic classes, structs and methods over types without references (`where T : unmanaged`). Classes and methods can also have type parameters without a constraint, which can stand for objects ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md), proposed).
 - **Control flow:** every loop, `switch`, recursion and all operators.
 - **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals. A loan ends at the last use of its reference, methods can return references, and methods, properties and indexers can lend an object without giving it away, such as `people[0]` ([ADR-0025](docs/decisions/ADR-0025-lifetimes.md)).
 - **Console:** reading characters, and writing text, numbers and interpolated strings.
