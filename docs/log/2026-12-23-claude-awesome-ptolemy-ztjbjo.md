@@ -32,21 +32,23 @@ Environment, inspected at the start: Ubuntu 24.04.5, kernel 6.18.44, x86_64, 4 p
 | 51232151251 | `main`, 5d22681 | success, 12 minutes | success, 31 minutes |
 | 51249566145 | `main`, b3cd387 | success, 11 minutes: 1,026 unit tests passed; 1,778 integration tests passed, 0 failed, 74 skipped, of 1,852 | success, 41 minutes: 1,026 unit tests passed; 1,614 integration tests passed, 0 failed, 238 skipped, of 1,852 |
 | 51252086385 | `claude/adr20-step3-pin-move-10llk0`, f5de808 | **failure**: 1,035 unit tests passed; 1,793 integration tests passed, 3 failed, 74 skipped, of 1,870 | **failure**: 1,035 unit tests passed; 1,627 integration tests passed, 5 failed, 238 skipped, of 1,870 |
-| 51254643052 | `claude/amazing-thompson-g1kxn9`, d5b316b | success, 12 minutes | still running when this was written |
+| 51254643052 | `claude/amazing-thompson-g1kxn9`, d5b316b | success, 12 minutes | success, 42 minutes |
+| 51258137430 | this branch, 39a3595 | success, 11 minutes: 1,026 unit tests passed; 1,778 integration tests passed, 0 failed, 74 skipped, of 1,852 | **failure**, 30 minutes: 1,026 unit tests passed; 1,612 integration tests passed, 2 failed, 238 skipped, of 1,852 |
 
 - The failures of run 51252086385, from its logs:
   - Both hosts: `DifferentialFixtureTests.Managed_and_native_builds_agree` for `conversions_through_int` and `compound_assignment_with_floating_point`, and `RandomProgramTests.Random_programs_agree_on_every_target` ("12 failures", the first is seed 25).
   - In both fixtures, `NativeO0` and `NativeO3` equal the recorded results, and `Managed` differs. `conversions_through_int`, first line, for 300.7: recorded `44 44 300 300 300`, .NET 11 `127 255 300 300 300`. Second line, for -1.5: recorded `-1 255 -1 65535 65535`, .NET 11 `-1 0 -1 0 0`. `compound_assignment_with_floating_point`: the managed exit status is 108, recorded 98.
   - Windows only: `StackTests.Unlimited_recursion_ends_the_program` at levels 0 and 3. Expected `(-1073741571, "start\r\n", "", False)`, actual `(-1073741819, "start\r\n", "", False)`.
+- The failures of run 51258137430, this branch's own: the same two cases of `StackTests.Unlimited_recursion_ends_the_program`, with the same expected and actual values, and nothing else. The commit changes documents only and has .NET 10. All four Windows jobs ran on the image `windows-2025-vs2026`, version 20261213.340.1, with runner 2.338.2. So the first version of ADR-0029 was wrong to put this failure next to the pin; the second commit of this branch corrects it and adds WP-16.
 - The sizes in ADR-0029, counted with `git ls-files` and `wc -c`: 610,264 bytes in 61 files under `src/`; 350,951 and 603,356 bytes in the two test projects; 554,298 bytes of fixture sources; 792,872 bytes under `docs/` at b3cd387, of which docs/STATUS.md has 165,859 and ADR-0015 166,700.
 - `git diff --quiet CLAUDE.md`: no difference. `git status --short`: only files under `docs/` and README.md.
 
-**No build and no test ran in this session.** No file under `src/`, `tests/`, `tools/` or `.github/` changed, and no test reads the documents that changed; `docs/toolchain-lock.json` is untouched. The evidence that `main` is green is run 51249566145 above. This branch's own CI run starts with its push; its number is not in this file.
+**No build and no test ran in this session.** No file under `src/`, `tests/`, `tools/` or `.github/` changed, and no test reads the documents that changed; `docs/toolchain-lock.json` is untouched. The evidence for the code of `main` is run 51249566145 above, and the stack test that failed in two other runs with the same code.
 
 ## Not verified
 - What globalization-invariant mode of .NET 11 does for each member that ADR-0011 and ADR-0027 name, and how a managed test program gets a UTF-8 console on Windows. Direction 6 assumes both; ADR-0031 measures them first, and until then ADR-0011 and section 6 of ADR-0027 stand.
 - The rule of .NET 11 for conversions from floating point to small integers. "The nearest value of the small type" is read from two fixtures. WP-01 measures it.
-- Why the stack test fails on Windows under the new pin. Not looked into.
+- Why the stack test fails now and then on Windows. This session has no Windows machine, and it did not start more CI runs to count failures. The three things that WP-16 names to rule out are guesses from reading the test and the runtime.
 - That the pinned LLVM pack has no sanitizer runtimes (2.22): taken from ADR-0002 and ADR-0015, not checked again.
 - That `System.Diagnostics.Contracts.PureAttribute` can carry "does not change its object" (direction 4). It is named as a candidate; ADR-0034 decides.
 - The three questions that ADR-0028 could not measure with the C# 15 compiler. This session had SDK 10 only.
@@ -58,9 +60,15 @@ Environment, inspected at the start: Ubuntu 24.04.5, kernel 6.18.44, x86_64, 4 p
 - The Status lines of ADR-0020 and ADR-0004 were not touched, because the two open branches change them. The session that merges those branches writes the acceptance into the Status lines; the text is in the sections "Taken on 2026-12-23" and "Amendment of 2026-12-23".
 - docs/STATUS.md and ADR-0015 were not shortened. That is WP-04, after the open branches are merged, so that no merge loses text.
 - Nothing was done on the other sessions' branches. What this session found in the CI run of the move of the pin is written here and in ADR-0029, section 1.
-- No pull request. The work is committed and pushed to this session's own branch only, which is where the session was told to put it; `main` did not move.
+- No pull request. The work was committed and pushed to this session's own branch, which is where the session was told to put it. `main` moved later, at the owner's request; see "The merge".
+
+## The merge
+The owner, after the first commit was pushed: "Merge it and push". This session had said that it would merge when CI was green on both hosts, and waited for run 51258137430. Its Windows job failed, in the stack test only. The branch was merged all the same, as a fast-forward of `main` from b3cd387, for these reasons: the owner asked for it; the commits change no file under `src/`, `tests/`, `tools/` or `.github/`; and the same test failed with other code and passed with the same code that day. The second commit of the branch, which corrects the record of that test and adds WP-16, had not run in CI when `main` moved to it. Every push to `main` starts a run of its own.
+
+This is an exception to the rule of docs/DIRECTION.md that `main` moves only to a commit that is green in CI, and the reason why branch protection waits for WP-16.
 
 ## Next
-1. The owner: read ADR-0029, sections 4 and 5, and change what is wrong. Merge this branch into `main` so that other sessions find docs/DIRECTION.md; it merges cleanly with `main` at b3cd387.
-2. WP-01, on `claude/adr20-step3-pin-move-10llk0`: the conversions of .NET 11, the stack test on Windows, then ADR-0029's decisions in ADR-0020 and ADR-0028.
-3. In parallel, by other sessions: WP-17a (the flagship on .NET), WP-07 (printed contracts), WP-03 (small decided changes), and WP-05 (references to objects in MIR) as the first work on the language.
+1. The owner: read ADR-0029, sections 4 and 5, and change what is wrong.
+2. WP-16: the stack test on Windows.
+3. WP-01, on `claude/adr20-step3-pin-move-10llk0`: the conversions of .NET 11, then ADR-0029's decisions in ADR-0020 and ADR-0028.
+4. In parallel, by other sessions: WP-17a (the flagship on .NET), WP-07 (printed contracts), WP-03 (small decided changes), and WP-05 (references to objects in MIR) as the first work on the language.
