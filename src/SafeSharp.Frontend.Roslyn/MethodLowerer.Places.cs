@@ -35,11 +35,11 @@ internal sealed partial class MethodLowerer
     private bool IsPlace(IOperation operation) => operation switch
     {
         ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IArrayElementReferenceOperation => true,
-        _ when ReturnsReference(operation) || _symbols.Effects.IsLending(operation) => true,
+        _ when ReturnsReference(operation) || _effects.IsLending(operation) => true,
         IFieldReferenceOperation { Instance: { } container } => container.Type?.TypeKind == TypeKind.Class || IsPlace(container),
 
         // The value of a property is a copy. Nothing can copy an owner, so using such a property borrows its field.
-        IPropertyReferenceOperation { Property: var property } => !IsComputed(property) && SubsetTypes.IsOwner(property.Type),
+        IPropertyReferenceOperation { Property: var property } => !IsComputed(property) && _effects.IsOwner(property.Type),
         _ => false,
     };
 
@@ -54,7 +54,7 @@ internal sealed partial class MethodLowerer
             case { ConstantValue: { HasValue: true, Value: not null } }:
                 return LowerCopy(operation); // A constant has a name, but no variable.
 
-            case var _ when _symbols.Effects.IsLending(operation):
+            case var _ when _effects.IsLending(operation):
                 return LowerLentPlace(operation);
 
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver }:
@@ -162,6 +162,8 @@ internal sealed partial class MethodLowerer
             RequireWritable(place, operation);
         }
 
+        RequireSameArguments(TypeOf(place), reference.Referent, operation);
+
         // Nothing can store anything through a lent reference to the whole object.
         bool isWidened = reference.Referent.IsNullable && TypeOf(place) is { IsNullable: false };
         if (isWidened && isExclusive && !reference.IsLent)
@@ -173,6 +175,35 @@ internal sealed partial class MethodLowerer
         }
 
         return new MirRvalue.Borrow(ToReferent(place, reference), isExclusive, isWidened, reference.IsLent);
+    }
+
+    /// <summary>
+    /// Reports an object whose type arguments include null where others exclude it, or the reverse. C# only warns, and then
+    /// null could get to a place that excludes it, see ADR-0021. Whether the object itself can be null is checked elsewhere.
+    /// </summary>
+    /// <param name="actual">Null after a reported error.</param>
+    private void RequireSameArguments(MirType? actual, MirType needed, IOperation operation)
+    {
+        if (actual is null || WithoutNull(actual) == WithoutNull(needed))
+        {
+            return;
+        }
+
+        Report(
+            DiagnosticCodes.MayBeNull,
+            $"'{operation.Syntax}' has the type '{Show(actual)}' where '{Show(needed)}' is needed; the '?' of a type argument cannot change, "
+                + "because null could then be stored where the other type excludes it",
+            operation);
+
+        static MirType WithoutNull(MirType type) => type.IsNullable ? type.Element! : type;
+
+        string Show(MirType type) => type switch
+        {
+            { IsNullable: true } => Show(type.Element!) + "?",
+            { Kind: MirTypeKind.Array } => Show(type.Element!) + "[]",
+            { Kind: MirTypeKind.Owner or MirTypeKind.Struct } => _symbols.Classes[type.Class.Index].Name,
+            _ => type.ToString(),
+        };
     }
 
     /// <summary>
@@ -190,7 +221,7 @@ internal sealed partial class MethodLowerer
     {
         // Also in the object of which a part is taken: n = (b ? n : m)!.Next.
         if (assignment.Value.DescendantsAndSelf().FirstOrDefault(o => o is IConditionalOperation or ICoalesceOperation
-                && SubsetTypes.IsOwner(o.Type) && _symbols.Effects.Classify(o) is Handover.Lends or Handover.LendsShared) is { } conditional)
+                && _effects.IsOwner(o.Type) && _effects.Classify(o) is Handover.Lends or Handover.LendsShared) is { } conditional)
         {
             _sink.Unsupported("a conditional expression that lends an object", conditional.Syntax.GetLocation());
             return;
@@ -206,6 +237,7 @@ internal sealed partial class MethodLowerer
         var reference = _variables[local];
         var type = _locals[reference.Index].Type;
         var place = LowerPlace(assignment.Value);
+        RequireSameArguments(TypeOf(place), type.Referent, assignment.Value);
         if (type.Referent.IsNullable != TypeOf(place) is { IsNullable: true })
         {
             _sink.Unsupported(
@@ -246,6 +278,7 @@ internal sealed partial class MethodLowerer
         var reference = LowerPlace(assignment.Target).Root;
         var type = _locals[reference.Index].Type;
         var place = LowerPlace(assignment.Value);
+        RequireSameArguments(TypeOf(place), type.Referent, assignment.Value);
         if (type.Referent.IsNullable && TypeOf(place) is { IsNullable: false })
         {
             _sink.Unsupported("assignment of a reference to a place that cannot be null to one that can", assignment.Syntax.GetLocation());
@@ -314,7 +347,7 @@ internal sealed partial class MethodLowerer
     /// <param name="isItself">Whether C# also loads the object that the place itself holds.</param>
     private void Guard(Place place, IOperation operation, bool isItself, params IEnumerable<IOperation?> following)
     {
-        if (!following.Any(f => f is not null && _symbols.Effects.MayReplaceOwner(f)))
+        if (!following.Any(f => f is not null && _effects.MayReplaceOwner(f)))
         {
             return;
         }

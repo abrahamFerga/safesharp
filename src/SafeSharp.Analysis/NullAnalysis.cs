@@ -271,7 +271,7 @@ public static class NullAnalysis
                 throw new InvalidOperationException($"{method.Name}: {DiagnosticCodes.MayBeNull} without a source location: {message}");
             }
 
-            diagnostics.Add(new CompilerDiagnostic(DiagnosticCodes.MayBeNull, DiagnosticSeverity.Error, message, span));
+            diagnostics.Add(new CompilerDiagnostic(DiagnosticCodes.MayBeNull, DiagnosticSeverity.Error, message, span) { Method = method.Id });
         }
     }
 }

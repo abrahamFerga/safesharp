@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_moved_out_of_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 13,
+  "rustExpected": "reject",
+  "expectedReason": "the box would be left without a value"
+}

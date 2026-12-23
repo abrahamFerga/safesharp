@@ -96,9 +96,9 @@ internal sealed partial class MethodLowerer
             IPropertyReferenceOperation { Property.GetMethod: { } getter } => getter,
             _ => throw Unexpected($"an object lent by {operation.Kind}"),
         };
-        bool isExclusive = _symbols.Effects.IsChangedThrough(operation, _method, _exclusiveLentLocals.Contains, _lendsExclusively);
+        bool isExclusive = _effects.IsChangedThrough(operation, _exclusiveLentLocals.Contains, _lendsExclusively);
         bool isReported = false;
-        if (isExclusive && _symbols.Effects.LendsOnlyShared(lender))
+        if (isExclusive && _effects.LendsOnlyShared(lender))
         {
             Report(
                 DiagnosticCodes.SharedMutation,
@@ -159,7 +159,7 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private Place LowerReceiver(IOperation instance, IMethodSymbol method, IEnumerable<IOperation> following)
     {
-        if (TypeOf(instance).IsCopy && (!IsPlace(instance) || (_symbols.Effects.IsExclusive(method) && IsReadOnly(instance))))
+        if (TypeOf(instance).IsCopy && (!IsPlace(instance) || (_effects.IsExclusive(method) && IsReadOnly(instance))))
         {
             // C# also copies a struct in a read-only variable, unless the method promises that it does not change it.
             // For a method that does not, the copy makes no difference.
@@ -179,13 +179,14 @@ internal sealed partial class MethodLowerer
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
     private MirOperand BorrowReceiver(Place receiver, IMethodSymbol method, IOperation instance, bool lendsExclusively = false)
     {
-        bool isExclusive = _symbols.Effects.IsExclusive(method) || _symbols.LendsExclusively(method, lendsExclusively);
+        bool isExclusive = _effects.IsExclusive(method) || _symbols.LendsExclusively(method, lendsExclusively);
         if (isExclusive)
         {
             RequireWritable(receiver, instance);
         }
 
         var type = MirType.Reference(_symbols.ToMirType(method.ContainingType), isExclusive);
+        RequireSameArguments(TypeOf(receiver), type.Referent, instance);
         return Evaluate(type, new MirRvalue.Borrow(receiver, isExclusive), SpanOf(instance));
     }
 
@@ -228,7 +229,7 @@ internal sealed partial class MethodLowerer
             return LowerValue(value, type);
         }
 
-        if (type.Kind == MirTypeKind.ExclusiveReference && value is ILocalReferenceOperation { Local: var lent } && _symbols.Effects.IsLentLocal(lent))
+        if (type.Kind == MirTypeKind.ExclusiveReference && value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent))
         {
             // C# would replace the variable, and not the object at its owner.
             ReportLentVariable(lent, "it cannot be passed with 'ref' or 'out'", value);

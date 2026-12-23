@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_field_not_assigned_by_constructor",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS211",
+  "diagnosticLine": 4,
+  "expectedReason": "a constructor assigns the field on one path only"
+}

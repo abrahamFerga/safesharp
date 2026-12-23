@@ -12,6 +12,12 @@ internal sealed class DiagnosticSink(string displayPath)
 
     public bool HasErrors { get; private set; }
 
+    /// <summary>In the order in which they were found.</summary>
+    public IReadOnlyList<CompilerDiagnostic> Diagnostics => _diagnostics;
+
+    /// <summary>Collects diagnostics for the same file separately.</summary>
+    public DiagnosticSink CreateSeparate() => new(displayPath);
+
     public void Error(string code, string message, Location location) => Error(code, message, ToSpan(location));
 
     public void Error(string code, string message, SourceSpan? span)

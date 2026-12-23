@@ -80,28 +80,51 @@ internal static class SubsetTypes
     /// The element type of an array of objects. A new array has null in every element, so it says that it can be null. The
     /// library and arrays of arrays are not supported yet.
     /// </summary>
-    public static bool IsObjectElement(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated && IsClassOfProgram(type);
+    public static bool IsObjectElement(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated && IsObject(type);
 
     /// <summary>An array of objects whose element type says that it cannot be null, which a new array contradicts.</summary>
     public static bool LacksQuestionMark(ITypeSymbol? type) =>
-        type is IArrayTypeSymbol { IsSZArray: true, ElementType: var element } && element.NullableAnnotation != NullableAnnotation.Annotated && IsClassOfProgram(element);
+        type is IArrayTypeSymbol { IsSZArray: true, ElementType: var element } && element.NullableAnnotation != NullableAnnotation.Annotated && IsObject(element);
+
+    /// <summary>
+    /// An object of a class of the program, or a value of a type parameter that can stand for one. Generic code treats such
+    /// a value as an owner, see ADR-0021. An instance in which it is a number or struct copies it instead, so whoever asks
+    /// about one instance asks <see cref="BodyEffects"/>.
+    /// </summary>
+    private static bool IsObject(ITypeSymbol type) => IsClassOfProgram(type) || IsOwnerParameter(type);
+
+    /// <summary>A type parameter without a constraint, for which a program can pass a value or an owner, see ADR-0021.</summary>
+    public static bool IsOwnerParameter(ITypeSymbol? type) => type is ITypeParameterSymbol parameter && IsUnconstrained(parameter);
+
+    public static bool IsUnconstrained(ITypeParameterSymbol parameter) => parameter is
+    {
+        HasUnmanagedTypeConstraint: false,
+        HasValueTypeConstraint: false,
+        HasReferenceTypeConstraint: false,
+        HasNotNullConstraint: false,
+        HasConstructorConstraint: false,
+        AllowsRefLikeType: false,
+        ConstraintTypes.IsEmpty: true,
+        Variance: VarianceKind.None,
+    };
 
     /// <summary>
     /// An element of an array of objects, or a part of the object in one. It stays where it is, so reading it borrows it,
     /// see ADR-0026.
     /// </summary>
-    public static bool IsInObjectArray(IOperation place) => place switch
+    /// <param name="isObjectElement"><see cref="IsObjectElement"/>, for the instance in question.</param>
+    public static bool IsInObjectArray(IOperation place, Func<ITypeSymbol, bool> isObjectElement) => place switch
     {
-        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsObjectElement(array.ElementType),
-        IFieldReferenceOperation { Instance: { } container } => IsInObjectArray(container),
+        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => isObjectElement(array.ElementType),
+        IFieldReferenceOperation { Instance: { } container } => IsInObjectArray(container, isObjectElement),
         IPropertyReferenceOperation { Instance: { } container, Property: var property } =>
-            BackingField(property.OriginalDefinition) is not null && IsInObjectArray(container),
-        IConversionOperation { IsImplicit: true, Operand: var operand } => IsInObjectArray(operand),
-        IParenthesizedOperation { Operand: var operand } => IsInObjectArray(operand),
+            BackingField(property.OriginalDefinition) is not null && IsInObjectArray(container, isObjectElement),
+        IConversionOperation { IsImplicit: true, Operand: var operand } => IsInObjectArray(operand, isObjectElement),
+        IParenthesizedOperation { Operand: var operand } => IsInObjectArray(operand, isObjectElement),
         _ => false,
     };
 
-    public static bool IsOwner(ITypeSymbol? type) => IsOwnerClass(type) || IsArray(type);
+    public static bool IsOwner(ITypeSymbol? type) => IsOwnerClass(type) || IsArray(type) || IsOwnerParameter(type);
 
     /// <param name="type">
     /// As a declaration says it. The official compiler gives an expression what its own analysis concludes, and a local
@@ -155,5 +178,22 @@ internal static class SubsetTypes
 
     public static bool IsDeclaredHere(ISymbol symbol) => symbol.OriginalDefinition.DeclaringSyntaxReferences.Length == 1;
 
-    private static bool HasSupportedArguments(ITypeSymbol type) => ((INamedTypeSymbol)type).TypeArguments.All(HasDefault);
+    /// <summary>
+    /// Whether a type can be the argument for a type parameter: a value, or for a parameter without a constraint also an
+    /// object of a class of the program, see ADR-0021. Without nullable annotations, nobody knows whether null is included.
+    /// </summary>
+    public static bool IsArgumentFor(ITypeParameterSymbol parameter, ITypeSymbol argument) => HasDefault(argument)
+        || (IsUnconstrained(parameter)
+            && (IsOwnerParameter(argument) || (IsClassOfProgram(argument) && argument.NullableAnnotation != NullableAnnotation.None)));
+
+    /// <summary>The first type argument that is not supported, of a type or method of the program or library, or null.</summary>
+    public static ITypeSymbol? FindUnsupported(IEnumerable<ITypeParameterSymbol> parameters, IEnumerable<ITypeSymbol> arguments) =>
+        parameters.Zip(arguments).FirstOrDefault(p => !IsArgumentFor(p.First, p.Second)).Second;
+
+    /// <summary>The library decides about its types: those of .NET have no constraints.</summary>
+    private static bool HasSupportedArguments(ITypeSymbol type)
+    {
+        var known = StandardLibrary.FindClass(type) ?? StandardLibrary.FindStruct(type) ?? (INamedTypeSymbol)type;
+        return FindUnsupported(known.TypeParameters, known.TypeArguments) is null;
+    }
 }

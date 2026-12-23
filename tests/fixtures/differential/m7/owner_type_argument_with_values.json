@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_with_values",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 24,
+  "expectedOutput": "6 5 4\r\n3 9 16\r\n206\r\n500 400 300 206 100 True\r\n",
+  "expectedReason": "the same generic code with numbers, structs, objects and objects that can be null"
+}

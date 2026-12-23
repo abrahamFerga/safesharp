@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_list_of_parameter",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "type 'List<T>'; the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs or structs of the program",
+  "expectedReason": "collections of objects come later"
+}

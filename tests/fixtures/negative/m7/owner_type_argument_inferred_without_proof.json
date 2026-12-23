@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_inferred_without_proof",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 23,
+  "expectedReason": "the C# compiler infers 'Item' for a field that a method has cleared"
+}

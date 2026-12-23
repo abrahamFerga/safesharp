@@ -114,7 +114,7 @@ public static class RoslynFrontend
         }
 
         return SubsetValidation.Run(compilation, tree, sink) is { } valid
-            ? Lower(entryPoint, new ProgramSymbols(compilation, valid.Types, valid.Bodies), sink)
+            ? Lower(entryPoint, new ProgramSymbols(compilation, valid.Types, valid.Bodies), new InstanceDiagnostics(compilation.GetSemanticModel(tree), sink), sink)
             : null;
     }
 
@@ -189,14 +189,24 @@ public static class RoslynFrontend
         }
     }
 
-    private static VerifiedMirProgram? Lower(IMethodSymbol entryPoint, ProgramSymbols symbols, DiagnosticSink sink)
+    private static VerifiedMirProgram? Lower(IMethodSymbol entryPoint, ProgramSymbols symbols, InstanceDiagnostics instances, DiagnosticSink sink)
     {
         // Lowering a method adds the instances of generic methods that it calls.
         var methods = new List<MirMethod>();
+        bool hasTooManyInstances = symbols.Effects.HasTooManyPatterns;
         LowerRemaining();
-        symbols.AddUnusedGenericMethods();
-        LowerRemaining();
-        if (symbols.HasTooManyInstances)
+
+        // What follows only checks generic code. Nothing before it refers to it, so it can be dropped at the end.
+        int methodCount = methods.Count;
+        int classCount = symbols.Classes.Length;
+        if (!hasTooManyInstances)
+        {
+            symbols.AddPlaceholders();
+            LowerRemaining();
+        }
+
+        instances.Report(symbols, methods);
+        if (hasTooManyInstances)
         {
             sink.Error(
                 DiagnosticCodes.ProgramTooComplex,
@@ -221,10 +231,14 @@ public static class RoslynFrontend
 
         void LowerRemaining()
         {
-            while (methods.Count < symbols.Methods.Count && !symbols.HasTooManyInstances)
+            while (methods.Count < symbols.Methods.Count && !hasTooManyInstances)
             {
                 var (method, lendsExclusively) = symbols.Methods[methods.Count];
-                methods.Add(MethodLowerer.Lower(method, symbols, sink, lendsExclusively));
+                var separate = sink.CreateSeparate();
+                var id = new MethodId(methods.Count);
+                methods.Add(MethodLowerer.Lower(method, symbols, separate, lendsExclusively));
+                instances.AddRange(separate.Diagnostics.Select(d => d with { Method = id }));
+                hasTooManyInstances = symbols.HasTooManyInstances;
             }
         }
 
@@ -241,11 +255,8 @@ public static class RoslynFrontend
         var program = ReferenceLiveness.Run(lowered);
         var ownership = OwnershipAnalysis.Run(program);
         var diagnostics = ownership.Diagnostics.AddRange(BorrowAnalysis.Run(program));
-        foreach (var diagnostic in diagnostics.IsEmpty ? NullAnalysis.Run(program) : diagnostics)
-        {
-            sink.Add(diagnostic);
-        }
-
+        instances.AddRange(diagnostics.IsEmpty ? NullAnalysis.Run(program) : diagnostics);
+        instances.Report(symbols, lowered.Methods);
         if (sink.HasErrors || ownership.Program is not { } elaborated)
         {
             return null;
@@ -256,7 +267,15 @@ public static class RoslynFrontend
             throw new InvalidOperationException($"Ownership elaboration produced invalid MIR:\n{string.Join('\n', errors)}");
         }
 
-        return verified;
+        if (methodCount == methods.Count && classCount == elaborated.Classes.Length)
+        {
+            return verified;
+        }
+
+        var used = elaborated with { Methods = elaborated.Methods[..methodCount], Classes = elaborated.Classes[..classCount] };
+        return MirVerifier.TryVerify(used, out verified, out errors)
+            ? verified
+            : throw new InvalidOperationException($"The program depends on code that only checks generic code:\n{string.Join('\n', errors)}");
     }
 
     /// <summary>

@@ -85,12 +85,12 @@ internal sealed partial class MethodLowerer
         var symbol = declarator.Symbol;
         var value = declarator.Initializer?.Value;
         var type = TypeOf(symbol, value);
-        bool isLent = _symbols.Effects.IsLentLocal(symbol);
+        bool isLent = _effects.IsLentLocal(symbol);
         if (symbol.RefKind != RefKind.None || isLent)
         {
             int mark = _open.Count;
             var borrowed = value!;
-            if (symbol.RefKind != RefKind.None && borrowed is ILocalReferenceOperation { Local: var lent } && _symbols.Effects.IsLentLocal(lent))
+            if (symbol.RefKind != RefKind.None && borrowed is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent))
             {
                 ReportLentVariable(lent, "no reference to the variable itself can be declared", borrowed);
             }
@@ -99,7 +99,7 @@ internal sealed partial class MethodLowerer
             // See ADR-0025.
             type = isLent
                 ? MirType.Reference(type, isExclusive: _exclusiveLentLocals.Contains(symbol), isLent: true)
-                : MirType.Reference(type, isExclusive: symbol.RefKind == RefKind.Ref && (!_symbols.Effects.IsWalker(symbol) || _lendsExclusively));
+                : MirType.Reference(type, isExclusive: symbol.RefKind == RefKind.Ref && (!_effects.IsWalker(symbol) || _lendsExclusively));
             var borrow = LowerBorrow(borrowed, type);
             EndGuards(mark);
             KeepTemporaries(mark);
@@ -184,7 +184,7 @@ internal sealed partial class MethodLowerer
     private MirRvalue Lend(IOperation returned)
     {
         bool isExclusive = ReturnType.Kind == MirTypeKind.ExclusiveReference;
-        switch (_symbols.Effects.Classify(returned))
+        switch (_effects.Classify(returned))
         {
             case Handover.Null when !ReturnType.Referent.IsNullable:
                 Report(DiagnosticCodes.MayBeNull, "null is used where an object is needed; only a type with '?' includes null", returned);
@@ -338,10 +338,11 @@ internal sealed partial class MethodLowerer
 
         for (int i = 0; i < variables.Length; i++)
         {
-            if (variables[i] is { } borrower && _symbols.Effects.IsLentLocal(borrower))
+            if (variables[i] is { } borrower && _effects.IsLentLocal(borrower))
             {
                 // Each round borrows the next element, in the way in which the loop uses it.
                 var elementType = TypeOf(elements)!.Element!;
+                RequireSameArguments(elementType, ToMirType(borrower.Type), loop.LoopControlVariable);
                 bool isExclusive = changes && _exclusiveLentLocals.Contains(borrower);
                 var lent = new Place(DeclareVariable(borrower, MirType.Reference(elementType, isExclusive, isLent: true), MirLocalKind.User));
                 Assign(lent, new MirRvalue.Borrow(elements.Element(index.Root), isExclusive, IsLent: true), span);

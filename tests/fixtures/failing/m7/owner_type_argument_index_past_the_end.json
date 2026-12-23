@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_index_past_the_end",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedOutput": "make 1 make 2 ",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedReason": "an array in a generic class"
+}

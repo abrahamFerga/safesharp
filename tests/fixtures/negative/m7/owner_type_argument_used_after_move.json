@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_used_after_move",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 7,
+  "rustExpected": "reject",
+  "expectedReason": "generic code moves, also if the program only uses it with numbers"
+}

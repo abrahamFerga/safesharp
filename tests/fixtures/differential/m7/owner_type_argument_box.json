@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_box",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 7,
+  "expectedOutput": "11\r\n6\r\n20\r\nTrue\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a generic class keeps an object, lends it and gets another one"
+}

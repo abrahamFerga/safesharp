@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_generic_method",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 28,
+  "expectedOutput": "True\r\n1\r\nTrue\r\n0 3 4\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "generic methods move, swap and take objects and copy numbers"
+}

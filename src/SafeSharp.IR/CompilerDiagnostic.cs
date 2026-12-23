@@ -12,7 +12,14 @@ public enum DiagnosticSeverity
     Error,
 }
 
-public sealed record CompilerDiagnostic(string Code, DiagnosticSeverity Severity, string Message, SourceSpan? Span);
+public sealed record CompilerDiagnostic(string Code, DiagnosticSeverity Severity, string Message, SourceSpan? Span)
+{
+    /// <summary>
+    /// The method in which an analysis found the problem. Generic code has several methods for one place in the source, and
+    /// the frontend decides which of them it reports, see ADR-0021. Null in the result of a compilation.
+    /// </summary>
+    public MethodId? Method { get; init; }
+}
 
 /// <summary>
 /// Stable diagnostic codes, documented in docs/diagnostics.md. Diagnostics produced by the official C# compiler

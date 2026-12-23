@@ -358,7 +358,10 @@ public static class BorrowAnalysis
                         isLent
                             ? $"{subject} cannot be lent to the caller, because {reason}"
                             : $"{subject} cannot be returned by reference, because {reason}",
-                        span ?? throw new InvalidOperationException($"{_method.Name}: a returned reference without a source location.")));
+                        span ?? throw new InvalidOperationException($"{_method.Name}: a returned reference without a source location."))
+                    {
+                        Method = _method.Id,
+                    });
                 }
 
                 return;
@@ -393,7 +396,10 @@ public static class BorrowAnalysis
                     : $"'{name}' {problem}; C# has already loaded {(borrowed is null ? "the object" : $"'{borrowed}'")} at line {origin.StartLine}, column {origin.StartColumn}, "
                         + "so it must stay in its place until the assignment, call or index that needs it"
                         + (MayBeOtherElement(loan.Place, accessed) ? "; the compiler does not tell elements apart by their indexes" : ""),
-                span));
+                span)
+            {
+                Method = _method.Id,
+            });
         }
 
         /// <summary>

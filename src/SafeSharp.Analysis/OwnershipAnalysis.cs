@@ -599,7 +599,7 @@ public static class OwnershipAnalysis
                 throw new InvalidOperationException($"{method.Name}: {code} without a source location: {message}");
             }
 
-            diagnostics.Add(new CompilerDiagnostic(code, DiagnosticSeverity.Error, message, span));
+            diagnostics.Add(new CompilerDiagnostic(code, DiagnosticSeverity.Error, message, span) { Method = method.Id });
         }
     }
 }

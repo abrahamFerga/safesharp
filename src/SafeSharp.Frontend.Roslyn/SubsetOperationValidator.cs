@@ -26,7 +26,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>Checks a class, struct or enum, except for the bodies of its members.</summary>
     public void Validate(BaseTypeDeclarationSyntax syntax, INamedTypeSymbol type)
     {
-        if (!CheckTypeParameters(type.TypeParameters))
+        if (!CheckTypeParameters(type.TypeParameters, canStandForOwners: type.TypeKind != TypeKind.Struct))
         {
             return;
         }
@@ -87,7 +87,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             Unsupported($"this form of method '{method.Name}'", location);
         }
 
-        CheckTypeParameters(method.TypeParameters);
+        CheckTypeParameters(method.TypeParameters, canStandForOwners: true);
         if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid)
         {
             Unsupported($"return type '{method.ReturnType.ToDisplayString()}'", location);
@@ -163,12 +163,14 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         }
     }
 
-    private bool CheckTypeParameters(IEnumerable<ITypeParameterSymbol> parameters)
+    /// <param name="canStandForOwners">False for a struct, because it can be copied and so cannot contain an owner.</param>
+    private bool CheckTypeParameters(IEnumerable<ITypeParameterSymbol> parameters, bool canStandForOwners)
     {
-        ITypeParameterSymbol[] unsupported = [.. parameters.Where(p => !SubsetTypes.IsSupported(p))];
+        ITypeParameterSymbol[] unsupported = [.. parameters.Where(p => !SubsetTypes.IsSupported(p) && !(canStandForOwners && SubsetTypes.IsUnconstrained(p)))];
         foreach (var parameter in unsupported)
         {
-            Unsupported($"type parameter '{parameter.Name}' without exactly the constraint 'unmanaged'", parameter.Locations[0]);
+            string problem = canStandForOwners ? "with a constraint other than 'unmanaged'" : "without exactly the constraint 'unmanaged'";
+            Unsupported($"type parameter '{parameter.Name}' {problem}", parameter.Locations[0]);
         }
 
         return unsupported.Length == 0;
@@ -289,7 +291,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return null;
 
             case IDefaultValueOperation:
-                return SubsetTypes.HasDefault(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
+                return SubsetTypes.HasDefault(operation.Type) || SubsetTypes.IsOwnerParameter(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
 
             case IObjectCreationOperation creation:
                 return creation.Constructor is { } constructor
@@ -552,15 +554,24 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         };
     }
 
+    /// <summary>Also of a static class, which is no type of an expression.</summary>
+    private static ITypeSymbol? FindUnsupportedArgument(IMethodSymbol method) =>
+        SubsetTypes.FindUnsupported(method.TypeParameters, method.TypeArguments)
+        ?? (SubsetTypes.IsDeclaredHere(method) ? SubsetTypes.FindUnsupported(method.ContainingType.TypeParameters, method.ContainingType.TypeArguments) : null);
+
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
         bool supported = invocation is { IsVirtual: false, ConstrainedToType: null }
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
-            && method.TypeArguments.All(SubsetTypes.HasDefault)
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && invocation.Arguments.Length == method.Parameters.Length;
+        if (supported && FindUnsupportedArgument(method) is { } argument)
+        {
+            return $"type argument '{argument.ToDisplayString()}'";
+        }
+
         return supported ? StandardLibrary.RejectElements(method) : $"this form of call to '{method.ToDisplayString()}'";
     }
 

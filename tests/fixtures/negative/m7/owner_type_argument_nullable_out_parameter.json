@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_nullable_out_parameter",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "parameter 'result' of type 'T?' in this form",
+  "expectedReason": "objects through 'out' come later"
+}

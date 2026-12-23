@@ -15,7 +15,19 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerValue(IOperation operation, MirType type)
     {
         var value = LowerValue(operation);
-        if (!type.IsOwner || type == TypeOf(operation))
+        if (!type.IsOwner)
+        {
+            return value;
+        }
+
+        if (value is MirOperand.ConstNull && type.IsNullable)
+        {
+            return new MirOperand.ConstNull(type);
+        }
+
+        var actual = value is MirOperand.Move { Source: var source } ? _locals[source.Index].Type : TypeOf(operation);
+        RequireSameArguments(actual, type, operation);
+        if (type.IsNullable == actual.IsNullable)
         {
             return value;
         }
@@ -52,7 +64,7 @@ internal sealed partial class MethodLowerer
             case IPropertyReferenceOperation { Property: var property } reference when IsLength(property):
                 return LowerLength(reference);
 
-            case var _ when _symbols.Effects.IsLending(operation):
+            case var _ when _effects.IsLending(operation):
                 return LowerRead(operation); // Reports that the object cannot be given away.
 
             case IPropertyReferenceOperation { Property: var property } reference when IsComputed(property):
@@ -85,6 +97,9 @@ internal sealed partial class MethodLowerer
 
             case IConditionalOperation conditional:
                 return LowerConditionalValue(conditional);
+
+            case IConversionOperation conversion when TypeOf(conversion) is { IsOwner: true } owner:
+                return LowerValue(conversion.Operand, owner); // Only gives the operand its type.
 
             case IConversionOperation conversion:
                 return ConvertTo(LowerValue(conversion.Operand), TypeOf(conversion.Operand), TypeOf(conversion));
@@ -131,7 +146,7 @@ internal sealed partial class MethodLowerer
     /// An expression statement, or the value of a discard. If it is an owner in a place, such as an element, a field or an
     /// object that a method lends, C# only loads it, so it stays where it is: this is an access, and not a move, see
     /// ADR-0026. The same holds for each value of a conditional expression. A new object is freed at once.
-    /// <see cref="MethodEffects"/> infers the same.
+    /// <see cref="BodyEffects"/> infers the same.
     /// </summary>
     private void LowerUnused(IOperation operation)
     {
@@ -168,10 +183,15 @@ internal sealed partial class MethodLowerer
         int mark = _open.Count;
         var type = TypeOf(operation);
         var place = LowerPlace(operation);
+        if (type.IsOwner)
+        {
+            type = TypeOf(place) ?? type;
+        }
+
         MirRvalue read;
         if (IsLentObject(place))
         {
-            string reason = operation is ILocalReferenceOperation { Local: var borrower } && _symbols.Effects.BorrowsFromArray(borrower)
+            string reason = operation is ILocalReferenceOperation { Local: var borrower } && _effects.BorrowsFromArray(borrower)
                 ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
                 : "its object is only lent to this method; use it here, or pass it on with 'in'";
             Report(DiagnosticCodes.MoveOutOfBorrow, $"'{operation.Syntax}' cannot be given away, because {reason}", operation);
@@ -219,6 +239,13 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private MirOperand LowerNullTest(IOperation owner)
     {
+        if (!TypeOf(owner).IsOwner)
+        {
+            // Generic code compares a value of its type parameter, which stands for a number or struct here.
+            LowerValue(owner);
+            return new MirOperand.ConstBool(false);
+        }
+
         int mark = _open.Count;
         var place = LowerPlace(owner);
         var span = SpanOf(owner);
@@ -265,7 +292,7 @@ internal sealed partial class MethodLowerer
             return null;
         }
 
-        if (assignment.Target is ILocalReferenceOperation { Local: var local } && _symbols.Effects.IsLentLocal(local))
+        if (assignment.Target is ILocalReferenceOperation { Local: var local } && _effects.IsLentLocal(local))
         {
             LowerMoveOn(assignment, local);
             return null;
@@ -284,6 +311,11 @@ internal sealed partial class MethodLowerer
 
         var type = TypeOf(assignment.Target);
         var target = LowerPlace(assignment.Target);
+        if (type.IsOwner)
+        {
+            type = TypeOf(target) ?? type;
+        }
+
         RequireWritable(target, assignment.Target);
         Check(LoadedBeforeValue(target), assignment.Target);
         Guard(target, assignment.Target, isItself: false, assignment.Value);
@@ -460,7 +492,7 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerConditionalValue(IConditionalOperation conditional)
     {
         var type = TypeOf(conditional);
-        if (type.IsOwner && _symbols.Effects.Classify(conditional) is Handover.Lends or Handover.LendsShared)
+        if (type.IsOwner && _effects.Classify(conditional) is Handover.Lends or Handover.LendsShared)
         {
             _sink.Unsupported("a conditional expression that lends an object", conditional.Syntax.GetLocation());
             return Read(NewTemporary(type), type);

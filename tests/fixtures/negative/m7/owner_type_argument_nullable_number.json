@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_nullable_number",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "type argument 'int?'",
+  "expectedReason": "a number that can be null is not supported"
+}

@@ -20,6 +20,9 @@ internal sealed partial class MethodLowerer
     private readonly DiagnosticSink _sink;
     private readonly IMethodSymbol _method;
     private readonly TypeArguments _arguments;
+
+    /// <summary>What the code of this instance changes and lends.</summary>
+    private readonly BodyEffects _effects;
     private readonly List<MirLocal> _locals = [];
     private readonly Dictionary<ISymbol, LocalId> _variables = new(SymbolEqualityComparer.Default);
     private readonly List<BlockBuilder> _blocks = [];
@@ -68,6 +71,7 @@ internal sealed partial class MethodLowerer
         _sink = sink;
         _lendsExclusively = symbols.LendsExclusively(method, lendsExclusively);
         _arguments = new TypeArguments(symbols, method);
+        _effects = symbols.Effects.For(method);
         _current = NewBlock();
         _scopes.Add([]);
         bool isConstructor = method.MethodKind == MethodKind.Constructor;
@@ -109,7 +113,7 @@ internal sealed partial class MethodLowerer
     {
         var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively);
         var body = symbols.BodyOf(method);
-        lowerer._exclusiveLentLocals = symbols.Effects.ExclusiveLentLocals(body, lowerer._lendsExclusively);
+        lowerer._exclusiveLentLocals = lowerer._effects.ExclusiveLentLocals(lowerer._lendsExclusively);
         foreach (var parameter in body.Symbol.Parameters)
         {
             bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out;
@@ -164,7 +168,7 @@ internal sealed partial class MethodLowerer
             };
         }
 
-        string arguments = _method.IsGenericMethod ? $"<{string.Join(",", _method.TypeArguments.Select(ProgramSymbols.NameOf))}>" : "";
+        string arguments = _method.IsGenericMethod ? $"<{string.Join(",", _method.TypeArguments.Select(ProgramSymbols.NameOfArgument))}>" : "";
         string lending = !_symbols.HasBothWaysOfLending(_method) ? "" : _lendsExclusively ? " lending exclusively" : " lending shared";
         return $"{ProgramSymbols.NameOf(_method.ContainingType)}.{_method.Name}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}";
     }
@@ -177,7 +181,14 @@ internal sealed partial class MethodLowerer
 
     private MirType TypeOf(IOperation operation)
     {
-        var type = ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
+        if (operation is ILocalReferenceOperation { Local: var local } && _variables.TryGetValue(local, out var variable)
+            && TypeOf(Variable(variable)) is { IsOwner: true } declared)
+        {
+            return declared; // Also with every '?' in a type argument as the declaration has it.
+        }
+
+        var type = _symbols.ToMirType(_arguments.Apply(operation.Type ?? throw Unexpected($"{operation.Kind} without a type"))
+            .WithNullableAnnotation(NullableAnnotation.None));
         return type.IsOwner && CanBeNull(operation) ? MirType.Nullable(type) : type;
     }
 
@@ -188,18 +199,22 @@ internal sealed partial class MethodLowerer
     private bool CanBeNull(IOperation owner) => owner switch
     {
         _ when NullTest.IsNull(owner) => true,
+        IDefaultValueOperation => true, // Of an owner, so it is null.
         ILocalReferenceOperation { Local: var local } => _variables.TryGetValue(local, out var variable) && TypeOf(Variable(variable)) is { IsNullable: true },
-        IParameterReferenceOperation { Parameter.Type: var type } => SubsetTypes.IsNullableOwner(type),
-        IFieldReferenceOperation { Field.Type: var type } => SubsetTypes.IsNullableOwner(type),
-        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => SubsetTypes.IsNullableOwner(array.ElementType),
-        IPropertyReferenceOperation { Property.Type: var type } => SubsetTypes.IsNullableOwner(type),
-        IInvocationOperation { TargetMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),
-        IBinaryOperation { OperatorMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),
-        IUnaryOperation { OperatorMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),
+        IParameterReferenceOperation { Parameter.Type: var type } => IsNullable(type),
+        IFieldReferenceOperation { Field.Type: var type } => IsNullable(type),
+        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsNullable(array.ElementType),
+        IPropertyReferenceOperation { Property.Type: var type } => IsNullable(type),
+        IInvocationOperation { TargetMethod.ReturnType: var type } => IsNullable(type),
+        IBinaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),
+        IUnaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),
         IConditionalOperation { WhenFalse: { } whenFalse } conditional => CanBeNull(conditional.WhenTrue) || CanBeNull(whenFalse),
         IConversionOperation conversion => CanBeNull(conversion.Operand),
         _ => false,
     };
+
+    /// <summary>For a type parameter, its argument can include null.</summary>
+    private bool IsNullable(ITypeSymbol declared) => SubsetTypes.IsNullableOwner(_arguments.Apply(declared));
 
     /// <param name="value">What the local gets in its declaration, if anything.</param>
     private MirType TypeOf(ILocalSymbol local, IOperation? value)

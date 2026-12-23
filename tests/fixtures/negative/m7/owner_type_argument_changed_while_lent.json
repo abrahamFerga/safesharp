@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_changed_while_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "the box lends its object; with numbers it would copy it"
+}

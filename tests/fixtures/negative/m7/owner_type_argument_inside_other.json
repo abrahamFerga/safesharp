@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_inside_other",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "type argument 'Box<string>'",
+  "expectedReason": "also inside another type argument"
+}

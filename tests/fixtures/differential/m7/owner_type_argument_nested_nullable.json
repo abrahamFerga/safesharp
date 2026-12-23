@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_nested_nullable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 91,
+  "expectedOutput": "True\r\nFalse 4\r\nTrue 4\r\nFalse 0\r\n",
+  "expectedReason": "a generic class uses 'T?' as a type argument, which is an object that can be null or the number itself"
+}

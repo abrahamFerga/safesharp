@@ -467,7 +467,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return true;
         }
 
-        Unsupported($"type '{type}'; only a class of the program or an array can be nullable", type.GetLocation());
+        Unsupported($"type '{type}'; only a class of the program, an array or a type parameter without a constraint can be nullable", type.GetLocation());
         return false;
     }
 
@@ -491,7 +491,17 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitGenericName(GenericNameSyntax name)
     {
-        var type = model.GetTypeInfo(name).Type;
+        var type = model.GetTypeInfo(name).Type ?? model.GetSymbolInfo(name).Symbol as ITypeSymbol;
+
+        // The validation of its declaration reports a type parameter that is not supported.
+        if (type is INamedTypeSymbol program && SubsetTypes.IsDeclaredHere(type)
+            && SubsetTypes.FindUnsupported(program.TypeParameters.Where(IsKnown), program.TypeArguments.Where((_, i) => IsKnown(program.TypeParameters[i]))) is { } argument
+            && argument is not ITypeParameterSymbol)
+        {
+            Unsupported($"type argument '{argument.ToDisplayString()}'", name.GetLocation());
+            return false;
+        }
+
         if ((StandardLibrary.FindClass(type) ?? StandardLibrary.FindStruct(type)) is not { } implementation || SubsetTypes.IsOwner(type) || SubsetTypes.IsStruct(type))
         {
             return true;
@@ -502,6 +512,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             : "the keys must be integers, bools, chars, enums or structs of these";
         Unsupported($"type '{name}'; {reason}", name.GetLocation());
         return false;
+
+        static bool IsKnown(ITypeParameterSymbol parameter) => SubsetTypes.IsSupported(parameter) || SubsetTypes.IsUnconstrained(parameter);
     }
 
     /// <summary>A reference is bound by its declaration, by a statement of its own, or by a return, see ADR-0025.</summary>

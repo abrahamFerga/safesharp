@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_replaced_by_argument",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 27,
+  "rustExpected": "reject",
+  "expectedReason": "with objects, clearing the box frees one while the box is loaded; with numbers it is accepted"
+}

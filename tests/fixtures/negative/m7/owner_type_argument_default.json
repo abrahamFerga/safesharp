@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_default",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 5,
+  "expectedReason": "the default of a type parameter can be null"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_nullable_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 50,
+  "expectedOutput": "4 4 8 3\r\n50 30 20\r\nTrue\r\n2 2\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "generic lists and trees with fields that can be null"
+}

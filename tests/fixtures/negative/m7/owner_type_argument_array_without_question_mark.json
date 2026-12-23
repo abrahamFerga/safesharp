@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_array_without_question_mark",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 5,
+  "expectedReason": "a new array has null in every element"
+}
