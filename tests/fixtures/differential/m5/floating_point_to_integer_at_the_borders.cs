@@ -1,5 +1,14 @@
 using System;
 
+enum S8 : sbyte { A }
+enum U8 : byte { A }
+enum S16 : short { A }
+enum U16 : ushort { A }
+enum S32 { A }
+enum U32 : uint { A }
+enum S64 : long { A }
+enum U64 : ulong { A }
+
 static class Program
 {
     static int Main()
@@ -8,13 +17,13 @@ static class Program
         double infinity = 1 / Zero();
         double[] doubles =
         {
-            nan, infinity, -infinity, -Zero(), 0.4, 0.5, 0.9, -0.4, -0.5, -0.9, -1,
+            nan, infinity, -infinity, -Zero(), 0.4, 0.5, 0.9, -0.4, -0.5, -0.9, -0.9999999999999999, -1,
             -129, -128.9, -128.5, -128, 127, 127.5, 127.9, 128,
             255, 255.5, 255.9, 256,
             -32769, -32768.5, -32768, 32767, 32767.5, 32768,
             65535, 65535.5, 65536,
-            -2147483649.0, -2147483648.5, -2147483648.0, 2147483647.0, 2147483647.5, 2147483648.0,
-            4294967295.0, 4294967295.5, 4294967296.0,
+            -2147483649.0, -2147483648.9999995, -2147483648.5, -2147483648.0, 2147483647.0, 2147483647.5, 2147483647.9999998, 2147483648.0,
+            4294967295.0, 4294967295.5, 4294967295.9999995, 4294967296.0,
             -9223372036854777856.0, -9223372036854775808.0, 9223372036854774784.0, 9223372036854775808.0,
             18446744073709549568.0, 18446744073709551616.0,
             1e300, -1e300, 1.7976931348623157e308, 4.9e-324,
@@ -38,6 +47,14 @@ static class Program
         foreach (float f in floats)
         {
             Console.WriteLine($"{(sbyte)f} {(byte)f} {(short)f} {(ushort)f} {(int)(char)f} {(int)f} {(uint)f} {(long)f} {(ulong)f}");
+        }
+
+        // An enum converts like its underlying type.
+        double[] forEnums = { nan, infinity, -infinity, -0.9, -1, -129, 128, 255.5, 256, -32769, 65536, -2147483649.0, 4294967296.0, -9223372036854777856.0, 18446744073709551616.0 };
+        foreach (double d in forEnums)
+        {
+            float f = (float)d;
+            Console.WriteLine($"{(sbyte)(S8)d} {(byte)(U8)d} {(short)(S16)d} {(ushort)(U16)d} {(int)(S32)d} {(uint)(U32)d} {(long)(S64)d} {(ulong)(U64)d}; {(sbyte)(S8)f} {(byte)(U8)f} {(short)(S16)f} {(ushort)(U16)f} {(int)(S32)f} {(uint)(U32)f} {(long)(S64)f} {(ulong)(U64)f}");
         }
 
         // Constants: the official compiler folds these, and so does SafeSharp's frontend.

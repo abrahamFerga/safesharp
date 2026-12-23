@@ -155,12 +155,44 @@ public class FrontendTests
     public void Takes_the_reference_pack_by_the_version_of_the_sdk_not_of_the_runtime()
     {
         // A runtime 11.0.99 installed without its SDK, beside the pack 11.0.1 of the SDK that built the compiler.
-        string root = Path.Combine(Path.GetTempPath(), "dotnet");
+        string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "dotnet"));
         string runtime = Path.Combine(root, "shared", "Microsoft.NETCore.App", "11.0.99");
 
         Assert.Equal(
             Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", "11.0.1", "ref", "net11.0"),
             ReferenceAssemblies.PackDirectory(runtime, "11.0.1"));
+    }
+
+    [Fact]
+    public void Loads_only_the_reference_pack_of_the_sdk_beside_a_newer_runtime_and_pack()
+    {
+        // A .NET root with the runtime 11.0.99 and the packs 11.0.1 and 11.0.99: the compiler built by the SDK that
+        // bundles 11.0.1 loads the pack 11.0.1, whatever runtime it runs on.
+        string root = Directory.CreateTempSubdirectory("safesharp-dotnet-").FullName;
+        try
+        {
+            string runtime = Directory.CreateDirectory(Path.Combine(root, "shared", "Microsoft.NETCore.App", "11.0.99")).FullName;
+            string realPack = ReferenceAssemblies.PackDirectory(
+                Path.GetDirectoryName(typeof(object).Assembly.Location)!, ReferenceAssemblies.PackVersion);
+            foreach (var (version, name) in new[] { ("11.0.1", "Pinned.dll"), ("11.0.99", "Newer.dll") })
+            {
+                string folder = Directory.CreateDirectory(Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", version, "ref", "net11.0")).FullName;
+                File.Copy(Path.Combine(realPack, "System.Runtime.dll"), Path.Combine(folder, name));
+            }
+
+            var loaded = ReferenceAssemblies.Load(runtime, "11.0.1");
+
+            var reference = (Microsoft.CodeAnalysis.PortableExecutableReference)Assert.Single(loaded);
+            Assert.Equal(
+                Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", "11.0.1", "ref", "net11.0", "Pinned.dll"),
+                reference.FilePath);
+            var missing = Assert.Throws<DirectoryNotFoundException>(() => ReferenceAssemblies.Load(runtime, "11.0.2"));
+            Assert.Contains(Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", "11.0.2", "ref", "net11.0"), missing.Message);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

@@ -12,10 +12,6 @@ internal static class ReferenceAssemblies
 {
     private const string TargetFramework = "net11.0";
 
-    private static readonly Lazy<ImmutableArray<MetadataReference>> Cached = new(Load);
-
-    public static ImmutableArray<MetadataReference> Net110 => Cached.Value;
-
     /// <summary>
     /// The runtime version that the SDK which built the compiler bundles; with the SDK of global.json, the version
     /// whose reference pack the managed oracle of the tests compiles against (ADR-0020). Not the newest pack, which
@@ -24,6 +20,11 @@ internal static class ReferenceAssemblies
     /// </summary>
     internal static string PackVersion { get; } = typeof(ReferenceAssemblies).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "ReferencePackVersion").Value!;
+
+    // After PackVersion, which it reads.
+    private static readonly Lazy<ImmutableArray<MetadataReference>> Cached = new(() => Load(RuntimeDirectory(), PackVersion));
+
+    public static ImmutableArray<MetadataReference> Net110 => Cached.Value;
 
     /// <summary>
     /// The folder of the reference assemblies of <paramref name="packVersion"/> in the .NET root of
@@ -37,15 +38,22 @@ internal static class ReferenceAssemblies
             "ref",
             TargetFramework);
 
-    private static ImmutableArray<MetadataReference> Load()
-    {
-        string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)
+    // <root>/shared/Microsoft.NETCore.App/<version>, the folder of the runtime this runs on.
+    private static string RuntimeDirectory() =>
+        Path.GetDirectoryName(typeof(object).Assembly.Location)
             ?? throw new InvalidOperationException("The .NET runtime directory is unknown.");
-        string directory = PackDirectory(runtime, PackVersion);
+
+    /// <summary>
+    /// Every reference assembly of <paramref name="packVersion"/> in the .NET root of <paramref name="runtimeDirectory"/>,
+    /// or an exception that names the folder it expected.
+    /// </summary>
+    internal static ImmutableArray<MetadataReference> Load(string runtimeDirectory, string packVersion)
+    {
+        string directory = PackDirectory(runtimeDirectory, packVersion);
         if (!Directory.Exists(directory))
         {
             throw new DirectoryNotFoundException(
-                $"The {TargetFramework} reference assemblies of .NET {PackVersion}, against which this compiler was built, " +
+                $"The {TargetFramework} reference assemblies of .NET {packVersion}, against which this compiler was built, " +
                 $"were not found at '{directory}'. Install the .NET SDK pinned by global.json, which brings them.");
         }
 

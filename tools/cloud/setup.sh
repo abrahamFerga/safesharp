@@ -16,7 +16,7 @@
 # This only prepares the VM; tools/linux/bootstrap.sh test runs the tests. Steps 2 to 9 of ADR-0015 are merged into
 # main. On 2026-12-22, on a Claude Code cloud VM with .NET SDK 10.0.401 and rustc 1.92.0, the unit and integration tests
 # of b9574d1, the merge of M7 and M8, passed, apart from the Windows-only tests, which were skipped. The SDK has been
-# 11.0.101 since step 3 of ADR-0020; docs/STATUS.md records the runs with it and those of later commits.
+# 11.0.101 since step 3 of ADR-0020; the session logs in docs/log/ record the runs with it and those of later commits.
 
 set -uo pipefail
 
@@ -134,7 +134,7 @@ if $session; then
 
   if [ -n "$sdk" ]; then sdk_text="$SDK_VERSION at $sdk"; else sdk_text=missing; fi
   echo "SafeSharp cloud setup: .NET SDK $sdk_text; rustc ${rust:-missing}."
-  echo "Steps 2 to 9 of ADR-0015 are merged into main. docs/STATUS.md records the last full runs on a cloud VM like this one, with the SDK and rustc of each commit. Run tools/linux/bootstrap.sh test for the suite here, and the full suite on Windows."
+  echo "Steps 2 to 9 of ADR-0015 are merged into main. The session logs in docs/log/ record the last full runs on a cloud VM like this one, with the SDK and rustc of each commit. Run tools/linux/bootstrap.sh test for the suite here, and the full suite on Windows."
   for p in "${problems[@]}"; do echo "Setup problem: $p"; done
 fi
 
