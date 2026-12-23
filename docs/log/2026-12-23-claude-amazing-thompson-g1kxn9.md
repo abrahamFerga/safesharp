@@ -1,9 +1,9 @@
 # 2026-12-23, `claude/amazing-thompson-g1kxn9`: a trial of self-hosting, and owners as type arguments (WP-11)
 
-A Claude Code cloud session. Not merged into `main`; that is for the owner to decide.
+A Claude Code cloud session. Merged into `main` on 2026-12-23 at the owner's request, see "The merge into `main`".
 
 **For the owner first:**
-- ADR-0021 is implemented, all eight steps. docs/DIRECTION.md, which another session wrote while this one was at work, puts WP-05 before step 3: the MIR verifier shall prove that a lent object stays in its place. **WP-05 is not done, and step 3 is.** Until then the frontend alone ensures it, as it already does for `people[0]` in a program's own classes; with this branch it also does so for the elements of collections. Recommendation: do WP-05 next, before or right after this branch is merged.
+- ADR-0021 is implemented, all eight steps. docs/DIRECTION.md, which another session wrote while this one was at work, puts WP-05 before step 3: the MIR verifier shall prove that a lent object stays in its place. **WP-05 is not done, and step 3 is.** Until then the frontend alone ensures it, as it already does for `people[0]` in a program's own classes; with this branch it also does so for the elements of collections. Recommendation: do WP-05 next. The owner chose to merge first.
 - Another session implemented step 1 of ADR-0021 at the same time, on `claude/adr21-step1-generic-code-985b01-e7aluf` (d710ae9). The two implementations change the same files in different ways, so only one can be merged. This one has all steps. Its tests helped here, see "The parallel implementation of step 1". That branch was not changed.
 
 ## The requests
@@ -139,10 +139,13 @@ A third reviewer, who had not seen the code either, attacked the corrections (1b
 ## Left out, on purpose
 - Strings as type arguments, and arrays of strings: ADR-0033, WP-13.
 - Taking an object out of a `List<T>` at an index: .NET has no member for it. ADR-0029, section 1, answers it with a helper in the reference library, when an example needs one.
-- docs/STATUS.md has one new bullet and nothing else, and docs/DIRECTION.md is unchanged, as its rules say.
+- Until the merge, docs/STATUS.md had one new bullet and nothing else, and docs/DIRECTION.md was unchanged, as its rules say.
 
-## For the session that merges
-docs/STATUS.md and docs/DIRECTION.md still say that collections of objects are not implemented. What to change:
+## The merge into `main`
+The owner was asked whether to merge this branch or to do WP-05 on it first, and answered "Yes Merge." `main` was still at bd7979d, which this branch contains, so `main` moves as a fast-forward with `git push origin HEAD:main`, once CI has passed on both hosts on the last commit of the branch. CI had passed on both on the commit before (c0f1311, run 51337501724). The last commit changes only docs/STATUS.md, docs/DIRECTION.md and this file; its run is on GitHub, under the commit.
+
+## What the merge changed in the summary
+This list was written before the merge, for the session that merges. It is done, in docs/STATUS.md and docs/DIRECTION.md:
 - **Known limits.** Replace the line on what collections hold: "Collections hold values, objects, arrays and other collections, but no strings. Keys, and the elements of a `HashSet`, are integers, `bool`, `char`, enums and structs of these. `Contains`, `IndexOf`, `LastIndexOf`, `Remove(item)`, `Sort`, `ToArray`, `TryPeek`, `TryGetValue` and a loop over pairs with one variable work only for elements that are values." Add:
   - "No member takes an object out of a `List<T>` at an index, because .NET has none. After `var p = list[i]; list.RemoveAt(i);`, `p` cannot be used (SS202). `Stack`, `Queue` and `Dictionary` give objects out."
   - "A call in an argument that frees an object counts as replacing everything that the type of the object can contain. With a class that contains a list of its own type, `list.Add(ClearAndNew(ref list))` is rejected (SS202), although .NET runs it correctly. A variable helps."
@@ -154,6 +157,6 @@ docs/STATUS.md and docs/DIRECTION.md still say that collections of objects are n
 - **DIRECTION.md.** WP-11 is done; "Where the project is"; the order of WP-05.
 
 ## Next
-1. The owner: whether this branch goes into `main`, and whether WP-05 comes before.
-2. WP-05.
-3. WP-12, strings created at run time (ADR-0027). It needs step 1 of WP-11 in `main`.
+1. WP-05, in lane A.
+2. WP-12, strings created at run time (ADR-0027), in lane B. Step 1 of WP-11, which it needs, is in `main` with this merge.
+3. The owner: whether `claude/adr21-step1-generic-code-985b01-e7aluf` can be deleted.

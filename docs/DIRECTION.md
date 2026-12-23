@@ -7,9 +7,9 @@ CLAUDE.md stands above this file. Where the two differ, CLAUDE.md applies, and t
 This file is edited only when something is merged into `main`, by the session that merges. A session on a work branch writes its record to `docs/log/` (see "Rules for sessions").
 
 ## Where the project is
-- In `main`: M0 to M6, M8, the first two steps of M7 and arrays of objects. Two targets, Windows x64 and Linux x64. The pin is .NET 11 (SDK 11.0.101) and C# 15, without unions, since WP-01 was merged on 2026-12-23. CI runs the full suite on both for every pushed branch. One Windows test fails now and then, also with the code of `main` before the move: unlimited recursion that ends with an access violation instead of a stack overflow (WP-16).
-- Designed and accepted, not implemented: collections of objects (ADR-0021), strings created at run time (ADR-0027), C# 15 unions (ADR-0020, phase 1), `Result<T, E>` and `Option<T>` as unions (ADR-0028).
-- Open branches on 2026-12-23, after WP-01 was merged, both from before the move of the pin: `claude/amazing-thompson-g1kxn9`, with the trial of ADR-0004 and then steps 1 to 7 of ADR-0021 (WP-11, which also touches `StackTests.cs`); and `claude/adr21-step1-generic-code-985b01-e7aluf`, with step 1 of ADR-0021, which overlaps it. Neither has a file in `docs/log/`. Each merges `main` before its own merge.
+- In `main`: M0 to M6, M8, the first two steps of M7, arrays of objects, and collections of objects with generic code for any type (ADR-0021, WP-11, merged on 2026-12-23). Two targets, Windows x64 and Linux x64. The pin is .NET 11 (SDK 11.0.101) and C# 15, without unions, since WP-01 was merged on 2026-12-23. CI runs the full suite on both for every pushed branch. One Windows test fails now and then, also with the code of `main` before the move: unlimited recursion that ends with an access violation instead of a stack overflow (WP-16).
+- Designed and accepted, not implemented: strings created at run time (ADR-0027), C# 15 unions (ADR-0020, phase 1), `Result<T, E>` and `Option<T>` as unions (ADR-0028).
+- One branch on GitHub has commits that are not in `main`, after WP-11 was merged on 2026-12-23: `claude/adr21-step1-generic-code-985b01-e7aluf`, another implementation of step 1 of ADR-0021. It changes the same code in another way, so it cannot be merged as well. What its tests found is corrected in `main`, and 42 of its fixtures are taken over (ADR-0021, "The parallel implementation of step 1"). Whether it is deleted is for the owner to decide.
 - No decision waits for the owner. ADR-0029, section 5, lists the few actions that need the owner's hands.
 
 ## The goal: v0.1
@@ -37,7 +37,7 @@ Not in v0.1, however attractive: inheritance, exceptions, delegates and lambdas,
 7. **More than one file.** ADR-0032.
 8. **Self-hosting ends at the middle end.** Stage 2 of ADR-0004 is the goal after v0.1 and the yardstick for the language. A frontend of our own is not planned: Roslyn decides what valid C# is.
 9. **Records and parallel work:** a log file for each session, a short STATUS, reserved ADR numbers, CI as the evidence of a gate, and two rounds of review before what is left goes to "Known limits".
-10. **The MIR verifier closes its gap** before collections lend elements (WP-05).
+10. **The MIR verifier closes its gap** before collections lend elements (WP-05). It came otherwise: ADR-0021 was implemented at the same time as this plan was written, and is in `main` without it. WP-05 is therefore the next package of lane A.
 
 ## Work packages
 A package is done when its gate passed in CI on both hosts and it is merged into `main`. "Files" are the ones a package owns; touching others needs a reason in the log.
@@ -64,9 +64,9 @@ These change the lowering, the analyses or the emitter. **At most two sessions a
 
 | WP | What | Before it | Gate |
 | --- | --- | --- | --- |
-| WP-05 | **References to objects in MIR** (direction 10). Amend ADR-0025 first. A reference to an object is not a reference to its place: the object can be neither replaced nor taken through it. `this` of a class and lent objects use it, and the verifier proves that a lent object stays where it is. | — | Verifier tests with MIR written by hand: a callee that replaces or takes `this` is rejected. Every fixture keeps its verdict and output. Independent review |
-| WP-11 | **Collections of objects:** ADR-0021, steps 1 to 8. Lane A. | WP-05 before its step 3 | The gates of ADR-0021 |
-| WP-12 | **Strings created at run time:** ADR-0027, steps 1 to 8. Lane B. | Step 1 of WP-11 in `main` | The gates of ADR-0027 |
+| WP-05 | **References to objects in MIR** (direction 10). **Next in lane A:** collections lend elements since WP-11, and only the frontend ensures that these stay where they are. Amend ADR-0025 first. A reference to an object is not a reference to its place: the object can be neither replaced nor taken through it. `this` of a class and lent objects use it, and the verifier proves that a lent object stays where it is. | — | Verifier tests with MIR written by hand: a callee that replaces or takes `this` is rejected. Every fixture keeps its verdict and output. Independent review |
+| WP-11 | **Done:** collections of objects, ADR-0021, steps 1 to 8, merged into `main` on 2026-12-23, without WP-05, which was planned before its step 3. Record: [docs/log/2026-12-23-claude-amazing-thompson-g1kxn9.md](log/2026-12-23-claude-amazing-thompson-g1kxn9.md). | — | The gates of ADR-0021; CI green on both hosts on the merged commit |
+| WP-12 | **Strings created at run time:** ADR-0027, steps 1 to 8. Lane B. | Step 1 of WP-11 in `main` (done) | The gates of ADR-0027 |
 | WP-13 | **Collections of strings, and the next members.** ADR-0033 first: strings as type arguments and keys (ADR-0027, "What part 4 needs"), `Console.ReadLine`, and the string members that the flagship uses. Lane A. | WP-11, WP-12 | ADR accepted; its gates |
 | WP-14 | **Unions of values:** ADR-0020, sections 2 to 4, with `switch` expressions and type patterns. First measure with the C# 15 compiler what ADR-0020 and ADR-0028 could only infer. Lane B. | WP-01, WP-12 | The gate of phase 1, with the Native AOT run of WP-06 |
 | WP-15 | **`SafeSharp.Core`** with `Option<T>` and `Result<T, E>` as unions: ADR-0028, option A. Lane B. | WP-14 | Its fixtures on .NET, natively and with Native AOT; the flagship uses it |
