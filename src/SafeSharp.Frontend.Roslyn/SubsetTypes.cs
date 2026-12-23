@@ -52,16 +52,66 @@ internal static class SubsetTypes
     /// Whether SafeSharp knows how .NET compares two values. Equal structs have equal fields, because structs cannot
     /// define anything else in the subset.
     /// </summary>
-    public static bool CanBeCompared(ITypeSymbol? type) => IsScalar(type) || AllFields(type, CanBeCompared);
+    public static bool CanBeCompared(ITypeSymbol? type) => ConsistsOf(type, IsScalar) ?? true;
 
     /// <summary>As in Rust, floating-point numbers cannot be keys: zero has two representations, and NaN has many.</summary>
-    public static bool CanBeKey(ITypeSymbol? type) => (IsScalar(type) && !IsFloating(type)) || AllFields(type, CanBeKey);
+    public static bool CanBeKey(ITypeSymbol? type) => ConsistsOf(type, IsPartOfKey) ?? true;
+
+    /// <summary>
+    /// Whether <see cref="CanBeKey"/> is only true because there was too much to look at. That must be an error where the source
+    /// names the type: SS103 only follows if the program needs the type, and generic code that nothing calls can have it as well.
+    /// </summary>
+    public static bool HasTooComplexKeys(INamedTypeSymbol type) => type.Name is "Dictionary" or "HashSet" && ConsistsOf(type.TypeArguments[0], IsPartOfKey) is null;
+
+    private static bool IsPartOfKey(ITypeSymbol? type) => IsScalar(type) && !IsFloating(type);
 
     /// <summary>The result of sorting is only unique if equal values cannot be told apart.</summary>
     public static bool CanBeSorted(ITypeSymbol? type) => IsScalar(type) && !IsFloating(type);
 
-    private static bool AllFields(ITypeSymbol? type, Func<ITypeSymbol, bool> condition) =>
-        IsStruct(type) && InstanceFields(StandardLibrary.FindStruct(type) ?? (INamedTypeSymbol)type!).All(f => condition(f.Type));
+    /// <summary>
+    /// Whether a value is of a certain kind, or a struct in which every field is, also in structs inside it. Looks at each type
+    /// once, because nested generic structs have far more fields than types. Null if the type arguments exceed a limit of
+    /// <see cref="ProgramSymbols"/>, which counts them in the same way: that is SS103 as soon as a value of the struct is needed.
+    /// </summary>
+    private static bool? ConsistsOf(ITypeSymbol? value, Func<ITypeSymbol?, bool> isPart)
+    {
+        var pending = new Stack<ITypeSymbol?>([value]);
+        var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        int instances = 0;
+        while (pending.TryPop(out var next))
+        {
+            if (isPart(next))
+            {
+                continue;
+            }
+
+            if (next is INamedTypeSymbol { TypeArguments: var arguments } && IsLargerThan(arguments, ProgramSymbols.MaxTypeSize))
+            {
+                return null;
+            }
+
+            if (!IsStruct(next))
+            {
+                return false;
+            }
+
+            if (visited.Add(next!))
+            {
+                var type = StandardLibrary.FindStruct(next) ?? (INamedTypeSymbol)next!;
+                if (type.IsGenericType && ++instances > ProgramSymbols.MaxInstances)
+                {
+                    return null;
+                }
+
+                foreach (var field in InstanceFields(type))
+                {
+                    pending.Push(field.Type);
+                }
+            }
+        }
+
+        return true;
+    }
 
     public static bool IsClassOfProgram(ITypeSymbol? type) =>
         type is INamedTypeSymbol

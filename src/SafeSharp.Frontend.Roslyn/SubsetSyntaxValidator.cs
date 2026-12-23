@@ -600,7 +600,21 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
 
         var type = model.GetTypeInfo(name).Type;
-        if ((StandardLibrary.FindClass(type) ?? StandardLibrary.FindStruct(type)) is not { } implementation || SubsetTypes.IsOwner(type) || SubsetTypes.IsStruct(type))
+        if ((StandardLibrary.FindClass(type) ?? StandardLibrary.FindStruct(type)) is not { } implementation)
+        {
+            return true;
+        }
+
+        if (SubsetTypes.HasTooComplexKeys(implementation))
+        {
+            sink.Error(
+                DiagnosticCodes.ProgramTooComplex,
+                $"the keys of '{name}' consist of more than {ProgramSymbols.MaxInstances} types",
+                name.GetLocation());
+            return false;
+        }
+
+        if (SubsetTypes.IsOwner(type) || SubsetTypes.IsStruct(type))
         {
             return true;
         }

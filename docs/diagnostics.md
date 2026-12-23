@@ -9,7 +9,7 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS002 | The source file is not valid UTF-8, or UTF-16 with a byte order mark. | 1 |
 | SS100 | Valid C# that is outside the supported subset. | 1 |
 | SS101 | The entry point is not `static int Main()` or `static void Main()` in a class named `Program`. | 1 |
-| SS103 | The program exceeds a size limit: 250 nested syntax levels, 1,024 fields in a type including those of structs inside it, 1,024 parameters per method, 1,000 combinations of type arguments in the native program or in one generic method that is checked on its own, or 10,000 types inside the type arguments of one type or method. | 1 |
+| SS103 | The program exceeds a size limit: 250 nested syntax levels, 5 arrays inside each other in one type that the source writes, 1,024 fields in a type including those of structs inside it, 1,024 parameters per method, 1,000 combinations of type arguments in the native program, in one generic method that is checked on its own or in the keys of a collection, or 1,000 types inside the type arguments of one type or method. | 1 |
 | SS200 | An owner is used after it was moved, or an object from which a part was moved. In generic code, a value of a type parameter without a constraint is an owner. | 1 |
 | SS201 | An owner is moved while it is borrowed. | 1 |
 | SS202 | A new reference conflicts with an existing one to the same place, or could replace an object that the statement still uses. | 1 |

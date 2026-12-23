@@ -93,7 +93,7 @@ Ownership:
 
 Methods of .NET: `Console.Write`, `Console.WriteLine`, `Console.Read` and `Math.Sqrt`, with the signatures in [ADR-0011](decisions/ADR-0011-text-and-console.md).
 
-Size limits (SS103): 250 nested syntax levels, 1,024 fields in a type including those of structs inside it, 1,024 parameters, 1,000 combinations of type arguments, and 10,000 types inside the type arguments of one type or method. The combinations are counted for the native program, and again for each generic method, which is also checked on its own.
+Size limits (SS103): 250 nested syntax levels, 5 arrays inside each other in one type that the source writes, 1,024 fields in a type including those of structs inside it, 1,024 parameters, 1,000 combinations of type arguments, and 1,000 types inside the type arguments of one type or method. The combinations are counted for the native program, and again for each generic method, which is also checked on its own.
 
 ### M6 owners that can be null
 [ADR-0014](decisions/ADR-0014-nullable-owners.md) has the reasons and details. Everything from M5 still applies to types without `?`.

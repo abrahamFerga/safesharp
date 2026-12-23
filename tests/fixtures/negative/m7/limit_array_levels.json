@@ -1,0 +1,9 @@
+{
+  "id": "limit_array_levels",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS103",
+  "diagnosticLine": 5,
+  "expectedReason": "a type with six arrays inside each other"
+}

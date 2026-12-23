@@ -264,6 +264,30 @@ public class FrontendTests
         Assert.Equal(DiagnosticCodes.ProgramTooComplex, Assert.Single(result.Diagnostics).Code);
     }
 
+    /// <summary>
+    /// Counts the arrays inside each other in one type, also through type arguments, but not those next to each other or in the
+    /// length of an array.
+    /// </summary>
+    [Theory]
+    [InlineData("static void F<T>(T?[]?[]?[]?[]?[]? x) { }", true)]
+    [InlineData("static void F<T>(T?[]?[]?[]?[]?[]?[]? x) { }", false)]
+    [InlineData("static void F() { int[][][][][][]? x = null; }", false)]
+    [InlineData("static int[]?[]?[]?[]?[]?[]? F() => null;", false)]
+    [InlineData("static void F<T>(System.Collections.Generic.List<T?[]?[]?>?[]?[]?[]? x) { }", true)]
+    [InlineData("static void F<T>(System.Collections.Generic.List<T?[]?[]?[]?>?[]?[]?[]? x) { }", false)]
+    [InlineData("static void F<T>() { F<T?[]?[]?[]?[]?[]?[]?>(); }", false)]
+    [InlineData("static void F<T>(System.Collections.Generic.Dictionary<int, int[]?[]?[]?> x, int[]?[]?[]?[]? y) { }", true)]
+    [InlineData("static int F() => new int[new int[new int[new int[new int[new int[1].Length].Length].Length].Length].Length].Length;", true)]
+    public void Rejects_arrays_nested_too_deep(string member, bool isValid)
+    {
+        var errors = RoslynFrontend.Compile("p.cs", $"static class Program {{ static int Main() => 0;\n{member} }}").Diagnostics
+            .Where(d => d.Severity == IR.DiagnosticSeverity.Error);
+
+        Assert.Equal(
+            isValid ? [] : [(DiagnosticCodes.ProgramTooComplex, "a type has more than 5 levels of arrays; put the inner ones into a class", 2)],
+            errors.Select(e => (e.Code, e.Message, e.Span!.StartLine)));
+    }
+
     [Fact]
     public void Verification_memory_does_not_grow_with_blocks_times_locals()
     {

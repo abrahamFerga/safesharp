@@ -30,6 +30,13 @@ public static class RoslynFrontend
     /// </summary>
     public const int MaxSyntaxDepth = 250;
 
+    /// <summary>
+    /// Most arrays inside each other in one type that the source writes, see ADR-0021. Where the official compiler puts type
+    /// arguments into such a type, each level takes three times the time and memory of the one before: it does so for the element
+    /// type and for both generic interfaces of the array.
+    /// </summary>
+    public const int MaxArrayLevels = 5;
+
     /// <summary>Ample for <see cref="MaxSyntaxDepth"/>, whatever the stack of the caller is.</summary>
     private const int AnalysisStackSize = 16 * 1024 * 1024;
 
@@ -99,6 +106,15 @@ public static class RoslynFrontend
             return null;
         }
 
+        if (tree.GetRoot().DescendantNodes().OfType<ArrayTypeSyntax>().FirstOrDefault(a => ArrayLevels(a) > MaxArrayLevels) is { } array)
+        {
+            sink.Error(
+                DiagnosticCodes.ProgramTooComplex,
+                $"a type has more than {MaxArrayLevels} levels of arrays; put the inner ones into a class",
+                array.GetLocation());
+            return null;
+        }
+
         var compilation = CSharpProgram.Create(tree);
         if (!CheckIsValidCSharp(compilation, sink))
         {
@@ -137,6 +153,12 @@ public static class RoslynFrontend
 
         return null;
     }
+
+    /// <summary>How many arrays an innermost element is in, also through type arguments: three for the <c>int[][]</c> in <c>List&lt;int[][]&gt;[]</c>.</summary>
+    private static int ArrayLevels(ArrayTypeSyntax array) => array.AncestorsAndSelf()
+        .TakeWhile(n => n is TypeSyntax or not (ExpressionSyntax or StatementSyntax or MemberDeclarationSyntax))
+        .OfType<ArrayTypeSyntax>()
+        .Sum(a => a.RankSpecifiers.Count);
 
     /// <summary>
     /// Some limits, such as the length of a metadata name or the number of locals, are only checked while emitting, so
@@ -318,7 +340,7 @@ public static class RoslynFrontend
                 else if (!invalid.Contains(MethodOf(diagnostic).OriginalDefinition) && known.Add((diagnostic.Code, diagnostic.Span)))
                 {
                     // If the program exceeds a limit, generic code is not checked on its own.
-                    string note = symbols.ExceededLimit is not null ? "" : $"; only found in '{MethodOf(diagnostic).ToDisplayString()}'";
+                    string note = symbols.IsTooComplex ? "" : $"; only found in '{MethodOf(diagnostic).ToDisplayString()}'";
                     sink.Add(diagnostic with { Method = null, Message = diagnostic.Message + note });
                 }
             }

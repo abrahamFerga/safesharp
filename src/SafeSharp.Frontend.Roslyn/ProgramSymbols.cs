@@ -40,9 +40,10 @@ internal sealed class ProgramSymbols
 
     /// <summary>
     /// How many types one type can consist of, counting each time that it names one. Types that double at each step get too
-    /// large for the memory long before there are too many of them.
+    /// large for the memory long before there are too many of them. All instances together can consist of <see cref="MaxInstances"/>
+    /// times as many, which must fit into the memory as well.
     /// </summary>
-    public const int MaxTypeSize = 10_000;
+    public const int MaxTypeSize = 1_000;
 
     private readonly Compilation _compilation;
     private readonly Dictionary<ISymbol, MethodBody> _bodies;
@@ -92,6 +93,9 @@ internal sealed class ProgramSymbols
     /// <summary>What the program has more of than supported, or null. Everything that was lowered is then useless.</summary>
     public string? ExceededLimit { get; private set; }
 
+    /// <summary>Whether the program has more of something than supported. Not everything is lowered then.</summary>
+    public bool IsTooComplex => ExceededLimit is not null || _largeTypes.Count > 0;
+
     /// <summary>The method of the program that is only checked and is being lowered, or null.</summary>
     public IMethodSymbol? CheckedMethod { get; private set; }
 
@@ -112,11 +116,12 @@ internal sealed class ProgramSymbols
 
     /// <summary>
     /// Does something that can find new types and methods. If they exceed a limit, it stops there and returns false, see
-    /// <see cref="ExceededLimit"/>. It does nothing after that.
+    /// <see cref="ExceededLimit"/>. It does nothing after that, and nothing after a type with too many fields: comparing two
+    /// values of it needs an instruction for each of them.
     /// </summary>
     public bool IsWithinLimits(Action action)
     {
-        if (ExceededLimit is not null)
+        if (IsTooComplex)
         {
             return false;
         }
@@ -252,7 +257,8 @@ internal sealed class ProgramSymbols
 
     /// <summary>
     /// Whether an object or array of a type can be a certain one or contain it, directly or through others. If this is not
-    /// known, it is true. In generic code, it is true if it is for any type arguments.
+    /// known, it is true: also if there are too many types to look at or a too large one, because each can have a field of a larger
+    /// one. In generic code, it is true if it is for any type arguments.
     /// </summary>
     /// <param name="type">With type arguments. A type parameter stands for itself, and can stand for any type.</param>
     /// <param name="owner">The type of the certain one.</param>
@@ -262,7 +268,7 @@ internal sealed class ProgramSymbols
         var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
         while (pending.TryPop(out var next))
         {
-            if (next is ITypeParameterSymbol || visited.Count > MaxInstances || CanBe(next, owner))
+            if (next is ITypeParameterSymbol || visited.Count > MaxInstances || SubsetTypes.IsLargerThan([next], MaxTypeSize) || CanBe(next, owner))
             {
                 return true;
             }
@@ -355,10 +361,10 @@ internal sealed class ProgramSymbols
 
     /// <summary>
     /// The type of a local inferred by <c>var</c> is annotated as nullable. Messages can name the type that stands for a type
-    /// parameter for values.
+    /// parameter for values, which has no name in the program.
     /// </summary>
-    public static string NameOf(ITypeSymbol type) =>
-        type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString().Replace("SafeSharp.Library.AnyValue", "unmanaged", StringComparison.Ordinal);
+    public static string NameOf(ITypeSymbol type) => string.Concat(type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayParts()
+        .Select(p => p.Symbol is ITypeSymbol part && StandardLibrary.IsAnyValue(part) ? "unmanaged" : p.ToString()));
 
     /// <summary>The method itself, or what the library has for a method of .NET.</summary>
     public static IMethodSymbol Implementation(IMethodSymbol method) => StandardLibrary.FindMethod(method) ?? method;

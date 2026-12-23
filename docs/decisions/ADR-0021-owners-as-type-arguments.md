@@ -374,7 +374,7 @@ The session that closed the other sessions of the project reviewed what was in `
    - A value declared by `out var` in a part of a condition that may not run, as in `b && F(out var x)`, and then passed with `out` again or assigned field by field. The variable had no value on one of the paths, which the MIR verifier rejected. For a `string` it was a false SS211. This is older than this ADR. Such a variable now gets the default of its type at the start of the method.
    - `switch` without constants on an object, an array, a collection or a `T`. It is SS100 now.
    - A method that uses a field of the type that exceeds the limit of SS103. The compiler now stops at that type.
-   - Type arguments that double at each step, as in `Grow<Pair<T, T>>`, which used up the memory. SS103 has a second limit for them: 10,000 types inside the type arguments of one type or method. In the effects of a method, a replaced type with more than 1,000 is "anything".
+   - Type arguments that double at each step, as in `Grow<Pair<T, T>>`, which used up the memory. SS103 has a second limit for them: 10,000 types inside the type arguments of one type or method (1,000 since the next section). In the effects of a method, a replaced type with more than 1,000 is "anything".
 2. **Valid programs that were rejected:**
    - A loop `foreach (var (key, value) in map)` over a dictionary of objects counted as changing the object that has the dictionary, so a method with such a loop could not be called through `in`.
    - 1,000 combinations were not enough for programs with many generic methods, because the checks of generic code counted together, whatever the program used. The error was at `Main`. Now they count for each method, and the error is at the method.
@@ -384,3 +384,30 @@ The session that closed the other sessions of the project reviewed what was in `
 4. **Missing tests:** an error that only an instance has, generic code that is only checked and the limit, a `ref T` that generic code returns, and a walk through an `in Node<T>?`. The branch of the parallel implementation has tests for all of them, which this one now has in its own form.
 
 More than 1,000 combinations in one generic method stay SS103. The author of these corrections also reviewed them, so they had no independent review. Four of them change what the frontend tells the analyses: the first value of the variable, the loop, the placeholder, and the limit for replaced types. The first adds an assignment that nothing can read, and the last can only make a check more careful. The loop and the placeholder make a check less careful, so an independent review should start there.
+
+#### The limits for growing types
+An independent review of the last corrections and their author found programs with growing types that ended in SS900, because the memory or the stack was used up, or that took minutes. Corrected on 2026-12-23:
+- **A type consists of at most 1,000 types,** no longer 10,000. All instances together can have 1,000 times as many, and 10 million were too many for the memory. `ReplacedOwners` already had this limit.
+- **At most 5 arrays inside each other in one type that the source writes** (SS103), counted before the official compiler looks at any type. Where it puts type arguments into such a type, it does so three times for each level: for the element type and for `IList<T>` and `IReadOnlyList<T>` of the array. No program of the repository exceeds the limit. An array of arrays that only arises from type arguments does not count.
+- **Asking what a call can replace** looked at the fields of a type before anything had checked their size. It now gives up at a type that is too large, as it did at more than 1,000 types, and says that the type can contain the object. That is the careful answer: the object then stays borrowed until the statement has used it, which can only lead to one more error. SS103 follows when the program needs the type.
+- **Asking whether a struct can be compared or be a key** looked at every field, of which nested generic structs have twice as many at each level. It now looks at each type once, and gives up if the type exceeds a limit of SS103. For a key, that is SS103 where the source names the collection. The first version of this correction relied on the SS103 that follows when the program needs the type, and accepted a key with a `double` in generic code that nothing calls; its review found that.
+- **After a struct with more than 1,024 fields,** nothing more is lowered. Comparing two values of it would need an instruction for each field.
+
+Measured with `check` of a Release build on Windows, .NET 11.0.1, 8 logical processors, a .NET heap of at most 1.75 GB and another job at the same time, one run each; the memory is the highest private memory of the process:
+
+| Program | Before | After |
+| --- | --- | --- |
+| A call that can replace an object whose type doubles at each step | SS900 after 29 s, 1.8 GB | 0.9 s, 30 MB |
+| The same, with a type that gets 100 levels deeper at each step | stack overflow after 8 s, 0.6 GB | 1.1 s, 43 MB |
+| `HashSet` of a struct with two fields, nested 20 times | 5.8 s, 57 MB | 1.2 s, 43 MB |
+| `Contains` of a `List` of the same struct | 5.6 s, 1.4 GB | 1.2 s, 42 MB |
+| The two above, nested 40 times | did not end | 1.2 s, 54 MB |
+| A method that calls itself with 8 more levels of arrays and has a local with 9 | 12 s, 1.8 GB | 0.1 s, 12 MB |
+| A class with a field of itself with 10 more levels of arrays | SS900 after 7 s, 1.8 GB | 0.1 s, 12 MB |
+| The same with 5 levels, which the source can still write | not measured | 1.2 s, 73 MB |
+
+"Did not end" is what the review reported; it was not measured again. After the change, all of them end with SS103. Before the change, a class with one field of 10, 11 or 12 levels of `T?[]` needed 137, 310 or 478 MB. With 1,000 instances of a class with such a field, 6, 7 and 8 levels needed 207, 495 and 1,323 MB. The 1,063 programs of the repository keep their verdicts and errors.
+
+What can still use up the memory or take minutes:
+- Classes with many fields whose types grow, because no limit counts them together: 20 fields of `T?` in a class that gets one more level of arrays at each step need 885 MB, and class names of 900 characters 1,090 MB.
+- Programs that are too much for the official compiler itself, which SafeSharp has to ask first. Structs with two different fields of growing types, 40 of them inside each other, end in SS900 after 11 s. An expression that goes through 27 fields, `c.N!.N!...`, whose types double at each step did not end in 20 s. `csc` alone did not finish either program in 25 s, and had used 1.8 GB for the first.

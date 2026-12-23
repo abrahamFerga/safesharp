@@ -206,12 +206,15 @@ public class OwnerTypeArgumentTests
     }
 
     /// <summary>The code is not checked on its own then, and the message must not say that only one instance has the error.</summary>
-    [Fact]
-    public void Too_many_instances_do_not_change_what_another_error_says()
+    [Theory]
+    [InlineData("static void Grow<T>(T x, int n) { if (n > 0) { Grow(new Box<T>(x), n - 1); } }")]
+    [InlineData("static void Grow<T>(T x, int n) where T : unmanaged { if (n > 0) { Two<T> y = default; Grow(y, n - 1); } }")]
+    public void Too_many_or_too_large_instances_do_not_change_what_another_error_says(string grow)
     {
         var errors = Errors(Compile(
-            "Grow(1, 2); Bad(a); return 0;",
-            "static void Grow<T>(T x, int n) { if (n > 0) { Grow(new Box<T>(x), n - 1); } } static T Bad<T>(T x) => default;"));
+            "Bad(a); Grow(1, 2); return 0;",
+            $"{grow} static T Bad<T>(T x) => default;",
+            "struct Two<T> where T : unmanaged { public T A; public T B; }"));
 
         Assert.Contains(errors, e => e.Code == DiagnosticCodes.ProgramTooComplex);
         Assert.Contains(errors, e => e.Code == DiagnosticCodes.MayBeNull);
@@ -288,6 +291,27 @@ public class OwnerTypeArgumentTests
 
         Assert.Contains(errors, e => e.Message.Contains(message, StringComparison.Ordinal));
         Assert.All(errors, e => Assert.Contains(e.Code, new[] { DiagnosticCodes.UnsupportedFeature, DiagnosticCodes.UnverifiedCall }));
+    }
+
+    /// <summary>
+    /// The first message has a type parameter for values, for which the compiler has a type of its own. The program can have one
+    /// with the same name.
+    /// </summary>
+    [Theory]
+    [InlineData("static void G<T, U>(Two<T, U> x) where U : unmanaged { Two<T?, U> y = x; }", "'Two<T, unmanaged>'")]
+    [InlineData("static void G<T>(Two<T, AnyValue> x) { Two<T?, AnyValue> y = x; }", "'Two<T, SafeSharp.Library.AnyValue>'")]
+    [InlineData("static void G<T>(Two<T, Other.AnyValue> x) { Two<T?, Other.AnyValue> y = x; }", "'Two<T, Other.AnyValue>'")]
+    public void A_message_names_types_as_the_program_does(string member, string expected)
+    {
+        var result = RoslynFrontend.Compile("p.cs", $$"""
+            using SafeSharp.Library;
+            static class Program { static int Main() => 0; {{member}} }
+            sealed class Two<T, U> where U : unmanaged { }
+            namespace SafeSharp.Library { enum AnyValue { A } }
+            namespace Other { enum AnyValue { A } }
+            """);
+
+        Assert.Contains(expected, Assert.Single(Errors(result)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -374,6 +398,7 @@ public class OwnerTypeArgumentTests
     [InlineData("Grow(a, 2);", "sealed class Pair<T, U> { }", "{ if (n > 0) { Grow(new Pair<T, T>(), n - 1); } }")]
     [InlineData("var c = new Chain0<int>();", "sealed class Pair<T, U> { }", "{ }", 27)]
     [InlineData("Grow(1, 2);", "", "{ if (n > 0) { var b = new T?[2]; b[0] = x; Grow<T?[]>(b, n - 1); } }")]
+    [InlineData("var c = new Cell(); Use(ref c);", "sealed class Pair<T, U> { } sealed class Cell { public int N; public void Put(int n) { N = n; } }", "{ } static void Use(ref Cell c) { c.Put(Drop()); } static int Drop() { Chain0<int>? d = null; return Clear(ref d); } static int Clear(ref Chain0<int>? d) { d = null; return 4; }", 14)]
     public void Too_many_or_too_large_types_are_too_complex(string use, string types, string grow = "{ }", int chain = 0)
     {
         string links = string.Join('\n', Enumerable.Range(0, chain).Select(i => $"sealed class Chain{i}<T> {{ public T? V; public Chain{i + 1}<Pair<T, T>>? N; }}"));
@@ -381,6 +406,158 @@ public class OwnerTypeArgumentTests
         var error = Assert.Single(Errors(Compile($"{use} return 0;", $"static void Grow<T>(T x, int n) {grow}", $"{types}\n{links}\nsealed class Chain{chain}<T> {{ }}")));
 
         Assert.Equal(DiagnosticCodes.ProgramTooComplex, error.Code);
+    }
+
+    /// <summary>Each level doubles the type: it consists of 510 types, and then of 1,022.</summary>
+    [Theory]
+    [InlineData(8, new string[0])]
+    [InlineData(9, new[] { "SS103 the program uses a type that consists of more than 1000 types" })]
+    public void Type_arguments_consist_of_at_most_1000_types(int levels, string[] expected)
+    {
+        string doubled = Enumerable.Range(0, levels).Aggregate("int", (type, _) => $"Pair<{type}, {type}>");
+
+        var errors = Errors(Compile($"{doubled}? p = null; return 0;", types: "sealed class Pair<T, U> { }"));
+
+        Assert.Equal(expected, errors.Select(e => $"{e.Code} {e.Message}"));
+    }
+
+    /// <summary>
+    /// Whether a call can replace an object is asked before the fields of its type are known to be too large or too many. Looking
+    /// at all of them can take all memory. Nothing below contains a cell, so "yes" means that the question was given up.
+    /// </summary>
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(9, true)]
+    public void A_type_with_a_field_of_a_too_large_type_can_contain_anything(int links, bool expected)
+    {
+        var (compilation, symbols, _) = Prepare($$"""
+            sealed class Cell { }
+            sealed class Pair<T, U> { }
+            {{string.Join('\n', Enumerable.Range(0, links).Select(i => $"sealed class Chain{i}<T> {{ public Chain{i + 1}<Pair<T, T>>? N; }}"))}}
+            sealed class Chain{{links}}<T> { }
+            static class Program { static void Main() { } }
+            """);
+        var chain = compilation.GetTypeByMetadataName("Chain0`1")!.Construct(compilation.GetSpecialType(SpecialType.System_Int32));
+
+        Assert.Equal(expected, symbols.CanContain(chain, symbols.ToMirType(compilation.GetTypeByMetadataName("Cell")!)));
+    }
+
+    /// <summary>
+    /// A struct with two fields of the struct inside it has twice as many values for each level, and looking at all of them took
+    /// seconds for 20 levels. The memory shows it at any speed: here it would be 256 times as much. No type has arguments, so no
+    /// limit for them ends it early.
+    /// </summary>
+    [Fact]
+    public void Comparing_nested_structs_looks_at_each_type_once()
+    {
+        AllocatedFor(levels: 2); // Everything that is only allocated once.
+
+        Assert.InRange((double)AllocatedFor(levels: 16) / AllocatedFor(levels: 8), 1, 8);
+
+        static long AllocatedFor(int levels)
+        {
+            string structs = string.Join('\n', Enumerable.Range(0, levels).Select(i => $"struct Two{i} {{ public Two{i + 1} A; public Two{i + 1} B; }}"));
+            var type = Prepare($"{structs} struct Two{levels} {{ }} static class Program {{ static void Main() {{ }} }}").Compilation.GetTypeByMetadataName("Two0");
+            long before = GC.GetAllocatedBytesForCurrentThread();
+
+            Assert.True(SubsetTypes.CanBeKey(type) && SubsetTypes.CanBeCompared(type));
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    /// <summary>
+    /// The first struct has types that double at each step, the second one 4,096 different ones. The first is no key either,
+    /// because of its last field, but SS103 says more about it.
+    /// </summary>
+    [Theory]
+    [InlineData("struct Link{0}<T> where T : unmanaged {{ public Link{1}<Two<T, T>> A; }}", "double")]
+    [InlineData("struct Link{0}<T> where T : unmanaged {{ public Link{1}<Two<T, int>> A; public Link{1}<Two<int, T>> B; }}", "int")]
+    public void Keys_that_consist_of_too_many_or_too_large_types_are_too_complex(string link, string last)
+    {
+        const int Links = 12;
+        string links = string.Join('\n', Enumerable.Range(0, Links).Select(i => string.Format(null, link, i, i + 1)));
+
+        var error = Assert.Single(Errors(Compile(
+            "System.Collections.Generic.HashSet<Link0<int>>? s = null; return 0;",
+            types: $"struct Two<T, U> where T : unmanaged where U : unmanaged {{ public byte V; }}\n{links}\nstruct Link{Links}<T> where T : unmanaged {{ public {last} V; }}")));
+
+        Assert.Equal(DiagnosticCodes.ProgramTooComplex, error.Code);
+    }
+
+    /// <summary>
+    /// Nothing uses the generic code, so the native program does not need the key, and the limits for the program do not find it.
+    /// The number of its first field is no key.
+    /// </summary>
+    [Theory]
+    [InlineData("sealed class Unused<T> { public System.Collections.Generic.HashSet<Key<char>>? S; }")]
+    [InlineData("sealed class Unused<T> { public System.Collections.Generic.Dictionary<Key<T>, int>? S; }", "where T : unmanaged")]
+    [InlineData("static class Unused { static void F<T>(T x) { var s = new System.Collections.Generic.HashSet<Key<char>>(); } }")]
+    public void Too_complex_keys_are_an_error_in_generic_code_that_nothing_uses(string unused, string constraint = "")
+    {
+        const int Links = 11;
+        string links = string.Join('\n', Enumerable.Range(0, Links).Select(i => $"struct Link{i}<T> where T : unmanaged {{ public Link{i + 1}<Two<T, int>> A; public Link{i + 1}<Two<int, T>> B; }}"));
+
+        var error = Assert.Single(Errors(Compile("return 0;", types: $$"""
+            struct Two<T, U> where T : unmanaged where U : unmanaged { public byte V; }
+            {{links}}
+            struct Link{{Links}}<T> where T : unmanaged { public int V; }
+            struct Key<T> where T : unmanaged { public double V; public Link0<T> A; }
+            {{unused.Replace("Unused<T>", $"Unused<T> {constraint}", StringComparison.Ordinal)}}
+            """)));
+
+        Assert.Equal(DiagnosticCodes.ProgramTooComplex, error.Code);
+        Assert.Contains("the keys of '", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// SS103 does not reject these keys. Only combinations of type arguments are limited, not structs, and the type arguments in the
+    /// second key consist of exactly 1,000 types.
+    /// </summary>
+    [Fact]
+    public void A_key_with_a_floating_point_number_deep_inside_is_no_key()
+    {
+        string links = string.Join('\n', Enumerable.Range(0, 1_010).Select(i => $"struct Link{i} {{ public Link{i + 1} F; }}"));
+        string hundredAndTen = Ten(Enumerable.Repeat(Ten(Enumerable.Repeat("int", 10)), 10));
+        string parameters = "ABCDEFGHIJ";
+
+        AssertIsNoKey("Link0", $"{links} struct Link1010 {{ public double V; }}");
+        AssertIsNoKey("Key", $$"""
+            struct Key { public {{Ten([.. Enumerable.Repeat(hundredAndTen, 9), "int"])}} F; }
+            struct {{Ten(parameters.Select(p => $"{p}"))}} {{string.Concat(parameters.Select(p => $"where {p} : unmanaged "))}} { public double V; }
+            """);
+
+        static string Ten(IEnumerable<string> arguments) => $"Ten<{string.Join(", ", arguments)}>";
+
+        static void AssertIsNoKey(string key, string types)
+        {
+            var error = Assert.Single(Errors(Compile($"System.Collections.Generic.HashSet<{key}>? s = null; return 0;", types: types)));
+
+            Assert.Equal(DiagnosticCodes.UnsupportedFeature, error.Code);
+            Assert.Contains("the keys must be integers", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Comparing two values of the struct would need an instruction for each of its 4,096 fields, and twice as many for each further level.</summary>
+    [Fact]
+    public void Nothing_that_uses_a_struct_with_too_many_fields_is_lowered()
+    {
+        string list = $"System.Collections.Generic.List<{string.Concat(Enumerable.Repeat("Two<", 12))}int{new string('>', 12)}>";
+        var (_, symbols, sink) = Prepare($"struct Two<T> where T : unmanaged {{ public T A; public T B; }} static class Program {{ static bool F({list} l) => l.Contains(l[0]); }}");
+
+        var methods = RoslynFrontend.LowerMethods(symbols, sink);
+
+        Assert.NotEmpty(symbols.LargeTypes);
+        Assert.DoesNotContain(methods, m => m.Name.Contains(".Contains(", StringComparison.Ordinal));
+    }
+
+    private static (Compilation Compilation, ProgramSymbols Symbols, DiagnosticSink Sink) Prepare(string types)
+    {
+        var tree = CSharpProgram.Parse(SourceText.From(types), "p.cs");
+        var compilation = CSharpProgram.Create(tree);
+        var sink = new DiagnosticSink("p.cs");
+        var valid = SubsetValidation.Run(compilation, tree, sink)!;
+        return (compilation, new ProgramSymbols(compilation, valid.Types, valid.Bodies), sink);
     }
 
     /// <summary>
