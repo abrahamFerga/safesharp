@@ -10,8 +10,9 @@
 # ignores, and checks the SHA-256 of each copy. The values come from docs/toolchain-lock.json (linuxX64). The compiler
 # finds the tools only through SAFESHARP_LLVM_BIN; it never searches the NuGet cache, whose copy is not checked.
 #
-# Needs the .NET SDK of global.json as `dotnet` (tools/cloud/setup.sh installs it on a cloud VM), coreutils and grep.
-# Changes nothing outside the repository and the NuGet cache.
+# Needs the .NET SDK of global.json as `dotnet` (tools/cloud/setup.sh installs it on a cloud VM), coreutils, grep, sed
+# and the system's libz.so.1, which opt and llc load; `test` also needs prlimit of util-linux. Changes nothing outside
+# the repository and the NuGet cache.
 
 set -euo pipefail
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
@@ -97,7 +98,10 @@ if [ "${1:-}" = test ]; then
   # uses, the kernel ignores the limit, except that exactly 1 byte makes it abort the dump (fs/coredump.c). With a
   # plain pattern such as `core`, 1 byte is below the page that the ELF dumper needs at least, so no file is written
   # either. bash's ulimit -c counts in blocks of 1024 or 512 bytes and cannot set 1 byte; prlimit of util-linux can.
-  # Soft and hard, so that nothing started by the tests raises it again.
+  # Soft and hard, so that no unprivileged process started by the tests can raise it again. A process with
+  # CAP_SYS_RESOURCE, such as root on a cloud VM, still could; nothing in the tests does, since they set only the stack,
+  # address-space and data limits. Without that capability a hard limit of 0 cannot be raised to 1 either, and then the
+  # tests do not run.
   command -v prlimit >/dev/null || fail "prlimit (util-linux) is needed to set the core file size limit to 1 byte"
   prlimit --pid $$ --core=1:1 \
     || fail "cannot set the core file size limit to 1 byte; a hard limit below 1 cannot be raised, and a piped core_pattern ignores 0"

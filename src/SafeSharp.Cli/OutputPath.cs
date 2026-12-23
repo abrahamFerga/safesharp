@@ -2,8 +2,10 @@ namespace SafeSharp.Cli;
 
 /// <summary>
 /// What the output path may name (ADR-0015, "Invariants"). Publishing writes the output to a temporary file next to the
-/// path and renames it over the path, and a rename replaces whatever the path names. So the path must name a regular file
-/// or nothing, and on Linux, where a rename also replaces an open file, it must not name the source.
+/// path and renames it over the path. On Linux that rename replaces a file of any type except a directory, so a FIFO,
+/// a socket or a device would become a regular file. So the path must name a regular file or nothing, and on Linux,
+/// where a rename also replaces an open file, it must not name the source. <see cref="Check"/> says what each
+/// host did.
 /// </summary>
 internal static class OutputPath
 {
@@ -20,9 +22,11 @@ internal static class OutputPath
     /// delete sharing.</item>
     /// <item>On both hosts, a path whose existing file is not a regular file: a directory, a device, a FIFO or named pipe,
     /// a socket. On Linux the rename replaced such a file with a regular file, except a directory, onto which it fails
-    /// with EISDIR. On Windows it failed with a message about the temporary file, except for the file of a Unix domain
-    /// socket and the files that WSL makes for a FIFO and for devices, which it replaced with a regular file, exiting
-    /// with 0. On Linux, <c>stat</c> follows every symbolic link in the path, so a link to a device is refused.
+    /// with EISDIR. On Windows, for a device or a named pipe, the command failed before the rename, when it created the
+    /// temporary file, with a message about that file; on a folder the rename failed with "Access to the path is
+    /// denied."; the file of a Unix domain socket and the files that WSL makes for a FIFO and for devices were replaced
+    /// with a regular file, and the command exited with 0. On Linux, <c>stat</c> follows every symbolic link in the
+    /// path, so a link to a device is refused.
     /// On Windows the path is judged by its spelling (<see cref="WindowsDevice"/>), then by its entry in its folder
     /// (<see cref="WindowsKind"/>), which is read without opening the file: the attributes of a link are its own, so a
     /// directory link or a junction counts as a folder, and the reparse tag tells the file of a Unix domain socket and the

@@ -290,10 +290,11 @@ public class ReviewRegressionTests
     }
 
     /// <summary>
-    /// The rename replaces whatever the output path names. Run as root, a character device, a FIFO and /dev/null each
-    /// became a regular file that held the output, and the command exited with 0 (found by the review of the merge of
-    /// steps 4, 7 and 8 of ADR-0015). Every command that takes -o refuses a path whose existing file is not a regular file,
-    /// after following symbolic links, before anything is written; the special file and the folder stay as they were.
+    /// The rename replaces a FIFO, a socket, a device or a link that the output path names, and fails on a folder
+    /// (EISDIR). Run as root, a character device, a FIFO and /dev/null each became a regular file that held the output,
+    /// and the command exited with 0 (found by the review of the merge of steps 4, 7 and 8 of ADR-0015). Every command
+    /// that takes -o refuses a path whose existing file is not a regular file, after following symbolic links, before
+    /// anything is written; the special file and the folder stay as they were.
     /// </summary>
     [Theory]
     [InlineData("emit-mir", "character device")]
