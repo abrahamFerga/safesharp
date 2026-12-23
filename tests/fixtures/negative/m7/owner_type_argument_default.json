@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_default",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "only 'T?' includes",
+  "expectedReason": "the default value of a class is null, which T does not include"
+}

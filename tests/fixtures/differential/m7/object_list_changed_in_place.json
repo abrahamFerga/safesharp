@@ -1,0 +1,10 @@
+{
+  "id": "object_list_changed_in_place",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "1017\r\n1033\r\n143\r\n4\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "an element that is lent for changing is changed where it is"
+}

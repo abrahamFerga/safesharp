@@ -1,0 +1,10 @@
+{
+  "id": "object_list_sort",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "'System.Collections.Generic.List<Item>.Sort()' for objects of class 'Item'; they have no order",
+  "expectedReason": "the member only works for values"
+}

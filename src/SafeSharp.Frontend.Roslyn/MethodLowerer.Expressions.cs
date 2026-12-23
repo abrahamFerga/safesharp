@@ -15,18 +15,64 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerValue(IOperation operation, MirType type)
     {
         var value = LowerValue(operation);
-        if (!type.IsOwner || type == TypeOf(operation))
+        var actual = TypeOf(operation);
+        if (!type.IsOwner || type == actual)
         {
             return value;
         }
 
-        if (value is MirOperand.Move owner)
+        if (value is not MirOperand.Move owner)
         {
-            return Evaluate(type, type.IsNullable ? new MirRvalue.Wrap(owner.Source) : new MirRvalue.Unwrap(owner.Source), SpanOf(operation));
+            Report(
+                DiagnosticCodes.MayBeNull,
+                DefaultedParameter(operation) is { } parameter
+                    ? $"the default value of '{parameter.Name}' can be null, which only '{parameter.Name}?' includes"
+                    : "null is used where an object is needed; only a type with '?' includes null",
+                operation);
+        }
+        else if (KeepsTypeArguments(actual, type, operation))
+        {
+            return Evaluate(type, type.IsNullable ? new MirRvalue.Wrap(owner.Source) : new MirRvalue.Unwrap(owner.Source, IsTrusted(operation)), SpanOf(operation));
         }
 
-        Report(DiagnosticCodes.MayBeNull, "null is used where an object is needed; only a type with '?' includes null", operation);
         return Read(NewTemporary(type), type);
+
+        // The official compiler converts default to the type parameter.
+        static ITypeParameterSymbol? DefaultedParameter(IOperation value) => value switch
+        {
+            IDefaultValueOperation => value.Type as ITypeParameterSymbol,
+            IConversionOperation { IsImplicit: true, Operand: var operand } => DefaultedParameter(operand),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Whether two types differ at most in whether they can be null themselves. C# also converts a <c>Box&lt;Person&gt;</c>
+    /// into a <c>Box&lt;Person?&gt;</c> and back, with a warning. Something could then store null where an object is
+    /// expected, so this is an error, see ADR-0021.
+    /// </summary>
+    private bool KeepsTypeArguments(MirType? from, MirType? to, IOperation operation)
+    {
+        if (from is not { IsOwner: true } || to is not { IsOwner: true } || Itself(from) == Itself(to))
+        {
+            return true;
+        }
+
+        Report(
+            DiagnosticCodes.MayBeNull,
+            $"'{operation.Syntax}' is a '{Name(Itself(from))}', but this needs a '{Name(Itself(to))}'; the '?' of a type argument cannot change, because null could then be used as an object",
+            operation);
+        return false;
+
+        static MirType Itself(MirType type) => type.IsNullable ? type.Element! : type;
+
+        string Name(MirType type) => type.Kind switch
+        {
+            MirTypeKind.Owner => _symbols.Classes[type.Class.Index].Name,
+            MirTypeKind.Nullable => $"{Name(type.Element!)}?",
+            MirTypeKind.Array => $"{Name(type.Element!)}[]",
+            _ => type.ToString(),
+        };
     }
 
     /// <summary>
@@ -52,7 +98,7 @@ internal sealed partial class MethodLowerer
             case IPropertyReferenceOperation { Property: var property } reference when IsLength(property):
                 return LowerLength(reference);
 
-            case var _ when _symbols.Effects.IsLending(operation):
+            case var _ when _effects.IsLending(operation):
                 return LowerRead(operation); // Reports that the object cannot be given away.
 
             case IPropertyReferenceOperation { Property: var property } reference when IsComputed(property):
@@ -171,9 +217,11 @@ internal sealed partial class MethodLowerer
         MirRvalue read;
         if (IsLentObject(place))
         {
-            string reason = operation is ILocalReferenceOperation { Local: var borrower } && _symbols.Effects.BorrowsFromArray(borrower)
+            string reason = operation is ILocalReferenceOperation { Local: var borrower } && _effects.BorrowsFromArray(borrower)
                 ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
-                : "its object is only lent to this method; use it here, or pass it on with 'in'";
+                : _effects.CollectionOf(operation) is not { } collection ? "its object is only lent to this method; use it here, or pass it on with 'in'"
+                : $"its object stays in the {StandardLibrary.FindClass(collection)!.Name}; use it here"
+                    + (StandardLibrary.FindTaker(collection) is { } taker ? $", or take it out with '{taker}'" : ", or keep the objects in a Stack, Queue or array to take them out");
             Report(DiagnosticCodes.MoveOutOfBorrow, $"'{operation.Syntax}' cannot be given away, because {reason}", operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
@@ -265,7 +313,7 @@ internal sealed partial class MethodLowerer
             return null;
         }
 
-        if (assignment.Target is ILocalReferenceOperation { Local: var local } && _symbols.Effects.IsLentLocal(local))
+        if (assignment.Target is ILocalReferenceOperation { Local: var local } && _effects.IsLentLocal(local))
         {
             LowerMoveOn(assignment, local);
             return null;
@@ -275,9 +323,10 @@ internal sealed partial class MethodLowerer
         if (assignment.Target is IPropertyReferenceOperation { Property: var property } reference && IsComputed(property))
         {
             var access = PrepareAccess(reference, assignment.Value);
-            var assigned = LowerValue(assignment.Value);
+            var setter = access.Property.SetMethod!;
+            var assigned = LowerValue(assignment.Value, ToMirType(setter.Parameters[^1].Type));
             EndGuards(mark);
-            CallAccessor(access, access.Property.SetMethod!, assigned);
+            CallAccessor(access, setter, assigned);
             EndTemporaries(mark);
             return assigned;
         }
@@ -460,7 +509,7 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerConditionalValue(IConditionalOperation conditional)
     {
         var type = TypeOf(conditional);
-        if (type.IsOwner && _symbols.Effects.Classify(conditional) is Handover.Lends or Handover.LendsShared)
+        if (type.IsOwner && _effects.Classify(conditional) is Handover.Lends or Handover.LendsShared)
         {
             _sink.Unsupported("a conditional expression that lends an object", conditional.Syntax.GetLocation());
             return Read(NewTemporary(type), type);

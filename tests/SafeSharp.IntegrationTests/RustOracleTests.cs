@@ -91,6 +91,14 @@ public class RustOracleTests
 
         var errors = Run.Result(id);
 
+        if (fixture.IsPermissive)
+        {
+            // A receiver or target that C# loads early. SafeSharp keeps it in its place, and Rust borrows it.
+            Assert.Equal(("reject", "accept"), (fixture.RustExpected, fixture.SafeSharpExpected));
+            Assert.Equal("E0499", Assert.Single(errors).Code);
+            return;
+        }
+
         if (fixture.RustExpected == "reject")
         {
             // One intended mistake per fixture, so one error.

@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_index_out_of_range_inside",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "3\r\n",
+  "expectedReason": "the inner index is too large"
+}

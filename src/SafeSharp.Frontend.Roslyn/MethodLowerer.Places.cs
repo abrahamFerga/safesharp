@@ -35,11 +35,11 @@ internal sealed partial class MethodLowerer
     private bool IsPlace(IOperation operation) => operation switch
     {
         ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IArrayElementReferenceOperation => true,
-        _ when ReturnsReference(operation) || _symbols.Effects.IsLending(operation) => true,
+        _ when ReturnsReference(operation) || _effects.IsLending(operation) => true,
         IFieldReferenceOperation { Instance: { } container } => container.Type?.TypeKind == TypeKind.Class || IsPlace(container),
 
         // The value of a property is a copy. Nothing can copy an owner, so using such a property borrows its field.
-        IPropertyReferenceOperation { Property: var property } => !IsComputed(property) && SubsetTypes.IsOwner(property.Type),
+        IPropertyReferenceOperation { Property: var property } => !IsComputed(property) && _effects.IsOwner(property.Type),
         _ => false,
     };
 
@@ -54,7 +54,7 @@ internal sealed partial class MethodLowerer
             case { ConstantValue: { HasValue: true, Value: not null } }:
                 return LowerCopy(operation); // A constant has a name, but no variable.
 
-            case var _ when _symbols.Effects.IsLending(operation):
+            case var _ when _effects.IsLending(operation):
                 return LowerLentPlace(operation);
 
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver }:
@@ -118,7 +118,7 @@ internal sealed partial class MethodLowerer
     private Place LowerObject(IOperation operation)
     {
         var place = LowerPlace(operation);
-        return TypeOf(place) is { IsNullable: true } ? place.NonNull(NullTest.IsAsserted(operation)) : place;
+        return TypeOf(place) is { IsNullable: true } ? place.NonNull(isAsserted: !_isOfLibrary && NullTest.IsAsserted(operation), isTrusted: IsTrusted(operation)) : place;
     }
 
     private Place LowerField(IOperation container, IFieldSymbol field) =>
@@ -162,6 +162,11 @@ internal sealed partial class MethodLowerer
             RequireWritable(place, operation);
         }
 
+        if (!KeepsTypeArguments(TypeOf(place), reference.Referent, operation))
+        {
+            return new MirRvalue.Borrow(NewTemporary(reference.Referent), isExclusive, IsLent: reference.IsLent);
+        }
+
         // Nothing can store anything through a lent reference to the whole object.
         bool isWidened = reference.Referent.IsNullable && TypeOf(place) is { IsNullable: false };
         if (isWidened && isExclusive && !reference.IsLent)
@@ -172,7 +177,7 @@ internal sealed partial class MethodLowerer
                 operation);
         }
 
-        return new MirRvalue.Borrow(ToReferent(place, reference), isExclusive, isWidened, reference.IsLent);
+        return new MirRvalue.Borrow(ToReferent(place, reference, operation), isExclusive, isWidened, reference.IsLent);
     }
 
     /// <summary>
@@ -190,7 +195,7 @@ internal sealed partial class MethodLowerer
     {
         // Also in the object of which a part is taken: n = (b ? n : m)!.Next.
         if (assignment.Value.DescendantsAndSelf().FirstOrDefault(o => o is IConditionalOperation or ICoalesceOperation
-                && SubsetTypes.IsOwner(o.Type) && _symbols.Effects.Classify(o) is Handover.Lends or Handover.LendsShared) is { } conditional)
+                && _effects.IsOwner(o.Type) && _effects.Classify(o) is Handover.Lends or Handover.LendsShared) is { } conditional)
         {
             _sink.Unsupported("a conditional expression that lends an object", conditional.Syntax.GetLocation());
             return;
@@ -206,7 +211,11 @@ internal sealed partial class MethodLowerer
         var reference = _variables[local];
         var type = _locals[reference.Index].Type;
         var place = LowerPlace(assignment.Value);
-        if (type.Referent.IsNullable != TypeOf(place) is { IsNullable: true })
+        if (!KeepsTypeArguments(TypeOf(place), type.Referent, assignment.Value))
+        {
+            // Reported.
+        }
+        else if (type.Referent.IsNullable != TypeOf(place) is { IsNullable: true })
         {
             _sink.Unsupported(
                 $"moving '{local.Name}' on to a part that {(type.Referent.IsNullable ? "cannot" : "can")} be null; declare it with the type of that part",
@@ -236,8 +245,14 @@ internal sealed partial class MethodLowerer
     /// The place as a reference of this type sees it. C# does not check for null here, so a claim in the source is not
     /// enough.
     /// </summary>
-    private Place ToReferent(Place place, MirType reference) =>
-        !reference.Referent.IsNullable && TypeOf(place) is { IsNullable: true } ? place.NonNull(isReferenced: true) : place;
+    private Place ToReferent(Place place, MirType reference, IOperation operation) =>
+        !reference.Referent.IsNullable && TypeOf(place) is { IsNullable: true } ? place.NonNull(isReferenced: true, isTrusted: IsTrusted(operation)) : place;
+
+    /// <summary>
+    /// Whether the library says with <c>!</c> that an expression has an object. There this is a proof, because the library
+    /// keeps track of the slots that have an element. The native program still checks it, see ADR-0021.
+    /// </summary>
+    private bool IsTrusted(IOperation operation) => _isOfLibrary && NullTest.IsAsserted(operation);
 
     /// <summary>Lets a reference move on to a part of what it refers to. Validation checked where the new place starts.</summary>
     private void LowerRebind(ISimpleAssignmentOperation assignment)
@@ -251,7 +266,11 @@ internal sealed partial class MethodLowerer
             _sink.Unsupported("assignment of a reference to a place that cannot be null to one that can", assignment.Syntax.GetLocation());
         }
 
-        _current.Statements.Add(new MirStatement.Rebind(reference, ToReferent(place, type), SpanOf(assignment.Value)));
+        if (KeepsTypeArguments(TypeOf(place), type.Referent, assignment.Value))
+        {
+            _current.Statements.Add(new MirStatement.Rebind(reference, ToReferent(place, type, assignment.Value), SpanOf(assignment.Value)));
+        }
+
         EndTemporaries(mark);
     }
 
@@ -314,16 +333,16 @@ internal sealed partial class MethodLowerer
     /// <param name="isItself">Whether C# also loads the object that the place itself holds.</param>
     private void Guard(Place place, IOperation operation, bool isItself, params IEnumerable<IOperation?> following)
     {
-        if (!following.Any(f => f is not null && _symbols.Effects.MayReplaceOwner(f)))
-        {
-            return;
-        }
-
         for (int length = isItself ? place.Path.Length : place.Path.Length - 1; length >= 0; length--)
         {
             var container = place.Prefix(length);
-            if (TypeOf(container) is { IsOwner: true } && container.WithoutNonNull() == container)
+            if (TypeOf(container) is { IsOwner: true } owner && container.WithoutNonNull() == container)
             {
+                if (!following.Any(f => f is not null && _effects.MayReplaceOwner(f, t => _symbols.CanContain(_arguments.Apply(t), owner))))
+                {
+                    return;
+                }
+
                 var guard = NewTemporary(MirType.Hold);
                 Assign(guard, new MirRvalue.Hold(container), SpanOf(operation));
                 _open.Add((guard.Root, IsGuard: true));

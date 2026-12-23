@@ -1,0 +1,10 @@
+{
+  "id": "object_stack_popped_while_peeked",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 23,
+  "rustExpected": "reject",
+  "expectedReason": "the object that is lent leaves the stack"
+}

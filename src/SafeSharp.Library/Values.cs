@@ -6,15 +6,15 @@ namespace SafeSharp.Library;
 /// </summary>
 internal static class Values
 {
+    /// <summary>Whether T is a type of objects, which have to be freed. All other methods here are only for values.</summary>
+    public static bool IsOwner<T>() => true;
+
     /// <summary>Whether the values are equal for EqualityComparer&lt;T&gt;.Default of .NET.</summary>
-    public static bool AreEqual<T>(T left, T right)
-        where T : unmanaged => false;
+    public static bool AreEqual<T>(T left, T right) => false;
 
     /// <summary>A number that is the same for equal values, and different for most others.</summary>
-    public static ulong Hash<T>(T value)
-        where T : unmanaged => 0;
+    public static ulong Hash<T>(T value) => 0;
 
     /// <summary>Whether the first value comes before the second one for Comparer&lt;T&gt;.Default of .NET.</summary>
-    public static bool IsLess<T>(T left, T right)
-        where T : unmanaged => false;
+    public static bool IsLess<T>(T left, T right) => false;
 }

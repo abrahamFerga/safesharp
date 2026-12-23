@@ -1,0 +1,9 @@
+{
+  "id": "object_queue_members",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 30,
+  "expectedOutput": "1 2 3 4:40 5:50 6:60 7:70 4\r\n4:40 5:50 6:60 7:70 8:80 5\r\n41\r\n11:110 21:210 9:90 12:120 22:220 6:54 13:130 23:230 20:200 14:140 24:240 11\r\n0\r\n30:300 31:310 2\r\n",
+  "expectedReason": "every member of a queue that supports objects moves, lends or frees them, also when its elements continue at the start of the array"
+}

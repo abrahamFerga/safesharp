@@ -1,0 +1,10 @@
+{
+  "id": "object_list_nullability_changed_in_result",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 20,
+  "diagnosticConstruct": "the '?' of a type argument cannot change",
+  "expectedReason": "the caller would not expect null"
+}

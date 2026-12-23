@@ -1,0 +1,10 @@
+{
+  "id": "object_list_element_assigned_to_another",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 21,
+  "rustExpected": "reject",
+  "expectedReason": "two elements would own the object"
+}

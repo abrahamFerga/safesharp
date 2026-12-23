@@ -16,6 +16,9 @@ internal sealed class StandardLibrary
 {
     private const string SourcePrefix = "library/";
 
+    /// <summary>No program has this name, see <see cref="CSharpProgram"/>.</summary>
+    private const string AssemblyName = "SafeSharp.Library";
+
     /// <summary>The names of the types, each of which has its own file. Most programs use none of them.</summary>
     private static readonly FrozenSet<string> Names = typeof(StandardLibrary).Assembly.GetManifestResourceNames()
         .Where(n => n.StartsWith(SourcePrefix, StringComparison.Ordinal))
@@ -32,7 +35,7 @@ internal sealed class StandardLibrary
     private StandardLibrary()
     {
         var compilation = CreateCompilation();
-        var sink = new DiagnosticSink("SafeSharp.Library");
+        var sink = new DiagnosticSink(AssemblyName);
         var types = new List<INamedTypeSymbol>();
         var bodies = new List<MethodBody>();
         foreach (var tree in compilation.SyntaxTrees)
@@ -53,7 +56,7 @@ internal sealed class StandardLibrary
         _references = compilation.SourceModule.ReferencedAssemblySymbols.ToImmutableHashSet<ISymbol>(SymbolEqualityComparer.Default);
         Types = [.. types];
         Bodies = [.. bodies];
-        Effects = new MethodEffects(Bodies);
+        Effects = new ProgramEffects(compilation, Bodies, isLibrary: true);
         _public = types
             .Where(t => t.DeclaredAccessibility == Accessibility.Public)
             .SelectMany(t => t.GetMembers().Where(m => m.DeclaredAccessibility == Accessibility.Public).Prepend(t))
@@ -68,7 +71,7 @@ internal sealed class StandardLibrary
 
     public ImmutableArray<MethodBody> Bodies { get; }
 
-    public MethodEffects Effects { get; }
+    public ProgramEffects Effects { get; }
 
     /// <summary>The definitions that programs can use, without the members that they cannot.</summary>
     public IEnumerable<ISymbol> PublicSymbols => _public.Values;
@@ -119,7 +122,24 @@ internal sealed class StandardLibrary
             return null; // Of the program, or of the library itself.
         }
 
-        var type = method.ContainingType;
+        return RejectElements(method.ContainingType, method);
+    }
+
+    /// <param name="type">A result of <see cref="FindClass"/>, or the type of .NET.</param>
+    /// <param name="method">A member of the type.</param>
+    public static string? RejectElements(INamedTypeSymbol type, IMethodSymbol method)
+    {
+        if (SubsetTypes.IsOwner(type.TypeArguments.LastOrDefault()) && (type.Name, method.Name) is ("Dictionary", "ItemAt"))
+        {
+            return "foreach with a KeyValuePair for each object of a dictionary, because a struct cannot contain an object; use 'var (key, value)' as the variables";
+        }
+
+        if (SubsetTypes.IsOwner(type.TypeArguments.LastOrDefault()) && RejectObjects(type.Name, method) is { } reason)
+        {
+            string element = type.TypeArguments[^1].ToDisplayString();
+            return $"'{method.ToDisplayString()}' for {(type.TypeArguments[^1] is ITypeParameterSymbol ? $"elements of type '{element}', which can stand for a class" : $"objects of class '{element}'")}; {reason}";
+        }
+
         (bool isSupported, string needed) = (type.Name, method.Name) switch
         {
             ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
@@ -129,6 +149,37 @@ internal sealed class StandardLibrary
         };
         return isSupported ? null : $"'{method.ToDisplayString()}', because the elements are not {needed}";
     }
+
+    /// <summary>
+    /// Why a member only supports elements that are values, or null. It would copy an object or compare it. C# has no way to
+    /// say this in the declaration of the member, so the library relies on this table, see ADR-0021.
+    /// </summary>
+    private static string? RejectObjects(string type, IMethodSymbol method) => (type, method.Name) switch
+    {
+        ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
+            "it compares objects by identity, and no object that can be passed is in the collection; compare their values in a loop",
+        ("List", "Sort") => "they have no order",
+        ("List" or "Stack" or "Queue", "ToArray") => "it would copy every object",
+        ("Stack" or "Queue", "TryPeek") => "it would have to lend an object through 'out'; use 'Count' and 'Peek'",
+        ("Dictionary", "TryGetValue") => "it would have to lend an object through 'out'; use 'ContainsKey' and the indexer",
+        _ => null,
+    };
+
+    /// <summary>What a program can call to take an object out of a collection that lends it, or null.</summary>
+    public static string? FindTaker(ITypeSymbol? type) => FindClass(type)?.Name switch
+    {
+        "Stack" => "Pop",
+        "Queue" => "Dequeue",
+        "Dictionary" => "Remove(key, out var value)",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Whether a method gives an element through its <c>out</c> parameter exactly when it returns true. The variable of the
+    /// caller then has an object, if null is not an element. .NET says so with <c>[MaybeNullWhen(false)]</c>.
+    /// </summary>
+    public static bool GivesElementIfTrue(IMethodSymbol method) => (FindClass(method.ContainingType)?.Name, method.Name, method.Parameters.Length) is
+        ("Stack", "TryPop", 1) or ("Queue", "TryDequeue", 1) or ("Dictionary", "Remove", 2);
 
     /// <summary>How a method of the library itself ends the program, or null.</summary>
     public static MirFailure? FindFailure(IMethodSymbol method) =>
@@ -141,6 +192,12 @@ internal sealed class StandardLibrary
     /// <summary>Whether the symbol is declared in the library. Nobody can have such a symbol before the library is loaded.</summary>
     public static bool Contains(ISymbol symbol) =>
         Loaded.IsValueCreated && SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, Instance._assembly);
+
+    /// <summary>
+    /// Whether the symbol is declared in the source of the library, also while it is loaded. Some rules are different there:
+    /// it knows which of its members are only used with values, and which places have an object, see ADR-0021.
+    /// </summary>
+    public static bool IsDeclaredIn(ISymbol symbol) => symbol.ContainingAssembly is ISourceAssemblySymbol { Name: AssemblyName };
 
     private static string SignatureOf(ISymbol definition) =>
         DocumentationCommentId.CreateDeclarationId(definition) ?? throw new InvalidOperationException($"'{definition}' has no identifier.");
@@ -166,7 +223,8 @@ internal sealed class StandardLibrary
     /// take most of the time that the library costs.
     /// </summary>
     public static CSharpCompilation CreateCompilation() => CSharpProgram.Create([.. ReadSources().Select(s => CSharpProgram.Parse(s, "library.cs"))])
-        .WithOptions(CSharpProgram.Options.WithOutputKind(OutputKind.DynamicallyLinkedLibrary));
+        .WithOptions(CSharpProgram.Options.WithOutputKind(OutputKind.DynamicallyLinkedLibrary))
+        .WithAssemblyName(AssemblyName);
 
     /// <summary>One text for each type, in the order of their names.</summary>
     public static ImmutableArray<SourceText> ReadSources()

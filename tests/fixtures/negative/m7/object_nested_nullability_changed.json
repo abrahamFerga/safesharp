@@ -1,0 +1,9 @@
+{
+  "id": "object_nested_nullability_changed",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 21,
+  "expectedReason": "null could get into the inner lists"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "object_list_tree_of_children",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "expectedOutput": "6564\r\n17565\r\n3830\r\n",
+  "expectedReason": "objects own lists and dictionaries of objects of their own class"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "object_stack_try_pop_discard",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 9,
+  "expectedOutput": "True\r\n2\r\nTrue\r\n1\r\nFalse\r\nTrue\r\nFalse\r\nTrue\r\nTrue\r\n0\r\n",
+  "expectedReason": "an object that nothing keeps is freed after the call, and a variable can be used again"
+}

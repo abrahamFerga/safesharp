@@ -60,12 +60,13 @@ public static class OwnershipAnalysis
 
     /// <summary>A part of an object from which the owner was moved, and which has not been assigned since.</summary>
     /// <param name="Name">How messages name the part: as C# writes it, in quotes, or a description.</param>
+    /// <param name="Type">The type of the value that was moved.</param>
     /// <param name="Partial">Whether this is only so on some path.</param>
     /// <param name="Holder">
     /// The local that has the moved value now, if there is only one. If it turns out to be null, then C# also has null in
     /// the part.
     /// </param>
-    private sealed record MovedPart(string Name, SourceSpan MovedAt, bool Partial = false, LocalId? Holder = null)
+    private sealed record MovedPart(string Name, MirType Type, SourceSpan MovedAt, bool Partial = false, LocalId? Holder = null)
     {
         public static MovedPart Join(MovedPart a, MovedPart b)
         {
@@ -347,7 +348,7 @@ public static class OwnershipAnalysis
             {
                 string name = MirFacts.Describe(program, method, take.Place) is { } described ? $"'{described}'" : Unnamed(method.Locals[take.Place.Root.Index].Type, take.Place);
                 ForgetParts(take.Place);
-                Record(take.Place, new MovedPart(name, span, Holder: assign.Destination.Root));
+                Record(take.Place, new MovedPart(name, method.Locals[assign.Destination.Root.Index].Type, span, Holder: assign.Destination.Root));
             }
         }
 
@@ -550,7 +551,7 @@ public static class OwnershipAnalysis
 
             foreach (var (_, part) in PartsOf(owner).Where(p => place.IsWithin(p.Key)))
             {
-                ReportMoved(part.Name, part.MovedAt, part.Partial, span);
+                ReportMoved(part.Name, part.Type, part.MovedAt, part.Partial, span);
             }
 
             if (!IsTracked(method.Locals[owner.Index]))
@@ -573,12 +574,16 @@ public static class OwnershipAnalysis
                 return;
             }
 
-            ReportMoved($"'{name}'", at, state.Partial, IsVariable(owner) ? span : null);
+            ReportMoved($"'{name}'", method.Locals[owner.Index].Type, at, state.Partial, IsVariable(owner) ? span : null);
         }
 
-        private void ReportMoved(string name, SourceSpan at, bool isPartial, SourceSpan? span)
+        private void ReportMoved(string name, MirType type, SourceSpan at, bool isPartial, SourceSpan? span)
         {
-            string move = $"moved at line {at.StartLine}, column {at.StartColumn}";
+            var owner = type.IsNullable ? type.Element! : type;
+            string move = $"moved at line {at.StartLine}, column {at.StartColumn}"
+                + (owner.Kind == MirTypeKind.Owner && program.Classes[owner.Class.Index].TypeParameter is { } parameter
+                    ? $"; '{parameter}' can stand for a class, so its values are moved; to copy them, declare 'where {parameter} : unmanaged'"
+                    : "");
             if (isPartial)
             {
                 Report(DiagnosticCodes.MaybeMoved, $"{name} may not own an object here; it can be {move}", span);
@@ -599,7 +604,7 @@ public static class OwnershipAnalysis
                 throw new InvalidOperationException($"{method.Name}: {code} without a source location: {message}");
             }
 
-            diagnostics.Add(new CompilerDiagnostic(code, DiagnosticSeverity.Error, message, span));
+            diagnostics.Add(new CompilerDiagnostic(code, DiagnosticSeverity.Error, message, span) { Method = method.Id });
         }
     }
 }

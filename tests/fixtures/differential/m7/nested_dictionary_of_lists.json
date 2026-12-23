@@ -1,0 +1,10 @@
+{
+  "id": "nested_dictionary_of_lists",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedOutput": "3\r\n3\r\n2\r\n71\r\n200\r\n397\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "objects are grouped in lists that a dictionary owns"
+}

@@ -1,0 +1,11 @@
+{
+  "id": "object_list_element_given_away",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 22,
+  "diagnosticConstruct": "'list[0]' cannot be given away, because its object stays in the List",
+  "rustExpected": "reject",
+  "expectedReason": "two lists would own the object"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "object_list_nullable_elements",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 83,
+  "expectedOutput": "30\r\n-2--3\r\n62\r\nTrue\r\n4\r\nTrue\r\n60\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "null is an element like any other if the type argument says so"
+}

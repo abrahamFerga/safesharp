@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using SafeSharp.IR;
 
@@ -85,12 +86,12 @@ internal sealed partial class MethodLowerer
         var symbol = declarator.Symbol;
         var value = declarator.Initializer?.Value;
         var type = TypeOf(symbol, value);
-        bool isLent = _symbols.Effects.IsLentLocal(symbol);
+        bool isLent = _effects.IsLentLocal(symbol);
         if (symbol.RefKind != RefKind.None || isLent)
         {
             int mark = _open.Count;
             var borrowed = value!;
-            if (symbol.RefKind != RefKind.None && borrowed is ILocalReferenceOperation { Local: var lent } && _symbols.Effects.IsLentLocal(lent))
+            if (symbol.RefKind != RefKind.None && borrowed is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent))
             {
                 ReportLentVariable(lent, "no reference to the variable itself can be declared", borrowed);
             }
@@ -99,7 +100,7 @@ internal sealed partial class MethodLowerer
             // See ADR-0025.
             type = isLent
                 ? MirType.Reference(type, isExclusive: _exclusiveLentLocals.Contains(symbol), isLent: true)
-                : MirType.Reference(type, isExclusive: symbol.RefKind == RefKind.Ref && (!_symbols.Effects.IsWalker(symbol) || _lendsExclusively));
+                : MirType.Reference(type, isExclusive: symbol.RefKind == RefKind.Ref && (!_effects.IsWalker(symbol) || _lendsExclusively));
             var borrow = LowerBorrow(borrowed, type);
             EndGuards(mark);
             KeepTemporaries(mark);
@@ -184,7 +185,7 @@ internal sealed partial class MethodLowerer
     private MirRvalue Lend(IOperation returned)
     {
         bool isExclusive = ReturnType.Kind == MirTypeKind.ExclusiveReference;
-        switch (_symbols.Effects.Classify(returned))
+        switch (_effects.Classify(returned))
         {
             case Handover.Null when !ReturnType.Referent.IsNullable:
                 Report(DiagnosticCodes.MayBeNull, "null is used where an object is needed; only a type with '?' includes null", returned);
@@ -338,13 +339,25 @@ internal sealed partial class MethodLowerer
 
         for (int i = 0; i < variables.Length; i++)
         {
-            if (variables[i] is { } borrower && _symbols.Effects.IsLentLocal(borrower))
+            if (variables[i] is { } borrower && _effects.IsLentLocal(borrower))
             {
                 // Each round borrows the next element, in the way in which the loop uses it.
-                var elementType = TypeOf(elements)!.Element!;
                 bool isExclusive = changes && _exclusiveLentLocals.Contains(borrower);
-                var lent = new Place(DeclareVariable(borrower, MirType.Reference(elementType, isExclusive, isLent: true), MirLocalKind.User));
-                Assign(lent, new MirRvalue.Borrow(elements.Element(index.Root), isExclusive, IsLent: true), span);
+                var element = members is null ? elements.Element(index.Root) : LendItem(members.ItemsAt[i], isExclusive);
+                var elementType = TypeOf(element)!;
+                var declared = ToMirType(borrower.Type);
+                KeepsTypeArguments(elementType, declared, collection);
+                if (members is not null && !IsVar(loop) && elementType.IsNullable && !declared.IsNullable)
+                {
+                    Report(
+                        DiagnosticCodes.MayBeNull,
+                        $"the elements of '{collection.Syntax}' can be null, so the variable '{borrower.Name}' needs a type with '?'",
+                        collection);
+                }
+
+                bool isWidened = members is not null && !IsVar(loop) && declared.IsNullable && !elementType.IsNullable;
+                var lent = new Place(DeclareVariable(borrower, MirType.Reference(isWidened ? declared : elementType, isExclusive, isLent: true), MirLocalKind.User));
+                Assign(lent, new MirRvalue.Borrow(element, isExclusive, isWidened, IsLent: true), span);
             }
             else if (variables[i] is { } variable)
             {
@@ -364,7 +377,16 @@ internal sealed partial class MethodLowerer
 
         _current = exit;
 
-        MirOperand Share() => Evaluate(MirType.Reference(TypeOf(elements)!, isExclusive: false), new MirRvalue.Borrow(elements, IsExclusive: false), span);
+        MirOperand Share() => Borrow(isExclusive: false);
+
+        MirOperand Borrow(bool isExclusive) => Evaluate(MirType.Reference(TypeOf(elements)!, isExclusive), new MirRvalue.Borrow(elements, isExclusive), span);
+
+        Place LendItem(IMethodSymbol itemAt, bool isExclusive) =>
+            Call(collection, itemAt, [Borrow(isExclusive), new MirOperand.Copy(index)], isExclusive) is MirOperand.Move { Source: var item }
+                ? new Place(item).Referent()
+                : throw Unexpected($"no object lent by '{itemAt}'");
+
+        static bool IsVar(IForEachLoopOperation loop) => loop.Syntax is ForEachStatementSyntax { Type.IsVar: true } or ForEachVariableStatementSyntax;
     }
 
     private void LowerSwitch(ISwitchOperation @switch)
@@ -462,12 +484,47 @@ internal sealed partial class MethodLowerer
                 LowerCondition(match.Other, sameSense ? whenTrue : whenFalse, sameSense ? whenFalse : whenTrue);
                 break;
 
+            // The variable has an object if the method returns true. That is checked like every other proof of the library.
+            case IInvocationOperation invocation when GivenElement(invocation) is { } variable:
+                var isGiven = LowerValue(invocation);
+                var given = NewBlock();
+                Terminate(new MirTerminator.CondBranch(isGiven, given.Id, whenFalse));
+                _current = given;
+                if (Variable(_variables[variable]) is var place && TypeOf(place) is { IsNullable: true })
+                {
+                    _current.Statements.Add(new MirStatement.Check(place.NonNull(isAsserted: false, isTrusted: true), SpanOf(invocation)));
+                }
+
+                Terminate(new MirTerminator.Goto(whenTrue));
+                break;
+
             default:
                 // Evaluated first: a nested call or && moves _current to a new block.
                 var operand = LowerValue(condition);
-                Terminate(new MirTerminator.CondBranch(operand, whenTrue, whenFalse));
+                Terminate(operand is MirOperand.ConstBool { Value: var isTrue } // Whether a type parameter stands for an owner.
+                    ? new MirTerminator.Goto(isTrue ? whenTrue : whenFalse)
+                    : new MirTerminator.CondBranch(operand, whenTrue, whenFalse));
                 break;
         }
+    }
+
+    /// <summary>
+    /// The variable that has an element of a collection if a call returns true, and null if not. Null if there is none, or
+    /// if null can be an element.
+    /// </summary>
+    private ISymbol? GivenElement(IInvocationOperation invocation)
+    {
+        var method = _arguments.Apply(invocation.TargetMethod);
+        return !StandardLibrary.GivesElementIfTrue(method)
+            || method.ContainingType.TypeArguments[^1] is var element && (!SubsetTypes.IsOwner(element) || SubsetTypes.IsNullableOwner(element))
+                ? null
+                : invocation.Arguments.Single(a => a.Parameter!.RefKind == RefKind.Out).Value switch
+                {
+                    IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } => declared,
+                    ILocalReferenceOperation { Local: var local } when !_effects.IsLentLocal(local) => local,
+                    IParameterReferenceOperation { Parameter: var parameter } => parameter,
+                    _ => null,
+                };
     }
 
     /// <summary>Evaluation order is unaffected: a constant has no effects.</summary>

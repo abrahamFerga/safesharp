@@ -1,0 +1,10 @@
+{
+  "id": "object_list_loop_with_break_then_change",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4\r\nTrue\r\nFalse\r\n11\r\n21\r\n1030\r\n40\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a loop no longer borrows the collection once it has ended"
+}

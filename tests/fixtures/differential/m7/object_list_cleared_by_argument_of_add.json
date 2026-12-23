@@ -1,0 +1,11 @@
+{
+  "id": "object_list_cleared_by_argument_of_add",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedOutput": "1\r\n",
+  "rustExpected": "reject",
+  "permissive": true,
+  "expectedReason": "clearing a list replaces no array, so an argument can do it, although the call has already loaded the list"
+}

@@ -164,7 +164,7 @@ public class ObjectArrayTests
         "'r' is moved here, so it must be assigned again while 'r' refers to it, on every path")]
     [InlineData(
         "var b = new Item[2]; return 0;",
-        "the elements of a new array are null, so the element type of an array of objects needs '?', as in 'Item?[]'")]
+        "the elements of a new array are null, so the element type of an array of objects or arrays needs '?', as in 'Item?[]'")]
     [InlineData(
         "foreach (var w in View(ref a)) { w!.Value++; } return 0;",
         "'View(ref a)' cannot be changed through the variable of the loop here, because 'View(ref a)' returns a shared reference; use 'ref' instead of 'ref readonly'")]

@@ -1,0 +1,10 @@
+{
+  "id": "object_list_nullability_changed_in_conditional",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 22,
+  "diagnosticConstruct": "the '?' of a type argument cannot change",
+  "expectedReason": "one of the lists can contain null"
+}

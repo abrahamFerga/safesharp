@@ -1,0 +1,10 @@
+{
+  "id": "object_lent_variable_as_out_argument",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 24,
+  "diagnosticConstruct": "it cannot be passed with 'ref' or 'out'",
+  "expectedReason": "C# would replace the variable, which only borrows its object"
+}

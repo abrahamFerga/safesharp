@@ -157,7 +157,11 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
 public sealed record MirField(string Name, MirType Type);
 
 /// <param name="IsStruct">A struct is copied; an object of a class has one owner.</param>
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false);
+/// <param name="TypeParameter">
+/// The name of the type parameter that the class stands for, in methods that are only checked, see ADR-0021. It is not a
+/// part of any verified program.
+/// </param>
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null);
 
 public enum MirLocalKind
 {
@@ -207,7 +211,11 @@ public abstract record MirProjection
     /// a reference, also not after <c>!</c>, so this needs a proof. Not a part of the identity of the place; only messages
     /// use it.
     /// </param>
-    public sealed record NonNull(bool IsAsserted = false, bool IsReferenced = false) : MirProjection
+    /// <param name="IsTrusted">
+    /// Whether the library says that there is an object, see ADR-0021. Only a bug of the library can make this wrong. Not a
+    /// part of the identity of the place.
+    /// </param>
+    public sealed record NonNull(bool IsAsserted = false, bool IsReferenced = false, bool IsTrusted = false) : MirProjection
     {
         public bool Equals(NonNull? other) => other is not null;
 
@@ -245,8 +253,8 @@ public readonly struct Place(LocalId root, ImmutableArray<MirProjection> path) :
 
     public Place Element(LocalId index) => new(Root, Path.Add(new MirProjection.Index(index)));
 
-    public Place NonNull(bool isAsserted = false, bool isReferenced = false) =>
-        new(Root, Path.Add(new MirProjection.NonNull(isAsserted, isReferenced)));
+    public Place NonNull(bool isAsserted = false, bool isReferenced = false, bool isTrusted = false) =>
+        new(Root, Path.Add(new MirProjection.NonNull(isAsserted, isReferenced, isTrusted)));
 
     /// <summary>The place that the first projections lead to.</summary>
     public Place Prefix(int length) => new(Root, Path[..length]);
@@ -452,7 +460,8 @@ public abstract record MirRvalue
     public sealed record Wrap(LocalId Source) : MirRvalue;
 
     /// <summary>The same owner with a type that cannot be null. Null ends the program.</summary>
-    public sealed record Unwrap(LocalId Source) : MirRvalue;
+    /// <param name="IsTrusted">See <see cref="MirProjection.NonNull"/>.</param>
+    public sealed record Unwrap(LocalId Source, bool IsTrusted = false) : MirRvalue;
 
     /// <summary>The next character of the input as an int, or -1 at its end.</summary>
     public sealed record ReadInput : MirRvalue;

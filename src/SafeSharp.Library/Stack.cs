@@ -3,14 +3,14 @@ using SafeSharp.Library;
 namespace System.Collections.Generic;
 
 public sealed class Stack<T>
-    where T : unmanaged
 {
-    private T[] _items;
+    /// <summary>Elements that are objects are never null here, unless T includes null.</summary>
+    private T?[] _items;
     private int _size;
 
     public Stack()
     {
-        _items = new T[0];
+        _items = new T?[0];
     }
 
     public Stack(int capacity)
@@ -20,7 +20,7 @@ public sealed class Stack<T>
             Failure.ArgumentOutOfRange();
         }
 
-        _items = new T[capacity];
+        _items = new T?[capacity];
     }
 
     public int Count => _size;
@@ -29,10 +29,10 @@ public sealed class Stack<T>
     {
         if (_size == _items.Length)
         {
-            var items = new T[Growth.Next(_items.Length, _size + 1)];
+            var items = new T?[Growth.Next(_items.Length, _size + 1)];
             for (int i = 0; i < _size; i++)
             {
-                items[i] = _items[i];
+                items[i] = Slot.Take(ref _items[i]);
             }
 
             _items = items;
@@ -50,7 +50,7 @@ public sealed class Stack<T>
         }
 
         _size--;
-        return _items[_size];
+        return Slot.Take(ref _items[_size])!;
     }
 
     public T Peek()
@@ -60,10 +60,10 @@ public sealed class Stack<T>
             Failure.EmptyCollection();
         }
 
-        return _items[_size - 1];
+        return _items[_size - 1]!;
     }
 
-    public bool TryPop(out T result)
+    public bool TryPop(out T? result)
     {
         if (_size == 0)
         {
@@ -72,11 +72,11 @@ public sealed class Stack<T>
         }
 
         _size--;
-        result = _items[_size];
+        result = Slot.Take(ref _items[_size]);
         return true;
     }
 
-    public bool TryPeek(out T result)
+    public bool TryPeek(out T? result)
     {
         if (_size == 0)
         {
@@ -90,6 +90,14 @@ public sealed class Stack<T>
 
     public void Clear()
     {
+        if (Values.IsOwner<T>())
+        {
+            for (int i = 0; i < _size; i++)
+            {
+                _items[i] = default;
+            }
+        }
+
         _size = 0;
     }
 
@@ -98,7 +106,7 @@ public sealed class Stack<T>
     {
         for (int i = 0; i < _size; i++)
         {
-            if (Values.AreEqual(_items[i], item))
+            if (Values.AreEqual(_items[i]!, item))
             {
                 return true;
             }
@@ -118,5 +126,5 @@ public sealed class Stack<T>
         return items;
     }
 
-    internal T ItemAt(int position) => _items[_size - 1 - position];
+    internal T ItemAt(int position) => _items[_size - 1 - position]!;
 }

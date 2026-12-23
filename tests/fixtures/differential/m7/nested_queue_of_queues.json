@@ -1,0 +1,10 @@
+{
+  "id": "nested_queue_of_queues",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 10,
+  "expectedOutput": "10\r\n20\r\n30\r\n99\r\n21\r\n31\r\n32\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "the inner queue moves out of the outer one and back into it"
+}

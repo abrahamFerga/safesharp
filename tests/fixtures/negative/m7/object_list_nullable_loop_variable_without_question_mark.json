@@ -1,0 +1,10 @@
+{
+  "id": "object_list_nullable_loop_variable_without_question_mark",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 22,
+  "diagnosticConstruct": "the elements of 'list' can be null, so the variable 'item' needs a type with '?'",
+  "expectedReason": "the loop would continue with null in a variable whose type excludes it"
+}

@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticConstruct": "type 'Dictionary<int, string>'; the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs or structs of the program",
+  "diagnosticConstruct": "type 'Dictionary<int, string>'; the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs, structs or classes of the program, or collections or arrays of these",
   "diagnosticLine": 8,
   "expectedReason": "strings are not supported in collections yet"
 }

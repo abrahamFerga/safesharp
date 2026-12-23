@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_array_lent_while_row_replaced",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "the setter frees the array"
+}

@@ -142,6 +142,11 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: empty or duplicate class name");
                 }
 
+                if (isElaborated && type.TypeParameter is not null)
+                {
+                    Errors.Add($"{type.Name}: type parameter in a program that is not generic");
+                }
+
                 foreach (var field in type.Fields)
                 {
                     if (type.IsStruct ? !IsField(field.Type) : !IsValue(field.Type))
@@ -193,9 +198,9 @@ public static class MirVerifier
 
         /// <summary>
         /// A type of array elements. They start as zero, so they are values that can be copied and have such a value, or
-        /// objects that can be null, see ADR-0026.
+        /// objects or arrays that can be null, see ADR-0026.
         /// </summary>
-        private bool IsElement(MirType? type) => IsField(type) || (type is { IsNullable: true, Element.Kind: MirTypeKind.Owner } && IsValue(type));
+        private bool IsElement(MirType? type) => IsField(type) || (type is { IsNullable: true } && IsValue(type));
 
         /// <summary>
         /// A type of struct fields. They start as zero and are copied, so they can contain neither owners nor a type without

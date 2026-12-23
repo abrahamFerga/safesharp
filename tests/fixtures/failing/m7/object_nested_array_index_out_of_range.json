@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_array_index_out_of_range",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "4\r\n",
+  "expectedReason": "the index of the inner array is too large"
+}

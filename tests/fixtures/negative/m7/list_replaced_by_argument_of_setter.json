@@ -1,0 +1,10 @@
+{
+  "id": "list_replaced_by_argument_of_setter",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "C# sets the element in the old list, which the method frees"
+}

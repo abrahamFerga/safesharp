@@ -1,0 +1,10 @@
+{
+  "id": "object_collections_move_between",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5 1 2 4 \r\n6 8 \r\n",
+  "rustExpected": "accept",
+  "expectedReason": "an object that a collection gives away can move into another one"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_list_of_generic_code_copied",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "generic code moves T, because it can be a list"
+}

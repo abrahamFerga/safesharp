@@ -4,17 +4,31 @@ using SafeSharp.IR;
 
 namespace SafeSharp.Frontend.Roslyn;
 
+/// <summary>What happens to one method of MIR, see ADR-0021.</summary>
+internal enum InstanceUse
+{
+    /// <summary>A part of the native program.</summary>
+    Native,
+
+    /// <summary>Only checked, because nothing in the native program needs it.</summary>
+    Checked,
+
+    /// <summary>Only called by methods that are only checked. Its own code is checked elsewhere, so it needs none.</summary>
+    Signature,
+}
+
 /// <summary>One method as MIR has it.</summary>
-/// <param name="Method">With type arguments, not type parameters.</param>
+/// <param name="Method">With type arguments, not type parameters, except those that stand for themselves.</param>
 /// <param name="LendsExclusively">
 /// For a method that lends an object: whether the caller can change it. The two are lowered separately, see ADR-0025.
 /// </param>
-internal readonly record struct MethodInstance(IMethodSymbol Method, bool LendsExclusively);
+internal readonly record struct MethodInstance(IMethodSymbol Method, bool LendsExclusively, InstanceUse Use);
 
 /// <summary>
 /// MIR identifiers of the types, fields and methods of one validated program. A generic type or method gets one
 /// identifier for each combination of type arguments, when something first uses it, and a method that lends an object
-/// one for each kind of access.
+/// one for each kind of access. Every generic method also has an instance that is only checked, in which each type
+/// parameter without a constraint stands for itself, as a class without members.
 /// </summary>
 internal sealed class ProgramSymbols
 {
@@ -23,20 +37,27 @@ internal sealed class ProgramSymbols
 
     private readonly Compilation _compilation;
     private readonly Dictionary<ISymbol, MethodBody> _bodies;
-    private readonly Dictionary<ITypeSymbol, ClassId> _classIds = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<ITypeSymbol, ClassId> _classIds = new(InstanceComparer.Instance);
     private readonly List<MirClass> _classes = [];
+
+    /// <summary>The type of each class, in the same order.</summary>
+    private readonly List<ITypeSymbol> _classTypes = [];
     private readonly Dictionary<ClassId, int> _sizes = [];
     private readonly List<INamedTypeSymbol> _largeTypes = [];
-    private readonly Dictionary<IMethodSymbol, MethodId> _methodIds = new(SymbolEqualityComparer.Default);
-    private readonly Dictionary<IMethodSymbol, MethodId> _exclusiveIds = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<IMethodSymbol, MethodId> _methodIds = new(InstanceComparer.Instance);
+    private readonly Dictionary<IMethodSymbol, MethodId> _exclusiveIds = new(InstanceComparer.Instance);
     private readonly List<MethodInstance> _methods = [];
+
+    /// <summary>The generic methods of which something uses the version that lends exclusively.</summary>
+    private readonly HashSet<IMethodSymbol> _lentExclusively = new(SymbolEqualityComparer.Default);
     private int _instances;
+    private (int Methods, int Classes)? _native;
 
     public ProgramSymbols(Compilation compilation, IReadOnlyCollection<INamedTypeSymbol> types, IReadOnlyCollection<MethodBody> bodies)
     {
         _compilation = compilation;
         _bodies = bodies.ToDictionary(b => (ISymbol)b.Symbol, SymbolEqualityComparer.Default);
-        Effects = new MethodEffects(bodies);
+        Effects = new ProgramEffects(compilation, bodies);
         // In source order, whether or not something uses them.
         foreach (var type in types.Where(t => t is { IsGenericType: false, IsStatic: false, TypeKind: not TypeKind.Enum }))
         {
@@ -49,9 +70,12 @@ internal sealed class ProgramSymbols
         }
     }
 
-    public MethodEffects Effects { get; }
+    public ProgramEffects Effects { get; }
 
     public ImmutableArray<MirClass> Classes => [.. _classes];
+
+    /// <summary>How many of the first methods and classes belong to the native program.</summary>
+    public (int Methods, int Classes) Native => _native ?? (_methods.Count, _classes.Count);
 
     /// <summary>Whether there were more instances than supported. Everything that was lowered is then useless.</summary>
     public bool HasTooManyInstances => _instances > MaxInstances;
@@ -81,19 +105,30 @@ internal sealed class ProgramSymbols
         method = Implementation(method);
         lendsExclusively = LendsExclusively(method, lendsExclusively);
         var ids = lendsExclusively ? _exclusiveIds : _methodIds;
-        if (!ids.TryGetValue(method, out var id))
+        if (ids.TryGetValue(method, out var id))
         {
-            id = new MethodId(_methods.Count);
-            ids.Add(method, id);
-            if (method.IsGenericMethod || method.ContainingType.IsGenericType)
-            {
-                _instances++;
-            }
+            return id;
+        }
 
-            if (!HasTooManyInstances)
-            {
-                _methods.Add(new MethodInstance(method, lendsExclusively));
-            }
+        id = new MethodId(_methods.Count);
+        ids.Add(method, id);
+        bool isGeneric = method.IsGenericMethod || method.ContainingType.IsGenericType;
+        if (isGeneric && _native is null)
+        {
+            _instances++;
+        }
+
+        if (!HasTooManyInstances)
+        {
+            bool isOwnCode = !isGeneric || StandsForItself(method);
+            _methods.Add(new MethodInstance(method, lendsExclusively, _native is null ? InstanceUse.Native
+                : isOwnCode && !StandardLibrary.Contains(method) ? InstanceUse.Checked
+                : InstanceUse.Signature));
+        }
+
+        if (isGeneric && lendsExclusively && !StandardLibrary.Contains(method) && _lentExclusively.Add(method.OriginalDefinition) && _native is not null)
+        {
+            GetMethod(WithItself(method.OriginalDefinition), lendsExclusively: true);
         }
 
         return id;
@@ -110,20 +145,58 @@ internal sealed class ProgramSymbols
     public bool HasBothWaysOfLending(IMethodSymbol method) => LendsExclusively(method, isAsked: true) && !LendsExclusively(method, isAsked: false);
 
     /// <summary>
-    /// Adds an instance of every generic method that nothing uses, so that no code of the program remains unchecked. The
-    /// choice of type does not matter: code can only copy the values of a type parameter.
+    /// Adds the instance of every generic method that decides whether its code is valid, after everything that the native
+    /// program needs. So the verdict about a generic method does not depend on what uses it, see ADR-0021.
     /// </summary>
-    public void AddUnusedGenericMethods()
+    public void AddCheckedMethods()
     {
-        var used = _methods.Select(m => m.Method.OriginalDefinition).ToHashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
-        var argument = _compilation.GetSpecialType(SpecialType.System_Int32);
-        foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => !used.Contains(m)).OrderBy(m => m.Locations[0].SourceSpan.Start))
+        _native = (_methods.Count, _classes.Count);
+        _instances = 0; // Only for classes, which can contain ever larger ones. The number of calls is finite.
+        foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => m.IsGenericMethod || m.ContainingType.IsGenericType).OrderBy(m => m.Locations[0].SourceSpan.Start))
         {
-            var type = definition.ContainingType;
-            var container = type.IsGenericType ? type.Construct([.. type.TypeParameters.Select(_ => argument)]) : type;
-            var method = MemberOf(container, definition);
-            GetMethod(method.IsGenericMethod ? method.Construct([.. method.TypeParameters.Select(_ => argument)]) : method);
+            var method = WithItself(definition);
+            GetMethod(method);
+            if (_lentExclusively.Contains(definition))
+            {
+                GetMethod(method, lendsExclusively: true);
+            }
         }
+    }
+
+    /// <summary>
+    /// Whether the errors in a method are those of its generic code. Any other instance can only have errors that this one
+    /// has as well.
+    /// </summary>
+    public bool StandsForItself(IMethodSymbol method) =>
+        InstanceComparer.Instance.Equals(method, WithItself(method.OriginalDefinition));
+
+    /// <summary>
+    /// The instance in which each type parameter without a constraint stands for itself. The others stand for <c>int</c>: which
+    /// type does not matter, because code can only copy their values.
+    /// </summary>
+    private IMethodSymbol WithItself(IMethodSymbol definition)
+    {
+        var type = definition.ContainingType;
+        var container = type.IsGenericType ? Construct(type, Arguments(type.TypeParameters)) : type;
+        var method = MemberOf(container, definition);
+        return method.IsGenericMethod ? Construct(method, Arguments(method.TypeParameters)) : method;
+
+        IEnumerable<ITypeSymbol> Arguments(ImmutableArray<ITypeParameterSymbol> parameters) =>
+            parameters.Select(p => SubsetTypes.IsOwnerParameter(p) ? (ITypeSymbol)p : _compilation.GetSpecialType(SpecialType.System_Int32));
+    }
+
+    /// <summary>Keeps whether each type argument can be null, which the official compiler otherwise forgets.</summary>
+    public static INamedTypeSymbol Construct(INamedTypeSymbol definition, IEnumerable<ITypeSymbol> arguments)
+    {
+        ImmutableArray<ITypeSymbol> all = [.. arguments];
+        return definition.Construct(all, [.. all.Select(a => a.NullableAnnotation)]);
+    }
+
+    /// <inheritdoc cref="Construct(INamedTypeSymbol, IEnumerable{ITypeSymbol})"/>
+    public static IMethodSymbol Construct(IMethodSymbol definition, IEnumerable<ITypeSymbol> arguments)
+    {
+        ImmutableArray<ITypeSymbol> all = [.. arguments];
+        return definition.Construct(all, [.. all.Select(a => a.NullableAnnotation)]);
     }
 
     /// <summary>The member of a type with type arguments that corresponds to one of the same type with others.</summary>
@@ -132,8 +205,44 @@ internal sealed class ProgramSymbols
         .OfType<T>()
         .Single(m => SymbolEqualityComparer.Default.Equals(m.OriginalDefinition, member.OriginalDefinition));
 
-    /// <summary>Keeps whether the elements can be null, which decides whether an array of objects is valid.</summary>
-    public ITypeSymbol ArrayOf(ITypeSymbol element) => _compilation.CreateArrayTypeSymbol(element, elementNullableAnnotation: element.NullableAnnotation);
+    /// <summary>
+    /// Whether an object or array of a type can be a certain one or contain it, directly or through others. If this is not
+    /// known, it is true.
+    /// </summary>
+    /// <param name="type">With type arguments. A type parameter stands for itself, and can stand for any type.</param>
+    /// <param name="owner">The type of the certain one.</param>
+    public bool CanContain(ITypeSymbol type, MirType owner)
+    {
+        var pending = new Stack<ITypeSymbol>([type]);
+        var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        while (pending.TryPop(out var next))
+        {
+            if (next is ITypeParameterSymbol || visited.Count > MaxInstances || IsSame(next, owner))
+            {
+                return true;
+            }
+
+            if (visited.Add(next))
+            {
+                ITypeSymbol[] parts = next is IArrayTypeSymbol array ? [array.ElementType]
+                    : [.. SubsetTypes.InstanceFields(StandardLibrary.FindClass(next) ?? (INamedTypeSymbol)next).Select(f => f.Type)];
+                foreach (var part in parts.Where(SubsetTypes.IsOwner))
+                {
+                    pending.Push(part);
+                }
+            }
+        }
+
+        return false;
+
+        // Ignores what can be null, and which values an array contains. The result is only used to be careful.
+        bool IsSame(ITypeSymbol a, MirType b) => b.Kind switch
+        {
+            MirTypeKind.Nullable => IsSame(a, b.Element!),
+            MirTypeKind.Array => a is IArrayTypeSymbol { ElementType: var element } && (SubsetTypes.IsOwner(element) ? b.Element!.IsOwner && IsSame(element, b.Element) : !b.Element!.IsOwner),
+            _ => SymbolEqualityComparer.Default.Equals(StandardLibrary.FindClass(a) ?? a, _classTypes[b.Class.Index]) || _classTypes[b.Class.Index] is ITypeParameterSymbol,
+        };
+    }
 
     /// <param name="type">As a declaration says it, see <see cref="SubsetTypes.IsNullableOwner"/>.</param>
     public MirType ToMirType(ITypeSymbol type)
@@ -149,6 +258,8 @@ internal sealed class ProgramSymbols
                 return MirType.Array(ToMirType(array.ElementType));
             case INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying }:
                 return ToMirType(underlying);
+            case ITypeParameterSymbol parameter when SubsetTypes.IsOwnerParameter(parameter):
+                return MirType.Owner(GetClassOf(parameter));
         }
 
         return type.SpecialType switch
@@ -179,11 +290,28 @@ internal sealed class ProgramSymbols
     public static string NameOf(ITypeSymbol type) => type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
 
     /// <summary>The method itself, or what the library has for a method of .NET.</summary>
-    private static IMethodSymbol Implementation(IMethodSymbol method) => StandardLibrary.FindMethod(method) ?? method;
+    public static IMethodSymbol Implementation(IMethodSymbol method) => StandardLibrary.FindMethod(method) ?? method;
 
     private MethodBody? FindBody(IMethodSymbol method) => StandardLibrary.Contains(method)
         ? StandardLibrary.Instance.Bodies.FirstOrDefault(b => SymbolEqualityComparer.Default.Equals(b.Symbol, method.OriginalDefinition))
         : _bodies.GetValueOrDefault(method.OriginalDefinition);
+
+    /// <summary>A class without members, for a type parameter that stands for itself.</summary>
+    private ClassId GetClassOf(ITypeParameterSymbol parameter)
+    {
+        if (!_classIds.TryGetValue(parameter, out var id))
+        {
+            id = new ClassId(_classes.Count);
+            _classIds.Add(parameter, id);
+            _classTypes.Add(parameter);
+            _classes.Add(new MirClass(id, $"{parameter.Name} of {NameOf(parameter.ContainingSymbol)}", [], TypeParameter: parameter.Name));
+        }
+
+        return id;
+
+        // No class can have a name with a space.
+        static string NameOf(ISymbol container) => container is ITypeSymbol type ? ProgramSymbols.NameOf(type) : container.ToDisplayString();
+    }
 
     private ClassId GetClass(INamedTypeSymbol type)
     {
@@ -195,6 +323,7 @@ internal sealed class ProgramSymbols
         // Added before its fields are known, because a class can contain itself.
         id = new ClassId(_classes.Count);
         _classIds.Add(type, id);
+        _classTypes.Add(type);
         bool isStruct = type.TypeKind == TypeKind.Struct;
         _classes.Add(new MirClass(id, NameOf(type), [], isStruct));
         if (type.IsGenericType)
@@ -223,12 +352,12 @@ internal sealed class ProgramSymbols
 /// <summary>The type arguments of one instance of a generic method or of a method of a generic type.</summary>
 internal sealed class TypeArguments
 {
-    private readonly ProgramSymbols _symbols;
+    private readonly Compilation _compilation;
     private readonly Dictionary<ITypeSymbol, ITypeSymbol> _arguments = new(SymbolEqualityComparer.Default);
 
-    public TypeArguments(ProgramSymbols symbols, IMethodSymbol method)
+    public TypeArguments(Compilation compilation, IMethodSymbol method)
     {
-        _symbols = symbols;
+        _compilation = compilation;
         Add(method.ContainingType.OriginalDefinition.TypeParameters, method.ContainingType.TypeArguments);
         Add(method.OriginalDefinition.TypeParameters, method.TypeArguments);
 
@@ -241,14 +370,18 @@ internal sealed class TypeArguments
         }
     }
 
-    /// <summary>Replaces the type parameters in a type that is written inside the method.</summary>
+    /// <summary>
+    /// Replaces the type parameters in a type that is written inside the method. As in C#, <c>T?</c> is <c>Person?</c> if T
+    /// is <c>Person</c>, and <c>int</c> if it is <c>int</c>.
+    /// </summary>
     public ITypeSymbol Apply(ITypeSymbol type) => type switch
     {
         _ when _arguments.Count == 0 => type,
-        ITypeParameterSymbol => _arguments[type],
-        IArrayTypeSymbol array => _symbols.ArrayOf(Apply(array.ElementType)).WithNullableAnnotation(type.NullableAnnotation),
-        INamedTypeSymbol { IsGenericType: true } named => named.OriginalDefinition
-            .Construct([.. named.TypeArguments.Select(Apply)])
+        ITypeParameterSymbol => _arguments[type] is { IsValueType: false } argument && type.NullableAnnotation == NullableAnnotation.Annotated
+            ? argument.WithNullableAnnotation(NullableAnnotation.Annotated)
+            : _arguments[type],
+        IArrayTypeSymbol array => ArrayOf(Apply(array.ElementType)).WithNullableAnnotation(type.NullableAnnotation),
+        INamedTypeSymbol { IsGenericType: true } named => ProgramSymbols.Construct(named.OriginalDefinition, named.TypeArguments.Select(Apply))
             .WithNullableAnnotation(type.NullableAnnotation),
         _ => type,
     };
@@ -261,8 +394,11 @@ internal sealed class TypeArguments
         }
 
         var member = ProgramSymbols.MemberOf((INamedTypeSymbol)Apply(method.ContainingType), method);
-        return method.IsGenericMethod ? member.Construct([.. method.TypeArguments.Select(Apply)]) : member;
+        return method.IsGenericMethod ? ProgramSymbols.Construct(member, method.TypeArguments.Select(Apply)) : member;
     }
+
+    /// <summary>Keeps whether the elements can be null, which decides whether an array of objects is valid.</summary>
+    private IArrayTypeSymbol ArrayOf(ITypeSymbol element) => _compilation.CreateArrayTypeSymbol(element, elementNullableAnnotation: element.NullableAnnotation);
 
     public IPropertySymbol Apply(IPropertySymbol property) => property.ContainingType.IsGenericType
         ? ProgramSymbols.MemberOf((INamedTypeSymbol)Apply(property.ContainingType), property)

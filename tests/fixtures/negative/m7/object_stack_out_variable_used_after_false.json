@@ -1,0 +1,10 @@
+{
+  "id": "object_stack_out_variable_used_after_false",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 27,
+  "diagnosticConstruct": "'top' can be null here",
+  "expectedReason": "the result false says that there was no element"
+}

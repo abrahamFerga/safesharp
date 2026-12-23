@@ -1,0 +1,10 @@
+{
+  "id": "object_list_element_of_local_list_returned",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 21,
+  "rustExpected": "reject",
+  "expectedReason": "the list is freed when the method ends"
+}

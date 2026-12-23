@@ -1,0 +1,10 @@
+{
+  "id": "object_stack_to_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "'System.Collections.Generic.Stack<Item>.ToArray()' for objects of class 'Item'; it would copy every object",
+  "expectedReason": "the member only works for values"
+}

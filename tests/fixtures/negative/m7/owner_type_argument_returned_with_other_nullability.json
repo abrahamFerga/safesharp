@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_returned_with_other_nullability",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 17,
+  "diagnosticConstruct": "'Box<Person?>', but this needs a 'Box<Person>'",
+  "expectedReason": "the caller would read an object from a box that has none"
+}

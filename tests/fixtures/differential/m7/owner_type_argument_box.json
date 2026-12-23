@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_box",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 16,
+  "expectedOutput": "31\r\n46\r\n16\r\n3\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a generic class owns the object that its type argument stands for, and its properties lend it"
+}

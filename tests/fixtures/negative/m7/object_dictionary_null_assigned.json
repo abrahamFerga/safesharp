@@ -1,0 +1,10 @@
+{
+  "id": "object_dictionary_null_assigned",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "null is used where an object is needed",
+  "expectedReason": "a collection whose type argument has no '?' never contains null"
+}

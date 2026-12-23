@@ -1,0 +1,11 @@
+{
+  "id": "object_dictionary_value_given_away",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 22,
+  "diagnosticConstruct": "its object stays in the Dictionary",
+  "rustExpected": "reject",
+  "expectedReason": "the dictionary still owns the object"
+}

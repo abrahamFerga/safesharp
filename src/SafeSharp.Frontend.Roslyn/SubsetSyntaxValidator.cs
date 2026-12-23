@@ -467,7 +467,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return true;
         }
 
-        Unsupported($"type '{type}'; only a class of the program or an array can be nullable", type.GetLocation());
+        Unsupported($"type '{type}'; only a class, an array or a type parameter without a constraint can be nullable", type.GetLocation());
         return false;
     }
 
@@ -484,7 +484,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         string element = ProgramSymbols.NameOf(((IArrayTypeSymbol)type!).ElementType);
         sink.Error(
             DiagnosticCodes.MayBeNull,
-            $"the elements of a new array are null, so the element type of an array of objects needs '?', as in '{element}?[]'",
+            $"the elements of a new array are null, so the element type of an array of objects or arrays needs '?', as in '{element}?[]'",
             shown.GetLocation());
         return false;
     }
@@ -497,9 +497,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return true;
         }
 
-        string reason = SubsetTypes.HasSupportedKeys(implementation)
-            ? "the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
-            : "the keys must be integers, bools, chars, enums or structs of these";
+        string reason = !SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums or structs of these"
+            : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
+            : "the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs, structs or classes of the program, or collections or arrays of these";
         Unsupported($"type '{name}'; {reason}", name.GetLocation());
         return false;
     }

@@ -5,5 +5,5 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS212",
   "diagnosticLine": 11,
-  "expectedReason": "the elements of a new array are null, so the element type of an array of objects needs '?'"
+  "expectedReason": "the elements of a new array are null, so the element type of an array of objects or arrays needs '?'"
 }

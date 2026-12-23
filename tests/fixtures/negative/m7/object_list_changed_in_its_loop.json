@@ -1,0 +1,10 @@
+{
+  "id": "object_list_changed_in_its_loop",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 25,
+  "rustExpected": "reject",
+  "expectedReason": "the loop goes on after the change; .NET throws"
+}

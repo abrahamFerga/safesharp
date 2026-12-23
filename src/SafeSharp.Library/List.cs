@@ -4,14 +4,14 @@ namespace System.Collections.Generic;
 
 /// <summary>Elements and capacity are the same as in .NET after every operation.</summary>
 public sealed class List<T>
-    where T : unmanaged
 {
-    private T[] _items;
+    /// <summary>Elements that are objects are never null here, unless T includes null.</summary>
+    private T?[] _items;
     private int _size;
 
     public List()
     {
-        _items = new T[0];
+        _items = new T?[0];
     }
 
     public List(int capacity)
@@ -21,7 +21,7 @@ public sealed class List<T>
             Failure.ArgumentOutOfRange();
         }
 
-        _items = new T[capacity];
+        _items = new T?[capacity];
     }
 
     public int Count => _size;
@@ -38,10 +38,10 @@ public sealed class List<T>
 
             if (value != _items.Length)
             {
-                var items = new T[value];
+                var items = new T?[value];
                 for (int i = 0; i < _size; i++)
                 {
-                    items[i] = _items[i];
+                    items[i] = Slot.Take(ref _items[i]);
                 }
 
                 _items = items;
@@ -58,7 +58,7 @@ public sealed class List<T>
                 Failure.ArgumentOutOfRange();
             }
 
-            return _items[index];
+            return _items[index]!;
         }
         set
         {
@@ -96,7 +96,7 @@ public sealed class List<T>
 
         for (int i = _size; i > index; i--)
         {
-            _items[i] = _items[i - 1];
+            _items[i] = Slot.Take(ref _items[i - 1]);
         }
 
         _items[index] = item;
@@ -110,10 +110,15 @@ public sealed class List<T>
             Failure.ArgumentOutOfRange();
         }
 
+        if (Values.IsOwner<T>())
+        {
+            _items[index] = default;
+        }
+
         _size--;
         for (int i = index; i < _size; i++)
         {
-            _items[i] = _items[i + 1];
+            _items[i] = Slot.Take(ref _items[i + 1]);
         }
     }
 
@@ -129,15 +134,31 @@ public sealed class List<T>
             Failure.InvalidArgument();
         }
 
+        if (Values.IsOwner<T>())
+        {
+            for (int i = 0; i < count; i++)
+            {
+                _items[index + i] = default;
+            }
+        }
+
         _size -= count;
         for (int i = index; i < _size; i++)
         {
-            _items[i] = _items[i + count];
+            _items[i] = Slot.Take(ref _items[i + count]);
         }
     }
 
     public void Clear()
     {
+        if (Values.IsOwner<T>())
+        {
+            for (int i = 0; i < _size; i++)
+            {
+                _items[i] = default;
+            }
+        }
+
         _size = 0;
     }
 
@@ -145,8 +166,8 @@ public sealed class List<T>
     {
         for (int i = 0, j = _size - 1; i < j; i++, j--)
         {
-            T item = _items[i];
-            _items[i] = _items[j];
+            T? item = Slot.Take(ref _items[i]);
+            _items[i] = Slot.Take(ref _items[j]);
             _items[j] = item;
         }
     }
@@ -157,7 +178,7 @@ public sealed class List<T>
     {
         for (int i = 0; i < _size; i++)
         {
-            if (Values.AreEqual(_items[i], item))
+            if (Values.AreEqual(_items[i]!, item))
             {
                 return i;
             }
@@ -169,7 +190,7 @@ public sealed class List<T>
     public int LastIndexOf(T item)
     {
         int index = _size - 1;
-        while (index >= 0 && !Values.AreEqual(_items[index], item))
+        while (index >= 0 && !Values.AreEqual(_items[index]!, item))
         {
             index--;
         }
@@ -206,8 +227,8 @@ public sealed class List<T>
                 int right = middle;
                 for (int i = left; i < end; i++)
                 {
-                    bool takesRight = left == middle || (right < end && Values.IsLess(_items[right], _items[left]));
-                    merged[i] = _items[takesRight ? right : left];
+                    bool takesRight = left == middle || (right < end && Values.IsLess(_items[right]!, _items[left]!));
+                    merged[i] = _items[takesRight ? right : left]!;
                     if (takesRight)
                     {
                         right++;
@@ -231,7 +252,7 @@ public sealed class List<T>
         var items = new T[_size];
         for (int i = 0; i < _size; i++)
         {
-            items[i] = _items[i];
+            items[i] = _items[i]!;
         }
 
         return items;
@@ -262,7 +283,7 @@ public sealed class List<T>
     }
 
     /// <summary>The element that a foreach loop reads in this position.</summary>
-    internal T ItemAt(int position) => _items[position];
+    internal T ItemAt(int position) => _items[position]!;
 
     private void Grow(int capacity)
     {

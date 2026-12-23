@@ -12,7 +12,11 @@ public enum DiagnosticSeverity
     Error,
 }
 
-public sealed record CompilerDiagnostic(string Code, DiagnosticSeverity Severity, string Message, SourceSpan? Span);
+public sealed record CompilerDiagnostic(string Code, DiagnosticSeverity Severity, string Message, SourceSpan? Span)
+{
+    /// <summary>The method of MIR in which an analysis found the problem. Null in what the compiler shows.</summary>
+    public MethodId? Method { get; init; }
+}
 
 /// <summary>
 /// Stable diagnostic codes, documented in docs/diagnostics.md. Diagnostics produced by the official C# compiler

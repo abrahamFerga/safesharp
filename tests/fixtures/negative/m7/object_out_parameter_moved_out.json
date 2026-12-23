@@ -1,0 +1,10 @@
+{
+  "id": "object_out_parameter_moved_out",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 25,
+  "rustExpected": "reject",
+  "expectedReason": "the caller would find no object, but C# leaves it there"
+}

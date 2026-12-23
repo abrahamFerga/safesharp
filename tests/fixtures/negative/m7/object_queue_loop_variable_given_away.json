@@ -1,0 +1,11 @@
+{
+  "id": "object_queue_loop_variable_given_away",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 25,
+  "diagnosticConstruct": "or take it out with 'Dequeue'",
+  "rustExpected": "reject",
+  "expectedReason": "the queue still owns the object"
+}

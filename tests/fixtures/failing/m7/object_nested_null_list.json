@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_null_list",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "1\r\n",
+  "expectedReason": "the program claims that the list exists"
+}

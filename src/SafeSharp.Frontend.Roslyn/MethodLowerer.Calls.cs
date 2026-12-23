@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using SafeSharp.IR;
 
@@ -96,9 +97,9 @@ internal sealed partial class MethodLowerer
             IPropertyReferenceOperation { Property.GetMethod: { } getter } => getter,
             _ => throw Unexpected($"an object lent by {operation.Kind}"),
         };
-        bool isExclusive = _symbols.Effects.IsChangedThrough(operation, _method, _exclusiveLentLocals.Contains, _lendsExclusively);
+        bool isExclusive = _effects.IsChangedThrough(operation, _exclusiveLentLocals.Contains, _lendsExclusively);
         bool isReported = false;
-        if (isExclusive && _symbols.Effects.LendsOnlyShared(lender))
+        if (isExclusive && _symbols.Effects.LendsOnlyShared(_arguments.Apply(lender)))
         {
             Report(
                 DiagnosticCodes.SharedMutation,
@@ -215,7 +216,10 @@ internal sealed partial class MethodLowerer
         foreach (var argument in arguments)
         {
             int position = (argument.Parameter ?? throw Unexpected("an argument without a parameter")).Ordinal;
-            values[position] = LowerArgument(argument.Value, ToMirType(method.Parameters[position].Type, method.Parameters[position].RefKind));
+            var parameter = method.Parameters[position];
+            values[position] = parameter.RefKind == RefKind.Out
+                ? LowerOutArgument(argument.Value, ToMirType(ProgramSymbols.Implementation(method).Parameters[position].Type, RefKind.Out))
+                : LowerArgument(argument.Value, ToMirType(parameter.Type, parameter.RefKind));
         }
 
         return [.. values];
@@ -228,24 +232,78 @@ internal sealed partial class MethodLowerer
             return LowerValue(value, type);
         }
 
-        if (type.Kind == MirTypeKind.ExclusiveReference && value is ILocalReferenceOperation { Local: var lent } && _symbols.Effects.IsLentLocal(lent))
+        if (type.Kind == MirTypeKind.ExclusiveReference && value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent))
         {
             // C# would replace the variable, and not the object at its owner.
             ReportLentVariable(lent, "it cannot be passed with 'ref' or 'out'", value);
             return Evaluate(type, new MirRvalue.Borrow(NewTemporary(type.Referent), IsExclusive: true), SpanOf(value));
         }
 
-        if (value is not (IDiscardOperation or IDeclarationExpressionOperation))
+        return Evaluate(type, LowerBorrow(value, type), SpanOf(value));
+    }
+
+    /// <summary>
+    /// C# does not allow reading the variable before the call assigns it, but the method needs a valid place. For an
+    /// object it contains null, so an old object is freed here. C# loses it when the method assigns another one, and no
+    /// program can tell the difference. See ADR-0021.
+    /// </summary>
+    /// <param name="type">
+    /// The type of the parameter where it is implemented. .NET declares some as <c>out T</c>, although they can give null.
+    /// </param>
+    private MirOperand LowerOutArgument(IOperation value, MirType type)
+    {
+        Place variable;
+        switch (value)
         {
-            return Evaluate(type, LowerBorrow(value, type), SpanOf(value));
+            case IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var local } } declaration:
+                bool isInferred = declaration.Syntax is DeclarationExpressionSyntax { Type.IsVar: true };
+                var declared = isInferred ? type.Referent : ToMirType(local.Type);
+                variable = new Place(DeclareVariable(local, declared, MirLocalKind.User));
+                if (!KeepsTypeArguments(type.Referent, declared, value) || !CanTakeNull(declared, local.Name))
+                {
+                    variable = NewTemporary(type.Referent);
+                }
+
+                break;
+
+            case IDiscardOperation:
+                variable = NewTemporary(type.Referent);
+                if (type.Referent.IsOwner)
+                {
+                    _open.Add((variable.Root, IsGuard: false)); // Freed after the call.
+                }
+
+                break;
+
+            case var _ when !type.Referent.IsOwner || value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent):
+                return LowerArgument(value, type);
+
+            default:
+                variable = LowerPlace(value);
+                if (!KeepsTypeArguments(TypeOf(variable), type.Referent, value) || !CanTakeNull(TypeOf(variable)!, $"{value.Syntax}"))
+                {
+                    variable = NewTemporary(type.Referent);
+                }
+
+                break;
         }
 
-        // An out argument. C# does not allow reading it before the call assigns it.
-        var variable = value is IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var local } }
-            ? new Place(DeclareVariable(local, type.Referent, MirLocalKind.User))
-            : NewTemporary(type.Referent);
-        Assign(variable, new MirRvalue.Use(InitialValue(type.Referent)));
+        Assign(variable, new MirRvalue.Use(InitialValue(type.Referent)), SpanOf(value));
         return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
+
+        bool CanTakeNull(MirType declared, string name)
+        {
+            if (declared.IsNullable || !type.Referent.IsNullable)
+            {
+                return true;
+            }
+
+            Report(
+                DiagnosticCodes.MayBeNull,
+                $"'{name}' cannot be null, but the method can leave null in it; an 'out' variable for an object needs a type with '?'",
+                value);
+            return false;
+        }
     }
 
     private MirOperand? LowerPlatformCall(PlatformMethod method, IInvocationOperation invocation)
@@ -273,6 +331,9 @@ internal sealed partial class MethodLowerer
                 Terminate(new MirTerminator.Fail(StandardLibrary.FindFailure(invocation.TargetMethod)!.Value));
                 _current = NewBlock(); // Unreachable.
                 return null;
+
+            case PlatformMethod.IsOwner:
+                return new MirOperand.ConstBool(ToMirType(invocation.TargetMethod.TypeArguments[0]).IsOwner);
 
             case PlatformMethod.AreEqual or PlatformMethod.Hash or PlatformMethod.IsLess:
                 var type = ToMirType(invocation.TargetMethod.TypeArguments[0]);

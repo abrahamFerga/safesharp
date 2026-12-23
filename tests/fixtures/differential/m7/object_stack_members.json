@@ -1,0 +1,9 @@
+{
+  "id": "object_stack_members",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 16,
+  "expectedOutput": "6:60 5:50 4:40 3:30 2:20 1:10 6\r\n61\r\n4\r\n6:61 4:7 3:30 2:20 1:10 5\r\n6:161 4:107 3:130 2:120 1:110 5\r\n0\r\n9:90 8:80 2\r\n",
+  "expectedReason": "every member of a stack that supports objects moves, lends or frees them"
+}

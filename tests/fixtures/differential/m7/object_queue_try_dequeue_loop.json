@@ -1,0 +1,10 @@
+{
+  "id": "object_queue_try_dequeue_loop",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "expectedOutput": "1 2 5 10 25 430\r\n25 10 2\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a result of true proves that the out variable has an object"
+}

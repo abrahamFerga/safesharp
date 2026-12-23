@@ -1,0 +1,9 @@
+{
+  "id": "object_nested_list_of_arrays_without_question_mark",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 21,
+  "expectedReason": "the elements of a new array are null"
+}

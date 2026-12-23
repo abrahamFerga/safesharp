@@ -1,0 +1,10 @@
+{
+  "id": "nested_loops_change_objects",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 33,
+  "expectedOutput": "75\r\n120\r\n122\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a loop in a loop needs its outer variable exclusively if it changes the objects"
+}

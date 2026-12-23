@@ -1,0 +1,9 @@
+{
+  "id": "list_cleared_by_argument_of_add",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "expectedOutput": "1\r\n1\r\n4\r\n5\r\n",
+  "expectedReason": "clearing a collection of values replaces no object, so an argument can do it, although the call has already loaded the collection"
+}

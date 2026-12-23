@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_with_values",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 7,
+  "expectedOutput": "376\r\n0\r\nFalse\r\n91\r\nFalse\r\na\r\nTrue\r\nFalse\r\n0\r\nFalse\r\n",
+  "expectedReason": "with a value as type argument, T and T? are both the value, which is copied and never null"
+}

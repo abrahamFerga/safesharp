@@ -186,10 +186,7 @@ public class ReferenceLivenessPortTests
         }
 
         var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
-        var methods = new List<MirMethod>();
-        LowerRemaining();
-        symbols.AddUnusedGenericMethods();
-        LowerRemaining();
+        var methods = RoslynFrontend.LowerMethods(symbols, sink);
         if (sink.HasErrors)
         {
             return null;
@@ -197,8 +194,8 @@ public class ReferenceLivenessPortTests
 
         if (compiled.Program is { } verified)
         {
-            // The compiler itself must have analyzed the same methods.
-            Assert.Equal(verified.Program.Methods.Select(CountEnds), methods.Select(m => CountEnds(Analyze(m))));
+            // The compiler itself must have analyzed the same methods. Those that it only checks are not in its result.
+            Assert.Equal(verified.Program.Methods.Select(CountEnds), methods.Take(symbols.Native.Methods).Select(m => CountEnds(Analyze(m))));
         }
 
         return new MirProgram(
@@ -207,15 +204,6 @@ public class ReferenceLivenessPortTests
             symbols.GetMethod(compilation.GetEntryPoint(TestContext.Current.CancellationToken)!));
 
         static int CountEnds(MirMethod method) => method.Blocks.Sum(b => b.Statements.Count(s => IsEndOfReference(method, s)));
-
-        void LowerRemaining()
-        {
-            while (methods.Count < symbols.Methods.Count)
-            {
-                var (method, lendsExclusively) = symbols.Methods[methods.Count];
-                methods.Add(MethodLowerer.Lower(method, symbols, sink, lendsExclusively));
-            }
-        }
     }
 
     /// <summary>The format is described in the port.</summary>

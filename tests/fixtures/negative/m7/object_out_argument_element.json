@@ -1,0 +1,10 @@
+{
+  "id": "object_out_argument_element",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 26,
+  "expectedReason": "the old object would have to be replaced where the caller of the method, or another object, can see it",
+  "diagnosticConstruct": "an 'out' argument for an object that is a field, an element or a reference; pass a new variable, and move the object from there"
+}

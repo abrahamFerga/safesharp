@@ -1,0 +1,286 @@
+using SafeSharp.Frontend.Roslyn;
+using SafeSharp.IR;
+
+namespace SafeSharp.UnitTests;
+
+/// <summary>Type parameters without a constraint, which can stand for objects, see ADR-0021.</summary>
+public class OwnerTypeArgumentTests
+{
+    private const string Prelude = """
+        sealed class Item { public int Value; public Item(int value) { Value = value; } }
+        sealed class Box<T> {
+            private T _value; private T? _spare;
+            public Box(T value) { _value = value; }
+            public T Value => _value;
+            public T? Spare => _spare;
+            public void Set(T value) { _value = value; }
+            public void Store(T? value) { _spare = value; }
+            public T? Take() { var taken = _spare; _spare = default; return taken; }
+            public bool IsEmpty => _spare == null;
+        }
+        sealed class Shelf<T> {
+            private T?[] _slots;
+            public Shelf(int size) { _slots = new T?[size]; }
+            public T? this[int i] => _slots[i];
+            public void Put(int i, T? value) { _slots[i] = value; }
+            public T? Take(int i) => Move(ref _slots[i]);
+            private static T? Move(ref T? slot) { T? taken = slot; slot = default; return taken; }
+            public int Free() { int n = 0; foreach (var s in _slots) { if (s is null) { n++; } } return n; }
+        }
+        static class Program {
+        static T Same<T>(T x) => x;
+        static T? Maybe<T>(T x, bool keep) { if (keep) { return x; } return default; }
+        static bool IsNull<T>(T x) => x == null;
+        static int Main() { return F(new Item(1), 1); }
+        static int F(Item a, int i) {
+
+        """;
+
+    private static readonly int FirstLine = Prelude.Split('\n').Length;
+
+    private static FrontendResult Compile(string body, string members = "", string types = "") =>
+        RoslynFrontend.Compile("p.cs", $"{Prelude}{body}\n}}\n{members}\n}}\n{types}");
+
+    private static CompilerDiagnostic[] Errors(FrontendResult result) =>
+        [.. result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)];
+
+    [Theory]
+
+    // Objects, objects or null, and values.
+    [InlineData("var b = new Box<Item>(a); return b.Value.Value;")]
+    [InlineData("var b = new Box<Item?>(null); return b.Value == null ? 1 : 0;")]
+    [InlineData("var b = new Box<int>(3); b.Set(b.Value + 1); int x = b.Value; b.Set(9); return x;")]
+    [InlineData("var b = new Box<Item>(a); b.Value.Value++; b.Store(new Item(4)); var t = b.Take(); return t == null ? 0 : t.Value;")]
+    [InlineData("var b = new Box<Box<Item?>>(new Box<Item?>(a)); var v = b.Value.Value; return v == null ? 0 : v.Value;")]
+    [InlineData("var s = new Shelf<Item>(2); s.Put(1, a); s[1]!.Value = 7; var t = s.Take(1); return t == null ? s.Free() : t.Value;")]
+    [InlineData("var s = new Shelf<Item?>(2); s.Put(1, null); return s.Free();")]
+    [InlineData("var s = new Shelf<long>(2); s.Put(1, 5); long x = s[1]; s.Put(1, 6); return (int)(x + s.Take(1)) + s.Free();")]
+
+    // Generic methods with given and inferred type arguments.
+    [InlineData("var b = Same(a); return b.Value;")]
+    [InlineData("return Same(Same(5)) + (int)Same(6L);")]
+    [InlineData("var m = Maybe(a, i > 0); return m == null ? 0 : m.Value;")]
+    [InlineData("return Maybe(3, true) + Maybe(4, false);")]
+    [InlineData("return IsNull(a) || IsNull<Item?>(null) && IsNull(3) ? 1 : 0;")]
+    [InlineData("Item? m = a; if (m != null) { var b = Same(m); return b.Value; } return 0;")]
+    [InlineData("return Same<Item?>(a) == null ? 1 : 0;")]
+
+    // What generic code can do with a value of T.
+    [InlineData("return Pick(a, new Item(2), true).Value + Pick(1, 2, false);", "static T Pick<T>(T x, T y, bool first) => first ? x : y;")]
+    [InlineData("Item? p = a; Item? q = new Item(2); Swap(ref p, ref q); return p == null ? 0 : p.Value;", "static void Swap<T>(ref T? x, ref T? y) { T? t = x; x = y; y = t; }")]
+    [InlineData("return Count(in a) + Count(in i);", "static int Count<T>(in T x) => x == null ? 0 : 1;")]
+    [InlineData("var b = Wrap(a); return b.Value.Value;", "static Box<T> Wrap<T>(T x) => new Box<T>(x);")]
+    [InlineData("return Two(a, 3) + Two(4, new Item(1));", "static int Two<T, U>(T x, U y) { T p = x; U q = y; return p == null || q == null ? 0 : 1; }")]
+    [InlineData("return Mix(a, 3L) + Mix(4, 5);", "static int Mix<T, U>(T x, U y) where U : unmanaged { U p = y; U q = y; return x == null ? 0 : 1; }")]
+    [InlineData("T1(a); return 0;", "static void T1<T>(T x) { T? y = x; if (y != null) { T z = y; T1b(z); } } static void T1b<T>(T x) { }")]
+    [InlineData("var x = new T2(); return x.Id(a).Value + x.Id(3);", "", "struct T2 { public T Id<T>(T x) => x; }")]
+    [InlineData("return new Tree<int>(1).Count() + new Tree<Item>(a).Count();", "", "sealed class Tree<T> { private T _value; public Tree<T>? Left; public Tree<T>? Right; public Tree(T value) { _value = value; } public T Value => _value; public int Count() => 1 + (Left == null ? 0 : Left.Count()) + (Right == null ? 0 : Right.Count()); }")]
+    public void Accepts(string body, string members = "", string types = "")
+    {
+        Assert.Empty(Errors(Compile(body, members, types)));
+    }
+
+    [Theory]
+
+    // Values of T move, whatever the program uses.
+    [InlineData("SS200", "static int G<T>(T x) { T y = x; return x == null ? 1 : 0; }", "where T : unmanaged")]
+    [InlineData("SS200", "static T G<T>(T x) { Same(x); return x; }", "where T : unmanaged")]
+    [InlineData("SS204", "static T G<T>(T x, bool b) { if (b) { Same(x); } return x; }", "where T : unmanaged")]
+    [InlineData("SS200", "static void G<T>(T? x) { T? y = x; T? z = x; }", "where T : unmanaged")]
+    [InlineData("SS200", "static int G<T, U>(T x, U y) where U : unmanaged { U a = y; U b = y; T c = x; T d = x; return 0; }", "'T'")]
+
+    // Both branches of a comparison with null are checked, although T itself cannot be null here.
+    [InlineData("SS200", "static void G<T>(T x) { if (x == null) { Same(x); Same(x); } }", "no longer owns")]
+    [InlineData("SS200", "static void G<T>(T x) { if (x is not null) { Same(x); Same(x); } }", "no longer owns")]
+
+    // Places behind references.
+    [InlineData("SS210", "static T G<T>(ref T x) => Same(x);", "cannot be moved")]
+    [InlineData("SS210", "static void G<T>(in T x) { T y = x; }", "cannot be moved")]
+    [InlineData("SS210", "static void G<T>(ref T? x) { var y = x; }", "must be assigned again")]
+    [InlineData("SS209", "static void G<T>(in Box<T> b, T y) { b.Set(y); }", "'b'")]
+
+    // null and default.
+    [InlineData("SS212", "static T G<T>() => default!;", "the default value of 'T' can be null, which only 'T?' includes")]
+    [InlineData("SS212", "static void G<T>() { T x = default!; }", "the default value of 'T'")]
+    [InlineData("SS212", "static T G<T>(T? x) => x!;", "compare it with null before")]
+    [InlineData("SS212", "static void G<T>(int n) { var x = new T[n]; }", "'T?[]'")]
+    [InlineData("SS212", "static void G<T>(T[] x) { }", "'T?[]'")]
+    [InlineData("SS212", "static void G<T>(T x) { var y = new[] { x }; }", "'T?[]'")]
+    public void Rejects_generic_code(string code, string members, string message)
+    {
+        var error = Errors(Compile("return a.Value;", members))[0];
+
+        Assert.Equal(code, error.Code);
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("only found in", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("static void G<T>(T x) { T y = x; T z = x; }", "G(1);")]
+    [InlineData("static void G<T>(T x) { T y = x; T z = x; }", "G(1); G(2L); G(a);")]
+    [InlineData("static void G<T>(T x) { T y = x; T z = x; }", "G<Item?>(null); G(a);")]
+    [InlineData("static T G<T>(T? x) => x!;", "G<Item?>(null); G<Item>(null); G(3);")]
+    public void Reports_an_error_in_generic_code_once(string member, string use)
+    {
+        var unused = Assert.Single(Errors(Compile("return a.Value;", member)));
+        var used = Assert.Single(Errors(Compile($"{use} return 0;", member)));
+
+        Assert.Equal(unused with { Span = null }, used with { Span = null });
+        Assert.Equal(unused.Span, used.Span);
+    }
+
+    [Theory]
+
+    // C# only warns when the '?' of a type argument changes.
+    [InlineData("Box<Item?> b = new Box<Item>(a); return 0;")]
+    [InlineData("Box<Item> b = new Box<Item?>(null); return 0;")]
+    [InlineData("var b = new Box<Item>(a); Box<Item?> c; c = b; return 0;")]
+    [InlineData("var b = new Box<Item?>(a); return G(b);", "static int G(Box<Item> b) => b.Value.Value;")]
+    [InlineData("var b = new Box<Item>(a); return G(ref b);", "static int G(ref Box<Item?> b) { b.Set(null); return 0; }")]
+    [InlineData("var b = new Box<Item?>(a); return G(in b);", "static int G(in Box<Item> b) => b.Value.Value;")]
+    [InlineData("var b = new Box<Item>(a); ref Box<Item?> r = ref b; r.Set(null); return 0;")]
+    [InlineData("return G(a).Value == null ? 1 : 0;", "static Box<Item?> G(Item a) => new Box<Item>(a);")]
+    [InlineData("var b = i > 0 ? new Box<Item>(a) : new Box<Item?>(null); return 0;")]
+    [InlineData("var b = new Box<Box<Item>>(new Box<Item?>(null)); return 0;")]
+    [InlineData("var b = new Box<Item>?[1]; Box<Item?>?[] c = b; return 0;")]
+    [InlineData("var b = new Box<Item>?[1]; foreach (Box<Item?>? c in b) { } return 0;")]
+    [InlineData("return 0;", "static void G<T>(Box<T> x) { Box<T?> y = x; }")]
+    [InlineData("return 0;", "static ref Box<Item?> G(ref Box<Item> x) => ref x;")]
+    public void Rejects_a_type_argument_that_changes_whether_it_can_be_null(string body, string members = "")
+    {
+        var error = Assert.Single(Errors(Compile(body, members)));
+
+        Assert.Equal(DiagnosticCodes.MayBeNull, error.Code);
+        Assert.Contains("the '?' of a type argument cannot change", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Item? m = null; var b = Same<Item>(m!); return b.Value;")]
+    [InlineData("Item? m = i > 1 ? a : null; if (i > 1) { var b = Same(m!); return b.Value; } return 0;")]
+    public void Needs_a_proof_for_an_argument_that_the_official_compiler_takes_for_an_object(string body)
+    {
+        var error = Assert.Single(Errors(Compile(body)));
+
+        Assert.Equal((DiagnosticCodes.MayBeNull, FirstLine), (error.Code, error.Span!.StartLine));
+    }
+
+    [Theory]
+    [InlineData("return new Box<string>(\"a\").Value == \"a\" ? 1 : 0;", "", "type 'Box<string>'")]
+    [InlineData("return Same(\"a\") == \"a\" ? 1 : 0;", "", "call to 'Program.Same<string>(string)'")]
+    [InlineData("var b = new Box<string[]>(new string[1]); return 0;", "", "Box<string[]>")]
+    [InlineData("var b = new Box<int[,]>(new int[1, 1]); return 0;", "", "Box<int[*,*]>")]
+    [InlineData("var b = new Box<System.Collections.Generic.List<string>?>(null); return 0;", "", "List<string>")]
+    [InlineData("return 0;", "static void G<T>(T x) { x.ToString(); }", "'object.ToString()' is not one of the members")]
+    [InlineData("return 0;", "static bool G<T>(T x, T y) => Equals(x, y);", "object.Equals")]
+    [InlineData("return 0;", "static bool G<T>(T x) => x is Item;", "C# syntax 'IsExpression'")]
+    [InlineData("return 0;", "static object? G<T>(T x) => x;", "type 'object?'")]
+    [InlineData("return 0;", "static void G<T>(out T x) { x = default!; }", "an 'out' parameter of type 'T'; an object needs a type with '?' there")]
+    [InlineData("return 0;", "static void G<T>(T x) { var l = new System.Collections.Generic.HashSet<T>(); }", "HashSet<T>")]
+    public void Rejects_what_is_not_in_the_subset(string body, string members, string message)
+    {
+        var errors = Errors(Compile(body, members));
+
+        Assert.Contains(errors, e => e.Message.Contains(message, StringComparison.Ordinal));
+        Assert.All(errors, e => Assert.Contains(e.Code, new[] { DiagnosticCodes.UnsupportedFeature, DiagnosticCodes.UnverifiedCall }));
+    }
+
+    [Fact]
+    public void Tells_instances_apart_by_whether_their_type_arguments_can_be_null()
+    {
+        var result = Compile("""
+            var x = new Box<Item>(a); var y = new Box<Item?>(null); Box<Item>? z = null;
+            var p = new Box<Box<Item>>(x); var q = new Box<Box<Item?>>(y);
+            Same<Item?>(null); Same(new Item(1)); Same(1);
+            return z == null && p.IsEmpty && q.IsEmpty ? 1 : 0;
+            """);
+
+        Assert.Empty(Errors(result));
+        var program = result.Program!.Program;
+        Assert.Equal(
+            ["Box<Box<Item>>", "Box<Box<Item?>>", "Box<Item>", "Box<Item?>"],
+            program.Classes.Select(c => c.Name).Where(n => n.StartsWith("Box<", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["Program.Same<Item>(Own<Item>)", "Program.Same<Item?>(Own<Item>?)", "Program.Same<int>(i32)"],
+            program.Methods.Select(m => m.Name).Where(n => n.StartsWith("Program.Same<", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void The_native_program_has_only_what_it_uses()
+    {
+        var result = Compile("return Same(1);", "static void Unused<T>(T x) { var b = new Box<Box<T>>(new Box<T>(x)); T y = b.Value.Take()!; }");
+
+        // The method above has an error of its own: Take can return null.
+        Assert.Equal(DiagnosticCodes.MayBeNull, Assert.Single(Errors(result)).Code);
+
+        var valid = Compile("return Same(1);", "static void Unused<T>(T x) { var b = new Box<Box<T>>(new Box<T>(x)); b.Value.Store(default); }").Program!.Program;
+        Assert.DoesNotContain(valid.Classes, c => c.TypeParameter is not null || c.Name.StartsWith("Box<", StringComparison.Ordinal));
+        Assert.DoesNotContain(valid.Methods, m => m.Name.Contains("Unused", StringComparison.Ordinal) || m.Name.Contains("Box<", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Checked_instances_do_not_count_as_instances()
+    {
+        // A use of itself with ever larger types only grows if something calls it.
+        const string Growing = "static int Grow<T>(T x, int n) => n == 0 ? 0 : Grow(new Box<T>(x), n - 1);";
+        Assert.Empty(Errors(Compile("return 0;", Growing)));
+        Assert.Equal(DiagnosticCodes.ProgramTooComplex, Assert.Single(Errors(Compile("return Grow(a, 2);", Growing))).Code);
+        Assert.Equal(DiagnosticCodes.ProgramTooComplex, Assert.Single(Errors(Compile("return Grow(1, 2);", Growing))).Code);
+    }
+
+    /// <summary>
+    /// For values, everything is as it was with 'unmanaged': reading borrows nothing, and clearing a slot replaces no owner
+    /// that the statement has loaded.
+    /// </summary>
+    [Theory]
+    [InlineData("int")]
+    [InlineData("Item")]
+    public void Effects_depend_on_whether_a_type_argument_is_an_object(string type)
+    {
+        const string Members = """
+            static int Empty<T>(ref Box<T> b) { b.Store(default); return 1; }
+            static int Add(Box<int> b, int x) => b.Value + x;
+            static int Add(in Box<Item> b, int x) => b.Value.Value + x;
+            """;
+        string value = type == "int" ? "1" : "a";
+        string pass = type == "int" ? "b" : "in b";
+        var held = Errors(Compile($"var c = new Box<Box<{type}>>(new Box<{type}>({value})); var b = new Box<{type}>({(type == "int" ? "2" : "new Item(2)")}); c.Value.Set({(type == "int" ? "Empty(ref b)" : "new Item(Empty(ref b))")}); return Add({pass}, 1);", Members));
+        Assert.Empty(held);
+
+        // The element is a copy, or a part of the box that is lent.
+        var lent = Errors(Compile($"var b = new Box<{type}>({value}); var x = b.Value; b.Set({(type == "int" ? "5" : "new Item(5)")}); return x{(type == "int" ? "" : ".Value")};"));
+        if (type == "int")
+        {
+            Assert.Empty(lent);
+        }
+        else
+        {
+            Assert.Equal(DiagnosticCodes.ConflictingBorrow, Assert.Single(lent).Code);
+        }
+    }
+
+    [Fact]
+    public void An_exclusive_version_of_generic_code_is_checked_if_something_uses_it()
+    {
+        // Changing the object makes the variable exclusive, and then it conflicts with the other one.
+        const string Members = "static T First<T>(ref Box<T> b) { var x = b.Value; var y = b.Value; if (y == null) { return y; } return x; }";
+        Assert.Empty(Errors(Compile("var b = new Box<Item>(a); return First(ref b).Value;", Members)));
+
+        var used = Errors(Compile("var b = new Box<Item>(a); First(ref b).Value++; return 0;", Members));
+        var onlyInGenericCode = Errors(Compile("return 0;", $"{Members} static void G<T>(ref Box<Box<T>> b, T x) {{ First(ref b).Set(x); }}"));
+        Assert.Equal(DiagnosticCodes.ConflictingBorrow, Assert.Single(used).Code);
+        Assert.Equal(DiagnosticCodes.ConflictingBorrow, Assert.Single(onlyInGenericCode).Code);
+        Assert.DoesNotContain("only found in", used[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_verified_program_has_no_type_parameters()
+    {
+        var program = Compile("return 0;").Program!.Program;
+
+        Assert.False(MirVerifier.TryVerify(
+            program with { Classes = [.. program.Classes, new MirClass(new ClassId(program.Classes.Length), "T of F", [], TypeParameter: "T")] },
+            out _,
+            out var errors));
+        Assert.Equal(["T of F: type parameter in a program that is not generic"], errors);
+    }
+}

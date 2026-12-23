@@ -1,0 +1,10 @@
+{
+  "id": "object_list_moved_while_element_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 24,
+  "rustExpected": "reject",
+  "expectedReason": "the other method frees the list"
+}

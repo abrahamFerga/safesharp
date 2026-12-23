@@ -1,0 +1,10 @@
+{
+  "id": "object_list_two_elements_one_changed",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "the compiler does not know that the elements are different ones"
+}

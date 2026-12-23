@@ -1,0 +1,10 @@
+{
+  "id": "object_list_capacity_below_count",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "2\r\n",
+  "expectedReason": "the elements would not fit"
+}

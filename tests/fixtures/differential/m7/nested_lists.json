@@ -1,0 +1,10 @@
+{
+  "id": "nested_lists",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 10,
+  "expectedOutput": "63\r\n173\r\n161\r\n5\r\n3\r\n2\r\n2\r\n1\r\n3\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a list of lists owns the inner lists, which are lent like objects"
+}

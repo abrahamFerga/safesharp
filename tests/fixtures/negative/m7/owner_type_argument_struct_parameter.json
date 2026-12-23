@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_struct_parameter",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "type parameter 'T' of a struct without exactly the constraint 'unmanaged'",
+  "expectedReason": "a struct is copied, so it can only contain values"
+}

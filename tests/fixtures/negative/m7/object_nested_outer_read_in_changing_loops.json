@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_outer_read_in_changing_loops",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 25,
+  "rustExpected": "reject",
+  "expectedReason": "the outer loop has the outer list exclusively, because the inner loop changes the objects"
+}

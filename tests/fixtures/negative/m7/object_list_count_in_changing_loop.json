@@ -1,0 +1,10 @@
+{
+  "id": "object_list_count_in_changing_loop",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 23,
+  "rustExpected": "reject",
+  "expectedReason": "the loop has the list exclusively, because it changes the elements"
+}

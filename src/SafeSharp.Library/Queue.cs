@@ -3,16 +3,18 @@ using SafeSharp.Library;
 namespace System.Collections.Generic;
 
 public sealed class Queue<T>
-    where T : unmanaged
 {
-    /// <summary>A circle: after the last element comes the first one.</summary>
-    private T[] _items;
+    /// <summary>
+    /// A circle: after the last element comes the first one. Elements that are objects are never null here, unless T
+    /// includes null.
+    /// </summary>
+    private T?[] _items;
     private int _first;
     private int _size;
 
     public Queue()
     {
-        _items = new T[0];
+        _items = new T?[0];
     }
 
     public Queue(int capacity)
@@ -22,7 +24,7 @@ public sealed class Queue<T>
             Failure.ArgumentOutOfRange();
         }
 
-        _items = new T[capacity];
+        _items = new T?[capacity];
     }
 
     public int Count => _size;
@@ -31,10 +33,10 @@ public sealed class Queue<T>
     {
         if (_size == _items.Length)
         {
-            var items = new T[Growth.Next(_items.Length, _size + 1)];
+            var items = new T?[Growth.Next(_items.Length, _size + 1)];
             for (int i = 0; i < _size; i++)
             {
-                items[i] = ItemAt(i);
+                items[i] = Slot.Take(ref _items[IndexOf(i)]);
             }
 
             _items = items;
@@ -52,7 +54,7 @@ public sealed class Queue<T>
             Failure.EmptyCollection();
         }
 
-        T item = _items[_first];
+        T item = Slot.Take(ref _items[_first])!;
         _first = IndexOf(1);
         _size--;
         return item;
@@ -65,10 +67,10 @@ public sealed class Queue<T>
             Failure.EmptyCollection();
         }
 
-        return _items[_first];
+        return _items[_first]!;
     }
 
-    public bool TryDequeue(out T result)
+    public bool TryDequeue(out T? result)
     {
         if (_size == 0)
         {
@@ -80,7 +82,7 @@ public sealed class Queue<T>
         return true;
     }
 
-    public bool TryPeek(out T result)
+    public bool TryPeek(out T? result)
     {
         if (_size == 0)
         {
@@ -94,6 +96,14 @@ public sealed class Queue<T>
 
     public void Clear()
     {
+        if (Values.IsOwner<T>())
+        {
+            for (int i = 0; i < _size; i++)
+            {
+                _items[IndexOf(i)] = default;
+            }
+        }
+
         _first = 0;
         _size = 0;
     }
@@ -122,7 +132,7 @@ public sealed class Queue<T>
         return items;
     }
 
-    internal T ItemAt(int position) => _items[IndexOf(position)];
+    internal T ItemAt(int position) => _items[IndexOf(position)]!;
 
     private int IndexOf(int position)
     {

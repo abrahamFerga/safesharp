@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_inferred_with_other_nullability",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 22,
+  "diagnosticConstruct": "the '?' of a type argument cannot change",
+  "expectedReason": "one type argument is inferred from two types that differ in what can be null"
+}

@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 4,
-  "diagnosticConstruct": "parameter 'box' of type 'Box' in this form",
+  "diagnosticConstruct": "an 'out' parameter of type 'Box'; an object needs a type with '?' there, because the variable of the caller has none before the call",
   "expectedReason": "owners as out parameters"
 }

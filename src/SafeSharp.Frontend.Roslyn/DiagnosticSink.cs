@@ -12,6 +12,9 @@ internal sealed class DiagnosticSink(string displayPath)
 
     public bool HasErrors { get; private set; }
 
+    /// <summary>One for the same file, without any diagnostics.</summary>
+    public DiagnosticSink Empty() => new(displayPath);
+
     public void Error(string code, string message, Location location) => Error(code, message, ToSpan(location));
 
     public void Error(string code, string message, SourceSpan? span)

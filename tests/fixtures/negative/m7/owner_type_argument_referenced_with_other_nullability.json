@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_referenced_with_other_nullability",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 22,
+  "diagnosticConstruct": "'Box<Person>', but this needs a 'Box<Person?>'",
+  "expectedReason": "the method would store null in a box that promises an object"
+}

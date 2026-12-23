@@ -16,6 +16,9 @@ internal enum PlatformMethod
     AreEqual,
 
     /// <inheritdoc cref="AreEqual"/>
+    IsOwner,
+
+    /// <inheritdoc cref="AreEqual"/>
     Hash,
 
     /// <inheritdoc cref="AreEqual"/>

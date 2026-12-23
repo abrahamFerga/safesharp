@@ -23,35 +23,27 @@ internal enum Handover
 /// <summary>Methods that lend an object instead of giving it away, and variables with such objects, see ADR-0025.</summary>
 internal sealed partial class MethodEffects
 {
-    private readonly HashSet<ISymbol> _lending = new(SymbolEqualityComparer.Default);
-    private readonly HashSet<ISymbol> _lendingShared = new(SymbolEqualityComparer.Default);
     private readonly HashSet<ISymbol> _lentLocals = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<ISymbol, IOperation> _initializers = new(SymbolEqualityComparer.Default);
+
+    /// <summary>The places to which ref variables with an object are bound first.</summary>
     private readonly Dictionary<ISymbol, IOperation> _bindings = new(SymbolEqualityComparer.Default);
     private readonly HashSet<ISymbol> _walkers = new(SymbolEqualityComparer.Default);
 
     /// <summary>
-    /// Whether a method, or the get accessor of a property or indexer, lends the object or array that it returns instead
+    /// Whether the method, or the get accessor of a property or indexer, lends the object or array that it returns instead
     /// of giving it away. C# writes both in the same way, so the returned expressions decide.
     /// </summary>
-    public bool Lends(IMethodSymbol method)
-    {
-        var (effects, found) = Find(method);
-        return effects._lending.Contains(found);
-    }
+    public bool Lends { get; private set; }
 
-    /// <summary>Whether a method only has shared access to what it lends, because of <c>in</c> or <c>ref readonly</c>.</summary>
-    public bool LendsOnlyShared(IMethodSymbol method)
-    {
-        var (effects, found) = Find(method);
-        return effects._lendingShared.Contains(found);
-    }
+    /// <summary>Whether the method only has shared access to what it lends, because of <c>in</c> or <c>ref readonly</c>.</summary>
+    public bool LendsOnlyShared { get; private set; }
 
     /// <summary>Whether the result of an expression is an object that a method lends, and not an owner.</summary>
     public bool IsLending(IOperation operation) => operation switch
     {
-        IInvocationOperation { TargetMethod: var method } => method.RefKind == RefKind.None && Lends(method),
-        IPropertyReferenceOperation { Property.GetMethod: { } getter } reference => getter.RefKind == RefKind.None && Lends(getter) && !IsAssigned(reference),
+        IInvocationOperation { TargetMethod: var method } => method.RefKind == RefKind.None && Find(method) is { Lends: true },
+        IPropertyReferenceOperation { Property.GetMethod: { RefKind: RefKind.None } getter } reference => Find(getter) is { Lends: true } && !IsAssigned(reference),
         _ => false,
     };
 
@@ -59,12 +51,29 @@ internal sealed partial class MethodEffects
     /// Whether a variable is declared with an object that something else owns. It borrows the object, and can only move on
     /// to a part of it.
     /// </summary>
-    public bool IsLentLocal(ILocalSymbol local) =>
-        _lentLocals.Contains(local) || (StandardLibrary.Contains(local) && StandardLibrary.Instance.Effects._lentLocals.Contains(local));
+    public bool IsLentLocal(ILocalSymbol local) => _lentLocals.Contains(local);
 
     /// <summary>Whether a variable with a lent object borrows it from an array of objects, see ADR-0026.</summary>
-    public bool BorrowsFromArray(ILocalSymbol local) => Initializer(local) is { } value
-        && (SubsetTypes.IsInObjectArray(value) || (value.Type is IArrayTypeSymbol { ElementType: var element } && SubsetTypes.IsObjectElement(element)));
+    public bool BorrowsFromArray(ILocalSymbol local) => _initializers.GetValueOrDefault(local) is { } value
+        && (IsInObjectArray(value) || (value.Type is IArrayTypeSymbol { ElementType: var element } && IsObjectElement(element)));
+
+    /// <summary>
+    /// The collection of the library that a lent object belongs to, or null. This is not the case for an object that another
+    /// method lends, although it can come from a collection.
+    /// </summary>
+    /// <param name="lent">A call or property that lends, or a variable with a lent object.</param>
+    public ITypeSymbol? CollectionOf(IOperation lent)
+    {
+        var owner = WithoutConversions(lent) switch
+        {
+            ILocalReferenceOperation { Local: var local } when _initializers.GetValueOrDefault(local) is { } value =>
+                StandardLibrary.FindClass(value.Type) is not null && !IsLentValue(value) ? value.Type : CollectionOf(value),
+            IInvocationOperation { TargetMethod: var method } => method.ContainingType,
+            IPropertyReferenceOperation { Property: var property } => property.ContainingType,
+            _ => null,
+        };
+        return StandardLibrary.FindClass(owner) is null ? null : owner;
+    }
 
     /// <summary>
     /// Whether a <c>ref</c> variable only walks to the object that its method lends: the method returns it or a part of it,
@@ -72,8 +81,7 @@ internal sealed partial class MethodEffects
     /// It then borrows in the way in which the version of the method lends, see ADR-0025. Rust would have one method with
     /// <c>&amp;</c> and one with <c>&amp;mut</c>.
     /// </summary>
-    public bool IsWalker(ILocalSymbol local) =>
-        _walkers.Contains(local) || (StandardLibrary.Contains(local) && StandardLibrary.Instance.Effects._walkers.Contains(local));
+    public bool IsWalker(ILocalSymbol local) => _walkers.Contains(local);
 
     /// <summary>What a returned expression does with the object, according to what is known so far.</summary>
     public Handover Classify(IOperation value)
@@ -90,8 +98,8 @@ internal sealed partial class MethodEffects
             ILocalReferenceOperation { Local.RefKind: RefKind.RefReadOnly } => Handover.LendsShared,
             // A ref variable only moves on to parts of what it was bound to, so that decides. An 'in' parameter only shares.
             ILocalReferenceOperation { Local: { RefKind: not RefKind.None } local } =>
-                Binding(local) is { } bound && Classify(bound) == Handover.LendsShared ? Handover.LendsShared : Handover.Lends,
-            ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && Initializer(local) is { } initializer => Classify(initializer),
+                _bindings.GetValueOrDefault(local) is { } bound && Classify(bound) == Handover.LendsShared ? Handover.LendsShared : Handover.Lends,
+            ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && _initializers.GetValueOrDefault(local) is { } initializer => Classify(initializer),
             IParameterReferenceOperation { Parameter.RefKind: RefKind.In or RefKind.RefReadOnlyParameter } => Handover.LendsShared,
             IParameterReferenceOperation { Parameter.RefKind: not RefKind.None } => Handover.Lends,
             IFieldReferenceOperation { Instance: { } container } => Behind(container),
@@ -109,7 +117,7 @@ internal sealed partial class MethodEffects
         Handover Behind(IOperation container) => Classify(container) is Handover.Null ? Handover.Gives : Classify(container);
 
         Handover LentBy(IMethodSymbol method, IOperation? receiver) =>
-            LendsOnlyShared(method) || (receiver is not null && Classify(receiver) == Handover.LendsShared) ? Handover.LendsShared : Handover.Lends;
+            Find(method) is { LendsOnlyShared: true } || (receiver is not null && Classify(receiver) == Handover.LendsShared) ? Handover.LendsShared : Handover.Lends;
 
         static Handover Combine(Handover a, Handover b) =>
             a == Handover.LendsShared || b == Handover.LendsShared ? Handover.LendsShared
@@ -124,17 +132,22 @@ internal sealed partial class MethodEffects
     /// object on to code that does one of these.
     /// </summary>
     /// <param name="lent">A call or property that lends, or a variable with a lent object.</param>
-    /// <param name="method">The method that contains the code.</param>
     /// <param name="isExclusive">Which variables with lent objects need exclusive access.</param>
     /// <param name="returnsExclusive">Whether the method lends exclusively what it returns.</param>
-    public bool IsChangedThrough(IOperation lent, IMethodSymbol method, Func<ILocalSymbol, bool> isExclusive, bool returnsExclusive)
+    public bool IsChangedThrough(IOperation lent, Func<ILocalSymbol, bool> isExclusive, bool returnsExclusive)
     {
         var current = lent;
         while (true)
         {
-            while (current.Parent is IConversionOperation { IsImplicit: true } or IParenthesizedOperation)
+            while (LoopOver(current) is null && current.Parent is IConversionOperation { IsImplicit: true } or IParenthesizedOperation)
             {
                 current = current.Parent;
+            }
+
+            if (LoopOver(current) is { } loop)
+            {
+                // The loop can change an object of the array or collection through its variable, see ADR-0021 and ADR-0026.
+                return loop.Variables.Any(v => v is not null && IsLentLocal(v) && isExclusive(v));
             }
 
             switch (current.Parent)
@@ -145,8 +158,8 @@ internal sealed partial class MethodEffects
                     when part.Instance == current && SubsetTypes.BackingField(property.OriginalDefinition) is not null:
                     var place = current.Parent;
                     if ((place.Parent is { } user && Changed(user) == place)
-                        || (place.Parent is IReturnOperation && method.RefKind == RefKind.Ref)
-                        || IsMoved(place, method))
+                        || (place.Parent is IReturnOperation && _method.RefKind == RefKind.Ref)
+                        || IsMoved(place))
                     {
                         return true;
                     }
@@ -158,13 +171,13 @@ internal sealed partial class MethodEffects
                     // An increment or a compound assignment calls both accessors.
                     bool isSet = IsAssigned(reference);
                     bool isRead = !isSet || reference.Parent is ICompoundAssignmentOperation or IIncrementOrDecrementOperation;
-                    if ((isSet && (property.SetMethod is not { } setter || IsExclusive(setter)))
-                        || (isRead && (property.GetMethod is not { } getter || IsExclusive(getter))))
+                    if ((isSet && (property.SetMethod is not { } setter || Changes(setter)))
+                        || (isRead && (property.GetMethod is not { } getter || Changes(getter))))
                     {
                         return true;
                     }
 
-                    if (!isSet && property.GetMethod is { } reader && Lends(reader))
+                    if (!isSet && property.GetMethod is { } reader && Find(reader) is { Lends: true })
                     {
                         current = reference;
                         continue;
@@ -172,17 +185,14 @@ internal sealed partial class MethodEffects
 
                     return false;
 
-                // A loop over an array of objects that changes an object through its variable, see ADR-0026.
-                case IForEachLoopOperation loop when loop.Collection == current:
-                    return LoopSource.Of(loop).Variables is [{ } variable] && IsLentLocal(variable) && isExclusive(variable);
 
                 case IInvocationOperation invocation when invocation.Instance == current:
-                    if (IsExclusive(invocation.TargetMethod))
+                    if (Changes(invocation.TargetMethod))
                     {
                         return true;
                     }
 
-                    if (Lends(invocation.TargetMethod))
+                    if (Find(invocation.TargetMethod) is { Lends: true })
                     {
                         current = invocation;
                         continue;
@@ -213,13 +223,21 @@ internal sealed partial class MethodEffects
         }
     }
 
-    /// <summary>The variables with lent objects through which a method changes something.</summary>
+    /// <summary>The loop that goes through an array or collection, also through the keys or values of a dictionary.</summary>
+    private static LoopSource? LoopOver(IOperation collection) =>
+        (collection.Parent is IPropertyReferenceOperation or IConversionOperation ? collection.Parent.Parent is IConversionOperation conversion ? conversion.Parent : collection.Parent.Parent : collection.Parent)
+            is IForEachLoopOperation loop && LoopSource.Of(loop) is var source && source.Collection == collection
+                ? source
+                : null;
+
+    /// <summary>Whether a method changes the object that it is called on.</summary>
+    private bool Changes(IMethodSymbol callee) => Find(callee) is { IsExclusive: true };
+
+    /// <summary>The variables with lent objects through which the method changes something.</summary>
     /// <param name="returnsExclusive">Whether the method lends exclusively what it returns.</param>
-    public ImmutableHashSet<ILocalSymbol> ExclusiveLentLocals(MethodBody body, bool returnsExclusive)
+    public ImmutableHashSet<ILocalSymbol> ExclusiveLentLocals(bool returnsExclusive)
     {
-        ILocalReferenceOperation[] references = body.Body is null
-            ? []
-            : [.. body.Body.Descendants().OfType<ILocalReferenceOperation>().Where(r => IsLentLocal(r.Local))];
+        ILocalReferenceOperation[] references = [.. _operations.OfType<ILocalReferenceOperation>().Where(r => IsLentLocal(r.Local))];
         var exclusive = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
         bool isChanged;
         do
@@ -227,7 +245,7 @@ internal sealed partial class MethodEffects
             isChanged = false;
             foreach (var reference in references)
             {
-                if (!exclusive.Contains(reference.Local) && IsChangedThrough(reference, body.Symbol, exclusive.Contains, returnsExclusive))
+                if (!exclusive.Contains(reference.Local) && IsChangedThrough(reference, exclusive.Contains, returnsExclusive))
                 {
                     exclusive.Add(reference.Local);
                     isChanged = true;
@@ -238,58 +256,34 @@ internal sealed partial class MethodEffects
         return exclusive.ToImmutableHashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
     }
 
-    /// <summary>Whether a method lends or gives an object, which are the only methods that can lend.</summary>
-    private static bool CanLend(IMethodSymbol method) =>
-        method is { MethodKind: MethodKind.Ordinary or MethodKind.PropertyGet, RefKind: RefKind.None } && SubsetTypes.IsOwner(method.ReturnType);
-
     /// <summary>
     /// The smallest sets that are consistent: a method lends if one of its returned expressions does, and a variable has a
     /// lent object if its initial value is one.
     /// </summary>
-    private void FindLending(IReadOnlyCollection<MethodBody> bodies)
+    private static void FindLending(IReadOnlyCollection<MethodEffects> methods)
     {
-        foreach (var declarator in bodies.Where(b => b.Body is not null).SelectMany(b => b.Body!.Descendants().OfType<IVariableDeclaratorOperation>()))
+        foreach (var method in methods)
         {
-            if (declarator is { Initializer.Value: { } value } && SubsetTypes.IsOwner(declarator.Symbol.Type))
-            {
-                (declarator.Symbol.RefKind == RefKind.None ? _initializers : _bindings)[declarator.Symbol] = value;
-            }
+            method.FindInitialValues();
         }
 
-        // The variable of a loop over an array of objects borrows each element in turn, see ADR-0026. The array decides
-        // what the loop can lend.
-        foreach (var loop in bodies.Where(b => b.Body is not null).SelectMany(b => b.Body!.Descendants().OfType<IForEachLoopOperation>()))
-        {
-            if (LoopSource.Of(loop) is { Collection: { Type: IArrayTypeSymbol array } collection, Variables: [{ } variable] }
-                && SubsetTypes.IsObjectElement(array.ElementType))
-            {
-                _initializers[variable] = collection;
-                _lentLocals.Add(variable);
-            }
-        }
-
-        var returns = bodies
-            .Where(b => b.Body is not null && CanLend(b.Symbol))
-            .Select(b => (Method: b.Symbol.OriginalDefinition, Values: b.Body!.Descendants().OfType<IReturnOperation>().Select(r => r.ReturnedValue).OfType<IOperation>().ToArray()))
-            .ToArray();
+        var returns = methods.Where(m => m.CanLend).Select(m => (Method: m, Values: m.ReturnedValues())).ToArray();
         bool isChanged;
         do
         {
             isChanged = false;
-            foreach (var (local, value) in _initializers)
+            foreach (var method in methods)
             {
-                if (!_lentLocals.Contains(local) && IsLentValue(value))
+                foreach (var (local, value) in method._initializers)
                 {
-                    isChanged |= _lentLocals.Add(local);
+                    isChanged |= !method.IsLentLocal((ILocalSymbol)local) && method.IsLentValue(value) && method._lentLocals.Add(local);
                 }
             }
 
-            foreach (var (method, values) in returns.Where(r => !_lending.Contains(r.Method)))
+            foreach (var (method, values) in returns.Where(r => !r.Method.Lends))
             {
-                if (values.Any(v => Classify(v) is Handover.Lends or Handover.LendsShared))
-                {
-                    isChanged |= _lending.Add(method);
-                }
+                method.Lends = values.Any(v => method.Classify(v) is Handover.Lends or Handover.LendsShared);
+                isChanged |= method.Lends;
             }
         }
         while (isChanged);
@@ -297,32 +291,65 @@ internal sealed partial class MethodEffects
         do
         {
             isChanged = false;
-            foreach (var (method, values) in returns.Where(r => _lending.Contains(r.Method) && !_lendingShared.Contains(r.Method)))
+            foreach (var (method, values) in returns.Where(r => r.Method is { Lends: true, LendsOnlyShared: false }))
             {
-                if (values.Any(v => Classify(v) == Handover.LendsShared))
-                {
-                    isChanged |= _lendingShared.Add(method);
-                }
+                method.LendsOnlyShared = values.Any(v => method.Classify(v) == Handover.LendsShared);
+                isChanged |= method.LendsOnlyShared;
             }
         }
         while (isChanged);
     }
 
-    private void FindWalkers(IReadOnlyCollection<MethodBody> bodies)
+    /// <summary>Whether the method lends or gives an object, which are the only methods that can lend.</summary>
+    private bool CanLend =>
+        _method is { MethodKind: MethodKind.Ordinary or MethodKind.PropertyGet, RefKind: RefKind.None } && IsOwner(_method.ReturnType);
+
+    private IOperation[] ReturnedValues() => [.. _operations.OfType<IReturnOperation>().Select(r => r.ReturnedValue).OfType<IOperation>()];
+
+    private void FindInitialValues()
     {
-        foreach (var body in bodies.Where(b => b.Body is not null && _lending.Contains(b.Symbol.OriginalDefinition)))
+        foreach (var declarator in _operations.OfType<IVariableDeclaratorOperation>())
         {
-            var references = body.Body!.Descendants()
-                .OfType<ILocalReferenceOperation>()
-                .Where(r => r.Local.RefKind == RefKind.Ref && SubsetTypes.IsOwner(r.Local.Type))
-                .GroupBy(r => r.Local, SymbolEqualityComparer.Default);
-            foreach (var group in references)
+            if (declarator is { Initializer.Value: { } value } && IsOwner(declarator.Symbol.Type))
             {
-                var local = (ILocalSymbol)group.Key!;
-                if (group.Any(r => IsReturned(r)) && group.All(r => IsWalkerUse(r, local)))
+                (declarator.Symbol.RefKind == RefKind.None ? _initializers : _bindings)[declarator.Symbol] = value;
+            }
+        }
+
+        // The variable of a loop over objects borrows each element in turn, see ADR-0021 and ADR-0026. The array or
+        // collection decides what the loop can lend.
+        foreach (var loop in _operations.OfType<IForEachLoopOperation>())
+        {
+            var (collection, variables, members) = LoopSource.Of(loop);
+            for (int i = 0; i < variables.Length; i++)
+            {
+                if (variables[i] is { } variable
+                    && (members is null ? collection.Type is IArrayTypeSymbol array && IsObjectElement(array.ElementType) : Find(members.ItemsAt[i]) is { Lends: true }))
                 {
-                    _walkers.Add(local);
+                    _initializers[variable] = collection;
+                    _lentLocals.Add(variable);
                 }
+            }
+        }
+    }
+
+    private void FindWalkers()
+    {
+        if (!Lends)
+        {
+            return;
+        }
+
+        var references = _operations
+            .OfType<ILocalReferenceOperation>()
+            .Where(r => r.Local.RefKind == RefKind.Ref && IsOwner(r.Local.Type))
+            .GroupBy(r => r.Local, SymbolEqualityComparer.Default);
+        foreach (var group in references)
+        {
+            var local = (ILocalSymbol)group.Key!;
+            if (group.Any(r => IsReturned(r)) && group.All(r => IsWalkerUse(r, local)))
+            {
+                _walkers.Add(local);
             }
         }
 
@@ -371,14 +398,14 @@ internal sealed partial class MethodEffects
 
                 // A method or computed property of a struct in the object can change the struct.
                 case IInvocationOperation { TargetMethod: var called } invocation when invocation.Instance == current:
-                    return current != reference && SubsetTypes.IsCopy(current.Type) && !IsExclusive(called);
+                    return current != reference && IsCopy(current.Type) && !Changes(called);
 
                 case IPropertyReferenceOperation { Property: var property } computed when computed.Instance == current:
                     return current != reference
-                        && SubsetTypes.IsCopy(current.Type)
+                        && IsCopy(current.Type)
                         && !IsAssigned(computed)
                         && property.GetMethod is { } getter
-                        && !IsExclusive(getter);
+                        && !Changes(getter);
 
                 // Moving on: n = ref n.Next.
                 case ISimpleAssignmentOperation { IsRef: true, Target: ILocalReferenceOperation { Local: var target } } rebind
@@ -398,7 +425,7 @@ internal sealed partial class MethodEffects
                 // A read of a value through the variable.
                 default:
                     return current != reference
-                        && SubsetTypes.IsCopy(current.Type)
+                        && IsCopy(current.Type)
                         && (parent is null || Changed(parent) != current)
                         && parent is not ISimpleAssignmentOperation { IsRef: true };
             }
@@ -422,21 +449,29 @@ internal sealed partial class MethodEffects
     {
         IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.TypeKind: TypeKind.Class } => true,
         ILocalReferenceOperation { Local: var local } => IsLentLocal(local),
-        var other => IsLending(other) || SubsetTypes.IsInObjectArray(other),
+        var other => IsLending(other) || IsInObjectArray(other),
     };
 
-    private IOperation? Initializer(ILocalSymbol local) =>
-        _initializers.GetValueOrDefault(local) ?? (StandardLibrary.Contains(local) ? StandardLibrary.Instance.Effects._initializers.GetValueOrDefault(local) : null);
-
-    /// <summary>The place to which a ref variable with an object is bound first.</summary>
-    private IOperation? Binding(ILocalSymbol local) =>
-        _bindings.GetValueOrDefault(local) ?? (StandardLibrary.Contains(local) ? StandardLibrary.Instance.Effects._bindings.GetValueOrDefault(local) : null);
+    /// <summary>
+    /// An element of an array of objects, or a part of the object in one. It stays where it is, so reading it borrows it,
+    /// see ADR-0026.
+    /// </summary>
+    private bool IsInObjectArray(IOperation place) => place switch
+    {
+        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsObjectElement(array.ElementType),
+        IFieldReferenceOperation { Instance: { } container } => IsInObjectArray(container),
+        IPropertyReferenceOperation { Instance: { } container, Property: var property } =>
+            SubsetTypes.BackingField(property.OriginalDefinition) is not null && IsInObjectArray(container),
+        IConversionOperation { IsImplicit: true, Operand: var operand } => IsInObjectArray(operand),
+        IParenthesizedOperation { Operand: var operand } => IsInObjectArray(operand),
+        _ => false,
+    };
 
     /// <summary>
     /// Whether the code uses the value of an expression as a lent object: returns it from a method that lends, declares a
     /// variable with it, or lets such a variable move on to it.
     /// </summary>
-    private bool IsLentContext(IOperation operation, IMethodSymbol method)
+    private bool IsLentContext(IOperation operation)
     {
         var context = operation;
         while (context.Parent is IConversionOperation { IsImplicit: true } or IParenthesizedOperation)
@@ -446,7 +481,7 @@ internal sealed partial class MethodEffects
 
         return context.Parent switch
         {
-            IReturnOperation => Lends(method),
+            IReturnOperation => Lends,
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol: var local } } => IsLentLocal(local),
             ISimpleAssignmentOperation { Target: ILocalReferenceOperation { Local: var local } } assignment => assignment.Value == context && IsLentLocal(local),
             _ => false,
@@ -477,12 +512,5 @@ internal sealed partial class MethodEffects
                     return value;
             }
         }
-    }
-
-    /// <summary>The effects that belong to a method: those of the library, or those of this program.</summary>
-    private (MethodEffects Effects, ISymbol Method) Find(IMethodSymbol method)
-    {
-        var implementation = StandardLibrary.Contains(method) ? method : PlatformMethods.IsVerified(method) ? null : StandardLibrary.FindMethod(method);
-        return implementation is null ? (this, method.OriginalDefinition) : (StandardLibrary.Instance.Effects, implementation.OriginalDefinition);
     }
 }

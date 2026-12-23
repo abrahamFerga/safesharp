@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_list_added_twice_in_loop",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 24,
+  "rustExpected": "reject",
+  "expectedReason": "two elements would own the same list"
+}

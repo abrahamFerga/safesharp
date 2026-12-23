@@ -8,6 +8,7 @@ using SafeSharp.Backend.LLVM;
 namespace SafeSharp.IntegrationTests;
 
 /// <param name="IsConservative">Sound and accepted by Rust, but rejected by a rule that the specification documents as stricter than Rust.</param>
+/// <param name="IsPermissive">Rejected by Rust, but sound and accepted because SafeSharp borrows less early, as the decision records say.</param>
 /// <param name="ManagedException">The type of the exception that ends the program on .NET.</param>
 /// <param name="NativeFailure">The message of the native program when it fails.</param>
 /// <param name="Input">What the program can read.</param>
@@ -28,6 +29,7 @@ internal sealed record Fixture(
     string? DiagnosticConstruct,
     string? RustExpected,
     bool IsConservative,
+    bool IsPermissive,
     string? ManagedException,
     string? NativeFailure,
     string Input,
@@ -87,6 +89,7 @@ internal sealed record Fixture(
             root.TryGetProperty("diagnosticConstruct", out var construct) ? construct.GetString() : null,
             root.TryGetProperty("rustExpected", out var rust) ? rust.GetString() : null,
             root.TryGetProperty("conservative", out var conservative) && conservative.GetBoolean(),
+            root.TryGetProperty("permissive", out var permissive) && permissive.GetBoolean(),
             root.TryGetProperty("managedException", out var managed) ? managed.GetString() : null,
             root.TryGetProperty("nativeFailure", out var native) ? native.GetString() : null,
             root.TryGetProperty("input", out var input) ? input.GetString()! : "",

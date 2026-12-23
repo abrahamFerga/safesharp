@@ -1,0 +1,10 @@
+{
+  "id": "object_out_variable_used_by_later_argument",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 27,
+  "rustExpected": "reject",
+  "expectedReason": "C# reads the old object after it has taken the reference to the variable"
+}

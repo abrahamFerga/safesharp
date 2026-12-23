@@ -132,7 +132,7 @@ public static class NullAnalysis
             if (MirFacts.Transfer(assign) is { } transfer)
             {
                 var source = new Place(transfer.From.Root);
-                if (assign.Value is MirRvalue.Unwrap && !_objects.Contains(source))
+                if (assign.Value is MirRvalue.Unwrap { IsTrusted: false } && !_objects.Contains(source))
                 {
                     Report("this value can be null, but an object is needed here; compare it with null before", assign.Span);
                 }
@@ -219,13 +219,13 @@ public static class NullAnalysis
             {
                 for (int i = 0; i < place.Path.Length; i++)
                 {
-                    if (place.Path[i] is not MirProjection.NonNull { IsAsserted: var isAsserted, IsReferenced: var isReferenced }
+                    if (place.Path[i] is not MirProjection.NonNull { IsAsserted: var isAsserted, IsReferenced: var isReferenced, IsTrusted: var isTrusted }
                         || place.Prefix(i) is var owner && _objects.Contains(owner))
                     {
                         continue;
                     }
 
-                    if (!isAsserted)
+                    if (!isAsserted && !isTrusted)
                     {
                         Report(Explain(owner, isReferenced), span);
                     }
@@ -271,7 +271,7 @@ public static class NullAnalysis
                 throw new InvalidOperationException($"{method.Name}: {DiagnosticCodes.MayBeNull} without a source location: {message}");
             }
 
-            diagnostics.Add(new CompilerDiagnostic(DiagnosticCodes.MayBeNull, DiagnosticSeverity.Error, message, span));
+            diagnostics.Add(new CompilerDiagnostic(DiagnosticCodes.MayBeNull, DiagnosticSeverity.Error, message, span) { Method = method.Id });
         }
     }
 }

@@ -1,0 +1,10 @@
+{
+  "id": "nested_type_arguments_of_program",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 22,
+  "expectedOutput": "2\r\n6\r\n8\r\n3\r\n10\r\n1\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "generic code of the program works with collections and arrays as with objects"
+}

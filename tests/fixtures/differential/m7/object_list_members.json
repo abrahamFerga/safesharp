@@ -1,0 +1,9 @@
+{
+  "id": "object_list_members",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 208,
+  "expectedOutput": "0\r\n1:10 2:20 3:30 4:40 5:50 8\r\n6:60 1:10 2:20 7:70 9:90 3:30 4:40 5:50 8:80 16\r\n6:60 1:6 10:100 7:70 9:90 3:30 4:40 5:50 11:110 16\r\n1:6 10:100 7:70 3:30 4:40 5:50 16\r\n5:50 4:40 3:30 7:70 10:100 1:6 16\r\n5:50 10:100 1:6 16\r\n5:50 10:100 1:6 3\r\n10\r\n5:50 10:100 1:6 12:120 6\r\n12:120 1:6 10:100 5:50 6\r\n6\r\n13:130 6\r\n14:126 15:135 16:144 4\r\n14:126 15:135 16:144 4\r\n",
+  "expectedReason": "every member of a list that supports objects moves, lends or frees them"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_list_changed_in_loop_through_in",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "the objects are only lent for reading"
+}

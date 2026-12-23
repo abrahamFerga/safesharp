@@ -1,0 +1,10 @@
+{
+  "id": "object_out_parameter_not_nullable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "an 'out' parameter of type 'Item'; an object needs a type with '?' there, because the variable of the caller has none before the call",
+  "expectedReason": "the variable of the caller has no object before the call"
+}

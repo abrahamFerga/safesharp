@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_list_of_strings",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 20,
+  "diagnosticConstruct": "type 'List<List<string>>'; the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs, structs or classes of the program, or collections or arrays of these",
+  "expectedReason": "strings are not type arguments yet"
+}

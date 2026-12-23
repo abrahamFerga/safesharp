@@ -1,0 +1,10 @@
+{
+  "id": "object_list_nullable_element_without_check",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "this value can be null here",
+  "expectedReason": "the element can be null"
+}

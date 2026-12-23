@@ -189,13 +189,10 @@ public static class RoslynFrontend
         }
     }
 
-    private static VerifiedMirProgram? Lower(IMethodSymbol entryPoint, ProgramSymbols symbols, DiagnosticSink sink)
+    /// <param name="symbols">Can already have methods that the program needs besides what its entry point calls.</param>
+    internal static VerifiedMirProgram? Lower(IMethodSymbol entryPoint, ProgramSymbols symbols, DiagnosticSink sink)
     {
-        // Lowering a method adds the instances of generic methods that it calls.
-        var methods = new List<MirMethod>();
-        LowerRemaining();
-        symbols.AddUnusedGenericMethods();
-        LowerRemaining();
+        var methods = LowerMethods(symbols, sink);
         if (symbols.HasTooManyInstances)
         {
             sink.Error(
@@ -219,15 +216,6 @@ public static class RoslynFrontend
             return null;
         }
 
-        void LowerRemaining()
-        {
-            while (methods.Count < symbols.Methods.Count && !symbols.HasTooManyInstances)
-            {
-                var (method, lendsExclusively) = symbols.Methods[methods.Count];
-                methods.Add(MethodLowerer.Lower(method, symbols, sink, lendsExclusively));
-            }
-        }
-
         var lowered = new MirProgram(
             Unique(symbols.Classes, c => c.Name, (c, name) => c with { Name = name }),
             Unique(methods, m => m.Name, (m, name) => m with { Name = name }),
@@ -240,23 +228,95 @@ public static class RoslynFrontend
 
         var program = ReferenceLiveness.Run(lowered);
         var ownership = OwnershipAnalysis.Run(program);
-        var diagnostics = ownership.Diagnostics.AddRange(BorrowAnalysis.Run(program));
-        foreach (var diagnostic in diagnostics.IsEmpty ? NullAnalysis.Run(program) : diagnostics)
-        {
-            sink.Add(diagnostic);
-        }
-
+        var diagnostics = ownership.Diagnostics.AddRange(WithoutRepetition(BorrowAnalysis.Run(program)));
+        Report(diagnostics.IsEmpty ? NullAnalysis.Run(program) : diagnostics, symbols, sink);
         if (sink.HasErrors || ownership.Program is not { } elaborated)
         {
             return null;
         }
 
-        if (!MirVerifier.TryVerify(elaborated, out var verified, out var errors))
+        // The methods that were only checked come last, and nothing before them refers to them.
+        var native = elaborated with
+        {
+            Classes = elaborated.Classes[..symbols.Native.Classes],
+            Methods = elaborated.Methods[..symbols.Native.Methods],
+        };
+        if (!MirVerifier.TryVerify(native, out var verified, out var errors))
         {
             throw new InvalidOperationException($"Ownership elaboration produced invalid MIR:\n{string.Join('\n', errors)}");
         }
 
         return verified;
+    }
+
+    /// <summary>
+    /// Lowers the native program and then the instances of generic methods that are only checked. Lowering a method adds the
+    /// methods and instances that it calls.
+    /// </summary>
+    internal static List<MirMethod> LowerMethods(ProgramSymbols symbols, DiagnosticSink sink)
+    {
+        var methods = new List<MirMethod>();
+        var found = new List<CompilerDiagnostic>();
+        LowerRemaining();
+        if (!symbols.HasTooManyInstances)
+        {
+            symbols.AddCheckedMethods();
+            LowerRemaining();
+        }
+
+        Report(found, symbols, sink);
+        return methods;
+
+        void LowerRemaining()
+        {
+            while (methods.Count < symbols.Methods.Count && !symbols.HasTooManyInstances)
+            {
+                var (method, lendsExclusively, use) = symbols.Methods[methods.Count];
+                var own = sink.Empty();
+                methods.Add(use == InstanceUse.Signature
+                    ? MethodLowerer.Declare(method, symbols, own, lendsExclusively)
+                    : MethodLowerer.Lower(method, symbols, own, lendsExclusively));
+                found.AddRange(own.ToSorted().Select(d => d with { Method = new MethodId(methods.Count - 1) }));
+            }
+        }
+    }
+
+    /// <summary>
+    /// An <c>out</c> argument assigns null to its variable and borrows it, so a loan of the variable conflicts with both. The
+    /// error about the borrow says enough.
+    /// </summary>
+    private static IEnumerable<CompilerDiagnostic> WithoutRepetition(ImmutableArray<CompilerDiagnostic> diagnostics)
+    {
+        var borrows = diagnostics.Where(d => d.Code == DiagnosticCodes.ConflictingBorrow).Select(d => (d.Method, d.Span)).ToHashSet();
+        return diagnostics.Where(d => d.Code != DiagnosticCodes.AccessWhileBorrowed || !borrows.Contains((d.Method, d.Span)));
+    }
+
+    /// <summary>
+    /// Reports an error in generic code once, whatever it is used with. The instance in which each type parameter stands for
+    /// itself has every error that another one can have, see ADR-0021. If one has an error of its own, it is a bug of the
+    /// compiler, so the message names the instance.
+    /// </summary>
+    private static void Report(IEnumerable<CompilerDiagnostic> diagnostics, ProgramSymbols symbols, DiagnosticSink sink)
+    {
+        var known = new HashSet<(string, SourceSpan?)>();
+        foreach (var group in diagnostics.GroupBy(d => symbols.StandsForItself(MethodOf(d))).OrderByDescending(g => g.Key))
+        {
+            foreach (var diagnostic in group)
+            {
+                if (group.Key)
+                {
+                    known.Add((diagnostic.Code, diagnostic.Span));
+                    sink.Add(diagnostic with { Method = null });
+                }
+                else if (known.Add((diagnostic.Code, diagnostic.Span)))
+                {
+                    sink.Add(diagnostic with { Method = null, Message = $"{diagnostic.Message}; only found in '{MethodOf(diagnostic).ToDisplayString()}'" });
+                }
+            }
+        }
+
+        IMethodSymbol MethodOf(CompilerDiagnostic diagnostic) =>
+            symbols.Methods[(diagnostic.Method ?? throw new InvalidOperationException($"No method for {diagnostic}.")).Index].Method;
     }
 
     /// <summary>

@@ -259,6 +259,37 @@ public class MirVerifierExtensionTests
             [.. start, new MirStatement.Replace(element, Move(4)), Set(5, MirOperand.ConstInt32(1)), Borrow(7, other, true), Assign(6, new MirRvalue.Hold(element)), End(6), End(7), Drop(1), Zero]);
     }
 
+    /// <summary>What the indexers and the loops of collections do with an element, see ADR-0021.</summary>
+    [Fact]
+    public void Checks_lent_elements()
+    {
+        var lent = MirType.Reference(Node, isExclusive: true, isLent: true);
+        MirType[] types = [MirType.Array(Maybe), MirType.Int32, Node, Maybe, lent, MirType.Reference(MirType.Array(Maybe), isExclusive: true)];
+        var array = new Place(new LocalId(1));
+        var element = array.Element(new LocalId(2));
+        var through = new Place(new LocalId(6)).Referent().Element(new LocalId(2));
+        MirStatement[] start = [Assign(1, new MirRvalue.AllocateArray(Maybe, MirOperand.ConstInt32(2))), Set(2, MirOperand.ConstInt32(1)), NewNode(3), Assign(4, new MirRvalue.Wrap(new LocalId(3))), new MirStatement.Replace(element, Move(4))];
+        MirStatement Lend(Place place) => Assign(5, new MirRvalue.Borrow(place, IsExclusive: true, IsLent: true));
+        var clear = new MirStatement.Replace(element, new MirOperand.ConstNull(Maybe));
+
+        // Only an object can be lent, and a check for null leads to it. The array stays as it is until the loan ends.
+        Check(null, types, [.. start, Lend(element.NonNull()), Set(ReferentPart(5, 0), MirOperand.ConstInt32(5)), End(5), clear, Drop(1), Zero]);
+        Check("assignment expected LentExclusiveReference(Owner(3)) but found LentExclusiveReference(Nullable(Owner(3)))", types, [.. start, Lend(element), End(5), Drop(1), Zero]);
+        Check("write to _1[_2] during a loan of _1[_2]!", types, [.. start, Lend(element.NonNull()), clear, End(5), Drop(1), Zero]);
+        Check("drop of _1 during a loan of _1[_2]!", types, [.. start, Lend(element.NonNull()), Drop(1), End(5), Zero]);
+        Check("_5 is not an owner", types, [.. start, Lend(element.NonNull()), Set(3, Move(5)), Drop(3), Drop(1), Zero]);
+
+        // The same through a reference to the array, as the methods of a collection have it.
+        Check(null, types, [.. start, Borrow(6, array, true), Lend(through.NonNull()), Set(ReferentPart(5, 0), MirOperand.ConstInt32(5)), End(5), End(6), Drop(1), Zero]);
+        Check("takes *_6[_2]", types, [.. start, Borrow(6, array, true), Assign(4, new MirRvalue.Take(through)), Drop(4), End(6), Drop(1), Zero]);
+
+        // An object leaves its slot only through a reference to the slot, and then null takes its place.
+        var slot = new Place(new LocalId(7));
+        MirType[] slots = [.. types, MirType.Reference(Maybe, isExclusive: true)];
+        Check(null, slots, [.. start, Borrow(7, element, true), Assign(4, new MirRvalue.Take(slot.Referent())), End(7), Drop(4), Drop(1), Zero]);
+        Check("takes *_7 of type Nullable", [.. types, MirType.Reference(Maybe, isExclusive: false)], [.. start, Borrow(7, element, false), Assign(4, new MirRvalue.Take(slot.Referent())), End(7), Drop(4), Drop(1), Zero]);
+    }
+
     [Fact]
     public void Checks_texts_and_output()
     {
@@ -323,9 +354,11 @@ public class MirVerifierExtensionTests
         Check("has invalid type Nullable", [MirType.Nullable(MirType.Int32)], Zero);
         Check("has invalid type Nullable", [MirType.Nullable(MirType.String)], Zero);
         Check("has invalid type Nullable", [MirType.Nullable(Maybe)], Zero);
-        // Arrays of objects are valid, see Checks_arrays_of_objects; arrays of arrays are not, with or without null.
+        // A new array has null in every element, also if the elements are arrays.
         Check("has invalid type Array", [MirType.Array(MirType.Array(MirType.Int32))], Zero);
-        Check("has invalid type Array", [MirType.Array(MirType.Nullable(MirType.Array(MirType.Int32)))], Zero);
+        Check("has invalid type Array", [MirType.Array(MirType.Nullable(MirType.Array(Node)))], Zero);
+        Check(null, [MirType.Array(MirType.Nullable(MirType.Array(MirType.Int32)))], Zero);
+        Check(null, [MirType.Array(MirType.Nullable(MirType.Array(MirType.Nullable(MirType.Array(Maybe)))))], Zero);
     }
 
     [Fact]

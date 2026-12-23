@@ -1,0 +1,10 @@
+{
+  "id": "object_list_setter_index_checked_after_value",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "3\r\n",
+  "expectedReason": "C# evaluates the value before it calls the setter"
+}

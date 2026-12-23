@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_outer_changed_in_inner_loop",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 25,
+  "rustExpected": "reject",
+  "expectedReason": "the loop goes over a list that the outer list owns"
+}

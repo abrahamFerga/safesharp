@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_inferred_without_proof",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "compare it with null before",
+  "expectedReason": "! makes the official compiler infer a type argument that cannot be null, but it proves nothing"
+}

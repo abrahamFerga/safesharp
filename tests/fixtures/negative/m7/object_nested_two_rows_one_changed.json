@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_two_rows_one_changed",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 21,
+  "rustExpected": "reject",
+  "expectedReason": "C# calls the first getter before the second one, so both inner lists are in use at once"
+}

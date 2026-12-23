@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_nullable_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 15,
+  "expectedOutput": "True\r\n5\r\nTrue\r\nTrue\r\n6\r\n50\r\n2\r\n7\r\n38\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a field and array elements of type T? can be empty, and moving an object out leaves null there"
+}

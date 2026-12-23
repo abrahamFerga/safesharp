@@ -1,0 +1,10 @@
+{
+  "id": "object_out_result_of_own_method_proves_nothing",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 26,
+  "diagnosticConstruct": "'item' can be null here",
+  "expectedReason": "only the members of the library are known to give an object whenever they return true"
+}

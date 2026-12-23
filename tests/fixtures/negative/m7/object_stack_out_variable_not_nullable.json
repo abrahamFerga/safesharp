@@ -1,0 +1,10 @@
+{
+  "id": "object_stack_out_variable_not_nullable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 22,
+  "diagnosticConstruct": "'top' cannot be null, but the method can leave null in it",
+  "expectedReason": "the variable gets null if the stack is empty"
+}

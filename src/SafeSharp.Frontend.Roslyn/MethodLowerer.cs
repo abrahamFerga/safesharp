@@ -20,6 +20,10 @@ internal sealed partial class MethodLowerer
     private readonly DiagnosticSink _sink;
     private readonly IMethodSymbol _method;
     private readonly TypeArguments _arguments;
+
+    /// <summary>What the code does with owners, with these type arguments.</summary>
+    private readonly MethodEffects _effects;
+    private readonly bool _isOfLibrary;
     private readonly List<MirLocal> _locals = [];
     private readonly Dictionary<ISymbol, LocalId> _variables = new(SymbolEqualityComparer.Default);
     private readonly List<BlockBuilder> _blocks = [];
@@ -67,7 +71,9 @@ internal sealed partial class MethodLowerer
         _symbols = symbols;
         _sink = sink;
         _lendsExclusively = symbols.LendsExclusively(method, lendsExclusively);
-        _arguments = new TypeArguments(symbols, method);
+        _arguments = new TypeArguments(symbols.Effects.Compilation, method);
+        _effects = symbols.Effects.Of(method);
+        _isOfLibrary = StandardLibrary.Contains(method);
         _current = NewBlock();
         _scopes.Add([]);
         bool isConstructor = method.MethodKind == MethodKind.Constructor;
@@ -107,15 +113,9 @@ internal sealed partial class MethodLowerer
     /// <param name="lendsExclusively">For a method that lends an object: whether this version lends it exclusively.</param>
     public static MirMethod Lower(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false)
     {
-        var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively);
+        var lowerer = Start(method, symbols, sink, lendsExclusively);
         var body = symbols.BodyOf(method);
-        lowerer._exclusiveLentLocals = symbols.Effects.ExclusiveLentLocals(body, lowerer._lendsExclusively);
-        foreach (var parameter in body.Symbol.Parameters)
-        {
-            bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out;
-            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, parameter.RefKind), MirLocalKind.Parameter, isScoped);
-        }
-
+        lowerer._exclusiveLentLocals = lowerer._effects.ExclusiveLentLocals(lowerer._lendsExclusively);
         int parameterCount = lowerer._locals.Count - 1;
         if (lowerer._fields is { } fields)
         {
@@ -132,14 +132,42 @@ internal sealed partial class MethodLowerer
             lowerer.LowerReturn(null);
         }
 
-        return new MirMethod(
-            symbols.GetMethod(method, lowerer._lendsExclusively),
-            lowerer.MethodName(),
-            lowerer.ReturnType,
-            parameterCount,
-            [.. lowerer._locals],
-            lowerer.BuildReachableBlocks());
+        return lowerer.Finish(parameterCount);
     }
+
+    /// <summary>
+    /// The method without its code, for the analysis of the methods that call it. It ends the program at once, which is valid
+    /// for every signature.
+    /// </summary>
+    /// <param name="method">With type arguments, not type parameters.</param>
+    /// <param name="lendsExclusively">For a method that lends an object: whether this version lends it exclusively.</param>
+    public static MirMethod Declare(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false)
+    {
+        var lowerer = Start(method, symbols, sink, lendsExclusively);
+        lowerer.Terminate(new MirTerminator.Fail(MirFailure.InvalidArgument));
+        return lowerer.Finish(parameterCount: lowerer._locals.Count - 1);
+    }
+
+    /// <summary>With a local for each parameter.</summary>
+    private static MethodLowerer Start(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively)
+    {
+        var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively);
+        foreach (var parameter in method.OriginalDefinition.Parameters)
+        {
+            bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out;
+            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, parameter.RefKind), MirLocalKind.Parameter, isScoped);
+        }
+
+        return lowerer;
+    }
+
+    private MirMethod Finish(int parameterCount) => new(
+        _symbols.GetMethod(_method, _lendsExclusively),
+        MethodName(),
+        ReturnType,
+        parameterCount,
+        [.. _locals],
+        BuildReachableBlocks());
 
     /// <summary>Overloads differ only by parameter types and type arguments, so the signature is part of the name.</summary>
     private string MethodName()
@@ -164,7 +192,7 @@ internal sealed partial class MethodLowerer
             };
         }
 
-        string arguments = _method.IsGenericMethod ? $"<{string.Join(",", _method.TypeArguments.Select(ProgramSymbols.NameOf))}>" : "";
+        string arguments = _method.IsGenericMethod ? $"<{string.Join(",", _method.TypeArguments.Select(a => a.ToDisplayString()))}>" : "";
         string lending = !_symbols.HasBothWaysOfLending(_method) ? "" : _lendsExclusively ? " lending exclusively" : " lending shared";
         return $"{ProgramSymbols.NameOf(_method.ContainingType)}.{_method.Name}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}";
     }
@@ -178,7 +206,7 @@ internal sealed partial class MethodLowerer
     private MirType TypeOf(IOperation operation)
     {
         var type = ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
-        return type.IsOwner && CanBeNull(operation) ? MirType.Nullable(type) : type;
+        return type is { IsOwner: true, IsNullable: false } && CanBeNull(operation) ? MirType.Nullable(type) : type;
     }
 
     /// <summary>
@@ -188,18 +216,22 @@ internal sealed partial class MethodLowerer
     private bool CanBeNull(IOperation owner) => owner switch
     {
         _ when NullTest.IsNull(owner) => true,
+        IDefaultValueOperation => true, // Of a type parameter that stands for an object. Otherwise it is a constant.
         ILocalReferenceOperation { Local: var local } => _variables.TryGetValue(local, out var variable) && TypeOf(Variable(variable)) is { IsNullable: true },
-        IParameterReferenceOperation { Parameter.Type: var type } => SubsetTypes.IsNullableOwner(type),
-        IFieldReferenceOperation { Field.Type: var type } => SubsetTypes.IsNullableOwner(type),
-        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => SubsetTypes.IsNullableOwner(array.ElementType),
-        IPropertyReferenceOperation { Property.Type: var type } => SubsetTypes.IsNullableOwner(type),
-        IInvocationOperation { TargetMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),
-        IBinaryOperation { OperatorMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),
-        IUnaryOperation { OperatorMethod.ReturnType: var type } => SubsetTypes.IsNullableOwner(type),
+        IParameterReferenceOperation { Parameter.Type: var type } => IsNullableOwner(type),
+        IFieldReferenceOperation { Field.Type: var type } => IsNullableOwner(type),
+        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsNullableOwner(array.ElementType),
+        IPropertyReferenceOperation { Property.Type: var type } => IsNullableOwner(type),
+        IInvocationOperation { TargetMethod.ReturnType: var type } => IsNullableOwner(type),
+        IBinaryOperation { OperatorMethod.ReturnType: var type } => IsNullableOwner(type),
+        IUnaryOperation { OperatorMethod.ReturnType: var type } => IsNullableOwner(type),
         IConditionalOperation { WhenFalse: { } whenFalse } conditional => CanBeNull(conditional.WhenTrue) || CanBeNull(whenFalse),
         IConversionOperation conversion => CanBeNull(conversion.Operand),
         _ => false,
     };
+
+    /// <param name="type">As a declaration inside the method says it.</param>
+    private bool IsNullableOwner(ITypeSymbol type) => SubsetTypes.IsNullableOwner(_arguments.Apply(type));
 
     /// <param name="value">What the local gets in its declaration, if anything.</param>
     private MirType TypeOf(ILocalSymbol local, IOperation? value)

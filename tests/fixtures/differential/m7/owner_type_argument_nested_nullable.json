@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_nested_nullable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 13,
+  "expectedOutput": "321\r\nTrue\r\n21\r\n700\r\nTrue\r\n29\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a list in generic code can hold null for any type argument, and is a List<Item?> for an object"
+}

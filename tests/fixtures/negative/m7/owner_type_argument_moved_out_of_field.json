@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_moved_out_of_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "a field of type T must always have an object, so nothing can move it out"
+}

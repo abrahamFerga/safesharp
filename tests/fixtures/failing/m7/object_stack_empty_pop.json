@@ -1,0 +1,10 @@
+{
+  "id": "object_stack_empty_pop",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "empty collection",
+  "expectedOutput": "1\r\n",
+  "expectedReason": "the stack has no element"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "object_nested_array_element_without_check",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 22,
+  "expectedReason": "every element of the outer array can be null"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "object_list_searched_in_generic_code",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "'System.Collections.Generic.List<T>.Contains(T)' for elements of type 'T', which can stand for a class; it compares objects by identity, and no object that can be passed is in the collection; compare their values in a loop",
+  "expectedReason": "T can stand for a class"
+}

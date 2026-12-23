@@ -1,0 +1,10 @@
+{
+  "id": "object_out_variable_owns_the_receiver",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 28,
+  "rustExpected": "reject",
+  "expectedReason": "C# has loaded the stack, which the old object in the variable owns"
+}

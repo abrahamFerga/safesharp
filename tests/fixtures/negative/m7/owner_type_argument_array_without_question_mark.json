@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_array_without_question_mark",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "'T?[]'",
+  "expectedReason": "new elements are null if T is a class, so the type of the elements must say it"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "object_stack_try_peek",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "'System.Collections.Generic.Stack<Item>.TryPeek(out Item)' for objects of class 'Item'; it would have to lend an object through 'out'; use 'Count' and 'Peek'",
+  "expectedReason": "the member only works for values"
+}

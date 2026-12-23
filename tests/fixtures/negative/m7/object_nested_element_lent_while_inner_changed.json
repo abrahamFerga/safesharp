@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_element_lent_while_inner_changed",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "the inner list could move its elements into a larger array"
+}

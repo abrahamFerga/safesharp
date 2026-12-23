@@ -1,0 +1,10 @@
+{
+  "id": "object_stack_out_variable_of_nullable_element",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 22,
+  "diagnosticConstruct": "'top' can be null here",
+  "expectedReason": "null can be an element, so the result true proves nothing"
+}

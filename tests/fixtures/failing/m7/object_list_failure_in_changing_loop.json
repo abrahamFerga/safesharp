@@ -1,0 +1,10 @@
+{
+  "id": "object_list_failure_in_changing_loop",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedOutput": "10\r\n",
+  "expectedReason": "a failure ends the program while the loop still borrows the list"
+}

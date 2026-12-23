@@ -1,0 +1,317 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+/// <summary>
+/// What calling one method can change, directly or through other calls, and what it does with the objects that it borrows.
+/// For generic code, some of its type parameters stand for owners and the others for values, see
+/// <see cref="ProgramEffects"/>.
+/// </summary>
+/// <param name="owners">See <see cref="ProgramEffects"/>: which type parameters stand for owners.</param>
+internal sealed partial class MethodEffects(ProgramEffects program, MethodBody body, string owners)
+{
+    private readonly ProgramEffects _program = program;
+    private readonly IMethodSymbol _method = body.Symbol;
+    private readonly IOperation[] _operations = body.Body is { } block ? [.. block.DescendantsAndSelf()] : [];
+
+    /// <summary>
+    /// Whether an instance method changes its object or passes it on to something that can. It then borrows the object
+    /// exclusively, while all others share it. C# has no syntax for this on classes, so it is inferred, see ADR-0009.
+    /// </summary>
+    public bool IsExclusive { get; private set; }
+
+    /// <summary>What the method can store in, or move out of, places that its caller can see.</summary>
+    private ReplacedOwners Replaced { get; set; } = new();
+
+    /// <summary>Finds the effects of all methods that can call each other.</summary>
+    public static void Infer(IReadOnlyCollection<MethodEffects> methods)
+    {
+        FindLending(methods);
+
+        // Whether a ref variable only walks depends on whether the methods of structs that it calls change them. Those never
+        // lend, so a first round without walkers is right for them. The second round has the walkers.
+        Propagate(methods);
+        foreach (var method in methods)
+        {
+            method.FindWalkers();
+        }
+
+        Propagate(methods);
+    }
+
+    /// <summary>Every method that the code or an initializer of a field can call, as the operations refer to it.</summary>
+    public IEnumerable<IMethodSymbol> AllCallees()
+    {
+        foreach (var operation in body.Initializers.SelectMany(i => i.Value.DescendantsAndSelf()).Concat(_operations))
+        {
+            switch (operation)
+            {
+                case IInvocationOperation invocation:
+                    yield return invocation.TargetMethod;
+                    break;
+                case IObjectCreationOperation { Constructor: { } constructor }:
+                    yield return constructor;
+                    break;
+                case IBinaryOperation { OperatorMethod: { } @operator }:
+                    yield return @operator;
+                    break;
+                case IUnaryOperation { OperatorMethod: { } @operator }:
+                    yield return @operator;
+                    break;
+                case ICompoundAssignmentOperation { OperatorMethod: { } @operator }:
+                    yield return @operator;
+                    break;
+                case IPropertyReferenceOperation { Property: var property }:
+                    if (property.GetMethod is { } getter)
+                    {
+                        yield return getter;
+                    }
+
+                    if (property.SetMethod is { } setter)
+                    {
+                        yield return setter;
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Whether a type in the code of the method is that of an object or array.</summary>
+    public bool IsOwner(ITypeSymbol? type) => type is ITypeParameterSymbol parameter ? StandsForOwner(parameter) : SubsetTypes.IsOwner(type);
+
+    /// <summary>
+    /// Whether an expression can store another object or array in an existing place, so that an object of some type is no
+    /// longer where it was. Outside of calls, only a whole statement can. An expression can also move an object out of a
+    /// place, but ownership analysis reports every later use of that place.
+    /// </summary>
+    /// <param name="canContain">
+    /// Whether an object of a type can be the one in question or contain it. Its argument has the type parameters of this
+    /// method.
+    /// </param>
+    public bool MayReplaceOwner(IOperation expression, Func<ITypeSymbol, bool> canContain) =>
+        expression.DescendantsAndSelf().SelectMany(Called).Any(c => Find(c.Callee) is { Replaced: var replaced }
+            && (replaced.IsAny || replaced.In(_program.Compilation, ProgramSymbols.Implementation(c.Callee)).Any(canContain)));
+
+    private MethodEffects? Find(IMethodSymbol callee) => _program.Find(callee, this);
+
+    private bool StandsForOwner(ITypeParameterSymbol parameter) =>
+        owners[parameter.Ordinal + (parameter.TypeParameterKind == TypeParameterKind.Method ? _method.ContainingType.TypeParameters.Length : 0)] == '1';
+
+    private bool IsCopy(ITypeSymbol? type) => type is ITypeParameterSymbol parameter ? !StandsForOwner(parameter) : SubsetTypes.IsCopy(type);
+
+    /// <inheritdoc cref="SubsetTypes.IsObjectElement"/>
+    private bool IsObjectElement(ITypeSymbol type) => SubsetTypes.IsObjectElement(type) && IsOwner(type);
+
+    private static void Propagate(IReadOnlyCollection<MethodEffects> methods)
+    {
+        var exclusive = new Propagation();
+        var replacing = new ReplacedOwners.Propagation(methods.First()._program.Compilation);
+        foreach (var method in methods)
+        {
+            method.FindDirectEffects(exclusive, replacing);
+        }
+
+        var isExclusive = exclusive.Run();
+        replacing.Run();
+        foreach (var method in methods)
+        {
+            method.IsExclusive = isExclusive.Contains(method);
+            method.Replaced = replacing.Get(method);
+        }
+    }
+
+    private void FindDirectEffects(Propagation exclusive, ReplacedOwners.Propagation replacing)
+    {
+        bool isConstructor = _method.MethodKind == MethodKind.Constructor;
+        foreach (var operation in _operations)
+        {
+            bool isMoved = IsMoved(operation);
+
+            // A returned reference that allows changes lends what it refers to exclusively, see ADR-0025.
+            var changed = operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref ? returned : Changed(operation);
+            if ((isMoved ? operation : changed) is { } place)
+            {
+                if (!isConstructor && IsPartOfThis(place) && Setter(place) is null)
+                {
+                    exclusive.Add(this);
+                }
+
+                if ((isMoved || operation is ISimpleAssignmentOperation) && IsOwner(place.Type) && IsVisibleToCaller(place, isConstructor))
+                {
+                    replacing.Add(this, place.Type!);
+                }
+            }
+
+            foreach (var (method, receiver) in Called(operation))
+            {
+                if (Find(method) is not { } callee)
+                {
+                    continue;
+                }
+
+                bool changesThis = !isConstructor && receiver is not null && IsPartOfThis(receiver);
+                bool isKnown = callee._program != _program;
+                replacing.AddCall(this, callee, ProgramSymbols.Implementation(method), isKnown ? callee.Replaced : null);
+                if (isKnown)
+                {
+                    // Of the library, whose effects are already known.
+                    if (callee.IsExclusive && changesThis)
+                    {
+                        exclusive.Add(this);
+                    }
+
+                    continue;
+                }
+
+                if (changesThis)
+                {
+                    exclusive.AddCall(this, callee);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether the operation is a place from which the surrounding expression moves the owner, which leaves null there.
+    /// Everything that is not known to do something else with an owner moves it. A lent object is borrowed instead.
+    /// </summary>
+    private bool IsMoved(IOperation operation) =>
+        operation is IFieldReferenceOperation or IPropertyReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation
+        && IsOwner(operation.Type)
+        && !IsLentContext(operation)
+        && operation.Parent switch
+        {
+            IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
+            IInvocationOperation invocation => invocation.Instance != operation,
+            IArgumentOperation { Parameter.RefKind: not RefKind.None } or IDeclarationExpressionOperation => false,
+            IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
+            ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,
+            IConditionalOperation conditional => !IsDiscarded(conditional),
+            IForEachLoopOperation => false,
+            IConversionOperation { Parent: IForEachLoopOperation } => false,
+            IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
+            IIsPatternOperation => false,
+            _ => true,
+        };
+
+    /// <summary>
+    /// Whether C# only loads the value and drops it, as in <c>_ = c ? x : y;</c>. A discard does not move an owner, see
+    /// ADR-0026.
+    /// </summary>
+    private static bool IsDiscarded(IOperation value) => value.Parent switch
+    {
+        ISimpleAssignmentOperation { Target: IDiscardOperation } assignment => assignment.Value == value,
+        IConditionalOperation conditional => conditional.Condition != value && IsDiscarded(conditional),
+        _ => false,
+    };
+
+    /// <summary>The place that an operation writes or borrows exclusively.</summary>
+    private IOperation? Changed(IOperation operation) => operation switch
+    {
+        ISimpleAssignmentOperation { IsRef: true } => null, // Only lets a reference refer to a part of what it refers to now.
+        ISimpleAssignmentOperation { Target: ILocalReferenceOperation { Local: var local } } when IsLentLocal(local) => null, // The same.
+        IAssignmentOperation assignment => assignment.Target, // Simple and compound.
+        IIncrementOrDecrementOperation increment => increment.Target,
+        IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument => argument.Value,
+        IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol: { RefKind: RefKind.Ref } local }, Value: var value } when !IsWalker(local) => value,
+        _ => null,
+    };
+
+    private static IMethodSymbol? Setter(IOperation place) =>
+        place is IPropertyReferenceOperation { Property: { SetMethod: { } setter } property } && SubsetTypes.BackingField(property.OriginalDefinition) is null
+            ? setter
+            : null;
+
+    /// <summary>The methods that an operation can call, with their objects.</summary>
+    private IEnumerable<(IMethodSymbol Callee, IOperation? Receiver)> Called(IOperation operation)
+    {
+        switch (operation)
+        {
+            case IInvocationOperation invocation:
+                yield return (invocation.TargetMethod, invocation.Instance);
+                break;
+            case IObjectCreationOperation { Constructor: { } constructor }:
+                yield return (constructor, null);
+                break;
+            case IBinaryOperation { OperatorMethod: { } @operator }:
+                yield return (@operator, null);
+                break;
+            case IUnaryOperation { OperatorMethod: { } @operator }:
+                yield return (@operator, null);
+                break;
+            case IPropertyReferenceOperation { Property.GetMethod: { } getter } reference:
+                yield return (getter, reference.Instance);
+                break;
+            default:
+                if (operation is ICompoundAssignmentOperation { OperatorMethod: { } used })
+                {
+                    yield return (used, null);
+                }
+
+                if (Changed(operation) is { } place && Setter(place) is { } setter)
+                {
+                    yield return (setter, ((IPropertyReferenceOperation)place).Instance);
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>A new object is not visible to the caller, so its constructor can store owners in it.</summary>
+    private static bool IsVisibleToCaller(IOperation place, bool isConstructor) => place switch
+    {
+        ILocalReferenceOperation { Local.RefKind: RefKind.None } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None } => false,
+        IFieldReferenceOperation { Instance: IInstanceReferenceOperation } or IPropertyReferenceOperation { Instance: IInstanceReferenceOperation } => !isConstructor,
+        _ => true,
+    };
+
+    /// <summary>Also a part of an object that something on the way lends, see ADR-0025.</summary>
+    private bool IsPartOfThis(IOperation place) => place switch
+    {
+        IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } => true,
+        IFieldReferenceOperation { Instance: { } container } => IsPartOfThis(container),
+        IPropertyReferenceOperation { Instance: { } container } => IsPartOfThis(container),
+        IArrayElementReferenceOperation element => IsPartOfThis(element.ArrayReference),
+        IInvocationOperation invocation when IsLending(invocation) =>
+            (invocation.Instance is { } receiver && IsPartOfThis(receiver))
+            || invocation.Arguments.Any(a => a.Parameter?.RefKind is RefKind.Ref or RefKind.In && IsPartOfThis(a.Value)),
+        IConversionOperation { Operand: var operand } => IsPartOfThis(operand),
+        ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && _initializers.GetValueOrDefault(local) is { } initializer => IsPartOfThis(initializer),
+        _ => false,
+    };
+
+    /// <summary>Finds the methods with some property and their direct and indirect callers.</summary>
+    private sealed class Propagation
+    {
+        private readonly Dictionary<MethodEffects, List<MethodEffects>> _callers = [];
+        private readonly Stack<MethodEffects> _pending = new();
+
+        public void Add(MethodEffects method) => _pending.Push(method);
+
+        public void AddCall(MethodEffects caller, MethodEffects callee)
+        {
+            if (!_callers.TryGetValue(callee, out var callers))
+            {
+                _callers.Add(callee, callers = []);
+            }
+
+            callers.Add(caller);
+        }
+
+        public HashSet<MethodEffects> Run()
+        {
+            var found = new HashSet<MethodEffects>();
+            while (_pending.TryPop(out var method))
+            {
+                if (found.Add(method) && _callers.TryGetValue(method, out var callers))
+                {
+                    callers.ForEach(_pending.Push);
+                }
+            }
+
+            return found;
+        }
+    }
+}

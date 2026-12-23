@@ -1,8 +1,6 @@
 namespace System.Collections.Generic;
 
 public readonly struct KeyValuePair<TKey, TValue>
-    where TKey : unmanaged
-    where TValue : unmanaged
 {
     private readonly TKey _key;
     private readonly TValue _value;

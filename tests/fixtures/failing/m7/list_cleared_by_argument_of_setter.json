@@ -1,0 +1,10 @@
+{
+  "id": "list_cleared_by_argument_of_setter",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "",
+  "expectedReason": "the setter checks the index in the list as it is after its value has been evaluated"
+}

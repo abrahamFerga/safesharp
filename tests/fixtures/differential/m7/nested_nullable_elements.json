@@ -1,0 +1,9 @@
+{
+  "id": "nested_nullable_elements",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 4,
+  "expectedOutput": "0\r\n10\r\n0\r\n21\r\n2\r\n9\r\n",
+  "expectedReason": "the inner and the outer elements can be null independently"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_null_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "4\r\n",
+  "expectedReason": "the program claims that the array exists"
+}

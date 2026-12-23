@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
@@ -35,10 +36,14 @@ internal static class SubsetTypes
             IsFileLocal: false,
             ContainingType: null,
             AllInterfaces.IsEmpty: true,
-        } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && HasSupportedArguments(type);
+        } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && ArgumentsOf(type).All(a => HasDefault(a) || IsLibraryParameter(a));
 
     /// <summary>A class of the program, or one of .NET that the library implements.</summary>
-    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && HasSupportedArguments(found) && HasSupportedKeys(found));
+    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && HasSupportedElements(found) && HasSupportedKeys(found));
+
+    /// <summary>Keys and the elements of a HashSet are values. All other elements can be objects, see ADR-0021.</summary>
+    private static bool HasSupportedElements(INamedTypeSymbol type) =>
+        type.TypeParameters.Zip(type.TypeArguments).All(p => IsValueParameter(p.First) ? HasDefault(p.Second) : IsTypeArgument(p.Second));
 
     /// <summary>Whether a class of the library needs no keys, or has some that can be compared and hashed.</summary>
     public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name is not ("Dictionary" or "HashSet") || CanBeKey(type.TypeArguments[0]);
@@ -70,38 +75,35 @@ internal static class SubsetTypes
             ContainingType: null,
             BaseType.SpecialType: SpecialType.System_Object,
             AllInterfaces.IsEmpty: true,
-        } && IsDeclaredHere(type) && HasSupportedArguments(type);
-
-    /// <summary>An array of values that can be copied, or of objects of a class of the program, see ADR-0026.</summary>
-    public static bool IsArray(ITypeSymbol? type) =>
-        type is IArrayTypeSymbol { IsSZArray: true } array && (HasDefault(array.ElementType) || IsObjectElement(array.ElementType));
+        } && IsDeclaredHere(type) && ArgumentsOf(type).All(IsTypeArgument);
 
     /// <summary>
-    /// The element type of an array of objects. A new array has null in every element, so it says that it can be null. The
-    /// library and arrays of arrays are not supported yet.
+    /// What a type parameter can stand for: a value, an object, an array, or another type parameter, see ADR-0021. For an
+    /// object or array, the type argument must say whether it can be null.
     /// </summary>
-    public static bool IsObjectElement(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated && IsClassOfProgram(type);
+    public static bool IsTypeArgument(ITypeSymbol? type) =>
+        HasDefault(type) || IsOwnerParameter(type) || (IsOwner(type) && type!.NullableAnnotation != NullableAnnotation.None);
+
+    /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026.</summary>
+    public static bool IsArray(ITypeSymbol? type) =>
+        type is IArrayTypeSymbol { IsSZArray: true } array
+            && (HasDefault(array.ElementType) || IsObjectElement(array.ElementType) || IsLibraryParameter(array.ElementType));
+
+    /// <summary>
+    /// The element type of an array of objects or arrays. A new array has null in every element, so it says that it can be
+    /// null.
+    /// </summary>
+    public static bool IsObjectElement(ITypeSymbol? type) => IsNullableOwner(type);
 
     /// <summary>An array of objects whose element type says that it cannot be null, which a new array contradicts.</summary>
     public static bool LacksQuestionMark(ITypeSymbol? type) =>
-        type is IArrayTypeSymbol { IsSZArray: true, ElementType: var element } && element.NullableAnnotation != NullableAnnotation.Annotated && IsClassOfProgram(element);
+        type is IArrayTypeSymbol { IsSZArray: true, ElementType: var element } && element.NullableAnnotation != NullableAnnotation.Annotated && IsOwner(element) && !IsLibraryParameter(element);
 
     /// <summary>
-    /// An element of an array of objects, or a part of the object in one. It stays where it is, so reading it borrows it,
-    /// see ADR-0026.
+    /// An object or an array. A type parameter without a constraint is treated like an object that cannot be null, because
+    /// it can stand for one.
     /// </summary>
-    public static bool IsInObjectArray(IOperation place) => place switch
-    {
-        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsObjectElement(array.ElementType),
-        IFieldReferenceOperation { Instance: { } container } => IsInObjectArray(container),
-        IPropertyReferenceOperation { Instance: { } container, Property: var property } =>
-            BackingField(property.OriginalDefinition) is not null && IsInObjectArray(container),
-        IConversionOperation { IsImplicit: true, Operand: var operand } => IsInObjectArray(operand),
-        IParenthesizedOperation { Operand: var operand } => IsInObjectArray(operand),
-        _ => false,
-    };
-
-    public static bool IsOwner(ITypeSymbol? type) => IsOwnerClass(type) || IsArray(type);
+    public static bool IsOwner(ITypeSymbol? type) => IsOwnerClass(type) || IsArray(type) || IsOwnerParameter(type);
 
     /// <param name="type">
     /// As a declaration says it. The official compiler gives an expression what its own analysis concludes, and a local
@@ -113,13 +115,37 @@ internal static class SubsetTypes
     /// Whether the type can be copied and zero is a value of it. C# gives it to new elements, struct fields and class
     /// fields. For strings it would be null.
     /// </summary>
-    public static bool HasDefault(ITypeSymbol? type) => IsScalar(type) || IsStruct(type) || IsTypeParameter(type);
+    public static bool HasDefault(ITypeSymbol? type) => IsScalar(type) || IsStruct(type) || IsValueParameter(type);
 
-    /// <summary>C# guarantees that the values of an unmanaged type contain no references.</summary>
-    public static bool IsTypeParameter(ITypeSymbol? type) => type is ITypeParameterSymbol parameter && IsSupported(parameter);
+    /// <summary>
+    /// A type parameter that only stands for values: C# guarantees that the values of an unmanaged type contain no references.
+    /// </summary>
+    public static bool IsValueParameter(ITypeSymbol? type) => type is ITypeParameterSymbol
+    {
+        HasUnmanagedTypeConstraint: true,
+        ConstraintTypes.IsEmpty: true,
+        HasConstructorConstraint: false,
+        Variance: VarianceKind.None,
+    };
 
-    public static bool IsSupported(ITypeParameterSymbol parameter) =>
-        parameter is { HasUnmanagedTypeConstraint: true, ConstraintTypes.IsEmpty: true, HasConstructorConstraint: false, Variance: VarianceKind.None };
+    /// <summary>A type parameter that can stand for every supported type, see ADR-0021.</summary>
+    public static bool IsOwnerParameter(ITypeSymbol? type) => type is ITypeParameterSymbol
+    {
+        HasUnmanagedTypeConstraint: false,
+        HasReferenceTypeConstraint: false,
+        HasValueTypeConstraint: false,
+        HasNotNullConstraint: false,
+        HasConstructorConstraint: false,
+        AllowsRefLikeType: false,
+        ConstraintTypes.IsEmpty: true,
+        Variance: VarianceKind.None,
+    };
+
+    /// <summary>
+    /// A type parameter that can stand for objects, in the library. Some of its members are only for values, and C# has no
+    /// way to say so. <see cref="StandardLibrary.RejectElements"/> does.
+    /// </summary>
+    public static bool IsLibraryParameter(ITypeSymbol? type) => IsOwnerParameter(type) && StandardLibrary.IsDeclaredIn(type!);
 
     public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type);
 
@@ -155,5 +181,5 @@ internal static class SubsetTypes
 
     public static bool IsDeclaredHere(ISymbol symbol) => symbol.OriginalDefinition.DeclaringSyntaxReferences.Length == 1;
 
-    private static bool HasSupportedArguments(ITypeSymbol type) => ((INamedTypeSymbol)type).TypeArguments.All(HasDefault);
+    private static ImmutableArray<ITypeSymbol> ArgumentsOf(ITypeSymbol type) => ((INamedTypeSymbol)type).TypeArguments;
 }

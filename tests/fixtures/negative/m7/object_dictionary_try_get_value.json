@@ -1,0 +1,10 @@
+{
+  "id": "object_dictionary_try_get_value",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "'System.Collections.Generic.Dictionary<int, Item>.TryGetValue(int, out Item)' for objects of class 'Item'; it would have to lend an object through 'out'; use 'ContainsKey' and the indexer",
+  "expectedReason": "the member only works for values"
+}

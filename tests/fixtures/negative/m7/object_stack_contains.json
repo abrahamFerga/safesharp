@@ -1,0 +1,10 @@
+{
+  "id": "object_stack_contains",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "'System.Collections.Generic.Stack<Item>.Contains(Item)' for objects of class 'Item'; it compares objects by identity, and no object that can be passed is in the collection; compare their values in a loop",
+  "expectedReason": "the member only works for values"
+}

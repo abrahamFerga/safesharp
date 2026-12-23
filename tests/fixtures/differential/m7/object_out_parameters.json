@@ -1,0 +1,9 @@
+{
+  "id": "object_out_parameters",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedOutput": "False\r\nTrue\r\n31\r\n3\r\n-4\r\nTrue\r\n3\r\n6\r\nTrue\r\n6\r\n9\r\n",
+  "expectedReason": "a method of the program gives an object through an out parameter, also one in generic code"
+}

@@ -108,7 +108,7 @@ public static class MirPrinter
         MirRvalue.Take t => $"take {t.Place}",
         MirRvalue.IsNull n => $"is_null {n.Place}",
         MirRvalue.Wrap w => $"wrap {w.Source}",
-        MirRvalue.Unwrap u => $"unwrap {u.Source}",
+        MirRvalue.Unwrap u => $"unwrap{(u.IsTrusted ? " trusted" : "")} {u.Source}",
         MirRvalue.Use u => Format(program, u.Operand),
         MirRvalue.Binary b => $"{b.Operator}({Format(program, b.Left)}, {Format(program, b.Right)})",
         MirRvalue.Unary u => $"{u.Operator}({Format(program, u.Operand)})",

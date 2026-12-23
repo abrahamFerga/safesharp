@@ -106,8 +106,8 @@ public static class LlvmEmitter
         private readonly List<string> _stringsInOrder = [];
         private readonly ClassGroups _groups = new(program);
 
-        /// <summary>The classes whose objects are elements of an array that is freed somewhere.</summary>
-        private readonly HashSet<int> _arrayDrops = [];
+        /// <summary>The types of the objects and arrays that are elements of an array that is freed somewhere.</summary>
+        private readonly HashSet<MirType> _arrayDrops = [];
 
         public MirProgram Program => program;
 
@@ -287,7 +287,7 @@ public static class LlvmEmitter
 
                     if (field.IsNullable ? field.Element!.Kind == MirTypeKind.Array : field.Kind == MirTypeKind.Array)
                     {
-                        EmitAddElements(group[member], member, owner, id);
+                        EmitAddElements((field.IsNullable ? field.Element! : field).Element!.Element!, group[member], member, owner, id);
                         continue;
                     }
 
@@ -313,10 +313,16 @@ public static class LlvmEmitter
 
         /// <summary>
         /// Adds the elements of an array of objects of the group to the list of objects that are still to be freed, and
-        /// frees the array, see ADR-0026. So a tree whose nodes have an array of children is freed without recursion.
+        /// frees the array, see ADR-0026. So a tree whose nodes have an array of children is freed without recursion. If the
+        /// elements are arrays themselves, it does the same with each of them.
         /// </summary>
-        private void EmitAddElements(MirClass element, int member, string array, string id)
+        /// <param name="element">The type of the elements that are not null: the class, or an array that leads to it.</param>
+        /// <param name="type">The class of the group.</param>
+        private void EmitAddElements(MirType element, MirClass type, int member, string array, string id)
         {
+            bool isArray = element.Kind == MirTypeKind.Array;
+            string address = isArray ? $"%inner{id}" : $"%item{id}";
+            string slot = TypeName(element);
             Functions.Append($$"""
                   %elements{{id}} = extractvalue {{LlvmRuntime.ArrayType}} {{array}}, 0
                   %length{{id}} = extractvalue {{LlvmRuntime.ArrayType}} {{array}}, 1
@@ -328,15 +334,37 @@ public static class LlvmEmitter
                   %more{{id}} = icmp slt i32 %index{{id}}, %length{{id}}
                   br i1 %more{{id}}, label %element{{id}}, label %freed{{id}}
                 element{{id}}:
-                  %slot{{id}} = getelementptr ptr, ptr %elements{{id}}, i32 %index{{id}}
-                  %item{{id}} = load ptr, ptr %slot{{id}}
-                  %missing{{id}} = icmp eq ptr %item{{id}}, null
+                  %slot{{id}} = getelementptr {{slot}}, ptr %elements{{id}}, i32 %index{{id}}
+                  %item{{id}} = load {{slot}}, ptr %slot{{id}}
+
+                """.ReplaceLineEndings("\n"));
+            if (isArray)
+            {
+                Functions.Append($"  {address} = extractvalue {LlvmRuntime.ArrayType} %item{id}, 0\n");
+            }
+
+            Functions.Append($$"""
+                  %missing{{id}} = icmp eq ptr {{address}}, null
                   br i1 %missing{{id}}, label %step{{id}}, label %add{{id}}
                 add{{id}}:
-                  %first{{id}} = load ptr, ptr %pending{{member}}
-                  %link{{id}} = getelementptr {{ClassName(element)}}, ptr %item{{id}}, i32 0, i32 {{element.Fields.Length}}
-                  store ptr %first{{id}}, ptr %link{{id}}
-                  store ptr %item{{id}}, ptr %pending{{member}}
+
+                """.ReplaceLineEndings("\n"));
+            if (isArray)
+            {
+                EmitAddElements(element.Element!.Element!, type, member, $"%item{id}", $"{id}.e");
+            }
+            else
+            {
+                Functions.Append($$"""
+                      %first{{id}} = load ptr, ptr %pending{{member}}
+                      %link{{id}} = getelementptr {{ClassName(type)}}, ptr %item{{id}}, i32 0, i32 {{type.Fields.Length}}
+                      store ptr %first{{id}}, ptr %link{{id}}
+                      store ptr %item{{id}}, ptr %pending{{member}}
+
+                    """.ReplaceLineEndings("\n"));
+            }
+
+            Functions.Append($$"""
                   br label %step{{id}}
                 step{{id}}:
                   %following{{id}} = add i32 %index{{id}}, 1
@@ -348,13 +376,16 @@ public static class LlvmEmitter
         }
 
         /// <summary>
-        /// For each class whose objects are elements of an array that is freed somewhere: a function that frees the
-        /// elements in the order of their indices, and then the array, see ADR-0026.
+        /// For each type of the elements of an array that is freed somewhere: a function that frees the elements in the order
+        /// of their indices, and then the array, see ADR-0026.
         /// </summary>
         public void EmitArrayDropFunctions()
         {
-            foreach (var type in _arrayDrops.Order().Select(i => program.Classes[i]))
+            // Freeing an array of arrays also needs the function for the inner ones, so those come later.
+            var emitted = new HashSet<MirType>();
+            while (_arrayDrops.Except(emitted).OrderByDescending(Depth).ThenBy(t => ClassGroups.OwnedClass(t)?.Index ?? -1).ThenBy(t => $"{t}", StringComparer.Ordinal).FirstOrDefault() is { } type)
             {
+                emitted.Add(type);
                 Functions.Append($$"""
 
                     define internal void {{ArrayDropFunction(type)}}(ptr %elements, i32 %length) {
@@ -365,11 +396,11 @@ public static class LlvmEmitter
                       %more = icmp slt i32 %index, %length
                       br i1 %more, label %element, label %done
                     element:
-                      %slot = getelementptr ptr, ptr %elements, i32 %index
-                      %item = load ptr, ptr %slot
+                      %slot = getelementptr {{TypeName(type)}}, ptr %elements, i32 %index
+                      %item = load {{TypeName(type)}}, ptr %slot
 
                     """.ReplaceLineEndings("\n"));
-                EmitDrop(MirType.Nullable(MirType.Owner(type.Id)), "%item", "%unused");
+                EmitDrop(MirType.Nullable(type), "%item", "%inner");
                 Functions.Append($$"""
                       %following = add i32 %index, 1
                       br label %test
@@ -380,6 +411,8 @@ public static class LlvmEmitter
 
                     """.ReplaceLineEndings("\n"));
             }
+
+            static int Depth(MirType type) => type.Element is { } element ? 1 + Depth(element) : 0;
         }
 
         /// <param name="suffix">Makes the names of the registers unique in the function.</param>
@@ -401,12 +434,11 @@ public static class LlvmEmitter
 
             if (type is { Kind: MirTypeKind.Array, Element: { IsNullable: true, Element: var element } })
             {
-                // An array of objects frees its elements first.
-                var elements = ClassOf(element!);
-                _arrayDrops.Add(elements.Id.Index);
+                // An array of objects or arrays frees its elements first.
+                _arrayDrops.Add(element!);
                 Functions.Append($"  {register} = extractvalue {LlvmRuntime.ArrayType} {owner}, 0\n");
                 Functions.Append($"  {register}.length = extractvalue {LlvmRuntime.ArrayType} {owner}, 1\n");
-                Functions.Append($"  call void {ArrayDropFunction(elements)}(ptr {register}, i32 {register}.length)\n");
+                Functions.Append($"  call void {ArrayDropFunction(element!)}(ptr {register}, i32 {register}.length)\n");
                 return;
             }
 
@@ -480,7 +512,15 @@ public static class LlvmEmitter
         /// <summary>No method name contains a space before its first '('.</summary>
         private static string DropFunction(MirClass type) => "@" + Quote($"drop {type.Name}");
 
-        private static string ArrayDropFunction(MirClass type) => "@" + Quote($"drop {type.Name}[]");
+        private string ArrayDropFunction(MirType element) => "@" + Quote($"drop {NameOf(element)}[]");
+
+        private string NameOf(MirType type) => type.Kind switch
+        {
+            MirTypeKind.Owner => ClassOf(type).Name,
+            MirTypeKind.Nullable => $"{NameOf(type.Element!)}?",
+            MirTypeKind.Array => $"{NameOf(type.Element!)}[]",
+            _ => $"{type}",
+        };
     }
 
     private sealed class MethodEmitter(Module module, MirMethod method)

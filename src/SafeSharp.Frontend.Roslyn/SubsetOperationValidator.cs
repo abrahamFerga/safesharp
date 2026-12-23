@@ -26,7 +26,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>Checks a class, struct or enum, except for the bodies of its members.</summary>
     public void Validate(BaseTypeDeclarationSyntax syntax, INamedTypeSymbol type)
     {
-        if (!CheckTypeParameters(type.TypeParameters))
+        if (!CheckTypeParameters(type.TypeParameters, needValues: type.TypeKind == TypeKind.Struct && !StandardLibrary.IsDeclaredIn(type)))
         {
             return;
         }
@@ -87,7 +87,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             Unsupported($"this form of method '{method.Name}'", location);
         }
 
-        CheckTypeParameters(method.TypeParameters);
+        CheckTypeParameters(method.TypeParameters, needValues: false);
         if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid)
         {
             Unsupported($"return type '{method.ReturnType.ToDisplayString()}'", location);
@@ -163,12 +163,17 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         }
     }
 
-    private bool CheckTypeParameters(IEnumerable<ITypeParameterSymbol> parameters)
+    /// <param name="needValues">For a struct, which can only contain values.</param>
+    private bool CheckTypeParameters(IEnumerable<ITypeParameterSymbol> parameters, bool needValues)
     {
-        ITypeParameterSymbol[] unsupported = [.. parameters.Where(p => !SubsetTypes.IsSupported(p))];
+        ITypeParameterSymbol[] unsupported = [.. parameters.Where(p => !SubsetTypes.IsValueParameter(p) && (needValues || !SubsetTypes.IsOwnerParameter(p)))];
         foreach (var parameter in unsupported)
         {
-            Unsupported($"type parameter '{parameter.Name}' without exactly the constraint 'unmanaged'", parameter.Locations[0]);
+            Unsupported(
+                needValues
+                    ? $"type parameter '{parameter.Name}' of a struct without exactly the constraint 'unmanaged'"
+                    : $"type parameter '{parameter.Name}' with a constraint other than 'unmanaged'",
+                parameter.Locations[0]);
         }
 
         return unsupported.Length == 0;
@@ -207,7 +212,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         // A property that returns a reference lends a place, so it can also lend an owner. One without a set accessor
         // that returns an object or array lends it or gives it away, see ADR-0025.
         bool hasSupportedType = SubsetTypes.BackingField(property) is null
-            ? property.RefKind == RefKind.None && property.SetMethod is not null ? SubsetTypes.IsCopy(property.Type) : SubsetTypes.IsValue(property.Type)
+            ? property.RefKind == RefKind.None && property.SetMethod is not null ? SubsetTypes.IsCopy(property.Type) || SubsetTypes.IsLibraryParameter(property.Type) : SubsetTypes.IsValue(property.Type)
             : IsFieldType(property.ContainingType, property.Type) && HasNoBodies(property);
         return isSupported && hasSupportedType ? null : $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' in this form";
     }
@@ -221,7 +226,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// unless they can be null, but a struct can always be created without calling a constructor.
     /// </summary>
     private static bool IsFieldType(INamedTypeSymbol container, ITypeSymbol type) =>
-        SubsetTypes.HasDefault(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type));
+        SubsetTypes.HasDefault(type) || SubsetTypes.IsLibraryParameter(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type));
 
     /// <summary>The children to validate. Skips conversions that only exist in the operation tree.</summary>
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
@@ -240,7 +245,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         if (operation.Type is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
         {
-            return $"type '{type.ToDisplayString()}'";
+            return (operation is IInvocationOperation { TargetMethod: var called } ? StandardLibrary.RejectElements(called) : null) ?? $"type '{type.ToDisplayString()}'";
         }
 
         switch (operation)
@@ -289,7 +294,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return null;
 
             case IDefaultValueOperation:
-                return SubsetTypes.HasDefault(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
+                return SubsetTypes.HasDefault(operation.Type) || SubsetTypes.IsOwnerParameter(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
 
             case IObjectCreationOperation creation:
                 return creation.Constructor is { } constructor
@@ -380,7 +385,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return argument is { ArgumentKind: ArgumentKind.Explicit or ArgumentKind.DefaultValue, Parameter: { } parameterSymbol }
                     && argument.InConversion.IsIdentity
                     && argument.OutConversion.IsIdentity
-                        ? RejectParameter(parameterSymbol) ?? RejectPassing(parameterSymbol, argument)
+                        ? RejectParameter(ImplementationOf(parameterSymbol)) ?? RejectPassing(parameterSymbol, argument)
                         : "implicit, converted or expanded arguments";
 
             case IInterpolatedStringOperation { Parent: IArgumentOperation { Parent: IInvocationOperation invocation } }
@@ -492,6 +497,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return "this form of foreach; it needs one variable, or 'var (key, value)' for a dictionary";
         }
 
+        if (members?.ItemsAt.Select(m => StandardLibrary.RejectElements(m.ContainingType, m)).FirstOrDefault(r => r is not null) is { } reason)
+        {
+            return reason;
+        }
+
         return variables.Zip(elements).FirstOrDefault(p => p.First is not null && !HasType(p.First, p.Second)) is ({ } variable, { } element)
             ? $"a foreach variable of type '{variable.Type.ToDisplayString()}' for elements of type '{element.ToDisplayString()}'; C# would convert each element"
             : null;
@@ -558,7 +568,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         bool supported = invocation is { IsVirtual: false, ConstrainedToType: null }
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
-            && method.TypeArguments.All(SubsetTypes.HasDefault)
+            && method.TypeArguments.All(SubsetTypes.IsTypeArgument)
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && invocation.Arguments.Length == method.Parameters.Length;
         return supported ? StandardLibrary.RejectElements(method) : $"this form of call to '{method.ToDisplayString()}'";
@@ -590,7 +600,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         {
             (RefKind.None, SyntaxKind.None) => null,
             (RefKind.Ref, SyntaxKind.RefKeyword) or (RefKind.In, SyntaxKind.InKeyword) => RejectBorrow(argument.Value),
-            (RefKind.Out, SyntaxKind.OutKeyword) => argument.Value is IDeclarationExpressionOperation or IDiscardOperation ? null : RejectBorrow(argument.Value),
+            (RefKind.Out, SyntaxKind.OutKeyword) => argument.Value is IDeclarationExpressionOperation or IDiscardOperation ? null
+                : SubsetTypes.IsOwner(argument.Value.Type) && argument.Value is not (ILocalReferenceOperation { Local.RefKind: RefKind.None } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None })
+                    ? "an 'out' argument for an object that is a field, an element or a reference; pass a new variable, and move the object from there"
+                : RejectBorrow(argument.Value),
             (RefKind.In, SyntaxKind.None) => "an argument for an 'in' parameter without 'in'",
             var (_, keyword) => $"a '{SyntaxFacts.GetText(keyword)}' argument for an '{SyntaxFacts.GetText(RefKeyword(parameter.RefKind))}' parameter",
         };
@@ -619,11 +632,19 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         RefKind.None => scope == ScopedKind.None && SubsetTypes.IsValue(type),
         RefKind.Ref or RefKind.In => scope is ScopedKind.None or ScopedKind.ScopedRef && SubsetTypes.IsValue(type),
-        RefKind.Out => SubsetTypes.IsCopy(type),
+        RefKind.Out => SubsetTypes.IsCopy(type) || SubsetTypes.IsNullableOwner(type),
         _ => false,
     };
 
+    /// <summary>.NET declares parameters of some methods as <c>out T</c>, although they can give null.</summary>
+    private static IParameterSymbol ImplementationOf(IParameterSymbol parameter) =>
+        parameter is { RefKind: RefKind.Out, ContainingSymbol: IMethodSymbol method } && StandardLibrary.FindMethod(method) is { } implementation
+            ? implementation.Parameters[parameter.Ordinal]
+            : parameter;
+
     private static string? RejectParameter(IParameterSymbol parameter) =>
+        parameter is { RefKind: RefKind.Out, Type: var type } && SubsetTypes.IsOwner(type) && !SubsetTypes.IsNullableOwner(type)
+            ? $"an 'out' parameter of type '{type.ToDisplayString()}'; an object needs a type with '?' there, because the variable of the caller has none before the call" :
         parameter is { IsParams: false }
             && IsVariable(parameter.Type, parameter.RefKind, parameter.ScopedKind)
                 ? null

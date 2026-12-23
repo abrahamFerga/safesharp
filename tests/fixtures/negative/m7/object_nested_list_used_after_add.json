@@ -1,0 +1,10 @@
+{
+  "id": "object_nested_list_used_after_add",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 23,
+  "rustExpected": "reject",
+  "expectedReason": "the outer list owns the inner list now; .NET would change it there"
+}
