@@ -1,6 +1,6 @@
 # ADR-0026: Arrays of objects
 
-Status: proposed on 2026-12-18, under the authority that the owner delegated on 2026-12-16. First part of step 3 of M7. Extends [ADR-0007](ADR-0007-arrays.md), [ADR-0014](ADR-0014-nullable-owners.md) and [ADR-0025](ADR-0025-lifetimes.md).
+Status: proposed on 2026-12-18, under the authority that the owner delegated on 2026-12-16, and accepted on 2026-12-23 by [ADR-0029](ADR-0029-decisions-and-direction.md): it is implemented, reviewed twice and in `main`, and CI passes on both hosts. First part of step 3 of M7. Extends [ADR-0007](ADR-0007-arrays.md), [ADR-0014](ADR-0014-nullable-owners.md) and [ADR-0025](ADR-0025-lifetimes.md).
 
 ## Context
 Until now, the elements of an array can only be values that can be copied. A program that keeps objects in an array, and every `List<T>` of objects, needs arrays whose elements are owners.
@@ -98,6 +98,8 @@ A second agent, which had not written the corrections, reviewed them on 2026-12-
 After the corrections, its seven wrongly rejected programs were accepted and gave the same output as .NET at O0 and O3, and the other programs kept their verdicts.
 
 ## Open questions
+Answered on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md)): arrays of arrays and of collections come with step 7 of ADR-0021, and arrays over a type parameter with its step 1. `Array.Fill`, `Array.Copy` and `Array.Sort` for objects are not planned.
+
 - Arrays of arrays, and arrays of collections of the library.
 - Arrays whose element type is a type parameter that can be an owner. They come with owners as type arguments, the next part of step 3.
 - Whether `Array.Fill`, `Array.Copy` or `Array.Sort` are worth supporting for objects.

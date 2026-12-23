@@ -31,7 +31,7 @@ Until M4, an object could not contain another object, a function that only read 
 - All elements of an array count as the same place, because indexes are not compared.
 
 ### Objects of method calls
-- A method borrows its object while it runs. C# has no syntax that says whether it changes the object, so this is inferred: a method borrows exclusively if it assigns a field, passes one by `ref` or `out`, or calls such a method on `this` or one of its fields. Otherwise it shares the object.
+- A method borrows its object while it runs. C# has no syntax that says whether it changes the object, so this is inferred: a method borrows exclusively if it assigns a field, passes one by `ref` or `out`, moves an owner out of one, also if it puts the owner back ([ADR-0014](ADR-0014-nullable-owners.md)), or calls such a method on `this` or one of its fields. A move that is rejected with SS210 still counts, so that the effect of a method depends on its body alone ([ADR-0029](ADR-0029-decisions-and-direction.md), 2.11 and 2.12). Otherwise it shares the object.
 - The loan starts when the call starts, after the arguments, so `list.Add(list.Count)` works. Rust does the same.
 - If an argument, or the right side of an assignment, can replace an object on the way to the place that the statement uses, the program is rejected (SS202). `node.Leaf.Value = node.Replace()` is an example: C# would write to the old `Leaf`, which a native program would have freed.
 
@@ -70,7 +70,7 @@ Until M4, an object could not contain another object, a function that only read 
 ## Open questions
 - Nullable owners and arrays of owners.
 - Non-lexical loans.
-- Whether methods should be able to declare that they do not change their object.
+- Whether methods should be able to declare that they do not change their object. Decided on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 4): not where the compiler sees the body. The inferred contract becomes visible and tested first (WP-07 in docs/DIRECTION.md); declared contracts come where a body is hidden, starting with interfaces (ADR-0034).
 
 ## Changes since M5
 [ADR-0014](ADR-0014-nullable-owners.md) extends this decision:

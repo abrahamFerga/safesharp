@@ -129,6 +129,8 @@ Why this is enough: an access to the memory behind `r` without using `r` must st
 - `examples/m8`.
 
 ## Open questions
+Decided on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 10): the MIR verifier will prove that a lent object stays in its place. MIR gets a reference to an object that is not a reference to its place, so that neither `this` nor a lent object can be replaced or taken through it. It is WP-05 in docs/DIRECTION.md, with an amendment of this ADR first, and comes before collections lend elements (step 3 of ADR-0021). Arrays and lists of objects are answered by ADR-0026 and ADR-0021. `Span<T>` waits until after v0.1. The other two questions stay open.
+
 - References in `ref struct` types, such as `Span<T>`.
 - Arrays and lists of objects, whose indexers would lend the elements.
 - Conditional expressions that lend an object.

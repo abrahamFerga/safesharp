@@ -38,5 +38,7 @@ The .NET SDK's Mono AOT cross-compiler packs, already installed as a workload de
 `LlvmToolchainTests` (verifier rejects bad modules, data layout matches), `LlvmEmitterTests` (no unjustified attributes or flags), `CliTests` (determinism, unusable toolchain, linker variables), `ReviewRegressionTests` (library search, optimizer use, temporary files, time limits), `GateTests` (PE header, imports and image contents).
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): the second target is ADR-0015; no sanitizer toolchain for now (2.22).
+
 - Whether to add Linux x86-64, and with which LLVM distribution: decided in [ADR-0015](ADR-0015-linux-x64-target.md), which extends this ADR for Linux. Its steps 2, 3, 4, 7 and 8 were implemented and merged into `main` on 2026-12-21. Steps 5, 6 and 9 were merged into `main` on 2026-12-22.
 - Whether a sanitizer-capable toolchain should be installed before M2 introduces heap memory.

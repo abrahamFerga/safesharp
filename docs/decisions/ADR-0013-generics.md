@@ -28,5 +28,7 @@ Without generics, every collection must be written once for each element type.
 Fixtures `generic_*` in `tests/fixtures/{differential,failing,negative}/m5`, and `examples/m5/WordCount.cs`.
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): owners as type arguments are ADR-0021; `IComparable<T>` and other interfaces come with ADR-0034.
+
 - Owners as type arguments.
 - `IComparable<T>` and numeric interfaces as constraints.

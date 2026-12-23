@@ -47,5 +47,7 @@ C# does not let a method change a struct in a `readonly` field, an `in` paramete
 Fixtures `struct_*`, `readonly_receivers`, `struct_semantics`, `class_*` and others in `tests/fixtures/differential/m5`; `RandomProgramTests` with random structs, classes and methods.
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): interfaces as constraints are ADR-0034, after v0.1; more than one source file is ADR-0032, part of v0.1.
+
 - Interfaces as constraints of type parameters, without boxing.
 - More than one source file.

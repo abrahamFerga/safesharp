@@ -6,17 +6,17 @@ An experimental compiler that turns a strict subset of standard C# into native e
 
 ## What works today
 - **Values:** all integer types, `float`, `double`, `bool`, `char`, enums, structs and strings.
-- **Objects:** sealed classes and arrays, also arrays of objects such as `Node?[]` ([ADR-0026](docs/decisions/ADR-0026-arrays-of-owners.md), proposed). Each object has exactly one owner.
+- **Objects:** sealed classes and arrays, also arrays of objects such as `Node?[]` ([ADR-0026](docs/decisions/ADR-0026-arrays-of-owners.md)). Each object has exactly one owner.
 - **Lists and trees:** fields, variables and results that can be `null`, such as `Node?`. SafeSharp proves that there is an object before every use.
-- **Members:** constructors, methods, properties, indexers, operators, and generic classes, structs and methods over types without references (`where T : unmanaged`).
+- **Members:** constructors, methods, properties, indexers, operators, and generic classes and methods for any type, and generic structs for types without references (`where T : unmanaged`).
 - **Control flow:** every loop, `switch`, recursion and all operators.
 - **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals. A loan ends at the last use of its reference, methods can return references, and methods, properties and indexers can lend an object without giving it away, such as `people[0]` ([ADR-0025](docs/decisions/ADR-0025-lifetimes.md)).
 - **Console:** reading characters, and writing text, numbers and interpolated strings.
-- **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for numbers and structs, and parts of `Math`, with the results and failures of .NET.
+- **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for numbers and structs, the first four also for objects, arrays and other collections, such as `List<Person>` ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md)), and parts of `Math`, with the results and failures of .NET.
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) has the complete list.
 
-Not supported yet: objects and strings in collections, arrays of strings, strings that are created at run time, inheritance and interfaces, exceptions, delegates, threads, and most of the .NET library. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
+Not supported yet: strings in collections and arrays, strings that are created at run time, inheritance and interfaces, exceptions, delegates, threads, and most of the .NET library. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.
@@ -131,7 +131,7 @@ Roslyn parses and type-checks the source. Two allowlists, one over syntax and on
 | `SafeSharp.Cli` | Command line |
 
 ## Documentation
-[Status](docs/STATUS.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
+[Status](docs/STATUS.md) · [Direction](docs/DIRECTION.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
 
 ## License
 [MIT](LICENSE). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

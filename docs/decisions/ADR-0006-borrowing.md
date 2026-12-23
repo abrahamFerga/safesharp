@@ -60,6 +60,8 @@ SS203 (LoanEscapes) stays reserved. Nothing can trigger it while references cann
 - `RandomOwnershipTests`: random programs with references, compared with rustc for every function, with .NET, and on the checked heap.
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): both were answered by ADR-0009 and ADR-0025.
+
 - Whether reborrowing for calls should come before arrays.
 - Whether field-level loans should come before non-lexical lifetimes.
 

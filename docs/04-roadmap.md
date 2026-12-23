@@ -1,5 +1,7 @@
 # 04 — Roadmap, agent workflow and immediate implementation task
 
+**Since 2026-12-23 the order of work is in [docs/DIRECTION.md](DIRECTION.md):** the goal v0.1, the work packages and the rules for sessions, decided in [ADR-0029](decisions/ADR-0029-decisions-and-direction.md). This file keeps the milestones and their gates. Where it names a next step that DIRECTION.md orders differently, DIRECTION.md applies.
+
 ## Scope, timeline, and economics
 Owner is a senior .NET architect/Lead Engineer pursuing an original open-source systems language and a strong engineering portfolio. Budget concept: Claude subscription ~200 USD/month and separate ChatGPT subscription ~200 USD/month, not assuming unlimited usage, continuous autonomous access or guaranteed throughput. Human review, research and verification are the bottleneck. Initial target is a credible POC within weeks, an experimental MVP in months if gates pass, not a promised deadline or Rust-level production safety. Prior conversations suggested 2–4 weeks for a small native POC and roughly 90 days for an experimental MVP at full-time intensity; these are estimates, not commitments. At part-time pace expect longer. Focus time on fewer features and trustworthy evidence.
 
@@ -44,7 +46,7 @@ static class Program
 ## M5 — Expressiveness and validation
 Done: copyable structs, all numeric types, generic monomorphization, strings, reborrowing, loans of fields, owners inside of owners, recursion and the console. ADR-0008 to ADR-0013 describe them, and `examples/m5` has the example programs that decided what was needed.
 
-Proposed next, by value for realistic programs:
+Proposed next, by value for realistic programs (the list of 2026-12-17; docs/DIRECTION.md has the order since 2026-12-23):
 1. Done in M6: nullable owners (`Node?`) with checks for `null`, for lists and trees.
 2. The basic .NET library for numbers and structs, see M7.
 3. Arrays of owners and owners as type arguments.
@@ -72,16 +74,16 @@ Rules:
 - Members are supported one by one, by their exact signature, with the results, effects and failures that they have in .NET. Every other member is rejected with a diagnostic.
 - A collection is an owner like an object of the program: assigning it moves it. Changing a collection inside its own `foreach` is rejected, where .NET fails at run time.
 - The native program only contains the parts of the library that it uses.
-- Types that .NET does not have, such as `Option<T>` and `Result<T, E>`, get names of their own, and a reference library for the managed target.
+- Types that .NET does not have, such as `Option<T>` and `Result<T, E>`, get names of their own, and a reference library for the managed target. Decided on 2026-12-23 (ADR-0029): they are C# 15 unions (ADR-0020, ADR-0028 option A) in the library `SafeSharp.Core`, namespace `SafeSharp`.
 
 Steps:
 1. Done: `List<T>`, `Stack<T>` and `Queue<T>` for numbers and structs, and more of `Math`. [ADR-0023](decisions/ADR-0023-library.md) has the members, and `examples/m7` uses them.
 2. Done: `Dictionary<K, V>` and `HashSet<T>` for the same values, except for floating-point keys, and searching and sorting. [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md) has the members and the order of loops.
 3. After M8: collections of objects and strings, and `StringBuilder`. This also needs arrays of owners and strings that are created at run time. M8 decides how `people[0]` gives access to an object without moving it. Four parts, each with an ADR first:
    1. Arrays of objects, `Node?[]`: implemented and reviewed; the findings of the review, and of a second review of the corrections, are corrected, see docs/STATUS.md. [ADR-0026](decisions/ADR-0026-arrays-of-owners.md) has the rules.
-   2. Owners as type arguments, for `List<T>` and the other collections of objects: the library for any `T`, reading an element lends it, and `T?`; also `out` for objects, and collections and arrays as elements. Implemented and reviewed, see docs/STATUS.md. [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules and the members.
-   3. Strings that are created at run time, and `StringBuilder`. Designed, not implemented: [ADR-0027](decisions/ADR-0027-runtime-strings.md) has the rules, the tests and the order of implementation, and what the next part needs from them.
-   4. Collections of strings.
+   2. Owners as type arguments, for `List<T>` and the other collections of objects: the library for any `T`, reading an element lends it, and `T?`; also `out` for objects, and collections and arrays as elements. Implemented and reviewed (WP-11 in docs/DIRECTION.md), see docs/log/2026-12-23-claude-amazing-thompson-g1kxn9.md. [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules and the members.
+   3. Strings that are created at run time, and `StringBuilder`. Designed and accepted (ADR-0029), not implemented: [ADR-0027](decisions/ADR-0027-runtime-strings.md) has the rules, the tests and the order of implementation, and what the next part needs from them. WP-12 in docs/DIRECTION.md.
+   4. Collections of strings. ADR-0033 first; WP-13 in docs/DIRECTION.md.
 
 Gate: an ADR before the implementation. Every supported member has differential tests, and random sequences of operations give the same output on .NET, at O0, at O3 and with the checked heap. Programs that use unsupported members are rejected for that reason.
 
@@ -101,6 +103,11 @@ Later, not in this milestone: references stored in `ref struct` types, such as `
 
 Gate: an ADR with the rules before the implementation, and an independent adversarial review. Equivalent Rust programs get the same verdict, or the difference is explained. Programs that were rejected because of dangling or conflicting references are still rejected. Random programs give the same output on .NET, at O0, at O3 and with the checked heap.
 
+## v0.1
+Decided on 2026-12-23 ([ADR-0029](decisions/ADR-0029-decisions-and-direction.md), direction 2). One release that a C# programmer can try and a reviewer can check: everything in `main`; all of M7; unions of values with `Option<T>` and `Result<T, E>`; programs of more than one file; UTF-8 input and output; buffered output; one flagship program of several files, a tool that reads JSON and writes it formatted; measurements against .NET, Native AOT and Rust; an independent review of the whole. Both targets, green in CI. docs/DIRECTION.md has the table, the work packages and what is left out on purpose.
+
+Gate: the flagship is accepted unchanged and gives the same output on .NET, with Native AOT, and natively at O0 and O3 on both hosts. Every work package before it passed its own gate. The findings of the review are fixed or listed. The owner releases.
+
 ## Native AOT as a reference
 Decided by the owner on 2026-12-17. Native AOT compiles C# to native code without a JIT and already excludes what cannot work that way, such as loading or generating code at run time. SafeSharp should stay a subset of the C# that works with it: SafeSharp ⊂ C# that works with Native AOT ⊂ C#. Programs must still compile unchanged with the official C# compiler.
 
@@ -111,14 +118,14 @@ Native AOT still has a garbage collector, and two variables can refer to the sam
 3. Benchmarks against Native AOT: size of the executable, time to start, memory and speed.
 4. Where .NET programs would use reflection, for example for JSON, look at code that is generated at compile time first.
 
-Points 2 and 3 need the Native AOT compiler package of .NET, which is not installed. The owner approves the download before it happens. Until then, no document claims a result against Native AOT.
+Points 2 and 3 need the Native AOT compiler package of .NET, which is not installed. It was approved on 2026-12-23 (ADR-0029, 2.5), for the pinned runtime version, restored by NuGet with a lock file. Point 2 runs for the examples and one fixture for each feature family, each night and on request, not for every fixture on every push (2.6; WP-06 in docs/DIRECTION.md). Until a run exists, no document claims a result against Native AOT.
 
 ## After M5 — Self-hosting
-Long-term goal, not a commitment and not part of v0.1. It does not change the scope, order or gates of M2 to M5. [ADR-0004](decisions/ADR-0004-self-hosting.md) has the reasons, invariants and open questions.
+Long-term goal, not a commitment and not part of v0.1. It does not change the scope, order or gates of M2 to M5. [ADR-0004](decisions/ADR-0004-self-hosting.md) has the reasons, invariants and open questions. Since 2026-12-23 (ADR-0029, direction 8) the goal ends with step 2, which comes after v0.1; steps 3 and 4 are no longer planned, because Roslyn decides what valid C# is.
 1. Language features that a compiler needs, including a recursion and stack-depth contract.
 2. Native middle end: reads versioned MIR from the Roslyn frontend, verifies it, checks ownership and borrowing, emits LLVM IR. Gate: same diagnostics and LLVM IR as the .NET version on the full suite; malformed MIR rejected.
-3. Own frontend for the subset. Gate: same accept or reject decisions as Roslyn plus the allowlists, with every difference explained.
-4. Fixpoint. Gate: the .NET-hosted and native compilers emit identical LLVM IR for the compiler's own source, and the full suite passes with the native compiler.
+3. Not planned since 2026-12-23: own frontend for the subset. Gate: same accept or reject decisions as Roslyn plus the allowlists, with every difference explained.
+4. Not planned since 2026-12-23: fixpoint. Gate: the .NET-hosted and native compilers emit identical LLVM IR for the compiler's own source, and the full suite passes with the native compiler.
 
 ## Agent roles (owner may split between Claude Code and another agent)
 - Architect/coordinator: ADRs, scope, integration, milestone acceptance. Owner approves semantic changes.

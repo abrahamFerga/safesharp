@@ -45,12 +45,14 @@ Only these methods can be called (SS206 for any other). Each is identified by it
 - Output is slower than with a buffer, because every call goes to the operating system.
 
 ## Invariants
-- In a culture that uses `-`, a native program either writes the same bytes as .NET or fails.
+- In a culture that uses `-`, a native program either writes the same bytes as .NET or fails. This holds for pipes and files. On a terminal with a capable `TERM`, .NET on Linux writes the `keypad_xmit` bytes of the terminal (`ESC[?1h ESC=`) before the program's output, and the native program does not; found by the review of step 9 of ADR-0015, and accepted as a limit on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), 2.16).
 
 ## Test coverage
 `TextTests` for characters outside of ASCII, differential fixtures with input and output, `GateTests` with the examples in `examples/m5`, and `RandomProgramTests`, which write values of every type.
 
 ## Open questions
+Answered on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md)): strings at run time are ADR-0027. Floating-point numbers as text and text outside ASCII come with ADR-0031, whose reference is .NET in globalization-invariant mode with UTF-8 as the encoding of the console; until it is accepted, the rules of this ADR stand. Output will be buffered (WP-10 in docs/DIRECTION.md).
+
 - Strings that are created at run time.
 - Writing floating-point numbers with the invariant culture.
 - Buffered output.
