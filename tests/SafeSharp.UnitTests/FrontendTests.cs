@@ -277,6 +277,28 @@ public class FrontendTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 400_000_000);
     }
 
+    /// <summary>
+    /// The object that a method is called on is lent to it, so the MIR verifier rejects a method that replaces it or gives it
+    /// away, see ADR-0025. A struct is a value, and C# can assign it as a whole.
+    /// </summary>
+    [Fact]
+    public void Lends_its_object_to_a_method_of_a_class()
+    {
+        string mir = Lower("""
+            sealed class Box { int _value; public void Set(int value) { _value = value; } public int Get() => _value; }
+            struct Point { int _x; public Point(int x) { _x = x; } public void Move() { this = new Point(_x + 1); } public readonly int X() => _x; }
+            static class Program
+            {
+                static int Main() { var b = new Box(); b.Set(1); var p = new Point(2); p.Move(); return b.Get() + p.X(); }
+            }
+            """);
+
+        Assert.Contains("_1: lent ref Own<Box> (param this)", mir);
+        Assert.Contains("_1: lent in Own<Box> (param this)", mir);
+        Assert.Contains("_1: ref Val<Point> (param scoped this)", mir);
+        Assert.Contains("_1: in Val<Point> (param scoped this)", mir);
+    }
+
     private static string Lower(string source)
     {
         var result = RoslynFrontend.Compile("p.cs", source);

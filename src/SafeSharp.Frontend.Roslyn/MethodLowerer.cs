@@ -85,7 +85,7 @@ internal sealed partial class MethodLowerer
         else if (!method.IsStatic)
         {
             // C# does not let a struct return a reference to itself, so its methods only borrow it for the call.
-            var type = MirType.Reference(symbols.ToMirType(method.ContainingType), symbols.Effects.IsExclusive(method) || _lendsExclusively);
+            var type = TypeOfThis(symbols, method, symbols.Effects.IsExclusive(method) || _lendsExclusively);
             _this = new Place(NewVariable(type, MirLocalKind.Parameter, "this", isScoped: method.ContainingType.IsValueType)).Referent();
         }
     }
@@ -107,6 +107,16 @@ internal sealed partial class MethodLowerer
         }
 
         return symbols.Effects.Lends(method) ? MirType.Reference(type, symbols.LendsExclusively(method, lendsExclusively), isLent: true) : type;
+    }
+
+    /// <summary>
+    /// The type of <c>this</c>. A method of a class gets a reference to its object, so it can neither replace it nor give it
+    /// away. A method of a struct gets one to the place of the struct, which C# can assign as a whole. See ADR-0025.
+    /// </summary>
+    private static MirType TypeOfThis(ProgramSymbols symbols, IMethodSymbol method, bool isExclusive)
+    {
+        var type = symbols.ToMirType(method.ContainingType);
+        return MirType.Reference(type, isExclusive, isLent: type.IsOwner);
     }
 
     /// <param name="method">With type arguments, not type parameters.</param>

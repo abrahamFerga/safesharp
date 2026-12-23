@@ -186,8 +186,8 @@ internal sealed partial class MethodLowerer
             RequireWritable(receiver, instance);
         }
 
-        var type = MirType.Reference(_symbols.ToMirType(method.ContainingType), isExclusive);
-        return Evaluate(type, new MirRvalue.Borrow(receiver, isExclusive), SpanOf(instance));
+        var type = TypeOfThis(_symbols, method, isExclusive);
+        return Evaluate(type, new MirRvalue.Borrow(receiver, isExclusive, IsLent: type.IsLent), SpanOf(instance));
     }
 
     /// <summary>

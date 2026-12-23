@@ -220,6 +220,7 @@ internal sealed partial class MethodLowerer
         {
             string reason = operation is ILocalReferenceOperation { Local: var borrower } && _effects.BorrowsFromArray(borrower)
                 ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
+                : operation is IInstanceReferenceOperation ? "a method only borrows its object, which stays with its owner; use it here"
                 : _effects.CollectionOf(operation) is not { } collection ? "its object is only lent to this method; use it here, or pass it on with 'in'"
                 : $"its object stays in the {StandardLibrary.FindClass(collection)!.Name}; use it here"
                     + (StandardLibrary.FindTaker(collection) is { } taker ? $", or take it out with '{taker}'" : ", or keep the objects in a Stack, Queue or array to take them out");

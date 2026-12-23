@@ -217,7 +217,7 @@ public static class MirVerifier
         private bool IsReturnedReference(MirType type) =>
             type.IsReference && type.Class == default && IsValue(type.Element) && (!type.IsLent || type.Element!.IsOwner);
 
-        /// <summary>The object of a lent reference, which nothing can replace, move or take.</summary>
+        /// <summary>The object of a lent reference, which nothing can replace, move or take. Its parts are ordinary places.</summary>
         private static bool IsLentObject(MirMethod method, Place place) =>
             place.Path is [MirProjection.Referent] or [MirProjection.Referent, MirProjection.NonNull]
             && place.Root.Index >= 0 && place.Root.Index < method.Locals.Length
@@ -612,14 +612,14 @@ public static class MirVerifier
                         return null;
                     }
 
-                    // Through an exclusive reference to a lent object that can be null, null could be stored in the
-                    // place that LendNull refers to.
+                    // An ordinary exclusive reference can replace or take what is in its place, so none can lead to a lent
+                    // object, or to the place that LendNull refers to. An exclusive one has to be lent as well.
                     if (!IsValue(referent)
                         || IsCharacter(method, borrow.Place)
                         || (borrow.IsExclusive && !IsMutable(method, borrow.Place))
                         || (borrow.IsWidened && ((borrow.IsExclusive && !borrow.IsLent) || !IsObject(referent)))
                         || (borrow.IsLent && !referent.IsOwner)
-                        || (borrow.IsExclusive && !borrow.IsLent && referent.IsNullable && IsLentObject(method, borrow.Place)))
+                        || (borrow.IsExclusive && !borrow.IsLent && IsLentObject(method, borrow.Place)))
                     {
                         Errors.Add($"{where}: {borrow.Place} cannot be borrowed");
                         return null;

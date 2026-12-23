@@ -235,6 +235,17 @@ public class LentObjectTests
     public void Explains_an_object_that_cannot_be_lent(string members, string expected) =>
         Assert.Equal(expected, Assert.Single(Errors("return 0;", members)).Message);
 
+    /// <summary>A method has a reference to its object, not to the place where the owner keeps it, see ADR-0025.</summary>
+    [Fact]
+    public void Explains_a_method_that_gives_its_object_away()
+    {
+        var error = Assert.Single(RoslynFrontend.Compile("p.cs", """
+            sealed class Node { public int Value = 1; public int Give() => Program.Take(this); }
+            static class Program { public static int Take(Node n) => n.Value; static int Main() => new Node().Give(); }
+            """).Diagnostics);
+        Assert.Equal("SS210 'this' cannot be given away, because a method only borrows its object, which stays with its owner; use it here", $"{error.Code} {error.Message}");
+    }
+
     [Fact]
     public void Lowers_a_method_that_changes_its_object_only_for_exclusive_lending()
     {

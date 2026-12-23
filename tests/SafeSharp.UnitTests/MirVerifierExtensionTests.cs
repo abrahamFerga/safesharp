@@ -210,7 +210,6 @@ public class MirVerifierExtensionTests
         var lentMaybe = MirType.Reference(Maybe, isExclusive: true, isLent: true);
         MirType[] types = [Node, lentMaybe, MirType.Reference(Maybe, isExclusive: true), lentNode, Maybe];
         var node = new Place(new LocalId(1));
-        MirStatement Lend(int reference, Place place, bool isWidened = false) => Assign(reference, new MirRvalue.Borrow(place, true, isWidened, IsLent: true));
         var lendNull = Assign(2, new MirRvalue.LendNull(Maybe, IsExclusive: true));
 
         // A lent reference changes the parts of the object, but never the owner.
@@ -226,6 +225,91 @@ public class MirVerifierExtensionTests
 
         // The owner stays where it is while the lent reference is live.
         Check("drop of _1 during a loan of _1", types, NewNode(1), Lend(4, node), Drop(1), End(4), Zero);
+    }
+
+    /// <summary>
+    /// A method that gets a lent object as <c>this</c> changes its parts, but leaves it in its place, however it reaches it, see
+    /// ADR-0025.
+    /// </summary>
+    [Fact]
+    public void Checks_that_a_method_leaves_its_object_in_its_place()
+    {
+        var self = new Place(new LocalId(1)).Referent();
+        var next = ReferentPart(1, 1);
+        var maybe = new Place(new LocalId(3)).Referent();
+        var nothing = new MirOperand.ConstNull(Maybe);
+        MirStatement Five(Place place) => Set(place, MirOperand.ConstInt32(5));
+
+        // The parts of the object are places of their own.
+        CheckMethod(null, [Five(ReferentPart(1, 0)), new MirStatement.Replace(next, nothing)]);
+        CheckMethod(null, [Assign(6, new MirRvalue.Take(next)), new MirStatement.Replace(next, Move(6))]);
+        CheckMethod(null, [Borrow(5, next, true), new MirStatement.Replace(new Place(new LocalId(5)).Referent(), nothing), End(5)]);
+        CheckMethod(null, [Borrow(8, self, false), End(8)]);
+
+        CheckMethod("writes to *_1, which is a lent object", [NewNode(2), new MirStatement.Replace(self, Move(2))]);
+        CheckMethod("takes *_1", [Assign(6, new MirRvalue.Take(self)), Drop(6)]);
+        CheckMethod("*_1 cannot be borrowed", [NewNode(2), Borrow(4, self, true), new MirStatement.Replace(new Place(new LocalId(4)).Referent(), Move(2)), End(4)]);
+        CheckMethod("*_1 cannot be borrowed", [Assign(5, new MirRvalue.Borrow(self, IsExclusive: true, IsWidened: true)), End(5)]);
+        CheckMethod("*_8 cannot be borrowed", [Borrow(8, self, false), Lend(7, new Place(new LocalId(8)).Referent()), End(7), End(8)]);
+
+        // The same through a reference that widens the object, that then moves on to a part, or that starts at a part.
+        MirStatement[] widened = [Lend(3, self, isWidened: true)];
+        MirStatement[] rebound = [.. widened, new MirStatement.Rebind(new LocalId(3), maybe.NonNull().Field(new FieldId(1)))];
+        MirStatement[] part = [Lend(3, next)];
+        foreach (var start in new[] { widened, rebound, part })
+        {
+            CheckMethod(null, [.. start, Five(maybe.NonNull().Field(new FieldId(0))), End(3)]);
+            CheckMethod(null, [.. start, Lend(7, maybe.NonNull()), Five(ReferentPart(7, 0)), End(7), End(3)]);
+            CheckMethod("writes to *_3, which is a lent object", [.. start, new MirStatement.Replace(maybe, nothing), End(3)]);
+            CheckMethod("writes to *_3!, which is a lent object", [.. start, NewNode(2), new MirStatement.Replace(maybe.NonNull(), Move(2)), End(3)]);
+            CheckMethod("takes *_3", [.. start, Assign(6, new MirRvalue.Take(maybe)), Drop(6), End(3)]);
+            CheckMethod("*_3 cannot be borrowed", [.. start, Borrow(5, maybe, true), End(5), End(3)]);
+            CheckMethod("*_3! cannot be borrowed", [.. start, Borrow(4, maybe.NonNull(), true), End(4), End(3)]);
+        }
+    }
+
+    [Fact]
+    public void Checks_that_a_call_leaves_a_lent_object_in_its_place()
+    {
+        const string PlaceExpected = "argument 0 expected ExclusiveReference(Owner(3)) but found LentExclusiveReference(Owner(3))";
+        const string ObjectExpected = "argument 0 expected LentExclusiveReference(Owner(3)) but found ExclusiveReference(Owner(3))";
+        var self = new Place(new LocalId(1)).Referent();
+
+        // Node.Change passes its object on: to itself, or to Program.Fill, which replaces what is in the place that it gets.
+        CheckMethod(null, [Lend(7, self)], callee: 1, argument: 7);
+        CheckMethod("*_1 cannot be borrowed", [Borrow(4, self, true)], callee: 2, argument: 4);
+        CheckMethod(PlaceExpected, [Lend(7, self)], callee: 2, argument: 7);
+        CheckMethod(PlaceExpected, [], callee: 2, argument: 1);
+
+        // Main calls Node.Change on an object that it has only lent, and uses this object again afterwards.
+        var lent = new Place(new LocalId(2)).Referent();
+        CheckCall(null, LentNode, LentNode, new MirRvalue.Borrow(lent, IsExclusive: true, IsLent: true));
+        CheckCall("*_2 cannot be borrowed", PlaceOfNode, PlaceOfNode, new MirRvalue.Borrow(lent, IsExclusive: true));
+        CheckCall(PlaceExpected, PlaceOfNode, LentNode, new MirRvalue.Borrow(lent, IsExclusive: true, IsLent: true));
+        CheckCall(ObjectExpected, LentNode, PlaceOfNode, new MirRvalue.Borrow(new Place(new LocalId(1)), IsExclusive: true));
+    }
+
+    [Fact]
+    public void Checks_that_no_method_returns_its_object_as_a_place()
+    {
+        var self = new Place(new LocalId(1)).Referent();
+        MirProgram Program(MirType returned, MirRvalue value)
+        {
+            var program = CallProgram(LentNode, LentNode, new MirRvalue.Borrow(new Place(new LocalId(2)).Referent(), IsExclusive: true, IsLent: true), [], null, 0);
+            var method = new MirMethod(
+                new MethodId(3),
+                "Node.Self()",
+                returned,
+                ParameterCount: 1,
+                [new MirLocal(LocalId.Return, returned, MirLocalKind.Return, null), new MirLocal(new LocalId(1), LentNode, MirLocalKind.Parameter, "this")],
+                [new MirBlock([Assign(0, value), End(1)], new MirTerminator.Return())]);
+            return program with { Methods = program.Methods.Add(method) };
+        }
+
+        Expect(null, Program(LentNode, new MirRvalue.Borrow(self, IsExclusive: true, IsLent: true)));
+        Expect(null, Program(MirType.Reference(Node, isExclusive: false), new MirRvalue.Borrow(self, IsExclusive: false)));
+        Expect("*_1 cannot be borrowed", Program(PlaceOfNode, new MirRvalue.Borrow(self, IsExclusive: true)));
+        Expect("assignment expected ExclusiveReference(Owner(3)) but found LentExclusiveReference(Owner(3))", Program(PlaceOfNode, new MirRvalue.Borrow(self, IsExclusive: true, IsLent: true)));
     }
 
     [Fact]
@@ -453,6 +537,9 @@ public class MirVerifierExtensionTests
 
     private static MirStatement Borrow(int reference, Place place, bool isExclusive) => Assign(reference, new MirRvalue.Borrow(place, isExclusive));
 
+    private static MirStatement Lend(int reference, Place place, bool isWidened = false) =>
+        Assign(reference, new MirRvalue.Borrow(place, IsExclusive: true, isWidened, IsLent: true));
+
     private static MirStatement End(int reference) => new MirStatement.StorageDead(new LocalId(reference));
 
     private static MirStatement Drop(int owner) => new MirStatement.Drop(new LocalId(owner));
@@ -527,6 +614,63 @@ public class MirVerifierExtensionTests
 
     private static void CheckCaller(string? error, MirStatement[] call, MirStatement[] after) =>
         Expect(error, ReturnedProgram([Borrow(0, new Place(new LocalId(1)).Referent(), true), End(2), End(1)], call, after));
+
+    private static readonly MirType LentNode = MirType.Reference(Node, isExclusive: true, isLent: true);
+    private static readonly MirType PlaceOfNode = MirType.Reference(Node, isExclusive: true);
+
+    /// <param name="statements">Of <c>Node.Change</c>, see <see cref="CallProgram"/>.</param>
+    private static void CheckMethod(string? error, MirStatement[] statements, int? callee = null, int argument = 0) =>
+        Expect(error, CallProgram(LentNode, LentNode, new MirRvalue.Borrow(new Place(new LocalId(2)).Referent(), IsExclusive: true, IsLent: true), statements, callee, argument));
+
+    private static void CheckCall(string? error, MirType self, MirType argument, MirRvalue borrow) =>
+        Expect(error, CallProgram(self, argument, borrow, [], null, 0));
+
+    /// <summary>
+    /// Main lends the node in <c>_1</c> to <c>_2</c>, calls <c>Node.Change</c> with <c>_3</c>, and changes a part of the node
+    /// through <c>_2</c>. <c>Node.Change</c> has locals of every type that can lead to its object. <c>Program.Fill</c>
+    /// replaces the node in the place that it gets.
+    /// </summary>
+    /// <param name="self">The type of <c>this</c> in <c>Node.Change</c>.</param>
+    /// <param name="callee">The method that <c>Node.Change</c> calls at its end, if any, with <paramref name="passed"/>.</param>
+    private static MirProgram CallProgram(MirType self, MirType argument, MirRvalue borrow, MirStatement[] statements, int? callee, int passed)
+    {
+        MirLocal Local(int index, MirType type) => new(new LocalId(index), type, MirLocalKind.User, $"v{index}");
+        MirMethod Method(int id, string name, MirType returned, MirType[] parameters, MirType[] locals, params MirBlock[] blocks) => new(
+            new MethodId(id),
+            name,
+            returned,
+            parameters.Length,
+            [
+                new MirLocal(LocalId.Return, returned, MirLocalKind.Return, null),
+                .. parameters.Select((type, i) => new MirLocal(new LocalId(i + 1), type, MirLocalKind.Parameter, $"p{i + 1}")),
+                .. locals.Select((type, i) => Local(parameters.Length + i + 1, type)),
+            ],
+            [.. blocks]);
+
+        // A reference that is passed on ends with the call.
+        MirStatement[] end = callee is not null && passed == 1 ? [] : [End(1)];
+        MirBlock[] change = callee is { } next
+            ? [
+                new MirBlock([.. statements], new MirTerminator.Call(new MethodId(next), [Move(passed)], null, new BlockId(1), null)),
+                new MirBlock([.. end], new MirTerminator.Return()),
+            ]
+            : [new MirBlock([.. statements, .. end], new MirTerminator.Return())];
+        return new MirProgram(
+            [.. Classes],
+            [
+                Method(0, "Program.Main()", MirType.Int32, [], [Node, LentNode, argument],
+                    new MirBlock(
+                        [NewNode(1), Lend(2, new Place(new LocalId(1))), Assign(3, borrow)],
+                        new MirTerminator.Call(new MethodId(1), [Move(3)], null, new BlockId(1), null)),
+                    new MirBlock([Set(ReferentPart(2, 0), MirOperand.ConstInt32(5)), End(2), Drop(1), Zero], new MirTerminator.Return())),
+                Method(1, "Node.Change()", MirType.Void, [self],
+                    [Node, MirType.Reference(Maybe, true, isLent: true), PlaceOfNode, MirType.Reference(Maybe, true), Maybe, LentNode, MirType.Reference(Node, false)],
+                    change),
+                Method(2, "Program.Fill(ref Own<Node>)", MirType.Void, [PlaceOfNode], [Node],
+                    new MirBlock([NewNode(2), new MirStatement.Replace(new Place(new LocalId(1)).Referent(), Move(2)), End(1)], new MirTerminator.Return())),
+            ],
+            new MethodId(0));
+    }
 
     private static void Expect(string? error, MirProgram program)
     {

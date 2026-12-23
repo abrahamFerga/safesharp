@@ -311,8 +311,8 @@ internal sealed partial class MethodLowerer
                 changes = false;
                 _reportedAsShared.UnionWith(variables.OfType<ILocalSymbol>());
             }
-            var array = new Place(NewVariable(MirType.Reference(type.IsNullable ? type.Element! : type, isExclusive: changes), MirLocalKind.Temporary, name: null));
-            Assign(array, new MirRvalue.Borrow(place, IsExclusive: changes), span);
+            var array = new Place(NewVariable(MirType.Reference(type.IsNullable ? type.Element! : type, isExclusive: changes, isLent: true), MirLocalKind.Temporary, name: null));
+            Assign(array, new MirRvalue.Borrow(place, IsExclusive: changes, IsLent: true), span);
             elements = array.Referent();
         }
 
@@ -377,12 +377,13 @@ internal sealed partial class MethodLowerer
 
         _current = exit;
 
-        MirOperand Share() => Borrow(isExclusive: false);
+        MirOperand Share() => Lend(isExclusive: false);
 
-        MirOperand Borrow(bool isExclusive) => Evaluate(MirType.Reference(TypeOf(elements)!, isExclusive), new MirRvalue.Borrow(elements, isExclusive), span);
+        MirOperand Lend(bool isExclusive) =>
+            Evaluate(MirType.Reference(TypeOf(elements)!, isExclusive, isLent: true), new MirRvalue.Borrow(elements, isExclusive, IsLent: true), span);
 
         Place LendItem(IMethodSymbol itemAt, bool isExclusive) =>
-            Call(collection, itemAt, [Borrow(isExclusive), new MirOperand.Copy(index)], isExclusive) is MirOperand.Move { Source: var item }
+            Call(collection, itemAt, [Lend(isExclusive), new MirOperand.Copy(index)], isExclusive) is MirOperand.Move { Source: var item }
                 ? new Place(item).Referent()
                 : throw Unexpected($"no object lent by '{itemAt}'");
 

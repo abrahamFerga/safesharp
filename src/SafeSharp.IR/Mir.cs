@@ -74,8 +74,8 @@ public enum MirTypeKind
 /// other kinds.
 /// </param>
 /// <param name="IsLent">
-/// For a reference to an owner: whether it stands for the object itself, which C# lends, and not for the place of its
-/// owner, see ADR-0025. Nothing can replace, move or take the owner through it.
+/// For a reference to an owner: whether it stands for the object itself, and not for the place of its owner, see ADR-0025.
+/// Nothing can replace, move or take the owner through it. Such are <c>this</c> of a class and what a method lends.
 /// </param>
 public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType? Element = null, bool IsLent = false)
 {

@@ -1,6 +1,6 @@
 # ADR-0025: Lifetimes
 
-Status: proposed on 2026-12-17 and accepted on 2026-12-18, after three rounds of independent review, under the authority that the owner delegated on 2026-12-16. Implements M8. Extends [ADR-0006](ADR-0006-borrowing.md), [ADR-0009](ADR-0009-nested-and-borrowed-owners.md) and [ADR-0014](ADR-0014-nullable-owners.md) and replaces their rules where they differ.
+Status: proposed on 2026-12-17 and accepted on 2026-12-18, after three rounds of independent review, under the authority that the owner delegated on 2026-12-16. Implements M8. Extends [ADR-0006](ADR-0006-borrowing.md), [ADR-0009](ADR-0009-nested-and-borrowed-owners.md) and [ADR-0014](ADR-0014-nullable-owners.md) and replaces their rules where they differ. Amended on 2026-12-23 by [References to objects](#references-to-objects) (WP-05).
 
 ## Context
 Until M7, a loan lasts until the end of the block that declares its reference, even if the reference is never used again. A method cannot return a reference, and it cannot give access to an object without giving it away. So a collection cannot offer `grid.At(x, y) = 5` or `people[0].Age++`.
@@ -66,11 +66,35 @@ Messages about loans name the later use instead of the end of the block.
 - Lowering marks no end for local references. A pass between lowering and the analyses computes which references are live, by a backward fixed point over the control flow graph, and inserts `storage_dead` directly after the last use. If a reference is live on only one side of a branch, it ends on the edge of the other one.
 - The borrow analysis is a forward analysis as before. A bound reference gets the loan of its place and a copy of every loan that the reference on the way to it holds. A call passes the loans of its arguments on to a result that can refer to them.
 - A parameter in MIR says whether it is `scoped`. The result type of a method can be a reference.
-- A lent object is a reference to the place of its owner, so it reuses everything that returned references have. Its MIR type has a mark (`lent ref T`, `lent in T`, from `lend exclusive P` and `lend shared P`). The MIR verifier forbids writing, replacing or taking the whole place behind it, and borrowing it exclusively as an owner that can be null, except to lend it again. An exclusive borrow of the object itself is allowed, because calling a method that changes the object passes `this` as an ordinary exclusive reference. The verifier does not check that such a call leaves the object in its place. That rests on the frontend: C# cannot assign `this` of a class, and a lent object cannot be passed by `ref` or `out` (SS210). A lent reference may widen an object to `T?` also when it is exclusive, because nothing can store `null` through it.
+- A lent object is a reference to an object, see below. In native code it is the address of the place of its owner, so it reuses everything that returned references have.
 - A method that lends `null` returns a reference to a constant place that holds `null` (`lend shared null`, `@lent.null` in LLVM). Nothing can write to it, by the rule above.
-- `this` of a class keeps its ordinary reference type. Returning it lends it.
+- `this` of a class is a reference to an object as well. Returning it lends it.
 - A method that lends is lowered once for each way in which the program uses it: `C.M() lending exclusively` borrows its object and lends the result exclusively, `C.M() lending shared` shares both, unless the method changes its object anyway. A method that has only shared access to what it lends has only the shared version.
 - The MIR verifier does not compute liveness. It tracks the exact live references and loans as before, so a reference that ends too early is an error there: either a later use finds it dead, or a later access is checked against loans that have to be exact at every join. For a returned reference, it checks where each loan starts.
+
+### References to objects
+Until 2026-12-23, only a lent object had a type of its own in MIR. `this` of a class was an ordinary exclusive reference to the place of the object. So the verifier had to allow an ordinary exclusive borrow of a lent object for each call of a method that changes it, and nothing in it proved that the method leaves the object there. Only the frontend ensured that.
+
+MIR now has two kinds of references to an owner:
+
+| Type | Stands for | Used for | What an exclusive one allows |
+| --- | --- | --- | --- |
+| `ref T`, `in T`, from `borrow` | A place: a variable, field or element | `ref`, `out` and `in` parameters, `ref` variables and results | Everything, also replacing or taking the owner in the place |
+| `lent ref T`, `lent in T`, from `lend` | The object or array in a place | `this` of a class, lent objects and the variables with them, the array or collection of a `foreach` loop | Changing the parts of the object |
+
+`this` of a struct stays a reference to a place: C# can assign it (`this = new Point();`, also in the subset), and a struct is copied, so it has no owner that could get lost.
+
+For a reference `r` to an object, the MIR verifier enforces, before and after ownership analysis:
+
+- `*r` and `*r!` cannot be written, replaced or taken.
+- They can only be borrowed exclusively with `lend`, which gives a reference to an object again. A shared `borrow` is allowed, because nothing can be changed through a shared reference or anything reached through it.
+- `lend` can widen an object to `T?`, because nothing can store `null` through the result. An exclusive `borrow` cannot.
+- `rebind r = P` moves `r` on to a part of its object. It stays a reference to an object, now to that part.
+- The two kinds are different types, and an argument, a result and a binding need exactly the type that is declared. So a reference to an object is never passed or returned as one to a place. The other direction, `lend exclusive *p`, is always allowed, because it only gives up rights.
+
+What this proves: while `r = lend P` is live, the object stays in `P`. In the method with `r`, the loan of `P` forbids moving, replacing, taking or freeing the owner in `P` or anything that contains it, as before. Through `r` and everything derived from it, the rules above only reach the parts of the object. A method that gets `r` has a parameter of the same type, so the same holds in it. The verifier checks each method against the declared types of the others, so this needs no order of the calls and holds for recursion.
+
+What it does not prove: MIR does not know which parameter is `this` in C#. If lowering gave `this` an ordinary reference, the verifier would reject every call that needs a lent object exclusively, but not one on a variable that owns its object. That would be safe for memory. A test of the frontend covers the type of `this`.
 
 ## Rules
 For a local reference `r` that is bound at a point, `Loans(r)` is:
@@ -108,7 +132,9 @@ Why this is enough: an access to the memory behind `r` without using `r` must st
 - Decide with `ref` in the signature whether an object is lent: then `people[0]` would need another signature than in .NET.
 - Lend every object that is read from a field, also without a method: then `var n = list.Head` would no longer move the object, which ADR-0014 relies on.
 - Two versions of a lending method in the source, as in Rust (`get` and `get_mut`): C# programs do not have them, so the compiler makes them.
-- Represent a lent object by the address of the object, as C# does, with a type of its own also for `this`: it saves one load for each use, but needs new MIR rules for every operation, while a reference to the place reuses those of returned references. The verifier rule against replacing the place gives the same guarantee.
+- Represent a lent object by the address of the object, as C# does: it saves one load for each use, but every operation of MIR, the analyses and the emitter would need a second form, and a lent `T?` a null address. The mark in the type gives the same guarantee. Since the types are separate now, the backend could still do this later.
+- Mark only the parameter `this` as one that the method leaves in its place, and let the verifier require the mark at each call: this would be a second mechanism with the same rules as the type.
+- Make an `in` parameter for an object a reference to an object as well: in C# it refers to a variable, and through a shared reference nothing can be replaced anyway.
 
 ## Consequences
 - Programs that were rejected only because a block had not ended are accepted. No accepted program is rejected.
@@ -120,20 +146,20 @@ Why this is enough: an access to the memory behind `r` without using `r` must st
 - No reference or lent object is live after its memory is freed, moved or goes out of scope.
 - A method never returns a reference or lent object that the signature does not allow.
 - The object behind a lent object is freed by its owner only.
+- An object stays in its place while it is lent, also during every call that gets it as `this`. The MIR verifier proves this.
 
 ## Test coverage
 - Fixtures in `tests/fixtures/{differential,negative}/m8` with Rust equivalents, where there is one. Fixtures that were rejected before M8 moved to `differential/m8`.
 - `RandomMirTests`: random control flow graphs, whose liveness is checked against a model that follows paths.
 - `ReturnedReferenceTests`, `LentObjectTests`: what the frontend accepts and rejects, with locations and messages.
-- `BorrowAnalysisTests`, `MirVerifierTests`, `MirVerifierExtensionTests` with hand-built MIR, including references that end too early, escape or lose a loan, and lent objects that would be replaced.
+- `BorrowAnalysisTests`, `MirVerifierTests`, `MirVerifierExtensionTests` with hand-built MIR, including references that end too early, escape or lose a loan, and lent objects that would be replaced, also by a method that gets one as `this`.
 - `RandomOwnershipTests`: rustc must agree with every verdict, now without an additional use at the end of each scope.
 - `examples/m8`.
 
 ## Open questions
-Decided on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 10): the MIR verifier will prove that a lent object stays in its place. MIR gets a reference to an object that is not a reference to its place, so that neither `this` nor a lent object can be replaced or taken through it. It is WP-05 in docs/DIRECTION.md, with an amendment of this ADR first, and comes before collections lend elements (step 3 of ADR-0021). Arrays and lists of objects are answered by ADR-0026 and ADR-0021. `Span<T>` waits until after v0.1. The other two questions stay open.
+Decided on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 10) and done as WP-05: the MIR verifier proves that a lent object stays in its place, see [References to objects](#references-to-objects). Arrays and lists of objects are answered by ADR-0026 and ADR-0021. `Span<T>` waits until after v0.1. The other two questions stay open.
 
 - References in `ref struct` types, such as `Span<T>`.
 - Arrays and lists of objects, whose indexers would lend the elements.
 - Conditional expressions that lend an object.
 - Whether an owner that was moved out behind a reference can be assigned again through the original variable, once the reference has ended.
-- Whether the MIR verifier should also prove that a call that gets a lent object as `this` leaves it in its place. Today the frontend guarantees it, see Representation.
