@@ -54,3 +54,10 @@ None; there is no implementation. Required before accepting each step:
 - The MIR file format and its versioning.
 - Whether native code starts LLVM tools as processes or a small .NET driver keeps doing so.
 - How to check the self-hosted ownership checker independently of itself.
+
+## Amendment of 2026-12-23
+By [ADR-0029](ADR-0029-decisions-and-direction.md), direction 8, under the authority that the owner gave that day.
+- **Stage 2 stays the goal,** after v0.1: the analyses, the verifier and the emitter written in the subset, compiled by the compiler, and compared with the .NET versions on the whole suite. It is also the yardstick for the language: what the middle end needs comes first. A trial of 2026-12-23 wrote one analysis, `ReferenceLiveness`, in SafeSharp; what stood in its way were collections of owners (ADR-0021) and sum types (ADR-0020), which is the order of docs/DIRECTION.md.
+- **Stages 3 and 4 are no longer planned:** a parser, binder and type checker of our own, and the fixpoint. Roslyn decides what valid C# is; that is the first rule of the project (CLAUDE.md, "Validate with Roslyn"). A second frontend would be a second definition of C#, and every difference from Roslyn, in overload resolution, conversions or definite assignment, would be a way for the managed and the native program to disagree. "Consequences" above already names this risk. The compiler on .NET with Roslyn stays the product.
+- Whoever wants stages 3 and 4 back writes an ADR with the evidence of stage 2.
+- Of the open questions above: recursion is answered by ADR-0010, closed sum types by ADR-0020, and text by ADR-0027 (UTF-16 in memory) with ADR-0031 (UTF-8 at the edge of the process). The MIR file format, who starts the LLVM tools, and how to check a checker that checks itself stay open until stage 2 starts.

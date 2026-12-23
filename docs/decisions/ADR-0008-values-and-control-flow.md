@@ -50,5 +50,7 @@ As C# requires, and tested with programs that write text in every operand:
 Fixtures in `tests/fixtures/{differential,failing,negative}/m5`; `RandomProgramTests` with every type, operator and statement; `EvaluationOrderTests`.
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): `checked` is in the backlog; `switch` expressions come with phase 1 of ADR-0020, and constant patterns after it. Not a question when this ADR was written: .NET 11 converts floating point to types smaller than `int` differently from .NET 10. The rule above changes with the move of the pin, after it was measured; ADR-0029, section 1, decided that the pinned runtime is the reference.
+
 - `checked` arithmetic.
 - `switch` expressions and constant patterns.

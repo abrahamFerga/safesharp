@@ -108,5 +108,7 @@ public bool TryPop(out int value)
 - `examples/m6`: a balanced search tree and a simulation that moves nodes between lists.
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): `string?` is ADR-0027; a pattern variable for an object lends it, and ADR-0030 writes the rule for unions with owners.
+
 - Whether `string?` is worth its own rules.
 - Whether patterns that declare a variable, such as `is { } node`, should move or borrow.

@@ -101,6 +101,8 @@ What a program cannot use:
 - SafeSharp thus gets values that can be copied but are not `unmanaged`. Generic code never sees them. Whether they can become type arguments depends on ADR-0021 (owners as type arguments), proposed on 2026-12-21 and not implemented. Until then, ADR-0013 does not change.
 
 ### 5. Phase 2: unions with owners (later)
+Not accepted as written ([ADR-0029](ADR-0029-decisions-and-direction.md), 2026-12-23). This section is a sketch from before M8. Phase 2 is designed again with ADR-0030, which decides how a struct or union that contains an owner is moved, and how a pattern lends or moves the contents, now that lent objects exist (ADR-0025).
+
 - A union with a case that is an owner (a sealed class or an array) is itself an owner: assignment moves it, as in ADR-0005. `C?` stays rejected as a case type: `null` in it gives an empty union on .NET, which no type pattern matches, while a tag for `C?` would enter the arm for `C`. On .NET the reference is copied; the old variable is unusable until it is assigned again, so the difference stays hidden.
 - Freeing a union frees the contents of its tag. An empty union frees nothing.
 - A declaration pattern on an owner case moves the contents out, and the union then counts as moved, like a variable in M6. A type pattern without a variable moves nothing. Lending the contents to the arm instead needs the lent objects of M8 step 3.
@@ -260,6 +262,19 @@ Planned, nothing exists yet:
 10. For the Native AOT filter: approve the Native AOT compiler package before phase 1 passes its gate, or accept the argument of section 7 instead of a measurement.
 
 Decisions 8 and 9, and the rules of sections 2 to 6, are language decisions that the owner delegated on 2026-12-16. They are listed because they only make sense together with 1.
+
+### Taken on 2026-12-23
+By the owner ("Do it!") for 1 to 3, and by [ADR-0029](ADR-0029-decisions-and-direction.md) for the rest, under the authority that the owner gave that day. With them this ADR is accepted, except section 5.
+1. Yes: C# 15 and .NET 11.
+2. Now.
+3. Approved.
+4. From the zip archive, checked against its SHA-512, into a folder of the user that is not under `%LOCALAPPDATA%`, by `tools/windows/bootstrap.ps1`. No installer.
+5. The compiler runs on `net11.0`.
+6. Step 1 is not done; step 3 measured C# 13 to 15 together.
+7. Yes, and on every host: LLVM comes from NuGet, and discovery no longer looks in `C:\Program Files\dotnet\packs` (WP-02 in docs/DIRECTION.md). This also answers the open question of ADR-0022.
+8. As proposed: unions of values, and no empty union.
+9. Yes, and only as unions: ADR-0028 is accepted with its option A, and the struct of its option B is not built.
+10. The Native AOT compiler package is approved. Phase 1 measures unions with it.
 
 ## Open questions
 - Whether a later C# adds tagged unions with a syntax of its own (LDM 2026-11-30), and how SafeSharp follows.

@@ -27,4 +27,6 @@ ADR-0003 rejected recursion, because .NET and native programs run out of stack a
 `StackTests`: recursion 4,000 levels deep compared with .NET, 50,000 levels natively, and unlimited recursion with small frames and with frames of two pages or more, at O0 and O3. Recursive fixtures in `tests/fixtures/differential/m5`.
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): no message before v0.1 (2.21).
+
 - Whether a message should explain the failure.

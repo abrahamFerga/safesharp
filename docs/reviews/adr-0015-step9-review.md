@@ -103,6 +103,8 @@ Severity: a defect is wrong behaviour of the product or its tools; a test gap is
 
 ### Open: questions for the owner
 
+All answered on 2026-12-23 in [ADR-0029](../decisions/ADR-0029-decisions-and-direction.md), 2.9 and 2.15 to 2.19: 2, the program goes on when `mallopt` returns 0; 3, ADR-0011 says so; 4, the rule stays and `-o -` writes to the standard output; 5, yes; 6, no; 7, yes. The notes under "Open: notes, no change made" are outside what the compiler protects (ADR-0029, direction 1) and stay as they are.
+
 1. **The 134 distinction outside the runtime tests.** Answered by the owner on 2026-12-22: run every native program of the tests through the launcher. Done in 42c7799 and 8856368, see "Every native program through the launcher".
 2. **`mallopt` returning 0.** An allocator put in with `LD_PRELOAD` that does not know `M_ARENA_MAX` makes every program that allocates end with "cannot start the main thread", although the thread could start. Keep that (fail closed, now tested), or carry on with glibc's default arenas? Recommended: keep it, and give the cause its own message. Neither ADR-0015 nor STATUS mentions `mallopt`, `M_ARENA_MAX` or the one-arena heap; the decision belongs there.
 3. **Output on a terminal (R2).** On a terminal with a capable `TERM`, .NET writes `keypad_xmit` (`ESC[?1h ESC=`) before the program's output; the native program writes only the program's bytes. ADR-0011's "the same bytes" holds for pipes and files. Recommended: say so in ADR-0011, no code change.

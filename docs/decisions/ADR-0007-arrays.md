@@ -52,6 +52,8 @@ Arrays bring the first operations that can fail at run time: an index out of ran
 - Random programs with arrays, including failing ones.
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): whole arrays as parameters and other element types were answered by ADR-0009, ADR-0008 and ADR-0026; the source location in a failure message is decided, yes, and not scheduled before v0.1.
+
 - Borrowing a whole array as a parameter. Without it, most array functions must return their argument.
 - Whether the failure message should contain the source location.
 - Other element types.

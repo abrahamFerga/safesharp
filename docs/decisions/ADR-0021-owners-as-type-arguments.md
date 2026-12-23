@@ -1,6 +1,6 @@
 # ADR-0021: Owners as type arguments
 
-Status: proposed on 2026-12-21, under the authority that the owner delegated on 2026-12-16. Second part of step 3 of M7. Extends [ADR-0013](ADR-0013-generics.md), [ADR-0014](ADR-0014-nullable-owners.md), [ADR-0023](ADR-0023-library.md), [ADR-0024](ADR-0024-dictionaries-and-sets.md), [ADR-0025](ADR-0025-lifetimes.md) and [ADR-0026](ADR-0026-arrays-of-owners.md), and replaces their rules where they differ. Nothing of it is implemented. An independent adversarial review of the first draft, on the same day, found ten problems; this version corrects all of them, see Review.
+Status: proposed on 2026-12-21, under the authority that the owner delegated on 2026-12-16, and accepted as written on 2026-12-23 by [ADR-0029](ADR-0029-decisions-and-direction.md). It is the next work on the language: WP-11 in docs/DIRECTION.md, after the verifier proves that a lent object stays in its place (WP-05, before step 3). Second part of step 3 of M7. Extends [ADR-0013](ADR-0013-generics.md), [ADR-0014](ADR-0014-nullable-owners.md), [ADR-0023](ADR-0023-library.md), [ADR-0024](ADR-0024-dictionaries-and-sets.md), [ADR-0025](ADR-0025-lifetimes.md) and [ADR-0026](ADR-0026-arrays-of-owners.md), and replaces their rules where they differ. Nothing of it is implemented. An independent adversarial review of the first draft, on the same day, found ten problems; this version corrects all of them, see Review.
 
 ## Context
 ADR-0013 allows only type parameters with the constraint `unmanaged`, so a type argument is always a value that can be copied. `List<Person>`, `Stack<Job>`, `Dictionary<int, Account>` and a tree whose nodes have a `List<Node>` of children are rejected today (SS100). ADR-0026 gave arrays elements that are objects, and ADR-0025 lets an indexer lend an object without giving it away. Together they are what a collection of objects needs.
@@ -301,6 +301,8 @@ To be written with the implementation, in the order below. Every accepted fixtur
 8. **Review and documentation:** the adversarial review, docs/01, docs/diagnostics.md, docs/STATUS.md, and an example in `examples/m7` that keeps objects in collections.
 
 ## Open questions
+Decided on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md)): taking an element out of a list, and exchanging two elements, will be static helpers of the reference library `SafeSharp.Core`, added with an amendment of this ADR when an example needs them; the program is then valid C# on .NET too. Constraints such as interfaces wait for ADR-0034, and `string` as a type argument for ADR-0033. The other questions stay open.
+
 - **Taking an element out of a `List<T>`.** .NET has no member for it. The C# way, `var p = list[i]; list.RemoveAt(i);`, keeps `p` as a copy of the reference, which SafeSharp would have to recognize as a move. `CollectionsMarshal.AsSpan(list)[i]` gives a `ref` to the element that a `Take` method could use, but needs `Span<T>` (ADR-0025 leaves it for later).
 - **Two-phase loans for the target of an assignment,** as in Rust: the exclusive loan of `list[0]` in `list[0].Age = list[1].Age;` would start only at the assignment, so that the right side could read the list. It must still reject a right side that changes the list.
 - **`TryGetValue` and `TryPeek` for objects,** which would lend through `out`.

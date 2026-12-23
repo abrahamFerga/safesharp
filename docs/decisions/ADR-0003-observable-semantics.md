@@ -30,6 +30,8 @@ Status: accepted on 2026-12-17, under the authority that the owner delegated on 
 Fixtures `wraparound`, `comparisons`, `evaluation_order`, `short_circuit`, `short_circuit_guards_nontermination`, `constant_conditions`, `definite_assignment_constant_comparison`, `large_frame`; `CliTests.Infinite_loops_are_preserved`; `RandomProgramTests`.
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): all three were answered by ADR-0011, ADR-0010, ADR-0007 and ADR-0008.
+
 - The output facility for later milestones.
 - A stack-depth contract that would allow recursion.
 - Trap behavior for division, required before `/` and `%` are accepted.

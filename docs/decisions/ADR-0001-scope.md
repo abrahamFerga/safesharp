@@ -33,6 +33,8 @@ Many ordinary C# programs are rejected. Every rejection names the construct and 
 `tests/fixtures/negative/m1` (each source is also given to the official compiler, and each SS100 fixture names the construct that must be reported), `tests/fixtures/differential/m1`, `SubsetOperationValidatorTests`, `FrontendTests`, `ReviewRegressionTests`.
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): from now on docs/DIRECTION.md says what comes next.
+
 - Which rejected constructs should enter M1.x, and in what order.
 
 ## Changes since M1

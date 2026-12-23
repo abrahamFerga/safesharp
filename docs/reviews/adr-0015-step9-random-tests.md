@@ -111,6 +111,8 @@ The session "Cloud VM test capacity" ran this on the owner's Windows machine and
 - The command sets no seeds, so the random tests ran only their default seeds there. The scaled runs above were on Linux only.
 
 ## Open questions for the owner
+All answered on 2026-12-23 in [ADR-0029](../decisions/ADR-0029-decisions-and-direction.md), 2.11 to 2.14: ADR-0009 now lists moves; a rejected move still counts as a change; the generator stays as it is; a short write on Windows stays a failure.
+
 - Push: answered. The commits were first kept local, because this session could push only to `claude/beautiful-clarke-cxjkqk` and a request from another session cannot extend that, and a patch was handed over with the report. The owner then approved pushing this branch, which was pushed at 590361f. The trial merges under it, c7ed99d and f2a544b, went with it; their messages still say "not pushed".
 - ADR-0009 does not list moves among the things that make a method change its object; ADR-0014 does. The code follows ADR-0014. Should ADR-0009 say so too?
 - The follow-on SS209 of seed 4,680 is correct but may confuse: should a move that is already rejected (SS210) still make a method count as changing its object?

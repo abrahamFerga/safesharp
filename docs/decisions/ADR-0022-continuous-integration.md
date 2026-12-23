@@ -112,6 +112,8 @@ These are the first runs on the branch `main` itself, after the merges of that d
 - That GitHub's runners and logs can be trusted. They are infrastructure of GitHub and Microsoft. A pull request from a fork runs its own code on them, with a read-only token and no secrets.
 
 ## Open questions
+Answered on 2026-12-23 by [ADR-0029](ADR-0029-decisions-and-direction.md), 2.1 to 2.4. CI becomes a required check: `main` only moves to a commit on which both jobs passed; the owner turns the setting on. A CI run on both hosts is the evidence of a gate; a run on the laptop is no longer required. The laptop takes LLVM from NuGet, like CI. The limits stay at 30 and 60 minutes: the run on 5d22681 took 12 and 31, and they are raised when a job of `main` uses more than three quarters of its limit twice in a row.
+
 - Whether CI becomes a required check of `main` (branch protection).
 - Whether the laptop should also take LLVM from NuGet, so that both use the same bytes.
 - The time limits, after more runs. On b0590d4 the Linux job took 29 of its 30 minutes, and the Windows job 37 of its 60. In that Linux job, 36 tests waited 60 seconds each for a program that did not end.
