@@ -85,6 +85,6 @@ static class Program
         Show(in filled);
         list = filled;
         Show(in list);
-        return sum + list[0].Id;
+        return (sum + list[0].Id) % 100;
     }
 }

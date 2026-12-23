@@ -54,6 +54,11 @@ internal sealed class StandardLibrary
 
         _assembly = compilation.Assembly;
         _references = compilation.SourceModule.ReferencedAssemblySymbols.ToImmutableHashSet<ISymbol>(SymbolEqualityComparer.Default);
+        if (!_references.SetEquals(CSharpProgram.Create().SourceModule.ReferencedAssemblySymbols))
+        {
+            throw new InvalidOperationException("The library and the programs have different symbols for the types of .NET.");
+        }
+
         Types = [.. types];
         Bodies = [.. bodies];
         Effects = new ProgramEffects(compilation, Bodies, isLibrary: true);

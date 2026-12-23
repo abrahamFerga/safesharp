@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 using SafeSharp.Frontend.Roslyn;
 using SafeSharp.IR;
 using DiagnosticSeverity = Microsoft.CodeAnalysis.DiagnosticSeverity;
@@ -377,12 +378,8 @@ public class SubsetOperationValidatorTests
                 static int Main() { {{body}} }
             }
             """;
-        var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(RoslynFrontend.SourceLanguageVersion));
-        var compilation = CSharpCompilation.Create(
-            "Test",
-            [tree],
-            ReferenceAssemblies.Net100,
-            new CSharpCompilationOptions(OutputKind.ConsoleApplication, nullableContextOptions: NullableContextOptions.Enable));
+        var tree = CSharpProgram.Parse(SourceText.From(source), "p.cs");
+        var compilation = CSharpProgram.Create(tree);
         Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
 
         var model = compilation.GetSemanticModel(tree);

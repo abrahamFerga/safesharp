@@ -16,7 +16,14 @@ internal static class CSharpProgram
         concurrentBuild: false);
 
     private static readonly Lazy<CSharpCompilation> Empty = new(() =>
-        CSharpCompilation.Create("Program", [], ReferenceAssemblies.Net100, Options));
+    {
+        var compilation = CSharpCompilation.Create("Program", [], ReferenceAssemblies.Net100, Options);
+
+        // Creates the symbols of .NET before any other thread can. Compilations that start at the same time would each
+        // create their own, and the library would then not know the types of the programs.
+        _ = compilation.SourceModule.ReferencedAssemblySymbols;
+        return compilation;
+    });
 
     public static SyntaxTree Parse(SourceText source, string path) => CSharpSyntaxTree.ParseText(
         source,

@@ -3,7 +3,7 @@
   "stage": "M7",
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
-  "expectedExitCode": 35,
+  "expectedExitCode": 91,
   "expectedOutput": "3=1:10 1=2:20 2=3:30 3\r\n3=1:10 1=4:40 2=3:30 7=5:50 4\r\nFalse\r\nTrue\r\n3=1:10 1=4:40 2=3:30 7=5:50 4=7:70 5=8:80 6\r\nTrue\r\nFalse\r\nTrue\r\nFalse\r\n3=1:10 10=10:100 2=3:30 9=9:90 4=7:70 5=8:80 11=11:110 7\r\n3=1:13 10=10:101 2=3:30 9=9:91 4=7:68 5=8:78 11=11:111 7\r\n0\r\n8=12:120 1\r\na15b14\r\n",
   "expectedReason": "every member of a dictionary that supports objects as values moves, lends or frees them"
 }

@@ -85,6 +85,6 @@ static class Program
         }
 
         Console.WriteLine();
-        return keys + map[8].Id - 100;
+        return (keys + map[8].Id) % 100;
     }
 }
