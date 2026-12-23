@@ -1,6 +1,6 @@
 # ADR-0004: Self-hosting direction
 
-Status: accepted by the owner on 2026-12-16. Post-M5 goal, nothing implemented.
+Status: accepted by the owner on 2026-12-16. Post-M5 goal. None of the four steps is implemented; a trial with one analysis exists, see Trial.
 
 ## Context
 The compiler is written in C# and SafeSharp is a subset of C#, so the compiler could one day compile itself. The owner asked whether rewriting the main components of rustc would be a way to get there.
@@ -41,8 +41,32 @@ As of 2026-12-16, only `SafeSharp.Frontend.Roslyn` uses Roslyn types. `SafeSharp
 - MIR read from a file is untrusted input. It is verified in full before analysis or emission, and an unknown version or malformed content is an error.
 - An existing component is removed only after its replacement gives the same results on the complete test suite.
 
+## Trial: `ReferenceLiveness` (2026-12-23)
+At the owner's request, one analysis of the middle end was written in SafeSharp, to see what stands in the way: `ReferenceLiveness` of ADR-0025, 198 lines in `SafeSharp.Analysis`. The port is `examples/self-hosting/ReferenceLiveness.cs`. The compiler does not use it.
+
+What it is not: the port does not read MIR. The test writes each method as tables of numbers, in a format made for this analysis, and does there what `MirFacts.PlacesOf` does in the original: find the places that a statement or terminator uses. The versioned format of step 2 is still open.
+
+The port has 784 lines: 379 for the analysis itself, about 240 for the tables and reading them, and the rest for sets, blocks, output and comments.
+
+| What the original uses | What the port does | What would remove the difference |
+| --- | --- | --- |
+| Records in closed hierarchies and `switch` on them | Structs with a kind and fields that only some kinds use | Sum types: ADR-0020, whose first phase has values only. MIR nodes contain lists, so they need its second phase or IDs into tables |
+| `List<MirBlock?>` | An array with room for the most blocks possible | Owners as type arguments: ADR-0021 |
+| `List<int>[]`, `HashSet<LocalId>[]` | A list of edges linked by index, and a class with a `bool[]` | Arrays of library objects, an open question of ADR-0026 |
+| `UnionWith`, `Except`, LINQ, lambdas, tuples of sequences | Loops, and a class `Effects` | Members of `HashSet<T>` one by one; the rest is not planned |
+| Calls of its own methods in the constructor | A method that runs after it | Rejected today with SS100 |
+| Exceptions for invalid input | A flag that stays set, after which every number is zero | Not planned |
+
+Ownership and borrowing asked for little. The set of live references moves into the array of the blocks as in the original, no copy was added to satisfy the checker, and the only error of the first `check` was the call in the constructor. Two conflicts were avoided while writing: a method of the object cannot get one of the object's fields by `ref`, and a field that is passed by `ref` cannot be `readonly`, which is a rule of C#. Strings that are created at run time (ADR-0027) were not needed here; the LLVM emitter will need them.
+
+So for the middle end, ADR-0021 and a way to write sum types matter most. This is one small analysis on integers; the verifier and the emitter use more of .NET and can show other obstacles.
+
+`ReferenceLivenessPortTests` compares the port with the original, see Test coverage.
+
 ## Test coverage
-None; there is no implementation. Required before accepting each step:
+For the trial, `ReferenceLivenessPortTests` runs the port on .NET and natively at O0 and O3 and compares every block, end of a reference and successor with the original: for all methods of the fixtures and examples that reach the analysis, and for 20,000 random graphs. It also runs the port on the checked heap and gives it malformed tables.
+
+There is no implementation of the four steps. Required before accepting each step:
 - Middle end: identical diagnostics and LLVM IR from the .NET and native versions on all fixtures and random programs, plus malformed MIR files.
 - Frontend: the same accept or reject decision as Roslyn plus the allowlists on all fixtures and random programs, with every difference explained.
 - Fixpoint: the stage comparison above, and the full suite run with the stage 2 compiler.

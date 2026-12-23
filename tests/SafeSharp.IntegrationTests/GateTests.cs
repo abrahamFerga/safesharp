@@ -13,6 +13,7 @@ public class GateTests
         { "m1/Return42.cs", 42 }, { "m1/Sum.cs", 55 }, { "m2/Box.cs", 42 }, { "m3/Arguments.cs", 42 }, { "m3/Scope.cs", 42 },
         { "m4/Entities.cs", 42 }, { "m4/Primes.cs", 42 }, { "m5/Calculator.cs", 5 }, { "m5/WordCount.cs", 0 }, { "m5/Particles.cs", 0 },
         { "m6/SearchTree.cs", 1 }, { "m6/Scheduler.cs", 0 }, { "m7/Route.cs", 0 }, { "m7/Measurements.cs", 0 }, { "m7/Life.cs", 0 }, { "m8/Warehouse.cs", 0 },
+        { "self-hosting/ReferenceLiveness.cs", 0 },
     };
 
     [Theory]
