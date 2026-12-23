@@ -441,7 +441,43 @@ public class LlvmEmitterTests
     private static string Function(string module, string name) =>
         Regex.Match(module, $@"\ndefine internal [^\n]*@{name}\(.*?\n}}\n", RegexOptions.Singleline).Value;
 
-    /// <summary>What a Windows program that writes or reads declares for ADR-0019, after the functions of the C runtime.</summary>
+    /// <summary>What every Windows program declares, after the functions of the C runtime (ADR-0010).</summary>
+    private const string StackGuarantee = "declare i32 @SetThreadStackGuarantee(ptr)";
+
+    /// <summary>
+    /// ADR-0010: without it, too little of the stack can be left for handling its overflow, and the program ends with an
+    /// access violation instead. The result is ignored: if Windows refuses, the program runs as it would without the call.
+    /// </summary>
+    [Theory]
+    [InlineData(Return42, "  %status = call i32 @\"Program.Main()\"()\n  ret i32 %status\n")]
+    [InlineData("static class Program { static void Main() { } }", "  call void @\"Program.Main()\"()\n  ret i32 0\n")]
+    [InlineData(
+        "static class Program { static void Main() { System.Console.Write(1); } }",
+        "  call void @safesharp_set_binary_mode()\n  call void @\"Program.Main()\"()\n  ret i32 0\n")]
+    public void Windows_programs_first_keep_stack_for_its_overflow(string source, string rest)
+    {
+        string module = Emit(source);
+
+        Assert.Contains($"\ndefine i32 @main() {{\nentry:\n  call void @safesharp_keep_stack_for_overflow()\n{rest}}}\n", module);
+        Assert.Contains(
+            """
+
+            declare i32 @SetThreadStackGuarantee(ptr)
+
+            define internal void @safesharp_keep_stack_for_overflow() {
+            entry:
+              %size = alloca i32
+              store i32 20480, ptr %size
+              %kept = call i32 @SetThreadStackGuarantee(ptr %size)
+              ret void
+            }
+
+            """,
+            module);
+        Assert.DoesNotContain("SetThreadStackGuarantee", Emit(source, NativeTarget.LinuxX64));
+    }
+
+    /// <summary>What a Windows program that writes or reads declares for ADR-0019, after the function of ADR-0010.</summary>
     private static readonly string[] WindowsErrorDeclarations =
         ["declare ptr @GetStdHandle(i32)", "declare i32 @WriteFile(ptr, ptr, i32, ptr, ptr)", "declare i32 @_get_doserrno(ptr)"];
 
@@ -632,7 +668,7 @@ public class LlvmEmitterTests
         string module = text.ToString();
 
         Assert.Equal(
-            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)", .. WindowsErrorDeclarations],
+            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)", StackGuarantee, .. WindowsErrorDeclarations],
             Declarations(module));
         AssertCallsOnlyWhatExists(module);
         AssertNoOptimizerAssumptions(module);
@@ -742,6 +778,8 @@ public class LlvmEmitterTests
     {
         var linux = Assert.Throws<ToolchainException>(() => new LlvmRuntime(NativeTarget.LinuxX64).Use(LlvmRuntime.SetBinaryMode));
         Assert.Equal("the native runtime function 'set_binary_mode' is not implemented for x86_64-unknown-linux-gnu (ADR-0015)", linux.Message);
+        var stack = Assert.Throws<ToolchainException>(() => new LlvmRuntime(NativeTarget.LinuxX64).Use(LlvmRuntime.KeepStackForOverflow));
+        Assert.Equal("the native runtime function 'keep_stack_for_overflow' is not implemented for x86_64-unknown-linux-gnu (ADR-0015)", stack.Message);
         var windows = Assert.Throws<ToolchainException>(() => new LlvmRuntime(NativeTarget.WindowsX64).Use(LlvmRuntime.IgnoreBrokenPipe));
         Assert.Equal("the native runtime function 'ignore_broken_pipe' is not implemented for x86_64-pc-windows-msvc (ADR-0015)", windows.Message);
     }
@@ -904,11 +942,11 @@ public class LlvmEmitterTests
     }
 
     [Fact]
-    public void Declares_no_external_functions()
+    public void Declares_no_external_functions_but_the_stack_guarantee()
     {
         string module = Emit(EveryOperation);
 
-        Assert.DoesNotContain("declare", module);
+        Assert.Equal([StackGuarantee], Declarations(module));
         Assert.Equal("define i32 @main()", Assert.Single(Regex.Matches(module, @"^define (?!internal).*\(\)", RegexOptions.Multiline)).Value);
     }
 
@@ -918,10 +956,10 @@ public class LlvmEmitterTests
         string module = Emit(EveryOwnerOperation);
 
         Assert.Equal(
-            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare void @_exit(i32)"],
+            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare void @_exit(i32)", StackGuarantee],
             module.Split('\n').Where(l => l.StartsWith("declare", StringComparison.Ordinal)));
         Assert.Equal(
-            ["declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)", .. WindowsErrorDeclarations],
+            ["declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)", StackGuarantee, .. WindowsErrorDeclarations],
             Emit(EveryNumber).Split('\n').Where(l => l.StartsWith("declare", StringComparison.Ordinal)));
         Assert.Contains("%\"Empty\" = type { i8 }\n", module);
         Assert.Contains("%\"Mixed\" = type { i8, i32, i8 }\n", module);
@@ -973,7 +1011,7 @@ public class LlvmEmitterTests
         Assert.Contains("@calloc", Emit(EveryArrayOperation));
         Assert.Contains("@calloc", Emit(EveryOwnerOperation));
         Assert.DoesNotContain("@calloc", Emit(EveryOperation));
-        Assert.DoesNotContain("@safesharp", Emit(EveryOperation));
+        Assert.Equal(["keep_stack_for_overflow"], Regex.Matches(Emit(EveryOperation), @"@safesharp_(\w+)").Select(m => m.Groups[1].Value).Distinct());
     }
 
     [Fact]

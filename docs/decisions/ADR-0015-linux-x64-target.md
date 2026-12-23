@@ -13,7 +13,7 @@ The motivating host is a Claude Code cloud VM: Ubuntu 24.04 x64, 4 vCPU, 16 GB R
 | `NativeToolchain` | Rejects hosts other than Windows x64. Finds `opt.exe` and `llc.exe` in the win-x64 pack, `link.exe` and `libcmt.lib` of MSVC, and the libraries of the Windows SDK. |
 | `NativeBackend` | `link.exe` with `/STACK:64MB` and `/Brepro`. Removes `LINK`, `_LINK_`, `LIB` and `LINK_REPRO` from the environment of the tools. |
 | `LlvmEmitter` | Triple `x86_64-pc-windows-msvc`, data layout with `m:w`. |
-| `LlvmRuntime` | `_write` and `_read` with 32-bit counts, `_exit`, `_setmode` for binary mode; programs that write or read also call `GetStdHandle` and `WriteFile` of kernel32 and `_get_doserrno` ([ADR-0019](ADR-0019-errors-of-reading-and-writing.md)). Error messages end with `\n`, and the C runtime's text mode on standard error turns it into `\r\n`. |
+| `LlvmRuntime` | `_write` and `_read` with 32-bit counts, `_exit`, `_setmode` for binary mode; every program calls `SetThreadStackGuarantee` of kernel32 ([ADR-0010](ADR-0010-recursion.md)), and programs that write or read also call `GetStdHandle` and `WriteFile` of kernel32 and `_get_doserrno` ([ADR-0019](ADR-0019-errors-of-reading-and-writing.md)). Error messages end with `\n`, and the C runtime's text mode on standard error turns it into `\r\n`. |
 | Frontend | `Console.WriteLine` lowers to the literal `"\r\n"` (`MethodLowerer.Calls.cs`). |
 | CLI | `Publish` relies on Windows file sharing: renaming onto the open source file fails. On Linux `rename` ignores open files, so `-o link/p.cs`, through a symbolic link to the source's folder, would replace the source. |
 | Tests | Exit statuses `0xC00000FD` and `0xC0000005`. `ComSpec`. PE headers, `KERNEL32.DLL` as the only import, 64 MB stack reserve. `VirtualAlloc`, `SetErrorMode` and `_ui64toa` in `CheckedHeap`. `\r\n` in 34 fixture files and in the expected failure messages. `safesharp.exe`, `dotnet.exe`. The `\\?\` path spelling. Planted `kernel32.lib` and `libcmt.lib`. |
@@ -178,7 +178,7 @@ Tests that apply to one host only are reported on the other as skipped, with the
 
 ### Both hosts
 - Each host compares its own .NET with its own native executables. Fixtures and examples are the same files. Results of Windows and Linux are not compared with each other byte by byte.
-- MIR is the same for both targets. A unit test emits LLVM IR for both from the same MIR and accepts only the intended differences: triple, layout, runtime declarations, probes, the line end and the stack thread.
+- MIR is the same for both targets. A unit test emits LLVM IR for both from the same MIR and accepts only the intended differences: triple, layout, runtime declarations, probes, the line end, the stack thread and, since 2026-12-23, the stack that Windows keeps for its overflow (ADR-0010).
 - STATUS.md reports results per host, with the number of skipped tests and the reason.
 - `Load` runs half as many processes as there are processors, so 2 on the VM. The Windows run takes about 100 seconds with 32 logical processors. The VM will be much slower; it has to be measured.
 
@@ -272,8 +272,8 @@ Done on the same cloud VM, on the branch `claude/beautiful-clarke-cxjkqk`, and m
   | `write_bytes` | `write_all` to descriptor 1 |
   | `read_input` | the buffer of the Windows version, filled by `read(0, …, 4096)` |
 
-- `main` first calls each start function that the program uses: `set_binary_mode` on Windows, `ignore_broken_pipe` on Linux. Every program that can write therefore ignores SIGPIPE before any of its own code runs, also one whose only output is a failure message.
-- A runtime function that the target does not have is SS300 "the native runtime function '…' is not implemented for <triple> (ADR-0015)". Every function that a program can use now exists for both targets. Only `set_binary_mode` and `ignore_broken_pipe` belong to one target, and a unit test checks the message for each on the other.
+- `main` first calls each start function that the program uses: `keep_stack_for_overflow` (every program, since ADR-0010 was amended on 2026-12-23) and `set_binary_mode` on Windows, `ignore_broken_pipe` on Linux. Every program that can write therefore ignores SIGPIPE before any of its own code runs, also one whose only output is a failure message.
+- A runtime function that the target does not have is SS300 "the native runtime function '…' is not implemented for <triple> (ADR-0015)". Every function that a program can use now exists for both targets. Of the functions that `main` calls first, `set_binary_mode` and `keep_stack_for_overflow` belong to Windows and `ignore_broken_pipe` to Linux, and a unit test checks the message for each on the other target.
 - All 297 sources that the Windows target emits now emit for Linux too, and every Linux module passes `opt -passes=verify`. The Windows module of each is byte for byte what `main` (0de5afe) writes; the other 356 sources are rejected before emission, as before.
 
 ### Each result of the system

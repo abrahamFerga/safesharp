@@ -148,8 +148,8 @@ public class WindowsRuntimeOnLinuxTests
         Assert.Equal(
             [
                 "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)",
-                "declare i32 @_setmode(i32, i32)", "declare ptr @GetStdHandle(i32)", "declare i32 @WriteFile(ptr, ptr, i32, ptr, ptr)",
-                "declare i32 @_get_doserrno(ptr)",
+                "declare i32 @_setmode(i32, i32)", "declare i32 @SetThreadStackGuarantee(ptr)", "declare ptr @GetStdHandle(i32)",
+                "declare i32 @WriteFile(ptr, ptr, i32, ptr, ptr)", "declare i32 @_get_doserrno(ptr)",
             ],
             declared);
     }
@@ -276,6 +276,13 @@ public class WindowsRuntimeOnLinuxTests
             if (value == NULL) broken();
             *value = system_error;
             record("_get_doserrno -> %u\n", system_error);
+            return 0;
+        }
+
+        /* Fails, which the program must ignore (ADR-0010). */
+        int SetThreadStackGuarantee(unsigned int *size)
+        {
+            if (size == NULL || *size != 20480) broken();
             return 0;
         }
 

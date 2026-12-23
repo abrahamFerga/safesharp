@@ -1,13 +1,23 @@
 namespace SafeSharp.Backend.LLVM;
 
 /// <summary>
-/// The parts of ADR-0019 that only Windows has: what .NET 10 does with the standard handles on Windows
-/// (<c>GetStandardFile</c> and <c>ConsoleHandleIsWritable</c> in <c>ConsolePal.Windows.cs</c>), and the error codes of
-/// the static C runtime, which were measured on Windows. <c>write_bytes</c> and <c>read_input</c> in LlvmRuntime.cs use
-/// them. They belong to the trusted code. Win32 functions use the C calling convention on x64.
+/// The stack that ADR-0010 keeps for handling its overflow, and the parts of ADR-0019 that only Windows has: what .NET 10
+/// does with the standard handles on Windows (<c>GetStandardFile</c> and <c>ConsoleHandleIsWritable</c> in
+/// <c>ConsolePal.Windows.cs</c>), and the error codes of the static C runtime, which were measured on Windows.
+/// <c>write_bytes</c> and <c>read_input</c> in LlvmRuntime.cs use them. They belong to the trusted code. Win32 functions
+/// use the C calling convention on x64.
 /// </summary>
 internal sealed partial class LlvmRuntime
 {
+    /// <summary>Called first by <c>main</c> of every Windows program, see <see cref="StartFunctions"/>.</summary>
+    public const string KeepStackForOverflow = "keep_stack_for_overflow";
+
+    /// <summary>
+    /// The least that is left of the stack for handling its overflow, in bytes, see ADR-0010. The largest need measured is
+    /// 11,704, and two machines of CI may need more than 12,160. Rust's standard library keeps as much as this.
+    /// </summary>
+    internal const int OverflowStack = 20 * 1024;
+
     /// <summary><c>STD_INPUT_HANDLE</c>, <c>(DWORD)-10</c>.</summary>
     internal const int StandardInputDevice = -10;
 
@@ -33,6 +43,19 @@ internal sealed partial class LlvmRuntime
 
     private static readonly Function[] WindowsFunctions =
     [
+        // Windows handles the overflow of the stack on what is left of it. Without this call that can be too little, and
+        // then an access violation replaces the overflow as the exit status. If the call fails, that stays possible.
+        new(KeepStackForOverflow, [], $$"""
+            declare i32 @SetThreadStackGuarantee(ptr)
+
+            define internal void @safesharp_keep_stack_for_overflow() {
+            entry:
+              %size = alloca i32
+              store i32 {{OverflowStack}}, ptr %size
+              %kept = call i32 @SetThreadStackGuarantee(ptr %size)
+              ret void
+            }
+            """),
         new(CStandardHandle, [], "declare ptr @GetStdHandle(i32)"),
         new(CWriteFile, [], "declare i32 @WriteFile(ptr, ptr, i32, ptr, ptr)"),
         new(CSystemError, [], "declare i32 @_get_doserrno(ptr)"),

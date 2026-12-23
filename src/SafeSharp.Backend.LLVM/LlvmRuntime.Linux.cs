@@ -59,7 +59,7 @@ internal sealed partial class LlvmRuntime
     internal const int ArenaLimit = -8;
 
     /// <summary>The functions that <c>main</c> calls before the program, if the program uses them.</summary>
-    public static readonly string[] StartFunctions = [SetBinaryMode, IgnoreBrokenPipe, UseOneHeap];
+    public static readonly string[] StartFunctions = [KeepStackForOverflow, SetBinaryMode, IgnoreBrokenPipe, UseOneHeap];
 
     /// <summary>The functions of the Windows table that call the C runtime of Windows.</summary>
     private static readonly HashSet<string> WindowsOnly = [CWrite, CRead, SetBinaryMode, Fail, WriteBytes, ReadInput];

@@ -236,16 +236,19 @@ public class StackTests
     /// <summary>Every call touches the guard page at the end of the stack before anything behind it.</summary>
     [Theory]
     [MemberData(nameof(Levels))]
-    public void Unlimited_recursion_ends_the_program(int level)
-    {
-        using var directory = new TempDirectory();
-        string source = directory.Write("p.cs", Recursive.Replace("END", "-1", StringComparison.Ordinal));
-        string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
+    public void Unlimited_recursion_ends_the_program(int level) =>
+        AssertRunsOutOfStack(Recursive.Replace("END", "-1", StringComparison.Ordinal), level, $"start{HostTarget.LineEnd}");
 
-        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
+    /// <summary>
+    /// With LLVM 19.1.0, these numbers of fields give 4,032 bytes from call to call at level 0 and 4,016 at level 3. Such a
+    /// frame has no stack probe and leaves the least stack at the overflow, see ADR-0010.
+    /// </summary>
+    public static TheoryData<int, int> FramesJustUnderOnePage => new() { { 0, 86 }, { 3, 460 } };
 
-        Assert.Equal((HostTarget.StackExhaustion, $"start{HostTarget.LineEnd}", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
-    }
+    [Theory]
+    [MemberData(nameof(FramesJustUnderOnePage))]
+    public void Unlimited_recursion_with_frames_just_under_one_page_ends_the_program(int level, int fields) =>
+        AssertRunsOutOfStack(WithFields(fields), level);
 
     /// <summary>
     /// A frame of more than one page could skip the guard page, if nothing touched its pages in order. LLVM turns simpler
@@ -253,12 +256,9 @@ public class StackTests
     /// </summary>
     [Theory]
     [MemberData(nameof(Levels))]
-    public void Unlimited_recursion_with_large_frames_ends_the_program(int level)
-    {
-        using var directory = new TempDirectory();
-        string fields = string.Join(", ", Enumerable.Range(0, 1000).Select(i => $"F{i}"));
-        string source = directory.Write("p.cs", $$"""
-            struct Huge { public long {{fields}}; }
+    public void Unlimited_recursion_with_large_frames_ends_the_program(int level) =>
+        AssertRunsOutOfStack($$"""
+            struct Huge { public long {{Fields(1000)}}; }
             static class Program
             {
                 static long Deep(int n, Huge huge)
@@ -271,11 +271,120 @@ public class StackTests
 
                 static int Main() => (int)Deep(0, default);
             }
-            """);
-        string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
+            """, level);
+
+    /// <summary>
+    /// Four structs of 8,000 bytes are in memory at both levels, so a frame is larger than all that Windows keeps for the
+    /// overflow. It must not skip that either.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Unlimited_recursion_with_frames_larger_than_the_kept_stack_ends_the_program(int level) =>
+        AssertRunsOutOfStack($$"""
+            struct Huge { public long {{Fields(1000)}}; }
+            static class Program
+            {
+                static long Deep(int n, ref Huge a, ref Huge b, ref Huge c, ref Huge d)
+                {
+                    if (n == -5) return a.F0 + b.F1 + c.F2 + d.F3;
+                    Huge e = b, f = c, g = d, h = a;
+                    e.F0 += n;
+                    return Deep(n + 1, ref e, ref f, ref g, ref h) + h.F999;
+                }
+
+                static int Main()
+                {
+                    Huge a = default, b = default, c = default, d = default;
+                    return (int)Deep(0, ref a, ref b, ref c, ref d);
+                }
+            }
+            """, level);
+
+    /// <summary>
+    /// ADR-0010: Windows handles the overflow on what is left of the stack, and with too little the program ends with an
+    /// access violation instead. How much that needs depends on the machine and on how the program was started, so this
+    /// measures what is left. Nothing crashes: the program ends itself at the overflow.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(FramesJustUnderOnePage))]
+    public void Windows_keeps_stack_for_handling_the_overflow(int level, int fields)
+    {
+        HostTarget.RequireWindows("Linux needs no stack to end a program whose stack is full");
+        using var directory = new TempDirectory();
+        string module = CheckedHeap.EmitModule(directory.Write("p.cs", WithFields(fields)));
+        string executable = directory.PathOf("p.exe");
+        module = module.Replace("define i32 @main()", "define internal i32 @program()", StringComparison.Ordinal) + EndAtOverflow;
+        CheckedHeap.Build(module, level == 0 ? OptimizationLevel.O0 : OptimizationLevel.O3, executable);
 
         var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
 
-        Assert.Equal((HostTarget.StackExhaustion, "", "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+        Assert.True(run.ExitCode > 20 * 1024, $"The status is {run.ExitCode}. It should be the bytes left at the overflow, more than 20,480, see ADR-0010.");
+    }
+
+    /// <summary>
+    /// Ends the program at its first exception. The status is then the space between the stack pointer and the lowest page
+    /// of the stack, which no program can use, or 1 if the exception is not a stack overflow.
+    /// </summary>
+    private const string EndAtOverflow = """
+
+        declare ptr @AddVectoredExceptionHandler(i32, ptr)
+        declare void @GetCurrentThreadStackLimits(ptr, ptr)
+        declare i32 @TerminateProcess(ptr, i32)
+
+        ; EXCEPTION_POINTERS: the record, which starts with the code, and the context, with the stack pointer at 152.
+        define internal i32 @measure(ptr %exception) {
+          %low_slot = alloca i64
+          %high_slot = alloca i64
+          call void @GetCurrentThreadStackLimits(ptr %low_slot, ptr %high_slot)
+          %low = load i64, ptr %low_slot
+          %record = load ptr, ptr %exception
+          %code = load i32, ptr %record
+          %context_slot = getelementptr i8, ptr %exception, i64 8
+          %context = load ptr, ptr %context_slot
+          %pointer_slot = getelementptr i8, ptr %context, i64 152
+          %pointer = load i64, ptr %pointer_slot
+          %usable = add i64 %low, 4096
+          %wide_left = sub i64 %pointer, %usable
+          %left = trunc i64 %wide_left to i32
+          %overflow = icmp eq i32 %code, u0xC00000FD
+          %status = select i1 %overflow, i32 %left, i32 1
+          %ended = call i32 @TerminateProcess(ptr inttoptr (i64 -1 to ptr), i32 %status)
+          ret i32 0
+        }
+
+        define i32 @main() {
+          %handler = call ptr @AddVectoredExceptionHandler(i32 1, ptr @measure)
+          %status = call i32 @program()
+          ret i32 %status
+        }
+        """;
+
+    private static string Fields(int count) => string.Join(", ", Enumerable.Range(0, count).Select(i => $"F{i}"));
+
+    /// <summary>A recursion whose frame grows with the number of fields. It can write, as most functions of real programs can.</summary>
+    private static string WithFields(int count) => $$"""
+        struct Frame { public long {{Fields(count)}}; }
+        static class Program
+        {
+            static long Deep(int n, Frame frame)
+            {
+                if (n == -5) System.Console.WriteLine(n);
+                frame.F{{count - 1}} += n;
+                long below = Deep(n + 1, frame);
+                return below * 3 + frame.F{{count - 1}} + frame.F0;
+            }
+
+            static int Main() => (int)Deep(0, default);
+        }
+        """;
+
+    private static void AssertRunsOutOfStack(string program, int level, string output = "")
+    {
+        using var directory = new TempDirectory();
+        string executable = SafeSharpCli.Build(directory.Write("p.cs", program), directory.PathOf("p.exe"), level);
+
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
+
+        Assert.Equal((HostTarget.StackExhaustion, output, "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 }

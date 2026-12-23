@@ -470,6 +470,7 @@ public static class LlvmEmitter
                 return;
             }
 
+            Runtime.Use(LlvmRuntime.KeepStackForOverflow);
             Functions.Append("\ndefine i32 @main() {\nentry:\n");
             foreach (string start in LlvmRuntime.StartFunctions.Where(Runtime.IsUsed))
             {
