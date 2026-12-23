@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using SafeSharp.Backend.LLVM;
+using SafeSharp.Cli;
 
 namespace SafeSharp.IntegrationTests;
 
@@ -35,6 +37,191 @@ public class CliTests
 
         Assert.Equal(2, result.ExitCode);
         Assert.StartsWith("safesharp: ", result.StandardError);
+    }
+
+    /// <summary>ADR-0029, 2.9. The source does not exist: the arguments are refused before anything is read.</summary>
+    [Theory]
+    [InlineData("'build' cannot write to standard output; -o must name a file", "build", "p.cs", "-o", "-")]
+    [InlineData("'-o -' and '--diagnostics-format json' would both write to standard output", "emit-mir", "p.cs", "-o", "-", "--diagnostics-format", "json")]
+    [InlineData("'-o -' and '--diagnostics-format json' would both write to standard output", "emit-llvm", "p.cs", "--diagnostics-format", "json", "-o", "-")]
+    [InlineData("'check' does not write an output file", "check", "p.cs", "-o", "-")]
+    public void Rejects_standard_output_where_it_has_no_use(string message, params string[] arguments)
+    {
+        using var directory = new TempDirectory();
+
+        var result = SafeSharpCli.RunIn(directory.Root, arguments);
+
+        Assert.Equal((2, ""), (result.ExitCode, result.StandardOutput));
+        Assert.Equal($"safesharp: {message}", result.StandardError.Split('\n')[0].TrimEnd());
+        Assert.Empty(Directory.GetFileSystemEntries(directory.Root));
+    }
+
+    /// <summary>
+    /// A valid program with a warning and with identifiers outside of ASCII, whose MIR and LLVM IR are longer than a pipe
+    /// holds: 64 KiB on Linux, less on Windows.
+    /// </summary>
+    private static readonly string Long = $$"""
+        static class Program
+        {
+            static int Größe(int 名) { int unused = 1; {{string.Concat(Enumerable.Repeat("名 = 名 * 31 + 7; ", 2000))}} return 名; }
+            static int Main() { return Größe(1) & 63; }
+        }
+        """;
+
+    /// <summary>
+    /// The shell writes the standard output to a file, so that the test compares bytes: a reader of text would hide a byte
+    /// order mark. The warning goes to the standard error, as without '-o -'.
+    /// </summary>
+    [Theory]
+    [InlineData("emit-mir")]
+    [InlineData("emit-llvm")]
+    public void Dash_writes_the_bytes_of_the_output_file_to_standard_output(string command)
+    {
+        using var directory = new TempDirectory();
+        directory.Write("p.cs", Long);
+        var file = SafeSharpCli.RunIn(directory.Root, command, "p.cs", "-o", "file");
+        Assert.True(file.Succeeded, file.AllOutput);
+
+        var redirected = SafeSharpCli.RunInShell(directory.Root, $"{command} p.cs -o - > redirected");
+
+        Assert.Equal((0, ""), (redirected.ExitCode, redirected.StandardOutput));
+        Assert.Contains("warning CS0219", redirected.StandardError);
+        Assert.Equal(file.StandardError, redirected.StandardError);
+        Assert.Equal(["file", "p.cs", "redirected"], Directory.GetFileSystemEntries(directory.Root).Select(Path.GetFileName).Order());
+        byte[] expected = File.ReadAllBytes(directory.PathOf("file"));
+        Assert.True(expected.Length > 65536, $"only {expected.Length} bytes");
+        Assert.Equal(expected, File.ReadAllBytes(directory.PathOf("redirected")));
+    }
+
+    /// <summary>Only '-' itself is the standard output; './-' is a file, as the output and as the source.</summary>
+    [Fact]
+    public void Another_spelling_of_dash_names_a_file()
+    {
+        using var directory = new TempDirectory();
+        directory.Write("p.cs", Valid);
+
+        var written = SafeSharpCli.RunIn(directory.Root, "emit-mir", "p.cs", "-o", "./-");
+        Assert.Equal((0, ""), (written.ExitCode, written.AllOutput));
+        string mir = File.ReadAllText(directory.PathOf("-"));
+        Assert.StartsWith("fn ", mir);
+
+        directory.Write("-", Valid);
+        var read = SafeSharpCli.RunIn(directory.Root, "emit-mir", "./-", "-o", "-");
+        Assert.Equal((0, mir, ""), (read.ExitCode, read.StandardOutput, read.StandardError));
+        Assert.Equal(Valid, File.ReadAllText(directory.PathOf("-")));
+    }
+
+    [Theory]
+    [InlineData("emit-mir")]
+    [InlineData("emit-llvm")]
+    public void Dash_writes_nothing_for_a_rejected_source(string command)
+    {
+        using var directory = new TempDirectory();
+        directory.Write("p.cs", Rejected);
+
+        var result = SafeSharpCli.RunIn(directory.Root, command, "p.cs", "-o", "-");
+
+        Assert.Equal((1, ""), (result.ExitCode, result.StandardOutput));
+        Assert.Equal("p.cs(1,44): error SS100: not supported: C# syntax 'ThrowStatement'", result.StandardError.Trim());
+        Assert.Single(Directory.GetFileSystemEntries(directory.Root));
+    }
+
+    /// <summary>The LLVM verifier checks a module before it is written, so a toolchain that cannot run leaves nothing.</summary>
+    [Fact]
+    public void Dash_writes_nothing_when_the_module_cannot_be_verified()
+    {
+        using var directory = new TempDirectory();
+        directory.Write("p.cs", Valid);
+
+        var result = SafeSharpCli.RunIn(directory.Root, e => e[NativeToolchain.LlvmVariable] = directory.Root, "emit-llvm", "p.cs", "-o", "-");
+
+        Assert.Equal((3, ""), (result.ExitCode, result.StandardOutput));
+        Assert.Contains("error SS300: ", result.StandardError);
+        Assert.Single(Directory.GetFileSystemEntries(directory.Root));
+    }
+
+    /// <summary>
+    /// A reader that stops early, such as head, is no error: .NET ignores a closed pipe on both hosts (ADR-0019). The rest
+    /// of the module is longer than the pipe holds, so it is written after the reader has gone.
+    /// </summary>
+    [Fact]
+    public async Task A_reader_of_standard_output_that_goes_away_is_no_error()
+    {
+        using var directory = new TempDirectory();
+        directory.Write("p.cs", Long);
+        var start = new ProcessStartInfo(SafeSharpCli.Executable, ["emit-mir", "p.cs", "-o", "-"])
+        {
+            UseShellExecute = false,
+            WorkingDirectory = directory.Root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+
+        var limit = TimeSpan.FromMinutes(2);
+        var token = TestContext.Current.CancellationToken;
+        using var process = Process.Start(start)!;
+        try
+        {
+            var error = process.StandardError.ReadToEndAsync(token);
+            string? first = await process.StandardOutput.ReadLineAsync(token).AsTask().WaitAsync(limit, token);
+            process.StandardOutput.Close();
+            await process.WaitForExitAsync(token).WaitAsync(limit, token);
+
+            Assert.StartsWith("fn ", first);
+            Assert.Equal(0, process.ExitCode);
+            Assert.DoesNotContain("error", await error);
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// An error of the system while the module is written is reported as one of the output file would be. Program disposes
+    /// the writer afterwards, which must not write again: the error would then end the command without a diagnostic.
+    /// </summary>
+    [Theory]
+    [InlineData("emit-mir")]
+    [InlineData("emit-llvm")]
+    public void An_error_of_standard_output_is_reported(string command)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        using var error = new StringWriter();
+
+        int exitCode;
+        using (var output = new StreamWriter(new FullStream()))
+        {
+            exitCode = CliApplication.Run([command, source, "-o", "-"], output, error);
+        }
+
+        Assert.Equal((3, "error SS300: cannot write to standard output: the disk is full"), (exitCode, error.ToString().Trim()));
+    }
+
+    private sealed class FullStream : MemoryStream
+    {
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException("the disk is full");
+    }
+
+    /// <summary>The same with real descriptors: a full device (ENOSPC), and one that is open only for reading (EBADF).</summary>
+    [Theory]
+    [InlineData("--output", "/dev/full", "No space left on device")]
+    [InlineData("--read-only-output", "/dev/null", "Access to the path is denied.")]
+    public void Linux_reports_a_standard_output_that_cannot_be_written(string option, string device, string reason)
+    {
+        HostTarget.RequireLinux("devices of Linux; An_error_of_standard_output_is_reported runs on both hosts");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+
+        var result = ProcessRunner.Run(
+            ProgramLauncher.Executable, [option, device, SafeSharpCli.Executable, "emit-mir", source, "-o", "-"], TimeSpan.FromMinutes(2));
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.StartsWith($"error SS300: cannot write to standard output: {reason}", result.StandardError);
     }
 
     [Fact]
@@ -300,6 +487,36 @@ public class CliTests
 
         Assert.Equal(3, result.ExitCode);
         Assert.Contains($"error SS300: {NativeToolchain.LinkerVariable} must be an absolute path: 'gcc'", result.StandardError);
+    }
+
+    /// <summary>
+    /// ADR-0029, 2.17. The linker is gcc with one more object. The control only adds a function; the other object calls
+    /// tmpnam, for which glibc asks ld to print a warning. ld would write the executable all the same, and the command
+    /// would drop the warning.
+    /// </summary>
+    [Theory]
+    [InlineData("int added(void) { return 0; }", false)]
+    [InlineData("#include <stdio.h>\nchar *added(char *name) { return tmpnam(name); }", true)]
+    [SupportedOSPlatform("linux")]
+    public void Linux_warnings_of_the_linker_are_errors(string added, bool warns)
+    {
+        HostTarget.RequireLinux("GNU ld");
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", Valid);
+        string code = directory.Write("added.c", $"{added}\n");
+        string objectFile = LinuxRuntimeTests.Gcc(directory, ["-c", "-fPIC", "-o", directory.PathOf("added.o"), code]);
+        string linker = directory.Write("linker", $"#!/bin/sh\nexec /usr/bin/gcc \"$@\" '{objectFile}'\n");
+        File.SetUnixFileMode(linker, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        string output = directory.PathOf("p");
+
+        var result = SafeSharpCli.Run(e => e[NativeToolchain.LinkerVariable] = linker, "build", source, "-o", output);
+
+        Assert.Equal((warns ? 3 : 0, !warns), (result.ExitCode, File.Exists(output)));
+        if (warns)
+        {
+            Assert.StartsWith("error SS300: linker failed with exit code 1: ", result.StandardError);
+            Assert.Contains("tmpnam", result.StandardError);
+        }
     }
 
     [Fact]

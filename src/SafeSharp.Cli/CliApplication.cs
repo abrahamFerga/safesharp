@@ -48,12 +48,12 @@ internal static class CliApplication
             return InvalidUsage;
         }
 
-        var (exitCode, diagnostics) = Execute(options);
+        var (exitCode, diagnostics) = Execute(options, output);
         Report(options, diagnostics, output, error);
         return exitCode;
     }
 
-    private static (int ExitCode, IReadOnlyList<CompilerDiagnostic> Diagnostics) Execute(CommandLine options)
+    private static (int ExitCode, IReadOnlyList<CompilerDiagnostic> Diagnostics) Execute(CommandLine options, TextWriter output)
     {
         IReadOnlyList<CompilerDiagnostic> diagnostics = [];
         (int, IReadOnlyList<CompilerDiagnostic>) Fail(string code, string message) =>
@@ -93,7 +93,7 @@ internal static class CliApplication
                 return (SourceRejected, diagnostics);
             }
 
-            Produce(options, program, source);
+            Produce(options, program, source, output);
             return (Success, diagnostics);
         }
         catch (Exception exception) when (exception is ToolchainException or IOException or UnauthorizedAccessException or Win32Exception)
@@ -106,7 +106,7 @@ internal static class CliApplication
         }
     }
 
-    private static void Produce(CommandLine options, VerifiedMirProgram program, FileStream source)
+    private static void Produce(CommandLine options, VerifiedMirProgram program, FileStream source, TextWriter output)
     {
         switch (options.Command)
         {
@@ -114,14 +114,14 @@ internal static class CliApplication
                 break;
 
             case Command.EmitMir:
-                Publish(options.Output!, source, path => WriteText(path, MirPrinter.Print(program.Program)));
+                WriteText(options, source, output, MirPrinter.Print(program.Program));
                 break;
 
             case Command.EmitLlvm:
             {
                 string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source), NativeTargets.Host);
                 new NativeBackend(NativeToolchain.Locate()).Verify(module);
-                Publish(options.Output!, source, path => WriteText(path, module));
+                WriteText(options, source, output, module);
                 break;
             }
 
@@ -138,8 +138,29 @@ internal static class CliApplication
         }
     }
 
-    private static void WriteText(string path, string content) =>
-        File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    /// <summary>
+    /// Writes the output file or, for <c>-o -</c>, the standard output, which gets the same bytes if it is redirected (see
+    /// Program). What it got before an error cannot be taken back. A closed pipe is no error, as for every .NET program
+    /// (ADR-0019).
+    /// </summary>
+    private static void WriteText(CommandLine options, FileStream source, TextWriter output, string content)
+    {
+        if (!options.WritesStandardOutput)
+        {
+            Publish(options.Output!, source, path => File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)));
+            return;
+        }
+
+        try
+        {
+            output.Write(content);
+            output.Flush(); // Here and not when Program disposes the writer, so that an error becomes a diagnostic.
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"cannot write to standard output: {exception.Message}", exception);
+        }
+    }
 
     /// <summary>
     /// Produces the file next to its destination and renames it, so a failure never leaves a partial output. The

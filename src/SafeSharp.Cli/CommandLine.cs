@@ -14,6 +14,9 @@ internal sealed class UsageException(string message) : Exception(message);
 
 internal sealed record CommandLine(Command Command, string Source, string? Output, OptimizationLevel Optimization, bool JsonDiagnostics)
 {
+    /// <summary>The output that is the standard output and not a file (ADR-0029, 2.9); <c>./-</c> names a file.</summary>
+    private const string Dash = "-";
+
     public const string Help = """
         SafeSharp: experimental native compiler for a strict subset of C#
 
@@ -26,12 +29,15 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
           safesharp --help
 
         Options:
-          -o <path>                         Output file; replaced only on success
+          -o <path>                         Output file; replaced only on success. '-o -' makes emit-mir and
+                                            emit-llvm write to standard output, without JSON diagnostics
           --opt 0|3                         Optimization level (default: 0)
           --diagnostics-format text|json    Text on standard error (default) or JSON on standard output
 
         Exit codes: 0 success, 1 source rejected, 2 invalid usage, 3 toolchain or internal failure
         """;
+
+    public bool WritesStandardOutput => Output == Dash;
 
     public static CommandLine Parse(IReadOnlyList<string> args)
     {
@@ -84,7 +90,17 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
             throw new UsageException(command == Command.Check ? "'check' does not write an output file" : "-o <path> is required");
         }
 
-        if (output is not null && string.Equals(Path.GetFullPath(output), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase))
+        if (output == Dash && command == Command.Build)
+        {
+            throw new UsageException("'build' cannot write to standard output; -o must name a file");
+        }
+
+        if (output == Dash && format == "json")
+        {
+            throw new UsageException("'-o -' and '--diagnostics-format json' would both write to standard output");
+        }
+
+        if (output is not (null or Dash) && string.Equals(Path.GetFullPath(output), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase))
         {
             throw new UsageException("the output file would overwrite the source file");
         }

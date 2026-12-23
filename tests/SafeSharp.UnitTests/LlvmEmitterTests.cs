@@ -312,7 +312,8 @@ public class LlvmEmitterTests
     /// <summary>
     /// On a thread other than the first, glibc's malloc would create an arena of its own, which first maps 128 MiB without
     /// access; under a lower RLIMIT_AS each allocation then falls back to mmap, and the program soon runs out of memory. A
-    /// program that allocates therefore keeps the one heap of the first thread (ADR-0015, step 5).
+    /// program that allocates therefore keeps the one heap of the first thread (ADR-0015, step 5). An allocator that does
+    /// not know the option returns 0, which is ignored (ADR-0029, 2.15).
     /// </summary>
     [Fact]
     public void Linux_programs_that_allocate_use_one_heap()
@@ -328,14 +329,8 @@ public class LlvmEmitterTests
 
             define internal void @safesharp_use_one_heap() #0 {
             entry:
-              %limited = call i32 @mallopt(i32 -8, i32 1)
-              %limited_ok = icmp eq i32 %limited, 1
-              br i1 %limited_ok, label %done, label %failed
-            done:
+              %ignored = call i32 @mallopt(i32 -8, i32 1)
               ret void
-            failed:
-              call void @safesharp_fail_thread_not_started()
-              br label %failed
             }
 
             """,

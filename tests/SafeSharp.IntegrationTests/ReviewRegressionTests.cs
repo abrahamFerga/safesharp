@@ -773,8 +773,10 @@ public class ReviewRegressionTests
         Assert.Null(OutputPath.WindowsEntry(directory.PathOf("missing") + @"\"));
     }
 
+    /// <summary>The message for a device or a FIFO names '-o -', because /dev/stdout is one of them (ADR-0029, 2.9).</summary>
     private static string NotRegularFile(string fullPath, string kind) =>
-        $"the output file '{fullPath}' is {kind}, not a regular file; -o must name a regular file or a path that does not exist";
+        $"the output file '{fullPath}' is {kind}, not a regular file; -o must name a regular file or a path that does not exist"
+        + (kind is "a directory" or "a socket" ? "" : "; emit-mir and emit-llvm write to standard output with '-o -'");
 
     /// <summary>
     /// A Unix domain socket that listens at <paramref name="path"/>. Its file exists while the socket is open; .NET

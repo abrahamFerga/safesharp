@@ -258,20 +258,15 @@ internal sealed partial class LlvmRuntime
         // keep an aligned 64 MiB of it, or else 64 MiB. With the stack of the thread, that needs about 190 MiB of address
         // space. Under a lower RLIMIT_AS it fails, and malloc then maps each object on its own until it runs out. With
         // one arena the thread uses the heap of the first thread, as the program did before it had a thread of its own.
-        // mallopt returns 1 if it accepted the option.
-        new(UseOneHeap, [ThreadNotStarted], $$"""
+        // An allocator that does not know the option returns 0. That is ignored: the program then runs with the arenas that
+        // the allocator has, and may need more address space (ADR-0029, 2.15).
+        new(UseOneHeap, [], $$"""
             declare i32 @mallopt(i32, i32)
 
             define internal void @safesharp_{{UseOneHeap}}() {
             entry:
-              %limited = call i32 @mallopt(i32 {{ArenaLimit}}, i32 1)
-              %limited_ok = icmp eq i32 %limited, 1
-              br i1 %limited_ok, label %done, label %failed
-            done:
+              %ignored = call i32 @mallopt(i32 {{ArenaLimit}}, i32 1)
               ret void
-            failed:
-              call void @safesharp_fail_{{ThreadNotStarted}}()
-              br label %failed
             }
             """),
 

@@ -74,7 +74,8 @@ install_sdk() {
     return 1
   fi
   rm -rf "$target.partial"
-  mkdir -p "$target.partial" && tar -xzf "$tmp/sdk.tar.gz" -C "$target.partial" || {
+  # As root, tar would give the files the owner that the archive names.
+  mkdir -p "$target.partial" && tar --no-same-owner -xzf "$tmp/sdk.tar.gz" -C "$target.partial" || {
     rm -rf "$tmp" "$target.partial"
     problem "could not unpack the .NET SDK into $target"
     return 1

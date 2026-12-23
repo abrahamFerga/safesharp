@@ -27,10 +27,11 @@ public sealed class NativeBackend(NativeToolchain toolchain)
 
     /// <summary>
     /// The options of ADR-0015. PIE is Ubuntu's default; it is stated so that the defaults of other systems do not matter.
-    /// --as-needed drops libm unless the object calls fmod or fmodf.
+    /// --as-needed drops libm unless the object calls fmod or fmodf. --fatal-warnings makes every warning of ld an error
+    /// (ADR-0029, 2.17), as /WX does for link.exe; it comes first, because ld reads its options in order.
     /// </summary>
-    private static readonly string[] LinuxLinkerOptions =
-        ["-Wl,-z,relro", "-Wl,-z,now", "-Wl,-z,noexecstack", "-Wl,--build-id=none", "-Wl,--as-needed", "-lm"];
+    internal static readonly string[] LinuxLinkerOptions =
+        ["-Wl,--fatal-warnings", "-Wl,-z,relro", "-Wl,-z,now", "-Wl,-z,noexecstack", "-Wl,--build-id=none", "-Wl,--as-needed", "-lm"];
 
     /// <summary>
     /// The complete environment of every tool on Linux, also of the probes of discovery. Nothing else is inherited: not

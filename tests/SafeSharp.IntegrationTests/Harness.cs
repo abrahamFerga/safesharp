@@ -41,7 +41,7 @@ internal sealed class TempDirectory : IDisposable
 
 internal static class SafeSharpCli
 {
-    private static readonly string Executable = Path.Combine(AppContext.BaseDirectory, HostTarget.Executable("safesharp"));
+    public static readonly string Executable = Path.Combine(AppContext.BaseDirectory, HostTarget.Executable("safesharp"));
 
     /// <summary>
     /// The same entry point without a new process. Starting one costs most of a second, because Roslyn is compiled just
@@ -69,6 +69,19 @@ internal static class SafeSharpCli
         Action<IDictionary<string, string?>> configureEnvironment,
         params string[] arguments) =>
         Run(workingDirectory, configureEnvironment, arguments);
+
+    /// <summary>Runs <c>safesharp</c> with these arguments in the host's shell, which can redirect its output.</summary>
+    public static ProcessResult RunInShell(string workingDirectory, string arguments)
+    {
+        var (shell, command) = HostTarget.Shell($"safesharp {arguments}");
+        return ProcessRunner.Run(
+            shell,
+            command,
+            TimeSpan.FromMinutes(2),
+            workingDirectory,
+            e => e["PATH"] = $"{AppContext.BaseDirectory}{Path.PathSeparator}{e["PATH"]}",
+            new UTF8Encoding(false));
+    }
 
     private static ProcessResult Run(
         string? workingDirectory,

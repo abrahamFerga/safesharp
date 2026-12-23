@@ -147,8 +147,10 @@ internal static class OutputPath
         _ => null,
     };
 
+    /// <summary>For a device or a FIFO, the message also names <c>-o -</c>: <c>/dev/stdout</c> is one of them (ADR-0029, 2.9).</summary>
     private static IOException NotRegularFile(string fullPath, string kind) =>
-        new($"the output file '{fullPath}' is {kind}, not a regular file; -o must name a regular file or a path that does not exist");
+        new($"the output file '{fullPath}' is {kind}, not a regular file; -o must name a regular file or a path that does not exist"
+            + (kind is "a directory" or "a socket" ? "" : "; emit-mir and emit-llvm write to standard output with '-o -'"));
 
     /// <summary>The spellings that .NET treats as device paths: <c>\\.\</c>, <c>\\?\</c> (either separator) and <c>\??\</c>.</summary>
     private static bool IsDevicePath(string path) =>

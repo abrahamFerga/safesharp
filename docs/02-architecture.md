@@ -128,8 +128,9 @@ Native runtime: initially standard allocator via known ABI plus compiler-generat
 safesharp check Program.cs --diagnostics-format json
 safesharp emit-mir Program.cs -o program.mir
 safesharp emit-llvm Program.cs -o program.ll
+safesharp emit-llvm Program.cs -o -
 safesharp build Program.cs -o program --opt 0
 safesharp build Program.cs -o program --opt 3
 safesharp --version
 ~~~
-Help, exit 0 on success, nonzero on diagnostics/toolchain failure, stable machine-readable diagnostic code/span/message, no successful native artifact on rejected source. Use temp output then atomically publish. Preserve filename/line/column. E.g. SS100 UnsupportedFeature, SS200 UseAfterMove, SS201 MoveWhileBorrowed, SS202 ConflictingBorrow, SS203 LoanEscapes, SS204 MaybeMoved, SS205 InvalidDrop (internal), SS206 UnverifiedCall, SS300 BackendError. IDs illustrative; document stable meanings. Do not fabricate successful compilation. Later provide dotnet tool packaging, Roslyn analyzer, VS Code/Visual Studio integration, debug info, cross-platform builds.
+Help, exit 0 on success, nonzero on diagnostics/toolchain failure, stable machine-readable diagnostic code/span/message, no successful native artifact on rejected source. Use temp output then atomically publish. `-o -` writes the text of `emit-mir` and `emit-llvm` to standard output instead; with `build` or with JSON diagnostics it is a usage error (ADR-0029, 2.9). Preserve filename/line/column. E.g. SS100 UnsupportedFeature, SS200 UseAfterMove, SS201 MoveWhileBorrowed, SS202 ConflictingBorrow, SS203 LoanEscapes, SS204 MaybeMoved, SS205 InvalidDrop (internal), SS206 UnverifiedCall, SS300 BackendError. IDs illustrative; document stable meanings. Do not fabricate successful compilation. Later provide dotnet tool packaging, Roslyn analyzer, VS Code/Visual Studio integration, debug info, cross-platform builds.

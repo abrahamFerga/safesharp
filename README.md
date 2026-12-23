@@ -104,6 +104,7 @@ $safesharp = "src/SafeSharp.Cli/bin/Debug/net11.0/safesharp.exe"
 & $safesharp check examples/m1/Sum.cs
 & $safesharp emit-mir examples/m1/Sum.cs -o artifacts/sum.mir
 & $safesharp emit-llvm examples/m1/Sum.cs -o artifacts/sum.ll
+& $safesharp emit-mir examples/m1/Sum.cs -o -   # to standard output; also emit-llvm
 & $safesharp build examples/m1/Sum.cs -o artifacts/sum.exe --opt 3
 & artifacts/sum.exe; $LASTEXITCODE   # 55
 & $safesharp build examples/m5/Calculator.cs -o artifacts/calculator.exe --opt 3

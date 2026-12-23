@@ -534,13 +534,12 @@ public class LinuxRuntimeTests
     {
         // The call that fails, the calls, what reaches the standard output and error, status.
         { "", "mallopt -8 1 -> 1|init -> 0|stack size 67108864 -> 0|guard size 65536 -> 0|create with stack 67108864 and guard 65536 -> 0|join -> 0", "abcdefghij", "", 7 },
-        { "mallopt", "mallopt -8 1 -> 0", "", StartFailure, LlvmEmitter.FailureStatus },
+        { "mallopt", "mallopt -8 1 -> 0|init -> 0|stack size 67108864 -> 0|guard size 65536 -> 0|create with stack 67108864 and guard 65536 -> 0|join -> 0", "abcdefghij", "", 7 },
     };
 
     /// <summary>
-    /// A program that allocates asks glibc for one arena (M_ARENA_MAX, -8) before the thread starts. If glibc refuses,
-    /// mallopt returns 0, the program ends like one whose thread cannot start, and none of its own code runs. Whether a
-    /// malloc that does not know the option should end the program at all is an open question of the review of step 9.
+    /// A program that allocates asks glibc for one arena (M_ARENA_MAX, -8) before the thread starts. mallopt returns 0 if
+    /// the allocator does not know the option; the program then goes on with the arenas that it has (ADR-0029, 2.15).
     /// </summary>
     [Theory]
     [MemberData(nameof(HeapScenarios))]

@@ -184,7 +184,7 @@ The decisions are taken. These actions cannot be done from a session, or should 
 - One test of `main` fails now and then on Windows, and it is a test of the trusted part (section 1). Until WP-16 is done, a red Windows job needs a look at which test failed, and the invariant "`main` is green" below is a goal.
 - The move of the pin is not a change of tools only: .NET 11 converts floating point to small integers differently, and the native target follows (section 1). WP-01 is larger than its branch assumed.
 - ADR-0028 changes before it is merged: option A, and its sections 2 to 5 and 7 describe a struct that is not built. Its sections 6 and 8 stay.
-- Small code changes are decided and not made: 2.4, 2.9, 2.15, 2.17 and 2.19. They are work packages WP-02 and WP-03.
+- One code change is decided and not made: 2.4, work package WP-02. The small ones, 2.9, 2.15, 2.17 and 2.19, were made on 2026-12-23 as WP-03.
 - docs/STATUS.md and ADR-0015 keep their size until WP-04, which waits for the branches that are open today, so that no merge loses text again.
 
 ## Invariants
