@@ -47,6 +47,7 @@ CI, `gh api repos/abrahamferga/safesharp/actions/runs/<run>/jobs`:
 | 51279698278 | 94e153f | success, 16 minutes: 1,215 unit tests passed; 2,035 integration tests passed, 0 failed, 74 skipped, of 2,109 | success, 51 minutes: 1,215 unit tests passed; 1,871 passed, 0 failed, 238 skipped, of 2,109 |
 | 51316628915 | c42613b, with WP-01 merged | success, 16 minutes: 1,259 unit tests passed; 2,128 integration tests passed, 0 failed, 74 skipped, of 2,202 | cancelled after 26 minutes by the next push |
 | 51321690699 | 903a6e2 | success, 15 minutes: 1,259 unit tests passed; 2,122 passed, 0 failed, 74 skipped, of 2,196 | **failure**, 36 minutes: 1,259 unit tests passed; 1,957 passed, 1 failed, 238 skipped, of 2,196 |
+| 51329432453 | d348582, the last commit with code | success, 16 minutes: 1,259 unit tests passed; 2,122 passed, 0 failed, 74 skipped, of 2,196 | success, 41 minutes: 1,259 unit tests passed; 1,958 passed, 0 failed, 238 skipped, of 2,196 |
 
 The failure of run 51321690699 is one of the new example `examples/m7/Workshop.cs`, not of the compiler: it wrote `"\nfinished:"`, and .NET on Windows prints that `\n` as it is, where the expected output has `\r\n`. The example now uses `Console.WriteLine()`. It ran on Windows for the first time there.
 
