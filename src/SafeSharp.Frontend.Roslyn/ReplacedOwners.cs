@@ -9,8 +9,9 @@ namespace SafeSharp.Frontend.Roslyn;
 /// </summary>
 internal sealed class ReplacedOwners
 {
-    /// <summary>More types than this, or deeper ones, only come from calls with ever larger type arguments.</summary>
+    /// <summary>More types than this, or deeper or larger ones, only come from calls with ever larger type arguments.</summary>
     private const int MaxTypes = 100;
+    private const int MaxSize = 1_000;
     private const int MaxDepth = 10;
 
     private readonly HashSet<ITypeSymbol> _types = new(InstanceComparer.Instance);
@@ -23,12 +24,21 @@ internal sealed class ReplacedOwners
     /// <summary>Returns whether this was not known yet.</summary>
     public bool Add(ITypeSymbol type)
     {
-        if (IsAny || _types.Contains(type))
+        if (IsAny)
         {
             return false;
         }
 
-        if (_types.Count == MaxTypes || Depth(type) > MaxDepth)
+        // Large types are not even compared, which takes as long as they are large.
+        if (SubsetTypes.IsLargerThan([type], MaxSize) || Depth(type) > MaxDepth)
+        {
+            IsAny = true;
+        }
+        else if (_types.Contains(type))
+        {
+            return false;
+        }
+        else if (_types.Count == MaxTypes)
         {
             IsAny = true;
         }

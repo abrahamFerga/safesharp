@@ -66,6 +66,7 @@ internal sealed class StandardLibrary
             .Where(t => t.DeclaredAccessibility == Accessibility.Public)
             .SelectMany(t => t.GetMembers().Where(m => m.DeclaredAccessibility == Accessibility.Public).Prepend(t))
             .ToDictionary(SignatureOf);
+        AnyValue = types.Single(t => t.Name == nameof(AnyValue));
         _failures = types.Single(t => t.Name == "Failure").GetMembers().OfType<IMethodSymbol>()
             .ToDictionary<IMethodSymbol, IMethodSymbol, MirFailure>(m => m, m => Enum.Parse<MirFailure>(m.Name), SymbolEqualityComparer.Default);
     }
@@ -77,6 +78,9 @@ internal sealed class StandardLibrary
     public ImmutableArray<MethodBody> Bodies { get; }
 
     public ProgramEffects Effects { get; }
+
+    /// <summary>What stands for a type parameter for values, see <see cref="ProgramSymbols"/>.</summary>
+    public INamedTypeSymbol AnyValue { get; }
 
     /// <summary>The definitions that programs can use, without the members that they cannot.</summary>
     public IEnumerable<ISymbol> PublicSymbols => _public.Values;
@@ -197,6 +201,8 @@ internal sealed class StandardLibrary
     /// <summary>Whether the symbol is declared in the library. Nobody can have such a symbol before the library is loaded.</summary>
     public static bool Contains(ISymbol symbol) =>
         Loaded.IsValueCreated && SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, Instance._assembly);
+
+    public static bool IsAnyValue(ITypeSymbol type) => Loaded.IsValueCreated && SymbolEqualityComparer.Default.Equals(type, Instance.AnyValue);
 
     /// <summary>
     /// Whether the symbol is declared in the source of the library, also while it is loaded. Some rules are different there:

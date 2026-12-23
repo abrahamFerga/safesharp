@@ -32,8 +32,17 @@ internal readonly record struct MethodInstance(IMethodSymbol Method, bool LendsE
 /// </summary>
 internal sealed class ProgramSymbols
 {
-    /// <summary>A method can call itself with ever larger types, which C# only instantiates when it gets there.</summary>
+    /// <summary>
+    /// A method can call itself with ever larger types, which C# only instantiates when it gets there. The limit holds for the
+    /// native program, and for each generic method that is only checked.
+    /// </summary>
     public const int MaxInstances = 1_000;
+
+    /// <summary>
+    /// How many types one type can consist of, counting each time that it names one. Types that double at each step get too
+    /// large for the memory long before there are too many of them.
+    /// </summary>
+    public const int MaxTypeSize = 10_000;
 
     private readonly Compilation _compilation;
     private readonly Dictionary<ISymbol, MethodBody> _bodies;
@@ -58,16 +67,19 @@ internal sealed class ProgramSymbols
         _compilation = compilation;
         _bodies = bodies.ToDictionary(b => (ISymbol)b.Symbol, SymbolEqualityComparer.Default);
         Effects = new ProgramEffects(compilation, bodies);
-        // In source order, whether or not something uses them.
-        foreach (var type in types.Where(t => t is { IsGenericType: false, IsStatic: false, TypeKind: not TypeKind.Enum }))
+        IsWithinLimits(() =>
         {
-            ToMirType(type);
-        }
+            // In source order, whether or not something uses them.
+            foreach (var type in types.Where(t => t is { IsGenericType: false, IsStatic: false, TypeKind: not TypeKind.Enum }))
+            {
+                ToMirType(type);
+            }
 
-        foreach (var body in bodies.Where(b => b.Symbol is { IsGenericMethod: false, ContainingType.IsGenericType: false }))
-        {
-            GetMethod(body.Symbol);
-        }
+            foreach (var body in bodies.Where(b => b.Symbol is { IsGenericMethod: false, ContainingType.IsGenericType: false }))
+            {
+                GetMethod(body.Symbol);
+            }
+        });
     }
 
     public ProgramEffects Effects { get; }
@@ -77,8 +89,11 @@ internal sealed class ProgramSymbols
     /// <summary>How many of the first methods and classes belong to the native program.</summary>
     public (int Methods, int Classes) Native => _native ?? (_methods.Count, _classes.Count);
 
-    /// <summary>Whether there were more instances than supported. Everything that was lowered is then useless.</summary>
-    public bool HasTooManyInstances => _instances > MaxInstances;
+    /// <summary>What the program has more of than supported, or null. Everything that was lowered is then useless.</summary>
+    public string? ExceededLimit { get; private set; }
+
+    /// <summary>The method of the program that is only checked and is being lowered, or null.</summary>
+    public IMethodSymbol? CheckedMethod { get; private set; }
 
     /// <summary>
     /// The types with more fields than supported, counting those of structs inside them. Nested generic structs grow so
@@ -95,6 +110,39 @@ internal sealed class ProgramSymbols
     /// <summary>Whether a constructor has code, of which there is some for every class of the library.</summary>
     public bool HasBody(IMethodSymbol constructor) => FindBody(Implementation(constructor)) is not null;
 
+    /// <summary>
+    /// Does something that can find new types and methods. If they exceed a limit, it stops there and returns false, see
+    /// <see cref="ExceededLimit"/>. It does nothing after that.
+    /// </summary>
+    public bool IsWithinLimits(Action action)
+    {
+        if (ExceededLimit is not null)
+        {
+            return false;
+        }
+
+        try
+        {
+            action();
+            return true;
+        }
+        catch (LimitException exception)
+        {
+            ExceededLimit = exception.Message;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Counts from zero again for a method that is not a part of the native program. So other generic methods do not use up
+    /// what this one can use.
+    /// </summary>
+    public void StartChecking(IMethodSymbol method)
+    {
+        CheckedMethod = StandardLibrary.Contains(method) ? null : method.OriginalDefinition;
+        _instances = 0;
+    }
+
     public static FieldId GetField(IFieldSymbol field) =>
         new(SubsetTypes.InstanceFields(field.ContainingType.OriginalDefinition).TakeWhile(f => !SymbolEqualityComparer.Default.Equals(f, field.OriginalDefinition)).Count());
 
@@ -110,21 +158,19 @@ internal sealed class ProgramSymbols
             return id;
         }
 
-        id = new MethodId(_methods.Count);
-        ids.Add(method, id);
         bool isGeneric = method.IsGenericMethod || method.ContainingType.IsGenericType;
-        if (isGeneric && _native is null)
+        if (isGeneric)
         {
-            _instances++;
+            // The number of calls in generic code that is only checked is finite.
+            CheckLimits(method.ContainingType.TypeArguments.AddRange(method.TypeArguments), isCounted: _native is null);
         }
 
-        if (!HasTooManyInstances)
-        {
-            bool isOwnCode = !isGeneric || StandsForItself(method);
-            _methods.Add(new MethodInstance(method, lendsExclusively, _native is null ? InstanceUse.Native
-                : isOwnCode && !StandardLibrary.Contains(method) ? InstanceUse.Checked
-                : InstanceUse.Signature));
-        }
+        id = new MethodId(_methods.Count);
+        ids.Add(method, id);
+        bool isOwnCode = !isGeneric || StandsForItself(method);
+        _methods.Add(new MethodInstance(method, lendsExclusively, _native is null ? InstanceUse.Native
+            : isOwnCode && !StandardLibrary.Contains(method) ? InstanceUse.Checked
+            : InstanceUse.Signature));
 
         if (isGeneric && lendsExclusively && !StandardLibrary.Contains(method) && _lentExclusively.Add(method.OriginalDefinition) && _native is not null)
         {
@@ -151,7 +197,6 @@ internal sealed class ProgramSymbols
     public void AddCheckedMethods()
     {
         _native = (_methods.Count, _classes.Count);
-        _instances = 0; // Only for classes, which can contain ever larger ones. The number of calls is finite.
         foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => m.IsGenericMethod || m.ContainingType.IsGenericType).OrderBy(m => m.Locations[0].SourceSpan.Start))
         {
             var method = WithItself(definition);
@@ -171,8 +216,8 @@ internal sealed class ProgramSymbols
         InstanceComparer.Instance.Equals(method, WithItself(method.OriginalDefinition));
 
     /// <summary>
-    /// The instance in which each type parameter without a constraint stands for itself. The others stand for <c>int</c>: which
-    /// type does not matter, because code can only copy their values.
+    /// The instance in which each type parameter without a constraint stands for itself. For the others there is one type, which
+    /// the source cannot name. Code can only copy their values, so the type itself does not matter.
     /// </summary>
     private IMethodSymbol WithItself(IMethodSymbol definition)
     {
@@ -182,7 +227,7 @@ internal sealed class ProgramSymbols
         return method.IsGenericMethod ? Construct(method, Arguments(method.TypeParameters)) : method;
 
         IEnumerable<ITypeSymbol> Arguments(ImmutableArray<ITypeParameterSymbol> parameters) =>
-            parameters.Select(p => SubsetTypes.IsOwnerParameter(p) ? (ITypeSymbol)p : _compilation.GetSpecialType(SpecialType.System_Int32));
+            parameters.Select(p => SubsetTypes.IsOwnerParameter(p) ? (ITypeSymbol)p : StandardLibrary.Instance.AnyValue);
     }
 
     /// <summary>Keeps whether each type argument can be null, which the official compiler otherwise forgets.</summary>
@@ -211,8 +256,7 @@ internal sealed class ProgramSymbols
     /// </summary>
     /// <param name="type">With type arguments. A type parameter stands for itself, and can stand for any type.</param>
     /// <param name="owner">The type of the certain one.</param>
-    /// <param name="isIntAnyValue">Whether <c>int</c> can stand for a type parameter, see <see cref="WithItself"/>.</param>
-    public bool CanContain(ITypeSymbol type, MirType owner, bool isIntAnyValue)
+    public bool CanContain(ITypeSymbol type, MirType owner)
     {
         var pending = new Stack<ITypeSymbol>([type]);
         var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
@@ -257,7 +301,7 @@ internal sealed class ProgramSymbols
         bool AreSame(ITypeSymbol a, ITypeSymbol b) => (a, b) switch
         {
             (ITypeParameterSymbol, _) or (_, ITypeParameterSymbol) => true,
-            ({ IsValueType: true }, { IsValueType: true }) when isIntAnyValue && (a.SpecialType == SpecialType.System_Int32 || b.SpecialType == SpecialType.System_Int32) => true,
+            ({ IsValueType: true }, { IsValueType: true }) when StandardLibrary.IsAnyValue(a) || StandardLibrary.IsAnyValue(b) => true,
             (IArrayTypeSymbol { ElementType: var x }, IArrayTypeSymbol { ElementType: var y }) => AreSame(x, y),
             (INamedTypeSymbol { IsGenericType: true } x, INamedTypeSymbol y) =>
                 SymbolEqualityComparer.Default.Equals(x.OriginalDefinition, y.OriginalDefinition) && x.TypeArguments.Zip(y.TypeArguments).All(p => AreSame(p.First, p.Second)),
@@ -307,8 +351,12 @@ internal sealed class ProgramSymbols
         };
     }
 
-    /// <summary>The type of a local inferred by <c>var</c> is annotated as nullable.</summary>
-    public static string NameOf(ITypeSymbol type) => type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
+    /// <summary>
+    /// The type of a local inferred by <c>var</c> is annotated as nullable. Messages can name the type that stands for a type
+    /// parameter for values.
+    /// </summary>
+    public static string NameOf(ITypeSymbol type) =>
+        type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString().Replace("SafeSharp.Library.AnyValue", "unmanaged", StringComparison.Ordinal);
 
     /// <summary>The method itself, or what the library has for a method of .NET.</summary>
     public static IMethodSymbol Implementation(IMethodSymbol method) => StandardLibrary.FindMethod(method) ?? method;
@@ -341,33 +389,48 @@ internal sealed class ProgramSymbols
             return id;
         }
 
+        if (type.IsGenericType)
+        {
+            CheckLimits(type.TypeArguments, isCounted: true);
+        }
+
         // Added before its fields are known, because a class can contain itself.
         id = new ClassId(_classes.Count);
         _classIds.Add(type, id);
         _classTypes.Add(type);
         bool isStruct = type.TypeKind == TypeKind.Struct;
         _classes.Add(new MirClass(id, NameOf(type), [], isStruct));
-        if (type.IsGenericType)
-        {
-            _instances++;
-        }
+        MirField[] fields = [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];
+        _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
+        long size = fields.Sum(f => f.Type.Kind == MirTypeKind.Struct ? (long)_sizes.GetValueOrDefault(f.Type.Class, 1) : 1);
 
-        if (!HasTooManyInstances)
+        // A struct without fields counts as one, because nesting it can still give types of any size.
+        _sizes[id] = (int)Math.Clamp(size, 1, SubsetOperationValidator.MaxFields + 1);
+        if (size > SubsetOperationValidator.MaxFields)
         {
-            MirField[] fields = [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];
-            _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
-            long size = fields.Sum(f => f.Type.Kind == MirTypeKind.Struct ? (long)_sizes.GetValueOrDefault(f.Type.Class, 1) : 1);
-
-            // A struct without fields counts as one, because nesting it can still give types of any size.
-            _sizes[id] = (int)Math.Clamp(size, 1, SubsetOperationValidator.MaxFields + 1);
-            if (size > SubsetOperationValidator.MaxFields)
-            {
-                _largeTypes.Add(type);
-            }
+            _largeTypes.Add(type);
         }
 
         return id;
     }
+
+    /// <summary>For a new generic type or method.</summary>
+    /// <param name="isCounted">Whether it is one of the instances that <see cref="MaxInstances"/> limits.</param>
+    private void CheckLimits(ImmutableArray<ITypeSymbol> arguments, bool isCounted)
+    {
+        if (isCounted && ++_instances > MaxInstances)
+        {
+            throw new LimitException($"generic types and methods with more than {MaxInstances} combinations of type arguments");
+        }
+
+        if (SubsetTypes.IsLargerThan(arguments, MaxTypeSize))
+        {
+            throw new LimitException($"a type that consists of more than {MaxTypeSize} types");
+        }
+    }
+
+    /// <summary>Leaves the method that is being lowered, which could not use a type without its fields.</summary>
+    private sealed class LimitException(string what) : Exception(what);
 }
 
 /// <summary>The type arguments of one instance of a generic method or of a method of a generic type.</summary>

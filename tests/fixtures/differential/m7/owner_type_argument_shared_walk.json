@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_shared_walk",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 4,
+  "expectedOutput": "4 4\r\n2 2\r\n",
+  "expectedReason": "generic code without a constraint walks through a list and a tree that it only shares"
+}

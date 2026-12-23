@@ -254,6 +254,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IReturnOperation { Kind: OperationKind.Return, ReturnedValue: { Syntax.Parent: RefExpressionSyntax } returned }:
                 return RejectBorrow(returned);
 
+            case ISwitchOperation { Value.Type: var tested } when SubsetTypes.IsOwner(tested):
+                return $"'switch' on an object of type '{ProgramSymbols.NameOf(tested!)}'; use 'if' to compare it with null";
+
             case IBlockOperation or IEmptyOperation:
             case IExpressionStatementOperation
             {
@@ -372,6 +375,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case IConversionOperation conversion when KeepsValue(conversion):
                 return null;
+
+            case IConversionOperation { Operand: IConditionalOperation } conversion when conversion.GetConversion().IsConditionalExpression:
+                return $"a conditional expression that gets its type '{conversion.Type?.ToDisplayString()}' from where it is used; give the type in one of its values";
 
             case IConversionOperation conversion:
                 return conversion is { IsTryCast: false, IsChecked: false } && IsNumeric(conversion.GetConversion())
@@ -584,7 +590,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         if (argument.ArgumentKind == ArgumentKind.DefaultValue)
         {
-            return parameter.RefKind == RefKind.None && argument.Value.ConstantValue.HasValue ? null : $"the default value of parameter '{parameter.Name}'";
+            return parameter.RefKind == RefKind.None && (argument.Value.ConstantValue.HasValue || argument.Value is IDefaultValueOperation)
+                ? null
+                : $"the default value of parameter '{parameter.Name}'";
         }
 
         var node = argument.Syntax;

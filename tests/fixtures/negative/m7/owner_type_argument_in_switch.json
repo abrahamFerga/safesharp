@@ -1,0 +1,10 @@
+{
+  "id": "owner_type_argument_in_switch",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "'switch' on an object of type 'T'; use 'if' to compare it with null",
+  "expectedReason": "a type parameter without a constraint can stand for a class, whatever the program uses it with"
+}

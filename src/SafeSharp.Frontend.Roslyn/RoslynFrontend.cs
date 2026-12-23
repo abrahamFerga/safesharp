@@ -193,12 +193,10 @@ public static class RoslynFrontend
     internal static VerifiedMirProgram? Lower(IMethodSymbol entryPoint, ProgramSymbols symbols, DiagnosticSink sink)
     {
         var methods = LowerMethods(symbols, sink);
-        if (symbols.HasTooManyInstances)
+        if (symbols.ExceededLimit is { } what)
         {
-            sink.Error(
-                DiagnosticCodes.ProgramTooComplex,
-                $"the program uses generic types and methods with more than {ProgramSymbols.MaxInstances} combinations of type arguments",
-                entryPoint.Locations[0]);
+            string user = symbols.CheckedMethod is { } generic ? $"the generic code of '{generic.ToDisplayString()}'" : "the program";
+            sink.Error(DiagnosticCodes.ProgramTooComplex, $"{user} uses {what}", (symbols.CheckedMethod ?? entryPoint).Locations[0]);
         }
         else
         {
@@ -258,25 +256,32 @@ public static class RoslynFrontend
         var methods = new List<MirMethod>();
         var found = new List<CompilerDiagnostic>();
         LowerRemaining();
-        if (!symbols.HasTooManyInstances)
-        {
-            symbols.AddCheckedMethods();
-            LowerRemaining();
-        }
+        symbols.IsWithinLimits(symbols.AddCheckedMethods);
+        LowerRemaining();
 
         Report(found, symbols, sink);
         return methods;
 
         void LowerRemaining()
         {
-            while (methods.Count < symbols.Methods.Count && !symbols.HasTooManyInstances)
+            while (methods.Count < symbols.Methods.Count)
             {
                 var (method, lendsExclusively, use) = symbols.Methods[methods.Count];
                 var own = sink.Empty();
-                methods.Add(use == InstanceUse.Signature
+                if (use != InstanceUse.Native)
+                {
+                    symbols.StartChecking(method);
+                }
+
+                var id = new MethodId(methods.Count);
+                bool isComplete = symbols.IsWithinLimits(() => methods.Add(use == InstanceUse.Signature
                     ? MethodLowerer.Declare(method, symbols, own, lendsExclusively)
-                    : MethodLowerer.Lower(method, symbols, own, lendsExclusively));
-                found.AddRange(own.ToSorted().Select(d => d with { Method = new MethodId(methods.Count - 1) }));
+                    : MethodLowerer.Lower(method, symbols, own, lendsExclusively)));
+                found.AddRange(own.ToSorted().Select(d => d with { Method = id }));
+                if (!isComplete)
+                {
+                    return;
+                }
             }
         }
     }
@@ -296,7 +301,7 @@ public static class RoslynFrontend
     /// itself has every error that another one can have, perhaps with another code, see ADR-0021. If only another one has an
     /// error, it is a bug of the compiler, so the message names the instance.
     /// </summary>
-    private static void Report(IEnumerable<CompilerDiagnostic> diagnostics, ProgramSymbols symbols, DiagnosticSink sink)
+    internal static void Report(IEnumerable<CompilerDiagnostic> diagnostics, ProgramSymbols symbols, DiagnosticSink sink)
     {
         var known = new HashSet<(string, SourceSpan?)>();
         var invalid = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
@@ -312,8 +317,8 @@ public static class RoslynFrontend
                 }
                 else if (!invalid.Contains(MethodOf(diagnostic).OriginalDefinition) && known.Add((diagnostic.Code, diagnostic.Span)))
                 {
-                    // With too many instances, generic code is not checked on its own.
-                    string note = symbols.HasTooManyInstances ? "" : $"; only found in '{MethodOf(diagnostic).ToDisplayString()}'";
+                    // If the program exceeds a limit, generic code is not checked on its own.
+                    string note = symbols.ExceededLimit is not null ? "" : $"; only found in '{MethodOf(diagnostic).ToDisplayString()}'";
                     sink.Add(diagnostic with { Method = null, Message = diagnostic.Message + note });
                 }
             }

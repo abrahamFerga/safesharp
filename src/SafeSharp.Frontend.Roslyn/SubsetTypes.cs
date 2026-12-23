@@ -152,6 +152,37 @@ internal static class SubsetTypes
         _ => false,
     };
 
+    /// <summary>
+    /// Whether types consist of more types than a limit, counting each time that they name one. Looks at no more of them, so any
+    /// size is safe.
+    /// </summary>
+    public static bool IsLargerThan(IEnumerable<ITypeSymbol> types, int limit)
+    {
+        var pending = new Stack<ITypeSymbol>(types);
+        int size = pending.Count;
+        while (pending.TryPop(out var type))
+        {
+            ImmutableArray<ITypeSymbol> parts = type switch
+            {
+                IArrayTypeSymbol array => [array.ElementType],
+                INamedTypeSymbol named => named.TypeArguments,
+                _ => [],
+            };
+            size += parts.Length;
+            if (size > limit)
+            {
+                return true;
+            }
+
+            foreach (var part in parts)
+            {
+                pending.Push(part);
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>A type parameter that can stand for every supported type, see ADR-0021.</summary>
     public static bool IsOwnerParameter(ITypeSymbol? type) => type is ITypeParameterSymbol
     {

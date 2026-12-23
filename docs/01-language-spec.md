@@ -66,9 +66,9 @@ Types:
 
 | Kind | Types | Assignment |
 | --- | --- | --- |
-| Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters | copies |
+| Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters with the constraint `unmanaged` | copies |
 | Text | `string`, only from literals with ASCII characters | copies |
-| Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements; since M7 collections, and arrays of arrays and collections | moves |
+| Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements; since M7 collections, arrays of arrays and collections, and type parameters without a constraint | moves |
 
 - Struct fields are values. So are the arguments of a type parameter with `unmanaged`. Elements of arrays are values, or objects, arrays and collections that can be null (M7). Fields of classes can have any of these types.
 - Nothing can be `null`, except for the types that M6 adds. A field of type `string`, class or array gets its value from its initializer or from every constructor (SS211).
@@ -79,7 +79,7 @@ Members:
 - Type parameters of classes, structs and methods, with the constraint `unmanaged`. Since M7, those of classes and methods can have no constraint instead.
 
 Statements and expressions:
-- `if`, `while`, `do`, `for`, `foreach` over arrays and strings, `switch` with constants, `break`, `continue`, `return`.
+- `if`, `while`, `do`, `for`, `foreach` over arrays and strings, `switch` with constants on everything but owners, `break`, `continue`, `return`.
 - All operators on numbers, `bool` and enums, conversions between them, `?:`, assignments and increments as expressions, object and array initializers, `default`, and interpolated strings as an argument of `Console.Write` and `Console.WriteLine`.
 - Conversions behave like on the pinned .NET, also where C# leaves the result unspecified (ADR-0008, ADR-0029). At run time, an unchecked conversion of a `float` or `double` to an integer type rounds toward zero; a result outside the type becomes its smallest or largest value, and NaN becomes 0. This holds for every integer type from `sbyte` to `ulong` and for `char`. .NET 10 and older gave other values for types smaller than `int`. A conversion of a constant is folded by the official compiler, and SafeSharp takes the folded value: out of range, it is error CS0221, and inside `unchecked` it gives 0 (Roslyn 5.12.0, measured).
 - Recursion. Running out of stack is outside of the equivalence contract, like running out of memory.
@@ -93,7 +93,7 @@ Ownership:
 
 Methods of .NET: `Console.Write`, `Console.WriteLine`, `Console.Read` and `Math.Sqrt`, with the signatures in [ADR-0011](decisions/ADR-0011-text-and-console.md).
 
-Size limits (SS103): 250 nested syntax levels, 1,024 fields in a type including those of structs inside it, 1,024 parameters, and 1,000 combinations of type arguments.
+Size limits (SS103): 250 nested syntax levels, 1,024 fields in a type including those of structs inside it, 1,024 parameters, 1,000 combinations of type arguments, and 10,000 types inside the type arguments of one type or method. The combinations are counted for the native program, and again for each generic method, which is also checked on its own.
 
 ### M6 owners that can be null
 [ADR-0014](decisions/ADR-0014-nullable-owners.md) has the reasons and details. Everything from M5 still applies to types without `?`.
@@ -143,7 +143,7 @@ Collections of objects, arrays and collections:
 
 `out` for objects:
 - The parameter needs a type with `?`: `bool TryFind(int id, out Item? item)`. The argument is a variable, a new variable or `_`, but no field, element or reference (SS100). An object that the variable had is freed at the call.
-- If `TryPop`, `TryDequeue` or `Remove(key, out value)` returns `true`, the variable has an object. For other methods, compare it with `null`.
+- If `TryPop`, `TryDequeue` or `Remove(key, out value)` returns `true`, the variable has an object, unless the elements can be `null`, as in `Stack<Item?>`. For other methods, compare it with `null`.
 
 ### M8 lifetimes
 [ADR-0025](decisions/ADR-0025-lifetimes.md) has the rules, the reasons and the differences from Rust. Where it says something else than the sections above, it applies.

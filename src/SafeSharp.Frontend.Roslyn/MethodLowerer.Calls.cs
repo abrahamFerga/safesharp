@@ -256,7 +256,15 @@ internal sealed partial class MethodLowerer
             case IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var local } } declaration:
                 var declared = DeclaredTypeOf(declaration, local, type);
                 variable = new Place(DeclareVariable(local, declared, MirLocalKind.User));
-                if (!KeepsTypeArguments(type.Referent, declared, value) || !CanTakeNull(declared, local.Name))
+                if (declared.IsCopy)
+                {
+                    // This call may not run, as in b && F(out var x), and another one or an assignment to a field can use the
+                    // variable then. So it gets its first value at the start of the method. C# does not let anything read it.
+                    _blocks[0].Statements.Insert(0, new MirStatement.Assign(variable, new MirRvalue.Use(InitialValue(declared)), SpanOf(value)));
+                    return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
+                }
+
+                if (!KeepsTypeArguments(declared, type.Referent, value) || !CanTakeNull(declared, local.Name))
                 {
                     variable = NewTemporary(type.Referent);
                 }

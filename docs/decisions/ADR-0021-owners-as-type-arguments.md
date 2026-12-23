@@ -48,11 +48,12 @@ For a type parameter `T` without constraint:
 | `x!` | as in ADR-0014: it only works before a member, an index or `foreach`, which `T` does not have |
 | `out T?` | see 7; `out T` is SS100 |
 | members of `T`, operators, `is`, `as`, casts, `ToString()`, `Equals`, `GetHashCode` | rejected as before (SS100, SS206) |
+| `switch (x)` | SS100, as for every owner: there is no constant to compare it with |
 
 C# gives `T?` the meaning "`T` or its default". For `T = Person` it is `Person?`; for `T = Person?` it is `Person?` too; for `T = int` it is `int`, and a comparison with `null` is always `false`. SafeSharp keeps exactly this meaning in each instance.
 
 ### 3. How generic code is checked
-- **Once, with a placeholder.** Every generic class and method of the program is lowered and analyzed once with a placeholder for each type parameter: `int` for `unmanaged`, and for a parameter without constraint a class without members that cannot be `null`, which a program cannot name. Errors are reported at the generic code. This instance is not part of the native program and does not count for SS103. ADR-0013 did this only for generic code that nothing uses; now it is done for all, so that the verdict about a generic method does not depend on its callers.
+- **Once, with a placeholder.** Every generic class and method of the program is lowered and analyzed once with a placeholder for each type parameter: for `unmanaged` an enum without members, and for a parameter without constraint a class without members that cannot be `null`. A program can name neither. Errors are reported at the generic code. This instance is not part of the native program. SS103 counts the combinations again for each generic method that is checked in this way, so neither the other methods nor the native program use up what it can use. ADR-0013 did this only for generic code that nothing uses; now it is done for all, so that the verdict about a generic method does not depend on its callers.
 - **The placeholder does not decide comparisons with `null`.** Although it cannot be `null`, `x == null` on a value of `T` is not replaced by `false` there, and both branches are analyzed. Otherwise `if (x == null) { l.Add(x); l.Add(x); }` would pass the placeholder and fail only in an instance with `T = Person?`. No analysis may use "the placeholder cannot be `null`" to skip code.
 - **And for each instance,** as before. Each combination of type arguments gets its own MIR, which is analyzed and verified. An error in an instance that the placeholder did not have is reported with its code, at the generic code, with the name of the instance, and the program is rejected. It is a bug of SafeSharp, and the tests treat it as one. The same error at the same place is reported once.
 - **Why the placeholder is enough:** generic code can only move, borrow, compare with `null` and free values of `T`, never use their members. A value can be copied, so code that is correct for an owner is correct for it. For `T = Person?`, `T` and `T?` become the same type, which only removes distinctions: generic code can neither use the members of a value of `T` nor promise that it is not `null` (SS212), so `null` makes no difference to it.
@@ -366,3 +367,20 @@ A third independent reviewer attacked the corrections of both, with about 175 pr
 5. **A misleading note,** "only found in ...", in other errors next to SS103. With too many instances, generic code is not checked on its own, so the note says nothing. Corrected.
 
 These corrections had no review of their own. The first one makes a check more careful and nothing else: it can only turn "cannot be the same type" into "can be".
+
+#### Third round
+The session that closed the other sessions of the project reviewed what was in `main` at 7dc6761, on 2026-12-23. Six agents looked for problems, each in its own area; one of them was stopped before it reported, and the session took over its area. The session then ran every program that was reported again, on .NET, natively at O0 and O3, and on the checked heap. Nobody found an accepted program that is unsafe, leaks or behaves differently from .NET. What was found, and what changed:
+1. **Internal compiler errors** (SS900), each for a program that .NET runs or that is too large:
+   - A value declared by `out var` in a part of a condition that may not run, as in `b && F(out var x)`, and then passed with `out` again or assigned field by field. The variable had no value on one of the paths, which the MIR verifier rejected. For a `string` it was a false SS211. This is older than this ADR. Such a variable now gets the default of its type at the start of the method.
+   - `switch` without constants on an object, an array, a collection or a `T`. It is SS100 now.
+   - A method that uses a field of the type that exceeds the limit of SS103. The compiler now stops at that type.
+   - Type arguments that double at each step, as in `Grow<Pair<T, T>>`, which used up the memory. SS103 has a second limit for them: 10,000 types inside the type arguments of one type or method. In the effects of a method, a replaced type with more than 1,000 is "anything".
+2. **Valid programs that were rejected:**
+   - A loop `foreach (var (key, value) in map)` over a dictionary of objects counted as changing the object that has the dictionary, so a method with such a loop could not be called through `in`.
+   - 1,000 combinations were not enough for programs with many generic methods, because the checks of generic code counted together, whatever the program used. The error was at `Main`. Now they count for each method, and the error is at the method.
+   - A `List<int>` that generic code with an `unmanaged` parameter names was treated as a `List<T>`, because `int` was the placeholder. The placeholder is a type of its own now.
+   - An optional parameter `T? x = default`, called from generic code, and one with a struct.
+3. **Two messages:** SS212 for `out List<Item>? x` had the two types in the wrong order, and `T? x = c ? default : default;` was "conversion from 'T?' to 'T?'".
+4. **Missing tests:** an error that only an instance has, generic code that is only checked and the limit, a `ref T` that generic code returns, and a walk through an `in Node<T>?`. The branch of the parallel implementation has tests for all of them, which this one now has in its own form.
+
+More than 1,000 combinations in one generic method stay SS103. The author of these corrections also reviewed them, so they had no independent review. Four of them change what the frontend tells the analyses: the first value of the variable, the loop, the placeholder, and the limit for replaced types. The first adds an assignment that nothing can read, and the last can only make a check more careful. The loop and the placeholder make a check less careful, so an independent review should start there.

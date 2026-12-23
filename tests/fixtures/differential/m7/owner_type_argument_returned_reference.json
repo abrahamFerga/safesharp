@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_returned_reference",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 7,
+  "expectedOutput": "11\r\n6\r\n9\r\n",
+  "expectedReason": "generic code without a constraint returns a reference to a field of type T, through which the object is changed and replaced"
+}

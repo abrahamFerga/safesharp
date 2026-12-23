@@ -190,6 +190,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,
             IConditionalOperation conditional => !IsDiscarded(conditional),
             IForEachLoopOperation => false,
+            ITupleOperation => false, // The variables of a loop over a dictionary, which borrow.
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
             IIsPatternOperation => false,

@@ -1,0 +1,9 @@
+{
+  "id": "value_out_variable_in_skipped_part",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 90,
+  "expectedOutput": "4 -10 4 4 9 16\r\n1 2 5 5 6 7\r\n21 90 46\r\n",
+  "expectedReason": "a value declared by an out argument of a call that may not run has a valid place for every later use"
+}

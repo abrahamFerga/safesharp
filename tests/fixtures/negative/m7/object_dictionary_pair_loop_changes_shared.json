@@ -1,0 +1,10 @@
+{
+  "id": "object_dictionary_pair_loop_changes_shared",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "'stock' cannot be changed here, because 'stock' is a shared reference",
+  "expectedReason": "the loop changes the objects of the dictionary, which belong to the object behind the shared reference"
+}

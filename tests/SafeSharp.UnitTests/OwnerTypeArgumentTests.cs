@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
 using SafeSharp.Frontend.Roslyn;
 using SafeSharp.IR;
 
@@ -42,7 +44,7 @@ public class OwnerTypeArgumentTests
         RoslynFrontend.Compile("p.cs", $"{Prelude}{body}\n}}\n{members}\n}}\n{types}");
 
     private static CompilerDiagnostic[] Errors(FrontendResult result) =>
-        [.. result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)];
+        [.. result.Diagnostics.Where(d => d.Severity == IR.DiagnosticSeverity.Error)];
 
     [Theory]
 
@@ -171,7 +173,7 @@ public class OwnerTypeArgumentTests
         public void F(T v, T w) { {{use}} } }
         """;
 
-    /// <summary><c>int</c> stands for the type parameter, but the program can use it with any other value.</summary>
+    /// <summary>The program can use the type parameter with any value. Types that the source names are only themselves.</summary>
     [Theory]
     [InlineData("T", "Pair<int>", true)]
     [InlineData("T", "Color", true)]
@@ -181,6 +183,9 @@ public class OwnerTypeArgumentTests
     [InlineData("Pair<T>", "Color", false)]
     [InlineData("Pair<T>", "System.Collections.Generic.KeyValuePair<int, bool>", false)]
     [InlineData("char", "Color", false)]
+    [InlineData("int", "char", false)]
+    [InlineData("Pair<int>", "Pair<char>", false)]
+    [InlineData("Pair<T>", "Pair<int>", true)]
     public void A_value_parameter_can_stand_for_every_value(string first, string second, bool canBeSame)
     {
         foreach (var (held, dropped) in new[] { (first, second), (second, first) })
@@ -324,6 +329,131 @@ public class OwnerTypeArgumentTests
         Assert.Empty(Errors(Compile("return 0;", Growing)));
         Assert.Equal(DiagnosticCodes.ProgramTooComplex, Assert.Single(Errors(Compile("return Grow(a, 2);", Growing))).Code);
         Assert.Equal(DiagnosticCodes.ProgramTooComplex, Assert.Single(Errors(Compile("return Grow(1, 2);", Growing))).Code);
+    }
+
+    /// <summary>
+    /// Every generic method is checked with type parameters of its own, so all of them together need many more types than the
+    /// program uses.
+    /// </summary>
+    [Theory]
+    [InlineData(1_100, 0)]
+    [InlineData(1_010, 990)]
+    public void Generic_code_that_is_only_checked_does_not_use_up_the_limit(int definitions, int used)
+    {
+        string members = string.Join('\n', Enumerable.Range(0, definitions).Select(i => $"static void F{i}<T>(T x) {{ C{i}<T>? c = null; Box<T>? b = null; }}"));
+        string types = string.Join('\n', Enumerable.Range(0, definitions).Select(i => $"sealed class C{i}<T> {{ public T? Value; }}"));
+        string body = string.Join(' ', Enumerable.Range(0, used / 3).Select(i => $"F{i}(1);")) + " return 0;";
+
+        Assert.Empty(Errors(Compile(body, members, types)));
+    }
+
+    /// <summary>The position is that of the generic code, because the program does not need so many.</summary>
+    [Theory]
+    [InlineData("static void G<T>() { Endless<T>? e = null; }", "sealed class Endless<T> { public Endless<Box<T>>? Next; }")]
+    [InlineData("static void G<T>() where T : unmanaged { Endless<T>? e = null; }", "sealed class Endless<T> { public Endless<Box<T>>? Next; }")]
+    public void Generic_code_that_needs_endless_types_is_too_complex_itself(string member, string type)
+    {
+        var error = Assert.Single(Errors(Compile("return 0;", member, type)));
+
+        Assert.Equal(DiagnosticCodes.ProgramTooComplex, error.Code);
+        Assert.Contains("the generic code of 'Program.G<T>()'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(FirstLine + 2, error.Span!.StartLine);
+    }
+
+    /// <summary>The first two go on to use a field of the type that exceeds the limit. Then the types double at each step.</summary>
+    [Theory]
+    [InlineData("Grow(1, 2);", "struct One<T> where T : unmanaged { public T A; }", "where T : unmanaged { if (n > 0) { One<One<T>> c = default; c.A.A = x; Grow(c, n - 1); } }")]
+    [InlineData("Grow(a, 2);", "sealed class Duo<T> { public Item I = new Item(1); }", "{ if (n > 0) { var b = new Duo<Duo<T>>(); b.I.Value = 3; Grow(b, n - 1); } }")]
+    [InlineData("var h = new Holder();", "sealed class Endless<T> { public Endless<Box<T>>? Next; } sealed class Holder { public Endless<int>? E; }")]
+    [InlineData("Grow(1, 2);", "struct Two<T, U> where T : unmanaged where U : unmanaged { public T A; public U B; }", "where T : unmanaged { if (n > 0) { Two<T, T> c = default; Grow(c, n - 1); } }")]
+    [InlineData("Grow(a, 2);", "sealed class Pair<T, U> { }", "{ if (n > 0) { Grow(new Pair<T, T>(), n - 1); } }")]
+    [InlineData("var c = new Chain0<int>();", "sealed class Pair<T, U> { }", "{ }", 27)]
+    public void Too_many_or_too_large_types_are_too_complex(string use, string types, string grow = "{ }", int chain = 0)
+    {
+        string links = string.Join('\n', Enumerable.Range(0, chain).Select(i => $"sealed class Chain{i}<T> {{ public T? V; public Chain{i + 1}<Pair<T, T>>? N; }}"));
+
+        var error = Assert.Single(Errors(Compile($"{use} return 0;", $"static void Grow<T>(T x, int n) {grow}", $"{types}\n{links}\nsealed class Chain{chain}<T> {{ }}")));
+
+        Assert.Equal(DiagnosticCodes.ProgramTooComplex, error.Code);
+    }
+
+    /// <summary>The method that exceeds the limit is not lowered to its end, but what was found in it before is still an error.</summary>
+    [Fact]
+    public void An_error_before_a_limit_in_the_same_method_is_kept()
+    {
+        var errors = Errors(Compile("Item x = null; Endless<int>? e = null; return 0;", "", "sealed class Endless<T> { public Endless<Box<T>>? Next; }"));
+
+        Assert.Equal([DiagnosticCodes.ProgramTooComplex, DiagnosticCodes.MayBeNull], errors.Select(e => e.Code).Order());
+    }
+
+    /// <summary>What a method replaces gets ten times as large with each call of itself. Nothing calls it from outside.</summary>
+    [Fact]
+    public void A_replaced_type_that_grows_fast_is_any_type()
+    {
+        string tens = $"Ten<{string.Join(", ", Enumerable.Repeat("T", 10))}>";
+        string larger = $"Ten<{string.Join(", ", Enumerable.Repeat(tens, 10))}>";
+
+        Assert.Empty(Errors(Compile(
+            "return 0;",
+            $"static void Grow<T>(ref {tens}? x, int n) {{ x = null; if (n > 0) {{ {larger}? y = null; Grow<{tens}>(ref y, n - 1); }} }}",
+            "sealed class Ten<A, B, C, D, E, F, G, H, I, J> { }")));
+    }
+
+    /// <summary>
+    /// No program is known that is only invalid in an instance, so this makes up such an error. The program must be rejected
+    /// all the same.
+    /// </summary>
+    [Fact]
+    public void An_error_that_only_an_instance_has_rejects_the_program()
+    {
+        var tree = CSharpProgram.Parse(SourceText.From("static class Program { static void F<T>(T x) { } static void Main() { F(1); } }"), "p.cs");
+        var compilation = CSharpProgram.Create(tree);
+        var sink = new DiagnosticSink("p.cs");
+        var valid = SubsetValidation.Run(compilation, tree, sink)!;
+        var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
+        var definition = valid.Bodies.Single(b => b.Symbol.Name == "F").Symbol;
+        var instance = symbols.GetMethod(definition.Construct(compilation.GetSpecialType(SpecialType.System_Int32)));
+
+        RoslynFrontend.Report([new CompilerDiagnostic("SS200", IR.DiagnosticSeverity.Error, "made up", null) { Method = instance }], symbols, sink);
+
+        Assert.True(sink.HasErrors);
+        Assert.Equal("made up; only found in 'Program.F<int>(int)'", Assert.Single(sink.ToSorted()).Message);
+    }
+
+    /// <summary>C# passes <c>default</c>, which has no constant for a type parameter or a struct.</summary>
+    [Theory]
+    [InlineData("return Optional<Item>(1) + Optional<int>(1) + Outer(a) + Outer(1);", "static int Optional<T>(int n, T? x = default) => x == null ? n : n + 10; static int Outer<T>(T y) => Optional<T>(1);")]
+    [InlineData("return Outer(1);", "static int Optional<T>(int n, T x = default) where T : unmanaged => n; static int Outer<T>(T y) where T : unmanaged => Optional<T>(1);")]
+    [InlineData("return Optional(1);", "static int Optional(int n, One x = default) => n + x.A;", "struct One { public int A; }")]
+    public void An_optional_parameter_can_have_the_default_of_its_type(string body, string members, string types = "") =>
+        Assert.Empty(Errors(Compile(body, members, types)));
+
+    /// <summary>The default is null here, where an object is needed.</summary>
+    [Theory]
+    [InlineData("return F();", "static int F(Item x = default!) => x.Value;")]
+    [InlineData("return F<Item>();", "static int F<T>(T x = default!) => 1;")]
+    [InlineData("return F<Item>();", "static int F<T>(Box<T> x = default!) => 1;")]
+    [InlineData("return G<int>();", "static T F<T>(T x = default!) => x; static T G<T>() => F<T>();")]
+    [InlineData("return new Holder<Item>().Value.Value;", "", "sealed class Holder<T> { public T Value; public Holder(T value = default!) { Value = value; } }")]
+    public void The_default_of_an_optional_parameter_is_no_object(string body, string members, string types = "") =>
+        Assert.Equal(DiagnosticCodes.MayBeNull, Assert.Single(Errors(Compile(body, members, types))).Code);
+
+    [Fact]
+    public void A_conditional_expression_without_a_type_of_its_own_is_named_in_the_message()
+    {
+        var error = Assert.Single(Errors(Compile("return 0;", "static T? G<T>(bool b) { T? x = b ? default : default; return x; }")));
+
+        Assert.Equal("not supported: a conditional expression that gets its type 'T?' from where it is used; give the type in one of its values", error.Message);
+        Assert.Empty(Errors(Compile("return 0;", "static T? G<T>(bool b) { T? x = b ? default(T?) : default; return x; }")));
+    }
+
+    [Fact]
+    public void The_type_of_a_new_out_variable_is_named_first()
+    {
+        var error = Assert.Single(Errors(Compile(
+            "var s = new System.Collections.Generic.Stack<Box<Item?>>(); if (s.TryPop(out Box<Item>? x)) { return 1; } return 0;")));
+
+        Assert.StartsWith("'Box<Item>? x' is a 'Box<Item>', but this needs a 'Box<Item?>'", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

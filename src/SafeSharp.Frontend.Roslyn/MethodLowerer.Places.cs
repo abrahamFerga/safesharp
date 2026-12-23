@@ -338,7 +338,7 @@ internal sealed partial class MethodLowerer
             var container = place.Prefix(length);
             if (TypeOf(container) is { IsOwner: true } owner && container.WithoutNonNull() == container)
             {
-                if (!following.Any(f => f is not null && _effects.MayReplaceOwner(f, t => _symbols.CanContain(_arguments.Apply(t), owner, _isIntAnyValue))))
+                if (!following.Any(f => f is not null && _effects.MayReplaceOwner(f, t => _symbols.CanContain(_arguments.Apply(t), owner))))
                 {
                     return;
                 }

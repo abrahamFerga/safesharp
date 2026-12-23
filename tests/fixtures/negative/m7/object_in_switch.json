@@ -1,0 +1,10 @@
+{
+  "id": "object_in_switch",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "'switch' on an object of type 'Item'; use 'if' to compare it with null",
+  "expectedReason": "a switch compares a value with constants, and an object has none"
+}
