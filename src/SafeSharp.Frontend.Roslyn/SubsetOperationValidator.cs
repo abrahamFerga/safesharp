@@ -275,6 +275,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case ISingleValueCaseClauseOperation clause:
                 return clause.Value.ConstantValue.HasValue ? null : "this form of switch case";
 
+            // The official compiler compares a floating-point number with a constant as a pattern.
+            case ICaseClauseOperation { CaseKind: CaseKind.Pattern, Parent.Parent: ISwitchOperation { Value.Type: var tested } } when SubsetTypes.IsFloating(tested):
+                return "'switch' on a floating-point number; use 'if'";
+
             case IVariableDeclaratorOperation { IgnoredArguments.IsEmpty: true } declarator:
                 return RejectLocal(declarator.Symbol)
                     ?? (declarator.Symbol.RefKind == RefKind.None ? null : RejectBorrow(declarator.Initializer?.Value));

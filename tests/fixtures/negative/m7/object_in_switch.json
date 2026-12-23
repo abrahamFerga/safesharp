@@ -6,5 +6,5 @@
   "diagnostic": "SS100",
   "diagnosticLine": 8,
   "diagnosticConstruct": "'switch' on an object of type 'Item'; use 'if' to compare it with null",
-  "expectedReason": "a switch compares a value with constants, and an object has none"
+  "expectedReason": "a switch compares a value with constants, and the only one for an object is null"
 }

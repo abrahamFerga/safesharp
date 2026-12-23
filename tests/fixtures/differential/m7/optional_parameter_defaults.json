@@ -1,0 +1,9 @@
+{
+  "id": "optional_parameter_defaults",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 12,
+  "expectedOutput": "1 2 2 2\r\n0 1 0\r\n1 24 1 24 1 3\r\n1 10 14 0\r\n",
+  "expectedReason": "an optional parameter gets the default of its type: null for an object, zero for a value"
+}

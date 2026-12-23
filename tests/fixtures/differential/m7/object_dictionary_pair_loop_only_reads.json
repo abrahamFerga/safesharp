@@ -3,7 +3,7 @@
   "stage": "M7",
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
-  "expectedExitCode": 46,
-  "expectedOutput": "26 13\r\n226 113\r\n",
-  "expectedReason": "the variables of a loop over a dictionary only borrow, so a method with such a loop can share its object"
+  "expectedExitCode": 88,
+  "expectedOutput": "26 13\r\n226 113\r\n9200\r\n19199\r\n",
+  "expectedReason": "the variables of a loop over a dictionary only borrow, so a method with such a loop can share its object, and lend an element of it"
 }

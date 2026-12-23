@@ -48,7 +48,7 @@ For a type parameter `T` without constraint:
 | `x!` | as in ADR-0014: it only works before a member, an index or `foreach`, which `T` does not have |
 | `out T?` | see 7; `out T` is SS100 |
 | members of `T`, operators, `is`, `as`, casts, `ToString()`, `Equals`, `GetHashCode` | rejected as before (SS100, SS206) |
-| `switch (x)` | SS100, as for every owner: there is no constant to compare it with |
+| `switch (x)` | SS100, as for every owner: the only constant to compare it with is `null`, and `if` does that |
 
 C# gives `T?` the meaning "`T` or its default". For `T = Person` it is `Person?`; for `T = Person?` it is `Person?` too; for `T = int` it is `int`, and a comparison with `null` is always `false`. SafeSharp keeps exactly this meaning in each instance.
 

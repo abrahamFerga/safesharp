@@ -36,12 +36,34 @@ sealed class Stock
     {
         foreach (var (key, value) in Items) { value.Value += key; }
     }
+
+    public Item From(int first)
+    {
+        foreach (var (key, value) in Items)
+        {
+            if (key >= first) { return value; }
+        }
+        return Label;
+    }
+
+    public Item this[int first]
+    {
+        get
+        {
+            foreach (var (key, value) in Items)
+            {
+                if (key >= first) { return value; }
+            }
+            return Label;
+        }
+    }
 }
 
 static class Program
 {
     static int Read(in Stock stock) => stock.Sum();
     static int Read<T>(in Register<T> register) => register.Keys();
+    static int Lent(in Stock stock) => stock.From(3).Value * 1000 + stock[9].Value;
     static int Add(in Item label, int value) => label.Value + value;
 
     static int Main()
@@ -57,6 +79,13 @@ static class Program
         Console.WriteLine($"{Read(in stock)} {Read(in register)}");
         Console.WriteLine($"{Add(in stock.Label, stock.Sum())} {Add(in register.Label, register.Keys())}");
         stock.Raise();
+
+        // A method and an indexer with such a loop lend an element: shared through 'in', and to change it otherwise.
+        Console.WriteLine(Lent(in stock));
+        stock.From(3).Value += 10;
+        stock[1].Value++;
+        stock[5].Value--;
+        Console.WriteLine(Lent(in stock));
         return Read(in stock);
     }
 }

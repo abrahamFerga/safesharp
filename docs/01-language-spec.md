@@ -79,7 +79,7 @@ Members:
 - Type parameters of classes, structs and methods, with the constraint `unmanaged`. Since M7, those of classes and methods can have no constraint instead.
 
 Statements and expressions:
-- `if`, `while`, `do`, `for`, `foreach` over arrays and strings, `switch` with constants on everything but owners, `break`, `continue`, `return`.
+- `if`, `while`, `do`, `for`, `foreach` over arrays and strings, `switch` with constants on integers, `char`, `bool`, enums and strings, `break`, `continue`, `return`.
 - All operators on numbers, `bool` and enums, conversions between them, `?:`, assignments and increments as expressions, object and array initializers, `default`, and interpolated strings as an argument of `Console.Write` and `Console.WriteLine`.
 - Conversions behave like on the pinned .NET, also where C# leaves the result unspecified (ADR-0008, ADR-0029). At run time, an unchecked conversion of a `float` or `double` to an integer type rounds toward zero; a result outside the type becomes its smallest or largest value, and NaN becomes 0. This holds for every integer type from `sbyte` to `ulong` and for `char`. .NET 10 and older gave other values for types smaller than `int`. A conversion of a constant is folded by the official compiler, and SafeSharp takes the folded value: out of range, it is error CS0221, and inside `unchecked` it gives 0 (Roslyn 5.12.0, measured).
 - Recursion. Running out of stack is outside of the equivalence contract, like running out of memory.
