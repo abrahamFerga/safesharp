@@ -168,7 +168,8 @@ public class FrontendTests
     {
         // A .NET root with the runtime 11.0.99 and the packs 11.0.1 and 11.0.99: the compiler built by the SDK that
         // bundles 11.0.1 loads the pack 11.0.1, whatever runtime it runs on.
-        string root = Directory.CreateTempSubdirectory("safesharp-dotnet-").FullName;
+        // Normalized like the paths that Load returns, also when the temporary path is not.
+        string root = Path.GetFullPath(Directory.CreateTempSubdirectory("safesharp-dotnet-").FullName);
         try
         {
             string runtime = Directory.CreateDirectory(Path.Combine(root, "shared", "Microsoft.NETCore.App", "11.0.99")).FullName;

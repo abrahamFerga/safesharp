@@ -49,12 +49,15 @@ static class Program
             Console.WriteLine($"{(sbyte)f} {(byte)f} {(short)f} {(ushort)f} {(int)(char)f} {(int)f} {(uint)f} {(long)f} {(ulong)f}");
         }
 
-        // An enum converts like its underlying type.
-        double[] forEnums = { nan, infinity, -infinity, -0.9, -1, -129, 128, 255.5, 256, -32769, 65536, -2147483649.0, 4294967296.0, -9223372036854777856.0, 18446744073709551616.0 };
-        foreach (double d in forEnums)
+        // An enum converts like its underlying type: the same values, to an enum of each of the eight underlying types.
+        foreach (double d in doubles)
         {
-            float f = (float)d;
-            Console.WriteLine($"{(sbyte)(S8)d} {(byte)(U8)d} {(short)(S16)d} {(ushort)(U16)d} {(int)(S32)d} {(uint)(U32)d} {(long)(S64)d} {(ulong)(U64)d}; {(sbyte)(S8)f} {(byte)(U8)f} {(short)(S16)f} {(ushort)(U16)f} {(int)(S32)f} {(uint)(U32)f} {(long)(S64)f} {(ulong)(U64)f}");
+            Console.WriteLine($"{(sbyte)(S8)d} {(byte)(U8)d} {(short)(S16)d} {(ushort)(U16)d} {(int)(S32)d} {(uint)(U32)d} {(long)(S64)d} {(ulong)(U64)d}");
+        }
+
+        foreach (float f in floats)
+        {
+            Console.WriteLine($"{(sbyte)(S8)f} {(byte)(U8)f} {(short)(S16)f} {(ushort)(U16)f} {(int)(S32)f} {(uint)(U32)f} {(long)(S64)f} {(ulong)(U64)f}");
         }
 
         // Constants: the official compiler folds these, and so does SafeSharp's frontend.
