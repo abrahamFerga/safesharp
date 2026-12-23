@@ -4,7 +4,7 @@
     tools/linux/bootstrap.sh checks the package against docs/toolchain-lock.json before anything uses it.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
     <PackageDownload Include="Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm" Version="[10.0.12]" />

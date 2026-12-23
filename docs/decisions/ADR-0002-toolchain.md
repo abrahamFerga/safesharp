@@ -9,8 +9,8 @@ The .NET SDK's Mono AOT cross-compiler packs, already installed as a workload de
 
 ## Decision
 - Single target: `x86_64-pc-windows-msvc`, baseline x86-64 (no host CPU features).
-- SDK 10.0.401 through `global.json`. Roslyn package 5.9.0, the same version as that SDK's `csc`. Package versions are exact and lock files are committed.
-- Application sources use C# 12, the version proposed in docs/01. The compiler itself uses C# 14. Managed options: nullable enabled, overflow checking off, unsafe off.
+- SDK 10.0.401 through `global.json`. Roslyn package 5.9.0, the same version as that SDK's `csc`. Package versions are exact and lock files are committed. (Replaced by [ADR-0020](ADR-0020-csharp-15-unions.md) on 2026-12-23: SDK 11.0.101, Roslyn 5.12.0, `net11.0`. The rule that the package has the version of the SDK's `csc` stays.)
+- Application sources use C# 12, the version proposed in docs/01. (Replaced by ADR-0020: C# 15, whose syntax beyond C# 12 stays outside the subset except where an ADR admits it.) The compiler itself uses C# 14. Managed options: nullable enabled, overflow checking off, unsafe off.
 - The backend is textual LLVM IR written by C# code. Pipeline: `opt -passes=verify`; for O3, `opt -passes=default<O3>` and verify again; `llc`; `link.exe` with the static C runtime (`libcmt.lib`).
 - Discovery probes known locations and requires LLVM 19.1.0 exactly. `SAFESHARP_LLVM_BIN`, `SAFESHARP_MSVC_DIR` and `SAFESHARP_WINSDK_LIB` override it. A wrong override is an error; there is no fallback.
 - Observed versions and hashes are recorded in `docs/toolchain-lock.json`.

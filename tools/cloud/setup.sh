@@ -9,21 +9,21 @@
 #   (CLAUDE_CODE_REMOTE=true). It installs whatever the setup script did not, restores the NuGet packages, passes
 #   PATH and DOTNET_ROOT to Claude's shell through CLAUDE_ENV_FILE, and prints a summary that Claude reads.
 #
-# Pinned versions (docs/toolchain-lock.json): .NET SDK 10.0.401 (global.json) and rustc 1.92.0 (RustOracleTests).
+# Pinned versions (docs/toolchain-lock.json): .NET SDK 11.0.101 (global.json) and rustc 1.92.0 (RustOracleTests).
 # The SDK comes from builds.dotnet.microsoft.com, which is not on the default network allowlist. Add it under
 # Network access > Limited > Allowed domains, and keep "Allow package managers" checked.
 #
 # This only prepares the VM; tools/linux/bootstrap.sh test runs the tests. Steps 2 to 9 of ADR-0015 are merged into
-# main. The last full run on a Claude Code cloud VM, with the pinned SDK and rustc, was on 2026-12-22 on b9574d1, the
-# merge of M7 and M8, to which b0590d4 adds only docs and a comment: the unit and integration tests passed, apart from
-# the Windows-only tests, which were skipped. docs/STATUS.md records the runs of later commits.
+# main. On 2026-12-22, on a Claude Code cloud VM with .NET SDK 10.0.401 and rustc 1.92.0, the unit and integration tests
+# of b9574d1, the merge of M7 and M8, passed, apart from the Windows-only tests, which were skipped. The SDK has been
+# 11.0.101 since step 3 of ADR-0020; the session logs in docs/log/ record the runs with it and those of later commits.
 
 set -uo pipefail
 
-SDK_VERSION=10.0.401
+SDK_VERSION=11.0.101
 SDK_URL="https://builds.dotnet.microsoft.com/dotnet/Sdk/$SDK_VERSION/dotnet-sdk-$SDK_VERSION-linux-x64.tar.gz"
-# From https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json, also in docs/toolchain-lock.json.
-SDK_SHA512=51c8b999af9e8dd9998c9edc5944e19a90788862068acd38694e098889054ce8c23d4f0c5cccfa16bf187d044562359e5ee69a9f8ad0bbe913ba90311fbce25b
+# From https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json, also in docs/toolchain-lock.json.
+SDK_SHA512=295c0ef8402bc44557afca3ec502aae5cff0fd3b0311e3aa617b15b04d5346bec039012c109fc27f116ab4db2b96f3af0846d72b38dfc5fd7d1aa2c0fc2d6c06
 RUST_VERSION=1.92.0
 
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
@@ -134,7 +134,7 @@ if $session; then
 
   if [ -n "$sdk" ]; then sdk_text="$SDK_VERSION at $sdk"; else sdk_text=missing; fi
   echo "SafeSharp cloud setup: .NET SDK $sdk_text; rustc ${rust:-missing}."
-  echo "Steps 2 to 9 of ADR-0015 are merged into main. On a cloud VM like this one, with .NET SDK $SDK_VERSION, rustc $RUST_VERSION and no setup problem below, the unit and integration tests passed in the last full run, on 2026-12-22 on b9574d1, the merge of M7 and M8, apart from the Windows-only tests, which were skipped; docs/STATUS.md records the runs of later commits. Run tools/linux/bootstrap.sh test for the suite here, and the full suite on Windows."
+  echo "Steps 2 to 9 of ADR-0015 are merged into main. The session logs in docs/log/ record the last full runs on a cloud VM like this one, with the SDK and rustc of each commit. Run tools/linux/bootstrap.sh test for the suite here, and the full suite on Windows."
   for p in "${problems[@]}"; do echo "Setup problem: $p"; done
 fi
 

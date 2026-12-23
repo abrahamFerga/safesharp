@@ -26,6 +26,8 @@ Four small programs on one machine, measured on 2026-12-16. They show where the 
 
 ## Results
 
+Measured on .NET 10.0.12, before ADR-0020 moved the pin to SDK 11.0.101 on 2026-12-23. The native side went through the frontend at C# 12; the managed side was compiled by Roslyn 5.9.0 at its default, C# 14, since `tests/SafeSharp.Benchmarks/Program.cs` passed no parse options then. Not measured again since.
+
 - Processor: AMD Ryzen 9 9955HX 16-Core Processor, Microsoft Windows 10.0.26300; all processes on logical processors 2 to 5, priority above normal
 - .NET: .NET 10.0.12, Release, default settings (tiered compilation with PGO, concurrent workstation GC), 200 warmup calls
 - SafeSharp: LLVM 19.1.0, `--opt 3`, 10 warmup calls

@@ -1,0 +1,10 @@
+{
+  "id": "csharp14_nameof_unbound_generic",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "invocation of anything other than an ordinary method",
+  "expectedReason": "nameof of an unbound generic type (C# 14) is valid C# 15 but outside the subset, like every nameof (ADR-0020)"
+}

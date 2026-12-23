@@ -20,7 +20,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0014](ADR-0014-nullable-owners.md) | Owners that can be null, lists and trees |
 | [ADR-0015](ADR-0015-linux-x64-target.md) | A second native target, Linux x64 |
 | [ADR-0019](ADR-0019-errors-of-reading-and-writing.md) | Errors of reading and writing are failures (implemented on Linux and Windows) |
-| [ADR-0020](ADR-0020-csharp-15-unions.md) | C# 15 unions and the move to .NET 11 (accepted by ADR-0029, except its section 5) |
+| [ADR-0020](ADR-0020-csharp-15-unions.md) | C# 15 unions and the move to .NET 11 (accepted by ADR-0029, except its section 5; the pin moved in step 3, unions are not implemented) |
 | [ADR-0021](ADR-0021-owners-as-type-arguments.md) | Owners as type arguments: generic code for objects, and `List<T>`, `Stack<T>`, `Queue<T>` and `Dictionary<K, V>` of objects |
 | [ADR-0022](ADR-0022-continuous-integration.md) | Continuous integration on GitHub Actions |
 | [ADR-0023](ADR-0023-library.md) | `List<T>`, `Stack<T>`, `Queue<T>` and more of `Math` |
@@ -28,7 +28,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0025](ADR-0025-lifetimes.md) | Lifetimes: loans that end at their last use, returned references, lent objects |
 | [ADR-0026](ADR-0026-arrays-of-owners.md) | Arrays of objects |
 | [ADR-0027](ADR-0027-runtime-strings.md) | Strings that are created at run time, `string?` and `StringBuilder` (accepted, not implemented) |
-| ADR-0028 | Errors that a caller can handle: `Result<T, E>`. On the branch `claude/adr20-step3-pin-move-10llk0` until that is merged; accepted with option A by ADR-0029 |
+| [ADR-0028](ADR-0028-error-handling.md) | Errors that a caller can handle: `Result<T, E>` as a C# 15 union (accepted with option A by ADR-0029, not implemented) |
 | [ADR-0029](ADR-0029-decisions-and-direction.md) | The decisions of 2026-12-23, and the direction after M8 |
 
 ## Reserved numbers

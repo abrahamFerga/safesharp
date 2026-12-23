@@ -23,7 +23,7 @@ Priority: 1) soundness of supported subset, 2) semantics/compatibility, 3) debug
 The sections for M1 to M4 describe what each milestone started with. Where the sections for M5 to M8 say something else, they apply.
 
 ## 3. Initial language surface (whitelist, expand only with tests)
-Use fixed C# language version (proposed C# 12 or later stable version recorded in ADR), nullable enabled and overflow options explicitly pinned. Prefer supported stable LTS SDK; pin exact SDK after inspecting VM. Avoid floating latest/preview settings. Explicit Program.Main entrypoint. M1 single-file single static class; later multi-file. C# keywords retain meaning.
+Use fixed C# language version (C# 15 since ADR-0020; C# 12 before), nullable enabled and overflow options explicitly pinned. Prefer supported stable LTS SDK; pin exact SDK after inspecting VM. Exception (ADR-0020): .NET 11, an STS release, because C# 15 unions need it. The syntax of C# 13 to 15 is valid C# but outside the subset (SS100) until an ADR admits it. Avoid floating latest/preview settings. Explicit Program.Main entrypoint. M1 single-file single static class; later multi-file. C# keywords retain meaning.
 
 ### M1 scalars
 - int (signed 32-bit), bool, void; literals, expressions and assignments; locals, var, primitive parameters, return.
@@ -81,6 +81,7 @@ Members:
 Statements and expressions:
 - `if`, `while`, `do`, `for`, `foreach` over arrays and strings, `switch` with constants, `break`, `continue`, `return`.
 - All operators on numbers, `bool` and enums, conversions between them, `?:`, assignments and increments as expressions, object and array initializers, `default`, and interpolated strings as an argument of `Console.Write` and `Console.WriteLine`.
+- Conversions behave like on the pinned .NET, also where C# leaves the result unspecified (ADR-0008, ADR-0029). At run time, an unchecked conversion of a `float` or `double` to an integer type rounds toward zero; a result outside the type becomes its smallest or largest value, and NaN becomes 0. This holds for every integer type from `sbyte` to `ulong` and for `char`. .NET 10 and older gave other values for types smaller than `int`. A conversion of a constant is folded by the official compiler, and SafeSharp takes the folded value: out of range, it is error CS0221, and inside `unchecked` it gives 0 (Roslyn 5.12.0, measured).
 - Recursion. Running out of stack is outside of the equivalence contract, like running out of memory.
 
 Ownership:
@@ -122,7 +123,7 @@ Freeing a structure of any size and shape needs no stack.
 - Every member has the results, effects and failures of .NET, also the capacity of a list. All other members are rejected (SS206).
 - A collection is an owner, like an object of a class of the program: assigning it moves it, and it can be `null` only as `List<T>?`.
 - `Dictionary<K, V>`, `HashSet<T>` and `KeyValuePair<K, V>`. A key is an integer, a `bool`, a `char`, an enum or a struct of these. Elements are equal if `EqualityComparer<T>.Default` of .NET says so: NaN is equal to itself.
-- A loop over a dictionary or set has the order of .NET 10: a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
+- A loop over a dictionary or set has the order of the pinned .NET (the same on .NET 10 and 11): a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
 - `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
 
 ### M7 owners as type arguments

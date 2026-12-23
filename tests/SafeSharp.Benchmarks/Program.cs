@@ -194,13 +194,13 @@ string Managed(string name) => Once($"{name}.dll", path =>
     string[] references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
     var compilation = CSharpCompilation.Create(
         name.Replace('.', '_'),
-        [CSharpSyntaxTree.ParseText(Source($"{name}.cs"))],
+        [CSharpSyntaxTree.ParseText(Source($"{name}.cs"), new CSharpParseOptions(RoslynFrontend.SourceLanguageVersion))],
         references.Where(r => Path.GetFileName(r).StartsWith("System.", StringComparison.Ordinal)).Select(r => MetadataReference.CreateFromFile(r)),
         new CSharpCompilationOptions(OutputKind.ConsoleApplication, optimizationLevel: Microsoft.CodeAnalysis.OptimizationLevel.Release));
     var result = compilation.Emit(path);
     Require(result.Success, string.Join('\n', result.Diagnostics));
     File.WriteAllText(Path.ChangeExtension(path, ".runtimeconfig.json"), $$"""
-        { "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" } } }
+        { "runtimeOptions": { "tfm": "net11.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" } } }
         """);
 });
 

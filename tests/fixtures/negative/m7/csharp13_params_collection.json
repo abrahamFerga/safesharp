@@ -1,0 +1,10 @@
+{
+  "id": "csharp13_params_collection",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "parameter modifier 'params'",
+  "expectedReason": "params collections (C# 13) are valid C# 15 but outside the subset (ADR-0020)"
+}

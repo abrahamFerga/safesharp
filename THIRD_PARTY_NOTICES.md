@@ -4,7 +4,7 @@ No third-party source code or tests have been copied into this repository, and n
 
 | Component | Version | License | Use |
 | --- | --- | --- | --- |
-| Microsoft.CodeAnalysis.CSharp (Roslyn) | 5.9.0 | MIT | C# parsing and semantic analysis in the compiler |
+| Microsoft.CodeAnalysis.CSharp (Roslyn) | 5.12.0 | MIT | C# parsing and semantic analysis in the compiler |
 | Microsoft.NET.Test.Sdk | 18.10.2 | MIT | Tests only |
 | xunit.v3 | 3.2.2 | Apache-2.0 | Tests only |
 | xunit.runner.visualstudio | 3.1.5 | Apache-2.0 | Tests only |

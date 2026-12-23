@@ -1,0 +1,10 @@
+{
+  "id": "csharp13_lock_object",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "C# syntax 'LockStatement'",
+  "expectedReason": "the lock statement over System.Threading.Lock (C# 13) is valid C# 15 but outside the subset, like every lock statement (ADR-0020)"
+}

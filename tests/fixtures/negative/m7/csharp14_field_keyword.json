@@ -1,0 +1,10 @@
+{
+  "id": "csharp14_field_keyword",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "C# syntax 'FieldExpression'",
+  "expectedReason": "the contextual keyword field in accessors (C# 14) is valid C# 15 but outside the subset (ADR-0020)"
+}

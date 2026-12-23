@@ -1,0 +1,10 @@
+{
+  "id": "csharp15_extension_indexer",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "C# syntax 'ExtensionBlockDeclaration'",
+  "expectedReason": "extension indexers (C# 15) are valid C# 15 but outside the subset, like every extension block (ADR-0020)"
+}

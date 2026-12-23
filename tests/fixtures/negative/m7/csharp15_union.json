@@ -1,0 +1,10 @@
+{
+  "id": "csharp15_union",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "C# syntax 'UnionDeclaration'",
+  "expectedReason": "union declarations (C# 15) are outside the subset until phase 1 of ADR-0020"
+}

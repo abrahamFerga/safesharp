@@ -1,0 +1,10 @@
+{
+  "id": "csharp15_collection_expression_arguments",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "C# syntax 'CollectionExpression'",
+  "expectedReason": "collection expression arguments (C# 15) are valid C# 15 but outside the subset, like every collection expression (ADR-0020)"
+}

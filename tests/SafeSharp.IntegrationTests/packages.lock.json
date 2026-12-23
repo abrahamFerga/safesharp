@@ -1,7 +1,7 @@
 {
   "version": 2,
   "dependencies": {
-    "net10.0": {
+    "net11.0": {
       "Microsoft.NET.Test.Sdk": {
         "type": "Direct",
         "requested": "[18.10.2, 18.10.2]",
@@ -39,15 +39,15 @@
       },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "Transitive",
-        "resolved": "5.9.0-1.26328.17",
-        "contentHash": "HP9NNk8ZjOSI2hgOyXnQg+kv7/X837Vr2nAlXiGAtqtYnYKjRRa1UmQFr8KFs5ynGYKqfbb8zB9APoWjiAGdMg=="
+        "resolved": "5.9.0",
+        "contentHash": "jMNOo+uoBGiWbZ6Wx0dqU93r5WD4P5WnIRZdoz67RP5N09OUetHgAbo4L7hihOH1NHdD2TgW5/l+SP4gQukwww=="
       },
       "Microsoft.CodeAnalysis.Common": {
         "type": "Transitive",
-        "resolved": "5.9.0",
-        "contentHash": "IYaIaUWdIx539AReKZOBEqTskFusZfCh/wFSPilDvCn5Say8MegLw2LONcSIcVy+v3Gzv53qYBspgvBGSErfbQ==",
+        "resolved": "5.12.0",
+        "contentHash": "0C7o9ys497xp0kZ64sL7C6nY/5WPQlxia28VlezdonBmjxbC6mIovAYs8mBoh/QooxBBZQCo/wMuZnV1kNk9GA==",
         "dependencies": {
-          "Microsoft.CodeAnalysis.Analyzers": "5.9.0-1.26328.17"
+          "Microsoft.CodeAnalysis.Analyzers": "5.9.0"
         }
       },
       "Microsoft.CodeCoverage": {
@@ -173,28 +173,28 @@
       "safesharp": {
         "type": "Project",
         "dependencies": {
-          "SafeSharp.Backend.LLVM": "[0.1.0-m4, )",
-          "SafeSharp.Frontend.Roslyn": "[0.1.0-m4, )"
+          "SafeSharp.Backend.LLVM": "[0.1.0-m7, )",
+          "SafeSharp.Frontend.Roslyn": "[0.1.0-m7, )"
         }
       },
       "safesharp.analysis": {
         "type": "Project",
         "dependencies": {
-          "SafeSharp.IR": "[0.1.0-m4, )"
+          "SafeSharp.IR": "[0.1.0-m7, )"
         }
       },
       "safesharp.backend.llvm": {
         "type": "Project",
         "dependencies": {
-          "SafeSharp.IR": "[0.1.0-m4, )"
+          "SafeSharp.IR": "[0.1.0-m7, )"
         }
       },
       "safesharp.frontend.roslyn": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.CodeAnalysis.CSharp": "[5.9.0, 5.9.0]",
-          "SafeSharp.Analysis": "[0.1.0-m4, )",
-          "SafeSharp.IR": "[0.1.0-m4, )"
+          "Microsoft.CodeAnalysis.CSharp": "[5.12.0, 5.12.0]",
+          "SafeSharp.Analysis": "[0.1.0-m7, )",
+          "SafeSharp.IR": "[0.1.0-m7, )"
         }
       },
       "safesharp.ir": {
@@ -202,12 +202,12 @@
       },
       "Microsoft.CodeAnalysis.CSharp": {
         "type": "CentralTransitive",
-        "requested": "[5.9.0, 5.9.0]",
-        "resolved": "5.9.0",
-        "contentHash": "7JGDA0UT1+h7k9ZcA3rF4eFC8+QPq1xyYaXxag4p8r/zzPurEJxvdi7aM+MRL/SfP7XADXpWF/pl/eUYXOq/ww==",
+        "requested": "[5.12.0, 5.12.0]",
+        "resolved": "5.12.0",
+        "contentHash": "6W6vBcpQFjlxog+KUGNM2fFy+XA2StC1PtnkEkechk68vFy3a28tGjEdnoA7NrxhMdr8a+zh/AmiUtBAmdkQPg==",
         "dependencies": {
-          "Microsoft.CodeAnalysis.Analyzers": "5.9.0-1.26328.17",
-          "Microsoft.CodeAnalysis.Common": "[5.9.0]"
+          "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
+          "Microsoft.CodeAnalysis.Common": "[5.12.0]"
         }
       }
     }

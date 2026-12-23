@@ -1,0 +1,10 @@
+{
+  "id": "csharp14_extension_block",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "C# syntax 'ExtensionBlockDeclaration'",
+  "expectedReason": "extension blocks and members (C# 14) are valid C# 15 but outside the subset (ADR-0020)"
+}

@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis.CSharp;
 using SafeSharp.Frontend.Roslyn;
 using SafeSharp.IR;
 
@@ -133,11 +134,123 @@ public class FrontendTests
     [Fact]
     public void Uses_the_pinned_language_version()
     {
-        // C# 13 and later features must not become available by upgrading Roslyn.
+        // Exactly C# 15 (ADR-0020), never Latest, LatestMajor, Preview or Default, so that a newer Roslyn package
+        // cannot widen the language by itself.
+        Assert.Equal(LanguageVersion.CSharp15, RoslynFrontend.SourceLanguageVersion);
+    }
+
+    [Fact]
+    public void Binds_against_the_reference_pack_of_the_pinned_runtime()
+    {
+        // The runtime version that the SDK of global.json bundles (ADR-0020), whatever patch runtime the tests run on.
+        Assert.Equal(11, Version.Parse(ReferenceAssemblies.PackVersion).Major);
+        string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+        string expected = ReferenceAssemblies.PackDirectory(runtime, ReferenceAssemblies.PackVersion) + Path.DirectorySeparatorChar;
+        Assert.NotEmpty(ReferenceAssemblies.Net110);
+        Assert.All(ReferenceAssemblies.Net110, reference =>
+            Assert.StartsWith(expected, ((Microsoft.CodeAnalysis.PortableExecutableReference)reference).FilePath, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Takes_the_reference_pack_by_the_version_of_the_sdk_not_of_the_runtime()
+    {
+        // A runtime 11.0.99 installed without its SDK, beside the pack 11.0.1 of the SDK that built the compiler.
+        string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "dotnet"));
+        string runtime = Path.Combine(root, "shared", "Microsoft.NETCore.App", "11.0.99");
+
+        Assert.Equal(
+            Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", "11.0.1", "ref", "net11.0"),
+            ReferenceAssemblies.PackDirectory(runtime, "11.0.1"));
+    }
+
+    [Fact]
+    public void Loads_only_the_reference_pack_of_the_sdk_beside_a_newer_runtime_and_pack()
+    {
+        // A .NET root with the runtime 11.0.99 and the packs 11.0.1 and 11.0.99: the compiler built by the SDK that
+        // bundles 11.0.1 loads the pack 11.0.1, whatever runtime it runs on.
+        // Normalized like the paths that Load returns, also when the temporary path is not.
+        string root = Path.GetFullPath(Directory.CreateTempSubdirectory("safesharp-dotnet-").FullName);
+        try
+        {
+            string runtime = Directory.CreateDirectory(Path.Combine(root, "shared", "Microsoft.NETCore.App", "11.0.99")).FullName;
+            string realPack = ReferenceAssemblies.PackDirectory(
+                Path.GetDirectoryName(typeof(object).Assembly.Location)!, ReferenceAssemblies.PackVersion);
+            foreach (var (version, name) in new[] { ("11.0.1", "Pinned.dll"), ("11.0.99", "Newer.dll") })
+            {
+                string folder = Directory.CreateDirectory(Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", version, "ref", "net11.0")).FullName;
+                File.Copy(Path.Combine(realPack, "System.Runtime.dll"), Path.Combine(folder, name));
+            }
+
+            var loaded = ReferenceAssemblies.Load(runtime, "11.0.1");
+
+            var reference = (Microsoft.CodeAnalysis.PortableExecutableReference)Assert.Single(loaded);
+            Assert.Equal(
+                Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", "11.0.1", "ref", "net11.0", "Pinned.dll"),
+                reference.FilePath);
+            var missing = Assert.Throws<DirectoryNotFoundException>(() => ReferenceAssemblies.Load(runtime, "11.0.2"));
+            Assert.Contains(Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", "11.0.2", "ref", "net11.0"), missing.Message);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Rejects_csharp_13_syntax_that_is_valid_csharp_15()
+    {
+        // params collections are valid C# since 13, but outside the subset (ADR-0020): the official compiler accepts
+        // them, the syntax allowlist rejects them.
         var result = RoslynFrontend.Compile("p.cs", "static class Program { static void F(params System.ReadOnlySpan<int> x) { } static int Main() { return 0; } }");
 
         Assert.Null(result.Program);
-        Assert.Equal("CS9202", Assert.Single(result.Diagnostics).Code);
+        Assert.Equal(DiagnosticCodes.UnsupportedFeature, Assert.Single(result.Diagnostics).Code);
+    }
+
+    /// <summary>The escape sequence \e of C# 13 (ADR-0020), wherever a backslash starts an escape.</summary>
+    [Theory]
+    [InlineData("""char c = '\e'; return c;""")]
+    [InlineData("""string s = "a\e"; return s.Length;""")]
+    [InlineData("""string s = "\\\e"; return s.Length;""")]
+    [InlineData("""int n = 1; string s = $"{n}\e"; return s.Length;""")]
+    public void Rejects_the_escape_sequence_e(string body)
+    {
+        var result = RoslynFrontend.Compile("p.cs", $$"""static class Program { static int Main() { {{body}} } }""");
+
+        Assert.Null(result.Program);
+        var error = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.UnsupportedFeature, @"not supported: escape sequence '\e'"), (error.Code, error.Message));
+    }
+
+    /// <summary>An escaped backslash before an e, and a backslash in a verbatim string, are no \e.</summary>
+    [Theory]
+    [InlineData("""string s = "\\e"; return s.Length;""")]
+    [InlineData("""string s = @"\e"; return s.Length;""")]
+    [InlineData("""char c = '\x1b'; return c;""")]
+    public void Accepts_text_that_only_looks_like_the_escape_sequence_e(string body)
+    {
+        var result = RoslynFrontend.Compile("p.cs", $$"""static class Program { static int Main() { {{body}} } }""");
+
+        Assert.NotNull(result.Program);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    /// <summary>
+    /// Verbatim and raw interpolated strings are rejected for their own tokens, but a backslash in them is no escape,
+    /// so they get no error about \e.
+    /// </summary>
+    [Theory]
+    [InlineData("""int n = 1; string s = $@"{n}\e"; return s.Length;""")]
+    [InlineData("""int n = 1; string s = @$"{n}\e"; return s.Length;""")]
+    [InlineData(""""int n = 1; string s = $"""{n}\e"""; return s.Length;"""")]
+    [InlineData(""""int n = 1; string s = $$"""{{n}}\e"""; return s.Length;"""")]
+    public void Reports_no_escape_sequence_e_in_verbatim_or_raw_interpolated_strings(string body)
+    {
+        var result = RoslynFrontend.Compile("p.cs", $$"""static class Program { static int Main() { {{body}} } }""");
+
+        Assert.Null(result.Program);
+        Assert.NotEmpty(result.Diagnostics);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Message.Contains("escape sequence", StringComparison.Ordinal));
     }
 
     [Fact]

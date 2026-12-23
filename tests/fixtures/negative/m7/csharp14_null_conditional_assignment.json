@@ -1,0 +1,10 @@
+{
+  "id": "csharp14_null_conditional_assignment",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "C# syntax 'ConditionalAccessExpression'",
+  "expectedReason": "null-conditional assignment (C# 14) is valid C# 15 but outside the subset, like every conditional access (ADR-0020)"
+}

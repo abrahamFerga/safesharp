@@ -3,8 +3,8 @@
   "recorded": "2026-12-16",
   "host": { "os": "Windows 11 Pro 10.0.26300", "architecture": "x64" },
   "target": "x86_64-pc-windows-msvc",
-  "dotnetSdk": { "version": "10.0.401", "runtime": "10.0.12", "referencePack": "Microsoft.NETCore.App.Ref 10.0.12", "csc": "5.9.0-1.26423.113" },
-  "sourceLanguageVersion": "12.0",
+  "dotnetSdk": { "comment": "ADR-0020: moved from 10.0.401 (runtime 10.0.12, csc 5.9.0-1.26423.113) on 2026-12-23. Observed on a Claude Code cloud VM (Ubuntu 24.04, x64) from the linux-x64 archive; not yet observed on the Windows host.", "version": "11.0.101", "runtime": "11.0.1", "referencePack": "Microsoft.NETCore.App.Ref 11.0.1", "csc": "5.12.0-1.26569.104", "roslynPackage": "Microsoft.CodeAnalysis.CSharp 5.12.0" },
+  "sourceLanguageVersion": "15.0",
   "llvm": {
     "version": "19.1.0",
     "origin": "Microsoft.NETCore.App.Runtime.AOT.win-x64.Cross.android-arm 10.0.12 (.NET SDK workload pack)",
@@ -44,9 +44,9 @@
   "rustOracle": { "rustc": "1.92.0", "commit": "ded5c06cf21d2b93bffd5d884aa6e96934ee4234", "usedBy": "RustOracleTests and RandomOwnershipTests; type and borrow checking only" },
   "linuxX64": {
     "comment": "ADR-0015. Observed in the local Linux image safesharp-linux-dev on 2026-12-18. Since 2026-12-21 the compiler builds for this target every program that it builds for Windows (ADR-0015, steps 2 to 4).",
-    "host": { "image": "mcr.microsoft.com/dotnet/sdk:10.0.401-noble-amd64@sha256:0eeb52c76e35a5431ca707ad2bc75e38006a05393045d8532ae44c15d9474523", "os": "Ubuntu 24.04.5 LTS", "architecture": "x64" },
+    "host": { "image": "mcr.microsoft.com/dotnet/sdk:10.0.401-noble-amd64@sha256:0eeb52c76e35a5431ca707ad2bc75e38006a05393045d8532ae44c15d9474523, plus SDK 11.0.101 from dotnetSdkCloud (tools/linux/Dockerfile; MCR has no .NET 11 SDK image on Ubuntu 24.04). The image with SDK 11 is not built yet.", "os": "Ubuntu 24.04.5 LTS", "architecture": "x64" },
     "target": "x86_64-unknown-linux-gnu",
-    "dotnetSdkCloud": { "comment": "tools/cloud/setup.sh installs this on a Claude Code cloud VM.", "version": "10.0.401", "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.401/dotnet-sdk-10.0.401-linux-x64.tar.gz", "sha512": "51c8b999af9e8dd9998c9edc5944e19a90788862068acd38694e098889054ce8c23d4f0c5cccfa16bf187d044562359e5ee69a9f8ad0bbe913ba90311fbce25b" },
+    "dotnetSdkCloud": { "comment": "tools/cloud/setup.sh installs this on a Claude Code cloud VM; tools/linux/Dockerfile and the Windows job of CI use the same release (11.0.1).", "version": "11.0.101", "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz", "sha512": "295c0ef8402bc44557afca3ec502aae5cff0fd3b0311e3aa617b15b04d5346bec039012c109fc27f116ab4db2b96f3af0846d72b38dfc5fd7d1aa2c0fc2d6c06" },
     "llvm": {
       "version": "19.1.0",
       "origin": "Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm 10.0.12 (NuGet)",

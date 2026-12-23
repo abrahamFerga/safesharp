@@ -1,0 +1,10 @@
+{
+  "id": "csharp13_ref_struct_interface",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "C# syntax 'InterfaceDeclaration'",
+  "expectedReason": "a ref struct that implements an interface (C# 13) is valid C# 15 but outside the subset, which has neither interfaces nor ref structs (ADR-0020)"
+}

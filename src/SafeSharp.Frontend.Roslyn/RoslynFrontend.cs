@@ -19,7 +19,7 @@ namespace SafeSharp.Frontend.Roslyn;
 public static class RoslynFrontend
 {
     /// <summary>Language version of accepted application sources; the managed build must use the same one.</summary>
-    public const LanguageVersion SourceLanguageVersion = LanguageVersion.CSharp12;
+    public const LanguageVersion SourceLanguageVersion = LanguageVersion.CSharp15;
 
     public const string EntryPointClass = "Program";
 
