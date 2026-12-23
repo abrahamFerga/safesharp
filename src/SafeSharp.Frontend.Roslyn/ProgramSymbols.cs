@@ -207,17 +207,18 @@ internal sealed class ProgramSymbols
 
     /// <summary>
     /// Whether an object or array of a type can be a certain one or contain it, directly or through others. If this is not
-    /// known, it is true.
+    /// known, it is true. In generic code, it is true if it is for any type arguments.
     /// </summary>
     /// <param name="type">With type arguments. A type parameter stands for itself, and can stand for any type.</param>
     /// <param name="owner">The type of the certain one.</param>
-    public bool CanContain(ITypeSymbol type, MirType owner)
+    /// <param name="isIntAnyValue">Whether <c>int</c> can stand for a type parameter, see <see cref="WithItself"/>.</param>
+    public bool CanContain(ITypeSymbol type, MirType owner, bool isIntAnyValue)
     {
         var pending = new Stack<ITypeSymbol>([type]);
         var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
         while (pending.TryPop(out var next))
         {
-            if (next is ITypeParameterSymbol || visited.Count > MaxInstances || IsSame(next, owner))
+            if (next is ITypeParameterSymbol || visited.Count > MaxInstances || CanBe(next, owner))
             {
                 return true;
             }
@@ -236,11 +237,31 @@ internal sealed class ProgramSymbols
         return false;
 
         // Ignores what can be null, and which values an array contains. The result is only used to be careful.
-        bool IsSame(ITypeSymbol a, MirType b) => b.Kind switch
+        bool CanBe(ITypeSymbol a, MirType b) => b.Kind switch
         {
-            MirTypeKind.Nullable => IsSame(a, b.Element!),
-            MirTypeKind.Array => a is IArrayTypeSymbol { ElementType: var element } && (SubsetTypes.IsOwner(element) ? b.Element!.IsOwner && IsSame(element, b.Element) : !b.Element!.IsOwner),
-            _ => SymbolEqualityComparer.Default.Equals(StandardLibrary.FindClass(a) ?? a, _classTypes[b.Class.Index]) || _classTypes[b.Class.Index] is ITypeParameterSymbol,
+            MirTypeKind.Nullable => CanBe(a, b.Element!),
+            MirTypeKind.Array => a is IArrayTypeSymbol { ElementType: var element } && CanBeElement(element, b.Element!),
+            _ => AreSame(StandardLibrary.FindClass(a) ?? a, _classTypes[b.Class.Index]),
+        };
+
+        bool CanBeElement(ITypeSymbol a, MirType b) =>
+            a is ITypeParameterSymbol || IsParameter(b) || (SubsetTypes.IsOwner(a) ? b.IsOwner && CanBe(a, b) : !b.IsOwner);
+
+        bool IsParameter(MirType b) => b.Kind switch
+        {
+            MirTypeKind.Nullable => IsParameter(b.Element!),
+            MirTypeKind.Array => false,
+            _ => b.IsOwner && _classTypes[b.Class.Index] is ITypeParameterSymbol,
+        };
+
+        bool AreSame(ITypeSymbol a, ITypeSymbol b) => (a, b) switch
+        {
+            (ITypeParameterSymbol, _) or (_, ITypeParameterSymbol) => true,
+            ({ IsValueType: true }, { IsValueType: true }) when isIntAnyValue && (a.SpecialType == SpecialType.System_Int32 || b.SpecialType == SpecialType.System_Int32) => true,
+            (IArrayTypeSymbol { ElementType: var x }, IArrayTypeSymbol { ElementType: var y }) => AreSame(x, y),
+            (INamedTypeSymbol { IsGenericType: true } x, INamedTypeSymbol y) =>
+                SymbolEqualityComparer.Default.Equals(x.OriginalDefinition, y.OriginalDefinition) && x.TypeArguments.Zip(y.TypeArguments).All(p => AreSame(p.First, p.Second)),
+            _ => SymbolEqualityComparer.Default.Equals(a, b),
         };
     }
 

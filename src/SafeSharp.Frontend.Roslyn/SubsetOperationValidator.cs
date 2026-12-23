@@ -26,7 +26,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>Checks a class, struct or enum, except for the bodies of its members.</summary>
     public void Validate(BaseTypeDeclarationSyntax syntax, INamedTypeSymbol type)
     {
-        if (!CheckTypeParameters(type.TypeParameters, needValues: type.TypeKind == TypeKind.Struct && !StandardLibrary.IsDeclaredIn(type)))
+        if (!CheckTypeParameters(type.TypeParameters))
         {
             return;
         }
@@ -87,7 +87,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             Unsupported($"this form of method '{method.Name}'", location);
         }
 
-        CheckTypeParameters(method.TypeParameters, needValues: false);
+        CheckTypeParameters(method.TypeParameters);
         if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid)
         {
             Unsupported($"return type '{method.ReturnType.ToDisplayString()}'", location);
@@ -163,14 +163,13 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         }
     }
 
-    /// <param name="needValues">For a struct, which can only contain values.</param>
-    private bool CheckTypeParameters(IEnumerable<ITypeParameterSymbol> parameters, bool needValues)
+    private bool CheckTypeParameters(IEnumerable<ITypeParameterSymbol> parameters)
     {
-        ITypeParameterSymbol[] unsupported = [.. parameters.Where(p => !SubsetTypes.IsValueParameter(p) && (needValues || !SubsetTypes.IsOwnerParameter(p)))];
+        ITypeParameterSymbol[] unsupported = [.. parameters.Where(p => !SubsetTypes.IsSupportedParameter(p))];
         foreach (var parameter in unsupported)
         {
             Unsupported(
-                needValues
+                parameter.DeclaringType?.TypeKind == TypeKind.Struct
                     ? $"type parameter '{parameter.Name}' of a struct without exactly the constraint 'unmanaged'"
                     : $"type parameter '{parameter.Name}' with a constraint other than 'unmanaged'",
                 parameter.Locations[0]);
@@ -243,7 +242,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>Returns why the operation itself is unsupported, or null. Children are validated separately.</summary>
     private string? Reject(IOperation operation)
     {
-        if (operation.Type is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
+        // For the declaration of a variable, C# sometimes does not say whether objects inside its type can be null.
+        var variable = (operation is IDeclarationExpressionOperation { Expression: var expression } ? expression : operation) as ILocalReferenceOperation;
+        if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
         {
             return (operation is IInvocationOperation { TargetMethod: var called } ? StandardLibrary.RejectElements(called) : null) ?? $"type '{type.ToDisplayString()}'";
         }

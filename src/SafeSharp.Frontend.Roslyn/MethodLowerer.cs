@@ -21,6 +21,9 @@ internal sealed partial class MethodLowerer
     private readonly IMethodSymbol _method;
     private readonly TypeArguments _arguments;
 
+    /// <summary>Whether this is generic code itself, in which <c>int</c> stands for each type parameter for values.</summary>
+    private readonly bool _isIntAnyValue;
+
     /// <summary>What the code does with owners, with these type arguments.</summary>
     private readonly MethodEffects _effects;
     private readonly bool _isOfLibrary;
@@ -72,6 +75,7 @@ internal sealed partial class MethodLowerer
         _sink = sink;
         _lendsExclusively = symbols.LendsExclusively(method, lendsExclusively);
         _arguments = new TypeArguments(symbols.Effects.Compilation, method);
+        _isIntAnyValue = symbols.StandsForItself(method) && method.OriginalDefinition.TypeParameters.Concat(method.ContainingType.TypeParameters).Any(SubsetTypes.IsValueParameter);
         _effects = symbols.Effects.Of(method);
         _isOfLibrary = StandardLibrary.Contains(method);
         _current = NewBlock();

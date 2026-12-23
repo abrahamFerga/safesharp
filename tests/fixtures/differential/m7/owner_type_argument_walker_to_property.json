@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_walker_to_property",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 6,
+  "expectedOutput": "1010\r\n57\r\n",
+  "expectedReason": "a ref variable also only walks if the method returns a property without code of what it refers to"
+}

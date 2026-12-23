@@ -312,7 +312,9 @@ public static class RoslynFrontend
                 }
                 else if (!invalid.Contains(MethodOf(diagnostic).OriginalDefinition) && known.Add((diagnostic.Code, diagnostic.Span)))
                 {
-                    sink.Add(diagnostic with { Method = null, Message = $"{diagnostic.Message}; only found in '{MethodOf(diagnostic).ToDisplayString()}'" });
+                    // With too many instances, generic code is not checked on its own.
+                    string note = symbols.HasTooManyInstances ? "" : $"; only found in '{MethodOf(diagnostic).ToDisplayString()}'";
+                    sink.Add(diagnostic with { Method = null, Message = diagnostic.Message + note });
                 }
             }
         }

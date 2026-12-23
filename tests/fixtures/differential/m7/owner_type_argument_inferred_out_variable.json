@@ -1,0 +1,9 @@
+{
+  "id": "owner_type_argument_inferred_out_variable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 11,
+  "expectedOutput": "8\r\n19\r\n3\r\nTrue\r\n8\r\n-1\r\nTrue\r\n",
+  "expectedReason": "the C# compiler does not say for the declaration of such a variable whether the objects inside its type can be null; its uses and the parameter do"
+}

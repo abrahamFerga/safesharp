@@ -367,6 +367,8 @@ internal sealed partial class MethodEffects
                 {
                     case IConversionOperation { IsImplicit: true } or IParenthesizedOperation:
                     case IFieldReferenceOperation field when field.Instance == current:
+                    case IPropertyReferenceOperation { Property: var property } part
+                        when part.Instance == current && SubsetTypes.BackingField(property.OriginalDefinition) is not null:
                         current = parent;
                         continue;
                     case IReturnOperation:

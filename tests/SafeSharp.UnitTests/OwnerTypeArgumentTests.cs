@@ -131,6 +131,100 @@ public class OwnerTypeArgumentTests
         Assert.Equal(unused.Span, used.Span);
     }
 
+    /// <summary>
+    /// What an argument replaces is not what the statement has loaded, unless a type parameter stands for the right type. So
+    /// the generic code is rejected, whatever it is used with.
+    /// </summary>
+    [Theory]
+    [InlineData("", "Box<T>", "new Box<T>(v)", "Box<int>", "new Box<int>(1)", "_held.Set(Drop() == 4 ? v : w);")]
+    [InlineData("", "Shelf<T>", "new Shelf<T>(2)", "Box<Shelf<char>>", "new Box<Shelf<char>>(new Shelf<char>(2))", "_held.Put(Drop(), v);")]
+    [InlineData("", "T?[]", "new T?[9]", "int[]", "new int[9]", "_held[Drop()] = v;")]
+    [InlineData("", "int[]", "new int[9]", "T?[]", "new T?[9]", "_held[Drop()] = 1;")]
+    [InlineData("", "Box<int>", "new Box<int>(1)", "Box<T>", "new Box<T>(v)", "_held.Set(Drop());")]
+    [InlineData("where T : unmanaged", "Box<char>", "new Box<char>('a')", "Box<T>", "new Box<T>(v)", "_held.Set(Drop() == 4 ? 'b' : 'c');")]
+    [InlineData("where T : unmanaged", "Box<T>", "new Box<T>(v)", "Box<Box<char>>", "new Box<Box<char>>(new Box<char>('a'))", "_held.Set(Drop() == 4 ? v : w);")]
+    public void Generic_code_is_rejected_for_what_a_type_parameter_can_stand_for(string constraint, string held, string newHeld, string dropped, string newDropped, string use)
+    {
+        string types = HolderOf(constraint, held, newHeld, dropped, newDropped, use);
+
+        var unused = Errors(Compile("return 0;", types: types));
+        var used = Errors(Compile(UsesOfHolder, types: types));
+
+        Assert.Equal(DiagnosticCodes.ConflictingBorrow, Assert.Single(unused).Code);
+        Assert.Equal(unused[0] with { Span = null }, Assert.Single(used) with { Span = null });
+    }
+
+    [Theory]
+    [InlineData("", "Box<T>", "new Box<T>(v)", "Shelf<int>", "new Shelf<int>(9)", "_held.Set(Drop() == 4 ? v : w);")]
+    [InlineData("", "Shelf<T>", "new Shelf<T>(2)", "Box<int>", "new Box<int>(9)", "_held.Put(Drop() - 3, v);")]
+    [InlineData("where T : unmanaged", "Box<char>", "new Box<char>('a')", "Box<long>", "new Box<long>(1)", "_held.Set(Drop() == 4 ? 'b' : 'c');")]
+    [InlineData("where T : unmanaged", "Box<Item>", "new Box<Item>(new Item(1))", "Box<T>", "new Box<T>(v)", "_held.Set(new Item(Drop()));")]
+    public void Generic_code_is_accepted_if_the_types_always_differ(string constraint, string held, string newHeld, string dropped, string newDropped, string use) =>
+        Assert.Empty(Errors(Compile(UsesOfHolder, types: HolderOf(constraint, held, newHeld, dropped, newDropped, use))));
+
+    private const string UsesOfHolder = "var c = new C<int>(1); c.F(2, 3); var d = new C<char>('a'); d.F('b', 'c'); return 0;";
+
+    private static string HolderOf(string constraint, string held, string newHeld, string dropped, string newDropped, string use) => $$"""
+        sealed class C<T> {{constraint}} { private {{held}} _held; private {{dropped}}? _dropped;
+        public C(T v) { _held = {{newHeld}}; _dropped = null; } public void Fill(T v) { _dropped = {{newDropped}}; }
+        private int Drop() { _dropped = null; return 4; }
+        public void F(T v, T w) { {{use}} } }
+        """;
+
+    /// <summary><c>int</c> stands for the type parameter, but the program can use it with any other value.</summary>
+    [Theory]
+    [InlineData("T", "Pair<int>", true)]
+    [InlineData("T", "Color", true)]
+    [InlineData("T", "System.Collections.Generic.KeyValuePair<int, bool>", true)]
+    [InlineData("Pair<T>", "Pair<char>", true)]
+    [InlineData("Pair<T>", "Pair<Pair<char>>", true)]
+    [InlineData("Pair<T>", "Color", false)]
+    [InlineData("Pair<T>", "System.Collections.Generic.KeyValuePair<int, bool>", false)]
+    [InlineData("char", "Color", false)]
+    public void A_value_parameter_can_stand_for_every_value(string first, string second, bool canBeSame)
+    {
+        foreach (var (held, dropped) in new[] { (first, second), (second, first) })
+        {
+            var errors = Errors(Compile("return 0;", types: $$"""
+                struct Pair<T> where T : unmanaged { public T A; public T B; }
+                enum Color { Red }
+                sealed class C<T> where T : unmanaged { private Box<{{held}}> _held; private Box<{{dropped}}>? _dropped;
+                public C({{held}} v, {{dropped}} w) { _held = new Box<{{held}}>(v); _dropped = new Box<{{dropped}}>(w); }
+                private int Drop() { _dropped = null; return 4; }
+                public void F({{held}} v, {{held}} w) { _held.Set(Drop() == 4 ? v : w); } }
+                """));
+
+            Assert.Equal(canBeSame ? [DiagnosticCodes.ConflictingBorrow] : [], errors.Select(e => e.Code));
+        }
+    }
+
+    /// <summary>The code is not checked on its own then, and the message must not say that only one instance has the error.</summary>
+    [Fact]
+    public void Too_many_instances_do_not_change_what_another_error_says()
+    {
+        var errors = Errors(Compile(
+            "Grow(1, 2); Bad(a); return 0;",
+            "static void Grow<T>(T x, int n) { if (n > 0) { Grow(new Box<T>(x), n - 1); } } static T Bad<T>(T x) => default;"));
+
+        Assert.Contains(errors, e => e.Code == DiagnosticCodes.ProgramTooComplex);
+        Assert.Contains(errors, e => e.Code == DiagnosticCodes.MayBeNull);
+        Assert.All(errors, e => Assert.DoesNotContain("only found in", e.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>Not where it is used, which would hide the reason.</summary>
+    [Theory]
+    [InlineData("struct P<T> { public int A; public static P<T> Make() { P<T> p = default; return p; } }", "type parameter 'T' of a struct without exactly the constraint 'unmanaged'")]
+    [InlineData("sealed class P<T> where T : notnull { public static P<T> Make() => new P<T>(); }", "type parameter 'T' with a constraint other than 'unmanaged'")]
+    [InlineData("static class P { static Box<Box<T>>? Make<T>(T x) where T : notnull => null; }", "type parameter 'T' with a constraint other than 'unmanaged'")]
+    [InlineData("static class P { static int Make<T>(T x) where T : notnull => new System.Collections.Generic.List<T>().Count; }", "type parameter 'T' with a constraint other than 'unmanaged'")]
+    public void A_type_parameter_is_rejected_where_it_is_declared(string type, string message)
+    {
+        var errors = Errors(Compile("return 0;", types: type));
+
+        Assert.Contains(errors, e => e.Message == $"not supported: {message}");
+        Assert.DoesNotContain(errors, e => e.Message.Contains("type argument", StringComparison.Ordinal));
+    }
+
     [Theory]
 
     // C# only warns when the '?' of a type argument changes.

@@ -462,12 +462,13 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitNullableType(NullableTypeSyntax type)
     {
-        if (SubsetTypes.IsOwner(model.GetTypeInfo(type).Type))
+        var symbol = model.GetTypeInfo(type).Type;
+        if (SubsetTypes.IsOwner(symbol))
         {
             return true;
         }
 
-        if (IsSupportedInside(type.ElementType))
+        if (IsSupportedInside(type.ElementType) && (symbol is ITypeParameterSymbol || !SubsetTypes.HasUnsupportedParameter(symbol)))
         {
             Unsupported($"type '{type}'; only a class, an array or a type parameter without a constraint can be nullable", type.GetLocation());
         }
@@ -508,7 +509,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         // The type of a static method that is called is not the type of an expression, so nothing else looks at it.
         if (model.GetSymbolInfo(name).Symbol is INamedTypeSymbol program && SubsetTypes.IsDeclaredHere(program))
         {
-            if (IsSupportedInside(name.TypeArgumentList) && SubsetTypes.FindUnsupportedArgument(program) is { } argument)
+            if (IsSupportedInside(name.TypeArgumentList) && SubsetTypes.FindUnsupportedArgument(program) is { } argument && !SubsetTypes.HasUnsupportedParameter(argument))
             {
                 Unsupported($"type argument '{argument.ToDisplayString()}'", name.GetLocation());
             }
@@ -522,7 +523,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return true;
         }
 
-        if (IsSupportedInside(name.TypeArgumentList))
+        if (IsSupportedInside(name.TypeArgumentList) && !SubsetTypes.HasUnsupportedParameter(type))
         {
             string reason = !SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums or structs of these"
                 : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"

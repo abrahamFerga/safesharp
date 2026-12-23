@@ -136,6 +136,22 @@ internal static class SubsetTypes
         Variance: VarianceKind.None,
     };
 
+    /// <summary>A struct can only contain values, also in the library if a program uses it.</summary>
+    public static bool IsSupportedParameter(ITypeParameterSymbol parameter) => IsValueParameter(parameter)
+        || (IsOwnerParameter(parameter) && (parameter.DeclaringType?.TypeKind != TypeKind.Struct || StandardLibrary.IsDeclaredIn(parameter)));
+
+    /// <summary>
+    /// Whether a type contains a type parameter that is not supported. The error about its declaration says more than one
+    /// about the type.
+    /// </summary>
+    public static bool HasUnsupportedParameter(ITypeSymbol? type) => type switch
+    {
+        ITypeParameterSymbol parameter => !IsSupportedParameter(parameter),
+        IArrayTypeSymbol array => HasUnsupportedParameter(array.ElementType),
+        INamedTypeSymbol named => named.TypeArguments.Any(HasUnsupportedParameter),
+        _ => false,
+    };
+
     /// <summary>A type parameter that can stand for every supported type, see ADR-0021.</summary>
     public static bool IsOwnerParameter(ITypeSymbol? type) => type is ITypeParameterSymbol
     {
