@@ -20,13 +20,26 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0014](ADR-0014-nullable-owners.md) | Owners that can be null, lists and trees |
 | [ADR-0015](ADR-0015-linux-x64-target.md) | A second native target, Linux x64 |
 | [ADR-0019](ADR-0019-errors-of-reading-and-writing.md) | Errors of reading and writing are failures (implemented on Linux and Windows) |
-| [ADR-0020](ADR-0020-csharp-15-unions.md) | C# 15 unions and the move to .NET 11 (proposed, not accepted) |
-| [ADR-0021](ADR-0021-owners-as-type-arguments.md) | Owners as type arguments: generic code for objects, and `List<T>`, `Stack<T>`, `Queue<T>` and `Dictionary<K, V>` of objects |
+| [ADR-0020](ADR-0020-csharp-15-unions.md) | C# 15 unions and the move to .NET 11 (accepted by ADR-0029, except its section 5) |
+| [ADR-0021](ADR-0021-owners-as-type-arguments.md) | Owners as type arguments: generic code for objects, and `List<T>`, `Stack<T>`, `Queue<T>` and `Dictionary<K, V>` of objects (accepted, not implemented) |
 | [ADR-0022](ADR-0022-continuous-integration.md) | Continuous integration on GitHub Actions |
 | [ADR-0023](ADR-0023-library.md) | `List<T>`, `Stack<T>`, `Queue<T>` and more of `Math` |
 | [ADR-0024](ADR-0024-dictionaries-and-sets.md) | `Dictionary<K, V>`, `HashSet<T>`, searching and sorting |
 | [ADR-0025](ADR-0025-lifetimes.md) | Lifetimes: loans that end at their last use, returned references, lent objects |
 | [ADR-0026](ADR-0026-arrays-of-owners.md) | Arrays of objects |
-| [ADR-0027](ADR-0027-runtime-strings.md) | Strings that are created at run time, `string?` and `StringBuilder` (proposed, not implemented) |
+| [ADR-0027](ADR-0027-runtime-strings.md) | Strings that are created at run time, `string?` and `StringBuilder` (accepted, not implemented) |
+| ADR-0028 | Errors that a caller can handle: `Result<T, E>`. On the branch `claude/adr20-step3-pin-move-10llk0` until that is merged; accepted with option A by ADR-0029 |
+| [ADR-0029](ADR-0029-decisions-and-direction.md) | The decisions of 2026-12-23, and the direction after M8 |
+
+## Reserved numbers
+Planned ADRs have their numbers, so that sessions that work at the same time do not take the same one ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 9). An ADR that is not planned here takes the next free number after the reserved ones and adds its row to the table above in the same commit. If two branches took one number, the second to be merged takes a new one.
+
+| Number | Subject | Work package in docs/DIRECTION.md |
+| --- | --- | --- |
+| ADR-0030 | Kinds of types: Copy, Share and Move; structs, tuples and unions with owners | after v0.1, item 1 |
+| ADR-0031 | The environment contract: globalization-invariant mode, UTF-8 input and output | WP-09 |
+| ADR-0032 | Programs of more than one file | WP-08 |
+| ADR-0033 | Collections of strings, strings as keys, and the next members of `string` | WP-13 |
+| ADR-0034 | Interfaces as constraints, and declared contracts | after v0.1, item 2 |
 
 Numbers: the decisions on the library, on dictionaries and sets, on lifetimes and on arrays of objects were written on the branches `m7`, `m8` and `m7s3`, in parallel with ADR-0015 for Linux x64 on `main`, and both lines used the number 0015; the branches numbered the other three ADR-0016 to ADR-0018. On 2026-12-21 the local heads of those branches, on the owner's Windows computer, renumbered the four ADR-0023 to ADR-0026, after every number in use or proposed then. The older heads pushed to GitHub were merged into `main` first, on 2026-12-22, with the library decision as ADR-0023 and the other three still ADR-0016 to ADR-0018; the merge of the local heads the same day gave those ADR-0024 to ADR-0026. ADR-0016 to ADR-0018 are no longer used. Texts written before, such as commit messages and the records in `docs/reviews`, keep the old numbers.

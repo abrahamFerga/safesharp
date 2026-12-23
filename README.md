@@ -6,7 +6,7 @@ An experimental compiler that turns a strict subset of standard C# into native e
 
 ## What works today
 - **Values:** all integer types, `float`, `double`, `bool`, `char`, enums, structs and strings.
-- **Objects:** sealed classes and arrays, also arrays of objects such as `Node?[]` ([ADR-0026](docs/decisions/ADR-0026-arrays-of-owners.md), proposed). Each object has exactly one owner.
+- **Objects:** sealed classes and arrays, also arrays of objects such as `Node?[]` ([ADR-0026](docs/decisions/ADR-0026-arrays-of-owners.md)). Each object has exactly one owner.
 - **Lists and trees:** fields, variables and results that can be `null`, such as `Node?`. SafeSharp proves that there is an object before every use.
 - **Members:** constructors, methods, properties, indexers, operators, and generic classes, structs and methods over types without references (`where T : unmanaged`).
 - **Control flow:** every loop, `switch`, recursion and all operators.
@@ -131,7 +131,7 @@ Roslyn parses and type-checks the source. Two allowlists, one over syntax and on
 | `SafeSharp.Cli` | Command line |
 
 ## Documentation
-[Status](docs/STATUS.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
+[Status](docs/STATUS.md) · [Direction](docs/DIRECTION.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
 
 ## License
 [MIT](LICENSE). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

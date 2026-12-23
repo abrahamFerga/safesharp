@@ -56,6 +56,8 @@ Native programs have no garbage collector, so every allocated object must be fre
 - `RandomOwnershipTests`: random programs rendered in C# and Rust. SafeSharp and rustc must agree on every function, except for SS207.
 
 ## Open questions
+Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), section 3): both were answered by ADR-0009.
+
 - Whether overwriting a live owner should be accepted, and with what evaluation order.
 - Owner fields inside owner types, which need partial moves and recursive drops.
 

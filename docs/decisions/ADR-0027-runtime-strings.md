@@ -1,6 +1,6 @@
 # ADR-0027: Strings that are created at run time
 
-Status: proposed on 2026-12-22, under the authority that the owner delegated on 2026-12-16. Third part of step 3 of M7. Extends [ADR-0011](ADR-0011-text-and-console.md), [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0014](ADR-0014-nullable-owners.md), [ADR-0023](ADR-0023-library.md) and [ADR-0026](ADR-0026-arrays-of-owners.md), and replaces their rules about strings where they differ. Nothing of it is implemented. An independent adversarial review of the first draft, on the same day, reported fourteen findings; this version corrects all of them, see Review.
+Status: proposed on 2026-12-22, under the authority that the owner delegated on 2026-12-16, and accepted as written on 2026-12-23 by [ADR-0029](ADR-0029-decisions-and-direction.md). It is WP-12 in docs/DIRECTION.md. Its section 6, on the culture, the minus sign and ASCII, stands until ADR-0031 (the environment contract) replaces it; steps 1 to 5 do not depend on that. Third part of step 3 of M7. Extends [ADR-0011](ADR-0011-text-and-console.md), [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0014](ADR-0014-nullable-owners.md), [ADR-0023](ADR-0023-library.md) and [ADR-0026](ADR-0026-arrays-of-owners.md), and replaces their rules about strings where they differ. Nothing of it is implemented. An independent adversarial review of the first draft, on the same day, reported fourteen findings; this version corrects all of them, see Review.
 
 ## Context
 ADR-0011 made `string` a value that is copied freely, because every string is a literal and nothing has to be freed. A program cannot join two strings, turn a number into text or keep a line that it read. Programs build text in a `char[]` or in a class of their own, such as `TextBuffer` in `examples/m5/Calculator.cs`.
@@ -312,6 +312,8 @@ Part 3 does not need part 2 (ADR-0021): a `StringBuilder` contains a `char[]`, n
 8. **Review and documentation:** the adversarial review, docs/01, docs/02, docs/diagnostics.md, docs/STATUS.md, and the example.
 
 ## Open questions
+Decided on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md)): characters outside ASCII, floating-point numbers as text and the members that use the culture are answered by ADR-0031, with .NET in globalization-invariant mode and UTF-8 as the reference. `Console.ReadLine` and the next members come with ADR-0033, chosen by what the flagship program uses. Threads are not planned before v0.1. The other questions stay open.
+
 - **`string` in structs,** with structs that have no default value. Records of data often have this shape: `struct Token { string Text; int Line; }`. Until then, such a type is a class, or the field is a `string?`.
 - **`new string[n]` that a loop fills.** It is common in C#. SafeSharp would have to prove that every element is assigned before the first use.
 - **The next members.** `Console.ReadLine()`, which needs `string?`; then `Contains(char)`, `Contains(string)`, `IndexOf(char)`, `StartsWith(char)`, `Replace`, `Trim`, `Split` and `Join`, and `int.TryParse`. The first five ignore the culture. `Trim` needs the table of white space of Unicode, `int.TryParse` the signs of the culture.
