@@ -19,7 +19,7 @@ M1 to M4 only had `int`, `bool`, `+ - *`, `if` and `while`. Realistic programs n
 
 ### Conversions
 - All implicit and explicit conversions between numbers, `char` and enums.
-- A conversion from floating point to an integer that cannot hold the value is unspecified in C#. SafeSharp does what .NET does since version 9: the result is the nearest value of `int`, `uint`, `long` or `ulong`, and zero for NaN. Types smaller than `int` take the lowest bits of the result for `int`.
+- A conversion from floating point to an integer that cannot hold the value is unspecified in C#. SafeSharp does what .NET 11 does: the result is the nearest value of the integer type, and zero for NaN. This holds for `sbyte`, `byte`, `short`, `ushort` and `char` as for `int`, `uint`, `long` and `ulong`. Until ADR-0020 moved the pin to .NET 11 on 2026-12-23, SafeSharp did what .NET 9 and 10 do: types smaller than `int` took the lowest bits of the nearest `int`, so that `(byte)300.7` was 44 where it is now 255. Measured on .NET 10.0.12 and 11.0.1 on Linux x64, the same with and without tiered compilation.
 
 ### Statements
 - `if`, `while`, `do`, `for`, `switch`, `break`, `continue`, `return`, empty statements and blocks.

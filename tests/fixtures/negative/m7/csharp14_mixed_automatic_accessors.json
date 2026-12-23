@@ -1,0 +1,10 @@
+{
+  "id": "csharp14_mixed_automatic_accessors",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "properties that mix automatic and written accessors",
+  "expectedReason": "a property with one automatic and one written accessor (C# 14, part of the field keyword feature) is valid C# 15 but outside the subset (ADR-0020)"
+}

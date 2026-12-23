@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Reflection;
 using Microsoft.CodeAnalysis;
 
 namespace SafeSharp.Frontend.Roslyn;
@@ -15,23 +16,27 @@ internal static class ReferenceAssemblies
 
     public static ImmutableArray<MetadataReference> Net110 => Cached.Value;
 
+    /// <summary>
+    /// The runtime version that the SDK which built the compiler bundles; with the SDK of global.json, the version
+    /// whose reference pack the managed oracle of the tests compiles against (ADR-0020). Not the newest pack, which
+    /// differs with two patch SDKs installed, and not the runtime this runs on, which can be a newer patch installed
+    /// without its SDK.
+    /// </summary>
+    internal static string PackVersion { get; } = typeof(ReferenceAssemblies).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "ReferencePackVersion").Value!;
+
     private static ImmutableArray<MetadataReference> Load()
     {
         // <root>/shared/Microsoft.NETCore.App/<version>/System.Private.CoreLib.dll
         string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)
             ?? throw new InvalidOperationException("The .NET runtime directory is unknown.");
-        string version = Path.GetFileName(runtime);
         string pack = Path.GetFullPath(Path.Combine(runtime, "..", "..", "..", "packs", "Microsoft.NETCore.App.Ref"));
-
-        // The pack of the runtime this runs on, which is the runtime that the pinned SDK bundles, not the newest pack:
-        // the managed oracle compiles against that one too (ADR-0020). With two patch SDKs installed, the newest pack
-        // would differ from it.
-        string directory = Path.Combine(pack, version, "ref", TargetFramework);
+        string directory = Path.Combine(pack, PackVersion, "ref", TargetFramework);
         if (!Directory.Exists(directory))
         {
             throw new DirectoryNotFoundException(
-                $"The {TargetFramework} reference assemblies of the .NET runtime {version} were not found at '{directory}'. " +
-                "Install the .NET SDK pinned by global.json, which brings this runtime and its targeting pack.");
+                $"The {TargetFramework} reference assemblies of .NET {PackVersion}, against which this compiler was built, " +
+                $"were not found at '{directory}'. Install the .NET SDK pinned by global.json, which brings them.");
         }
 
         return [.. Directory.GetFiles(directory, "*.dll")

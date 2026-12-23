@@ -6,4 +6,14 @@
     <InternalsVisibleTo Include="SafeSharp.UnitTests" />
     <EmbeddedResource Include="../SafeSharp.Library/*.cs" LogicalName="library/%(Filename)%(Extension)" />
   </ItemGroup>
+  <!-- The runtime version that the SDK which builds the compiler bundles: ReferenceAssemblies binds against its
+       reference pack, as the managed oracle of the tests does (ADR-0020). -->
+  <Target Name="AddReferencePackMetadata" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>ReferencePackVersion</_Parameter1>
+        <_Parameter2>$(BundledNETCoreAppPackageVersion)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
 </Project>

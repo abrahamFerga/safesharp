@@ -21,8 +21,8 @@ RUN curl -fsSL -o /tmp/sdk.tar.gz "https://builds.dotnet.microsoft.com/dotnet/Sd
     && tar -xzf /tmp/sdk.tar.gz --no-same-owner -C /opt/dotnet-$SDK_VERSION \
     && rm /tmp/sdk.tar.gz
 
-ENV DOTNET_ROOT=/opt/dotnet-11.0.101 \
-    PATH=/opt/dotnet-11.0.101:$PATH
+ENV DOTNET_ROOT=/opt/dotnet-$SDK_VERSION \
+    PATH=/opt/dotnet-$SDK_VERSION:$PATH
 
 COPY versions /usr/local/bin/versions
 RUN chmod 0755 /usr/local/bin/versions

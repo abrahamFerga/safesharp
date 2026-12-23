@@ -1,25 +1,49 @@
 # ADR-0028: Errors that a caller can handle: `Result<T, E>`
 
-Status: proposed on 2026-12-23, not accepted. Nothing in it is implemented. Written at the owner's question of 2026-12-23, relayed by another Claude session. Option A depends on [ADR-0020](ADR-0020-csharp-15-unions.md), and objects in a result depend on [ADR-0021](ADR-0021-owners-as-type-arguments.md); both are proposed. It extends [ADR-0023](ADR-0023-library.md) with a reference library for the managed target. It changes nothing in [ADR-0007](ADR-0007-arrays.md) or [ADR-0019](ADR-0019-errors-of-reading-and-writing.md).
+Status: proposed on 2026-12-23, not accepted. Nothing in it is implemented. Written at the owner's question of 2026-12-23, relayed by another Claude session, from `main` at 5d22681. The next commit on the same branch, f5de808, moved the pin to SDK 11.0.101, `net11.0` and C# 15 (ADR-0020, "Step 3 as carried out"). On 2026-12-23, after an independent review, the text was brought to that pin, and the questions that need a C# 15 compiler were measured (see "Probes with C# 15"). Option A depends on [ADR-0020](ADR-0020-csharp-15-unions.md), and objects in a result depend on [ADR-0021](ADR-0021-owners-as-type-arguments.md); both are proposed. It extends [ADR-0023](ADR-0023-library.md) with a reference library for the managed target. It adds two messages to ADR-0007's list of failures (section 5) and changes nothing else in [ADR-0007](ADR-0007-arrays.md) or [ADR-0019](ADR-0019-errors-of-reading-and-writing.md).
 
 ## Context
 The owner asked: "What about error handling? … Something similar to rust? Do we need union types for that?"
 
 ### What SafeSharp does today
-- **No exceptions.** `throw`, `try`, `catch` and `finally` are not in the syntax allowlist (`SubsetSyntaxValidator`), so they are SS100. The fixtures `unsupported_throw` and `unsupported_try` in `tests/fixtures/negative/m1`, and `syntax_throw` and `syntax_try_catch` in `tests/fixtures/negative/m5`, expect this, with the reason "exceptions". docs/01 §5 says: "No catch, throw, finally, using, async cancellation or unwinding until designed", and names the two ways forward: "precise supported error/unwind semantics or … explicit Result APIs". docs/01 §6 lists `Option<T>`/`Result<T,E>` as a future idea, and docs/04 M7 says that such types "get names of their own, and a reference library for the managed target".
+- **No exceptions.** `throw`, `try`, `catch` and `finally` are not in the syntax allowlist (`SubsetSyntaxValidator`), so they are SS100. The fixtures `unsupported_throw` and `unsupported_try` in `tests/fixtures/negative/m1`, and `syntax_throw` and `syntax_try_catch` in `tests/fixtures/negative/m5`, expect this, with the reason "exception handling" for `unsupported_try` and "exceptions" for the other three. docs/01 §5 says: "No catch, throw, finally, using, async cancellation or unwinding until designed", and names the two ways forward: "precise supported error/unwind semantics or … explicit Result APIs". docs/01 §6 lists `Option<T>`/`Result<T,E>` as a future idea, and docs/04 M7 says that such types "get names of their own, and a reference library for the managed target".
 - **Failures that nobody can handle.** A failed check ends the native program at once: `safesharp: ` and a message on standard error, status 134, nothing freed, no more code of the program (ADR-0007). The causes are an index, a negative length, memory, a division (ADR-0008), `x!` on `null` (ADR-0014), a character outside ASCII (ADR-0011), an error of reading or writing (ADR-0019), a member of the library (ADR-0023) and the start of a Linux program (ADR-0015). .NET throws the matching exception, which no accepted program can catch. The `failing` fixtures compare the output before the failure, the type of the exception (`managedException`) and the message (`nativeFailure`). On Linux the status agrees as well, because an unhandled exception ends .NET with SIGABRT, 134 (ADR-0015); on Windows it does not (ADR-0007). This is Rust's `panic` with `panic = "abort"`, except that a program cannot give its own message.
 - **Exit status.** `static int Main()` returns one (ADR-0003). Linux keeps 8 bits.
 - **Errors as values.** A program can return codes, enums and structs of values, and use `bool` with `out`, as `int.TryParse` does. The library has `TryPop`, `TryDequeue`, `TryPeek`, `TryAdd` and `TryGetValue` (ADR-0023, ADR-0024). `out` works for values and strings only; `out C?` for objects is planned in ADR-0021 §7.
 - **No callbacks or type patterns.** Lambdas and delegates are SS100 (fixture `syntax_lambda`, reason "closures"), and so are `switch` expressions and patterns other than tests for `null` (`syntax_switch_expression`, `syntax_pattern`; ADR-0008). So `Match(onOk, onErr)`, `Map` and `AndThen` cannot be written, and neither can a `switch` over types.
 
-### Probes on 2026-12-23
+### Probes on 2026-12-23, before the move of the pin
+These probes ran before f5de808 moved the pin, so they used C# 12 and `net10.0`. They are kept as a record. What depends on the version was measured again with C# 15 (next section).
+
 `safesharp check` and `safesharp emit-mir` ran on programs in a scratch folder, outside the repository. They used a Release build in the working tree of `main` at 5d22681 (built 2026-12-23 04:40 UTC, before any uncommitted change in that tree, and not rebuilt for this ADR). `check` first compiles with Roslyn 5.9.0 at C# 12 against `net10.0`, so an accepted program is also valid C# 12.
 - A `readonly struct Result<T, E> where T : unmanaged where E : unmanaged` of the program, with a `byte` tag, one field per case, a private constructor, static `Ok` and `Err`, `IsOk`, `IsErr`, `TryGetOk(out T)`, `TryGetErr(out E)`, `Unwrap()` and `UnwrapErr()` (with a stand-in `Failure` class of the program), and the examples of section 3 of the decision: accepted. `emit-mir` shows `struct SafeSharp.Result<int, ParseError>` with the fields `u8 _tag`, `i32 _value` and `i32 _error`. Functions pass and return it by value.
 - The same struct without the constraints, used as `Result<Node, int>`: SS100, "type parameter 'T' without exactly the constraint 'unmanaged'".
 - `default`, `new Result<int, int>()`, an element of `new Result<int, int>[3]`, a field of a struct, and a field of a class that no constructor assigns: all accepted. Each gives a value with tag 0. A type of the program cannot prevent that.
 - `static Node? Parse(string text, out ParseError error)`, which returns `null` and an error code, or a list: accepted. `static bool TryMake(int v, out Node? node)`: SS100, "parameter 'node' of type 'Node?' in this form".
 - `Equals` and `ToString` on a struct of the program: SS206, "'System.ValueType.Equals(object?)' is not one of the members of the .NET library that SafeSharp supports", and the same for `ToString()`.
-- Not run: `emit-llvm`, native builds and .NET. The pinned LLVM 19.1.0 is not installed in this VM (SS300; only a system LLVM 18 exists). `LlvmEmitter.FieldTypeNames` maps the struct above to `{ i8, i32, i32 }`; that is read from the code, not emitted. No C# 15 compiler and no Native AOT compiler were available.
+- Not run: `emit-llvm`, native builds and .NET. The pinned LLVM 19.1.0 is not installed in this VM (SS300; only a system LLVM 18 exists). `LlvmEmitter.FieldTypeNames` maps the struct above to `{ i8, i32, i32 }`; that is read from the code, not emitted. No C# 15 compiler was used for these probes, although SDK 11.0.101 was already unpacked on this VM (its `csc.dll` was created at 04:40 UTC). No Native AOT compiler was available.
+
+### Probes with C# 15 on 2026-12-23, after the move of the pin
+The official compiler: `csc` 5.12.0-1.26569.104 of SDK 11.0.101, with `-langversion:15 -nullable:enable -checked-`, against the reference assemblies of `net11.0` 11.0.1, run on .NET 11.0.1. SafeSharp: `safesharp check --diagnostics-format json` and `emit-mir`, from a Debug build of the CLI for `net11.0` in this working tree, not rebuilt for this ADR (its files are dated 2026-12-23 04:54 to 04:55 UTC; f5de808 was committed at 05:00). It parses at C# 15: it rejects a `union` with SS100, not with a syntax error. The probe files were in a scratch folder, outside the repository.
+- **Option A, as printed:** compiles without diagnostics and exits with 9 (7 + 2). The declaration `union Result<T, E>(Ok<T>, Err<E>) where T : unmanaged where E : unmanaged` and the implicit conversions from `Ok<int>` and `Err<ParseError>` compile. Without the `Err` arm: warning CS8509, "the pattern 'Err<ParseError>' is not covered", and at run time a `SwitchExpressionException` and status 134. `safesharp check` rejects the file with SS100 for `UnionDeclaration` and for `SwitchExpression`.
+- **What a union generates,** read by reflection from the compiled assembly of option A: a struct with `[Union]` that implements `IUnion`, one public constructor per case type, one private readonly field of type `object`, and a public property `Value` of type `object`. No other member: no `HasValue` and no `TryGetValue`. So on .NET every case is boxed, as ADR-0020 says (source S2).
+- **A union with the members of section 2 in its body** (the listing of section 9): compiles. Static `Ok` and `Err` do not conflict with the case types `Ok<T>` and `Err<E>`, and `this is Ok<T> ok` works in the union's own body. Reflection shows the generated members above, plus exactly the members of the body. The program of section 3 compiled against it unchanged and wrote the same four lines as with B.
+- **Other members with these names,** each in the body of a union `Result<T, E>(Ok<T>, Err<E>)` used with `T` and `E` both `int`:
+  - `public T Value => …`: error CS0102, "The type 'Result<T, E>' already contains a definition for 'Value'".
+  - `public bool TryGetValue(out T value)` that returns `false`: compiles. `is Ok<int>` and a `switch` over the two cases give the same results as without it, and `r is int` is error CS8121.
+  - `public bool TryGetValue(out Ok<T> value)` that returns `false`: compiles without a diagnostic, and patterns then depend on it: a `switch` over an Ok value matches no arm and throws `SwitchExpressionException`.
+  - `public bool HasValue => false`: compiles. `r is null` becomes `true` for an Ok value, while `r is Ok<int>` stays `true`.
+- **Option B, as printed:** compiles with `csc` without diagnostics, at C# 15 and also at `-langversion:12`. On .NET it writes `8080`, `missing port`, `bad port` and `bad port`, and exits with 0. `safesharp check` accepts it. `emit-mir` gives the same fields as before the move of the pin: `u8 _tag`, `i32 _value` and `i32 _error` for `Result<int, ParseError>`, and `u16 _value` in `Result<ushort, ConfigError>`.
+- **The namespace of `Failure`:** the library's `Failure` is `internal static class Failure` in `namespace SafeSharp.Library` (`src/SafeSharp.Library/Failure.cs`). Without the line `using SafeSharp.Library;` in the listing of section 2, `csc` reports error CS0103, "The name 'Failure' does not exist in the current context", for `Unwrap` and for `UnwrapErr`. The listing now has that line, as `Stack.cs` does.
+- **The four fixtures of exceptions:** `check` gives SS100 for `ThrowStatement` (`unsupported_throw`, `syntax_throw`) and for `TryStatement` (`unsupported_try`, `syntax_try_catch`).
+- Not run: native builds, `emit-llvm` and Native AOT, as before.
+
+How the printed code was checked on 2026-12-23: a script copied the listings out of this file, unchanged, into these files, and added only what is named here.
+- Option A: the listing of option A, with `ParseError` from the last listing of section 3, and with `Digit` and `Code` inside `public static class Program`, whose `Main` is `public static int Main() => Code(Digit('7')) - Code(Digit('x'));`.
+- Option B, for `csc`: three files. The listing of section 2. A stand-in for the library's `Failure`, with empty methods like the library's: `namespace SafeSharp.Library { internal static class Failure { public static void NoResultValue() { } public static void NoResultError() { } } }`. The last listing of section 3, with its comment line replaced by `Number` and `Port` from section 3.
+- Option B, for `safesharp check`, which takes one file: the same three files joined into one, with all `using` directives first and a block-scoped `namespace SafeSharp { … }` instead of the file-scoped one. It also compiles with `csc`, with the same output.
+- Section 9: its listing instead of the listing of section 2, with the same other two files, for `csc` only.
+- Not checked: the listings of sections 2 and 9 as part of the library itself, which needs the implementation.
 
 So a program can already write a Rust-like result of values. What it cannot do: fail closed when it reads the wrong case (only the library can call `Failure`, ADR-0023), share one type with other programs and with the library, keep empty values out, or have the compiler check that both cases are handled.
 
@@ -33,7 +57,7 @@ Rust makes the same split: `Result` for errors that a caller can handle, `panic`
 
 ## The answer in short
 - **Similar to Rust:** yes, a `Result<T, E>` with the cases Ok and Err. **Without `?`:** C# has no such operator, and SafeSharp cannot add syntax (docs/01 §1). Propagation is written out: `if (!r.TryGetOk(out var v)) return r;`, or a conversion of the error when the types differ.
-- **Unions are not needed for the type.** A struct with a tag works today under C# 12 (probe). Unions bring two things that a struct cannot: the official compiler checks that a `switch` handles every case (CS8509, a warning that ADR-0020 makes an error), and the type patterns `Ok<int> ok =>`. Both need C# 15 and phase 1 of ADR-0020.
+- **Unions are not needed for the type.** A struct with a tag is valid C# 12 and therefore C# 15, and inside the subset (probes with both pins). Unions bring two things that a struct cannot: the official compiler checks that a `switch` handles every case (CS8509, a warning that ADR-0020 makes an error; measured), and the type patterns `Ok<int> ok =>`. The pin is C# 15 since step 3 of ADR-0020; both still need phase 1 of ADR-0020.
 - **Objects in a result** come with neither soon; see section 8.
 
 ## Options
@@ -41,7 +65,7 @@ Rust makes the same split: `Result` for errors that a caller can handle, `panic`
 As in ADR-0020 §6, with a case type for each case, because `union Result<T, E>(T, E)` could not tell Ok from Err when `T` and `E` are the same:
 
 ~~~csharp
-// C# 15 with phase 1 of ADR-0020. NOT compiled: there is no C# 15 compiler on this machine.
+// C# 15. Compiled with csc on 2026-12-23 (see "Probes with C# 15"); SafeSharp rejects it until phase 1 of ADR-0020.
 public readonly struct Ok<T> where T : unmanaged { public Ok(T value) { Value = value; } public T Value { get; } }
 public readonly struct Err<E> where E : unmanaged { public Err(E error) { Error = error; } public E Error { get; } }
 public union Result<T, E>(Ok<T>, Err<E>) where T : unmanaged where E : unmanaged;
@@ -60,13 +84,13 @@ static int Code(Result<int, ParseError> result) => result switch
 ~~~
 
 - The best fit for Rust's `match`: a missing case is rejected at compile time.
-- Blocked, as of `main` at 5d22681, by every step of ADR-0020 that is not done: decision 1 (C# 15 and .NET 11, an STS release), the downloads (decision 3), the move of the pin (step 3), phase 1 itself (step 4), and the Native AOT question (decision 10). On 2026-12-23 another session had uncommitted changes toward the move of the pin in the working tree; this ADR does not depend on them.
-- On .NET, a union boxes every value case (ADR-0020, source S2): one allocation per result on the managed target, none in native code. Only speed and memory differ.
+- As of `main` at 5d22681, blocked by every step of ADR-0020 that was not done: decision 1 (C# 15 and .NET 11, an STS release), the downloads (decision 3), the move of the pin (step 3), phase 1 itself (step 4), and the Native AOT question (decision 10). Since then, the owner's go-ahead settled decisions 1 to 3, and step 3 moved the pin (ADR-0020, "Step 3 as carried out", which records its gate). Still open: phase 1 (step 4) and decisions 4 to 10 of ADR-0020, among them the Native AOT question.
+- On .NET, a union boxes every value case (ADR-0020, source S2; measured: the generated struct holds the case in one field of type `object`). That is one allocation per result on the managed target, none in native code. Only speed and memory differ.
 - Values only in phase 1; see section 8.
 
-### B. A `readonly struct Result<T, E>` in the library, under C# 12
+### B. A `readonly struct Result<T, E>` in the library, under C# 15
 A struct with a tag and one field per case, with static `Ok` and `Err` and members that read a case. Section 2 has the code.
-- Valid C# 12 and inside today's subset (probe). The compiler needs no new MIR, analysis or LLVM construct: it is a struct of values (ADR-0012, ADR-0013).
+- Valid C# 12 and therefore C# 15, and inside the subset (probes with both pins). The compiler needs no new MIR, analysis or LLVM construct: it is a struct of values (ADR-0012, ADR-0013).
 - Not checked at compile time. Reading the wrong case through `Unwrap` or `UnwrapErr` fails closed: the native program ends with a message and 134, .NET throws `InvalidOperationException`, after the same output. `TryGetOk` and `TryGetErr` never fail.
 - Values only, for good: ADR-0012 forbids owners in structs. ADR-0021 §1 keeps that rule: the type parameters of a struct of the program still need `unmanaged`, and the library's `KeyValuePair<int, Person>` stays SS100.
 
@@ -77,8 +101,8 @@ A struct with a tag and one field per case, with static `Ok` and `Err` and membe
 ### Comparison
 | | A: union | B: library struct | C: today |
 | --- | --- | --- | --- |
-| Valid C# | 15 | 12 | 12 |
-| Can start | after ADR-0020 decision 1, the pin and phase 1 | now | done |
+| Valid C# | 15 | 12 and later | 12 and later |
+| Can start | after phase 1 of ADR-0020 (the pin has moved) | now | done |
 | Missing case | compile-time error | defined failure at run time | the program's own code |
 | Empty value | rejected (phase 1) | rejected (section 4), checked at run time | possible |
 | Objects in `T` or `E` | not in phase 1 (section 8) | never | `Node?` with `out` error today; `out C?` after ADR-0021 §7 |
@@ -88,16 +112,18 @@ A struct with a tag and one field per case, with static `Ok` and `Err` and membe
 
 ## Decision (proposed)
 ### 1. B now, shaped so that A can replace it
-- The library gets `Result<T, E>` as a struct now, under C# 12.
-- Its public members, its namespace and the places where it may appear are chosen so that a later union, which keeps the same members in its body, compiles every program that used B unchanged (section 9).
+- The library gets `Result<T, E>` as a struct now, under C# 15, inside the subset.
+- Its public members, its namespace and the places where it may appear are chosen so that a later union, which keeps the same members in its body, compiles every program that used B unchanged (section 9; measured for the program of section 3).
 - If the owner accepts ADR-0020, the struct becomes a union in the M7 step that ADR-0020 plans; if not, B stays.
 - No `?` operator and no other syntax.
 
 ### 2. The type
-The source in the library, like `Stack.cs`. Everything except `Failure` was accepted by `safesharp check` as code of a program, with a stand-in `Failure` class.
+The source in the library, like `Stack.cs`, which also has `using SafeSharp.Library;` for `Failure`. With a stand-in for `Failure`, the listing compiles with `csc` at C# 15, and `safesharp check` accepts it as code of a program (see "Probes with C# 15"). Before the move of the pin, everything except `Failure` was accepted by `safesharp check` at C# 12, with a stand-in `Failure` class.
 
 ~~~csharp
-// C# 12. In src/SafeSharp.Library; the namespace is decision 3.
+// C# 15, and valid C# 12. In src/SafeSharp.Library; the namespace is decision 3.
+using SafeSharp.Library;
+
 namespace SafeSharp;
 
 public readonly struct Result<T, E>
@@ -124,12 +150,12 @@ public readonly struct Result<T, E>
 }
 ~~~
 
-- Member names avoid `Value`, `HasValue` and `TryGetValue`. A C# 15 union already has a generated `public object? Value { get; }`, so a `Value` of type `T` in its body would most likely be a duplicate member; and the union specification has open questions on how `HasValue` and `TryGetValue` are found (ADR-0020, "Risks"; its section 8 rejects hand-written union types with them). This is an inference from ADR-0020's description, not compiled. C# programmers would expect `Value` and `TryGetValue`; decision 4.
+- Member names avoid `Value`, `HasValue` and `TryGetValue`, because in the body of a union they would not keep their meaning (measured, see "Probes with C# 15"). A union already has a generated property `Value` of type `object`, so a `Value` of type `T` in its body is error CS0102. A `HasValue` changes what `is null` gives. A `TryGetValue` whose `out` parameter is a case type is used by the compiler for patterns. A `TryGetValue(out T)` compiled and changed no pattern in the probe, but the specification still has open questions on how both are found (ADR-0020, "Risks"; its section 8 rejects hand-written union types with them). C# programmers would expect `Value` and `TryGetValue`; decision 4.
 - No `==`, `Equals`, `GetHashCode` or `ToString`, as for unions in phase 1. For a struct of the program, `Equals` and `ToString` are SS206 today (probe: they are members of `System.ValueType`), and C# has no `==` for a struct without an operator (CS0019). A program compares `IsOk` and the contents.
 - `T` and `E` are numbers, `bool`, `char`, enums and structs of the program without owners, the rule of ADR-0013. Not `string`, owners, or `Result` itself (section 4). An error with text needs strings that are created at run time, a later part of M7.
 
 ### 3. Using it
-Both examples, exactly as written here, were accepted by `safesharp check` (C# 12), with the type above and a stand-in `Failure` declared in the same file:
+Both examples were accepted by `safesharp check` at C# 12 before the move of the pin, with the type above and a stand-in `Failure` in the same file. With the type above and the rest of the file below, they compile with `csc` at C# 15, run on .NET, and are accepted by `safesharp check` at C# 15 (see "Probes with C# 15"):
 
 ~~~csharp
 static Result<int, ParseError> Number(string text)
@@ -161,7 +187,41 @@ static Result<ushort, ConfigError> Port(string text)
 }
 ~~~
 
-The caller of `Port` writes `if (port.TryGetOk(out ushort p)) … else … port.UnwrapErr() …`. Propagation is one line per call, longer than Rust's `?`.
+The rest of the file: the two enums, a `Digit` for B, and `Show`, a caller of `Port`. Propagation is one line per call, longer than Rust's `?`.
+
+~~~csharp
+using System;
+using SafeSharp; // decision 3
+
+public enum ParseError { Empty = 1, NotADigit, TooLarge }
+public enum ConfigError { MissingPort = 1, BadPort }
+
+public static class Program
+{
+    public static int Main()
+    {
+        Show(Port("8080"));
+        Show(Port(""));
+        Show(Port("80a"));
+        Show(Port("70000"));
+        return 0;
+    }
+
+    static void Show(Result<ushort, ConfigError> port)
+    {
+        if (port.TryGetOk(out ushort p)) Console.WriteLine(p);
+        else Console.WriteLine(port.UnwrapErr() == ConfigError.MissingPort ? "missing port" : "bad port");
+    }
+
+    static Result<int, ParseError> Digit(char c)
+    {
+        if (c < '0' || c > '9') return Result<int, ParseError>.Err(ParseError.NotADigit);
+        return Result<int, ParseError>.Ok(c - '0');
+    }
+
+    // Number and Port, as above.
+}
+~~~
 
 ### 4. Where a result can be: no empty results
 C# makes a value with tag 0 in many places (probe). Phase 1 of ADR-0020 rejects the same places for unions, so B rejects them too, with one new code that phase 1 can share:
@@ -178,11 +238,11 @@ Allowed: locals, parameters by value, `ref`, `in` and `out`, results of methods,
 | `UnwrapErr()` when the result is not Err | `result has no error` | `InvalidOperationException` |
 
 - `InvalidOperationException` is what `Nullable<T>.Value` throws without a value, and what ADR-0023 uses for `empty collection`.
-- The messages join ADR-0007's list and `docs/diagnostics.md`. `Failure` gets two methods and `MirFailure` two members, each with a message in the runtime.
+- When implemented, the two messages join ADR-0007's list of failures and `docs/diagnostics.md`; nothing else in ADR-0007 changes. `Failure` gets two methods and `MirFailure` two members, each with a message in the runtime.
 
 ### 6. The reference library for the managed target
 .NET has no `Result<T, E>`, so the official compiler must find it in an assembly. CLAUDE.md allows this ("with a compatible reference library when needed"), and docs/04 M7 plans it.
-- A new project builds one assembly for `net10.0` from the library files of the types that .NET lacks (`Result.cs`), and from a managed `Failure.cs` whose methods throw `InvalidOperationException`. The files that replace types of .NET (`List.cs` and the others) are not in it: their types would collide with those of .NET.
+- A new project builds one assembly for the target framework of the pin (`net11.0` since step 3 of ADR-0020) from the library files of the types that .NET lacks (`Result.cs`), and from a managed `Failure.cs` whose methods throw `InvalidOperationException`. The files that replace types of .NET (`List.cs` and the others) are not in it: their types would collide with those of .NET.
 - The frontend compiles programs against the .NET reference assemblies and this assembly. ADR-0023 maps a symbol to the library by its documentation comment identifier only if its type comes from the assemblies of .NET; this assembly is added to that check by identity, so that a program's own `SafeSharp.Result` stays a different type. The native program keeps using the embedded source, as today.
 - The managed oracle (`csc` in `tests/SafeSharp.IntegrationTests/Harness.cs`), the host that runs managed programs, and the projects of `GateTests` reference the assembly and load it. These files are not changed by this ADR.
 - The only code that differs between the targets is `Failure`: empty methods that the compiler replaces with `fail` (ADR-0023), against methods that throw. docs/01 §1 allows "managed/native implementations if contracts match"; the `failing` fixtures test the contract.
@@ -201,23 +261,53 @@ Allowed: locals, parameters by value, `ref`, `in` and `out`, results of methods,
 - **Until then**, a fallible function that makes an object returns `Node?` and gives its error through `out` (accepted today, probe), or uses `bool TryX(…, out Node? node)` once ADR-0021 §7 is implemented.
 
 ### 9. Moving to A later
-What stays the same for programs, if the union keeps the members of section 2 in its body (ADR-0020 §2 allows methods and properties with bodies there; they would read the case with `is` patterns on `this`):
+The union keeps the members of section 2 in its body (ADR-0020 §2 allows methods and properties with bodies there), and they read the case with `is` patterns on `this`. This listing compiles with `csc` at C# 15. The program of section 3 compiled against it unchanged and wrote the same output as with B (see "Probes with C# 15"):
+
+~~~csharp
+// C# 15. Compiled with csc on 2026-12-23; SafeSharp rejects it until phase 1 of ADR-0020.
+using SafeSharp.Library;
+
+namespace SafeSharp;
+
+public readonly struct Ok<T> where T : unmanaged { public Ok(T value) { Value = value; } public T Value { get; } }
+public readonly struct Err<E> where E : unmanaged { public Err(E error) { Error = error; } public E Error { get; } }
+
+public union Result<T, E>(Ok<T>, Err<E>)
+    where T : unmanaged
+    where E : unmanaged
+{
+    public static Result<T, E> Ok(T value) => new Ok<T>(value);
+    public static Result<T, E> Err(E error) => new Err<E>(error);
+
+    public bool IsOk => this is Ok<T>;
+    public bool IsErr => this is Err<E>;
+
+    public bool TryGetOk(out T value) { if (this is Ok<T> ok) { value = ok.Value; return true; } value = default; return false; }
+    public bool TryGetErr(out E error) { if (this is Err<E> err) { error = err.Error; return true; } error = default; return false; }
+
+    public T Unwrap() { if (this is Ok<T> ok) return ok.Value; Failure.NoResultValue(); return default; }
+    public E UnwrapErr() { if (this is Err<E> err) return err.Error; Failure.NoResultError(); return default; }
+}
+~~~
+
+What stays the same for programs:
 - The name, the namespace, `Result<T, E>.Ok(…)`, `Err(…)`, `IsOk`, `IsErr`, `TryGetOk`, `TryGetErr`, `Unwrap` and `UnwrapErr`.
 - The places where a result can be (section 4), and the absence of empty results.
 - The output and the failures.
 
 What changes:
 - `new Ok<int>(5)` and `switch` expressions with type patterns become possible.
+- The union adds what C# generates for it: a public constructor from `Ok<T>` and from `Err<E>`, a property `Value` of type `object`, and `IUnion` (measured). A program of B cannot have used them.
 - The native layout becomes `{ i32, Ok<T>, Err<E> }`, and .NET allocates a box per value. Neither is observable.
-- The library file is rewritten, and the reference assembly changes shape: programs are compiled again from source, which compiles unchanged, apart from the changes in binding of C# 13 to 15 that ADR-0020 lists under "Risks" and that apply to every program.
+- The library file is rewritten, and the reference assembly changes shape: programs are compiled again from source, which compiles unchanged (measured for the program of section 3). B is compiled at C# 15 since step 3 of ADR-0020, so the move changes no language version.
 - The tests of B remain as differential tests for A.
 
-Not checked, because no C# 15 compiler was available: whether static methods `Ok` and `Err` in the body of a union conflict with the case types `Ok<T>` and `Err<E>`, and whether `this is Ok<T> ok` works in a union's own body. If the first conflicts, the case types get other names; ADR-0020 §6 leaves the names to this step.
+Measured on 2026-12-23 (see "Probes with C# 15"): static `Ok` and `Err` in the body of a union do not conflict with the case types `Ok<T>` and `Err<E>`, and `this is Ok<T> ok` works in a union's own body. So the case types can keep these names; ADR-0020 §6 leaves the names to this step.
 
 ## Alternatives
 - **Exceptions with unwinding:** see "Why values and not exceptions".
-- **A only, without B:** one design instead of two. Programs wait for the pin and phase 1. B costs one library file and its tests; the reference library, the check for empty values and the failures are needed by A too.
-- **`Value` and `TryGetValue` as names,** as C# programmers expect: they would collide with the union of A, or depend on open questions of its specification (section 2).
+- **A only, without B:** one design instead of two. Programs wait for phase 1 of ADR-0020; the pin has moved. B costs one library file and its tests; the reference library, the check for empty values and the failures are needed by A too.
+- **`Value` and `TryGetValue` as names,** as C# programmers expect: a `Value` of type `T` does not compile in the union of A (CS0102, measured), and whether a `TryGetValue` changes patterns depends on its `out` type and on open questions of the specification (section 2).
 - **Empty results allowed,** with tag 0 as a third state on which `Unwrap` and `UnwrapErr` fail: no new check in the compiler, but programs that make one would be rejected after the move to A.
 - **`Result` as a `sealed class`:** an owner, with an allocation per result on both targets, and a `null` to rule out. It could hold objects after ADR-0021.
 - **`Match`, `Map` and `AndThen` with delegates:** lambdas and delegates are rejected.
@@ -254,7 +344,7 @@ Planned, nothing exists:
 1. The path: B now and A later (proposed), A only after ADR-0020, or C (no type in the library).
 2. The reference library for the managed target: one assembly built from the library files of types that .NET lacks, with a managed `Failure` that throws (proposed); and how programs built with `dotnet build` outside the tests get it.
 3. The namespace: `SafeSharp` (proposed; the working name is provisional, and renaming it later breaks the `using` of every program) or another. Never `System` (ADR-0020 §6).
-4. The member names: `Ok`, `Err`, `IsOk`, `IsErr`, `TryGetOk`, `TryGetErr`, `Unwrap`, `UnwrapErr` (proposed), or C#-style `Value` and `TryGetValue` at the cost of section 9.
+4. The member names: `Ok`, `Err`, `IsOk`, `IsErr`, `TryGetOk`, `TryGetErr`, `Unwrap`, `UnwrapErr` (proposed), or C#-style `Value` and `TryGetValue` at the cost of section 9 (a `Value` of type `T` does not compile in a union, section 2).
 5. Empty results: rejected in the places of section 4 (proposed), or allowed with a failure at run time.
 6. The failures: the messages `result has no value` and `result has no error`, and `InvalidOperationException` on .NET.
 7. Whether `Option<T>` for values follows in the same step with the same design. `C?` stays the option of an object (ADR-0014).
@@ -262,7 +352,7 @@ Planned, nothing exists:
 Decisions 3 to 7 are language decisions that the owner delegated on 2026-12-16. They are listed because they only make sense together with 1.
 
 ## Open questions
-- With the C# 15 compiler (ADR-0020, step 2): static `Ok` and `Err` next to the case types `Ok<T>` and `Err<E>`; `is` patterns on `this` in a union's body; whether a member `Value` of another type is a duplicate.
+- With the C# 15 compiler: static `Ok` and `Err` next to the case types `Ok<T>` and `Err<E>`; `is` patterns on `this` in a union's body; whether a member `Value` of another type is a duplicate: answered on 2026-12-23, see "Probes with C# 15". There is no conflict, the patterns work, and such a `Value` is error CS0102.
 - Objects in a result: `Ok<T>` as a class, or structs with owners (section 8).
 - Errors with text, once strings can be made at run time and be type arguments.
 - Whether an analysis like SS212 should prove `IsOk` before `Unwrap`, as ADR-0014 proves an object before `x.Value`. B would then be checked at compile time without unions; it is a new analysis.

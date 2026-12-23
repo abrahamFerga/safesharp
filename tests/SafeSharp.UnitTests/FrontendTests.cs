@@ -140,6 +140,14 @@ public class FrontendTests
     }
 
     [Fact]
+    public void Binds_against_the_reference_pack_of_the_pinned_runtime()
+    {
+        // The runtime version that the SDK of global.json bundles (ADR-0020), whatever patch runtime the tests run on.
+        Assert.Equal(11, Version.Parse(ReferenceAssemblies.PackVersion).Major);
+        Assert.NotEmpty(ReferenceAssemblies.Net110);
+    }
+
+    [Fact]
     public void Rejects_csharp_13_syntax_that_is_valid_csharp_15()
     {
         // params collections are valid C# since 13, but outside the subset (ADR-0020): the official compiler accepts
@@ -169,13 +177,31 @@ public class FrontendTests
     [Theory]
     [InlineData("""string s = "\\e"; return s.Length;""")]
     [InlineData("""string s = @"\e"; return s.Length;""")]
-    [InlineData("""int n = 1; string s = $@"{n}\e"; return s.Length;""")]
     [InlineData("""char c = '\x1b'; return c;""")]
     public void Accepts_text_that_only_looks_like_the_escape_sequence_e(string body)
     {
         var result = RoslynFrontend.Compile("p.cs", $$"""static class Program { static int Main() { {{body}} } }""");
 
-        Assert.Empty(result.Diagnostics.Where(d => d.Message.Contains("escape sequence", StringComparison.Ordinal)));
+        Assert.NotNull(result.Program);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    /// <summary>
+    /// Verbatim and raw interpolated strings are rejected for their own tokens, but a backslash in them is no escape,
+    /// so they get no error about \e.
+    /// </summary>
+    [Theory]
+    [InlineData("""int n = 1; string s = $@"{n}\e"; return s.Length;""")]
+    [InlineData("""int n = 1; string s = @$"{n}\e"; return s.Length;""")]
+    [InlineData(""""int n = 1; string s = $"""{n}\e"""; return s.Length;"""")]
+    [InlineData(""""int n = 1; string s = $$"""{{n}}\e"""; return s.Length;"""")]
+    public void Reports_no_escape_sequence_e_in_verbatim_or_raw_interpolated_strings(string body)
+    {
+        var result = RoslynFrontend.Compile("p.cs", $$"""static class Program { static int Main() { {{body}} } }""");
+
+        Assert.Null(result.Program);
+        Assert.NotEmpty(result.Diagnostics);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Message.Contains("escape sequence", StringComparison.Ordinal));
     }
 
     [Fact]

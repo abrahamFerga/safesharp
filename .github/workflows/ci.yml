@@ -93,6 +93,9 @@ jobs:
         run: |
           $os = Get-CimInstance Win32_OperatingSystem
           $memory = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB
+          # Runners differ in processor. With AVX-512 every exception frame is larger, which can matter for StackTests.
+          $processor = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          $avx512 = try { [System.Runtime.Intrinsics.X86.Avx512F]::IsSupported } catch { 'not known' }
           $lock = Get-Content -Raw docs/toolchain-lock.json | ConvertFrom-Json
           function Get-Sha256([string] $Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
           function Get-Versioned([string] $Root) {
@@ -124,6 +127,7 @@ jobs:
           $rows = @(
             "| Runner image | $env:ImageOS $env:ImageVersion |"
             "| Windows | $($os.Caption) $($os.Version) |"
+            "| Processor | $processor; AVX-512F $avx512 |"
             "| Logical processors | $([Environment]::ProcessorCount); the tests use half (tests/CpuLimit.cs) |"
             "| Memory | $($memory.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)) GiB |"
             "| .NET SDK | $(dotnet --version) at $env:DOTNET_ROOT |"

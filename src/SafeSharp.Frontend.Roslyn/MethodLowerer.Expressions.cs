@@ -520,18 +520,10 @@ internal sealed partial class MethodLowerer
 
     private MirOperand ConvertTo(MirOperand value, MirType from, MirType to)
     {
-        if (from == to)
-        {
-            return value;
-        }
-
-        if (from.IsFloating && Promote(to) is var intermediate && intermediate != to)
-        {
-            // .NET converts to int and then drops the upper bits. C# leaves the result open if it is out of range.
-            value = Evaluate(intermediate, new MirRvalue.Convert(value, intermediate));
-        }
-
-        return Evaluate(to, new MirRvalue.Convert(value, to));
+        // C# leaves the result open if a floating-point number is out of the range of the integer. .NET 11 gives the
+        // nearest value of the integer type itself, also for types smaller than int, and zero for NaN, which is what
+        // the conversion of MIR does (ADR-0008). .NET 9 and 10 went through int and kept its lowest bits.
+        return from == to ? value : Evaluate(to, new MirRvalue.Convert(value, to));
     }
 
     private static MirBinaryOperator ToMirOperator(BinaryOperatorKind kind) => kind switch

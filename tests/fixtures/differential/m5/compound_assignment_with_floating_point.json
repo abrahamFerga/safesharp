@@ -3,7 +3,7 @@
   "stage": "M5",
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
-  "expectedExitCode": 98,
-  "expectedOutput": "100 0 0 3500 160 60 30000 12250 221 121 60001 -22661 25 -75 24465 -13777 144 3590242\r\n",
-  "expectedReason": "C# calculates in floating point and then converts through int"
+  "expectedExitCode": 108,
+  "expectedOutput": "100 0 0 3500 160 60 30000 12250 221 121 60001 32767 255 127 65535 32767 144 4066284\r\n",
+  "expectedReason": "C# calculates in floating point and then converts to the small type, which .NET 11 saturates to the range of that type (ADR-0008)"
 }

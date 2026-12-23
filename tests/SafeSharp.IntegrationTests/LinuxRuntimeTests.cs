@@ -212,8 +212,8 @@ public class LinuxRuntimeTests
         // Launcher options, program, the expected standard output, the exception of .NET, the message of the native program.
         // .NET reports EBADF as an UnauthorizedAccessException around an IOException, and EAGAIN as a sharing violation.
         // Without an exception, only the native program runs: when standard output or input is closed, the runtime of .NET
-        // opens pipes of its own, which get the free descriptor. It then fails on writing to a pipe's read end, or waits
-        // forever to read from it (ADR-0019).
+        // opens pipes of its own, which get the free descriptor. It then fails on writing to a pipe's read end. With standard
+        // input closed, .NET 10 waited forever to read from such a pipe, and .NET 11.0.1 does not start (ADR-0019).
         { ["--output", "/dev/full"], Writer, "", "System.IO.IOException: No space left on device", CannotWrite },
         { ["--close-output"], Writer, "", null, CannotWrite },
         { ["--close-input"], WriteThenRead, "start ", null, CannotRead },
