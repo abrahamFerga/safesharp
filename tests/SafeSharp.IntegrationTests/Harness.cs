@@ -107,14 +107,14 @@ internal static class ManagedOracle
 
     /// <summary>The reference assemblies of the pinned runtime, against which every managed program is compiled.</summary>
     public static string[] References => Directory.GetFiles(
-        Path.Combine(Root, "packs", "Microsoft.NETCore.App.Ref", RuntimeVersion, "ref", "net10.0"), "*.dll");
+        Path.Combine(Root, "packs", "Microsoft.NETCore.App.Ref", RuntimeVersion, "ref", "net11.0"), "*.dll");
 
     /// <summary>Compiles with the options that define the managed half of the language contract.</summary>
     public static ProcessResult Compile(string source, string output)
     {
         string[] options =
         [
-            "exec", CompilerPath, "/nologo", "/noconfig", "/nostdlib+", "/langversion:12", "/nullable:enable", "/checked-",
+            "exec", CompilerPath, "/nologo", "/noconfig", "/nostdlib+", "/langversion:15", "/nullable:enable", "/checked-",
             "/unsafe-", "/deterministic+", "/target:exe", $"/out:{output}",
             .. References.Select(r => $"/reference:{r}"),
             source,
@@ -123,7 +123,7 @@ internal static class ManagedOracle
         if (result.Succeeded)
         {
             string config = $$"""
-                { "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{RuntimeVersion}}" } } }
+                { "runtimeOptions": { "tfm": "net11.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{RuntimeVersion}}" } } }
                 """;
             File.WriteAllText(Path.ChangeExtension(output, ".runtimeconfig.json"), config);
         }

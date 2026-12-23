@@ -5,7 +5,7 @@
     anything uses them. It is the package of the .NET SDK workload pack that the laptop uses (ADR-0022).
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
     <PackageDownload Include="Microsoft.NETCore.App.Runtime.AOT.win-x64.Cross.android-arm" Version="[10.0.12]" />

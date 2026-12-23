@@ -23,7 +23,7 @@ Priority: 1) soundness of supported subset, 2) semantics/compatibility, 3) debug
 The sections for M1 to M4 describe what each milestone started with. Where the sections for M5 to M8 say something else, they apply.
 
 ## 3. Initial language surface (whitelist, expand only with tests)
-Use fixed C# language version (proposed C# 12 or later stable version recorded in ADR), nullable enabled and overflow options explicitly pinned. Prefer supported stable LTS SDK; pin exact SDK after inspecting VM. Avoid floating latest/preview settings. Explicit Program.Main entrypoint. M1 single-file single static class; later multi-file. C# keywords retain meaning.
+Use fixed C# language version (C# 15 since ADR-0020; C# 12 before), nullable enabled and overflow options explicitly pinned. Prefer supported stable LTS SDK; pin exact SDK after inspecting VM. Exception (ADR-0020): .NET 11, an STS release, because C# 15 unions need it. The syntax of C# 13 to 15 is valid C# but outside the subset (SS100) until an ADR admits it. Avoid floating latest/preview settings. Explicit Program.Main entrypoint. M1 single-file single static class; later multi-file. C# keywords retain meaning.
 
 ### M1 scalars
 - int (signed 32-bit), bool, void; literals, expressions and assignments; locals, var, primitive parameters, return.

@@ -16,7 +16,7 @@ internal static class CSharpProgram
         concurrentBuild: false);
 
     private static readonly Lazy<CSharpCompilation> Empty = new(() =>
-        CSharpCompilation.Create("Program", [], ReferenceAssemblies.Net100, Options));
+        CSharpCompilation.Create("Program", [], ReferenceAssemblies.Net110, Options));
 
     public static SyntaxTree Parse(SourceText source, string path) => CSharpSyntaxTree.ParseText(
         source,

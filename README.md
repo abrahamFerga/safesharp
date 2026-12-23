@@ -82,7 +82,7 @@ Every index, division and array length is checked, and so is every `!`. Where .N
 
 ## Requirements
 - Windows x64
-- .NET SDK 10.0.4xx
+- .NET SDK 11.0.101 (`global.json`; ADR-0020)
 - Visual Studio or Build Tools with the C++ x64 tools, and a Windows 10/11 SDK
 - LLVM 19.1.0 `opt.exe` and `llc.exe`. Found automatically if a .NET mobile workload installed them; otherwise set `SAFESHARP_LLVM_BIN`. See [ADR-0002](docs/decisions/ADR-0002-toolchain.md).
 
@@ -100,7 +100,7 @@ To run more random programs, set `SAFESHARP_FUZZ_SEED` and `SAFESHARP_FUZZ_COUNT
 
 ## Use
 ~~~powershell
-$safesharp = "src/SafeSharp.Cli/bin/Debug/net10.0/safesharp.exe"
+$safesharp = "src/SafeSharp.Cli/bin/Debug/net11.0/safesharp.exe"
 & $safesharp check examples/m1/Sum.cs
 & $safesharp emit-mir examples/m1/Sum.cs -o artifacts/sum.mir
 & $safesharp emit-llvm examples/m1/Sum.cs -o artifacts/sum.ll

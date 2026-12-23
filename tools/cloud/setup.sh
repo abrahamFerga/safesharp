@@ -9,7 +9,7 @@
 #   (CLAUDE_CODE_REMOTE=true). It installs whatever the setup script did not, restores the NuGet packages, passes
 #   PATH and DOTNET_ROOT to Claude's shell through CLAUDE_ENV_FILE, and prints a summary that Claude reads.
 #
-# Pinned versions (docs/toolchain-lock.json): .NET SDK 10.0.401 (global.json) and rustc 1.92.0 (RustOracleTests).
+# Pinned versions (docs/toolchain-lock.json): .NET SDK 11.0.101 (global.json) and rustc 1.92.0 (RustOracleTests).
 # The SDK comes from builds.dotnet.microsoft.com, which is not on the default network allowlist. Add it under
 # Network access > Limited > Allowed domains, and keep "Allow package managers" checked.
 #
@@ -20,10 +20,10 @@
 
 set -uo pipefail
 
-SDK_VERSION=10.0.401
+SDK_VERSION=11.0.101
 SDK_URL="https://builds.dotnet.microsoft.com/dotnet/Sdk/$SDK_VERSION/dotnet-sdk-$SDK_VERSION-linux-x64.tar.gz"
-# From https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json, also in docs/toolchain-lock.json.
-SDK_SHA512=51c8b999af9e8dd9998c9edc5944e19a90788862068acd38694e098889054ce8c23d4f0c5cccfa16bf187d044562359e5ee69a9f8ad0bbe913ba90311fbce25b
+# From https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json, also in docs/toolchain-lock.json.
+SDK_SHA512=295c0ef8402bc44557afca3ec502aae5cff0fd3b0311e3aa617b15b04d5346bec039012c109fc27f116ab4db2b96f3af0846d72b38dfc5fd7d1aa2c0fc2d6c06
 RUST_VERSION=1.92.0
 
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1

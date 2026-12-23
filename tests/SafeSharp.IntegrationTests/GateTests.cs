@@ -32,8 +32,8 @@ public class GateTests
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <OutputType>Exe</OutputType>
-                <TargetFramework>net10.0</TargetFramework>
-                <LangVersion>12.0</LangVersion>
+                <TargetFramework>net11.0</TargetFramework>
+                <LangVersion>15.0</LangVersion>
                 <Nullable>enable</Nullable>
                 <ImplicitUsings>disable</ImplicitUsings>
                 <CheckForOverflowUnderflow>false</CheckForOverflowUnderflow>

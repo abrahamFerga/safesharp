@@ -1,0 +1,10 @@
+{
+  "id": "csharp13_allows_ref_struct",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "C# syntax 'AllowsConstraintClause'",
+  "expectedReason": "the allows ref struct constraint (C# 13) is valid C# 15 but outside the subset (ADR-0020)"
+}

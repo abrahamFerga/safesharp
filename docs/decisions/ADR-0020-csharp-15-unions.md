@@ -1,6 +1,6 @@
 # ADR-0020: C# 15 unions and the move to .NET 11
 
-Status: proposed on 2026-12-21, not accepted. Nothing in it is implemented. It would change the language contract of [ADR-0002](ADR-0002-toolchain.md) from C# 12 to C# 15 and move the SDK pin, and it needs downloads, so it waits for the owner (see "Decisions for the owner"). It extends [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0013](ADR-0013-generics.md) and [ADR-0014](ADR-0014-nullable-owners.md), and it touches M7 of docs/04 and the tools of [ADR-0015](ADR-0015-linux-x64-target.md).
+Status: proposed on 2026-12-21. On 2026-12-23 the owner gave the go-ahead to move the pin ("Do it!"), which settles decisions 1 to 3; step 3, the move without unions, is done on Linux and waits for the full suite on Windows (see "Step 3 as carried out"). Phase 1, unions themselves, is not started, and decisions 4 to 10 are open. The text below was written before the move; where it says "today", it means SDK 10.0.401. It would change the language contract of [ADR-0002](ADR-0002-toolchain.md) from C# 12 to C# 15 and move the SDK pin, and it needs downloads, so it waits for the owner (see "Decisions for the owner"). It extends [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0013](ADR-0013-generics.md) and [ADR-0014](ADR-0014-nullable-owners.md), and it touches M7 of docs/04 and the tools of [ADR-0015](ADR-0015-linux-x64-target.md).
 
 ## Context
 On 2026-12-21 the owner said: "Our C# version should be using Native union types arrived in C# 15 (with .NET 11)".
@@ -174,6 +174,25 @@ Unchanged: `tools/linux/bootstrap.sh` (`VERSION=10.0.12`, `LLVM_VERSION=19.1.0`)
 4. Phase 1: unions of values, with their own gate (see "Test coverage"), the Native AOT check or the owner's acceptance of section 7 (decision 10), and an independent adversarial review.
 5. M7: `Option<T>` and `Result<T, E>` as unions in the library.
 6. Phase 2: unions with owners, after ADR-0021, and after M8 for lending the contents.
+
+## Step 3 as carried out (2026-12-23)
+On a Claude Code cloud VM (Ubuntu 24.04, 4 vCPU), branch `claude/adr20-step3-pin-move-10llk0`. Decision 5 as proposed: the compiler runs on `net11.0`. Decision 6: step 1 was skipped; step 3 measured the effects of C# 13 to 15 together.
+
+Measured before changing anything (step 2, Linux only):
+- SDK 11.0.101 from `dotnet-sdk-11.0.101-linux-x64.tar.gz`, SHA-512 as in the table above, read again from `11.0/releases.json` on 2026-12-23 (11.0.1 of 2026-12-08 is still the latest release). Runtime 11.0.1; `csc` 5.12.0-1.26569.104 reports C# 15.0 as its default. The NuGet package 5.12.0 is the same version but not the same commit (1324e1d against d203efb), as 5.9.0 was not the same commit as the `csc` of 10.0.401 (35d9211 against e34a38d); the rule of ADR-0002 is the version.
+- `packs/Microsoft.NETCore.App.Ref/11.0.1/ref/net11.0/System.Runtime.dll` names `UnionAttribute` and `IUnion`.
+- MCR has no SDK image of .NET 11 on Ubuntu 24.04 (`noble`), only on 26.04 (`resolute`), Alpine, Azure Linux and Nano Server. To keep the Linux host of ADR-0015, `tools/linux/Dockerfile` keeps its base image, pinned by the same digest, and adds SDK 11.0.101 from the archive above, checked by SHA-512, first on `PATH`. Not built: this VM has no Docker.
+
+What changed beyond the table:
+- The syntax allowlist checked node kinds and tokens, so two features of C# 13 and 14 passed it. The escape sequence `\e` is a `CharacterLiteralToken` like any other, and SafeSharp accepted `'\e'`; it is now rejected with SS100 "escape sequence '\e'" (not in verbatim strings, where a backslash is no escape). A user-defined compound assignment (`void operator +=(int x)`) or instance `++` (C# 14) was only rejected where it was used; the declaration of an operator without `static` is now rejected by itself ("instance operators").
+- `ReferenceAssemblies` takes the reference pack of the runtime it runs on, by exact version, not the newest pack, and fails closed with the folder it expected.
+- Eighteen negative fixtures in `tests/fixtures/negative/m7/csharp13_*`, `csharp14_*` and `csharp15_*`: each compiles with the `csc` of SDK 11.0.101 at C# 15 against `net11.0`, fails at C# 12 (CS9202 or a syntax error), and is rejected with SS100 for the construct named in its metadata. Some are rejected for a construct that the feature needs and that was outside the subset before: `partial` for partial properties and constructors, the delegate for lambda parameters with modifiers, the collection expression for its arguments, the extension block for extension indexers. Non-virtual static interface members got no fixture, because interfaces are rejected as a whole.
+- Not done: decision 7 (the Windows LLVM pack from NuGet before the move) needs Windows; the discovery of `NativeToolchain` is unchanged, as the table says. The benchmarks were not measured again.
+
+Gate, on Linux:
+- The MIR of the whole corpus: `safesharp emit-mir` on the 809 sources of `tests/fixtures`, `examples` and the benchmark programs, once with the CLI built by SDK 10.0.401 and once with the CLI built by SDK 11.0.101. 398 accepted and 411 rejected both times; every MIR file is identical byte for byte. The JSON diagnostics differ in one file, `differential/m7/names_of_the_library_in_the_program`, whose two CS0436 warnings name `System.Runtime, Version=11.0.0.0` instead of `10.0.0.0`.
+- The full suite: see docs/STATUS.md.
+- Windows: not run. Its full suite is part of the gate and must run before this is merged.
 
 ## Alternatives
 - **Stay on C# 12 and write sum types by hand**, as structs with an enum tag and one field per case. Valid C# today, without a download. But it is not what the owner asked for, and the official compiler cannot check that a `switch` handles every case.

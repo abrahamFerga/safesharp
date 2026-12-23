@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis.CSharp;
 using SafeSharp.Frontend.Roslyn;
 using SafeSharp.IR;
 
@@ -133,11 +134,48 @@ public class FrontendTests
     [Fact]
     public void Uses_the_pinned_language_version()
     {
-        // C# 13 and later features must not become available by upgrading Roslyn.
+        // Exactly C# 15 (ADR-0020), never Latest, LatestMajor, Preview or Default, so that a newer Roslyn package
+        // cannot widen the language by itself.
+        Assert.Equal(LanguageVersion.CSharp15, RoslynFrontend.SourceLanguageVersion);
+    }
+
+    [Fact]
+    public void Rejects_csharp_13_syntax_that_is_valid_csharp_15()
+    {
+        // params collections are valid C# since 13, but outside the subset (ADR-0020): the official compiler accepts
+        // them, the syntax allowlist rejects them.
         var result = RoslynFrontend.Compile("p.cs", "static class Program { static void F(params System.ReadOnlySpan<int> x) { } static int Main() { return 0; } }");
 
         Assert.Null(result.Program);
-        Assert.Equal("CS9202", Assert.Single(result.Diagnostics).Code);
+        Assert.Equal(DiagnosticCodes.UnsupportedFeature, Assert.Single(result.Diagnostics).Code);
+    }
+
+    /// <summary>The escape sequence \e of C# 13 (ADR-0020), wherever a backslash starts an escape.</summary>
+    [Theory]
+    [InlineData("""char c = '\e'; return c;""")]
+    [InlineData("""string s = "a\e"; return s.Length;""")]
+    [InlineData("""string s = "\\\e"; return s.Length;""")]
+    [InlineData("""int n = 1; string s = $"{n}\e"; return s.Length;""")]
+    public void Rejects_the_escape_sequence_e(string body)
+    {
+        var result = RoslynFrontend.Compile("p.cs", $$"""static class Program { static int Main() { {{body}} } }""");
+
+        Assert.Null(result.Program);
+        var error = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.UnsupportedFeature, @"not supported: escape sequence '\e'"), (error.Code, error.Message));
+    }
+
+    /// <summary>An escaped backslash before an e, and a backslash in a verbatim string, are no \e.</summary>
+    [Theory]
+    [InlineData("""string s = "\\e"; return s.Length;""")]
+    [InlineData("""string s = @"\e"; return s.Length;""")]
+    [InlineData("""int n = 1; string s = $@"{n}\e"; return s.Length;""")]
+    [InlineData("""char c = '\x1b'; return c;""")]
+    public void Accepts_text_that_only_looks_like_the_escape_sequence_e(string body)
+    {
+        var result = RoslynFrontend.Compile("p.cs", $$"""static class Program { static int Main() { {{body}} } }""");
+
+        Assert.Empty(result.Diagnostics.Where(d => d.Message.Contains("escape sequence", StringComparison.Ordinal)));
     }
 
     [Fact]

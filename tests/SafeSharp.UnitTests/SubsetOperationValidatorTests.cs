@@ -377,7 +377,7 @@ public class SubsetOperationValidatorTests
         var compilation = CSharpCompilation.Create(
             "Test",
             [tree],
-            ReferenceAssemblies.Net100,
+            ReferenceAssemblies.Net110,
             new CSharpCompilationOptions(OutputKind.ConsoleApplication, nullableContextOptions: NullableContextOptions.Enable));
         Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
 

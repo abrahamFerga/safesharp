@@ -315,7 +315,48 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             {
                 Unsupported($"token '{token.ValueText}'", token.GetLocation());
             }
+            else if (HasEscapeE(token))
+            {
+                Unsupported("escape sequence '\\e'", token.GetLocation());
+            }
         }
+    }
+
+    /// <summary>
+    /// The escape sequence \e of C# 13 (ADR-0020). It only spells the character U+001B, which \u001b and \x1b also give,
+    /// but C# 13 to 15 stay outside the subset, so a program cannot depend on that version through it either. A
+    /// backslash is no escape in a verbatim string.
+    /// </summary>
+    private static bool HasEscapeE(SyntaxToken token)
+    {
+        bool verbatim = token.Kind() switch
+        {
+            SyntaxKind.CharacterLiteralToken => false,
+            SyntaxKind.StringLiteralToken => token.Text.StartsWith('@'),
+            SyntaxKind.InterpolatedStringTextToken =>
+                token.Parent?.Parent is InterpolatedStringExpressionSyntax text && text.StringStartToken.Text.Contains('@'),
+            _ => true,
+        };
+        if (verbatim)
+        {
+            return false;
+        }
+
+        string source = token.Text;
+        for (int i = 0; i < source.Length - 1; i++)
+        {
+            if (source[i] == '\\')
+            {
+                if (source[i + 1] == 'e')
+                {
+                    return true;
+                }
+
+                i++; // The escaped character, which may itself be a backslash.
+            }
+        }
+
+        return false;
     }
 
     private void Visit(SyntaxNode node)
@@ -334,7 +375,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             EnumDeclarationSyntax type => VisitType("enum", type, null, Accessibility),
             MethodDeclarationSyntax method => VisitMethod(method),
             ConstructorDeclarationSyntax constructor => VisitConstructor(constructor),
-            OperatorDeclarationSyntax @operator => CheckModifiers("operator", @operator.Modifiers, MethodModifiers),
+            OperatorDeclarationSyntax @operator => VisitOperator(@operator),
             FieldDeclarationSyntax field => CheckModifiers("field", field.Modifiers, FieldModifiers),
             BasePropertyDeclarationSyntax property => VisitProperty(property),
             AccessorDeclarationSyntax accessor => CheckModifiers("accessor", accessor.Modifiers, PropertyModifiers),
@@ -433,6 +474,27 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     /// <summary>A property or indexer can return a reference, see ADR-0025. C# then allows only a get accessor.</summary>
     private bool VisitProperty(BasePropertyDeclarationSyntax property) => CheckModifiers("property", property.Modifiers, PropertyModifiers);
+
+    /// <summary>
+    /// Only static operators, as in C# 12. C# 14 added instance operators: compound assignment such as
+    /// <c>void operator +=(int x)</c>, and <c>++</c> and <c>--</c> that change their operand (ADR-0020). Their uses are
+    /// rejected too, but the declaration is rejected by itself, so that no accepted program contains one.
+    /// </summary>
+    private bool VisitOperator(OperatorDeclarationSyntax @operator)
+    {
+        if (!CheckModifiers("operator", @operator.Modifiers, MethodModifiers))
+        {
+            return false;
+        }
+
+        if (!@operator.Modifiers.Any(SyntaxKind.StaticKeyword))
+        {
+            Unsupported("instance operators", @operator.OperatorToken.GetLocation());
+            return false;
+        }
+
+        return true;
+    }
 
     private bool CheckModifiers(string what, SyntaxTokenList modifiers, FrozenSet<SyntaxKind> allowed)
     {

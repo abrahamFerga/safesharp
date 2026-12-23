@@ -1,0 +1,10 @@
+{
+  "id": "csharp14_increment_operator",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "instance operators",
+  "expectedReason": "user-defined instance ++ and -- (C# 14) are instance operators, which are outside the subset (ADR-0020)"
+}
