@@ -21,10 +21,22 @@ The owner asked on 2026-12-22 when the compiler could be written in SafeSharp it
 ### ADR-0021 (ab7fffd, ac477e6, 94e153f, 1b95072 and later)
 `List<Person>`, `Stack<Job>`, `Queue<T>`, `Dictionary<int, Account>`, `List<Person?>`, collections of collections and of arrays, `Item?[]?[]`, generic classes and methods for any type, `T?`, and `out` for objects that can be `null`. docs/01 has the rules; ADR-0021, "Implementation", has what differs from its plan. An example, `examples/m7/Workshop.cs`, keeps customers, jobs and parts in such collections.
 
+### The merge of `main` (c42613b)
+`main` moved to WP-01 (bd7979d) in the meantime: SDK 11.0.101, `net11.0`, Roslyn 5.12.0 and C# 15. It is merged into this branch, as docs/DIRECTION.md asks. There were four conflicts:
+- `CSharpProgram.cs`: the shared compilation takes the reference assemblies of .NET 11, and still creates the symbols of .NET before other threads can.
+- `SubsetOperationValidatorTests.cs`: the tests use that compilation and no longer one of their own.
+- docs/STATUS.md and docs/decisions/README.md: the lines of both sides stay.
+
+C# 13 has a constraint that did not exist in C# 12, `where T : allows ref struct`. Type parameters with it are still rejected (SS100): the fixture `csharp13_allows_ref_struct` of WP-01 covers it for a method, and I checked a class and the combination with `unmanaged` by hand.
+
+Six fixtures of the parallel implementation were the same as fixtures of this branch, `owner_type_argument_constraint_base_type`, `_class`, `_interface`, `_new`, `_notnull` and `_struct`. They are removed; `owner_type_argument_base_class_constraint` and the like stay.
+
+Everything below that is not marked otherwise ran before this merge, with SDK 10.0.401.
+
 ## Commands and results
 Environment: Ubuntu 24.04, x86_64, 4 processors, .NET SDK 10.0.401 in `/opt/dotnet-10.0.401`, rustc 1.92.0, LLVM 19.1.0 from `tools/linux/bootstrap.sh`. `$U` and `$I` are the test executables of `SafeSharp.UnitTests` and `SafeSharp.IntegrationTests`.
 
-`tools/linux/bootstrap.sh test`, on the tree of the last corrections and before the merge of WP-01: 1,244 of 1,244 unit tests passed in 2:38; of 2,178 integration tests, 2,112 passed, 0 failed and 66 were skipped, in 18:28. The skipped ones are for Windows or need an exit status that Linux cuts to 8 bits.
+`tools/linux/bootstrap.sh test`, on the tree of the last corrections and before the merge of WP-01: 1,244 of 1,244 unit tests passed in 2:38; of 2,178 integration tests, 2,112 passed, 0 failed and 66 were skipped, in 18:28. On the merged tree (c42613b), with SDK 11.0.101: 1,259 of 1,259 unit tests passed; of 2,202 integration tests, 2,136 passed, 0 failed and 66 were skipped, in 18:09. The skipped ones are for Windows or need an exit status that Linux cuts to 8 bits.
 
 CI, `gh api repos/abrahamferga/safesharp/actions/runs/<run>/jobs`:
 
@@ -101,7 +113,7 @@ The 67 fixtures that `claude/adr21-step1-generic-code-985b01-e7aluf` added or ch
 - **A missing check:** `Box<string>.Use()`, a static method of a generic class with a type argument that is not supported, was accepted. With a default value of `T` inside, it was an internal compiler error. Ordinary classes had the same gap. Corrected for both.
 - **A repeated error:** the instance for `Item?` can have another code than the generic code for the same mistake (SS209 and SS210), and both were reported. Now only that of the generic code is.
 - Four of its fixtures are rejections of what later steps allow (arrays and collections as type arguments, `List<T>` in generic code, `out T?`); here they run as on .NET. One, `owner_type_argument_replaced_by_argument`, is SS202 there and accepted here, because effects here know which types they replace: the argument frees an `Item` inside the box, and the call has loaded the box. It runs as on .NET with valgrind clean, and is now `object_field_replaced_by_argument_inside_receiver`.
-- 48 of the fixtures are taken over, 4 of them with this compiler's messages.
+- 48 of the fixtures are taken over, 4 of them with this compiler's messages. Six turned out to be the same as fixtures of this branch and are removed again, see "The merge of `main`".
 
 ### Reviews
 Two reviewers who did not write the code attacked 94e153f, see ADR-0021, "Review of the implementation". No unsafe program and no difference from .NET; one internal compiler error, three places where the library could have kept objects without a failing test, two misleading messages.
@@ -109,7 +121,7 @@ Two reviewers who did not write the code attacked 94e153f, see ADR-0021, "Review
 A third reviewer, who had not seen the code either, attacked the corrections (1b95072): about 175 programs written by hand, 9,000 generated ones, and every combination of 44 places with 84 type arguments; about 260 programs also ran natively under valgrind. No unsafe program, no wrong result, no internal error, no lost error. Five findings, all corrected with tests that failed before, and one limit that is now documented (ADR-0021, "Second round"):
 - an error that only one instance had, because generic code took `Node<T>` and `Node<int>` for different types;
 - a message about the use of an unsupported type parameter that hid the one about its declaration;
-- `out var x` with an inferred type argument rejected without reason: 114 of the reviewer's 504 combinations, now none;
+- `out var x` with an inferred type argument rejected without reason: 114 of the reviewer's 504 combinations, now none. These 114 also ran natively, at O0 and O3, with the same result as on .NET and a clean valgrind;
 - a `ref` variable that walks to a property with a field did not count as walking;
 - "only found in" in a message when the program has too many instances.
 
