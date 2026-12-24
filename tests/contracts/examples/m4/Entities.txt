@@ -1,0 +1,11 @@
+class Program
+
+  static int[] Spread(int count, int step, int limit)
+    gives its result away
+
+  static void Move(ref int position, ref int velocity, in int wall)
+
+  static int Checksum(int[] values, int seed)
+    takes 'values'
+
+  static int Main()

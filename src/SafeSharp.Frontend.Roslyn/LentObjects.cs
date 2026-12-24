@@ -39,6 +39,12 @@ internal sealed partial class MethodEffects
     /// <summary>Whether the method only has shared access to what it lends, because of <c>in</c> or <c>ref readonly</c>.</summary>
     public bool LendsOnlyShared { get; private set; }
 
+    /// <summary>
+    /// Whether the method lends exclusively, if the caller asks for it. A method that changes its object always does, and one
+    /// that only has shared access never does.
+    /// </summary>
+    public bool LendsExclusively(bool isAsked) => Lends && !LendsOnlyShared && (isAsked || IsExclusive);
+
     /// <summary>Whether the result of an expression is an object that a method lends, and not an owner.</summary>
     public bool IsLending(IOperation operation) => operation switch
     {

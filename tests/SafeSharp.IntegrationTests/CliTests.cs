@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using System.Text;
 using SafeSharp.Backend.LLVM;
 using SafeSharp.Cli;
 
@@ -25,6 +26,11 @@ public class CliTests
     [InlineData("check", "p.cs", "-o", "p.exe")]
     [InlineData("check", "p.cs", "--opt", "3")]
     [InlineData("check", "p.cs", "--diagnostics-format", "xml")]
+    [InlineData("contracts")]
+    [InlineData("contracts", "p.cs", "q.cs")]
+    [InlineData("contracts", "p.cs", "-o")]
+    [InlineData("contracts", "p.cs", "-o", "p.cs")]
+    [InlineData("contracts", "p.cs", "--opt", "0")]
     [InlineData("build", "p.cs")]
     [InlineData("build", "p.cs", "-o")]
     [InlineData("build", "p.cs", "-o", "p.cs")]
@@ -44,6 +50,8 @@ public class CliTests
     [InlineData("'build' cannot write to standard output; -o must name a file", "build", "p.cs", "-o", "-")]
     [InlineData("'-o -' and '--diagnostics-format json' would both write to standard output", "emit-mir", "p.cs", "-o", "-", "--diagnostics-format", "json")]
     [InlineData("'-o -' and '--diagnostics-format json' would both write to standard output", "emit-llvm", "p.cs", "--diagnostics-format", "json", "-o", "-")]
+    [InlineData("'contracts' and '--diagnostics-format json' would both write to standard output; name a file with -o", "contracts", "p.cs", "--diagnostics-format", "json")]
+    [InlineData("'-o -' and '--diagnostics-format json' would both write to standard output", "contracts", "p.cs", "-o", "-", "--diagnostics-format", "json")]
     [InlineData("'check' does not write an output file", "check", "p.cs", "-o", "-")]
     public void Rejects_standard_output_where_it_has_no_use(string message, params string[] arguments)
     {
@@ -113,6 +121,7 @@ public class CliTests
 
     [Theory]
     [InlineData("emit-mir")]
+    [InlineData("contracts")]
     [InlineData("emit-llvm")]
     public void Dash_writes_nothing_for_a_rejected_source(string command)
     {
@@ -186,6 +195,7 @@ public class CliTests
     /// </summary>
     [Theory]
     [InlineData("emit-mir")]
+    [InlineData("contracts")]
     [InlineData("emit-llvm")]
     public void An_error_of_standard_output_is_reported(string command)
     {
@@ -224,6 +234,58 @@ public class CliTests
         Assert.StartsWith($"error SS300: cannot write to standard output: {reason}", result.StandardError);
     }
 
+    /// <summary>A warning and the path of the source do not get into the contracts, and the lines end in the same way on both hosts.</summary>
+    [Fact]
+    public void Contracts_go_to_standard_output_or_to_a_file()
+    {
+        using var directory = new TempDirectory();
+        directory.Write("p.cs", """
+            sealed class Box { public int Value; public void Größer(int n) { int unused = 1; Value += n; } public Box Self() => this; }
+            static class Program { static int Main() => 0; static void Drop(Box box) { } }
+            """);
+        const string expected = "class Box\n\n  void Größer(int n)\n    changes its object\n\n  Box Self()\n    does not change its object\n"
+            + "    lends its result from this: exclusively if the caller changes it, otherwise shared\n\n"
+            + "class Program\n\n  static int Main()\n\n  static void Drop(Box box)\n    takes 'box'\n";
+
+        var plain = SafeSharpCli.RunInShell(directory.Root, "contracts p.cs > plain");
+        var dash = SafeSharpCli.RunInShell(directory.Root, "contracts p.cs -o - > dash");
+        var file = SafeSharpCli.RunIn(directory.Root, "contracts", "p.cs", "-o", "file", "--diagnostics-format", "json");
+        string elsewhere = Directory.CreateDirectory(directory.PathOf("elsewhere")).FullName;
+        var absolute = SafeSharpCli.RunIn(elsewhere, "contracts", directory.PathOf("p.cs"), "-o", directory.PathOf("absolute"));
+
+        Assert.All([plain, dash, file, absolute], r => Assert.Equal(0, r.ExitCode));
+        Assert.All(["plain", "dash", "file", "absolute"], f => Assert.Equal(Encoding.UTF8.GetBytes(expected), File.ReadAllBytes(directory.PathOf(f))));
+        Assert.StartsWith("p.cs(1,70): warning CS0219: ", plain.StandardError);
+        Assert.Equal((plain.StandardError, ""), (dash.StandardError, file.StandardError));
+        Assert.Equal("CS0219", Assert.Single(JsonReport.Parse(file.StandardOutput).Diagnostics).Code);
+    }
+
+    /// <summary>The same exit status and the same diagnostics as 'check', for an error of each kind, and no contracts.</summary>
+    [Theory]
+    [InlineData("static class Program { static int Main() => x; }", 1)]
+    [InlineData(Rejected, 1)]
+    [InlineData("sealed class C { } static class Program { static int Main() { var a = new C(); var b = a; var c = a; return 0; } }", 1)]
+    [InlineData(null, 3)]
+    public void Contracts_reports_what_check_reports(string? text, int exitCode)
+    {
+        using var directory = new TempDirectory();
+        if (text is not null)
+        {
+            directory.Write("p.cs", text);
+        }
+
+        var check = SafeSharpCli.RunIn(directory.Root, "check", "p.cs");
+        var contracts = SafeSharpCli.RunIn(directory.Root, "contracts", "p.cs");
+        Assert.Equal((exitCode, "", check.StandardError), (contracts.ExitCode, contracts.StandardOutput, contracts.StandardError));
+        Assert.Equal(exitCode, check.ExitCode);
+        Assert.Contains("error", check.StandardError);
+
+        var checkJson = SafeSharpCli.RunIn(directory.Root, "check", "p.cs", "--diagnostics-format", "json");
+        var contractsJson = SafeSharpCli.RunIn(directory.Root, "contracts", "p.cs", "-o", "out", "--diagnostics-format", "json");
+        Assert.Equal((exitCode, checkJson.StandardOutput, ""), (contractsJson.ExitCode, contractsJson.StandardOutput, contractsJson.StandardError));
+        Assert.False(File.Exists(directory.PathOf("out")));
+    }
+
     [Fact]
     public void Reports_a_missing_source_file()
     {
@@ -237,6 +299,7 @@ public class CliTests
 
     [Theory]
     [InlineData("emit-mir")]
+    [InlineData("contracts")]
     [InlineData("emit-llvm")]
     [InlineData("build")]
     public void Every_output_command_enforces_the_subset_and_keeps_previous_output(string command)

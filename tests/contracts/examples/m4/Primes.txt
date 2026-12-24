@@ -1,0 +1,9 @@
+class Program
+
+  static int[] Sieve(int limit)
+    gives its result away
+
+  static int CountZeros(int[] values, int first)
+    takes 'values'
+
+  static int Main()

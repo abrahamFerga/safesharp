@@ -11,6 +11,8 @@
     <Using Include="Xunit" />
     <Compile Include="../CpuLimit.cs" Link="CpuLimit.cs" />
     <None Include="../../tools/cloud/setup.sh" Link="setup.sh" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../contracts/**/*.txt" LinkBase="contracts" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/**/*.cs" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/SafeSharp.Frontend.Roslyn/SafeSharp.Frontend.Roslyn.csproj" />
     <ProjectReference Include="../../src/SafeSharp.Backend.LLVM/SafeSharp.Backend.LLVM.csproj" />
   </ItemGroup>

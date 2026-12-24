@@ -1,0 +1,7 @@
+class Program
+
+  static void Increment(scoped ref int value)
+
+  static int Read(scoped in int value)
+
+  static int Main()

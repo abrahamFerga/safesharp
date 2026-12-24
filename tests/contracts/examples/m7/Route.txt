@@ -1,0 +1,54 @@
+class Route.Program
+
+  static int Main()
+    can replace or take out: Route.Leg[], char[], int[]
+
+  static System.Collections.Generic.List<int>? Search(in Route.Map map, int start, int end, out int visited)
+    borrows 'map' shared
+    can replace or take out: int[]
+    gives its result away
+
+  static void Describe(in Route.Map map, in System.Collections.Generic.List<int> route)
+    borrows 'map' shared
+    borrows 'route' shared
+    can replace or take out: Route.Leg[]
+
+readonly struct Route.Leg
+
+  Leg(Route.Direction direction, int length)
+
+class Route.Map
+
+  int Size { get; }
+    does not change its object
+
+  static Route.Map Read()
+    can replace or take out: char[], int[]
+    gives its result away
+
+  int Find(char wanted)
+    does not change its object
+
+  int Neighbor(int place, Route.Direction direction)
+    does not change its object
+
+  bool CanStep(int from, int to)
+    does not change its object
+
+  Route.Direction DirectionOf(int from, int to)
+    does not change its object
+
+  static Route.Direction Opposite(Route.Direction direction)
+
+  static char LetterOf(Route.Direction direction)
+
+  void Draw(in System.Collections.Generic.List<int> route)
+    does not change its object
+    borrows 'route' shared
+    can replace or take out: char[]
+
+  int HeightOf(int place)
+    does not change its object
+
+  Map()
+    is not in the source: gives the fields their values

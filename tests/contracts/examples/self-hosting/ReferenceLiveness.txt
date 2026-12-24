@@ -1,0 +1,146 @@
+class SelfHosting.Program
+
+  static int Main()
+    can replace or take out: SelfHosting.Block[], SelfHosting.Edge[], SelfHosting.LocalSet, SelfHosting.Local[], SelfHosting.NewBlock, SelfHosting.Statement[], int[]
+
+class SelfHosting.Method
+
+  static SelfHosting.Method Read(ref SelfHosting.Input input)
+    borrows 'input' exclusively
+    can replace or take out: SelfHosting.Block[], SelfHosting.Local[], SelfHosting.Statement[], int[]
+    gives its result away
+
+  void ReadStatement(ref SelfHosting.Input input)
+    changes its object
+    borrows 'input' exclusively
+    can replace or take out: SelfHosting.Statement[], int[]
+
+  void ReadTerminator(ref SelfHosting.Input input, int firstStatement, int blocks)
+    changes its object
+    borrows 'input' exclusively
+    can replace or take out: SelfHosting.Block[], int[]
+
+  static int ReadLocals(ref SelfHosting.Input input, ref System.Collections.Generic.List<int> destination, int locals)
+    borrows 'input' exclusively
+    borrows 'destination' exclusively
+    can replace or take out: int[]
+
+  Method()
+    is not in the source: gives the fields their values
+
+class SelfHosting.Effects
+
+  Effects()
+    is not in the source: gives the fields their values
+
+class SelfHosting.LocalSet
+
+  LocalSet(int locals)
+
+  int Count { get; set; }
+    is a field
+
+  bool Contains(int local)
+    does not change its object
+
+  void Add(int local)
+    changes its object
+
+  void Remove(int local)
+    changes its object
+
+  void AddTo(ref SelfHosting.LocalSet other)
+    does not change its object
+    borrows 'other' exclusively
+
+  void PrintEnds()
+    does not change its object
+
+class SelfHosting.NewBlock
+
+  void Print()
+    does not change its object
+
+  NewBlock()
+    is not in the source: gives the fields their values
+
+class SelfHosting.MethodAnalysis
+
+  MethodAnalysis(SelfHosting.Method method)
+    takes 'method'
+    can replace or take out: SelfHosting.LocalSet
+
+  void Run()
+    changes its object
+    can replace or take out: SelfHosting.Edge[], SelfHosting.LocalSet, SelfHosting.NewBlock, int[]
+
+  void Print()
+    does not change its object
+
+  bool IsTracked(int local)
+    does not change its object
+
+  void FindHolds()
+    changes its object
+
+  void Solve()
+    changes its object
+    can replace or take out: SelfHosting.Edge[], SelfHosting.LocalSet, int[]
+
+  static void Visit(ref SelfHosting.LocalSet live, in SelfHosting.Effects effects)
+    borrows 'live' exclusively
+    borrows 'effects' shared
+
+  SelfHosting.LocalSet LiveAfter(SelfHosting.Block block)
+    does not change its object
+    gives its result away
+
+  SelfHosting.NewBlock InsertEnds(int index)
+    changes its object
+    can replace or take out: SelfHosting.LocalSet, SelfHosting.NewBlock, int[]
+    gives its result away
+
+  int Redirect(int successor, in SelfHosting.LocalSet atEnd)
+    changes its object
+    borrows 'atEnd' shared
+    can replace or take out: SelfHosting.LocalSet, SelfHosting.NewBlock, int[]
+
+  SelfHosting.Effects EffectsOfStatement(SelfHosting.Statement statement)
+    does not change its object
+    can replace or take out: int[]
+    gives its result away
+
+  SelfHosting.Effects EffectsOfTerminator(SelfHosting.Block block)
+    does not change its object
+    can replace or take out: int[]
+    gives its result away
+
+  void AddUses(ref SelfHosting.Effects effects, int first, int count)
+    does not change its object
+    borrows 'effects' exclusively
+    can replace or take out: int[]
+
+class SelfHosting.Input
+
+  bool HasFailed { get; set; }
+    is a field
+
+  void Fail()
+    changes its object
+
+  bool ReadBool()
+    changes its object
+
+  int Read(int limit)
+    changes its object
+
+  bool IsAtEnd()
+    changes its object
+
+  void SkipSpace()
+    changes its object
+
+  static bool IsSpace(int c)
+
+  Input()
+    is not in the source: gives the fields their values

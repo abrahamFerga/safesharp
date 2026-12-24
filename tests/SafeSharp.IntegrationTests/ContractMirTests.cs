@@ -1,0 +1,113 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
+using SafeSharp.Frontend.Roslyn;
+using SafeSharp.IR;
+
+namespace SafeSharp.IntegrationTests;
+
+/// <summary>
+/// The MIR of a method has the signature that its callers are checked against. The printed contract must say the same, for
+/// every method of every accepted fixture and example, and for the methods of the library that they use. What a method can
+/// replace is not in MIR.
+/// </summary>
+public class ContractMirTests
+{
+    private const string Both = "exclusively if the caller changes it, otherwise shared";
+
+    [Fact]
+    public void Contracts_say_what_the_signatures_in_mir_say()
+    {
+        string[] sources =
+        [
+            .. new[] { "fixtures", "examples" }
+                .SelectMany(d => Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, d), "*.cs", SearchOption.AllDirectories))
+                .Order(StringComparer.Ordinal),
+        ];
+        int programs = 0, methods = 0, lending = 0;
+        Load.ForEach(sources, source =>
+        {
+            byte[] text = File.ReadAllBytes(source);
+            if (RoslynFrontend.Compile(source, text).Program is null)
+            {
+                return;
+            }
+
+            var tree = CSharpProgram.Parse(SourceText.From(text, text.Length), source);
+            var compilation = CSharpProgram.Create(tree);
+            var sink = new DiagnosticSink(source);
+            var valid = SubsetValidation.Run(compilation, tree, sink)!;
+            var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
+            var lowered = RoslynFrontend.LowerMethods(symbols, sink);
+            foreach (var (instance, mir) in symbols.Methods.Zip(lowered))
+            {
+                string[] printed =
+                [
+                    .. ProgramContracts.Describe(instance.Method.OriginalDefinition, symbols.Effects.Of(instance.Method))
+                        .Where(l => !l.StartsWith("can replace", StringComparison.Ordinal)),
+                ];
+                string[] expected = [.. FromMir(instance, mir, isBoth: printed.Any(l => l.EndsWith(Both, StringComparison.Ordinal)))];
+                Assert.True(expected.SequenceEqual(printed), $"{source}, {mir.Name}:\nMIR: {string.Join("; ", expected)}\ncontract: {string.Join("; ", printed)}");
+                Interlocked.Increment(ref methods);
+                Interlocked.Add(ref lending, mir.ReturnType.IsLent ? 1 : 0);
+            }
+
+            Interlocked.Increment(ref programs);
+        });
+
+        TestContext.Current.SendDiagnosticMessage($"contracts: {programs} programs, {methods} methods, {lending} of them lend");
+        Assert.True(programs > 300 && methods > 2_000 && lending > 100, $"{programs} programs, {methods} methods, {lending} of them lend");
+    }
+
+    /// <param name="isBoth">Whether MIR has one method for each way to lend. The exclusive one then also borrows its object exclusively.</param>
+    private static IEnumerable<string> FromMir(MethodInstance instance, MirMethod mir, bool isBoth)
+    {
+        var parameters = mir.Locals.Skip(1).Take(mir.ParameterCount).ToArray();
+        bool hasThis = parameters.Length > instance.Method.Parameters.Length;
+        if (hasThis)
+        {
+            bool isExclusive = parameters[0].Type.Kind == MirTypeKind.ExclusiveReference;
+            if (isBoth)
+            {
+                Assert.Equal(instance.LendsExclusively, isExclusive);
+                isExclusive = false;
+            }
+
+            yield return $"{(isExclusive ? "changes" : "does not change")} its {(instance.Method.ContainingType.IsValueType ? "struct" : "object")}";
+        }
+
+        foreach (var (parameter, symbol) in parameters.Skip(hasThis ? 1 : 0).Zip(instance.Method.Parameters))
+        {
+            if (parameter.Type.IsOwner)
+            {
+                yield return $"takes '{parameter.Name}'";
+            }
+            else if (parameter.Type is { IsReference: true, Referent.IsOwner: true })
+            {
+                yield return symbol.RefKind == RefKind.Out ? $"hands out '{parameter.Name}'"
+                    : $"borrows '{parameter.Name}' {(parameter.Type.Kind == MirTypeKind.ExclusiveReference ? "exclusively" : "shared")}";
+            }
+        }
+
+        if (instance.Method.MethodKind == MethodKind.Constructor)
+        {
+            yield break;
+        }
+
+        string[] from = [.. parameters.Where(p => p.Type.IsReference && !p.IsScoped).Select(p => p.Name == "this" ? "this" : $"'{p.Name}'")];
+        string sources = from.Length == 0 ? "" : $" from {string.Join(", ", from[..^1])}{(from.Length > 1 ? " or " : "")}{from[^1]}";
+        bool returnsExclusive = mir.ReturnType.Kind == MirTypeKind.ExclusiveReference;
+        if (mir.ReturnType.IsLent)
+        {
+            Assert.Equal(instance.LendsExclusively, returnsExclusive);
+            yield return $"lends its result{sources}: {(isBoth ? Both : returnsExclusive ? "exclusively" : "shared")}";
+        }
+        else if (mir.ReturnType.IsReference)
+        {
+            yield return $"returns {(returnsExclusive ? "an exclusive" : "a shared")} reference{sources}";
+        }
+        else if (mir.ReturnType.IsOwner)
+        {
+            yield return "gives its result away";
+        }
+    }
+}

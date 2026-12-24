@@ -1,0 +1,77 @@
+class Workshop.Program
+
+  static int Main()
+    can replace or take out: Workshop.Customer, Workshop.Customer?[], Workshop.Job, Workshop.Job?[], Workshop.Place<Workshop.Job>, Workshop.Place<Workshop.Job>?[], int[]
+
+class Workshop.Job
+
+  Job(int number, int customer, int hours)
+
+class Workshop.Customer
+
+  Customer()
+    is not in the source: gives the fields their values
+
+class Workshop.Place<T>
+
+  bool IsEmpty { get; }
+    if T is an object:
+      does not change its object
+
+  T? Content { get; }
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+
+  void Put(T content)
+    if T is an object:
+      changes its object
+      takes 'content'
+      can replace or take out: T
+
+  T? Take()
+    if T is an object:
+      changes its object
+      can replace or take out: T
+      gives its result away
+
+class Workshop.Shop
+
+  Shop(int mechanics)
+    can replace or take out: Workshop.Place<Workshop.Job>, Workshop.Place<Workshop.Job>?[]
+
+  int Open { get; }
+    does not change its object
+
+  void Register(int customer)
+    changes its object
+    can replace or take out: Workshop.Customer, Workshop.Customer?[], int[]
+
+  void Bring(int customer, int hours)
+    changes its object
+    can replace or take out: Workshop.Job, Workshop.Job?[]
+
+  void Work(int hours)
+    changes its object
+    can replace or take out: Workshop.Job, Workshop.Job?[]
+
+  void Reopen()
+    changes its object
+    can replace or take out: Workshop.Job, Workshop.Job?[]
+
+  void Pay(int customer)
+    changes its object
+    can replace or take out: Workshop.Customer, Workshop.Job, Workshop.Job?[]
+
+  void Report()
+    does not change its object
+
+  void Finish(int mechanic)
+    changes its object
+    can replace or take out: Workshop.Job, Workshop.Job?[]
+
+class Workshop.Input
+
+  static bool TryReadWord(out char first)
+
+  static int ReadNumber()

@@ -1,0 +1,43 @@
+class Measurements.Program
+
+  static void Main()
+    can replace or take out: Measurements.Change[], double[]
+
+class Measurements.Series
+
+  int Add(double value)
+    changes its object
+    can replace or take out: Measurements.Change[], double[]
+
+  bool TryRemove(int number)
+    changes its object
+    can replace or take out: Measurements.Change[]
+
+  bool TryUndo()
+    changes its object
+    can replace or take out: double[]
+
+  void Report()
+    does not change its object
+
+  static void Write(double value)
+
+  int PositionOf(double value)
+    does not change its object
+
+  Series()
+    is not in the source: gives the fields their values
+
+class Measurements.Input
+
+  bool SkipSpace()
+    changes its object
+
+  char Next()
+    changes its object
+
+  double ReadNumber()
+    changes its object
+
+  Input()
+    is not in the source: gives the fields their values

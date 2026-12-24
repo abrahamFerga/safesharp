@@ -102,6 +102,7 @@ To run more random programs, set `SAFESHARP_FUZZ_SEED` and `SAFESHARP_FUZZ_COUNT
 ~~~powershell
 $safesharp = "src/SafeSharp.Cli/bin/Debug/net11.0/safesharp.exe"
 & $safesharp check examples/m1/Sum.cs
+& $safesharp contracts examples/m8/Warehouse.cs   # what each method changes, takes and lends
 & $safesharp emit-mir examples/m1/Sum.cs -o artifacts/sum.mir
 & $safesharp emit-llvm examples/m1/Sum.cs -o artifacts/sum.ll
 & $safesharp emit-mir examples/m1/Sum.cs -o -   # to standard output; also emit-llvm
@@ -111,7 +112,7 @@ $safesharp = "src/SafeSharp.Cli/bin/Debug/net11.0/safesharp.exe"
 "1 + 2 * 3" | & artifacts/calculator.exe
 ~~~
 
-The output directory must exist.
+The output directory must exist. [docs/contracts.md](docs/contracts.md) describes the output of `contracts`.
 
 ## Benchmarks
 [docs/benchmarks.md](docs/benchmarks.md) has preliminary measurements against .NET and Rust, with their limits. To repeat them on an otherwise idle machine:
@@ -132,7 +133,7 @@ Roslyn parses and type-checks the source. Two allowlists, one over syntax and on
 | `SafeSharp.Cli` | Command line |
 
 ## Documentation
-[Status](docs/STATUS.md) · [Direction](docs/DIRECTION.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
+[Status](docs/STATUS.md) · [Direction](docs/DIRECTION.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Contracts](docs/contracts.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
 
 ## License
 [MIT](LICENSE). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

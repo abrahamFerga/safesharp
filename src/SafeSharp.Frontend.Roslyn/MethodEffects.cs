@@ -22,7 +22,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     public bool IsExclusive { get; private set; }
 
     /// <summary>What the method can store in, or move out of, places that its caller can see.</summary>
-    private ReplacedOwners Replaced { get; set; } = new();
+    public ReplacedOwners Replaced { get; set; } = new();
 
     /// <summary>Finds the effects of all methods that can call each other.</summary>
     public static void Infer(IReadOnlyCollection<MethodEffects> methods)

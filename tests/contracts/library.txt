@@ -1,0 +1,628 @@
+class System.Collections.Generic.Dictionary<TKey, TValue> where TKey : unmanaged
+
+  Dictionary()
+
+  Dictionary(int capacity)
+
+  int Count { get; }
+    does not change its object
+
+  int LoopEnd { get; }
+    does not change its object
+
+  TValue this[TKey key] { get; }
+    if TValue is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TValue is a value:
+      does not change its object
+
+  TValue this[TKey key] { set; }
+    if TValue is an object:
+      changes its object
+      takes 'value'
+      can replace or take out: TKey[], TValue, TValue?[], int[]
+    if TValue is a value:
+      changes its object
+      can replace or take out: TKey[], TValue?[], int[]
+
+  void Add(TKey key, TValue value)
+    if TValue is an object:
+      changes its object
+      takes 'value'
+      can replace or take out: TKey[], TValue, TValue?[], int[]
+    if TValue is a value:
+      changes its object
+      can replace or take out: TKey[], TValue?[], int[]
+
+  bool TryAdd(TKey key, TValue value)
+    if TValue is an object:
+      changes its object
+      takes 'value'
+      can replace or take out: TKey[], TValue, TValue?[], int[]
+    if TValue is a value:
+      changes its object
+      can replace or take out: TKey[], TValue?[], int[]
+
+  bool ContainsKey(TKey key)
+    does not change its object
+
+  bool TryGetValue(TKey key, out TValue? value)
+    if TValue is an object: no program can use it
+    if TValue is a value:
+      does not change its object
+
+  bool Remove(TKey key)
+    if TValue is an object:
+      changes its object
+      can replace or take out: TValue
+    if TValue is a value:
+      changes its object
+
+  bool Remove(TKey key, out TValue? value)
+    if TValue is an object:
+      changes its object
+      hands out 'value'
+      can replace or take out: TValue
+    if TValue is a value:
+      changes its object
+
+  void Clear()
+    if TValue is an object:
+      changes its object
+      can replace or take out: TValue
+    if TValue is a value:
+      changes its object
+
+  bool HasItemAt(int position)
+    does not change its object
+
+  System.Collections.Generic.KeyValuePair<TKey, TValue> ItemAt(int position)
+    if TValue is an object: no program can use it
+    if TValue is a value:
+      does not change its object
+
+  TKey KeyAt(int position)
+    does not change its object
+
+  TValue ValueAt(int position)
+    if TValue is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TValue is a value:
+      does not change its object
+
+  void Insert(TKey key, TValue value)
+    if TValue is an object:
+      changes its object
+      takes 'value'
+      can replace or take out: TKey[], TValue, TValue?[], int[]
+    if TValue is a value:
+      changes its object
+      can replace or take out: TKey[], TValue?[], int[]
+
+class SafeSharp.Library.Failure
+
+  static void ArgumentOutOfRange()
+
+  static void InvalidArgument()
+
+  static void EmptyCollection()
+
+  static void KeyNotFound()
+
+  static void ArithmeticOverflow()
+
+  static void NotANumber()
+
+class SafeSharp.Library.Growth
+
+  static int Next(int length, int needed)
+
+class System.Collections.Generic.HashSet<T> where T : unmanaged
+
+  HashSet()
+
+  HashSet(int capacity)
+
+  int Count { get; }
+    does not change its object
+
+  int LoopEnd { get; }
+    does not change its object
+
+  bool Add(T item)
+    changes its object
+    can replace or take out: T[], int[]
+
+  bool Contains(T item)
+    does not change its object
+
+  bool Remove(T item)
+    changes its object
+
+  void Clear()
+    changes its object
+
+  bool HasItemAt(int position)
+    does not change its object
+
+  T ItemAt(int position)
+    does not change its object
+
+readonly struct System.Collections.Generic.KeyValuePair<TKey, TValue>
+
+  KeyValuePair(TKey key, TValue value)
+    if TKey is an object and TValue is an object: no program can use it
+    if TKey is an object and TValue is a value: no program can use it
+    if TKey is a value and TValue is an object: no program can use it
+    if TKey is a value and TValue is a value: nothing
+
+  TKey Key { get; }
+    if TKey is an object and TValue is an object: no program can use it
+    if TKey is an object and TValue is a value: no program can use it
+    if TKey is a value and TValue is an object: no program can use it
+    if TKey is a value and TValue is a value:
+      does not change its struct
+
+  TValue Value { get; }
+    if TKey is an object and TValue is an object: no program can use it
+    if TKey is an object and TValue is a value: no program can use it
+    if TKey is a value and TValue is an object: no program can use it
+    if TKey is a value and TValue is a value:
+      does not change its struct
+
+class System.Collections.Generic.List<T>
+
+  List()
+
+  List(int capacity)
+
+  int Count { get; }
+    does not change its object
+
+  int Capacity { get; }
+    does not change its object
+
+  int Capacity { set; }
+    if T is an object:
+      changes its object
+      can replace or take out: T, T?[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[]
+
+  T this[int index] { get; }
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
+
+  T this[int index] { set; }
+    if T is an object:
+      changes its object
+      takes 'value'
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  void Add(T item)
+    if T is an object:
+      changes its object
+      takes 'item'
+      can replace or take out: T, T?[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[]
+
+  void Insert(int index, T item)
+    if T is an object:
+      changes its object
+      takes 'item'
+      can replace or take out: T, T?[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[]
+
+  void RemoveAt(int index)
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  void RemoveRange(int index, int count)
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  void Clear()
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  void Reverse()
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  bool Contains(T item)
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+
+  int IndexOf(T item)
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+
+  int LastIndexOf(T item)
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+
+  bool Remove(T item)
+    if T is an object: no program can use it
+    if T is a value:
+      changes its object
+
+  void Sort()
+    if T is an object: no program can use it
+    if T is a value:
+      changes its object
+
+  T[] ToArray()
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+      gives its result away
+
+  int EnsureCapacity(int capacity)
+    if T is an object:
+      changes its object
+      can replace or take out: T, T?[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[]
+
+  void TrimExcess()
+    if T is an object:
+      changes its object
+      can replace or take out: T, T?[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[]
+
+  T ItemAt(int position)
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
+
+  void Grow(int capacity)
+    if T is an object:
+      changes its object
+      can replace or take out: T, T?[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[]
+
+class System.Math
+
+  static sbyte Abs(sbyte value)
+
+  static short Abs(short value)
+
+  static int Abs(int value)
+
+  static long Abs(long value)
+
+  static float Abs(float value)
+
+  static double Abs(double value)
+
+  static sbyte Min(sbyte val1, sbyte val2)
+
+  static byte Min(byte val1, byte val2)
+
+  static short Min(short val1, short val2)
+
+  static ushort Min(ushort val1, ushort val2)
+
+  static int Min(int val1, int val2)
+
+  static uint Min(uint val1, uint val2)
+
+  static long Min(long val1, long val2)
+
+  static ulong Min(ulong val1, ulong val2)
+
+  static float Min(float val1, float val2)
+
+  static double Min(double val1, double val2)
+
+  static sbyte Max(sbyte val1, sbyte val2)
+
+  static byte Max(byte val1, byte val2)
+
+  static short Max(short val1, short val2)
+
+  static ushort Max(ushort val1, ushort val2)
+
+  static int Max(int val1, int val2)
+
+  static uint Max(uint val1, uint val2)
+
+  static long Max(long val1, long val2)
+
+  static ulong Max(ulong val1, ulong val2)
+
+  static float Max(float val1, float val2)
+
+  static double Max(double val1, double val2)
+
+  static sbyte Clamp(sbyte value, sbyte min, sbyte max)
+
+  static byte Clamp(byte value, byte min, byte max)
+
+  static short Clamp(short value, short min, short max)
+
+  static ushort Clamp(ushort value, ushort min, ushort max)
+
+  static int Clamp(int value, int min, int max)
+
+  static uint Clamp(uint value, uint min, uint max)
+
+  static long Clamp(long value, long min, long max)
+
+  static ulong Clamp(ulong value, ulong min, ulong max)
+
+  static float Clamp(float value, float min, float max)
+
+  static double Clamp(double value, double min, double max)
+
+  static int Sign(sbyte value)
+
+  static int Sign(short value)
+
+  static int Sign(int value)
+
+  static int Sign(long value)
+
+  static int Sign(float value)
+
+  static int Sign(double value)
+
+  static double Truncate(double d)
+
+  static double Floor(double d)
+
+  static double Ceiling(double a)
+
+  static double Round(double a)
+
+class System.Collections.Generic.Queue<T>
+
+  Queue()
+
+  Queue(int capacity)
+
+  int Count { get; }
+    does not change its object
+
+  void Enqueue(T item)
+    if T is an object:
+      changes its object
+      takes 'item'
+      can replace or take out: T, T?[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[]
+
+  T Dequeue()
+    if T is an object:
+      changes its object
+      can replace or take out: T
+      gives its result away
+    if T is a value:
+      changes its object
+
+  T Peek()
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
+
+  bool TryDequeue(out T? result)
+    if T is an object:
+      changes its object
+      hands out 'result'
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  bool TryPeek(out T? result)
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+
+  void Clear()
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  bool Contains(T item)
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+
+  T[] ToArray()
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+      gives its result away
+
+  T ItemAt(int position)
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
+
+  int IndexOf(int position)
+    does not change its object
+
+class SafeSharp.Library.Slot
+
+  static T? Take<T>(ref T? slot)
+    if T is an object:
+      borrows 'slot' exclusively
+      can replace or take out: T
+      gives its result away
+    if T is a value: nothing
+
+class System.Collections.Generic.Stack<T>
+
+  Stack()
+
+  Stack(int capacity)
+
+  int Count { get; }
+    does not change its object
+
+  void Push(T item)
+    if T is an object:
+      changes its object
+      takes 'item'
+      can replace or take out: T, T?[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[]
+
+  T Pop()
+    if T is an object:
+      changes its object
+      can replace or take out: T
+      gives its result away
+    if T is a value:
+      changes its object
+
+  T Peek()
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
+
+  bool TryPop(out T? result)
+    if T is an object:
+      changes its object
+      hands out 'result'
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  bool TryPeek(out T? result)
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+
+  void Clear()
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  bool Contains(T item)
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+
+  T[] ToArray()
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+      gives its result away
+
+  T ItemAt(int position)
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
+
+class SafeSharp.Library.Table<T> where T : unmanaged
+
+  Table(int capacity)
+
+  int Count { get; }
+    does not change its object
+
+  int Capacity { get; }
+    does not change its object
+
+  int End { get; }
+    does not change its object
+
+  T KeyAt(int position)
+    does not change its object
+
+  bool IsUsed(int position)
+    does not change its object
+
+  int Find(T key)
+    does not change its object
+
+  int Add(T key)
+    changes its object
+    can replace or take out: T[], int[]
+
+  int Remove(T key)
+    changes its object
+
+  void Clear()
+    changes its object
+
+  static int FreeMark(int next)
+
+  static int ChainsFor(int capacity)
+
+  int ChainOf(T key)
+    does not change its object
+
+  void Grow()
+    changes its object
+    can replace or take out: T[], int[]
+
+class SafeSharp.Library.Values
+
+  static bool IsOwner<T>()
+
+  static bool AreEqual<T>(T left, T right)
+    if T is an object:
+      takes 'left'
+      takes 'right'
+    if T is a value: nothing
+
+  static ulong Hash<T>(T value)
+    if T is an object:
+      takes 'value'
+    if T is a value: nothing
+
+  static bool IsLess<T>(T left, T right)
+    if T is an object:
+      takes 'left'
+      takes 'right'
+    if T is a value: nothing

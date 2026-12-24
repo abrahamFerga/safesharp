@@ -1,0 +1,76 @@
+class Calculator.Program
+
+  static int Main()
+    can replace or take out: char[]
+
+  static bool ReadLine(ref Calculator.TextBuffer line)
+    borrows 'line' exclusively
+    can replace or take out: char[]
+
+  static string Describe(Calculator.ParseError error)
+
+class Calculator.TextBuffer
+
+  TextBuffer(int capacity)
+
+  int Length { get; set; }
+    is a field
+
+  char this[int index] { get; }
+    does not change its object
+
+  void Clear()
+    changes its object
+
+  void Append(char character)
+    changes its object
+    can replace or take out: char[]
+
+readonly struct Calculator.Token
+
+  Token(Calculator.TokenKind kind, long value, int column)
+
+  bool Is(char character)
+    does not change its struct
+
+class Calculator.Tokenizer
+
+  static Calculator.Token[] Tokenize(in Calculator.TextBuffer text)
+    borrows 'text' shared
+    gives its result away
+
+  static bool IsDigit(char character)
+
+  static bool IsOperator(char character)
+
+class Calculator.Parser
+
+  Parser(Calculator.Token[] tokens)
+    takes 'tokens'
+
+  Calculator.ParseError Error { get; set; }
+    is a field
+
+  int ErrorColumn { get; set; }
+    is a field
+
+  Calculator.Token Current { get; }
+    does not change its object
+
+  long ParseAll()
+    changes its object
+
+  long ParseSum()
+    changes its object
+
+  long ParseProduct()
+    changes its object
+
+  long ParseFactor()
+    changes its object
+
+  bool Accept(char character)
+    changes its object
+
+  void Fail(Calculator.ParseError error)
+    changes its object

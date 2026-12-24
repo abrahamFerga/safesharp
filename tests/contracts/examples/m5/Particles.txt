@@ -1,0 +1,33 @@
+struct Particles.Vector
+
+  Vector(double x, double y, double z)
+
+  readonly double LengthSquared { get; }
+    does not change its struct
+
+  static Particles.Vector operator +(Particles.Vector a, Particles.Vector b)
+
+  static Particles.Vector operator -(Particles.Vector a, Particles.Vector b)
+
+  static Particles.Vector operator *(Particles.Vector a, double factor)
+
+class Particles.Simulation
+
+  Simulation(int count, ulong seed)
+
+  double Energy { get; }
+    does not change its object
+
+  void Step(double time)
+    changes its object
+
+struct Particles.Random
+
+  Random(ulong seed)
+
+  double Next()
+    changes its struct
+
+class Particles.Program
+
+  static void Main()

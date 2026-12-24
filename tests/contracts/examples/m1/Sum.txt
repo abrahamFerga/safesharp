@@ -1,0 +1,5 @@
+class Program
+
+  static int Sum(int n)
+
+  static int Main()
