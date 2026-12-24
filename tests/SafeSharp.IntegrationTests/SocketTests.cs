@@ -133,7 +133,10 @@ public class SocketTests
         string file = directory.Write("Program.cs", Program);
         string assembly = directory.PathOf("program.dll");
         Assert.Equal("", ManagedOracle.Compile(file, assembly).AllOutput);
-        const string Expected = """
+
+        // What .NET reports for 20 MB that nobody reads. Linux takes a part of them, Windows takes them all at once.
+        string isWritten = OperatingSystem.IsWindows() ? "True 0" : "False 4";
+        string expected = $"""
             second: True 3
             no client: True 4
             port
@@ -154,7 +157,7 @@ public class SocketTests
             w 0 0
               write failed: 5, again: True 0
             b 0 0
-              wrote all: False 4
+              wrote all: {isWritten}
             c 0 0
             e 0 0
               read 5000000, sum 4069826648, error 0
@@ -162,10 +165,10 @@ public class SocketTests
             again: True 0
 
             """;
-        Assert.Equal(Expected, Run(ManagedOracle.DotNet, "exec", assembly));
+        Assert.Equal(expected, Run(ManagedOracle.DotNet, "exec", assembly));
         foreach (int level in new[] { 0, 3 })
         {
-            Assert.Equal(Expected, Run(SafeSharpCli.Build(file, directory.PathOf(HostTarget.Executable($"program{level}")), level)));
+            Assert.Equal(expected, Run(SafeSharpCli.Build(file, directory.PathOf(HostTarget.Executable($"program{level}")), level)));
         }
     }
 
