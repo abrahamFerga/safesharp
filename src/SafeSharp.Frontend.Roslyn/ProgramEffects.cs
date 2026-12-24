@@ -58,6 +58,13 @@ internal sealed class ProgramEffects
     /// <param name="method">With type arguments. A type parameter stands for itself.</param>
     public bool IsExclusive(IMethodSymbol method) => Find(method) is { IsExclusive: true };
 
+    /// <summary>
+    /// Everything that was inferred, by the definition of the method: once for each set of type parameters that stand for
+    /// owners, see <see cref="OwnersOf"/>.
+    /// </summary>
+    public ILookup<ISymbol, (string Owners, MethodEffects Effects)> ByDefinition() =>
+        _methods.ToLookup(m => m.Key.Definition, m => (m.Key.Owners, m.Value), SymbolEqualityComparer.Default);
+
     /// <param name="method">One that has code, with type arguments. A type parameter stands for itself.</param>
     public MethodEffects Of(IMethodSymbol method) => Find(method) ?? throw new InvalidOperationException($"'{method}' has no code.");
 

@@ -1,0 +1,68 @@
+class WordCount.Program
+
+  static void Main()
+    can replace or take out: WordCount.Entry[], char[], int[]
+
+  static bool IsLetter(int character)
+
+  static char ToLower(char character)
+
+class WordCount.List<T> where T : unmanaged
+
+  int Count { get; set; }
+    is a field
+
+  T this[int index] { get; }
+    does not change its object
+
+  T this[int index] { set; }
+    changes its object
+
+  void Clear()
+    changes its object
+
+  void Add(T item)
+    changes its object
+    can replace or take out: T[]
+
+  List()
+    is not in the source: gives the fields their values
+
+class WordCount.WordTable
+
+  int Total { get; set; }
+    is a field
+
+  int Distinct { get; }
+    does not change its object
+
+  void Count(in WordCount.List<char> word)
+    changes its object
+    borrows 'word' shared
+    can replace or take out: WordCount.Entry[], char[], int[]
+
+  int CountOf(int index)
+    does not change its object
+
+  void WriteWord(int index)
+    does not change its object
+
+  int TakeMostFrequent()
+    changes its object
+
+  void Grow()
+    changes its object
+    can replace or take out: int[]
+
+  int BucketOf(uint hash)
+    does not change its object
+
+  bool IsEqual(in WordCount.Entry entry, in WordCount.List<char> word)
+    does not change its object
+    borrows 'word' shared
+
+  static uint HashOf(in WordCount.List<char> word)
+    borrows 'word' shared
+
+  WordTable()
+    is not in the source: gives the fields their values

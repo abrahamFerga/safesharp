@@ -1,0 +1,81 @@
+class SearchTree.Program
+
+  static int Main()
+    can replace or take out: SearchTree.Node
+
+class SearchTree.Tree
+
+  int Count { get; set; }
+    is a field
+
+  int Height { get; }
+    does not change its object
+
+  void Set(long key, long value)
+    changes its object
+    can replace or take out: SearchTree.Node
+
+  bool TryFind(long key, out long value)
+    does not change its object
+
+  bool Remove(long key)
+    changes its object
+    can replace or take out: SearchTree.Node
+
+  void Write()
+    does not change its object
+
+  static bool Insert(ref SearchTree.Node? place, long key, long value)
+    borrows 'place' exclusively
+    can replace or take out: SearchTree.Node
+
+  static bool Remove(ref SearchTree.Node? place, long key)
+    borrows 'place' exclusively
+    can replace or take out: SearchTree.Node
+
+  static SearchTree.Node? TakeLast(ref SearchTree.Node? place)
+    borrows 'place' exclusively
+    can replace or take out: SearchTree.Node
+    gives its result away
+
+  static void Balance(ref SearchTree.Node? place)
+    borrows 'place' exclusively
+    can replace or take out: SearchTree.Node
+
+  static void RotateLeft(ref SearchTree.Node? place)
+    borrows 'place' exclusively
+    can replace or take out: SearchTree.Node
+
+  static void RotateRight(ref SearchTree.Node? place)
+    borrows 'place' exclusively
+    can replace or take out: SearchTree.Node
+
+class SearchTree.Node
+
+  Node(long key, long value)
+
+  static int HeightOf(in SearchTree.Node? node)
+    borrows 'node' shared
+
+  void UpdateHeight()
+    changes its object
+
+  void Write()
+    does not change its object
+
+class SearchTree.Reader
+
+  bool MoveToNextLine()
+    changes its object
+
+  char ReadSymbol()
+    changes its object
+
+  long ReadNumber()
+    changes its object
+
+  void SkipSpaces()
+    changes its object
+
+  Reader()
+    is not in the source: gives the fields their values

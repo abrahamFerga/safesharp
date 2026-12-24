@@ -93,7 +93,7 @@ internal static class CliApplication
                 return (SourceRejected, diagnostics);
             }
 
-            Produce(options, program, source, output);
+            Produce(options, program, result.Contracts!, source, output);
             return (Success, diagnostics);
         }
         catch (Exception exception) when (exception is ToolchainException or IOException or UnauthorizedAccessException or Win32Exception)
@@ -106,11 +106,15 @@ internal static class CliApplication
         }
     }
 
-    private static void Produce(CommandLine options, VerifiedMirProgram program, FileStream source, TextWriter output)
+    private static void Produce(CommandLine options, VerifiedMirProgram program, ProgramContracts contracts, FileStream source, TextWriter output)
     {
         switch (options.Command)
         {
             case Command.Check:
+                break;
+
+            case Command.Contracts:
+                WriteText(options, source, output, contracts.Print());
                 break;
 
             case Command.EmitMir:

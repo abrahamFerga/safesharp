@@ -185,12 +185,8 @@ internal sealed class ProgramSymbols
         return id;
     }
 
-    /// <summary>
-    /// Whether a method lends exclusively, if the caller asks for it. A method that changes its object always does, and one
-    /// that only has shared access never does.
-    /// </summary>
-    public bool LendsExclusively(IMethodSymbol method, bool isAsked) =>
-        Effects.Lends(method) && !Effects.LendsOnlyShared(method) && (isAsked || Effects.IsExclusive(method));
+    /// <inheritdoc cref="MethodEffects.LendsExclusively"/>
+    public bool LendsExclusively(IMethodSymbol method, bool isAsked) => Effects.Find(method) is { } effects && effects.LendsExclusively(isAsked);
 
     /// <summary>Whether a method has a version that lends exclusively and one that lends shared.</summary>
     public bool HasBothWaysOfLending(IMethodSymbol method) => LendsExclusively(method, isAsked: true) && !LendsExclusively(method, isAsked: false);

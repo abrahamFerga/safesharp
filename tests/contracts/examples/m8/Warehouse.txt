@@ -1,0 +1,78 @@
+class Warehouse.Program
+
+  static int Main()
+    can replace or take out: Warehouse.Item
+
+class Warehouse.Item
+
+  Item(int number, int quantity)
+
+  Warehouse.Item Last()
+    does not change its object
+    lends its result from this: exclusively if the caller changes it, otherwise shared
+
+class Warehouse.Shelf
+
+  Warehouse.Item? Front()
+    does not change its object
+    lends its result from this: exclusively if the caller changes it, otherwise shared
+
+  Warehouse.Item? this[int number] { get; }
+    does not change its object
+    lends its result from this: exclusively if the caller changes it, otherwise shared
+
+  Warehouse.Item? Remove(int number)
+    changes its object
+    can replace or take out: Warehouse.Item
+    gives its result away
+
+  void Add(Warehouse.Item added)
+    changes its object
+    takes 'added'
+    can replace or take out: Warehouse.Item
+
+  int Total()
+    does not change its object
+
+  void Print(int index)
+    does not change its object
+
+class Warehouse.Store
+
+  Store()
+
+  ref int Counter(Warehouse.Activity activity)
+    changes its object
+    returns an exclusive reference from this
+
+  int Count(Warehouse.Activity activity)
+    changes its object
+
+  Warehouse.Shelf At(int index)
+    does not change its object
+    lends its result from this: exclusively if the caller changes it, otherwise shared
+
+  void Receive(int shelf, int number, int quantity)
+    changes its object
+    can replace or take out: Warehouse.Item
+
+  int Take(int number, int wanted)
+    changes its object
+    can replace or take out: Warehouse.Item
+
+  void MoveAll(int from, int to)
+    changes its object
+    can replace or take out: Warehouse.Item
+
+  void Print()
+    does not change its object
+
+  int Check()
+    changes its object
+
+struct Warehouse.Random
+
+  Random(uint seed)
+
+  int Next(int limit)
+    changes its struct

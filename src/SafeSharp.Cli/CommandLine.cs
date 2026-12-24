@@ -5,6 +5,7 @@ namespace SafeSharp.Cli;
 internal enum Command
 {
     Check,
+    Contracts,
     EmitMir,
     EmitLlvm,
     Build,
@@ -22,6 +23,7 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
 
         Usage:
           safesharp check <file.cs> [options]
+          safesharp contracts <file.cs> [-o <file.txt>] [options]
           safesharp emit-mir <file.cs> -o <file.mir> [options]
           safesharp emit-llvm <file.cs> -o <file.ll> [options]
           safesharp build <file.cs> -o <file.exe> [--opt 0|3] [options]
@@ -30,7 +32,8 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
 
         Options:
           -o <path>                         Output file; replaced only on success. '-o -' makes emit-mir and
-                                            emit-llvm write to standard output, without JSON diagnostics
+                                            emit-llvm write to standard output, without JSON diagnostics;
+                                            contracts does so also without -o
           --opt 0|3                         Optimization level (default: 0)
           --diagnostics-format text|json    Text on standard error (default) or JSON on standard output
 
@@ -44,6 +47,7 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
         var command = args[0] switch
         {
             "check" => Command.Check,
+            "contracts" => Command.Contracts,
             "emit-mir" => Command.EmitMir,
             "emit-llvm" => Command.EmitLlvm,
             "build" => Command.Build,
@@ -83,6 +87,13 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
         if (source.Length == 0 || output is { Length: 0 })
         {
             throw new UsageException("file paths must not be empty");
+        }
+
+        if (command == Command.Contracts && output is null)
+        {
+            output = format == "json"
+                ? throw new UsageException("'contracts' and '--diagnostics-format json' would both write to standard output; name a file with -o")
+                : Dash;
         }
 
         if (command == Command.Check ? output is not null : output is null)

@@ -1,0 +1,64 @@
+class Scheduler.Program
+
+  static int Main()
+    can replace or take out: Scheduler.Node
+
+class Scheduler.Node
+
+  Node(Scheduler.Event value)
+
+class Scheduler.Pool
+
+  int Created { get; set; }
+    is a field
+
+  int Reused { get; set; }
+    is a field
+
+  Scheduler.Node Create(Scheduler.Event value)
+    changes its object
+    can replace or take out: Scheduler.Node
+    gives its result away
+
+  void Return(Scheduler.Node node)
+    changes its object
+    takes 'node'
+    can replace or take out: Scheduler.Node
+
+class Scheduler.EventList
+
+  void Add(Scheduler.Node node)
+    changes its object
+    takes 'node'
+    can replace or take out: Scheduler.Node
+
+  Scheduler.Node? TakeFirst()
+    changes its object
+    can replace or take out: Scheduler.Node
+    gives its result away
+
+class Scheduler.JobQueue
+
+  int Count { get; set; }
+    is a field
+
+  void Add(Scheduler.Node node)
+    changes its object
+    takes 'node'
+    can replace or take out: Scheduler.Node
+
+  Scheduler.Node? TakeFirst()
+    changes its object
+    can replace or take out: Scheduler.Node
+    gives its result away
+
+  void Turn()
+    changes its object
+    can replace or take out: Scheduler.Node
+
+struct Scheduler.Random
+
+  Random(uint seed)
+
+  int Next(int limit)
+    changes its struct

@@ -73,14 +73,14 @@ public static class RoslynFrontend
     private static FrontendResult Compile(string displayPath, SourceText source)
     {
         var sink = new DiagnosticSink(displayPath);
-        VerifiedMirProgram? program = null;
+        (VerifiedMirProgram Program, ProgramContracts Contracts)? accepted = null;
         ExceptionDispatchInfo? failure = null;
         var thread = new Thread(
             () =>
             {
                 try
                 {
-                    program = Compile(sink, displayPath, source);
+                    accepted = Compile(sink, displayPath, source);
                 }
                 catch (Exception exception)
                 {
@@ -91,10 +91,11 @@ public static class RoslynFrontend
         thread.Start();
         thread.Join();
         failure?.Throw();
-        return new FrontendResult(sink.ToSorted(), sink.HasErrors ? null : program);
+        var (program, contracts) = sink.HasErrors || accepted is null ? default : accepted.Value;
+        return new FrontendResult(sink.ToSorted(), program) { Contracts = contracts };
     }
 
-    private static VerifiedMirProgram? Compile(DiagnosticSink sink, string displayPath, SourceText source)
+    private static (VerifiedMirProgram, ProgramContracts)? Compile(DiagnosticSink sink, string displayPath, SourceText source)
     {
         var tree = CSharpProgram.Parse(source, displayPath);
         if (FindExcessiveNesting(tree.GetRoot()) is { } nested)
@@ -129,9 +130,13 @@ public static class RoslynFrontend
             return null;
         }
 
-        return SubsetValidation.Run(compilation, tree, sink) is { } valid
-            ? Lower(entryPoint, new ProgramSymbols(compilation, valid.Types, valid.Bodies), sink)
-            : null;
+        if (SubsetValidation.Run(compilation, tree, sink) is not { } valid)
+        {
+            return null;
+        }
+
+        var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
+        return Lower(entryPoint, symbols, sink) is { } program ? (program, new ProgramContracts(symbols.Effects, valid.Types)) : null;
     }
 
     /// <summary>Returns a node at the first level beyond the limit. Uses its own stack, so any depth is safe.</summary>

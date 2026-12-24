@@ -1,0 +1,32 @@
+readonly struct Cell
+
+  Cell(int x, int y)
+
+class World
+
+  int Count { get; }
+    does not change its object
+
+  void Add(int x, int y)
+    changes its object
+    can replace or take out: Cell[], int[]
+
+  void Advance()
+    changes its object
+    can replace or take out: Cell[], System.Collections.Generic.HashSet<Cell>, int[]
+
+  void Print(int left, int top, int width, int height)
+    does not change its object
+
+  System.Collections.Generic.List<int> Rows()
+    does not change its object
+    can replace or take out: int[]
+    gives its result away
+
+  World()
+    is not in the source: gives the fields their values
+
+class Program
+
+  static void Main()
+    can replace or take out: Cell[], System.Collections.Generic.HashSet<Cell>, int[]
