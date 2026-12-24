@@ -118,7 +118,7 @@ Native AOT still has a garbage collector, and two variables can refer to the sam
 3. Benchmarks against Native AOT: size of the executable, time to start, memory and speed.
 4. Where .NET programs would use reflection, for example for JSON, look at code that is generated at compile time first.
 
-Points 2 and 3 need the Native AOT compiler package of .NET, which is not installed. It was approved on 2026-12-23 (ADR-0029, 2.5), for the pinned runtime version, restored by NuGet with a lock file. Point 2 runs for the examples and one fixture for each feature family, each night and on request, not for every fixture on every push (2.6; WP-06 in docs/DIRECTION.md). Until a run exists, no document claims a result against Native AOT.
+Points 2 and 3 exist since 2026-12-24 (WP-06 and WP-18 in docs/DIRECTION.md), with the compiler package of `tools/native-aot`, restored by NuGet with a lock file (ADR-0029, 2.5). Point 2 runs for every fixture, each night and on request, not on every push (2.6).
 
 ## After M5 — Self-hosting
 Long-term goal, not a commitment and not part of v0.1. It does not change the scope, order or gates of M2 to M5. [ADR-0004](decisions/ADR-0004-self-hosting.md) has the reasons, invariants and open questions. Since 2026-12-23 (ADR-0029, direction 8) the goal ends with step 2, which comes after v0.1; steps 3 and 4 are no longer planned, because Roslyn decides what valid C# is.

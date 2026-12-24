@@ -83,7 +83,7 @@ static Node? TakeFirst(ref Node? list)
 Every index, division and array length is checked, and so is every `!`. Where .NET would throw an exception, the native program writes a message such as `safesharp: index out of range` and ends with exit status 134.
 
 ## Requirements
-- Windows x64
+On Windows x64:
 - PowerShell 7
 - .NET SDK 11.0.101 (`global.json`; ADR-0020). `pwsh tools/windows/bootstrap.ps1 sdk` downloads it into `artifacts/`, checks it and prints the folder to put in front of `PATH` and into `DOTNET_ROOT`.
 - Visual Studio or Build Tools with the C++ x64 tools, and a Windows 10/11 SDK
@@ -120,7 +120,7 @@ $safesharp = "src/SafeSharp.Cli/bin/Debug/net11.0/safesharp.exe"
 The output directory must exist. [docs/contracts.md](docs/contracts.md) describes the output of `contracts`.
 
 ## Benchmarks
-[docs/benchmarks.md](docs/benchmarks.md) has preliminary measurements against .NET and Rust, with their limits. To repeat them on an otherwise idle machine:
+[docs/benchmarks.md](docs/benchmarks.md) has measurements against .NET, Native AOT and Rust, with their limits. To repeat them on an otherwise idle machine with Windows or Linux:
 
 ~~~powershell
 dotnet run --project tests/SafeSharp.Benchmarks -c Release -- artifacts/benchmarks.md

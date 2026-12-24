@@ -184,14 +184,14 @@ The compiler takes `SAFESHARP_LLVM_BIN`, or the tools that the bootstrap checked
 - Result: all three tests passed on Linux in 17 minutes. No difference from .NET and no trimming or AOT warning. This is also the Native AOT run that the gate of WP-14 asks for.
 
 ## WP-16: the gate
-The workflow "Stack on Windows" runs `Unlimited_recursion_ends_the_program` 50 times in a row on two runners. Its result is in "Results" below.
+The workflow "Stack on Windows" runs `Unlimited_recursion_ends_the_program` 50 times in a row on two runners. On af1884c (run 51558678024): **0 of 50 failed on each runner,** an AMD EPYC 9V45 and an EPYC 9V74. The gate is met.
 
 ## WP-04: records
 docs/STATUS.md is the summary. Its "Results" and "Independent review" and the implementation sections of ADR-0015 are in three files of this folder, with no change but the targets of links. A script compared them: 1,560 lines moved, none missing.
 
 ## WP-18: benchmarks
 - The benchmark program runs on Linux, has Native AOT as a fourth side, and measures four more programs and the JSON tool. For that tool there is a Rust version, `programs/Json.rs`, which gives the expected output in 62 of the 63 cases with files; it does not take a lone carriage return for a line end.
-- BENCHRESULT
+- Measured on af1884c on the cloud VM, see docs/benchmarks.md. In short: as fast as Rust and faster than .NET in calculations; about half as fast as .NET with collections and strings; on the JSON tool faster than CoreCLR, slower than Native AOT and Rust; the least memory and the smallest files. The laptop still has to measure for Windows.
 
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
