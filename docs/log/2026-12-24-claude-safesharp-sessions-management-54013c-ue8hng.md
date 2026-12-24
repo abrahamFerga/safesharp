@@ -205,6 +205,13 @@ docs/STATUS.md is the summary. Its "Results" and "Independent review" and the im
 - A lock lends its content through an interface with one method, `Change(ref T value)`. That answers an open question of ADR-0035: with `using`, the content would need a reference in a field.
 - The JSON tool of v0.1 reads its lines from a class `Input`, so that the API can give it a text. DIRECTION.md puts this package after the release of v0.1; the goal of 2026-12-24 asks to go on.
 
+## Independent review before v0.1
+A separate agent tested the compiler of `af1884c` without seeing how it was made. It ran natively at -O0 and -O3 against .NET, on Linux only: about 16,000 combinations of a use and an effect, 33 random programs, 50 cases with pairs, and 15,000 inputs for JsonFormat. It found no wrong result, no memory error and no program that was accepted wrongly.
+
+- **One defect, corrected:** SS900 for valid code. A `switch` expression without `_` has a way out that no value can take. If an object was lent while the expression ran, and the expression called something that replaces such objects, that way ended the reference before the hold that needs it. The verifier refused the program, as it should. Now the hold ends on that way too (`switch_expression_during_loan`).
+- docs/contracts.md now says that the command takes several files, and in which order.
+- Not covered by the review: Windows, interfaces (ADR-0034), random programs over several files, and 32 of its 125 effects.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

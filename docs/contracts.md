@@ -1,6 +1,6 @@
 # Printed contracts
 
-`safesharp contracts <file.cs>` prints what the compiler inferred about each method and uses wherever something calls it: whether the method changes its object, what it lends and how, and what happens to the objects that it gets. C# has no syntax for most of this. So a change in a body can change what callers may do, although the declaration stays the same. The printed contract makes that visible ([ADR-0029](decisions/ADR-0029-decisions-and-direction.md), direction 4).
+`safesharp contracts <file.cs or folder> ...` prints what the compiler inferred about each method and uses wherever something calls it: whether the method changes its object, what it lends and how, and what happens to the objects that it gets. C# has no syntax for most of this. So a change in a body can change what callers may do, although the declaration stays the same. The printed contract makes that visible ([ADR-0029](decisions/ADR-0029-decisions-and-direction.md), direction 4).
 
 ~~~text
 safesharp contracts Program.cs                     # standard output
@@ -29,7 +29,7 @@ class Warehouse.Shelf
 ~~~
 
 ## Format
-Types and members are in source order. A type without methods and properties is left out. Names are complete, with their namespace. The text has no paths, its lines end with `\n`, and it is the same on every host. It is for people and for comparing versions; it can change with the compiler.
+Types and members are in source order; types from several files follow the sorted paths of the files. A type without methods and properties is left out. Names are complete, with their namespace. The text has no paths, its lines end with `\n`, and it is the same on every host. It is for people and for comparing versions; it can change with the compiler.
 
 "Object" also means an array, and a value of a type parameter that stands for one. A line is only there if it applies. A method with no line below it has nothing that its declaration does not say.
 

@@ -226,6 +226,9 @@ internal sealed partial class MethodLowerer
         var join = NewBlock();
         var unmatched = NewBlock(); // Only for an empty union, which validation excludes.
         unmatched.Terminator = new MirTerminator.Fail(MirFailure.UnmatchedValue);
+
+        // The references that these holds are of are not used on this way, so they end before it.
+        unmatched.Statements.AddRange(_open.Where(o => o.IsGuard).Reverse().Select(o => new MirStatement.StorageDead(o.Local)));
         LowerTests(@switch.Value, [.. arms.Select(a => ((IOperation)a.Arm.Pattern, a.Block.Id))], unmatched.Id);
         foreach (var (arm, block) in arms)
         {

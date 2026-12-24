@@ -1,0 +1,9 @@
+{
+  "id": "switch_expression_during_loan",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4\r\n103 629 \r\n10\r\n203 2459 \r\n16\r\n303 5489 \r\n22\r\n403 9719 \r\n",
+  "expectedReason": "the way out that no value can take ends the loans that wait for the switch expression"
+}
