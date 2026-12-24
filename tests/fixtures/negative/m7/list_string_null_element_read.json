@@ -1,0 +1,9 @@
+{
+  "id": "list_string_null_element_read",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 7,
+  "expectedReason": "the element can be null"
+}

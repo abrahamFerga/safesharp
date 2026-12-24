@@ -142,6 +142,46 @@ internal sealed partial class LlvmRuntime
             """),
 
         Message(CannotWrite, "cannot write the output"),
+        new(CRandom, [], "declare i32 @rand_s(ptr)"), // Of the C runtime. Its numbers come from the operating system.
+
+        // ADR-0033: the seed of the hashes of strings, taken once. Zero means that there is none yet, so it is never the seed.
+        Message(NoRandomBytes, "cannot get random bytes"),
+        new(RandomSeed, [CRandom, NoRandomBytes], """
+            @safesharp_seed = internal global i64 0
+
+            define internal i64 @safesharp_random_seed() {
+            entry:
+              %known = load i64, ptr @safesharp_seed
+              %missing = icmp eq i64 %known, 0
+              br i1 %missing, label %take, label %done
+            done:
+              ret i64 %known
+            take:
+              %lower = alloca i32
+              %upper = alloca i32
+              %first = call i32 @rand_s(ptr %lower)
+              %second = call i32 @rand_s(ptr %upper)
+              %errors = or i32 %first, %second
+              %complete = icmp eq i32 %errors, 0
+              br i1 %complete, label %read, label %failed
+            read:
+              %low = load i32, ptr %lower
+              %high = load i32, ptr %upper
+              %wide_low = zext i32 %low to i64
+              %wide_high = zext i32 %high to i64
+              %shifted = shl i64 %wide_high, 32
+              %random = or i64 %shifted, %wide_low
+              br label %store
+            store:
+              %seed = or i64 %random, 1
+              store i64 %seed, ptr @safesharp_seed
+              ret i64 %seed
+            failed:
+              call void @safesharp_fail_no_random_bytes()
+              br label %failed
+            }
+            """),
+
         Message(CannotRead, "cannot read the input"),
     ];
 }

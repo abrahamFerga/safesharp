@@ -103,7 +103,7 @@ Both are in the stand-in, not in the program. The type patterns and `throw` in i
 ## 5. No diagnostic, but needed
 - **WP-08, more than one file:** exit code 2, see above.
 - **WP-15, the reference library:** `check` must find `SafeSharp.Core` for `using SafeSharp;`.
-- **WP-09, the environment contract:** `check` accepts text outside ASCII at run time, but a native program ends with `character outside of ASCII` when it reads or writes it (docs/diagnostics.md). The six cases with bytes outside ASCII, three of them with a byte order mark, need WP-09.
+- **WP-09, the environment contract:** when this list was made, `check` accepted text outside ASCII at run time, but a native program ended with `character outside of ASCII` when it read or wrote it. The six cases with bytes outside ASCII, three of them with a byte order mark, needed WP-09, and pass since 2026-12-24.
 - **WP-10, buffered output:** not needed. The program writes its output with one call.
 
 ## 6. What the program would have, if v0.1 had it

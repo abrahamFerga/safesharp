@@ -1,0 +1,9 @@
+{
+  "id": "string_keys",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 29,
+  "expectedOutput": "the=3;cat=2;new1=9;dog=1;bird=1;a=1;the3cat2new19dog1bird1a1new1 9 6\r\n1\r\n1221780350\r\nv265\r\nw73\r\ns0 s1 s4 s9 s16 s25 s36 s12 s27 s7 s26 s10 s33 s21 s11 s3 s34 s30 s28 True False True 18\r\nTrue\r\n2 False x1\r\nanullbc1",
+  "expectedReason": "strings as type arguments and keys, see ADR-0033"
+}

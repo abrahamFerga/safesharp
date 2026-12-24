@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_string_key_missing",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.Collections.Generic.KeyNotFoundException",
+  "nativeFailure": "key not found",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "strings in collections"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "dictionary_string_null_key",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 7,
+  "expectedReason": "keys are never null"
+}

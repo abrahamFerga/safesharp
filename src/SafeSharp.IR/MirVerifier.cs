@@ -683,6 +683,9 @@ public static class MirVerifier
                 case MirRvalue.ReadInput:
                     return MirType.Int32;
 
+                case MirRvalue.RandomSeed:
+                    return MirType.UInt64;
+
                 case MirRvalue.Borrow borrow:
                     if (TypeOf(method, where, borrow.Place) is not { } referent)
                     {
@@ -1037,7 +1040,7 @@ public static class MirVerifier
                 MirRvalue.Hold hold => Read(hold.Place),
                 MirRvalue.Take take => Read(take.Place),
                 MirRvalue.IsNull test => Read(test.Place),
-                MirRvalue.ReadInput or MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.LendNull => [],
+                MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.LendNull => [],
                 _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
             };
 

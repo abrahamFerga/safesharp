@@ -102,6 +102,7 @@ public static class MirPrinter
         MirRvalue.NewArray a => $"new {TypeName(program.Classes, a.Element)}[]({string.Join(", ", a.Elements.Select(e => Format(program, e)))})",
         MirRvalue.LengthOf l => $"length {l.Place}",
         MirRvalue.Convert c => $"convert {Format(program, c.Operand)} to {TypeName(program.Classes, c.Type)}",
+        MirRvalue.RandomSeed => "random seed",
         MirRvalue.ReadInput read => read.IsPeek ? "peek input" : "read input",
         MirRvalue.Borrow b => $"{(b.IsLent ? "lend" : "borrow")} {(b.IsExclusive ? "exclusive" : "shared")} {b.Place}{(b.IsWidened ? " as nullable" : "")}",
         MirRvalue.LendNull n => $"lend {(n.IsExclusive ? "exclusive" : "shared")} null",

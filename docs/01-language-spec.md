@@ -141,7 +141,7 @@ Freeing a structure of any size and shape needs no stack.
 [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules, the members and the reasons.
 
 Generic code:
-- A type parameter of a class or method without a constraint stands for any value, object, array or collection, with or without `?`. Strings, nullable values, and type parameters of structs without `unmanaged`, are not supported. All other constraints are rejected (SS100).
+- A type parameter of a class or method without a constraint stands for any value, object, array or collection, with or without `?`. Strings and structs with strings are possible since [ADR-0033](decisions/ADR-0033-collections-of-strings.md). Nullable values, and type parameters of structs without `unmanaged`, are not supported. All other constraints are rejected (SS100).
 - Generic code is checked once, for a `T` that can be anything: assigning a value of `T` moves it (SS200), and `T` can contain `null` only as `T?`. For a value, `T?` is `T`, as in C#. A new array needs `T?` as its element type (SS212).
 - `List<C>` and `List<C?>` are different types, and neither becomes the other (SS212), also inside other type arguments. C# only warns there.
 
@@ -189,7 +189,7 @@ Collections of objects, arrays and collections:
 - A string is still a value: assigning, passing and storing it copies it, and the source stays usable. The native program counts the places that hold a string that it created, and frees it with the last one. Literals are not counted. Nothing in the program can observe this. All other owners still have exactly one owner.
 - `string` never holds `null`; `string?` can. Using a `string?` needs a proof or `!`, as for an object (SS212). `a ?? b` works if `a` is a `string?`. `string.IsNullOrEmpty(s)` proves that `s` is a string where it is `false`.
 - A string can be in a local, parameter, result, property, and in a field of a class. An array created with all its elements can be a `string[]`; all others are `string?[]`. A field of a struct must be a `string?`, because a struct can exist without its constructor having run (SS212).
-- Strings, and structs that contain them, are not type arguments, elements or keys of collections (SS100).
+- Strings, and structs that contain them, are type arguments, elements and keys of collections ([ADR-0033](decisions/ADR-0033-collections-of-strings.md)), as in `List<string>`, `Dictionary<string, int>` and `List<string?>`. Keys are compared by their characters. Not supported (SS100): `string?` as a key, `Sort()`, `ToArray()` of a `List<string>` (of a `List<string?>` it works), `KeyValuePair<string, V>` as an element, a field or without its two arguments, and strings in unions.
 - `+`, `+=` and interpolated strings take strings, `char`, `bool` and integers; `null` is an empty text. Enums, floating-point numbers, alignments and formats are rejected (SS100).
 - `Length`, the index, `foreach`, `==`, `!=`, `Equals`, `Substring`, `Concat`, `IsNullOrEmpty`, `ToString`, `string.Empty`, `new string(…)` from characters, `ToString()` of integers, `char` and `bool`, and `Environment.NewLine`. Members that depend on the culture are rejected (SS206). Negative numbers have `-`.
 - Text is UTF-16 in the program and UTF-8 in its input and output, whatever the environment says. Bytes that are not UTF-8 are read as U+FFFD, and half of a surrogate pair is written as U+FFFD. The reference is .NET in globalization-invariant mode with UTF-8 as the encoding of the console ([ADR-0031](decisions/ADR-0031-environment-contract.md)).

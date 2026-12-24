@@ -370,10 +370,18 @@ internal sealed partial class MethodLowerer
             }
             else if (variables[i] is { } variable)
             {
-                var local = new Place(DeclareVariable(variable, ToMirType(variable.Type), MirLocalKind.User));
+                var declared = ToMirType(variable.Type);
                 var element = members is not null
                     ? Call(collection, members.ItemsAt[i], [Share(), new MirOperand.Copy(index)])!
                     : new MirOperand.Copy(elements.Element(index.Root));
+                if (declared.IsText && element is MirOperand.Move { Source: var text })
+                {
+                    var actual = _locals[text.Index].Type;
+                    declared = IsVar(loop) ? actual : declared; // The type of a local with var always includes null.
+                    element = Fit(element, actual, declared, collection);
+                }
+
+                var local = new Place(DeclareVariable(variable, declared, MirLocalKind.User));
                 Assign(local, new MirRvalue.Use(element), span);
             }
         }
@@ -485,7 +493,7 @@ internal sealed partial class MethodLowerer
     {
         var method = _arguments.Apply(invocation.TargetMethod);
         return !StandardLibrary.GivesElementIfTrue(method)
-            || method.ContainingType.TypeArguments[^1] is var element && (!SubsetTypes.IsOwner(element) || SubsetTypes.IsNullableOwner(element))
+            || method.ContainingType.TypeArguments[^1] is var element && (!(SubsetTypes.IsOwner(element) || SubsetTypes.IsString(element)) || SubsetTypes.CanBeNull(element))
                 ? null
                 : invocation.Arguments.Single(a => a.Parameter!.RefKind == RefKind.Out).Value switch
                 {

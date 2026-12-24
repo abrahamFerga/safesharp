@@ -1,0 +1,9 @@
+{
+  "id": "union_type_and_type",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 123,
+  "expectedOutput": "True True False\r\n",
+  "expectedReason": "parts of a pattern behind 'and'"
+}

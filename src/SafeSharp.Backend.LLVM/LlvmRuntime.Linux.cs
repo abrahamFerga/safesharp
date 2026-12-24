@@ -199,6 +199,44 @@ internal sealed partial class LlvmRuntime
             }
             """),
 
+        new(CRandom, [], "declare i64 @getrandom(ptr, i64, i32)"),
+
+        // ADR-0033: the seed of the hashes of strings, taken once. Zero means that there is none yet, so it is never the seed.
+        Message(NoRandomBytes, "cannot get random bytes"),
+        new(RandomSeed, [CRandom, ErrorNumber, NoRandomBytes], """
+            @safesharp_seed = internal global i64 0
+
+            define internal i64 @safesharp_random_seed() {
+            entry:
+              %known = load i64, ptr @safesharp_seed
+              %missing = icmp eq i64 %known, 0
+              br i1 %missing, label %take, label %done
+            done:
+              ret i64 %known
+            take:
+              %buffer = alloca i64
+              br label %ask
+            ask:
+              %count = call i64 @getrandom(ptr %buffer, i64 8, i32 0)
+              %complete = icmp eq i64 %count, 8
+              br i1 %complete, label %read, label %stopped
+            stopped:
+              %code = call i32 @safesharp_error_number()
+              %interrupted = icmp eq i32 %code, 4
+              br i1 %interrupted, label %ask, label %failed
+            read:
+              %random = load i64, ptr %buffer
+              br label %store
+            store:
+              %seed = or i64 %random, 1
+              store i64 %seed, ptr @safesharp_seed
+              ret i64 %seed
+            failed:
+              call void @safesharp_fail_no_random_bytes()
+              br label %failed
+            }
+            """),
+
         // Returns false at the end of the input. As .NET does, it repeats after EINTR; every other error, also EAGAIN, ends
         // the program, where .NET throws (ADR-0019).
         Message(CannotRead, "cannot read the input"),

@@ -1,9 +1,10 @@
 namespace System.Collections.Generic;
 
+/// <summary>The fields can be null, because every struct has a value without a constructor. No program can make one of a pair with strings.</summary>
 public readonly struct KeyValuePair<TKey, TValue>
 {
-    private readonly TKey _key;
-    private readonly TValue _value;
+    private readonly TKey? _key;
+    private readonly TValue? _value;
 
     public KeyValuePair(TKey key, TValue value)
     {
@@ -11,7 +12,7 @@ public readonly struct KeyValuePair<TKey, TValue>
         _value = value;
     }
 
-    public TKey Key => _key;
+    public TKey Key => _key!;
 
-    public TValue Value => _value;
+    public TValue Value => _value!;
 }

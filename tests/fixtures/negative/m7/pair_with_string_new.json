@@ -1,0 +1,10 @@
+{
+  "id": "pair_with_string_new",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "expectedReason": "the key would be null",
+  "diagnosticConstruct": "this form of creating 'System.Collections.Generic.KeyValuePair<string, int>'"
+}

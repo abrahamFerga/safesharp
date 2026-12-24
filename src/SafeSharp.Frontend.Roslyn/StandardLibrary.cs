@@ -146,10 +146,15 @@ internal sealed class StandardLibrary
             return $"'{method.ToDisplayString()}' for {(type.TypeArguments[^1] is ITypeParameterSymbol ? $"elements of type '{element}', which can stand for a class" : $"objects of class '{element}'")}; {reason}";
         }
 
+        if (method.Name == "ToArray" && type.TypeArguments is [var text] && SubsetTypes.IsString(text) && !SubsetTypes.CanBeNull(text))
+        {
+            return $"'{method.ToDisplayString()}', because a new array of strings has null in every element; use the collection itself";
+        }
+
         (bool isSupported, string needed) = (type.Name, method.Name) switch
         {
             ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
-                (SubsetTypes.CanBeCompared(type.TypeArguments[0]), "numbers, bools, chars, enums or structs of these"),
+                (SubsetTypes.CanBeCompared(type.TypeArguments[0]), "numbers, bools, chars, enums, strings or structs of these"),
             ("List", "Sort") => (SubsetTypes.CanBeSorted(type.TypeArguments[0]), "integers, bools, chars or enums"),
             _ => (true, ""),
         };
@@ -185,7 +190,7 @@ internal sealed class StandardLibrary
     /// caller then has an object, if null is not an element. .NET says so with <c>[MaybeNullWhen(false)]</c>.
     /// </summary>
     public static bool GivesElementIfTrue(IMethodSymbol method) => (FindClass(method.ContainingType)?.Name, method.Name, method.Parameters.Length) is
-        ("Stack", "TryPop", 1) or ("Queue", "TryDequeue", 1) or ("Dictionary", "Remove", 2);
+        ("Stack", "TryPop" or "TryPeek", 1) or ("Queue", "TryDequeue" or "TryPeek", 1) or ("Dictionary", "Remove" or "TryGetValue", 2);
 
     /// <summary>How a method of the library itself ends the program, or null.</summary>
     public static MirFailure? FindFailure(IMethodSymbol method) =>
@@ -193,7 +198,12 @@ internal sealed class StandardLibrary
 
     /// <summary>What the compiler does instead of calling a method of the library itself, or null.</summary>
     public static PlatformMethod? FindIntrinsic(IMethodSymbol method) =>
-        Contains(method) && method.ContainingType.Name is "Values" or "Input" ? Enum.Parse<PlatformMethod>(method.Name) : null;
+        Contains(method) && (method.ContainingType.Name is "Values" or "Input" || method is { Name: "Seed", ContainingType.Name: "TextHash" })
+            ? Enum.Parse<PlatformMethod>(method.Name)
+            : null;
+
+    /// <summary>The method that hashes a <c>string?</c>.</summary>
+    public static IMethodSymbol TextHash => Instance.Types.Single(t => t.Name == "TextHash").GetMembers("Of").OfType<IMethodSymbol>().Single();
 
     /// <summary>Whether the symbol is declared in the library. Nobody can have such a symbol before the library is loaded.</summary>
     public static bool Contains(ISymbol symbol) =>

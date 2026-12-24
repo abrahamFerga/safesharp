@@ -604,8 +604,10 @@ public static class LlvmEmitter
                 {
                     EmitStatement(statements[s]);
 
-                    // A line end cannot fail, so it can share the system call. Anything else could, or could take time.
-                    if (statements[s] is MirStatement.Write or MirStatement.WriteLineEnd && statements.ElementAtOrDefault(s + 1) is not MirStatement.WriteLineEnd)
+                    // A line end cannot fail, and freeing a string before it neither, so it can share the system call. Anything else
+                    // could, or could take time.
+                    if (statements[s] is MirStatement.Write or MirStatement.WriteLineEnd
+                        && statements.Skip(s + 1).SkipWhile(n => n is MirStatement.Drop { Owner: var text } && TypeOf(text).IsText).FirstOrDefault() is not MirStatement.WriteLineEnd)
                     {
                         CallRuntime(LlvmRuntime.FlushOutput, "");
                     }
@@ -973,6 +975,9 @@ public static class LlvmEmitter
 
                 case MirRvalue.Convert convert:
                     return EmitConversion(Load(convert.Operand), TypeOf(convert.Operand), convert.Type);
+
+                case MirRvalue.RandomSeed:
+                    return CallRuntime("i64", LlvmRuntime.RandomSeed, "");
 
                 case MirRvalue.ReadInput read:
                     return CallRuntime("i32", read.IsPeek ? LlvmRuntime.PeekInput : LlvmRuntime.ReadInput, "");

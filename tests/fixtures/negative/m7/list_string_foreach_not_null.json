@@ -1,0 +1,9 @@
+{
+  "id": "list_string_foreach_not_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 7,
+  "expectedReason": "the elements can be null"
+}

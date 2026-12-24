@@ -46,6 +46,22 @@ public class StandardLibraryTests
         Assert.Equal(["CS0436", "CS1718"], StandardLibrary.CreateCompilation().GetDiagnostics(TestContext.Current.CancellationToken).Select(d => d.Id).Distinct().Order());
 
     /// <summary>
+    /// SipHash-1-3 of the bytes of UTF-16 with the keys 0 and 2^64 - 1, because the seed is 0 on .NET. The numbers come from another
+    /// implementation, which gives the same hashes of bytes as the one in CPython.
+    /// </summary>
+    [Fact]
+    public void The_hash_of_a_string_is_SipHash()
+    {
+        using var image = new MemoryStream();
+        Assert.True(StandardLibrary.CreateCompilation().Emit(image, cancellationToken: TestContext.Current.CancellationToken).Success);
+        var hash = System.Reflection.Assembly.Load(image.ToArray()).GetType("SafeSharp.Library.TextHash", throwOnError: true)!.GetMethod("Of")!.CreateDelegate<Func<string?, ulong>>();
+
+        Assert.Equal(
+            [0ul, 0x6B3C_89E2_38A4_996E, 0x47A0_2831_429D_43F8, 0x5A6B_E859_A515_1260, 0x7883_98F4_CE9B_FA6C, 0x6465_1C10_E2DD_6FD6, 0x8789_FCD0_AB6B_897E],
+            new[] { null, "", "a", "abc", "abcd", "caf\u00e9 \U0001F600", new string('x', 200) }.Select(hash));
+    }
+
+    /// <summary>
     /// A program only contains the methods that it uses, so the analyses see all of them only here. The members of a
     /// generic type are the same for all values, and for all objects of the same kind, see ADR-0021.
     /// </summary>
@@ -53,13 +69,16 @@ public class StandardLibraryTests
     [InlineData("int")]
     [InlineData("C")]
     [InlineData("C?")]
+    [InlineData("string")]
+    [InlineData("string?")]
+    [InlineData("S")]
     public void Every_method_of_the_library_is_valid_for(string element)
     {
-        var tree = CSharpProgram.Parse(SourceText.From($"static class Program {{ static void Main() {{ }} static {element} Element() => throw null!; }} sealed class C {{ }}"), "p.cs");
+        var tree = CSharpProgram.Parse(SourceText.From($"static class Program {{ static void Main() {{ }} static {element} Element() => throw null!; }} sealed class C {{ }} struct S {{ public string? Text; public int Number; }}"), "p.cs");
         var compilation = CSharpProgram.Create(tree);
         var program = compilation.GetTypeByMetadataName("Program")!;
         var argument = program.GetMembers("Element").OfType<IMethodSymbol>().Single().ReturnType;
-        var key = compilation.GetSpecialType(SpecialType.System_Int32);
+        var key = SubsetTypes.CanBeKey(argument) ? argument : compilation.GetSpecialType(SpecialType.System_Int32);
         var sink = new DiagnosticSink("p.cs");
         var symbols = new ProgramSymbols(compilation, [], [new MethodBody(program.GetMembers("Main").OfType<IMethodSymbol>().Single(), Body: null, [])]);
         IMethodSymbol[] methods =
@@ -67,7 +86,8 @@ public class StandardLibraryTests
             .. StandardLibrary.Instance.Bodies.Select(b => b.Symbol)
                 .Where(m => !PlatformMethods.IsVerified(m))
                 .Select(m => WithElement(m, argument, key))
-                .Where(m => StandardLibrary.RejectElements(m.ContainingType, m) is null && !(m.ContainingType.Name == "KeyValuePair" && SubsetTypes.IsOwner(argument))),
+                .Where(m => StandardLibrary.RejectElements(m.ContainingType, m) is null && (m.ContainingType is not { IsValueType: true, IsGenericType: true } type || SubsetTypes.IsStruct(type)
+                        || SubsetTypes.IsPairWithText(type) || SubsetTypes.IsUnion(type))),
         ];
         Assert.Contains("RemoveRange", methods.Select(m => m.Name));
         Assert.True(methods.Length > (element == "int" ? 110 : 70), $"{methods.Length}");
@@ -83,14 +103,14 @@ public class StandardLibraryTests
     }
 
     /// <summary>The method of the type with these type arguments.</summary>
-    /// <param name="key">For a type parameter that only stands for values.</param>
+    /// <param name="key">For a type parameter that never stands for objects.</param>
     private static IMethodSymbol WithElement(IMethodSymbol method, ITypeSymbol argument, ITypeSymbol key)
     {
         var type = method.ContainingType;
         var member = type.IsGenericType ? ProgramSymbols.MemberOf(ProgramSymbols.Construct(type, type.TypeParameters.Select(Argument)), method) : method;
         return member.IsGenericMethod ? ProgramSymbols.Construct(member, member.TypeParameters.Select(Argument)) : member;
 
-        ITypeSymbol Argument(ITypeParameterSymbol parameter) => SubsetTypes.IsValueParameter(parameter) ? key : argument;
+        ITypeSymbol Argument(ITypeParameterSymbol parameter) => SubsetTypes.IsValueParameter(parameter) || parameter is { Name: "TKey" } or { ContainingType.Name: "Table" or "HashSet" } ? key : argument;
     }
 
     /// <summary>Its public types are those that the library implements, with all of their members, see ADR-0028.</summary>
@@ -154,10 +174,10 @@ public class StandardLibraryTests
     [InlineData("return new Dictionary<int, int>().Capacity;", "SS206 'System.Collections.Generic.Dictionary<int, int>.Capacity' is")]
     [InlineData("var d = new Dictionary<int, int>(new Dictionary<int, int>()); return 0;", "SS206 'System.Collections.Generic.Dictionary<int, int>.Dictionary(")]
     [InlineData("new KeyValuePair<int, int>(1, 2).Deconstruct(out int a, out int b); return 0;", "SS206 'System.Collections.Generic.KeyValuePair<int, int>.Deconstruct(out int, out int)' is")]
-    [InlineData("var p = new KeyValuePair<int, string>(1, \"\"); return 0;", "SS100 not supported: type 'KeyValuePair<int, string>'; the type arguments of a struct must be")]
-    [InlineData("var s = new HashSet<float>(); return 0;", "SS100 not supported: type 'HashSet<float>'; the keys must be integers, bools, chars, enums or structs of these")]
+    [InlineData("var p = new KeyValuePair<int, int[]>(1, new int[1]); return 0;", "SS100 not supported: type 'KeyValuePair<int, int[]>'; the type arguments of a struct must be")]
+    [InlineData("var s = new HashSet<float>(); return 0;", "SS100 not supported: type 'HashSet<float>'; the keys must be integers, bools, chars, enums, strings or structs of these")]
     [InlineData("var s = new HashSet<KeyValuePair<int, double>>(); return 0;", "SS100 not supported: type 'HashSet<KeyValuePair<int, double>>'; the keys must be")]
-    [InlineData("var s = new HashSet<string>(); return 0;", "SS100 not supported: type 'HashSet<string>'; the keys must be")]
+    [InlineData("var s = new HashSet<string?>(); return 0;", "SS100 not supported: type 'HashSet<string?>'; the keys must be")]
     [InlineData("var d = new Dictionary<List<int>, int>(); return 0;", "SS100 not supported: type 'Dictionary<List<int>, int>'; the keys must be")]
     [InlineData("new List<KeyValuePair<int, int>>().Sort(); return 0;", "SS100 not supported: 'System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, int>>.Sort()', because the elements are not")]
     [InlineData("foreach (long k in new Dictionary<int, int>().Keys) { } return 0;", "SS100 not supported: a foreach variable of type 'long' for elements of type 'int'")]
@@ -165,7 +185,7 @@ public class StandardLibraryTests
     [InlineData("var d = new Dictionary<int, int>(); foreach (var (a, b, c) in d) { } return 0;", "CS")]
     [InlineData("var d = new Dictionary<int, int>(); foreach (var (a, b) in d) { l = new(); d = new(); } return 0;", "SS208 'd' ")]
     [InlineData("return (int)SafeSharp.Library.Values.Hash(1);", "CS0400|CS0103|CS0234|CS0246")]
-    [InlineData("List<string> m = new(); return 0;", "SS100 not supported: type 'List<string>'; the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs, structs or classes of the program, or collections or arrays of these")]
+    [InlineData("List<KeyValuePair<string, int>> m = new(); return 0;", "SS100 not supported: type 'List<KeyValuePair<string, int>>'; the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these")]
     [InlineData("var m = new List<List<decimal>>(); return 0;", "SS100 not supported: type 'decimal'")]
     [InlineData("var m = new Queue<object[]>(); return 0;", "SS100 not supported: type 'object'")]
     [InlineData("var m = new Queue<int[,]>(); return 0;", "SS100 not supported: type 'Queue<int[,]>'; the elements")]

@@ -369,7 +369,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IObjectCreationOperation creation:
                 return creation.Constructor is { } constructor
                     && (SubsetTypes.IsDeclaredHere(constructor.ContainingType) || StandardLibrary.FindMethod(constructor) is not null)
-                    && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsStruct(creation.Type))
+                    && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsStruct(creation.Type) || (SubsetTypes.IsPairWithText(creation.Type) && creation.Arguments.Length == 2))
                     || PlatformMethods.IsVerified(creation.Constructor!)
                         ? null
                         : $"this form of creating '{creation.Type?.ToDisplayString()}'";
@@ -519,7 +519,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         IDiscardPatternOperation or INegatedPatternOperation or IBinaryPatternOperation => null,
         IConstantPatternOperation { Value.ConstantValue.HasValue: true } or IRelationalPatternOperation { Value.ConstantValue.HasValue: true } =>
-            SubsetTypes.IsUnion(pattern.InputType) ? "a constant as a pattern for a union; use a case type"
+            SubsetTypes.IsUnion(WholeOf(pattern).InputType) ? "a constant as a pattern for a union; use a case type"
             : SymbolEqualityComparer.Default.Equals(pattern.InputType, pattern.NarrowedType) ? null
             : "this form of pattern",
         ITypePatternOperation { MatchedType: var type } => RejectCase(pattern, type),
@@ -527,17 +527,20 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         _ => "this form of pattern",
     };
 
-    /// <summary>The input of a part of a pattern can be narrowed, for example behind <c>and</c>, so the union is that of the whole.</summary>
-    private static string? RejectCase(IPatternOperation pattern, ITypeSymbol type)
+    private static string? RejectCase(IPatternOperation pattern, ITypeSymbol type) =>
+        WholeOf(pattern).InputType is INamedTypeSymbol union && SubsetTypes.IsUnion(union) && union.UnionCaseTypes.Contains(type, SymbolEqualityComparer.Default)
+            ? null
+            : "a type as a pattern for anything but a case of a union";
+
+    /// <summary>Its input is the tested value. That of a part can be narrowed, for example from a union to a case type behind <c>and</c>.</summary>
+    private static IPatternOperation WholeOf(IPatternOperation pattern)
     {
         while (pattern.Parent is IPatternOperation whole)
         {
             pattern = whole;
         }
 
-        return pattern.InputType is INamedTypeSymbol union && SubsetTypes.IsUnion(union) && union.UnionCaseTypes.Contains(type, SymbolEqualityComparer.Default)
-            ? null
-            : "a type as a pattern for anything but a case of a union";
+        return pattern;
     }
 
     /// <summary>It must be clear on which way out of the test a variable has a value.</summary>
@@ -745,7 +748,6 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         var argument = method.TypeArguments.FirstOrDefault(a => !SubsetTypes.IsTypeArgument(a))
             ?? (SubsetTypes.IsDeclaredHere(method) ? SubsetTypes.FindUnsupportedArgument(method.ContainingType) : null);
         return supported && argument is not null ? $"type argument '{argument.ToDisplayString()}'"
-            : supported && method.TypeArguments.FirstOrDefault(SubsetTypes.ContainsText) is { } text ? $"type argument '{text.ToDisplayString()}', which contains a string"
             : supported ? StandardLibrary.RejectElements(method) : $"this form of call to '{method.ToDisplayString()}'";
     }
 

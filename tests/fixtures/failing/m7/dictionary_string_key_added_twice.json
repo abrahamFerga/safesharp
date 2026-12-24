@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_string_key_added_twice",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentException",
+  "nativeFailure": "invalid argument",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "strings in collections"
+}

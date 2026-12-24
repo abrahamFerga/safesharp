@@ -1,0 +1,10 @@
+{
+  "id": "pair_with_string_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "expectedReason": "the keys would be null",
+  "diagnosticConstruct": "local 'p' of type 'System.Collections.Generic.KeyValuePair<string, int>[]?' in this form"
+}

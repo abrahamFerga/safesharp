@@ -258,7 +258,7 @@ public static class BorrowAnalysis
                 case MirRvalue.Unwrap unwrap:
                     Move(new Place(unwrap.Source), span);
                     break;
-                case MirRvalue.ReadInput or MirRvalue.LendNull:
+                case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull:
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}.");

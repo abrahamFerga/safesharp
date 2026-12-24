@@ -2,6 +2,8 @@
 
 Status: proposed on 2026-12-22, under the authority that the owner delegated on 2026-12-16, and accepted as written on 2026-12-23 by [ADR-0029](ADR-0029-decisions-and-direction.md). It is WP-12 in docs/DIRECTION.md. Its section 6, on the culture, the minus sign and ASCII, was replaced by [ADR-0031](ADR-0031-environment-contract.md) (the environment contract); steps 1 to 5 do not depend on that. Third part of step 3 of M7. Extends [ADR-0011](ADR-0011-text-and-console.md), [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0014](ADR-0014-nullable-owners.md), [ADR-0023](ADR-0023-library.md) and [ADR-0026](ADR-0026-arrays-of-owners.md), and replaces their rules about strings where they differ. All eight steps are done since 2026-12-24, on the branch `claude/safesharp-sessions-management-54013c-ue8hng`; the log of that day has the runs and the two reviews of the code. An independent adversarial review of the first draft, on the same day, reported fourteen findings; this version corrects all of them, see Review.
 
+**Since 2026-12-24** part 4 is done: collections of strings and strings as keys, see [ADR-0033](ADR-0033-collections-of-strings.md), section 2. Structs with strings are type arguments too.
+
 ## Context
 ADR-0011 made `string` a value that is copied freely, because every string is a literal and nothing has to be freed. A program cannot join two strings, turn a number into text or keep a line that it read. Programs build text in a `char[]` or in a class of their own, such as `TextBuffer` in `examples/m5/Calculator.cs`.
 

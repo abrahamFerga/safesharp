@@ -1,0 +1,10 @@
+{
+  "id": "list_string_to_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "expectedReason": "a new array of strings has null in every element",
+  "diagnosticConstruct": "'System.Collections.Generic.List<string>.ToArray()', because a new array of strings has null in every element; use the collection itself"
+}

@@ -450,12 +450,6 @@ internal sealed class ProgramSymbols
         {
             throw new LimitException($"a type that consists of more than {MaxTypeSize} types");
         }
-
-        // Validation says this where the source names the type. This is for everything that it could miss.
-        if (arguments.FirstOrDefault(a => IsShared(ToMirType(a))) is { } text)
-        {
-            throw new LimitException($"the type argument '{text.ToDisplayString()}', which contains a string");
-        }
     }
 
     /// <summary>Leaves the method that is being lowered, which could not use a type without its fields.</summary>

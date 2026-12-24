@@ -135,7 +135,39 @@ Done while the independent review and the injected faults of WP-12 ran.
 ## A finding for WP-10, buffered output
 A buffer that is only flushed when it is full, before reading, before a failure message and at the end loses output when the program ends in another way: by a stack overflow, which has no message (ADR-0010), or by a signal. .NET has written that output already, because `Console.Out` flushes after each call. WP-10 therefore needs a decision in an ADR first. An option without this problem: one system call for each `Console.Write` or `WriteLine`, where the native program makes one for each part of the text today. It gives less, but changes nothing that can be seen.
 
+**Decided** later the same day as [ADR-0040](../decisions/ADR-0040-output-buffer.md), see WP-10 below.
+
+## WP-14: unions of values, patterns and `switch` expressions (5e7acb3)
+Phase 1 of ADR-0020 and [ADR-0039](../decisions/ADR-0039-patterns.md). Unions of values; `is`, `case` and `switch` expressions with constants, relations, `not`, `and`, `or` and case types. An independent review found one wrong acceptance: a string in an array or field was not read when no test needed it, so a failure of .NET was missing. Corrected in 65c2c29.
+- Minor findings, not corrected: a `switch` over more than 200 case types compiles slowly (the official compiler does as well; SafeSharp 2.4 times as long); `s switch { not null => 1 }` for a `string s` is SS213; a union with 1,024 cases is reported with 1,025; messages about loans can show the internal name `o.V.tag`.
+
+## WP-15: `Option<T>` and `Result<T, E>` (bacf731)
+ADR-0028 as built: one source for both targets, `SafeSharp.Core.dll` for .NET. For values only.
+
+## WP-09: UTF-8 (65c2c29)
+[ADR-0031](../decisions/ADR-0031-environment-contract.md): input and output are UTF-8, and .NET in invariant mode is the reference. 300,000 random bytes, echoed, are the same as on .NET at O0 and O3. All 83 cases of the flagship now pass natively at O0 and O3 (`FlagshipTests`).
+
+## WP-10: one system call for each write (65c2c29)
+[ADR-0040](../decisions/ADR-0040-output-buffer.md) departs from the text of the package, which asked for a buffer for the whole program: that would lose output when the program is killed or runs out of stack. Measured: 3.4 to 4.0 s before, 0.59 to 0.69 s now, .NET 0.97 to 1.12 s.
+
+### Independent review of WP-15, WP-09 and WP-10
+60,000 random items of input, output with halves of pairs at every border, orders of writes and failures: no difference from .NET and no memory error. It ran nothing on Windows. Findings:
+
+| Finding | Result |
+| --- | --- |
+| **Wrong code:** `u is int and > 3` for a union compared the number of the case with 3; the check that a `switch` covers everything was wrong in the same way. From WP-14 | rejected (SS100) as `u is 5` already was; five negative fixtures |
+| `WriteLine` of a string made at run time needed two system calls | fixed |
+| Out of date: ADR-0028 (tests), ADR-0033 and the flagship's list (ASCII); wrong: ADR-0040 on long texts of .NET | corrected |
+
+## WP-13, second part: strings in collections and as keys (ADR-0033, section 2)
+`List<string>`, `Dictionary<string, V>`, `HashSet<string>`, `Box<string>`, and structs with strings in their place. A string is copied where an object would be moved, so generic code needs no new rule.
+- Trusted code that is new: `random_seed`, with `getrandom` and `rand_s`. The hash itself, SipHash-1-3, is a library method in the subset. It gives the numbers of a second implementation, which agrees with CPython.
+- Twelve fixtures of rejected programs are gone, because SafeSharp now accepts what they show. New ones cover the forms that stay rejected.
+- The random programs with collections have strings and structs with strings, as elements and keys: seeds 1 to 400 pass at O0 and O3. Memory errors and leaks: none.
+
 ## Questions for the owner
+The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
+
 From WP-17a, details in `examples/v01/DIAGNOSTICS.md`:
 1. Constant and relational patterns (`c is 'e' or 'E'`) have no package. Recommendation: WP-14.
 2. The same for `switch` expressions over a `char` or an enum.
@@ -147,7 +179,5 @@ From WP-07:
 5. A method that fills a collection of its own counts as one that replaces such objects of its caller, so some valid programs are SS202. It is safe, but too strict. A correction needs an amendment of ADR-0014 and a review.
 
 ## Next
-- **WP-12 and WP-08 are done** when CI is green on this branch's last commit. `main` moves only when the owner asks.
-- WP-13, second part: section 2 of ADR-0033, strings as type arguments and keys. The flagship does not need it.
-- WP-14 (unions, `switch` expressions, patterns): what the flagship is rejected for now, besides two unions of WP-15. Questions 1 and 2 belong to it.
-- WP-10 needs a decision first, see above. WP-02, WP-04, WP-06, WP-09 and the rest of WP-16 are open.
+- `main` moves only when the owner asks.
+- WP-04, the rest of WP-16, WP-02 and WP-06, then the evidence and the documents for v0.1 (WP-17).

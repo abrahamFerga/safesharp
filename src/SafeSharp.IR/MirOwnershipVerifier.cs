@@ -272,7 +272,7 @@ internal sealed class MirOwnershipVerifier
             case MirRvalue.Unwrap unwrap:
                 Consume(unwrap.Source, "move from");
                 break;
-            case MirRvalue.ReadInput or MirRvalue.LendNull:
+            case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull:
                 break;
             default:
                 throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}.");

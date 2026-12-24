@@ -28,6 +28,9 @@ internal enum PlatformMethod
     /// <summary>Only for the library itself, see <c>SafeSharp.Library.Values</c>.</summary>
     AreEqual,
 
+    /// <summary>Only for the library itself, see <c>SafeSharp.Library.TextHash</c>.</summary>
+    Seed,
+
     /// <inheritdoc cref="AreEqual"/>
     IsOwner,
 

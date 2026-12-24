@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticConstruct": "type 'HashSet<T>'; the keys must be integers, bools, chars, enums or structs of these",
+  "diagnosticConstruct": "type 'HashSet<T>'; the keys must be integers, bools, chars, enums, strings or structs of these",
   "diagnosticLine": 9,
   "expectedReason": "T could be a double"
 }

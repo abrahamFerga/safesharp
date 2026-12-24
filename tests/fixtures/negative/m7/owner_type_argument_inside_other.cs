@@ -7,7 +7,7 @@ sealed class Box<T>
 
 static class Program
 {
-    static void Use(Box<Box<string>> box) { }
+    static void Use(Box<Box<int?>> box) { }
 
     static int Main()
     {

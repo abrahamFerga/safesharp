@@ -55,7 +55,7 @@ internal static class MirFacts
         MirRvalue.Hold hold => [hold.Place],
         MirRvalue.Take take => [take.Place],
         MirRvalue.IsNull test => [test.Place],
-        MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.ReadInput or MirRvalue.LendNull => [],
+        MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull => [],
         _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
     };
 

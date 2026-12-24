@@ -1,0 +1,10 @@
+{
+  "id": "set_nullable_string",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "expectedReason": "only strings that are never null are keys",
+  "diagnosticConstruct": "type 'HashSet<string?>'; the keys must be integers, bools, chars, enums, strings or structs of these"
+}

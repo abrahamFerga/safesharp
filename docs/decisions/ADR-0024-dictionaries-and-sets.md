@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements the second step of M7. Extends [ADR-0023](ADR-0023-library.md).
 
+**Since 2026-12-24** strings, and structs with a `string?`, are keys as well, with a hash of their own, see [ADR-0033](ADR-0033-collections-of-strings.md), section 2.
+
 ## Context
 `Dictionary<K, V>`, `HashSet<T>`, `List<T>.Contains` and `List<T>.Sort` need something that the first step did not: the library has to compare values of a type that it does not know. Three questions had to be answered:
 - **Equality:** .NET uses `EqualityComparer<T>.Default`, which calls `Equals` and `GetHashCode` of the type. SafeSharp has no virtual methods, and `GetHashCode` of .NET differs between types and versions.

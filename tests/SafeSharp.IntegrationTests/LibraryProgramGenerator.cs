@@ -8,7 +8,7 @@ namespace SafeSharp.IntegrationTests;
 /// </summary>
 internal sealed class LibraryProgramGenerator(int seed)
 {
-    private static readonly string[] ElementTypes = ["int", "byte", "long", "bool", "char", "double", "Color", "Point"];
+    private static readonly string[] ElementTypes = ["int", "byte", "long", "bool", "char", "double", "Color", "Point", "string", "Label"];
 
     private readonly Random _random = new(seed);
     private readonly StringBuilder _code = new();
@@ -27,13 +27,15 @@ internal sealed class LibraryProgramGenerator(int seed)
         Line("using System.Collections.Generic;");
         Line("enum Color : byte { Red, Green = 7, Blue }");
         Line("struct Point { public short X; public long Y; public bool Z; public Point(int i) { X = (short)i; Y = i * 1000000007L; Z = i % 3 == 0; } }");
+        Line("struct Label { public string? Name; public int Number; public Label(int i) { Name = i % 4 == 0 ? null : \"n\" + i / 2; Number = i % 2; } }");
         Line($$"""
             static class Program
             {
                 static {{_type}} Make(int i) => {{Make()}};
                 static {{_key}} Key(int i) => {{(_key == "ulong" ? "(ulong)i << 40" : Make())}};
-                static int Code({{_type}} v) => {{Code()}};
+                static int Code({{Optional}} v) => {{Code()}};
                 static int KeyCode({{_key}} v) => {{(_key == "ulong" ? "(int)(v >> 40)" : Code())}};
+                static int Sum(string v) { int sum = v.Length; foreach (char c in v) { sum = sum * 31 + c; } return sum; }
                 static void Show(bool b) => Show(b ? 1 : 0);
                 static void Show(int i) { Console.Write(' '); Console.Write(i); }
                 static void ShowAll({{_type}}[] a) { Console.Write(" array"); foreach (var v in a) { Show(Code(v)); } }
@@ -102,16 +104,22 @@ internal sealed class LibraryProgramGenerator(int seed)
         "bool" => "i % 3 == 1",
         "double" => "i / 4.0",
         "Color" => "(Color)(i % 10)",
-        "Point" => "new Point(i)",
+        "Point" or "Label" => $"new {_type}(i)",
+        "string" => "i % 9 == 0 ? \"\" : \"text\" + i / 2",
         "int" => "i * 77777777",
         _ => $"({_type})(i * 7)",
     };
+
+    /// <summary>The type of a variable that a method of a collection can leave without an element.</summary>
+    private string Optional => _type == "string" ? "string?" : _type;
 
     private string Code() => _type switch
     {
         "bool" => "v ? 1 : 0",
         "double" => "(int)(v * 4)",
         "Point" => "v.X + (int)v.Y + (v.Z ? 1 : 0)",
+        "string" => "Sum(v ?? \"none\")",
+        "Label" => "Sum(v.Name ?? \"none\") + v.Number",
         _ => "(int)v",
     };
 
@@ -207,7 +215,7 @@ internal sealed class LibraryProgramGenerator(int seed)
             case 9:
                 Line($"{name}.Reverse();");
                 break;
-            case 10:
+            case 10 when _type != "string":
                 Line($"ShowAll({name}.ToArray());");
                 break;
             case 11:
@@ -228,7 +236,7 @@ internal sealed class LibraryProgramGenerator(int seed)
             case 16 when count > 0 && _type is "int" or "long" or "byte" or "double":
                 Line($"{name}[{index}] {Pick(["+=", "*=", "-="])} 3; {name}[{_random.Next(count)}]++;");
                 break;
-            case 17 when _type is not ("double" or "Point"):
+            case 17 when _type is not ("double" or "Point" or "string" or "Label"):
                 Line($"{name}.Sort();");
                 break;
             case 18:
@@ -274,7 +282,7 @@ internal sealed class LibraryProgramGenerator(int seed)
                 _counts[name] = Math.Max(count - 1, 0);
                 break;
             case 7:
-                Line($"Show({name}.TryPeek(out {_type} {variable}) ? 1 : 0); Show(Code({variable}));");
+                Line($"Show({name}.TryPeek(out {Optional} {variable}) ? 1 : 0); Show(Code({variable}));");
                 break;
             case 8 when count > 0:
                 Line($"Show(Code({name}.Peek()));");
@@ -283,7 +291,7 @@ internal sealed class LibraryProgramGenerator(int seed)
                 Line($"{name}.Clear();");
                 _counts[name] = 0;
                 break;
-            case 10:
+            case 10 when _type != "string":
                 Line($"ShowAll({name}.ToArray());");
                 break;
             default:
@@ -319,7 +327,7 @@ internal sealed class LibraryProgramGenerator(int seed)
                 Line($"Show({name}.Remove({Key()}, out var {variable})); Show(Code({variable}));");
                 break;
             case 9:
-                Line($"Show({name}.TryGetValue({Key()}, out {_type} {variable})); Show(Code({variable}));");
+                Line($"Show({name}.TryGetValue({Key()}, out {Optional} {variable})); Show(Code({variable}));");
                 break;
             case 10:
                 string key = Key();

@@ -254,6 +254,6 @@ public class ObjectCollectionTests
             var attribute = Assert.Single(method.Parameters.Single(p => p.RefKind == RefKind.Out).GetAttributes(), a => a.AttributeClass!.Name == "MaybeNullWhenAttribute");
             Assert.False((bool)attribute.ConstructorArguments[0].Value!);
         });
-        Assert.Equal(["Remove", "TryDequeue", "TryPop"], methods.Where(StandardLibrary.GivesElementIfTrue).Select(m => m.Name).Order(StringComparer.Ordinal));
+        Assert.All(methods, m => Assert.True(StandardLibrary.GivesElementIfTrue(m)));
     }
 }

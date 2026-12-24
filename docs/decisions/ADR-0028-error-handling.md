@@ -59,7 +59,7 @@ Rust makes the same split: `Result` for errors that a caller can handle, `panic`
 
 ## The answer in short
 - **Similar to Rust:** yes, a `Result<T, E>` with the cases Ok and Err, and an `Option<T>` with Some and None. **Without `?`:** C# has no such operator, and SafeSharp cannot add syntax (docs/01 §1). Propagation is written out: `if (r.IsErr) return r;`, or a conversion of the error when the types differ.
-- **Unions are not needed for the type, but they are chosen for it.** A struct with a tag is valid C# 12 and therefore C# 15, and inside the subset (probes with both pins; option B). Unions bring two things that a struct cannot: the official compiler checks that a `switch` handles every case (CS8509, a warning that ADR-0020 makes an error; measured), and the type patterns `Ok<int> ok =>`. ADR-0029 chose the union alone (option A), so there is one type and not two. It needs phase 1 of ADR-0020. Until phase 1 is in `main`, programs use `bool` with `out`, as today.
+- **Unions are not needed for the type, but they are chosen for it.** A struct with a tag is valid C# 12 and therefore C# 15, and inside the subset (probes with both pins; option B). Unions bring two things that a struct cannot: the official compiler checks that a `switch` handles every case (CS8509, a warning that ADR-0020 makes an error; measured), and the type patterns `Ok<int> ok =>`. ADR-0029 chose the union alone (option A), so there is one type and not two. It needs phase 1 of ADR-0020. Until phase 1 was implemented (2026-12-24), programs used `bool` with `out`, as today.
 - **Objects in a result** do not come soon; see section 8.
 
 ## Options
@@ -148,7 +148,7 @@ Accepted on 2026-12-23 by ADR-0029, with option A only. Sections 1 to 5 and 7 we
 
 ### 1. Option A: unions, after phase 1 of ADR-0020
 - `Result<T, E>` and `Option<T>` are C# 15 unions in the reference library of section 6, in the namespace `SafeSharp`. They come after phase 1 of ADR-0020 (WP-14 of docs/DIRECTION.md), in WP-15 (`SafeSharp.Core`), as step 5 of ADR-0020's order of work plans; `Option<T>` comes in the same step as `Result<T, E>` (decision 7 of ADR-0029).
-- The struct of option B is not built. Until phase 1 is in `main`, programs use `bool` with `out`, codes and their own structs of values, as today.
+- The struct of option B is not built. Until phase 1 was implemented (2026-12-24), programs used `bool` with `out`, codes and their own structs of values, as today.
 - No `?` operator and no other syntax.
 
 ### 2. The types
@@ -371,7 +371,7 @@ WP-15, 2026-12-24.
 - No `unreachable`, attribute, metadata or flag is emitted for a result.
 
 ## Test coverage
-Planned, nothing exists:
+This is the plan of the proposal; "As implemented" lists the tests that exist.
 - **Differential fixtures** `result_*` and `option_*`: every member, `switch` expressions with type patterns, propagation through several calls, conversion of errors, `T` and `E` of each allowed kind (also `double` with NaN and a struct of the program), results in fields of classes and through `ref`, `in` and `out`. Compared on .NET, at O0, at O3 and with the checked heap, on Windows and Linux.
 - **Failing fixtures:** `Unwrap()` of an Err and `UnwrapErr()` of an Ok, after some output, with `managedException` `System.InvalidOperationException` and the messages of section 5.
 - **Negative fixtures**, each with its intended diagnostic: every place where phase 1 rejects an empty union; `T` or `E` an owner or `string` (SS100); a `switch` expression without a case (the new code of ADR-0020 §2; CS8509 stays a warning of the official compiler); `Equals` and `ToString`; `==` (CS0019 of the official compiler). A program's own `SafeSharp.Result` is accepted as a type of the program and not mapped to the library.
@@ -396,7 +396,7 @@ Decisions 3 to 7 are language decisions that the owner delegated on 2026-12-16. 
 
 ### Taken on 2026-12-23
 By [ADR-0029](ADR-0029-decisions-and-direction.md), under the authority that the owner gave that day, which has the reasons.
-1. Option A only. Until phase 1 is in `main`, programs use `bool` with `out`.
+1. Option A only. Until phase 1 was implemented (2026-12-24), programs used `bool` with `out`.
 2. Yes, the reference library: one assembly with the namespace `SafeSharp` for everything that .NET lacks; a NuGet package when v0.1 is released.
 3. `SafeSharp`.
 4. The case types `Ok<T>`, `Err<E>`, `Some<T>` and `None`; in the body of the union `IsOk`, `IsErr`, `Unwrap()` and `UnwrapErr()`, and the matching members of `Option<T>`; no `Value`, `HasValue` or `TryGetValue`. Its three questions for the C# 15 compiler were measured on this branch the same day (see "Probes with C# 15"); ADR-0029 was written from an earlier text of this ADR, which did not have those probes.

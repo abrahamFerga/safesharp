@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 7,
-  "diagnosticConstruct": "type 'List<Pet>'; the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs, structs or classes of the program, or collections or arrays of these",
+  "diagnosticConstruct": "type 'List<Pet>'; the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these",
   "expectedReason": "elements must have a default value"
 }

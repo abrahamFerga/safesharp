@@ -6,7 +6,7 @@ namespace SafeSharp.Library;
 /// </summary>
 internal static class Values
 {
-    /// <summary>Whether T is a type of objects, which have to be freed. All other methods here are only for values.</summary>
+    /// <summary>Whether T is a type of objects or contains strings, which have to be freed. All other methods here are only for values and strings.</summary>
     public static bool IsOwner<T>() => true;
 
     /// <summary>Whether the values are equal for EqualityComparer&lt;T&gt;.Default of .NET.</summary>

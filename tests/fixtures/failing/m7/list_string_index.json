@@ -1,0 +1,10 @@
+{
+  "id": "list_string_index",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "strings in collections"
+}

@@ -3,7 +3,7 @@ class System.Console
   static string? ReadLine()
     can replace or take out: char[]
 
-class System.Collections.Generic.Dictionary<TKey, TValue> where TKey : unmanaged
+class System.Collections.Generic.Dictionary<TKey, TValue>
 
   Dictionary()
 
@@ -16,95 +16,191 @@ class System.Collections.Generic.Dictionary<TKey, TValue> where TKey : unmanaged
     does not change its object
 
   TValue this[TKey key] { get; }
-    if TValue is an object:
+    if TKey is an object and TValue is an object:
+      does not change its object
+      takes 'key'
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TKey is an object and TValue is a value:
+      does not change its object
+      takes 'key'
+    if TKey is a value and TValue is an object:
       does not change its object
       lends its result from this: exclusively if the caller changes it, otherwise shared
-    if TValue is a value:
+    if TKey is a value and TValue is a value:
       does not change its object
 
   TValue this[TKey key] { set; }
-    if TValue is an object:
+    if TKey is an object and TValue is an object:
+      changes its object
+      takes 'key'
+      takes 'value'
+      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[]
+    if TKey is an object and TValue is a value:
+      changes its object
+      takes 'key'
+      can replace or take out: TKey, TKey?[], TValue?[], int[]
+    if TKey is a value and TValue is an object:
       changes its object
       takes 'value'
-      can replace or take out: TKey[], TValue, TValue?[], int[]
-    if TValue is a value:
+      can replace or take out: TKey?[], TValue, TValue?[], int[]
+    if TKey is a value and TValue is a value:
       changes its object
-      can replace or take out: TKey[], TValue?[], int[]
+      can replace or take out: TKey?[], TValue?[], int[]
 
   void Add(TKey key, TValue value)
-    if TValue is an object:
+    if TKey is an object and TValue is an object:
+      changes its object
+      takes 'key'
+      takes 'value'
+      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[]
+    if TKey is an object and TValue is a value:
+      changes its object
+      takes 'key'
+      can replace or take out: TKey, TKey?[], TValue?[], int[]
+    if TKey is a value and TValue is an object:
       changes its object
       takes 'value'
-      can replace or take out: TKey[], TValue, TValue?[], int[]
-    if TValue is a value:
+      can replace or take out: TKey?[], TValue, TValue?[], int[]
+    if TKey is a value and TValue is a value:
       changes its object
-      can replace or take out: TKey[], TValue?[], int[]
+      can replace or take out: TKey?[], TValue?[], int[]
 
   bool TryAdd(TKey key, TValue value)
-    if TValue is an object:
+    if TKey is an object and TValue is an object:
+      changes its object
+      takes 'key'
+      takes 'value'
+      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[]
+    if TKey is an object and TValue is a value:
+      changes its object
+      takes 'key'
+      can replace or take out: TKey, TKey?[], TValue?[], int[]
+    if TKey is a value and TValue is an object:
       changes its object
       takes 'value'
-      can replace or take out: TKey[], TValue, TValue?[], int[]
-    if TValue is a value:
+      can replace or take out: TKey?[], TValue, TValue?[], int[]
+    if TKey is a value and TValue is a value:
       changes its object
-      can replace or take out: TKey[], TValue?[], int[]
+      can replace or take out: TKey?[], TValue?[], int[]
 
   bool ContainsKey(TKey key)
-    does not change its object
+    if TKey is an object and TValue is an object:
+      does not change its object
+      takes 'key'
+    if TKey is an object and TValue is a value:
+      does not change its object
+      takes 'key'
+    if TKey is a value and TValue is an object:
+      does not change its object
+    if TKey is a value and TValue is a value:
+      does not change its object
 
   bool TryGetValue(TKey key, out TValue? value)
-    if TValue is an object: no program can use it
-    if TValue is a value:
+    if TKey is an object and TValue is an object: no program can use it
+    if TKey is an object and TValue is a value:
+      does not change its object
+      takes 'key'
+    if TKey is a value and TValue is an object: no program can use it
+    if TKey is a value and TValue is a value:
       does not change its object
 
   bool Remove(TKey key)
-    if TValue is an object:
+    if TKey is an object and TValue is an object:
+      changes its object
+      takes 'key'
+      can replace or take out: TKey, TValue
+    if TKey is an object and TValue is a value:
+      changes its object
+      takes 'key'
+      can replace or take out: TKey
+    if TKey is a value and TValue is an object:
       changes its object
       can replace or take out: TValue
-    if TValue is a value:
+    if TKey is a value and TValue is a value:
       changes its object
 
   bool Remove(TKey key, out TValue? value)
-    if TValue is an object:
+    if TKey is an object and TValue is an object:
+      changes its object
+      takes 'key'
+      hands out 'value'
+      can replace or take out: TKey, TValue
+    if TKey is an object and TValue is a value:
+      changes its object
+      takes 'key'
+      can replace or take out: TKey
+    if TKey is a value and TValue is an object:
       changes its object
       hands out 'value'
       can replace or take out: TValue
-    if TValue is a value:
+    if TKey is a value and TValue is a value:
       changes its object
 
   void Clear()
-    if TValue is an object:
+    if TKey is an object and TValue is an object:
+      changes its object
+      can replace or take out: TKey, TValue
+    if TKey is an object and TValue is a value:
+      changes its object
+      can replace or take out: TKey
+    if TKey is a value and TValue is an object:
       changes its object
       can replace or take out: TValue
-    if TValue is a value:
+    if TKey is a value and TValue is a value:
       changes its object
 
   bool HasItemAt(int position)
     does not change its object
 
   System.Collections.Generic.KeyValuePair<TKey, TValue> ItemAt(int position)
-    if TValue is an object: no program can use it
-    if TValue is a value:
+    if TKey is an object and TValue is an object: no program can use it
+    if TKey is an object and TValue is a value:
+      does not change its object
+    if TKey is a value and TValue is an object: no program can use it
+    if TKey is a value and TValue is a value:
       does not change its object
 
   TKey KeyAt(int position)
-    does not change its object
-
-  TValue ValueAt(int position)
-    if TValue is an object:
+    if TKey is an object and TValue is an object:
       does not change its object
       lends its result from this: exclusively if the caller changes it, otherwise shared
-    if TValue is a value:
+    if TKey is an object and TValue is a value:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TKey is a value and TValue is an object:
+      does not change its object
+    if TKey is a value and TValue is a value:
+      does not change its object
+
+  TValue ValueAt(int position)
+    if TKey is an object and TValue is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TKey is an object and TValue is a value:
+      does not change its object
+    if TKey is a value and TValue is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TKey is a value and TValue is a value:
       does not change its object
 
   void Insert(TKey key, TValue value)
-    if TValue is an object:
+    if TKey is an object and TValue is an object:
+      changes its object
+      takes 'key'
+      takes 'value'
+      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[]
+    if TKey is an object and TValue is a value:
+      changes its object
+      takes 'key'
+      can replace or take out: TKey, TKey?[], TValue?[], int[]
+    if TKey is a value and TValue is an object:
       changes its object
       takes 'value'
-      can replace or take out: TKey[], TValue, TValue?[], int[]
-    if TValue is a value:
+      can replace or take out: TKey?[], TValue, TValue?[], int[]
+    if TKey is a value and TValue is a value:
       changes its object
-      can replace or take out: TKey[], TValue?[], int[]
+      can replace or take out: TKey?[], TValue?[], int[]
 
 readonly struct SafeSharp.Err<E> where E : unmanaged
 
@@ -137,7 +233,7 @@ class SafeSharp.Library.Growth
 
   static int Next(int length, int needed)
 
-class System.Collections.Generic.HashSet<T> where T : unmanaged
+class System.Collections.Generic.HashSet<T>
 
   HashSet()
 
@@ -150,23 +246,45 @@ class System.Collections.Generic.HashSet<T> where T : unmanaged
     does not change its object
 
   bool Add(T item)
-    changes its object
-    can replace or take out: T[], int[]
+    if T is an object:
+      changes its object
+      takes 'item'
+      can replace or take out: T, T?[], int[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[], int[]
 
   bool Contains(T item)
-    does not change its object
+    if T is an object:
+      does not change its object
+      takes 'item'
+    if T is a value:
+      does not change its object
 
   bool Remove(T item)
-    changes its object
+    if T is an object:
+      changes its object
+      takes 'item'
+      can replace or take out: T
+    if T is a value:
+      changes its object
 
   void Clear()
-    changes its object
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
 
   bool HasItemAt(int position)
     does not change its object
 
   T ItemAt(int position)
-    does not change its object
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
 
 class SafeSharp.Library.Input
 
@@ -757,7 +875,7 @@ class System.Text.StringBuilder
     changes its object
     can replace or take out: char[]
 
-class SafeSharp.Library.Table<T> where T : unmanaged
+class SafeSharp.Library.Table<T>
 
   Table(int capacity)
 
@@ -771,34 +889,72 @@ class SafeSharp.Library.Table<T> where T : unmanaged
     does not change its object
 
   T KeyAt(int position)
-    does not change its object
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
 
   bool IsUsed(int position)
     does not change its object
 
   int Find(T key)
-    does not change its object
+    if T is an object:
+      does not change its object
+      takes 'key'
+    if T is a value:
+      does not change its object
 
   int Add(T key)
-    changes its object
-    can replace or take out: T[], int[]
+    if T is an object:
+      changes its object
+      takes 'key'
+      can replace or take out: T, T?[], int[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[], int[]
 
   int Remove(T key)
-    changes its object
+    if T is an object:
+      changes its object
+      takes 'key'
+      can replace or take out: T
+    if T is a value:
+      changes its object
 
   void Clear()
-    changes its object
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
 
   static int FreeMark(int next)
 
   static int ChainsFor(int capacity)
 
   int ChainOf(T key)
-    does not change its object
+    if T is an object:
+      does not change its object
+      takes 'key'
+    if T is a value:
+      does not change its object
 
   void Grow()
-    changes its object
-    can replace or take out: T[], int[]
+    if T is an object:
+      changes its object
+      can replace or take out: T, T?[], int[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[], int[]
+
+class SafeSharp.Library.TextHash
+
+  static ulong Seed()
+
+  static ulong Of(string? text)
+
+  static void Round(ref ulong a, ref ulong b, ref ulong c, ref ulong d)
 
 class SafeSharp.Library.Values
 

@@ -390,19 +390,25 @@ internal sealed partial class MethodLowerer
                 _current = NewBlock(); // Unreachable.
                 return null;
 
+            case PlatformMethod.Seed:
+                return Evaluate(MirType.UInt64, new MirRvalue.RandomSeed());
+
             case PlatformMethod.IsOwner:
-                return new MirOperand.ConstBool(ToMirType(invocation.TargetMethod.TypeArguments[0]).IsOwner);
+                return new MirOperand.ConstBool(_symbols.IsReleased(ToMirType(invocation.TargetMethod.TypeArguments[0])));
 
             case PlatformMethod.AreEqual or PlatformMethod.Hash or PlatformMethod.IsLess:
                 var type = ToMirType(invocation.TargetMethod.TypeArguments[0]);
-                Place[] values = [.. invocation.Arguments.Select(a => LowerCopy(a.Value))];
-                return method switch
+                int opened = _open.Count;
+                Place[] values = [.. invocation.Arguments.Select(a => _symbols.IsShared(TypeOf(a.Value)) && IsTextPlace(a.Value) ? LowerPlace(a.Value) : LowerCopy(a.Value))];
+                var result = method switch
                 {
                     PlatformMethod.AreEqual => AreEqual(values[0], values[1], type),
                     PlatformMethod.IsLess when !type.IsFloating && type.Kind != MirTypeKind.Struct => IsLess(values[0], values[1], type),
-                    PlatformMethod.Hash => Hash(MirOperand.DefaultOf(MirType.UInt64), values[0], type),
+                    PlatformMethod.Hash => Hash(invocation, MirOperand.DefaultOf(MirType.UInt64), values[0], type),
                     _ => throw Unexpected($"{method} for a value of type {type}"),
                 };
+                EndTemporaries(opened);
+                return result;
 
             case PlatformMethod.SquareRoot:
                 return Evaluate(MirType.Double, new MirRvalue.Unary(MirUnaryOperator.SquareRoot, LowerValue(invocation.Arguments[0].Value)));
@@ -443,12 +449,18 @@ internal sealed partial class MethodLowerer
     private MirOperand Compare(MirBinaryOperator @operator, Place left, Place right) =>
         Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(left), new MirOperand.Copy(right)));
 
+    private MirOperand ShareText(Place text, MirType type)
+    {
+        var share = Evaluate(type, new MirRvalue.Share(text));
+        return type.IsNullable ? share : Evaluate(MirType.Nullable(type), new MirRvalue.Wrap(ToLocal(share, type)));
+    }
+
     /// <summary>Adds a value to the hash of those before it. The upper bits of a product depend on all bits of the factors.</summary>
-    private MirOperand Hash(MirOperand hash, Place value, MirType type)
+    private MirOperand Hash(IOperation operation, MirOperand hash, Place value, MirType type)
     {
         if (type.Kind == MirTypeKind.Struct)
         {
-            return FieldsOf(type).Aggregate(hash, (h, f) => Hash(h, value.Field(f.Field), f.Type));
+            return FieldsOf(type).Aggregate(hash, (h, f) => Hash(operation, h, value.Field(f.Field), f.Type));
         }
 
         if (type.IsFloating)
@@ -456,7 +468,8 @@ internal sealed partial class MethodLowerer
             throw Unexpected("the hash of a floating-point number");
         }
 
-        var number = type == MirType.Bool ? new MirOperand.Copy(AsNumber(value)) : ConvertTo(new MirOperand.Copy(value), type, MirType.UInt64);
+        var number = type.IsText ? Call(operation, StandardLibrary.TextHash, [ShareText(value, type)])!
+            : type == MirType.Bool ? new MirOperand.Copy(AsNumber(value)) : ConvertTo(new MirOperand.Copy(value), type, MirType.UInt64);
 
         // The finalizer of MurmurHash3: products carry bits upward, shifts carry them down.
         var mixed = Combine(MirBinaryOperator.Xor, hash, number);

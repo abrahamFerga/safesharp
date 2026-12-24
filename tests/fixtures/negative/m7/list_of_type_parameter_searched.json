@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticConstruct": "'System.Collections.Generic.List<T>.Contains(T)', because the elements are not numbers, bools, chars, enums or structs of these",
+  "diagnosticConstruct": "'System.Collections.Generic.List<T>.Contains(T)', because the elements are not numbers, bools, chars, enums, strings or structs of these",
   "diagnosticLine": 7,
   "expectedReason": "the analysis of a generic method does not know how to compare T"
 }

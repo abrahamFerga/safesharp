@@ -1,0 +1,9 @@
+{
+  "id": "string_type_arguments",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 4,
+  "expectedOutput": "a1a1 null a1 none\r\nt34;-9;t34;1 True False\r\nt3 False\r\nTrue False True True 2\r\nk1null k2k1\r\nl0:v0..v9 l1:v1..v7 l2:v2..v8 l0l1l23\r\n0y1x0\r\n",
+  "expectedReason": "strings as type arguments and keys, see ADR-0033"
+}

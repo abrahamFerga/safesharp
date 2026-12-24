@@ -1,0 +1,9 @@
+{
+  "id": "string_collections",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 8,
+  "expectedOutput": "item 1 0\r\nTrue 3 7 True False\r\nn3,n2,n1,n0,n3,n2,n1,n0,xitem 1 item 1 True\r\nitem 1\r\n2\r\n0=v5;1=v6;3=v8;4=v4;v8\r\na1 s3\r\nz1  True\r\ndeep1\r\n",
+  "expectedReason": "strings as type arguments and keys, see ADR-0033"
+}

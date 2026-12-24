@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticConstruct": "type 'Dictionary<double, int>'; the keys must be integers, bools, chars, enums or structs of these",
+  "diagnosticConstruct": "type 'Dictionary<double, int>'; the keys must be integers, bools, chars, enums, strings or structs of these",
   "diagnosticLine": 8,
   "expectedReason": "0.0 and -0.0 are equal, and NaN has many forms"
 }

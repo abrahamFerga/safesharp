@@ -32,7 +32,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0029](ADR-0029-decisions-and-direction.md) | The decisions of 2026-12-23, and the direction after M8 |
 | [ADR-0032](ADR-0032-several-files.md) | Programs of more than one file: which files a folder stands for, diagnostics, outputs |
 | [ADR-0031](ADR-0031-environment-contract.md) | The environment contract: invariant globalization and UTF-8 |
-| [ADR-0033](ADR-0033-collections-of-strings.md) | `Console.ReadLine`; open: strings as type arguments and keys |
+| [ADR-0033](ADR-0033-collections-of-strings.md) | `Console.ReadLine`; strings as type arguments, in collections and as keys |
 | [ADR-0035](ADR-0035-apis-and-benchmarks.md) | Programs that serve requests (files, sockets, threads, HTTP), and benchmarks against .NET, Native AOT and Rust; the order of the work after v0.1 (accepted, not implemented) |
 | [ADR-0039](ADR-0039-patterns.md) | Patterns, `switch` expressions, and unions as implemented |
 | [ADR-0040](ADR-0040-output-buffer.md) | One system call for each `Console.Write` |

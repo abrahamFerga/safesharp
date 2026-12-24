@@ -613,12 +613,6 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitGenericName(GenericNameSyntax name)
     {
-        if (name.TypeArgumentList.Arguments.FirstOrDefault(a => !SubsetTypes.IsString(model.GetTypeInfo(a).Type) && SubsetTypes.ContainsText(model.GetTypeInfo(a).Type)) is { } text)
-        {
-            Unsupported($"type argument '{text}', which contains a string", text.GetLocation());
-            return false;
-        }
-
         // The type of a static method that is called is not the type of an expression, so nothing else looks at it.
         if (model.GetSymbolInfo(name).Symbol is INamedTypeSymbol program && SubsetTypes.IsDeclaredHere(program))
         {
@@ -645,16 +639,16 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
-        if (SubsetTypes.IsOwner(type) || SubsetTypes.IsStruct(type) || SubsetTypes.IsUnion(type))
+        if (SubsetTypes.IsOwner(type) || SubsetTypes.IsCopy(type))
         {
             return true;
         }
 
         if (IsSupportedInside(name.TypeArgumentList) && !SubsetTypes.HasUnsupportedParameter(type))
         {
-            string reason = !SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums or structs of these"
+            string reason = !SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums, strings or structs of these"
                 : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
-                : "the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs, structs or classes of the program, or collections or arrays of these";
+                : "the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these";
             Unsupported($"type '{name}'; {reason}", name.GetLocation());
         }
 

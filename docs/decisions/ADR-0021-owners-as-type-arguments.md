@@ -2,6 +2,8 @@
 
 Status: proposed on 2026-12-21, under the authority that the owner delegated on 2026-12-16, and accepted as written on 2026-12-23 by [ADR-0029](ADR-0029-decisions-and-direction.md). It is WP-11 in docs/DIRECTION.md. All eight steps are implemented, on 2026-12-22 and 2026-12-23, with the differences in Implementation. One of them is the order: WP-05, by which the MIR verifier proves that a lent object stays in its place, was planned before step 3 and was done after step 8. Second part of step 3 of M7. Extends [ADR-0013](ADR-0013-generics.md), [ADR-0014](ADR-0014-nullable-owners.md), [ADR-0023](ADR-0023-library.md), [ADR-0024](ADR-0024-dictionaries-and-sets.md), [ADR-0025](ADR-0025-lifetimes.md) and [ADR-0026](ADR-0026-arrays-of-owners.md), and replaces their rules where they differ. An independent adversarial review of the first draft, on the same day, found ten problems; this version corrects all of them, see Review.
 
+**Since 2026-12-24** strings, and structs with strings, are type arguments too, see [ADR-0033](ADR-0033-collections-of-strings.md), section 2. What this text says about their rejection is out of date.
+
 ## Context
 ADR-0013 allows only type parameters with the constraint `unmanaged`, so a type argument is always a value that can be copied. `List<Person>`, `Stack<Job>`, `Dictionary<int, Account>` and a tree whose nodes have a `List<Node>` of children are rejected today (SS100). ADR-0026 gave arrays elements that are objects, and ADR-0025 lets an indexer lend an object without giving it away. Together they are what a collection of objects needs.
 

@@ -4,12 +4,12 @@ namespace SafeSharp.Library;
 /// The keys of a dictionary or set, in the positions that they also have in .NET: a new key takes the position that was
 /// freed last, or else the next one. Positions are the order of a loop, and they do not depend on hash values.
 /// </summary>
+/// <remarks>Keys are values and strings, never objects.</remarks>
 internal sealed class Table<T>
-    where T : unmanaged
 {
     private const int None = -1;
 
-    private T[] _keys;
+    private T?[] _keys;
 
     /// <summary>For a used position, the next one of its chain. For a free one, the next free one, see <see cref="FreeMark"/>.</summary>
     private int[] _next;
@@ -24,7 +24,7 @@ internal sealed class Table<T>
 
     public Table(int capacity)
     {
-        _keys = new T[capacity];
+        _keys = new T?[capacity];
         _next = new int[capacity];
         _chains = new int[ChainsFor(capacity)];
     }
@@ -36,7 +36,7 @@ internal sealed class Table<T>
     /// <summary>The end of all positions.</summary>
     public int End => _used;
 
-    public T KeyAt(int position) => _keys[position];
+    public T KeyAt(int position) => _keys[position]!;
 
     public bool IsUsed(int position) => _next[position] >= None;
 
@@ -49,7 +49,7 @@ internal sealed class Table<T>
         }
 
         int position = _chains[ChainOf(key)] - 1;
-        while (position >= 0 && !Values.AreEqual(_keys[position], key))
+        while (position >= 0 && !Values.AreEqual(_keys[position]!, key))
         {
             position = _next[position];
         }
@@ -110,6 +110,11 @@ internal sealed class Table<T>
             _next[current] = _next[position];
         }
 
+        if (Values.IsOwner<T>())
+        {
+            _keys[position] = default;
+        }
+
         _next[position] = FreeMark(_free);
         _free = position;
         _freeCount++;
@@ -118,6 +123,14 @@ internal sealed class Table<T>
 
     public void Clear()
     {
+        if (Values.IsOwner<T>())
+        {
+            for (int i = 0; i < _used; i++)
+            {
+                _keys[i] = default;
+            }
+        }
+
         for (int i = 0; i < _chains.Length; i++)
         {
             _chains[i] = 0;
@@ -147,14 +160,14 @@ internal sealed class Table<T>
     private void Grow()
     {
         int capacity = Growth.Next(_keys.Length, _used + 1);
-        var keys = new T[capacity];
+        var keys = new T?[capacity];
         var next = new int[capacity];
         var chains = new int[ChainsFor(capacity)];
         _chains = chains;
         for (int i = 0; i < _used; i++)
         {
-            int chain = ChainOf(_keys[i]);
-            keys[i] = _keys[i];
+            int chain = ChainOf(_keys[i]!);
+            keys[i] = Slot.Take(ref _keys[i]);
             next[i] = _chains[chain] - 1;
             _chains[chain] = i + 1;
         }

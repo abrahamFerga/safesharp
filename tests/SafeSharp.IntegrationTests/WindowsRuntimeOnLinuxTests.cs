@@ -164,20 +164,61 @@ public class WindowsRuntimeOnLinuxTests
         }
     }
 
-    /// <summary>The fake must not replace a function of glibc: the module of Windows calls no other.</summary>
+    /// <summary>Two strings are hashed, and the seed is taken once for both.</summary>
+    private const string Hasher = """
+        static class Program
+        {
+            static int Main()
+            {
+                System.Console.Write("a");
+                var set = new System.Collections.Generic.HashSet<string> { "x", "y" };
+                return set.Contains("x") ? 7 : 1;
+            }
+        }
+        """;
+
+    /// <summary>ADR-0033: the seed of the hashes of strings, from two numbers of the C runtime.</summary>
+    [Theory]
+    [InlineData("", "rand_s -> 0|rand_s -> 0", 7)]
+    [InlineData("zero,zero", "rand_s -> 0|rand_s -> 0", 7)]
+    [InlineData("einval", "rand_s -> 22|rand_s -> 0|_write 2 35 -> 35", 134)]
+    [InlineData("zero,einval", "rand_s -> 0|rand_s -> 22|_write 2 35 -> 35", 134)]
+    public void The_seed_of_hashes_is_taken_once_from_the_system(string randoms, string calls, int status)
+    {
+        HostTarget.RequireLinux("the module of Windows runs on Linux, with a fake of the C runtime and kernel32");
+        foreach (int level in new[] { 0, 3 })
+        {
+            using var directory = new TempDirectory();
+            string log = directory.PathOf("calls.log");
+
+            var run = NativeProgram.Run(Executable(Hasher, level), [], NativeProgram.TimeLimit, directory.Root, environment =>
+            {
+                environment["FAKE_RANDOMS"] = randoms;
+                environment["FAKE_LOG"] = log;
+            });
+
+            Assert.Equal((status, "a", status == 7 ? "" : "safesharp: cannot get random bytes\n"), (run.ExitCode, run.StandardOutput, run.StandardError));
+            Assert.Equal(("GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 1 -> 1|" + calls).Split('|'), File.ReadAllLines(log));
+        }
+    }
+
+    /// <summary>The fake must not replace a function of glibc: the modules of Windows call no other than calloc and free.</summary>
     [Fact]
     public void The_fake_replaces_exactly_what_the_module_declares()
     {
-        var compiled = RoslynFrontend.Compile("p.cs", WriteThenRead);
-        Assert.Empty(compiled.Diagnostics);
-        string module = LlvmEmitter.Emit(compiled.Program!, "p.cs", NativeTarget.WindowsX64);
-        string[] declared = module.Split('\n').Where(line => line.StartsWith("declare ", StringComparison.Ordinal)).ToArray();
+        string[] declared = new[] { WriteThenRead, Hasher }.SelectMany(source =>
+        {
+            var compiled = RoslynFrontend.Compile("p.cs", source);
+            Assert.Empty(compiled.Diagnostics);
+            return LlvmEmitter.Emit(compiled.Program!, "p.cs", NativeTarget.WindowsX64).Split('\n').Where(line => line.StartsWith("declare ", StringComparison.Ordinal));
+        }).Except(["declare ptr @calloc(i64, i64)", "declare void @free(ptr)"]).ToArray(); // The same functions in both systems.
 
         Assert.Equal(
             [
                 "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)",
                 "declare i32 @_setmode(i32, i32)", "declare i32 @SetThreadStackGuarantee(ptr)", "declare ptr @GetStdHandle(i32)",
                 "declare i32 @WriteFile(ptr, ptr, i32, ptr, ptr)", "declare i32 @_get_doserrno(ptr)",
+                "declare i32 @rand_s(ptr)",
             ],
             declared);
     }
@@ -236,7 +277,7 @@ public class WindowsRuntimeOnLinuxTests
 
         /* _doserrno: a call that succeeds does not change it, as in the C runtime. 7777 until a call fails. */
         static unsigned int system_error = 7777;
-        static int writes, reads;
+        static int writes, reads, randoms;
 
         /* The action of the call with this index, or NULL after the end of the script. */
         static const char *action(const char *variable, int index, char *buffer, size_t size)
@@ -305,6 +346,18 @@ public class WindowsRuntimeOnLinuxTests
             *value = system_error;
             record("_get_doserrno -> %u\n", system_error);
             return 0;
+        }
+
+        /* Two halves of a seed; "zero" gives zeros, which the runtime must not take for a missing one. */
+        int rand_s(unsigned int *value)
+        {
+            char buffer[32];
+            const char *name = action("FAKE_RANDOMS", randoms++, buffer, sizeof buffer);
+            if (value == NULL) broken();
+            int result = name != NULL && strcmp(name, "einval") == 0 ? 22 : 0;
+            *value = name != NULL && strcmp(name, "zero") == 0 ? 0 : 0x5A5A5A5A;
+            record("rand_s -> %d\n", result);
+            return result;
         }
 
         /* Fails, which the program must ignore (ADR-0010). */

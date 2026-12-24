@@ -4,7 +4,6 @@ namespace System.Collections.Generic;
 
 /// <summary>The order of a loop is the same as in .NET, see <see cref="Table{T}"/>.</summary>
 public sealed class HashSet<T>
-    where T : unmanaged
 {
     private Table<T> _table;
 

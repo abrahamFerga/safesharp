@@ -4,7 +4,6 @@ namespace System.Collections.Generic;
 
 /// <summary>The order of a loop is the same as in .NET, see <see cref="Table{T}"/>.</summary>
 public sealed class Dictionary<TKey, TValue>
-    where TKey : unmanaged
 {
     private Table<TKey> _table;
 

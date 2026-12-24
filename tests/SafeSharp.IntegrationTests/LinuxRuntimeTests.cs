@@ -361,6 +361,46 @@ public class LinuxRuntimeTests
         }
     }
 
+    /// <summary>Two strings are hashed, and the seed is taken once for both.</summary>
+    private const string Hasher = """
+        static class Program
+        {
+            static int Main()
+            {
+                System.Console.Write("a");
+                var set = new System.Collections.Generic.HashSet<string> { "x", "y" };
+                return set.Contains("x") ? 7 : 1;
+            }
+        }
+        """;
+
+    /// <summary>ADR-0033: the seed of the hashes of strings. A signal repeats the call; without a seed the program ends.</summary>
+    [Theory]
+    [InlineData("", "getrandom 0 8 -> 8", 7)]
+    [InlineData("same", "getrandom 0 8 -> 8", 7)]
+    [InlineData("eintr,eintr", "getrandom 0 8 -> -1 eintr|getrandom 0 8 -> -1 eintr|getrandom 0 8 -> 8", 7)]
+    [InlineData("einval", "getrandom 0 8 -> -1 einval|write 2 35 -> 35", 134)]
+    public void The_seed_of_hashes_is_taken_once_from_the_system(string randoms, string calls, int status)
+    {
+        HostTarget.RequireLinux("the fake replaces functions of glibc");
+        foreach (int level in new[] { 0, 3 })
+        {
+            using var directory = new TempDirectory();
+            string executable = LinkedWithFake(directory, Hasher, level, FakeSystem);
+            string log = directory.PathOf("calls.log");
+
+            var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit, directory.Root, environment =>
+            {
+                environment["FAKE_RANDOMS"] = randoms;
+                environment["FAKE_LOG"] = log;
+            });
+
+            Assert.Equal(
+                ("write 1 1 -> 1|" + calls, status, "a", status == 7 ? "" : "safesharp: cannot get random bytes\n"),
+                (string.Join('|', File.ReadAllLines(log)), run.ExitCode, run.StandardOutput, run.StandardError));
+        }
+    }
+
     /// <summary>
     /// Recursion that needs much more than 1 MiB of stack at O0 and at O3, but less than 64 MiB. Each object is freed after
     /// the call, so that the optimizer cannot turn the recursion into a loop.
@@ -618,6 +658,7 @@ public class LinuxRuntimeTests
             ["declare ptr @signal(i32, ptr)"] = "void (*(*const c_signal)(int, void (*)(int)))(int) = signal;",
             ["declare ptr @__errno_location()"] = "int *(*const c_errno_location)(void) = __errno_location;",
             ["declare i32 @poll(ptr, i64, i32)"] = "int (*const c_poll)(struct pollfd *, unsigned long, int) = poll;",
+            ["declare i64 @getrandom(ptr, i64, i32)"] = "long (*const c_getrandom)(void *, unsigned long, unsigned int) = getrandom;",
             ["declare i32 @mallopt(i32, i32)"] = "int (*const c_mallopt)(int, int) = mallopt;",
             ["declare i32 @pthread_attr_init(ptr)"] = "int (*const c_attr_init)(pthread_attr_t *) = pthread_attr_init;",
             ["declare i32 @pthread_attr_setstacksize(ptr, i64)"] = "int (*const c_attr_setstacksize)(pthread_attr_t *, unsigned long) = pthread_attr_setstacksize;",
@@ -647,6 +688,7 @@ public class LinuxRuntimeTests
             #include <signal.h>
             #include <stddef.h>
             #include <stdlib.h>
+            #include <sys/random.h>
             #include <unistd.h>
 
             {{string.Join("\n", functions.Values.Select(f => "static " + f))}}
@@ -670,7 +712,7 @@ public class LinuxRuntimeTests
             int main(void)
             {
                 (void)c_calloc; (void)c_free; (void)c_exit; (void)c_write; (void)c_read; (void)c_signal; (void)c_errno_location; (void)c_poll;
-                (void)c_mallopt; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
+                (void)c_mallopt; (void)c_getrandom; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
                 return SIG_IGN == (void (*)(int)){{LlvmRuntime.IgnoreSignal}} ? 0 : 1;
             }
 
@@ -894,7 +936,7 @@ public class LinuxRuntimeTests
         static void broken(void) { _exit(99); }
 
         static int error_number;
-        static int writes, reads, polls;
+        static int writes, reads, polls, randoms;
 
         int *__errno_location(void) { return &error_number; }
 
@@ -975,6 +1017,18 @@ public class LinuxRuntimeTests
             else if (strcmp(name, "zero") == 0) result = 0;
             else broken();
             finish("read", descriptor, count, result, name);
+            return result;
+        }
+
+        /* "same" gives zeros, which the runtime must not take for a missing seed. */
+        ssize_t getrandom(void *bytes, size_t count, unsigned int flags)
+        {
+            char buffer[32];
+            const char *name = action("FAKE_RANDOMS", randoms++, buffer, sizeof buffer);
+            long result = count;
+            memset(bytes, name != NULL && strcmp(name, "same") == 0 ? 0 : 0x5A, count);
+            if (name != NULL && failure(name) != 0) { error_number = failure(name); result = -1; }
+            finish("getrandom", flags, count, result, name);
             return result;
         }
 

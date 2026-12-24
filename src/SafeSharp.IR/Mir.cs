@@ -536,6 +536,9 @@ public abstract record MirRvalue
     /// <summary>The next character of the input as an int, or -1 at its end.</summary>
     /// <param name="IsPeek">The next byte, which stays there.</param>
     public sealed record ReadInput(bool IsPeek = false) : MirRvalue;
+
+    /// <summary>A random number that stays the same while the program runs. Only the library uses it, for hashes, see ADR-0033.</summary>
+    public sealed record RandomSeed : MirRvalue;
 }
 
 public abstract record MirStatement

@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_nullable_string_key",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "expectedReason": "Dictionary throws for null",
+  "diagnosticConstruct": "type 'Dictionary<string?, int>'; the keys must be integers, bools, chars, enums, strings or structs of these"
+}

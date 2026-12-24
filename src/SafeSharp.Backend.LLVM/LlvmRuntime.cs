@@ -52,6 +52,9 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     public const string WriteUnsigned = "write_unsigned";
     public const string ReadInput = "read_input";
     public const string PeekInput = "peek_input";
+    public const string RandomSeed = "random_seed";
+    private const string CRandom = "c_random";
+    private const string NoRandomBytes = "no_random_bytes";
     public const string SetBinaryMode = "set_binary_mode";
 
     private const string CAllocate = "c_allocate";

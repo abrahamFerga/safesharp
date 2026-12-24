@@ -686,7 +686,7 @@ public class LlvmEmitterTests
         string module = text.ToString();
 
         Assert.Equal(
-            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)", StackGuarantee, .. WindowsErrorDeclarations],
+            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)", StackGuarantee, .. WindowsErrorDeclarations, "declare i32 @rand_s(ptr)"],
             Declarations(module));
         AssertCallsOnlyWhatExists(module);
         AssertNoOptimizerAssumptions(module);
@@ -826,7 +826,7 @@ public class LlvmEmitterTests
     [
         "declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)",
         "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)",
-        "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", "declare i32 @mallopt(i32, i32)", .. ThreadDeclarations,
+        "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", "declare i32 @mallopt(i32, i32)", "declare i64 @getrandom(ptr, i64, i32)", .. ThreadDeclarations,
     ];
 
     private static IEnumerable<string> Declarations(string module) =>

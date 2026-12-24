@@ -39,6 +39,14 @@ internal static class SubsetTypes
         } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
 
     /// <summary>
+    /// A KeyValuePair with a string that is never null, see ADR-0033. It is copied like a struct. Like a union it has no value to start
+    /// with, so it can be neither a type argument nor a part of an array or struct.
+    /// </summary>
+    public static bool IsPairWithText(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { Name: "KeyValuePair" } pair && StandardLibrary.FindStruct(type) is not null && !IsStruct(type)
+            && pair.TypeArguments.All(a => IsString(a) || HasDefault(a));
+
+    /// <summary>
     /// A union of the program or the library, see ADR-0020. It is copied like a struct, but it has no value to start with. So it can be neither a
     /// type argument nor a part of an array or struct.
     /// </summary>
@@ -52,11 +60,7 @@ internal static class SubsetTypes
         [.. type.UnionCaseTypes.Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)];
 
     /// <summary>A class of the program, or one of .NET that the library implements.</summary>
-    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && HasSupportedElements(found) && HasSupportedKeys(found));
-
-    /// <summary>Keys and the elements of a HashSet are values. All other elements can be objects, see ADR-0021.</summary>
-    private static bool HasSupportedElements(INamedTypeSymbol type) =>
-        type.TypeParameters.Zip(type.TypeArguments).All(p => IsValueParameter(p.First) ? HasDefault(p.Second) : IsTypeArgument(p.Second));
+    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && found.TypeArguments.All(IsTypeArgument) && HasSupportedKeys(found));
 
     /// <summary>Whether a class of the library needs no keys, or has some that can be compared and hashed.</summary>
     public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name is not ("Dictionary" or "HashSet") || CanBeKey(type.TypeArguments[0]);
@@ -65,13 +69,13 @@ internal static class SubsetTypes
     /// Whether SafeSharp knows how .NET compares two values. Equal structs have equal fields, because structs cannot
     /// define anything else in the subset.
     /// </summary>
-    public static bool CanBeCompared(ITypeSymbol? type) => ConsistsOf(type, IsScalar) ?? true;
+    public static bool CanBeCompared(ITypeSymbol? type) => ConsistsOf(type, t => IsScalar(t) || IsString(t)) ?? true;
 
     /// <summary>Whether a value is a string or a struct with one, at any depth, which no type argument can be yet, see ADR-0027.</summary>
     public static bool ContainsText(ITypeSymbol? type) => ConsistsOf(type, t => !IsString(t) && !IsStruct(t)) == false;
 
     /// <summary>As in Rust, floating-point numbers cannot be keys: zero has two representations, and NaN has many.</summary>
-    public static bool CanBeKey(ITypeSymbol? type) => ConsistsOf(type, IsPartOfKey) ?? true;
+    public static bool CanBeKey(ITypeSymbol? type) => !CanBeNull(type) && (ConsistsOf(type, IsPartOfKey) ?? true);
 
     /// <summary>
     /// Whether <see cref="CanBeKey"/> is only true because there was too much to look at. That must be an error where the source
@@ -79,7 +83,7 @@ internal static class SubsetTypes
     /// </summary>
     public static bool HasTooComplexKeys(INamedTypeSymbol type) => type.Name is "Dictionary" or "HashSet" && ConsistsOf(type.TypeArguments[0], IsPartOfKey) is null;
 
-    private static bool IsPartOfKey(ITypeSymbol? type) => IsScalar(type) && !IsFloating(type);
+    private static bool IsPartOfKey(ITypeSymbol? type) => (IsScalar(type) && !IsFloating(type)) || IsString(type);
 
     /// <summary>The result of sorting is only unique if equal values cannot be told apart.</summary>
     public static bool CanBeSorted(ITypeSymbol? type) => IsScalar(type) && !IsFloating(type);
@@ -148,14 +152,14 @@ internal static class SubsetTypes
     /// object or array, the type argument must say whether it can be null.
     /// </summary>
     public static bool IsTypeArgument(ITypeSymbol? type) =>
-        HasDefault(type) || IsOwnerParameter(type) || (IsOwner(type) && type!.NullableAnnotation != NullableAnnotation.None);
+        HasDefault(type) || IsOwnerParameter(type) || ((IsOwner(type) || IsString(type)) && type!.NullableAnnotation != NullableAnnotation.None);
 
     /// <summary>
     /// The first type argument that a class or struct of the program cannot have, or null. A struct has values only, like
-    /// a type parameter with the constraint for them.
+    /// a type parameter with the constraint for them. A union cannot contain strings, see ADR-0020.
     /// </summary>
     public static ITypeSymbol? FindUnsupportedArgument(INamedTypeSymbol type) => type.TypeParameters.Zip(type.TypeArguments)
-        .FirstOrDefault(p => !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) : IsTypeArgument(p.Second)))
+        .FirstOrDefault(p => (type.IsUnion && ContainsText(p.Second)) || !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) : IsTypeArgument(p.Second)))
         .Second;
 
     /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026, or of strings, see ADR-0027.</summary>
@@ -272,7 +276,7 @@ internal static class SubsetTypes
     /// </summary>
     public static bool IsLibraryParameter(ITypeSymbol? type) => IsOwnerParameter(type) && StandardLibrary.IsDeclaredIn(type!);
 
-    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type) || IsUnion(type);
+    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type) || IsUnion(type) || IsPairWithText(type);
 
     /// <summary>A type of by-value variables, return values and expressions.</summary>
     public static bool IsValue(ITypeSymbol? type) => IsCopy(type) || IsOwner(type);
