@@ -58,14 +58,24 @@ It failed on the output of .NET itself, before any native program started. The c
 - Skipped on Windows: 260 are for Linux only; the 3 of `NativeAotTests` need `SAFESHARP_NATIVE_AOT=1`; 2 of `SeveralFilesTests` need the privilege to create symbolic links.
 - The integration tests ran in seven processes, at most three at a time, each test once; the seven classes that depend on time (`SocketTests`, `ThreadTests`, `StackTests`, `ApiTests`, `ProcessRunnerTests`, `ProgramLauncherTests`, `WindowsRuntimeTests`) ran alone at the end. The parts add up to the 2,749 of `dotnet test --list-tests`. Other programs used the computer at the same time.
 - One failure on the way: an earlier form of the correction had `align 1` in the runtime, which `Windows_runtime_is_complete_and_calls_only_what_it_declares` forbids (2 of 1,480 unit tests). It now reads through a packed structure.
-- After b64521c only documents changed.
+- After b64521c only documents and the two Rust programs of the benchmarks changed.
+- CI on 8fe0af3 (run 51615444166) passed on both hosts. Windows: the same counts as here. Linux: 1,480 unit tests passed; of 2,749 integration tests 2,670 passed, 0 failed and 79 were skipped.
 - Commands: `dotnet restore SafeSharp.slnx --locked-mode`, `dotnet build SafeSharp.slnx --no-restore` (0 warnings), `dotnet test tests/SafeSharp.UnitTests --no-build`, and `dotnet test tests/SafeSharp.IntegrationTests --no-build --filter ...` for each part, with `DOTNET_ROOT` and `SAFESHARP_LLVM_BIN` set.
 
 ## Two findings about the tools
 - **With the README's SDK folder, the tests fail in a deep folder.** `bootstrap.ps1 sdk` puts the SDK into `artifacts/`. The harness gives the C# compiler every reference with its full path on the command line. In this worktree the SDK's folder has 105 characters, so the references alone need 34,941 characters, and Windows allows 32,767: `The filename or extension is too long`, in every test that compiles for .NET. The first run here failed for this reason only and is not counted. The tests then ran with the copy of the same SDK in `~/.local/share/safesharp` (25,789 characters). Not corrected; a response file (`csc @file`) in `ManagedOracle.Compile` would do it.
-- **The benchmark program downloads `Microsoft.AspNetCore.App.Runtime`,** for Windows and Linux, although only its Native AOT side needs a package at all: the .NET SDK adds the runtime packs of every framework to the restore of `tools/native-aot`. Found with a restore against an empty source, which downloads nothing. The environment variable `DisableTransitiveFrameworkReferenceDownloads=true` leaves ASP.NET Core and Windows Desktop out; 8 packages remain. Not changed in the project.
+- **The benchmark program downloads `Microsoft.AspNetCore.App.Runtime`,** for Windows and Linux, although only its Native AOT side needs a package at all: the .NET SDK adds the runtime packs of every framework to the restore of `tools/native-aot`. Found with a restore against an empty source, which downloads nothing. The environment variable `DisableTransitiveFrameworkReferenceDownloads=true` leaves ASP.NET Core and Windows Desktop out; 9 packages remain. Not changed in the project.
+
+## Benchmarks
+Measured on f1c2059, after the tests and with the owner's go-ahead. Tables, versions and how to read them: [docs/benchmarks.md](../benchmarks.md), "Results on Windows, 2026-12-24".
+
+- **The computer was not quiet.** The owner was asked twice to quit WSL with Docker, `rae_control`, ChatGPT, Chrome and Discord, and then decided: "Measure with them open". Other programs used 32.5 % of all processor time during the main run and 34.6 % during the API run. ADR-0035 asks that nothing else runs, so its gate for WP-18, "raw numbers from a quiet computer", is not met for Windows. The older results of 2026-12-16 stay in the document for that reason.
+- Commands, one after the other: `dotnet run --project tests/SafeSharp.Benchmarks -c Release --no-build -- artifacts/benchmarks.md` (58 minutes) and the same with `api artifacts/benchmarks-api.md` (34 minutes). Both ended with 0, so every output and every answer agreed.
+- **The Rust programs for files and threads could not run on any system.** They called their function `run`, but the harness calls `program`. On Windows they also ended their output with `\n`, where .NET writes `\r\n`. Corrected in f1c2059. Until then the main benchmark stopped with an error before its last two parts, so there are no results on Linux for them.
+- `POST /format` is the slowest of all seven servers here too: 1,261 requests per second, against 3,255 to 7,835. Not investigated.
+- Downloaded: the 9 packages of Native AOT 11.0.1, with the variable above. tokio, axum, hyper and `Microsoft.AspNetCore.App.Runtime` were not downloaded; the ASP.NET Core side of the API uses the framework of the SDK.
 
 ## Not done
-- **The benchmarks.** They need a quiet computer and wait for the owner. docs/benchmarks.md is unchanged.
-- Linux: the changes to `FileTests` and `SocketTests` are for Windows only, but their Linux side has not run since; CI does that.
+- A measurement on the quiet computer.
+- The API with 16, 64 and 1,024 connections, and the long run for memory (`api-long`); neither was asked for.
 - Paths on real network shares, mapped drives and removable media.
