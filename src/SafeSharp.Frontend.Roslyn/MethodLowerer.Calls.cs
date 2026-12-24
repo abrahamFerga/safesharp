@@ -262,6 +262,17 @@ internal sealed partial class MethodLowerer
                     // variable then. So it gets its first value at the start of the method, and has one until its end. C# does
                     // not let anything read it.
                     _blocks[0].Statements.Insert(0, new MirStatement.Assign(variable, new MirRvalue.Use(InitialValue(declared)), SpanOf(value)));
+                    if (declared.IsText && declared != type.Referent)
+                    {
+                        if (!CanTakeNull(declared, local.Name))
+                        {
+                            variable = NewTemporary(type.Referent);
+                            _open.Add((variable.Root, IsGuard: false));
+                        }
+
+                        break;
+                    }
+
                     return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
                 }
 
@@ -281,6 +292,12 @@ internal sealed partial class MethodLowerer
 
                 break;
 
+            // The method gets an empty string, because the variable can have null. Nothing reads its old value.
+            case var _ when type.Referent == MirType.String && TypeOf(value).IsNullable:
+                variable = LowerPlace(value);
+                RequireWritable(variable, value);
+                break;
+
             case var _ when !type.Referent.IsOwner || value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent):
                 return LowerArgument(value, type);
 
@@ -292,6 +309,12 @@ internal sealed partial class MethodLowerer
                 }
 
                 break;
+        }
+
+        if (type.Referent == MirType.String && TypeOf(variable) is { IsNullable: true } nullable)
+        {
+            Store(variable, Fit(InitialValue(MirType.String), MirType.String, nullable, value), SpanOf(value));
+            return Evaluate(type, new MirRvalue.Borrow(variable.NonNull(), IsExclusive: true), SpanOf(value));
         }
 
         Assign(variable, new MirRvalue.Use(InitialValue(type.Referent)), SpanOf(value));
@@ -306,7 +329,7 @@ internal sealed partial class MethodLowerer
 
             Report(
                 DiagnosticCodes.MayBeNull,
-                $"'{name}' cannot be null, but the method can leave null in it; an 'out' variable for an object needs a type with '?'",
+                $"'{name}' cannot be null, but the method can leave null in it; an 'out' variable for {(declared.IsText ? "a string" : "an object")} needs a type with '?'",
                 value);
             return false;
         }

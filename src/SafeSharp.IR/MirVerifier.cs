@@ -192,7 +192,7 @@ public static class MirVerifier
             { Kind: MirTypeKind.Struct } => IsClass(type.Class, isStruct: true),
             { Kind: MirTypeKind.Owner } => IsClass(type.Class, isStruct: false),
             { Kind: MirTypeKind.Array } => IsElement(type.Element),
-            { Kind: MirTypeKind.Nullable } => IsObject(type.Element) && IsValue(type.Element),
+            { Kind: MirTypeKind.Nullable } => CanGetNull(type.Element) && IsValue(type.Element),
             _ => false,
         };
 
@@ -200,7 +200,7 @@ public static class MirVerifier
         /// A type of array elements. They start as zero, so they are values that can be copied and have such a value, or
         /// objects or arrays that can be null, see ADR-0026.
         /// </summary>
-        private bool IsElement(MirType? type) => IsField(type) || (type is { IsNullable: true } && IsValue(type));
+        private bool IsElement(MirType? type) => IsField(type) || (type is { IsNullable: true, IsText: false } && IsValue(type));
 
         /// <summary>
         /// A type of struct fields. They start as zero and are copied, so they can contain neither owners nor a type without
@@ -210,6 +210,9 @@ public static class MirVerifier
 
         /// <summary>An owner that always has an object or array.</summary>
         private static bool IsObject(MirType? type) => type is { IsOwner: true, IsNullable: false };
+
+        /// <summary>A type without null, for which there is one with null.</summary>
+        private static bool CanGetNull(MirType? type) => IsObject(type) || type == MirType.String;
 
         private bool IsVariable(MirType type) => IsValue(type) || type == MirType.Hold || IsReturnedReference(type);
 
@@ -360,7 +363,7 @@ public static class MirVerifier
         }
 
         private static bool IsWritable(MirType type) =>
-            type.Kind is MirTypeKind.Bool or MirTypeKind.Char or MirTypeKind.String or MirTypeKind.Int32 or MirTypeKind.UInt32
+            type.IsText || type.Kind is MirTypeKind.Bool or MirTypeKind.Char or MirTypeKind.Int32 or MirTypeKind.UInt32
                 or MirTypeKind.Int64 or MirTypeKind.UInt64;
 
         private void VerifyTerminator(MirMethod method, string where, MirTerminator? terminator, HashSet<LocalId> bound)
@@ -668,7 +671,7 @@ public static class MirVerifier
                     if (!IsValue(referent)
                         || IsCharacter(method, borrow.Place)
                         || (borrow.IsExclusive && !IsMutable(method, borrow.Place))
-                        || (borrow.IsWidened && ((borrow.IsExclusive && !borrow.IsLent) || !IsObject(referent)))
+                        || (borrow.IsWidened && ((borrow.IsExclusive && !borrow.IsLent) || !CanGetNull(referent)))
                         || (borrow.IsLent && !referent.IsOwner)
                         || (borrow.IsExclusive && !borrow.IsLent && IsLentObject(method, borrow.Place)))
                     {
@@ -698,7 +701,7 @@ public static class MirVerifier
                 case MirRvalue.Take take:
                     var taken = TypeOf(method, where, take.Place);
                     // Nothing can leave a gap in an array, see ADR-0026.
-                    if (taken is not null && (!taken.IsNullable || take.Place.IsLocal || !IsMutable(method, take.Place) || IsLentObject(method, take.Place)
+                    if (taken is not null && (!taken.IsNullable || taken.IsText || take.Place.IsLocal || !IsMutable(method, take.Place) || IsLentObject(method, take.Place)
                         || take.Place.Path.Any(p => p is MirProjection.Index)))
                     {
                         Errors.Add($"{where}: takes {take.Place} of type {taken}");
@@ -715,11 +718,11 @@ public static class MirVerifier
                     return MirType.Bool;
 
                 case MirRvalue.Wrap wrap:
-                    Require(method, where, wrap.Source, IsObject, "an owner with an object");
+                    Require(method, where, wrap.Source, CanGetNull, "an owner with an object, or a string");
                     return TypeOf(method, where, new Place(wrap.Source)) is { } wrapped ? MirType.Nullable(wrapped) : null;
 
                 case MirRvalue.Unwrap unwrap:
-                    Require(method, where, unwrap.Source, t => t.IsNullable, "an owner that can be null");
+                    Require(method, where, unwrap.Source, t => t.IsNullable, "an owner or a string that can be null");
                     return TypeOf(method, where, new Place(unwrap.Source)) is { IsNullable: true } nullable ? nullable.Element : null;
 
                 case MirRvalue.Convert convert:
@@ -775,7 +778,7 @@ public static class MirVerifier
                     break;
 
                 case MirPiece.Slice slice:
-                    if (type is { IsText: false } && !IsCharacters(type))
+                    if (type is not null && type != MirType.String && !IsCharacters(type))
                     {
                         Errors.Add($"{where}: joins a slice of {slice.Source} of type {type}");
                     }
@@ -844,7 +847,7 @@ public static class MirVerifier
             var left = TypeOf(method, where, binary.Left, Use.Read);
             var right = TypeOf(method, where, binary.Right, Use.Read);
             bool isShift = binary.Operator is MirBinaryOperator.ShiftLeft or MirBinaryOperator.ShiftRight or MirBinaryOperator.UnsignedShiftRight;
-            Expect(where, isShift ? "shift count" : $"{binary.Operator} operands", isShift ? MirType.Int32 : left, right);
+            Expect(where, isShift ? "shift count" : $"{binary.Operator} operands", isShift ? MirType.Int32 : left is { IsText: true } && right is { IsText: true } ? right : left, right);
             if (left is null || right is null)
             {
                 return null;

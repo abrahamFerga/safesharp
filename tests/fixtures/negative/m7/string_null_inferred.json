@@ -1,0 +1,10 @@
+{
+  "id": "string_null_inferred",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticConstruct": "null is used where a string is needed",
+  "diagnosticLine": 19,
+  "expectedReason": "the first value decides the type of the variable"
+}

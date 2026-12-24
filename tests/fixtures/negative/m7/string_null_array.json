@@ -1,0 +1,10 @@
+{
+  "id": "string_null_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "local 'l' of type 'string?[]?' in this form",
+  "diagnosticLine": 19,
+  "expectedReason": "strings as elements come later"
+}

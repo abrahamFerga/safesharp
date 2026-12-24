@@ -316,9 +316,9 @@ internal sealed class ProgramSymbols
     {
         if (type.NullableAnnotation == NullableAnnotation.Annotated)
         {
-            // Tells whether it is an owner. SubsetTypes would look at everything inside the type, again for each level of an array.
+            // Tells whether it is an owner or a string. SubsetTypes would look at everything inside the type, again for each level of an array.
             var declared = ToMirType(type.WithNullableAnnotation(NullableAnnotation.None));
-            return declared.IsOwner ? MirType.Nullable(declared) : declared;
+            return declared.IsReleased ? MirType.Nullable(declared) : declared;
         }
 
         switch (type)

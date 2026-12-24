@@ -126,6 +126,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.FalseLiteralExpression,
         SyntaxKind.NullLiteralExpression,
         SyntaxKind.SuppressNullableWarningExpression,
+        SyntaxKind.CoalesceExpression,
         SyntaxKind.IsPatternExpression,
         SyntaxKind.ConstantPattern,
         SyntaxKind.NotPattern,
@@ -265,6 +266,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.ExclamationToken,
         SyntaxKind.AmpersandAmpersandToken,
         SyntaxKind.BarBarToken,
+        SyntaxKind.QuestionQuestionToken,
         SyntaxKind.EqualsEqualsToken,
         SyntaxKind.ExclamationEqualsToken,
         SyntaxKind.LessThanToken,
@@ -545,14 +547,14 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     private bool VisitNullableType(NullableTypeSyntax type)
     {
         var symbol = model.GetTypeInfo(type).Type;
-        if (SubsetTypes.IsOwner(symbol))
+        if (SubsetTypes.IsOwner(symbol) || SubsetTypes.IsString(symbol))
         {
             return true;
         }
 
         if (IsSupportedInside(type.ElementType) && (symbol is ITypeParameterSymbol || !SubsetTypes.HasUnsupportedParameter(symbol)))
         {
-            Unsupported($"type '{type}'; only a class, an array or a type parameter without a constraint can be nullable", type.GetLocation());
+            Unsupported($"type '{type}'; only a class, a string, an array or a type parameter without a constraint can be nullable", type.GetLocation());
         }
 
         return false;

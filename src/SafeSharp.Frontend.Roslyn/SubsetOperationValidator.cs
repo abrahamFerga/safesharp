@@ -109,7 +109,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         if (operation.ConstantValue is { HasValue: true, Value: var constant } && operation is not IDeclarationExpressionOperation)
         {
             // Constants have no effects, so it does not matter how they are written.
-            if (constant is null ? !SubsetTypes.IsOwner(operation.Type) : !SubsetTypes.IsCopy(operation.Type))
+            if (constant is null ? !SubsetTypes.IsOwner(operation.Type) && !SubsetTypes.IsString(operation.Type) : !SubsetTypes.IsCopy(operation.Type))
             {
                 string what = constant is null ? "null" : "a constant";
                 Unsupported(operation.Type is { } type ? $"{what} of type '{type.ToDisplayString()}'" : what, operation.Syntax.GetLocation());
@@ -233,7 +233,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
     {
         IForEachLoopOperation loop => [LoopSource.Of(loop).Collection, loop.Body],
-        _ when TextOperands.Find(operation) is { } operands => operands,
+        _ when TextOperands.Find(operation) is { } operands => operands.Where(o => !NullTest.IsNull(o)),
+        IInterpolationOperation { Expression: var value } when NullTest.IsNull(value) => [],
         _ when NullTest.Find(operation) is { Owner: var owner } => [owner],
         _ => operation.ChildOperations,
     };
@@ -349,7 +350,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return "compound assignment, increment or decrement of an indexer with an argument that is an object, an array or a reference";
 
             case ICompoundAssignmentOperation or IBinaryOperation when TextOperands.Find(operation) is { } operands:
-                return operands.FirstOrDefault(o => !PlatformMethods.CanBeText(o.Type)) is { } other
+                return operands.FirstOrDefault(o => !IsText(o)) is { } other
                     ? $"a value of type '{other.Type?.ToDisplayString() ?? "null"}' as an operand of '+' for strings"
                     : null;
 
@@ -370,6 +371,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case IConditionalOperation conditional:
                 return conditional.IsRef ? "conditional references" : null;
+
+            case ICoalesceOperation coalesce:
+                return SubsetTypes.IsString(coalesce.Value.Type) && SubsetTypes.IsString(coalesce.Type) && coalesce.ValueConversion.IsIdentity
+                    ? null
+                    : "'??' for anything but strings";
 
             case IWhileLoopOperation loop:
                 return loop is { ConditionIsUntil: false, IgnoredCondition: null, Condition: not null } ? null : "this loop form";
@@ -413,7 +419,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return null;
 
             case IInterpolationOperation interpolation:
-                return interpolation is { Alignment: null, FormatString: null } && PlatformMethods.CanBeText(interpolation.Expression.Type)
+                return interpolation is { Alignment: null, FormatString: null } && IsText(interpolation.Expression)
                     ? null
                     : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string";
 
@@ -424,6 +430,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return $"operation '{operation.Kind}'";
         }
     }
+
+    /// <summary>Null is an empty text there, whatever its type is.</summary>
+    private static bool IsText(IOperation operand) => PlatformMethods.CanBeText(operand.Type) || NullTest.IsNull(operand);
 
     /// <summary>
     /// Whether the conversion only gives <c>new(…)</c> or <c>default</c> its type, or leaves a copy as it is. A cast of an

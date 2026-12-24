@@ -134,7 +134,11 @@ public static class NullAnalysis
                 var source = new Place(transfer.From.Root);
                 if (assign.Value is MirRvalue.Unwrap { IsTrusted: false } && !_objects.Contains(source))
                 {
-                    Report("this value can be null, but an object is needed here; compare it with null before", assign.Span);
+                    Report(
+                        method.Locals[source.Root.Index].Type.IsText
+                            ? "this value can be null, but a string is needed here; compare it with null before, or give another string for null with '??'"
+                            : "this value can be null, but an object is needed here; compare it with null before",
+                        assign.Span);
                 }
 
                 MoveKnowledge(transfer.From, transfer.To, source);
@@ -150,6 +154,10 @@ public static class NullAnalysis
             {
                 case MirRvalue.Take take:
                     MoveKnowledge(take.Place, assign.Destination, take.Place);
+                    break;
+
+                case MirRvalue.Share share:
+                    MoveKnowledge(share.Place, assign.Destination, lost: null);
                     break;
 
                 case MirRvalue.Borrow borrow:

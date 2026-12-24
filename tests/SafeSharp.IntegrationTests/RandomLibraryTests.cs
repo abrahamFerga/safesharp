@@ -165,6 +165,7 @@ public class RandomLibraryTests
         {
             [""] = "",
             ["System.ArgumentOutOfRangeException"] = Failures["System.ArgumentOutOfRangeException"],
+            ["System.NullReferenceException"] = $"safesharp: null reference{HostTarget.LineEnd}",
             ["System.IndexOutOfRangeException"] = $"safesharp: index out of range{HostTarget.LineEnd}",
         };
 

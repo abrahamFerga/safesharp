@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 3,
-  "diagnosticConstruct": "type 'T?'; only a class, an array or a type parameter without a constraint can be nullable",
+  "diagnosticConstruct": "type 'T?'; only a class, a string, an array or a type parameter without a constraint can be nullable",
   "expectedReason": "with 'unmanaged', T? is a nullable value, which is not supported"
 }

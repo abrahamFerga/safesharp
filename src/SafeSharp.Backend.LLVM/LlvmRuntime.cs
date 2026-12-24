@@ -385,10 +385,15 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
               %left_length = extractvalue {{StringType}} %left, 1
               %right_length = extractvalue {{StringType}} %right, 1
               %same_length = icmp eq i32 %left_length, %right_length
-              br i1 %same_length, label %start, label %different
-            start:
+              br i1 %same_length, label %check, label %different
+            check:
               %left_characters = extractvalue {{StringType}} %left, 0
               %right_characters = extractvalue {{StringType}} %right, 0
+              %left_missing = icmp eq ptr %left_characters, null
+              %right_missing = icmp eq ptr %right_characters, null
+              %same_missing = icmp eq i1 %left_missing, %right_missing
+              br i1 %same_missing, label %start, label %different
+            start:
               %length = zext i32 %left_length to i64
               br label %next
             next:

@@ -1,0 +1,10 @@
+{
+  "id": "string_null_ref",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticConstruct": "'s' can be null here",
+  "diagnosticLine": 19,
+  "expectedReason": "the method could read null"
+}

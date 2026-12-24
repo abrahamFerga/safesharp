@@ -1,0 +1,10 @@
+{
+  "id": "string_null_proof_on_one_path",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticConstruct": "this value can be null, but a string is needed here",
+  "diagnosticLine": 19,
+  "expectedReason": "the proof is needed on every path"
+}

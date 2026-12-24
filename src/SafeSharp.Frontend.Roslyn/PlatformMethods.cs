@@ -17,6 +17,7 @@ internal enum PlatformMethod
     Substring,
     RepeatCharacter,
     TextOfElements,
+    IsNullOrEmpty,
 
     /// <summary>Only for the library itself, see <see cref="StandardLibrary.FindFailure"/>.</summary>
     Fail,
@@ -65,6 +66,7 @@ internal static class PlatformMethods
             (MethodKind.Ordinary, "Equals", false, [SpecialType.System_String]) => PlatformMethod.AreTextsEqual,
             (MethodKind.Ordinary, "Equals", true, [SpecialType.System_String, SpecialType.System_String]) => PlatformMethod.AreTextsEqual,
             (MethodKind.Ordinary, "Concat", true, { Length: >= 2 and <= 4 }) when types.All(t => t == SpecialType.System_String) => PlatformMethod.Concat,
+            (MethodKind.Ordinary, "IsNullOrEmpty", true, [SpecialType.System_String]) => PlatformMethod.IsNullOrEmpty,
             (MethodKind.Ordinary, "Substring", false, [SpecialType.System_Int32] or [SpecialType.System_Int32, SpecialType.System_Int32]) => PlatformMethod.Substring,
             (MethodKind.Constructor, _, _, [SpecialType.System_Char, SpecialType.System_Int32]) => PlatformMethod.RepeatCharacter,
             (MethodKind.Constructor, _, _, [SpecialType.System_Array] or [SpecialType.System_Array, SpecialType.System_Int32, SpecialType.System_Int32]) => PlatformMethod.TextOfElements,

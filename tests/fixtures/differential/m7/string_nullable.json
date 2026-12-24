@@ -1,0 +1,9 @@
+{
+  "id": "string_nullable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "ace|b0d0e|b3d3fng12\r\n[n12]n12\r\n\r\nFalseTrueTrueTrueTrueFalseFalseTrue\r\nn120\r\nFalse0\r\nx12\r\n<right>rightn12lastn12\r\nTrueTrueconstnconst\r\n3n12\r\nn12\r\n3new\r\n232\r\n45n456True\r\nn.7.8.11240\r\ncleared\r\nTrueTrue--\r\n3-ln9\r\n3\r\n--\r\nabc;bc;c;;yes\r\nininassigned\r\n",
+  "expectedReason": "every test for null, ??, IsNullOrEmpty, default values, and null as an empty text"
+}

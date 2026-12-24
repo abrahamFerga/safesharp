@@ -223,26 +223,29 @@ internal sealed partial class MethodLowerer
     private MirType TypeOf(IOperation operation)
     {
         var type = ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
-        return type is { IsOwner: true, IsNullable: false } && CanBeNull(operation) ? MirType.Nullable(type) : type;
+        return type is { IsReleased: true, IsNullable: false } && CanBeNull(operation) ? MirType.Nullable(type) : type;
     }
 
     /// <summary>
-    /// Whether the declaration of an owner says that it can be null. The operation itself says what the official compiler
+    /// Whether the declaration of an owner or a string says that it can be null. The operation itself says what the official compiler
     /// concludes, which is not always right.
     /// </summary>
     private bool CanBeNull(IOperation owner) => owner switch
     {
-        _ when NullTest.IsNull(owner) => true,
+        { ConstantValue.HasValue: true } => NullTest.IsNull(owner),
         IDefaultValueOperation => true, // Of a type parameter that stands for an object. Otherwise it is a constant.
         ILocalReferenceOperation { Local: var local } => (_variables.TryGetValue(local, out var variable) ? TypeOf(Variable(variable)) : FutureTypeOf(local, owner)) is { IsNullable: true },
-        IParameterReferenceOperation { Parameter.Type: var type } => IsNullableOwner(type),
-        IFieldReferenceOperation { Field.Type: var type } => IsNullableOwner(type),
-        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsNullableOwner(array.ElementType),
-        IPropertyReferenceOperation { Property.Type: var type } => IsNullableOwner(type),
-        IInvocationOperation { TargetMethod.ReturnType: var type } => IsNullableOwner(type),
-        IBinaryOperation { OperatorMethod.ReturnType: var type } => IsNullableOwner(type),
-        IUnaryOperation { OperatorMethod.ReturnType: var type } => IsNullableOwner(type),
+        IParameterReferenceOperation { Parameter.Type: var type } => IsNullable(type),
+        IFieldReferenceOperation { Field.Type: var type } => IsNullable(type),
+        IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsNullable(array.ElementType),
+        IPropertyReferenceOperation { Property.Type: var type } => IsNullable(type),
+        IInvocationOperation { TargetMethod: var method } => PlatformMethods.Find(method) is null && IsNullable(method.ReturnType),
+        IBinaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),
+        IUnaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),
         IConditionalOperation { WhenFalse: { } whenFalse } conditional => CanBeNull(conditional.WhenTrue) || CanBeNull(whenFalse),
+        ICoalesceOperation coalesce => CanBeNull(coalesce.WhenNull),
+        ISimpleAssignmentOperation assignment => TypeOf(assignment.Target).IsNullable,
+        ICompoundAssignmentOperation assignment => TextOperands.Find(assignment) is null && TypeOf(assignment.Target).IsNullable,
         IConversionOperation conversion => CanBeNull(conversion.Operand),
         _ => false,
     };
@@ -267,7 +270,7 @@ internal sealed partial class MethodLowerer
     }
 
     /// <param name="type">As a declaration inside the method says it.</param>
-    private bool IsNullableOwner(ITypeSymbol type) => SubsetTypes.IsNullableOwner(_arguments.Apply(type));
+    private bool IsNullable(ITypeSymbol type) => SubsetTypes.CanBeNull(_arguments.Apply(type));
 
     /// <param name="value">What the local gets in its declaration, if anything.</param>
     private MirType TypeOf(ILocalSymbol local, IOperation? value)

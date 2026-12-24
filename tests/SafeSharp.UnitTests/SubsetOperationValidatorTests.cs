@@ -29,7 +29,7 @@ public class SubsetOperationValidatorTests
     [InlineData("return 1; object o = 1;", "local 'o' of type 'object'")]
     [InlineData("decimal x = 1; return 0;", "conversion from 'int' to 'decimal'|type 'decimal'|constant")]
     [InlineData("var x = (1, 2); return x.Item1;", "type '(int, int)'|local 'x' of type '(int, int)'")]
-    [InlineData("string? x = null; return 0;", "null")]
+    [InlineData("int[]? a = null; int[] b = a ?? a!; return 0;", "'??' for anything but strings")]
     [InlineData("string x = \"é\"; return 0;", "a string with characters outside of ASCII")]
     [InlineData("string x = \"a\" + 1.0; return 0;", "a value of type 'double' as an operand of '+' for strings")]
     [InlineData("string x = \"a\"; x += 1f; return 0;", "a value of type 'float' as an operand of '+' for strings")]

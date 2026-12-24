@@ -1,0 +1,10 @@
+{
+  "id": "string_null_assigned",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticConstruct": "this value can be null, but a string is needed here",
+  "diagnosticLine": 19,
+  "expectedReason": "the claim changes nothing here, because .NET would pass null on"
+}

@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 7,
-  "diagnosticConstruct": "a value of type 'object' as an operand of '+' for strings",
+  "diagnosticConstruct": "type 'object'",
   "expectedReason": "only the conversion of the official compiler itself is accepted"
 }

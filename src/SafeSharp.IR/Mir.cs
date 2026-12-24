@@ -111,8 +111,8 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
     /// <summary>Whether a new variable or field can start as zero or null.</summary>
     public bool HasDefault => IsScalar || Kind is MirTypeKind.Struct or MirTypeKind.Nullable;
 
-    /// <summary>Whether a value is a string, of which each copy is a share of the same characters.</summary>
-    public bool IsText => Kind == MirTypeKind.String;
+    /// <summary>Whether a value is a string, of which each copy is a share of the same characters. It can be null if its type says so.</summary>
+    public bool IsText => Kind == MirTypeKind.String || (IsNullable && Element == String);
 
     /// <summary>
     /// Whether each value must be released or passed on exactly once: an owner of an object or array, or a share of a string.
@@ -120,7 +120,7 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
     public bool IsReleased => IsOwner || IsText;
 
     /// <summary>Whether a value is the only owner of an object of a class or of an array.</summary>
-    public bool IsOwner => Kind is MirTypeKind.Owner or MirTypeKind.Array or MirTypeKind.Nullable;
+    public bool IsOwner => Kind is MirTypeKind.Owner or MirTypeKind.Array || (IsNullable && Element != String);
 
     public bool IsNullable => Kind == MirTypeKind.Nullable;
 
@@ -152,7 +152,7 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
 
     public static MirType Array(MirType element) => new(MirTypeKind.Array, Element: element);
 
-    /// <param name="owner">An object or array.</param>
+    /// <param name="owner">An object, array or string.</param>
     public static MirType Nullable(MirType owner) => new(MirTypeKind.Nullable, Element: owner);
 
     public static MirType Reference(MirType referent, bool isExclusive, bool isLent = false) =>

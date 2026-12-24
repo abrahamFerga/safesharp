@@ -48,6 +48,11 @@ internal sealed partial class MethodLowerer
     {
         MirOperand[] values = [.. PartsOf(text).Select(part =>
         {
+            if (NullTest.IsNull(part))
+            {
+                return new MirOperand.ConstString("");
+            }
+
             var type = TypeOf(part);
             return ConvertTo(LowerForReading(part), type, type == MirType.Char ? type : Promote(type));
         })];
@@ -76,9 +81,20 @@ internal sealed partial class MethodLowerer
         switch (method)
         {
             case PlatformMethod.ToText:
-                return TypeOf(call.Instance!).IsText ? LowerValue(call.Instance!) : LowerJoin(call.Instance!);
+                return TypeOf(call.Instance!).IsText ? LowerPresentText(call.Instance!) : LowerJoin(call.Instance!);
 
             case PlatformMethod.AreTextsEqual:
+                if (call.Instance is { } nullable && TypeOf(nullable).IsNullable)
+                {
+                    // C# checks for null after it has evaluated the argument.
+                    var argument = call.Arguments[0].Value;
+                    var checkedText = LowerIndexedText(nullable, [argument]);
+                    var other = LowerForReading(argument, isReadNext: true);
+                    var areEqual = Evaluate(MirType.Bool, new MirRvalue.Binary(MirBinaryOperator.Equal, new MirOperand.Copy(checkedText), other), SpanOf(nullable));
+                    EndTemporaries(mark);
+                    return areEqual;
+                }
+
                 // In the order of the source. It makes no difference which one is compared with the other.
                 IOperation[] compared = [.. (call.Instance is { } instance ? [instance] : Array.Empty<IOperation>()), .. call.Arguments.Select(a => a.Value)];
                 return LowerTextComparison(MirBinaryOperator.Equal, compared[0], compared[1]);
@@ -153,5 +169,47 @@ internal sealed partial class MethodLowerer
     /// them could replace it.
     /// </summary>
     private Place LowerIndexedText(IOperation text, IEnumerable<IOperation> following) =>
-        IsTextPlace(text) && following.All(ChangesNothing) ? LowerPlace(text) : LowerCopy(text);
+        AsObject(IsTextPlace(text) && following.All(ChangesNothing) ? LowerPlace(text) : LowerCopy(text), text);
+
+    /// <summary>A share of a string of which something is used, so it must not be null.</summary>
+    private MirOperand LowerPresentText(IOperation text)
+    {
+        if (!TypeOf(text).IsNullable)
+        {
+            return LowerValue(text);
+        }
+
+        int mark = _open.Count;
+        var share = Evaluate(MirType.String, new MirRvalue.Share(LowerObject(text)), SpanOf(text));
+        EndTemporaries(mark);
+        return share;
+    }
+
+    /// <summary>A condition, so that the way for false is one on which the string is there.</summary>
+    private void LowerIsNullOrEmpty(IInvocationOperation call, BlockId whenTrue, BlockId whenFalse)
+    {
+        int mark = _open.Count;
+        var argument = call.Arguments[0].Value;
+        var text = LowerPlace(argument);
+        if (TypeOf(text) is { IsNullable: true })
+        {
+            var missing = NewBlock();
+            var present = NewBlock();
+            Terminate(new MirTerminator.CondBranch(Evaluate(MirType.Bool, new MirRvalue.IsNull(text), SpanOf(argument)), missing.Id, present.Id));
+            _current = missing;
+            foreach (var (temporary, _) in _open.Skip(mark).Reverse())
+            {
+                End(temporary);
+            }
+
+            Terminate(new MirTerminator.Goto(whenTrue));
+            _current = present;
+            text = text.NonNull();
+        }
+
+        var length = Evaluate(MirType.Int32, new MirRvalue.LengthOf(text), SpanOf(argument));
+        var isEmpty = Evaluate(MirType.Bool, new MirRvalue.Binary(MirBinaryOperator.Equal, length, MirOperand.ConstInt32(0)));
+        EndTemporaries(mark);
+        Terminate(new MirTerminator.CondBranch(isEmpty, whenTrue, whenFalse));
+    }
 }

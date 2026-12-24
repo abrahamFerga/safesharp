@@ -293,11 +293,10 @@ internal sealed partial class MethodLowerer
         var span = SpanOf(collection);
         Place elements;
         bool changes = false;
-        if (type == MirType.String)
+        if (type.IsText)
         {
-            int mark = _open.Count;
-            elements = LowerCopy(collection);
-            KeepTemporaries(mark);
+            elements = new Place(ToLocal(LowerPresentText(collection), MirType.String));
+            _scopes[^1].Add(elements.Root);
         }
         else
         {
@@ -405,7 +404,7 @@ internal sealed partial class MethodLowerer
         var none = otherwise is null ? NewBlock() : null;
         otherwise ??= none!;
         var cases = sections
-            .SelectMany(s => s.Case.Clauses.OfType<ISingleValueCaseClauseOperation>().Select(c => (Value: c.Value.ConstantValue.Value!, s.Block)))
+            .SelectMany(s => s.Case.Clauses.OfType<ISingleValueCaseClauseOperation>().Select(c => (c.Value.ConstantValue.Value, s.Block)))
             .ToList();
 
         if (@switch.Value.ConstantValue is { HasValue: true, Value: var known })
@@ -424,7 +423,9 @@ internal sealed partial class MethodLowerer
             foreach (var (constant, block) in cases)
             {
                 var next = NewBlock();
-                var matches = Evaluate(MirType.Bool, new MirRvalue.Binary(MirBinaryOperator.Equal, value, Constant(constant, type)));
+                var matches = constant is not null ? Evaluate(MirType.Bool, new MirRvalue.Binary(MirBinaryOperator.Equal, value, Constant(constant, type)))
+                    : type.IsNullable ? Evaluate(MirType.Bool, new MirRvalue.IsNull(((MirOperand.Copy)value).Place))
+                    : new MirOperand.ConstBool(false);
                 Terminate(new MirTerminator.CondBranch(matches, block.Id, next.Id));
                 _current = next;
             }
@@ -498,6 +499,10 @@ internal sealed partial class MethodLowerer
                 when MatchBoolConstant(comparison) is { } match:
                 bool sameSense = match.Constant == (comparison.OperatorKind == BinaryOperatorKind.Equals);
                 LowerCondition(match.Other, sameSense ? whenTrue : whenFalse, sameSense ? whenFalse : whenTrue);
+                break;
+
+            case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) == PlatformMethod.IsNullOrEmpty:
+                LowerIsNullOrEmpty(invocation, whenTrue, whenFalse);
                 break;
 
             // The variable has an object if the method returns true. That is checked like every other proof of the library.

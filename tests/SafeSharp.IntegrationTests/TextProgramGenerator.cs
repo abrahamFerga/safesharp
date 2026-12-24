@@ -17,6 +17,7 @@ internal sealed class TextProgramGenerator(int seed)
             public string Text;
             public string Name { get; set; }
             public Cell? Next;
+            public string? Maybe;
             public Cell(string text, string name) { Text = text; Name = name + text; }
             public string Both { get => Text + Name; set { Name = Text; Text = value; } }
             public string Swap() { string old = Text; Text = Name; Name = old; return old; }
@@ -47,6 +48,10 @@ internal sealed class TextProgramGenerator(int seed)
                 foreach (char c in s) { letters[--i] = c; }
                 return new string(letters);
             }
+
+            static string? Lose(ref string? place, string? by) { string? old = place; place = by; return old; }
+
+            static string? Some(string s) => s.Length % 3 == 0 ? null : Limit(s);
 
             static string Find(string s, char c)
             {
@@ -86,6 +91,8 @@ internal sealed class TextProgramGenerator(int seed)
             Line($"string s{i} = {Text(1, declared: i)};");
         }
 
+        Line($"string? m0 = {Pick("null", "s0", "Some(s1)")};");
+        Line("string? m1 = Some(s2);");
         Line("var c0 = new Cell(s0, \"n\");");
         Line("var c1 = new Cell(s1 + 1, s2);");
         int count = _random.Next(15, 40);
@@ -93,7 +100,7 @@ internal sealed class TextProgramGenerator(int seed)
         {
             Statement();
             Line("Tame(ref s0); Tame(ref s1); Tame(ref s2); Tame(ref s3); Tame(ref c0.Text); Tame(ref c1.Text); c0.Name = Limit(c0.Name); c1.Name = Limit(c1.Name);");
-            Line("Show(s0, s1, s2, s3, n); Show(c0.Text, c0.Name, c1.Text, c1.Name, c0.Both.Length);");
+            Line("Show(s0, s1, s2, s3, n); Show(c0.Text, c0.Name, c1.Text, c1.Name, c0.Both.Length); Show(m0 ?? \"null\", c0.Maybe ?? \"null\", $\"{m1}\", c1.Maybe + m1, m0 == m1 ? 1 : 0);");
         }
 
         switch (_random.Next(6))
@@ -110,6 +117,9 @@ internal sealed class TextProgramGenerator(int seed)
             case 3:
                 Line($"s3 = {Text(1)} + new string('c', {Pick("-1", "-2147483648")});");
                 break;
+            case 4:
+                Line($"m0 = {MaybeText(2)}; s3 = {Text(1)} + m0!.Length;");
+                break;
         }
 
         Line("return (s0.Length + s1.Length * 3 + s2.Length * 5 + c1.Both.Length * 7) % 100;");
@@ -118,8 +128,23 @@ internal sealed class TextProgramGenerator(int seed)
 
     private void Statement()
     {
-        switch (_random.Next(11))
+        switch (_random.Next(16))
         {
+            case 11:
+                Line($"{Maybe()} = {MaybeText(2)};");
+                break;
+            case 12:
+                Line($"{Pick("m0", "m1")} = {MaybeText(1)}; if ({Pick("m0 != null", "!string.IsNullOrEmpty(m0)", "m0 is not null && m0.Length > 1")}) {{ {Place()} = m0 + m0.Length; m1 = m0; }} else {{ m0 = {MaybeText(1)}; }}");
+                break;
+            case 13:
+                Line($"{Maybe()} += {Operand(1)};");
+                break;
+            case 14:
+                Line($"while (m1 != null) {{ {Place()} = m1; m1 = m1.Length > 2 ? m1.Substring(2) : null; if (n++ > 40) {{ break; }} }}");
+                break;
+            case 15:
+                Line($"switch ({Pick(Maybe(), $"Some({Text(1)})")}) {{ case null: {Maybe()} = {MaybeText(1)}; break; case \"\": n = 2; break; default: {Place()} = {Text(1)}; break; }}");
+                break;
             case 0:
                 Line($"{Place()} += {Operand(2)};");
                 break;
@@ -186,6 +211,8 @@ internal sealed class TextProgramGenerator(int seed)
                 return $"Pick({Inner()})";
             case 4:
                 return $"string.Concat({Inner()}, {Inner()}{(_random.Next(2) == 0 ? $", {Inner()}" : "")})";
+            case 5 when !isStatement && declared == 4 && _borrowed.Count == 0 && _random.Next(2) == 0:
+                return $"({Maybe()} ?? {Inner()})";
             case 5:
                 return $"new string('{Pick("-", "q")}', {_random.Next(4)})";
             case 6:
@@ -208,6 +235,28 @@ internal sealed class TextProgramGenerator(int seed)
             default:
                 return $"({Inner()} + {Operand(depth - 1, declared)} + {Operand(depth - 1, declared)})";
         }
+    }
+
+    /// <summary>A place that can have null. No expression names one while a reference to it is passed on.</summary>
+    private string Maybe() => Pick("m0", "m1", "c0.Maybe", "c1.Maybe");
+
+    private string MaybeText(int depth) => _random.Next(7) switch
+    {
+        0 => "null",
+        1 => Text(depth),
+        2 => $"Some({Text(depth)})",
+        3 => $"({Maybe()} ?? {MaybeText(0)})",
+        4 => Lose(depth),
+        _ => Maybe(),
+    };
+
+    private string Lose(int depth)
+    {
+        string lost = Pick("m0", "m1");
+        _borrowed.Add(lost);
+        string call = $"Lose(ref {lost}, {Text(depth)})";
+        _borrowed.RemoveAt(_borrowed.Count - 1);
+        return call;
     }
 
     private static string[] Places => ["s0", "s1", "s2", "s3", "c0.Text", "c1.Text", "c0.Name", "c1.Name", "c0.Both", "c1.Both"];

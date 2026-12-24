@@ -139,7 +139,7 @@ public class StandardLibraryTests
     [InlineData("var m = new Queue<string[]>(); return 0;", "SS100 not supported: type 'Queue<string[]>'; the elements")]
     [InlineData("var m = new Queue<int[,]>(); return 0;", "SS100 not supported: type 'Queue<int[,]>'; the elements")]
     [InlineData("var m = new HashSet<int[]>(); return 0;", "SS100 not supported: type 'HashSet<int[]>'; the keys")]
-    [InlineData("var m = new Stack<int?>(); return 0;", "SS100 not supported: type 'int?'; only a class, an array or a type parameter without a constraint can be nullable")]
+    [InlineData("var m = new Stack<int?>(); return 0;", "SS100 not supported: type 'int?'; only a class, a string, an array or a type parameter without a constraint can be nullable")]
     [InlineData("foreach (long i in l) { } return 0;", "SS100 not supported: a foreach variable of type 'long' for elements of type 'int'; C# would convert each element")]
     [InlineData("foreach (byte i in l) { } return 0;", "SS100 not supported: a foreach variable of type 'byte' for elements of type 'int'")]
     [InlineData("var d = new Dictionary<int, KeyValuePair<int, int>>(); foreach (var (k, (a, b)) in d) { } return 0;", "SS100 not supported: this form of foreach; it needs one variable, or 'var (key, value)' for a dictionary")]

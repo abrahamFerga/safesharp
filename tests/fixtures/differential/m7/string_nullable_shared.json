@@ -1,0 +1,9 @@
+{
+  "id": "string_nullable_shared",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "expectedOutput": "m1m1-\r\nm1m1m1\r\nm1m1m2\r\nm1m1-\r\nm1m1m4\r\nm55m1m5\r\nm55m55-\r\nm7m55m7\r\nm7m7m8\r\nm7m7-\r\nm7m7m10\r\nm11m7m11\r\nbTrue\r\nself1\r\n",
+  "expectedReason": "shares of strings that can be null, on every way through a method"
+}

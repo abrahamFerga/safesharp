@@ -483,6 +483,36 @@ public class MirVerifierExtensionTests
     }
 
     [Fact]
+    public void Checks_strings_that_can_be_null()
+    {
+        var one = MirOperand.ConstInt32(1);
+        var nullable = MirType.Nullable(MirType.String);
+        var text = new Place(new LocalId(1));
+        var maybe = new Place(new LocalId(2));
+        MirType[] types = [MirType.String, nullable, nullable, MirType.String, MirType.Bool, MirType.Int32];
+        MirStatement[] start = [Set(1, new MirOperand.ConstString("a")), Set(2, new MirOperand.ConstNull(nullable))];
+        MirStatement[] end = [Drop(1), Drop(2), Zero];
+        Accept(Assign(3, new MirRvalue.Share(maybe)), Drop(3));
+        Accept(Assign(5, new MirRvalue.IsNull(maybe)));
+        Accept(Assign(5, new MirRvalue.Binary(MirBinaryOperator.Equal, new MirOperand.Copy(text), new MirOperand.Copy(maybe))));
+        Accept(Assign(4, new MirRvalue.Join([new MirPiece.Value(new MirOperand.Copy(maybe))])), Drop(4));
+        Accept(Assign(6, new MirRvalue.LengthOf(maybe.NonNull())));
+        Accept(Assign(4, new MirRvalue.Share(text)), Assign(3, new MirRvalue.Wrap(new LocalId(4))), Assign(4, new MirRvalue.Unwrap(new LocalId(3))), Drop(4));
+        Accept(new MirStatement.Write(new MirOperand.Copy(maybe)));
+        Reject("length of _2 of type Nullable(String)", Assign(6, new MirRvalue.LengthOf(maybe)));
+        Reject("joins a slice of _2 of type Nullable(String)", Assign(4, new MirRvalue.Join([new MirPiece.Slice(maybe, one, one)])), Drop(4));
+        Reject("assignment expected String but found Nullable(String)", Assign(4, new MirRvalue.Share(maybe)), Drop(4));
+        Reject("assignment expected Nullable(String) but found String", Assign(3, new MirRvalue.Share(text)), Drop(3));
+        Reject("compares _1 of type String with null", Assign(5, new MirRvalue.IsNull(text)));
+        Reject("copies _2 of type Nullable(String)", Set(3, new MirOperand.Copy(maybe)), Drop(3));
+        Reject("returns without ending [_3]", Assign(3, new MirRvalue.Share(maybe)));
+        Reject("holds _2 of type Nullable(String)", Assign(3, new MirRvalue.Share(maybe)), Drop(3), new MirStatement.Assign(new Place(new LocalId(7)), new MirRvalue.Hold(maybe)));
+
+        void Accept(params MirStatement[] middle) => Check(null, types, [.. start, .. middle, .. end]);
+        void Reject(string error, params MirStatement[] middle) => Check(error, [.. types, MirType.Hold], [.. start, .. middle, .. end]);
+    }
+
+    [Fact]
     public void Checks_owners_that_can_be_null()
     {
         var next = PartOf(1, 1);
@@ -498,8 +528,8 @@ public class MirVerifierExtensionTests
         Check("_1!.0 does not exist", types, NewNode(1), Set(0, new MirOperand.Copy(new Place(new LocalId(1)).NonNull().Field(new FieldId(0)))), Drop(1));
         Check("assignment expected Owner(3) but found Nullable", types, NewNode(1), Assign(2, new MirRvalue.Take(next)), Set(3, Move(2)), Drop(3), Drop(1), Zero);
         Check("unknown operand", types, Set(3, new MirOperand.ConstNull(Node)), Drop(3), Zero);
-        Check("_2 is not an owner with an object", types, Set(2, nothing), Assign(2, new MirRvalue.Wrap(new LocalId(2))), Drop(2), Zero);
-        Check("_1 is not an owner that can be null", types, NewNode(1), Assign(3, new MirRvalue.Unwrap(new LocalId(1))), Drop(3), Zero);
+        Check("_2 is not an owner with an object, or a string", types, Set(2, nothing), Assign(2, new MirRvalue.Wrap(new LocalId(2))), Drop(2), Zero);
+        Check("_1 is not an owner or a string that can be null", types, NewNode(1), Assign(3, new MirRvalue.Unwrap(new LocalId(1))), Drop(3), Zero);
         Check("compares _1 of type Owner(3) with null", types, NewNode(1), Assign(4, new MirRvalue.IsNull(new Place(new LocalId(1)))), Drop(1), Zero);
         Check("overwrites _1.1 of type Nullable", types, NewNode(1), Set(next, nothing), Drop(1), Zero);
 
@@ -524,7 +554,7 @@ public class MirVerifierExtensionTests
         }
 
         Check("has invalid type Nullable", [MirType.Nullable(MirType.Int32)], Zero);
-        Check("has invalid type Nullable", [MirType.Nullable(MirType.String)], Zero);
+        Check("has invalid type Array", [MirType.Array(MirType.Nullable(MirType.String))], Zero);
         Check("has invalid type Nullable", [MirType.Nullable(Maybe)], Zero);
         // A new array has null in every element, also if the elements are arrays.
         Check("has invalid type Array", [MirType.Array(MirType.Array(MirType.Int32))], Zero);

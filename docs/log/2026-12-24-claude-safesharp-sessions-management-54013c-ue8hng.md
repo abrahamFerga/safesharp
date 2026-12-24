@@ -25,3 +25,31 @@ Strings have a count in front of their characters, every C# copy is a share, and
 - `RandomLibraryTests.Texts_are_those_of_dotnet_and_freed_exactly_once` runs random programs with strings on .NET and, at O0 and O3, on the checked and on the normal heap. Its 40 seeds pass.
 - Found by the new fixtures: `Console.Write(a + F())` added the write to the block in front of the call, so the verifier refused the program.
 - Fixtures with `null` strings come with step 3.
+- Integration tests on d796c3d, Linux: 2,234 passed, 1 failed, 68 skipped. The failure was a wrong expected message in the new fixture `string_plus_cast_to_object`, corrected with step 3.
+
+### Step 3: `string?`
+A string can be null where its type says so. The rules for owners that can be null apply, with one addition: a copy keeps the proof. New are `??` for strings, `string.IsNullOrEmpty`, `case null`, and `out string` with a variable of type `string?`.
+- `ref string` accepts a `string?` after a proof, as `ref` does for objects. Without one it is SS212.
+- `null ?? s`, with a literal without a type, stays SS100. `(string?)null ?? s` works.
+- Removed fixtures, because SafeSharp now accepts what they show: `m5/syntax_null_coalescing`, `m5/syntax_string_null`, `m6/null_string`. New ones cover the forms that stay rejected, and each thing that ends a proof. These are fixtures and not the unit tests that ADR-0027 asks for in this step.
+- Among the 1,045 earlier fixtures and examples, only these three have another verdict. Five have another message.
+- Unit tests: 1,364 passed, 0 failed. The random programs now have strings that can be null; the 40 default seeds pass.
+
+## Merged into this branch
+- **WP-17a** (70dc7f9). Checked before the merge: `compare.sh` has 83 passed and 0 failed, `check-today.sh` prints 36 errors, and only new files changed. `DIAGNOSTICS.md` shows the compiler of 138b448, so its parts about WP-12 are out of date.
+- **WP-07** (5018038). Its changes to the inference were read before the merge: they expose results and move one rule, and change no verdict.
+- Neither had an independent review.
+
+## Questions for the owner
+From WP-17a, details in `examples/v01/DIAGNOSTICS.md`:
+1. Constant and relational patterns (`c is 'e' or 'E'`) have no package. Recommendation: WP-14.
+2. The same for `switch` expressions over a `char` or an enum.
+3. `var x = o.P;` moves the object if `P` is `{ get; }`, although docs/01 says that such a property lends. Either ADR-0025 is amended, or the flagship uses fields.
+4. Whether `Console.Error` and the arguments of `Main` belong to v0.1.
+
+From WP-07:
+
+5. A method that fills a collection of its own counts as one that replaces such objects of its caller, so some valid programs are SS202. It is safe, but too strict. A correction needs an amendment of ADR-0014 and a review.
+
+## Next
+WP-12, step 4: arrays and structs with strings. Then steps 5 to 8, with the independent review of all steps. docs/01 and docs/02 describe strings as before WP-12 until step 8.

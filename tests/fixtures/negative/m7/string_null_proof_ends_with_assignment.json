@@ -1,0 +1,10 @@
+{
+  "id": "string_null_proof_ends_with_assignment",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticConstruct": "this value can be null, but a string is needed here",
+  "diagnosticLine": 19,
+  "expectedReason": "another value ends the proof"
+}

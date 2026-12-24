@@ -1,0 +1,10 @@
+{
+  "id": "string_null_foreach",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "",
+  "expectedReason": "a loop over null"
+}

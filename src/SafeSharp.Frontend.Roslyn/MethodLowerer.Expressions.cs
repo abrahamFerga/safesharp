@@ -14,11 +14,21 @@ internal sealed partial class MethodLowerer
     /// </param>
     private MirOperand LowerValue(IOperation operation, MirType type)
     {
-        var value = LowerValue(operation);
-        var actual = TypeOf(operation);
-        if (!type.IsOwner || type == actual)
+        return Fit(LowerValue(operation), TypeOf(operation), type, operation);
+    }
+
+    /// <summary>A value with another type, which differs in whether an owner or a string can be null.</summary>
+    private MirOperand Fit(MirOperand value, MirType actual, MirType type, IOperation operation)
+    {
+        if (!type.IsReleased || type == actual)
         {
             return value;
+        }
+
+        if (type.IsText && value is not MirOperand.ConstNull)
+        {
+            var text = ToLocal(value, actual);
+            return Evaluate(type, type.IsNullable ? new MirRvalue.Wrap(text) : new MirRvalue.Unwrap(text, IsTrusted(operation)), SpanOf(operation));
         }
 
         if (value is not MirOperand.Move owner)
@@ -27,7 +37,7 @@ internal sealed partial class MethodLowerer
                 DiagnosticCodes.MayBeNull,
                 DefaultedParameter(operation) is { } parameter
                     ? $"the default value of '{parameter.Name}' can be null, which only '{parameter.Name}?' includes"
-                    : "null is used where an object is needed; only a type with '?' includes null",
+                    : $"null is used where {(type.IsText ? "a string" : "an object")} is needed; only a type with '?' includes null",
                 operation);
         }
         else if (KeepsTypeArguments(actual, type, operation))
@@ -95,6 +105,12 @@ internal sealed partial class MethodLowerer
             case var _ when NullTest.Find(operation) is { } test:
                 var isNull = LowerNullTest(test.Owner);
                 return test.IsEqual ? isNull : Evaluate(MirType.Bool, new MirRvalue.Unary(MirUnaryOperator.Not, isNull));
+
+            case ICoalesceOperation coalesce:
+                return LowerCoalesce(coalesce);
+
+            case IInvocationOperation { TargetMethod: var method } when PlatformMethods.Find(method) == PlatformMethod.IsNullOrEmpty:
+                return LowerShortCircuitValue(operation);
 
             case IFieldReferenceOperation { Field: var field } when PlatformMethods.IsEmptyText(field):
                 return new MirOperand.ConstString("");
@@ -256,7 +272,7 @@ internal sealed partial class MethodLowerer
             return Read(NewTemporary(type), type);
         }
 
-        if (type.IsNullable && !place.IsLocal)
+        if (type is { IsOwner: true, IsNullable: true } && !place.IsLocal)
         {
             RequireWritable(place, operation, "moved from");
             read = new MirRvalue.Take(place);
@@ -464,10 +480,12 @@ internal sealed partial class MethodLowerer
             var @operator = _arguments.Apply(method);
             return Modify(assignment, assignment.Target, assignment.Value, old =>
             {
-                var left = ConvertTo(old, type, _symbols.ToMirType(@operator.Parameters[0].Type));
+                var left = Convert(old, type, _symbols.ToMirType(@operator.Parameters[0].Type));
                 var right = LowerValue(assignment.Value, _symbols.ToMirType(@operator.Parameters[1].Type));
                 var result = Call(assignment, @operator, [left, right])!;
-                return ConvertTo(result, _symbols.ToMirType(@operator.ReturnType), type);
+                return Convert(result, _symbols.ToMirType(@operator.ReturnType), type);
+
+                MirOperand Convert(MirOperand operand, MirType from, MirType to) => to.IsText ? Fit(operand, from, to, assignment) : ConvertTo(operand, from, to);
             }).New;
         }
 
@@ -519,7 +537,7 @@ internal sealed partial class MethodLowerer
             var after = compute(before);
             EndGuards(mark);
             result = ResultOf(assignment, after);
-            CallAccessor(access, access.Property.SetMethod!, after);
+            CallAccessor(access, access.Property.SetMethod!, Stored(after, ToMirType(access.Property.SetMethod!.Parameters[^1].Type)));
         }
         else
         {
@@ -531,11 +549,15 @@ internal sealed partial class MethodLowerer
             var after = compute(before);
             EndGuards(mark);
             result = ResultOf(assignment, after);
-            Store(target, after, SpanOf(operation));
+            Store(target, Stored(after, type), SpanOf(operation));
         }
 
         EndTemporaries(mark);
         return (before, result);
+
+        // A new string goes into a place that can also have null.
+        MirOperand Stored(MirOperand text, MirType type) =>
+            text is MirOperand.Move { Source: var source } && _locals[source.Index].Type is { IsText: true } actual ? Fit(text, actual, type, operation) : text;
     }
 
     private MirOperand LowerObjectCreation(IObjectCreationOperation creation)
@@ -612,6 +634,32 @@ internal sealed partial class MethodLowerer
             type,
             () => LowerValue(conditional.WhenTrue, type),
             () => LowerValue(conditional.WhenFalse ?? throw Unexpected("a conditional expression without a second value"), type));
+    }
+
+    /// <summary>The right side is only evaluated if the left one is null.</summary>
+    private MirOperand LowerCoalesce(ICoalesceOperation coalesce)
+    {
+        var type = TypeOf(coalesce);
+        var testedType = TypeOf(coalesce.Value);
+        var tested = new Place(ToLocal(LowerValue(coalesce.Value), testedType));
+        var result = NewTemporary(type);
+        var whenNull = NewBlock();
+        var whenPresent = NewBlock();
+        var join = NewBlock();
+        var isNull = testedType.IsNullable ? Evaluate(MirType.Bool, new MirRvalue.IsNull(tested), SpanOf(coalesce.Value)) : new MirOperand.ConstBool(false);
+        Terminate(new MirTerminator.CondBranch(isNull, whenNull.Id, whenPresent.Id));
+
+        _current = whenNull;
+        End(tested.Root);
+        Assign(result, new MirRvalue.Use(LowerValue(coalesce.WhenNull, type)));
+        GoTo(join);
+
+        _current = whenPresent;
+        Assign(result, new MirRvalue.Use(Fit(Read(tested, testedType), testedType, type, coalesce.Value)));
+        GoTo(join);
+
+        _current = join;
+        return Read(result, type);
     }
 
     private MirOperand LowerShortCircuitValue(IOperation condition) =>

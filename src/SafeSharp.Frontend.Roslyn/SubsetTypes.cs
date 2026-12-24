@@ -169,6 +169,10 @@ internal static class SubsetTypes
     /// </param>
     public static bool IsNullableOwner(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated && IsOwner(type);
 
+    /// <summary>An object, array or string that can be null, see ADR-0014 and ADR-0027.</summary>
+    /// <inheritdoc cref="IsNullableOwner"/>
+    public static bool CanBeNull(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated && (IsOwner(type) || IsString(type));
+
     /// <summary>
     /// Whether the type can be copied and zero is a value of it. C# gives it to new elements, struct fields and class
     /// fields. For strings it would be null.

@@ -1,0 +1,9 @@
+{
+  "id": "string_out_nullable_variable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "6\r\nt2004\r\nt32\r\n2\r\nTrue\r\nu5\r\n2\r\nnullu1",
+  "expectedReason": "an out argument of type string for a variable that can have null, and of type string? for others"
+}

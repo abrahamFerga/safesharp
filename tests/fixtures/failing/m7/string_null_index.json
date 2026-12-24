@@ -1,0 +1,10 @@
+{
+  "id": "string_null_index",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "say1",
+  "expectedReason": "C# checks for null after it has evaluated the index"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "string_null_coalesce_object",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticConstruct": "'??' for anything but strings",
+  "diagnosticLine": 19,
+  "expectedReason": "the operator ?? for objects"
+}

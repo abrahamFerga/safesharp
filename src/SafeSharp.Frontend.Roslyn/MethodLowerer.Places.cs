@@ -130,7 +130,12 @@ internal sealed partial class MethodLowerer
     /// <summary>A place of which the expression uses a part or a method. An owner must have an object for that.</summary>
     private Place LowerObject(IOperation operation)
     {
-        var place = LowerPlace(operation);
+        return AsObject(LowerPlace(operation), operation);
+    }
+
+    /// <param name="operation">The expression that <paramref name="place"/> comes from.</param>
+    private Place AsObject(Place place, IOperation operation)
+    {
         return TypeOf(place) is { IsNullable: true } ? place.NonNull(isAsserted: !_isOfLibrary && NullTest.IsAsserted(operation), isTrusted: IsTrusted(operation)) : place;
     }
 

@@ -1,0 +1,10 @@
+{
+  "id": "string_null_substring",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "say-1",
+  "expectedReason": "null is noticed before the wrong start, and after the arguments"
+}

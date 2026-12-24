@@ -1,0 +1,10 @@
+{
+  "id": "string_null_length",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "",
+  "expectedReason": "a claim that is wrong ends the program"
+}

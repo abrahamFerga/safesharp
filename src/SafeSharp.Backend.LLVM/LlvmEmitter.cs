@@ -651,7 +651,7 @@ public static class LlvmEmitter
         }
 
         /// <summary>The address of the object or of the elements of an array.</summary>
-        private string AddressOf(MirType owner, string value) => owner.Element?.Kind == MirTypeKind.Array
+        private string AddressOf(MirType owner, string value) => owner.Element?.Kind is MirTypeKind.Array or MirTypeKind.String
             ? Compute($"extractvalue {LlvmRuntime.ArrayType} {value}, 0")
             : value;
 
@@ -765,12 +765,12 @@ public static class LlvmEmitter
             string[] values = [.. operands.Select(Load)];
             foreach (var (operand, value) in operands.Zip(values))
             {
-                switch (TypeOf(operand).Kind)
+                switch (TypeOf(operand))
                 {
-                    case MirTypeKind.String when operand is not (MirOperand.ConstString or MirOperand.LineEnd):
+                    case { IsText: true } when operand is not (MirOperand.ConstString or MirOperand.LineEnd):
                         CallRuntime(LlvmRuntime.CheckText, $"{LlvmRuntime.StringType} {value}");
                         break;
-                    case MirTypeKind.Char when operands.Length > 1:
+                    case { Kind: MirTypeKind.Char } when operands.Length > 1:
                         CallRuntime(LlvmRuntime.CheckCharacter, $"i16 {value}");
                         break;
                 }
@@ -784,7 +784,7 @@ public static class LlvmEmitter
 
         private void EmitWrite(MirType type, string value)
         {
-            switch (type.Kind)
+            switch (type.IsText ? MirTypeKind.String : type.Kind)
             {
                 case MirTypeKind.Bool:
                     CallRuntime(LlvmRuntime.WriteBool, $"i1 {value}");
@@ -845,9 +845,9 @@ public static class LlvmEmitter
             var operand = ((MirPiece.Value)piece).Operand;
             var type = TypeOf(operand);
             string value = Load(operand);
-            switch (type.Kind)
+            switch (type.IsText ? MirTypeKind.String : type.Kind)
             {
-                case MirTypeKind.String:
+                case MirTypeKind.String: // Null has no characters.
                     string count = Compute($"extractvalue {LlvmRuntime.StringType} {value}, 1");
                     return (count, Copy(Compute($"extractvalue {LlvmRuntime.StringType} {value}, 0"), count));
 
@@ -1013,7 +1013,7 @@ public static class LlvmEmitter
         private string EmitBinary(MirBinaryOperator @operator, MirType type, string left, string right)
         {
             string name = module.TypeName(type);
-            if (type == MirType.String)
+            if (type.IsText)
             {
                 string equal = CallRuntime("i1", LlvmRuntime.AreEqual, $"{name} {left}, {name} {right}");
                 return @operator == MirBinaryOperator.Equal ? equal : Compute($"xor i1 {equal}, true");
