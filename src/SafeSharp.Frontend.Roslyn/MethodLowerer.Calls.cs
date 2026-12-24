@@ -382,8 +382,8 @@ internal sealed partial class MethodLowerer
 
                 return null;
 
-            case PlatformMethod.Read:
-                return Evaluate(MirType.Int32, new MirRvalue.ReadInput());
+            case PlatformMethod.Read or PlatformMethod.Peek:
+                return Evaluate(MirType.Int32, new MirRvalue.ReadInput(IsPeek: method == PlatformMethod.Peek));
 
             case PlatformMethod.Fail:
                 Terminate(new MirTerminator.Fail(StandardLibrary.FindFailure(invocation.TargetMethod)!.Value));

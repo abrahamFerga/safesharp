@@ -63,6 +63,6 @@ Text outside ASCII passes through unchanged. **Assumption, because WP-09 (ADR-00
 | `string.Length`, indexer | exists |
 | `string.Substring(int)`, `string.Substring(int, int)` | ADR-0027, WP-12 |
 | `StringBuilder()`, `Length` (read), `Append(string?)`, `Append(char)`, `Append(char, int)`, `AppendLine()`, `ToString()` | ADR-0027, WP-12 |
-| `Console.ReadLine()` | WP-13 (ADR-0033) |
+| `Console.ReadLine()` | WP-13 (ADR-0033, section 1; accepted since 2026-12-24) |
 
 `Console.ReadLine` is the only member that this program adds to what accepted ADRs already list. It needs no further member of `string`.

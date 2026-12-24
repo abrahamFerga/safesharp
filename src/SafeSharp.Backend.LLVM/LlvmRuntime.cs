@@ -52,6 +52,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     public const string WriteSigned = "write_signed";
     public const string WriteUnsigned = "write_unsigned";
     public const string ReadInput = "read_input";
+    public const string PeekInput = "peek_input";
     public const string SetBinaryMode = "set_binary_mode";
 
     private const string CAllocate = "c_allocate";
@@ -61,6 +62,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     private const string Fail = "fail";
     private const string WriteBytes = "write_bytes";
     private const string ToAscii = "to_ascii";
+    private const string FillInput = "fill_input";
 
     /// <summary>The largest length that .NET supports for an array.</summary>
     private const int MaxArrayLength = 0x7FFF_FFC7;
@@ -588,19 +590,19 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             }
             """),
 
-        // Returns -1 at the end of the input, which a missing handle (LlvmRuntime.Windows.cs) and a closed pipe also are,
+        // Returns false at the end of the input, which a missing handle (LlvmRuntime.Windows.cs) and a closed pipe also are,
         // as on .NET (ADR-0019). _read already returns 0 when the writer of a pipe is gone. Every other error fails.
-        new(ReadInput, [CRead, SetBinaryMode, ToAscii, InputUsable, SystemError, CannotRead], $$"""
+        new(FillInput, [CRead, SetBinaryMode, InputUsable, SystemError, CannotRead], $$"""
             @safesharp_input = internal global [4096 x i8] zeroinitializer
             @safesharp_input_position = internal global i32 0
             @safesharp_input_length = internal global i32 0
 
-            define internal i32 @safesharp_read_input() {
+            define internal i1 @safesharp_fill_input() {
             entry:
               %position = load i32, ptr @safesharp_input_position
               %length = load i32, ptr @safesharp_input_length
               %available = icmp ult i32 %position, %length
-              br i1 %available, label %take, label %check
+              br i1 %available, label %ready, label %check
             check:
               %usable = call i1 @safesharp_input_usable()
               br i1 %usable, label %fill, label %end
@@ -622,19 +624,52 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
               br label %unreadable
             filled:
               store i32 %count, ptr @safesharp_input_length
-              br label %take
+              store i32 0, ptr @safesharp_input_position
+              br label %ready
+            end:
+              ret i1 false
+            ready:
+              ret i1 true
+            }
+            """),
+
+        // The next character of the input, or -1 at its end.
+        new(ReadInput, [FillInput, ToAscii], """
+            define internal i32 @safesharp_read_input() {
+            entry:
+              %available = call i1 @safesharp_fill_input()
+              br i1 %available, label %take, label %end
             end:
               ret i32 -1
             take:
-              %index = phi i32 [ %position, %entry ], [ 0, %filled ]
-              %next = add i32 %index, 1
+              %position = load i32, ptr @safesharp_input_position
+              %next = add i32 %position, 1
               store i32 %next, ptr @safesharp_input_position
-              %offset = zext i32 %index to i64
+              %offset = zext i32 %position to i64
               %source = getelementptr i8, ptr @safesharp_input, i64 %offset
               %byte = load i8, ptr %source
               %wide = zext i8 %byte to i16
               %ascii = call i8 @safesharp_to_ascii(i16 %wide)
               %character = zext i8 %ascii to i32
+              ret i32 %character
+            }
+            """),
+
+        // The next byte of the input, which stays there, or -1 at its end. The program may never read the byte, so one
+        // outside of ASCII is no error here.
+        new(PeekInput, [FillInput], """
+            define internal i32 @safesharp_peek_input() {
+            entry:
+              %available = call i1 @safesharp_fill_input()
+              br i1 %available, label %look, label %end
+            end:
+              ret i32 -1
+            look:
+              %position = load i32, ptr @safesharp_input_position
+              %offset = zext i32 %position to i64
+              %source = getelementptr i8, ptr @safesharp_input, i64 %offset
+              %byte = load i8, ptr %source
+              %character = zext i8 %byte to i32
               ret i32 %character
             }
             """),

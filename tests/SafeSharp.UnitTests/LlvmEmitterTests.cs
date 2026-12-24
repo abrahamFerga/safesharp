@@ -423,13 +423,13 @@ public class LlvmEmitterTests
             """,
             module);
 
-        string read = Function(module, "safesharp_read_input");
+        string read = Function(module, "safesharp_fill_input");
         Assert.Contains(
             "  %count = call i64 @read(i32 0, ptr @safesharp_input, i64 4096)\n  %any = icmp sgt i64 %count, 0\n"
             + "  br i1 %any, label %filled, label %nothing\nnothing:\n  %failed = icmp slt i64 %count, 0\n"
             + "  br i1 %failed, label %error, label %end\nerror:\n  %code = call i32 @safesharp_error_number()\n"
             + "  %interrupted = icmp eq i32 %code, 4\n  br i1 %interrupted, label %fill, label %unreadable\n"
-            + "unreadable:\n  call void @safesharp_fail_cannot_read()\n  br label %unreadable\nend:\n  ret i32 -1\n",
+            + "unreadable:\n  call void @safesharp_fail_cannot_read()\n  br label %unreadable\nend:\n  ret i1 false\n",
             read);
 
         foreach (string message in new[] { "safesharp: cannot write the output\\0A", "safesharp: cannot read the input\\0A" })
@@ -530,12 +530,12 @@ public class LlvmEmitterTests
         Assert.Contains(
             """
 
-            define internal i32 @safesharp_read_input() {
+            define internal i1 @safesharp_fill_input() {
             entry:
               %position = load i32, ptr @safesharp_input_position
               %length = load i32, ptr @safesharp_input_length
               %available = icmp ult i32 %position, %length
-              br i1 %available, label %take, label %check
+              br i1 %available, label %ready, label %check
             check:
               %usable = call i1 @safesharp_input_usable()
               br i1 %usable, label %fill, label %end
@@ -557,10 +557,13 @@ public class LlvmEmitterTests
               br label %unreadable
             filled:
               store i32 %count, ptr @safesharp_input_length
-              br label %take
+              store i32 0, ptr @safesharp_input_position
+              br label %ready
             end:
-              ret i32 -1
-            take:
+              ret i1 false
+            ready:
+              ret i1 true
+            }
             """,
             module);
         Assert.Contains(

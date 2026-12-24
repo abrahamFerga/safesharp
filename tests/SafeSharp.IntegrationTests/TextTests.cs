@@ -128,6 +128,62 @@ public class TextTests
         Assert.Equal((LlvmEmitter.FailureStatus, "ab", Failure), (run.ExitCode, run.StandardOutput, run.StandardError));
     }
 
+    /// <summary>The byte after \r is looked at, but only reading it is a failure, see ADR-0033.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void Another_character_after_the_end_of_a_line_fails_when_it_is_read(int level)
+    {
+        const string Source = """
+            using System;
+            static class Program
+            {
+                static void Main()
+                {
+                    Console.Write(Console.ReadLine() ?? "none");
+                    Console.Write(Console.ReadLine() ?? "none");
+                }
+            }
+            """;
+        byte[] input = [.. "a\rb\r"u8, 0xC3, .. "c\n"u8];
+
+        var run = Run(Source, level, input);
+        Assert.Equal((0, "ab", ""), (run.ExitCode, run.StandardOutput, run.StandardError));
+
+        run = Run(Source.Replace("Main()\n    {", "Main()\n    {\n        Console.ReadLine();", StringComparison.Ordinal), level, input);
+        Assert.Equal((LlvmEmitter.FailureStatus, "b", Failure), (run.ExitCode, run.StandardOutput, run.StandardError));
+    }
+
+    /// <summary>The runtime reads 4,096 bytes at once.</summary>
+    [Theory]
+    [InlineData(4094)]
+    [InlineData(4095)]
+    [InlineData(4096)]
+    public void Lines_can_end_at_the_border_of_the_buffer(int length)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", """
+            using System;
+            static class Program
+            {
+                static int Main()
+                {
+                    string first = Console.ReadLine() ?? "";
+                    string second = Console.ReadLine() ?? "";
+                    Console.Write(first.Length + " " + second + Console.Read() + " " + (Console.ReadLine() ?? "none"));
+                    return 0;
+                }
+            }
+            """);
+
+        foreach (string end in new[] { "\n", "\r", "\r\n" })
+        {
+            var result = DifferentialResult.Run(source, new string('a', length) + end + "b" + end + end);
+            Assert.StartsWith($"exit 0, output '{length} b{(end == "\n" ? 10 : 13)} ", result.Managed);
+            Assert.Equal(new DifferentialResult(result.Managed, result.Managed, result.Managed), result);
+        }
+    }
+
     private static TheoryData<int, int> Combine(params int[] values)
     {
         var data = new TheoryData<int, int>();

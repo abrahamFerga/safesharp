@@ -102,6 +102,12 @@ Done while the independent review and the injected faults of WP-12 ran.
   - A FIFO named `*.cs` in a folder makes the compiler wait. In "Known limits", as direction 1 says for special files.
   - `./z.cs` and `z.cs` can sort differently next to a folder, so MIR can differ between these spellings. As the ADR says; not changed.
 
+## WP-13, first part: `Console.ReadLine` (ADR-0033, section 1)
+- The flagship needs only this member from WP-13, so it comes first. Strings as type arguments and keys are section 2 of the ADR, open, with nothing implemented.
+- Measured on .NET 11.0.101 before the code: which characters end a line, `Read` and `ReadLine` mixed, and that .NET waits after `\r` for the next byte. The native program does the same.
+- `ReadLine` is a library method in the subset. New trusted code: `peek_input`. Filling the buffer is now a function of its own for each host, `fill_input`, which `read_input` uses too. Needs an independent review.
+- 1,398 of 1,399 unit tests passed; the other one wrote the new contracts of the library (two additions, no change). `TextTests` and the rules for fixtures: 47 passed.
+
 ## Merged into this branch
 - **WP-17a** (70dc7f9). Checked before the merge: `compare.sh` has 83 passed and 0 failed, `check-today.sh` prints 36 errors, and only new files changed. `DIAGNOSTICS.md` shows the compiler of 138b448, so its parts about WP-12 are out of date.
 - **WP-07** (5018038). Its changes to the inference were read before the merge: they expose results and move one rule, and change no verdict.

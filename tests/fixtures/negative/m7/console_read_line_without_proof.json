@@ -1,0 +1,10 @@
+{
+  "id": "console_read_line_without_proof",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticConstruct": "this value can be null, but a string is needed here",
+  "diagnosticLine": 7,
+  "expectedReason": "the input can be at its end"
+}

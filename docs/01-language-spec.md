@@ -91,7 +91,7 @@ Ownership:
 - Loans cover one place. Different fields do not overlap. All elements of an array do.
 - A method call borrows its object for the duration of the call, exclusively if the method can change it.
 
-Methods of .NET: `Console.Write`, `Console.WriteLine`, `Console.Read` and `Math.Sqrt`, with the signatures in [ADR-0011](decisions/ADR-0011-text-and-console.md).
+Methods of .NET: `Console.Write`, `Console.WriteLine`, `Console.Read` and `Math.Sqrt`, with the signatures in [ADR-0011](decisions/ADR-0011-text-and-console.md). Since M7 also `Console.ReadLine()`, which gives `string?` ([ADR-0033](decisions/ADR-0033-collections-of-strings.md)).
 
 Size limits (SS103): 250 nested syntax levels, 5 arrays inside each other in one type that the source writes, 1,024 fields in a type including those of structs inside it, 1,024 parameters, 1,000 combinations of type arguments, and 1,000 types inside the type arguments of one type or method. The combinations are counted for the native program, and again for each generic method, which is also checked on its own.
 

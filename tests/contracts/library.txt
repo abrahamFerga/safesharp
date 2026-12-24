@@ -1,3 +1,8 @@
+class System.Console
+
+  static string? ReadLine()
+    can replace or take out: char[]
+
 class System.Collections.Generic.Dictionary<TKey, TValue> where TKey : unmanaged
 
   Dictionary()
@@ -149,6 +154,12 @@ class System.Collections.Generic.HashSet<T> where T : unmanaged
 
   T ItemAt(int position)
     does not change its object
+
+class SafeSharp.Library.Input
+
+  static int Read()
+
+  static int Peek()
 
 readonly struct System.Collections.Generic.KeyValuePair<TKey, TValue>
 

@@ -22,6 +22,9 @@ internal enum PlatformMethod
     /// <summary>Only for the library itself, see <see cref="StandardLibrary.FindFailure"/>.</summary>
     Fail,
 
+    /// <summary>Only for the library itself, see <c>SafeSharp.Library.Input</c>.</summary>
+    Peek,
+
     /// <summary>Only for the library itself, see <c>SafeSharp.Library.Values</c>.</summary>
     AreEqual,
 

@@ -62,7 +62,7 @@ internal sealed partial class LlvmRuntime
     public static readonly string[] StartFunctions = [KeepStackForOverflow, SetBinaryMode, IgnoreBrokenPipe, UseOneHeap];
 
     /// <summary>The functions of the Windows table that call the C runtime of Windows.</summary>
-    private static readonly HashSet<string> WindowsOnly = [CWrite, CRead, SetBinaryMode, Fail, WriteBytes, ReadInput];
+    private static readonly HashSet<string> WindowsOnly = [CWrite, CRead, SetBinaryMode, Fail, WriteBytes, FillInput];
 
     private static readonly Function[] LinuxFunctions =
     [
@@ -199,20 +199,20 @@ internal sealed partial class LlvmRuntime
             }
             """),
 
-        // Returns -1 at the end of the input. As .NET does, it repeats after EINTR; every other error, also EAGAIN, ends
+        // Returns false at the end of the input. As .NET does, it repeats after EINTR; every other error, also EAGAIN, ends
         // the program, where .NET throws (ADR-0019).
         Message(CannotRead, "cannot read the input"),
-        new(ReadInput, [CRead, ErrorNumber, ToAscii, CannotRead], $$"""
+        new(FillInput, [CRead, ErrorNumber, CannotRead], $$"""
             @safesharp_input = internal global [4096 x i8] zeroinitializer
             @safesharp_input_position = internal global i32 0
             @safesharp_input_length = internal global i32 0
 
-            define internal i32 @safesharp_read_input() {
+            define internal i1 @safesharp_fill_input() {
             entry:
               %position = load i32, ptr @safesharp_input_position
               %length = load i32, ptr @safesharp_input_length
               %available = icmp ult i32 %position, %length
-              br i1 %available, label %take, label %fill
+              br i1 %available, label %ready, label %fill
             fill:
               %count = call i64 @read(i32 0, ptr @safesharp_input, i64 4096)
               %any = icmp sgt i64 %count, 0
@@ -228,22 +228,14 @@ internal sealed partial class LlvmRuntime
               call void @safesharp_fail_{{CannotRead}}()
               br label %unreadable
             end:
-              ret i32 -1
+              ret i1 false
             filled:
               %received = trunc i64 %count to i32
               store i32 %received, ptr @safesharp_input_length
-              br label %take
-            take:
-              %index = phi i32 [ %position, %entry ], [ 0, %filled ]
-              %next = add i32 %index, 1
-              store i32 %next, ptr @safesharp_input_position
-              %offset = zext i32 %index to i64
-              %source = getelementptr i8, ptr @safesharp_input, i64 %offset
-              %byte = load i8, ptr %source
-              %wide = zext i8 %byte to i16
-              %ascii = call i8 @safesharp_to_ascii(i16 %wide)
-              %character = zext i8 %ascii to i32
-              ret i32 %character
+              store i32 0, ptr @safesharp_input_position
+              br label %ready
+            ready:
+              ret i1 true
             }
             """),
 

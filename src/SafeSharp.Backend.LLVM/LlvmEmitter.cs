@@ -981,8 +981,8 @@ public static class LlvmEmitter
                 case MirRvalue.Convert convert:
                     return EmitConversion(Load(convert.Operand), TypeOf(convert.Operand), convert.Type);
 
-                case MirRvalue.ReadInput:
-                    return CallRuntime("i32", LlvmRuntime.ReadInput, "");
+                case MirRvalue.ReadInput read:
+                    return CallRuntime("i32", read.IsPeek ? LlvmRuntime.PeekInput : LlvmRuntime.ReadInput, "");
 
                 case MirRvalue.Unary unary:
                     return EmitUnary(unary.Operator, TypeOf(unary.Operand), Load(unary.Operand));

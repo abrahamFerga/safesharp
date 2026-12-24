@@ -1,0 +1,10 @@
+{
+  "id": "console_read_line",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "input": "one\ntwo\r\nthree\rfour\n\n\r\n\r\r\n\nxyz\n\r\nab\r\ncd\n\r\nl1\r\nl2\rl3\n\u0000\u0001\u000b\f\u001a\u007f\t\nlast",
+  "expectedOutput": "\"one\" 3\r\n\"two\" 3\r\n\"three\" 5\r\n\"four\" 4\r\n\"\" 0\r\n\"\" 0\r\n\"\" 0\r\n\"\" 0\r\n\"\" 0\r\n120\r\n\"yz\" 2\r\n13 10\r\n\"ab+cd\" 5\r\n13\r\n\"\" 0\r\n\"last\" 4\r\nnull\r\n\"none\" 4\r\n5 17 -1\r\n",
+  "expectedReason": "a line ends with \\n, \\r or \\r\\n, and null is only the end of the input"
+}

@@ -85,6 +85,7 @@ internal sealed class StandardLibrary
     /// <summary>The implementation of a method, constructor or accessor of .NET with the same type arguments, or null.</summary>
     public static IMethodSymbol? FindMethod(IMethodSymbol method) =>
         !CanHave(method.ContainingType) || method.IsGenericMethod ? null
+        : method is { ContainingType.Name: "Console", Name: not "ReadLine" } ? null // Without loading the library.
         : IsAppendOfParts(method) ? FindAppend(SpecialType.System_String, method.Name) // Changes and lends the same.
         : method.AssociatedSymbol is IPropertySymbol { IsIndexer: true } indexer // Its accessors have other names in a StringBuilder.
             ? method.MethodKind == MethodKind.PropertyGet ? FindProperty(indexer)?.GetMethod : FindProperty(indexer)?.SetMethod
@@ -189,7 +190,7 @@ internal sealed class StandardLibrary
 
     /// <summary>What the compiler does instead of calling a method of the library itself, or null.</summary>
     public static PlatformMethod? FindIntrinsic(IMethodSymbol method) =>
-        Contains(method) && method.ContainingType.Name == "Values" ? Enum.Parse<PlatformMethod>(method.Name) : null;
+        Contains(method) && method.ContainingType.Name is "Values" or "Input" ? Enum.Parse<PlatformMethod>(method.Name) : null;
 
     /// <summary>Whether the symbol is declared in the library. Nobody can have such a symbol before the library is loaded.</summary>
     public static bool Contains(ISymbol symbol) =>
