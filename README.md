@@ -2,7 +2,7 @@
 
 An experimental compiler that turns a strict subset of standard C# into native executables without a CLR or garbage collector. Every accepted source file is also an ordinary C# program with the same behavior under .NET.
 
-> **Experimental.** The current milestone (M7) can compile realistic programs, such as the JSON formatter in [examples/v01](examples/v01) and those in [examples/m5](examples/m5), [examples/m6](examples/m6), [examples/m7](examples/m7) and [examples/m8](examples/m8). Nothing here is a claim of production readiness, memory safety or performance.
+> **Experimental.** It can compile realistic programs, such as the JSON formatter in [examples/v01](examples/v01), the small HTTP server in [examples/v02](examples/v02) and those in [examples/m5](examples/m5), [examples/m6](examples/m6), [examples/m7](examples/m7) and [examples/m8](examples/m8). Nothing here is a claim of production readiness, memory safety or performance.
 
 ## What works today
 - **Values:** all integer types, `float`, `double`, `bool`, `char`, enums, structs and strings.
@@ -15,6 +15,9 @@ An experimental compiler that turns a strict subset of standard C# into native e
 - **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals. A loan ends at the last use of its reference, methods can return references, and methods, properties and indexers can lend an object without giving it away, such as `people[0]` ([ADR-0025](docs/decisions/ADR-0025-lifetimes.md)).
 - **Console:** reading characters and lines, and writing text, numbers and interpolated strings, as UTF-8 ([ADR-0031](docs/decisions/ADR-0031-environment-contract.md)).
 - **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for numbers and structs, the first four also for objects, arrays and other collections, such as `List<Person>` ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md)), and parts of `Math`, with the results and failures of .NET.
+- **Interfaces** of the program as constraints of generic code, without boxing ([ADR-0034](docs/decisions/ADR-0034-interfaces.md)).
+- **Files and sockets,** in `SafeSharp.Core`. The compiler rejects a program that forgets to close one ([ADR-0036](docs/decisions/ADR-0036-resources-and-files.md), [ADR-0037](docs/decisions/ADR-0037-sockets.md)).
+- **Threads** that share objects for reading, and change what is in a `Locked<T>`. The ownership rules also exclude data races ([ADR-0038](docs/decisions/ADR-0038-threads.md)).
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) has the complete list.
 

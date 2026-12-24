@@ -84,7 +84,7 @@ The two console locks are never taken together, and no code of a program runs wh
 - `ApiTests` sends every request to the API of `examples/v02`, natively at -O0 and -O3, with one thread and with four.
 - The checked heap (ADR-0017) runs the two positive fixtures. It has a lock of its own, and rounds the sizes up to 8 in programs with threads, because an atomic access needs that alignment.
 - `LinuxRuntimeTests` compares the sizes, and the meaning of zero, with the headers of the system.
-- By hand on Linux, not in the suite, because CI has no valgrind: DRD and Helgrind report nothing for `thread_shapes` and the ring. With the atomic counts replaced by ordinary ones, they report 84 and 26 places in the ring; with the locks removed, 62 and 29 in `thread_shapes`. So they do see such mistakes.
+- By hand on Linux, not in the suite, because CI has no valgrind: DRD and Helgrind report nothing for `thread_shapes` and the ring. With the atomic counts replaced by ordinary ones, they report 84 and 26 places in the ring; with the locks removed, 62 and 29 in `thread_shapes`. So they do see such mistakes. That answers the question of ADR-0029, 2.22, for threads: DRD and Helgrind need no other build and no second LLVM, so there are still no sanitizer builds.
 
 ## Alternatives
 - **Counted handles, as `Arc<Mutex<T>>`.** Threads could outlive the call. It needs cycles, weak references or leaks, and hides where an object ends.

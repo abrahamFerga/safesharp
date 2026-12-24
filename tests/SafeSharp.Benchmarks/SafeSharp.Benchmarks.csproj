@@ -9,6 +9,7 @@
     <ProjectReference Include="../../src/SafeSharp.Backend.LLVM/SafeSharp.Backend.LLVM.csproj" />
     <Compile Remove="programs/**/*.cs" />
     <None Include="../../examples/v01/JsonFormat/*.cs" LinkBase="programs/JsonFormat" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/v02/Api/*.cs" LinkBase="programs/Api" CopyToOutputDirectory="PreserveNewest" />
     <None Include="programs/**/*;../../examples/m4/*.cs" LinkBase="programs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

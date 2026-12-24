@@ -11,10 +11,26 @@ using SafeSharp.Benchmarks;
 using SafeSharp.Frontend.Roslyn;
 
 // Usage: SafeSharp.Benchmarks <report.md> [samples per round] [rounds]
+//    or: SafeSharp.Benchmarks api <report.md> [seconds] [numbers of connections, as 1,16]
+//    or: SafeSharp.Benchmarks api-long <report.md> [minutes]
 // Internal: SafeSharp.Benchmarks managed-loop <assembly> <warmup calls> <samples>
 if (args is ["managed-loop", var assemblyPath, var warmupText, var samplesText])
 {
     return ManagedLoop(assemblyPath, int.Parse(warmupText, CultureInfo.InvariantCulture), int.Parse(samplesText, CultureInfo.InvariantCulture));
+}
+
+if (args is ["api-load", ..])
+{
+    return ApiLoad.Send(args[1..]);
+}
+
+string? apiReport = args is ["api" or "api-long", var apiPath, ..] ? apiPath : null;
+bool isLong = args is ["api-long", ..];
+double apiSeconds = apiReport != null && args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 10; // Minutes for a long run.
+int[] apiConnections = apiReport != null && args.Length > 3 ? [.. args[3].Split(',').Select(c => int.Parse(c, CultureInfo.InvariantCulture))] : [1];
+if (apiReport != null)
+{
+    args = [apiReport];
 }
 
 if (args.Length is 0 or > 3)
@@ -40,7 +56,7 @@ if (Environment.ProcessorCount < 4)
 int firstProcessor = Environment.ProcessorCount >= 6 ? 2 : 1;
 int lastProcessor = Environment.ProcessorCount >= 6 ? 5 : 3;
 string priority = "above normal";
-if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+if (apiReport == null && (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()))
 {
     Process.GetCurrentProcess().ProcessorAffinity = (1 << (lastProcessor + 1)) - (1 << firstProcessor);
 }
@@ -65,6 +81,13 @@ string aotProject = FindAotProject();
 var report = new StringBuilder();
 try
 {
+    if (apiReport != null)
+    {
+        CompareApi();
+        File.WriteAllText(apiReport, report.ToString());
+        return 0;
+    }
+
     Describe();
     foreach (string name in new[] { "Arithmetic", "Allocations", "Primes", "Entities", "Collections", "TextJoins", "TextCopies", "TextBuilder" })
     {
@@ -73,6 +96,8 @@ try
 
     CompareProcesses();
     CompareJson();
+    CompareFiles();
+    CompareThreads();
     File.WriteAllText(args[0], report.ToString());
     return 0;
 }
@@ -193,6 +218,55 @@ void CompareJson()
     }
 }
 
+// The files stay in the memory of the system: nothing waits for the disk, and all sides have the same folder.
+void CompareFiles()
+{
+    report.Append(CultureInfo.InvariantCulture, $"""
+
+        ### Files
+
+        Whole processes that write files in parts of at most 64 KB, and read them again. The system keeps the files in memory. {Math.Max(1, samples / 5)} runs each after one that is not counted.
+
+        | Files | Implementation | p50 | p95 | p99 | Peak working set | File size |
+        | --- | --- | ---: | ---: | ---: | ---: | ---: |
+
+        """);
+    string folder = directory.CreateSubdirectory("files").FullName + Path.DirectorySeparatorChar;
+    foreach (var (kind, label) in new[] { ("large", "one of 512 MB"), ("small", "5,000 of 4,000 bytes") })
+    {
+        string input = Path.Combine(directory.FullName, $"{kind}.input");
+        File.WriteAllText(input, $"{kind}\n{folder}\n");
+        MeasureProcesses("Files", label, input, MeasuredProcess.ExpectedExitCode, Math.Max(1, samples / 5));
+    }
+}
+
+void CompareThreads()
+{
+    report.Append(CultureInfo.InvariantCulture, $"""
+
+        ### Threads
+
+        Whole processes on {lastProcessor - firstProcessor + 1} logical processors. The amount of work does not depend on the number of threads. {Math.Max(1, samples / 5)} runs each after one that is not counted.
+
+        | Work, threads | Implementation | p50 | p95 | p99 | Peak working set | File size |
+        | --- | --- | ---: | ---: | ---: | ---: | ---: |
+
+        """);
+    foreach (var (kind, label) in new[]
+    {
+        ("sum", "a sum in parts"), ("allocate", "20,000,000 objects and arrays"), ("lock", "8,000,000 times one lock"),
+        ("queue", "2,000,000 objects through a queue"), ("turns", "200,000 handovers"),
+    })
+    {
+        foreach (int threads in new[] { 1, 2, 4, 8, 16 })
+        {
+            string input = Path.Combine(directory.FullName, $"{kind}{threads}.input");
+            File.WriteAllText(input, $"{kind}\n{threads}\n");
+            MeasureProcesses("Threads", $"{label}, {threads}", input, MeasuredProcess.ExpectedExitCode, Math.Max(1, samples / 5));
+        }
+    }
+}
+
 static string Json(int records)
 {
     var random = new Random(2026);
@@ -246,10 +320,44 @@ void MeasureProcesses(string name, string label, string? input, int exitCode, in
     }
 }
 
-// The flagship is a folder, every other program one file.
-string[] Sources(string name) => name == "Json"
-    ? [.. Directory.GetFiles(Path.Combine(programs, "JsonFormat"), "*.cs").Order(StringComparer.Ordinal)]
-    : [Path.Combine(programs, $"{name}.cs")];
+void CompareApi()
+{
+    string native = Once("Api.exe", path => backend.Build(Emit("Api"), SafeSharp.Backend.LLVM.OptimizationLevel.O3, path));
+    File.Copy(Path.Combine(programs, "Json.rs"), Path.Combine(directory.FullName, "Json.rs"));
+    string rust = Rust("Api-rust", Source("Api.rs"));
+    string managed = Managed("Api");
+    string aspNet = Managed("ApiAspNet");
+    if (isLong)
+    {
+        ApiBenchmark.RunLong(report, directory, dotnet, [new("SafeSharp", native, []), new("Rust, standard library", rust, []), new(".NET, same source, workstation GC", dotnet, ["exec", managed])], apiSeconds);
+        return;
+    }
+
+    string aot = Aot("Api", [.. Sources("Api").Select(File.ReadAllText)]);
+    ApiBenchmark.Run(
+        report,
+        directory,
+        dotnet,
+        [
+            new("SafeSharp", native, []),
+            new("Rust, standard library", rust, []),
+            new(".NET, same source, workstation GC", dotnet, ["exec", managed]),
+            new(".NET, same source, server GC", dotnet, ["exec", managed], ("DOTNET_gcServer", "1")),
+            new(".NET, Native AOT, same source", aot, []),
+            new("ASP.NET Core, workstation GC", dotnet, ["exec", aspNet], ("DOTNET_gcServer", "0")),
+            new("ASP.NET Core, server GC", dotnet, ["exec", aspNet], ("DOTNET_gcServer", "1")),
+        ],
+        apiConnections,
+        apiSeconds);
+}
+
+// The two examples are folders, every other program one file.
+string[] Sources(string name) => name switch
+{
+    "Json" => [.. Directory.GetFiles(Path.Combine(programs, "JsonFormat"), "*.cs").Order(StringComparer.Ordinal)],
+    "Api" => [.. Directory.GetFiles(Path.Combine(programs, "Api"), "*.cs").Order(StringComparer.Ordinal), .. Sources("Json").Where(f => Path.GetFileName(f) is not ("Input.cs" or "Program.cs"))],
+    _ => [Path.Combine(programs, $"{name}.cs")],
+};
 
 string Source(string file) => File.ReadAllText(Path.Combine(programs, file));
 
@@ -289,21 +397,27 @@ string Rust(string name, string source) => Once($"{name}.exe", path =>
 
 string Managed(string name) => Once($"{name}.dll", path =>
 {
+    bool usesAspNet = name == "ApiAspNet";
+    string framework = usesAspNet ? "Microsoft.AspNetCore.App" : "Microsoft.NETCore.App";
     string[] references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
     var compilation = CSharpCompilation.Create(
         name.Replace('.', '_'),
         Sources(name).Select(f => CSharpSyntaxTree.ParseText(File.ReadAllText(f), new CSharpParseOptions(RoslynFrontend.SourceLanguageVersion))),
-        references.Where(r => Path.GetFileName(r).StartsWith("System.", StringComparison.Ordinal)).Append(typeof(SafeSharp.None).Assembly.Location).Select(r => MetadataReference.CreateFromFile(r)),
+        references.Where(r => Path.GetDirectoryName(r) + Path.DirectorySeparatorChar == RuntimeEnvironment.GetRuntimeDirectory()).Append(typeof(SafeSharp.None).Assembly.Location).Concat(usesAspNet ? AspNetReferences() : []).Select(r => MetadataReference.CreateFromFile(r)),
         new CSharpCompilationOptions(OutputKind.ConsoleApplication, optimizationLevel: Microsoft.CodeAnalysis.OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Enable));
     string core = typeof(SafeSharp.None).Assembly.Location;
     File.Copy(core, Path.Combine(directory.FullName, Path.GetFileName(core)), overwrite: true);
     var result = compilation.Emit(path);
     Require(result.Success, string.Join('\n', result.Diagnostics));
     File.WriteAllText(Path.ChangeExtension(path, ".runtimeconfig.json"), $$"""
-        { "runtimeOptions": { "tfm": "net11.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" },
+        { "runtimeOptions": { "tfm": "net11.0", "framework": { "name": "{{framework}}", "version": "{{Environment.Version}}" },
           "configProperties": { "System.Globalization.Invariant": true } } }
         """);
 });
+
+// The shared framework of the same version.
+static string[] AspNetReferences() => Directory.GetFiles(
+    Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "../../Microsoft.AspNetCore.App", $"{Environment.Version}"), "Microsoft.*.dll");
 
 string AotLoop(string name) => Aot($"{name}-loop", [NativeHarness.WithVisibleMain(Source($"{name}.cs")), NativeHarness.AotLoop(NativeWarmup, samples)], "Harness");
 
