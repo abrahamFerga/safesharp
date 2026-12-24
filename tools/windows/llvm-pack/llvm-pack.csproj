@@ -2,7 +2,7 @@
   <!--
     Downloads the LLVM pack of docs/toolchain-lock.json (llvm) into the NuGet cache with `dotnet restore`; nothing here
     is built or run. tools/windows/bootstrap.ps1 checks opt.exe and llc.exe against docs/toolchain-lock.json before
-    anything uses them. It is the package of the .NET SDK workload pack that the laptop uses (ADR-0022).
+    anything uses them.
   -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>

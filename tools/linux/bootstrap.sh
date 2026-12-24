@@ -8,7 +8,8 @@
 # `dotnet restore` of tools/linux/llvm-pack downloads the pack into the NuGet cache. Before anything uses it, this script
 # checks the package against the SHA-512 of the NuGet catalog, copies opt, llc and their libc++ into artifacts/, which git
 # ignores, and checks the SHA-256 of each copy. The values come from docs/toolchain-lock.json (linuxX64). The compiler
-# finds the tools only through SAFESHARP_LLVM_BIN; it never searches the NuGet cache, whose copy is not checked.
+# finds the tools through SAFESHARP_LLVM_BIN, or without it if the compiler is in this repository; it never searches the
+# NuGet cache, whose copy is not checked.
 #
 # Needs the .NET SDK of global.json as `dotnet` (tools/cloud/setup.sh installs it on a cloud VM), coreutils, grep, sed
 # and the system's libz.so.1, which opt and llc load; `test` also needs prlimit of util-linux. Changes nothing outside

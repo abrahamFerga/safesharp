@@ -33,43 +33,27 @@ jobs:
     defaults:
       run:
         shell: pwsh
-    env:
-      # dotnet-sdk-11.0.101-win-x64.zip, from the .NET release metadata of 11.0.1
-      # (builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json, read on 2026-12-23), whose value for
-      # linux-x64 is the one in docs/toolchain-lock.json.
-      SDK_VERSION: 11.0.101
-      SDK_SHA512: 990af75124d50732a6a9455cef83ed6bdccb47e46a0aec558cddebcc7767efb7e2d84e1464dbf14f9343d00fbbee24ab43d3a82be0752e0736103a6be73d788f
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Install the .NET SDK of global.json, checked against its SHA-512
+      - name: Install the .NET SDK of global.json, checked against docs/toolchain-lock.json
         run: |
-          $pinned = (Get-Content -Raw global.json | ConvertFrom-Json).sdk.version
-          if ($pinned -cne $env:SDK_VERSION) { throw "global.json pins $pinned, but SDK_SHA512 is for $env:SDK_VERSION" }
-          $zip = Join-Path $env:RUNNER_TEMP "dotnet-sdk-$env:SDK_VERSION-win-x64.zip"
-          curl.exe -fsSL --retry 3 --connect-timeout 20 -o $zip "https://builds.dotnet.microsoft.com/dotnet/Sdk/$env:SDK_VERSION/dotnet-sdk-$env:SDK_VERSION-win-x64.zip"
-          if ($LASTEXITCODE -ne 0) { throw "could not download the .NET SDK" }
-          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA512).Hash.ToLowerInvariant()
-          if ($actual -cne $env:SDK_SHA512) { throw "the .NET SDK has the SHA-512 $actual, not the pinned one" }
-          $sdk = Join-Path $env:RUNNER_TEMP "dotnet-$env:SDK_VERSION"
-          New-Item -ItemType Directory -Path $sdk | Out-Null
-          & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $sdk
-          if ($LASTEXITCODE -ne 0) { throw "could not unpack the .NET SDK" }
-          Remove-Item -LiteralPath $zip
+          $sdk = ./tools/windows/bootstrap.ps1 sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Only this SDK: the muxer looks for SDKs next to itself, not in the image's C:\Program Files\dotnet.
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $sdk
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "DOTNET_ROOT=$sdk"
 
       - name: Check the .NET SDK
         run: |
-          $sdk = Join-Path $env:RUNNER_TEMP "dotnet-$env:SDK_VERSION"
+          $wanted = (Get-Content -Raw global.json | ConvertFrom-Json).sdk.version
           $found = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-          if ($found -ne (Join-Path $sdk 'dotnet.exe')) { throw "dotnet is $found, not the SDK of this job" }
+          if ($found -ne (Join-Path $env:DOTNET_ROOT 'dotnet.exe')) { throw "dotnet is $found, not the SDK of this job" }
           $version = dotnet --version
-          if ($version -cne $env:SDK_VERSION) { throw "dotnet --version is $version, not $env:SDK_VERSION" }
+          if ($version -cne $wanted) { throw "dotnet --version is $version, not $wanted" }
           dotnet --list-sdks
 
       - name: Install rustc of docs/toolchain-lock.json with rustup
@@ -114,16 +98,6 @@ jobs:
           if (-not $msvc -or -not $sdk) { throw "the MSVC x64 linker or the Windows SDK libraries are missing" }
           $link = "$($msvc.FullName)\bin\Hostx64\x64\link.exe"
           $llvm = Join-Path $PWD 'artifacts\llvm-win-x64\10.0.12\bin'
-          # Information only: the hash of each file without its signature, which the bootstrap does not need to check.
-          $signtool = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin\$($sdk.Name)\x64\signtool.exe"
-          $authenticode = foreach ($tool in 'opt.exe', 'llc.exe') {
-            $laptop = $lock.llvm.nuget.authenticodeSha256.$tool
-            if (-not (Test-Path -LiteralPath $signtool)) { "$tool not reported (no signtool)"; continue }
-            $out = & $signtool verify /pa /v "$llvm\$tool" 2>&1 | Out-String
-            $status = $LASTEXITCODE -eq 0 ? 'signature valid' : "signtool exit status $LASTEXITCODE"
-            $hash = $out -match 'Hash of file \(sha256\): ([0-9A-F]{64})' ? $Matches[1] : 'not reported'
-            "$tool $hash ($status; $($hash -ceq $laptop ? 'same as' : 'differs from') the laptop's)"
-          }
           $rows = @(
             "| Runner image | $env:ImageOS $env:ImageVersion |"
             "| Windows | $($os.Caption) $($os.Version) |"
@@ -133,7 +107,6 @@ jobs:
             "| .NET SDK | $(dotnet --version) at $env:DOTNET_ROOT |"
             "| rustc | $(rustc --version) |"
             "| LLVM SHA-256 (checked) | opt.exe $(Get-Sha256 "$llvm\opt.exe"), llc.exe $(Get-Sha256 "$llvm\llc.exe") |"
-            "| LLVM without signature (signtool) | $($authenticode -join ', ') |"
             ($installations | ForEach-Object { "| Visual Studio | $($_.displayName) $($_.installationVersion) |" })
             "| MSVC (found) | $($msvc.Name), link.exe $((Get-Item -LiteralPath $link).VersionInfo.FileVersion) |"
             "| MSVC SHA-256 | link.exe $(Get-Sha256 $link), libcmt.lib $(Get-Sha256 "$($msvc.FullName)\lib\x64\libcmt.lib") |"

@@ -25,9 +25,12 @@ public sealed record NativeToolchain(
 {
     public const string RequiredLlvmVersion = "19.1.0";
 
+    /// <summary>The version of the package with LLVM, in docs/toolchain-lock.json.</summary>
+    private const string LlvmPackVersion = "10.0.12";
+
     /// <summary>
-    /// Directory containing opt and llc (opt.exe and llc.exe on Windows). Overrides discovery on Windows; on Linux, it is
-    /// the only way to find them.
+    /// Directory containing opt and llc (opt.exe and llc.exe on Windows). Without it, the compiler takes the folder of the
+    /// bootstrap in its own repository, see <see cref="BootstrapFolder"/>.
     /// </summary>
     public const string LlvmVariable = "SAFESHARP_LLVM_BIN";
 
@@ -36,6 +39,9 @@ public sealed record NativeToolchain(
 
     /// <summary>Checks the LLVM pack for Linux and prints the value of <see cref="LlvmVariable"/>.</summary>
     public const string LinuxBootstrap = "tools/linux/bootstrap.sh";
+
+    /// <summary>The same for Windows. It can also install the .NET SDK.</summary>
+    public const string WindowsBootstrap = "tools/windows/bootstrap.ps1";
 
     /// <summary>What <c>gcc -dumpmachine</c> prints on Debian and Ubuntu x64, the only Linux systems tested so far.</summary>
     public const string LinuxMachine = "x86_64-linux-gnu";
@@ -72,17 +78,16 @@ public sealed record NativeToolchain(
     }
 
     /// <summary>
-    /// Only the folder that <see cref="LlvmVariable"/> names, never the NuGet cache, whose copy of the pack is not checked.
-    /// The bootstrap prints a folder that it checked, but discovery cannot tell a checked copy from another: it trusts
-    /// whatever folder the variable names if its tools report the right version and target. Probes run like the tools
+    /// The folder that <see cref="LlvmVariable"/> names, or that of the bootstrap. The bootstrap checks what it puts there, but
+    /// discovery cannot tell a checked copy from another: it trusts the folder if its tools report the right version and target. Probes run like the tools
     /// themselves (<see cref="NativeBackend.LinuxEnvironment"/>).
     /// </summary>
     private static NativeToolchain LocateLinux()
     {
         string llvm = Environment.GetEnvironmentVariable(LlvmVariable) is { Length: > 0 } configured
             ? configured
-            : throw new ToolchainException(
-                $"{LlvmVariable} is not set; run {LinuxBootstrap}, which checks LLVM {RequiredLlvmVersion} for Linux x64 and prints the value");
+            : BootstrapFolder(AppContext.BaseDirectory, "llvm-linux-x64") ?? throw new ToolchainException(
+                $"{LlvmVariable} is not set; run {LinuxBootstrap}, which gets LLVM {RequiredLlvmVersion} for Linux x64 and checks it");
         if (!Path.IsPathFullyQualified(llvm))
         {
             throw new ToolchainException($"{LlvmVariable} must be an absolute path: '{llvm}'");
@@ -202,24 +207,29 @@ public sealed record NativeToolchain(
                 : throw new ToolchainException($"{LlvmVariable} does not contain opt.exe and llc.exe {RequiredLlvmVersion}: '{configured}'");
         }
 
-        // The .NET SDK ships complete opt/llc builds, including the X86 target, in its Mono AOT cross-compiler packs.
-        string packs = Path.Combine(ProgramFiles(Environment.SpecialFolder.ProgramFiles), "dotnet", "packs");
-        if (Directory.Exists(packs))
+        return BootstrapFolder(AppContext.BaseDirectory, "llvm-win-x64") is { } checkedCopy && IsRequiredLlvm(checkedCopy)
+            ? checkedCopy
+            : throw new ToolchainException(
+                $"{LlvmVariable} is not set; run {WindowsBootstrap}, which gets LLVM {RequiredLlvmVersion} for Windows x64 and checks it");
+    }
+
+    /// <summary>
+    /// Where the bootstrap of this host puts the tools that it checked: in <c>artifacts</c> of the repository that contains the
+    /// compiler. Null if it did not run, or if the compiler is not in a repository. No other place is searched: a pack of the .NET
+    /// SDK or of the NuGet cache can have other tools with the same version (ADR-0029, 2.4).
+    /// </summary>
+    internal static string? BootstrapFolder(string compiler, string pack)
+    {
+        for (var folder = new DirectoryInfo(compiler); folder != null; folder = folder.Parent)
         {
-            var candidates = Directory.GetDirectories(packs, "Microsoft.NETCore.App.Runtime.AOT.win-x64.Cross.*")
-                .SelectMany(Directory.GetDirectories)
-                .Where(d => Version.TryParse(Path.GetFileName(d), out _))
-                .OrderByDescending(d => Version.Parse(Path.GetFileName(d)))
-                .ThenBy(d => d, StringComparer.Ordinal)
-                .Select(d => Path.Combine(d, "tools"));
-            if (candidates.FirstOrDefault(IsRequiredLlvm) is { } found)
+            if (File.Exists(Path.Combine(folder.FullName, "SafeSharp.slnx")))
             {
-                return found;
+                string tools = Path.Combine(folder.FullName, "artifacts", pack, LlvmPackVersion, "bin");
+                return Directory.Exists(tools) ? tools : null;
             }
         }
 
-        throw new ToolchainException(
-            $"LLVM {RequiredLlvmVersion} (opt.exe and llc.exe) was not found; set {LlvmVariable} to its bin directory");
+        return null;
     }
 
     private static bool IsRequiredLlvm(string directory) =>

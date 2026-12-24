@@ -441,18 +441,48 @@ public class CliTests
         return library;
     }
 
+    /// <summary>
+    /// ADR-0029, 2.4: without the variable, a compiler outside of the repository has no LLVM, whatever packs a .NET SDK or the NuGet
+    /// cache has. The one in the repository takes the copy that the bootstrap checked.
+    /// </summary>
     [Fact]
-    public void Linux_needs_the_checked_llvm_of_the_bootstrap()
+    public void Only_the_llvm_of_the_bootstrap_is_found()
     {
-        HostTarget.RequireLinux("Windows also finds LLVM in the packs of the .NET SDK");
         using var directory = new TempDirectory();
         string source = directory.Write("p.cs", Valid);
+        string copy = Directory.CreateDirectory(directory.PathOf("compiler")).FullName;
+        foreach (string file in Directory.GetFiles(AppContext.BaseDirectory))
+        {
+            File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
+        }
 
-        var result = SafeSharpCli.Run(e => e.Remove(NativeToolchain.LlvmVariable), "build", source, "-o", directory.PathOf("p"));
+        string bootstrap = HostTarget.IsWindows ? NativeToolchain.WindowsBootstrap : NativeToolchain.LinuxBootstrap;
+        string output = directory.PathOf(HostTarget.Executable("p"));
+        var outside = ProcessRunner.Run(
+            Path.Combine(copy, HostTarget.Executable("safesharp")), ["build", source, "-o", output], TimeSpan.FromMinutes(2), directory.Root,
+            e => e.Remove(NativeToolchain.LlvmVariable), new UTF8Encoding(false));
+        Assert.Equal(3, outside.ExitCode);
+        Assert.Contains($"error SS300: {NativeToolchain.LlvmVariable} is not set; run {bootstrap}", outside.StandardError);
+        Assert.False(File.Exists(output));
 
-        Assert.Equal(3, result.ExitCode);
-        Assert.Contains($"error SS300: {NativeToolchain.LlvmVariable} is not set; run {NativeToolchain.LinuxBootstrap}", result.StandardError);
-        Assert.Single(Directory.GetFileSystemEntries(directory.Root));
+        var inside = SafeSharpCli.Run(e => e.Remove(NativeToolchain.LlvmVariable), "build", source, "-o", output);
+        Assert.True(inside.Succeeded, inside.AllOutput);
+        Assert.Equal(42, NativeProgram.Execute(output).ExitCode);
+    }
+
+    [Fact]
+    public void The_folder_of_the_bootstrap_belongs_to_the_nearest_repository()
+    {
+        using var directory = new TempDirectory();
+        string compiler = Directory.CreateDirectory(directory.PathOf(Path.Combine("a", "b", "src", "bin"))).FullName;
+        string outer = Directory.CreateDirectory(directory.PathOf(Path.Combine("a", "artifacts", "llvm", "10.0.12", "bin"))).FullName;
+        Assert.Null(NativeToolchain.BootstrapFolder(compiler, "llvm"));
+
+        directory.Write(Path.Combine("a", "SafeSharp.slnx"), "");
+        Assert.Equal(outer, NativeToolchain.BootstrapFolder(compiler, "llvm"));
+
+        directory.Write(Path.Combine("a", "b", "SafeSharp.slnx"), "");
+        Assert.Null(NativeToolchain.BootstrapFolder(compiler, "llvm"));
     }
 
     /// <summary>
