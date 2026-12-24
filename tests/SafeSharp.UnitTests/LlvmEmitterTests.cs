@@ -197,12 +197,12 @@ public class LlvmEmitterTests
 
         string[] defines = [.. module.Split('\n').Where(l => l.StartsWith("define ", StringComparison.Ordinal))];
         Assert.NotEmpty(defines);
-        Assert.All(defines, line => Assert.EndsWith(") #0 {", line));
+        Assert.All(defines, line => Assert.EndsWith(line.Contains("@safesharp_fail(", StringComparison.Ordinal) ? ") noinline #0 {" : ") #0 {", line));
         Assert.Equal(defines.Length + 1, Regex.Count(module, "#"));
         Assert.EndsWith($"}}\n\n{ProbeAttributes}\n", module);
         Assert.Single(Regex.Matches(module, "^attributes ", RegexOptions.Multiline));
 
-        AssertNoOptimizerAssumptions(module.Replace(") #0 {\n", ") {\n", StringComparison.Ordinal).Replace($"\n{ProbeAttributes}\n", "\n", StringComparison.Ordinal));
+        AssertNoOptimizerAssumptions(module.Replace(" #0 {\n", " {\n", StringComparison.Ordinal).Replace($"\n{ProbeAttributes}\n", "\n", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -369,7 +369,7 @@ public class LlvmEmitterTests
         Assert.Contains(
             """
 
-            define internal void @safesharp_fail(ptr %message, i32 %length) #0 {
+            define internal void @safesharp_fail(ptr %message, i32 %length) noinline #0 {
             entry:
               %count = zext i32 %length to i64
               %ignored = call i1 @safesharp_write_all(i32 2, ptr %message, i64 %count)

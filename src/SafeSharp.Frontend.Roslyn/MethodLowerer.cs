@@ -321,7 +321,7 @@ internal sealed partial class MethodLowerer
     private LocalId NewVariable(MirType type, MirLocalKind kind, string? name, bool isScoped = false, bool isForMethod = false)
     {
         var local = NewLocal(type, kind, name, isScoped);
-        if (type.IsReleased || (type.IsReference && kind == MirLocalKind.Parameter))
+        if (_symbols.IsReleased(type) || (type.IsReference && kind == MirLocalKind.Parameter))
         {
             (isForMethod ? _untilReturn : _scopes[^1]).Add(local);
         }
@@ -390,9 +390,9 @@ internal sealed partial class MethodLowerer
         return Read(temporary, type);
     }
 
-    /// <summary>Reading an owner, a string in a temporary, or a temporary reference consumes it.</summary>
-    private static MirOperand Read(Place place, MirType type) =>
-        type.IsCopy ? new MirOperand.Copy(place) : new MirOperand.Move(place.Root);
+    /// <summary>Reading an owner, something with strings in a temporary, or a temporary reference consumes it.</summary>
+    private MirOperand Read(Place place, MirType type) =>
+        _symbols.IsCopied(type) ? new MirOperand.Copy(place) : new MirOperand.Move(place.Root);
 
     private SourceSpan? SpanOf(IOperation operation) => _sink.ToSpan(operation.Syntax.GetLocation());
 

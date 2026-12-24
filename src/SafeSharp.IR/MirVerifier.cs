@@ -43,6 +43,9 @@ public static class MirVerifier
     {
         public List<string> Errors { get; } = [];
 
+        /// <summary>Set as soon as the classes are complete enough.</summary>
+        private SharedValues _shares = new([]);
+
         public void Run()
         {
             if (program.Methods.IsDefaultOrEmpty)
@@ -57,6 +60,7 @@ public static class MirVerifier
                 return;
             }
 
+            _shares = new SharedValues(program.Classes);
             VerifyClasses();
             if (Errors.Count > 0)
             {
@@ -111,7 +115,7 @@ public static class MirVerifier
 
                 if (Errors.Count == before && isElaborated)
                 {
-                    MirOwnershipVerifier.Verify(program, method, Errors);
+                    MirOwnershipVerifier.Verify(program, _shares, method, Errors);
                 }
             }
 
@@ -208,10 +212,10 @@ public static class MirVerifier
         private bool StartsAsZero(MirType? type) => IsField(type) || (type is { IsNullable: true } && IsValue(type));
 
         /// <summary>
-        /// A type of struct fields. They start as zero and are copied, so they can contain neither owners nor a type without
-        /// such a value.
+        /// A type of struct fields. They start as zero and are copied or shared, so they can contain neither owners nor a type
+        /// without such a value.
         /// </summary>
-        private bool IsField(MirType? type) => type is { HasDefault: true, IsCopy: true } && IsValue(type);
+        private bool IsField(MirType? type) => type is { HasDefault: true, IsOwner: false } && IsValue(type);
 
         /// <summary>An owner that always has an object or array.</summary>
         private static bool IsObject(MirType? type) => type is { IsOwner: true, IsNullable: false };
@@ -349,13 +353,13 @@ public static class MirVerifier
                         case MirStatement.WriteLineEnd:
                             break;
                         case MirStatement.Drop drop when isElaborated:
-                            Require(method, where, drop.Owner, t => t.IsReleased, "an owner or a string");
+                            Require(method, where, drop.Owner, _shares.IsReleased, "an owner or a string");
                             break;
                         case MirStatement.StorageDead dead when isElaborated:
                             Require(method, where, dead.Local, t => t.IsLoan, "a reference");
                             break;
                         case MirStatement.StorageDead dead:
-                            Require(method, where, dead.Local, t => t.IsReleased || t.IsLoan, "an owner, a string or a reference");
+                            Require(method, where, dead.Local, t => _shares.IsReleased(t) || t.IsLoan, "an owner, a string or a reference");
                             break;
                         default:
                             Errors.Add($"{where}: unknown statement, or not valid in this phase");
@@ -478,7 +482,7 @@ public static class MirVerifier
                 Errors.Add($"{where}: writes to {place}, which is a lent object");
             }
 
-            if (type is not null && isReplaced != (type.IsReleased && !place.IsLocal))
+            if (type is not null && isReplaced != (_shares.IsReleased(type) && !place.IsLocal))
             {
                 Errors.Add($"{where}: {(isReplaced ? "replaces" : "overwrites")} {place} of type {type}");
             }
@@ -564,7 +568,7 @@ public static class MirVerifier
             {
                 case MirOperand.Copy copy:
                     var copied = TypeOf(method, where, copy.Place);
-                    if (copied is { IsCopy: false } && !(use == Use.Read && copied.IsText))
+                    if (copied is not null && !_shares.IsCopied(copied) && !(use == Use.Read && copied.IsText))
                     {
                         Errors.Add($"{where}: copies {copy.Place} of type {copied}");
                     }
@@ -578,7 +582,7 @@ public static class MirVerifier
                         method,
                         where,
                         move.Source,
-                        t => t.IsReleased || (use == Use.Argument && t.IsReference),
+                        t => _shares.IsReleased(t) || (use == Use.Argument && t.IsReference),
                         use == Use.Argument ? "an owner, a string or a reference" : "an owner or a string");
                     return TypeOf(method, where, new Place(move.Source));
                 case MirOperand.ConstInteger constant:
@@ -615,7 +619,7 @@ public static class MirVerifier
 
                 case MirRvalue.Share share:
                     var shared = TypeOf(method, where, share.Place);
-                    if (shared is { IsText: false })
+                    if (shared is not null && !_shares.IsShared(shared))
                     {
                         Errors.Add($"{where}: shares {share.Place} of type {shared}");
                     }
@@ -936,7 +940,7 @@ public static class MirVerifier
             }
         }
 
-        private static Dictionary<LocalId, int> FindLocalsReadBeforeWrittenInSomeBlock(MirMethod method)
+        private Dictionary<LocalId, int> FindLocalsReadBeforeWrittenInSomeBlock(MirMethod method)
         {
             var slots = new Dictionary<LocalId, int>();
             var lastWrittenIn = new int[method.Locals.Length];
@@ -1004,14 +1008,14 @@ public static class MirVerifier
         }
 
         /// <summary>Every read and write of a local that can be copied, in execution order.</summary>
-        private static IEnumerable<(LocalId Local, bool IsWrite)> Accesses(MirMethod method, MirBlock block)
+        private IEnumerable<(LocalId Local, bool IsWrite)> Accesses(MirMethod method, MirBlock block)
         {
             IEnumerable<(LocalId, bool)> Read(Place place) =>
-                method.Locals[place.Root.Index].Type.IsCopy ? [.. place.Indexes.Select(i => (i, false)), (place.Root, false)] : place.Indexes.Select(i => (i, false));
+                _shares.IsCopied(method.Locals[place.Root.Index].Type) ? [.. place.Indexes.Select(i => (i, false)), (place.Root, false)] : place.Indexes.Select(i => (i, false));
 
             // Writing a part of a struct needs the rest of it.
             IEnumerable<(LocalId, bool)> Write(Place place) =>
-                !place.IsLocal ? Read(place) : method.Locals[place.Root.Index].Type.IsCopy ? [(place.Root, true)] : [];
+                !place.IsLocal ? Read(place) : _shares.IsCopied(method.Locals[place.Root.Index].Type) ? [(place.Root, true)] : [];
 
             IEnumerable<(LocalId, bool)> ReadAll(IEnumerable<MirOperand> operands) =>
                 operands.OfType<MirOperand.Copy>().SelectMany(c => Read(c.Place));
@@ -1051,7 +1055,7 @@ public static class MirVerifier
             {
                 MirTerminator.CondBranch branch => ReadAll([branch.Condition]),
                 MirTerminator.Call call => ReadAll(call.Arguments).Concat(call.Destination is { } destination ? Write(destination) : []),
-                MirTerminator.Return when method.ReturnType.IsCopy => [(LocalId.Return, false)],
+                MirTerminator.Return when _shares.IsCopied(method.ReturnType) => [(LocalId.Return, false)],
                 MirTerminator.Return or MirTerminator.Goto or MirTerminator.Fail => [],
                 _ => throw new InvalidOperationException($"Unknown terminator {block.Terminator.GetType().Name}."),
             });

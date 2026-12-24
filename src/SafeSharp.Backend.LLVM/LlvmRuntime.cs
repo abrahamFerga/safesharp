@@ -90,9 +90,9 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             """),
 
         // The loop keeps the block terminated without assuming that _exit does not return. The same holds for the
-        // callers of this function.
+        // callers of this function. Not inlined for the reason given for Linux.
         new(Fail, [CWrite, CExit], $$"""
-            define internal void @safesharp_fail(ptr %message, i32 %length) {
+            define internal void @safesharp_fail(ptr %message, i32 %length) noinline {
             entry:
               %written = call i32 @_write(i32 2, ptr %message, i32 %length)
               br label %exit

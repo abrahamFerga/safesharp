@@ -360,13 +360,13 @@ internal sealed partial class MethodLowerer
                 var lent = new Place(DeclareVariable(borrower, MirType.Reference(isWidened ? declared : elementType, isExclusive, isLent: true), MirLocalKind.User));
                 Assign(lent, new MirRvalue.Borrow(element, isExclusive, isWidened, IsLent: true), span);
             }
-            else if (variables[i] is { } text && members is null && TypeOf(elements.Element(index.Root)) is { IsText: true } textType)
+            else if (variables[i] is { } shared && members is null && TypeOf(elements.Element(index.Root)) is { } sharedType && _symbols.IsShared(sharedType))
             {
                 // Each round has a share of its own, so the loop can replace the element.
-                var share = Evaluate(textType, new MirRvalue.Share(elements.Element(index.Root)), span);
-                var declared = IsVar(loop) ? textType : ToMirType(text.Type);
-                var local = new Place(DeclareVariable(text, declared, MirLocalKind.User));
-                Assign(local, new MirRvalue.Use(Fit(share, textType, declared, collection)), span);
+                var share = Evaluate(sharedType, new MirRvalue.Share(elements.Element(index.Root)), span);
+                var declared = IsVar(loop) ? sharedType : ToMirType(shared.Type);
+                var local = new Place(DeclareVariable(shared, declared, MirLocalKind.User));
+                Assign(local, new MirRvalue.Use(Fit(share, sharedType, declared, collection)), span);
             }
             else if (variables[i] is { } variable)
             {

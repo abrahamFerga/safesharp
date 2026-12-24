@@ -278,7 +278,7 @@ internal sealed partial class MethodLowerer
             RequireWritable(place, operation, "moved from");
             read = new MirRvalue.Take(place);
         }
-        else if (type.IsText)
+        else if (_symbols.IsShared(type))
         {
             read = new MirRvalue.Share(place);
         }
@@ -417,7 +417,7 @@ internal sealed partial class MethodLowerer
 
     /// <summary>Assigns a value to a place that already has one.</summary>
     private void Store(Place target, MirOperand value, SourceSpan? span) =>
-        _current.Statements.Add(TypeOf(target) is { IsReleased: true } && !target.IsLocal
+        _current.Statements.Add(TypeOf(target) is { } type && _symbols.IsReleased(type) && !target.IsLocal
             ? new MirStatement.Replace(target, value, span)
             : new MirStatement.Assign(target, new MirRvalue.Use(value), span));
 
@@ -425,7 +425,7 @@ internal sealed partial class MethodLowerer
     /// <returns>Null for a string that nothing uses.</returns>
     private MirOperand? ResultOf(IOperation assignment, MirOperand value)
     {
-        if (value is not MirOperand.Move { Source: var source } || !_locals[source.Index].Type.IsText)
+        if (value is not MirOperand.Move { Source: var source } || !_symbols.IsShared(_locals[source.Index].Type))
         {
             return value;
         }
@@ -546,7 +546,7 @@ internal sealed partial class MethodLowerer
             RequireWritable(target, operation);
             Guard(target, operation, isItself: false, value);
             var type = TypeOf(operation);
-            before = Evaluate(type, type.IsText ? new MirRvalue.Share(target) : new MirRvalue.Use(new MirOperand.Copy(target)), SpanOf(operation));
+            before = Evaluate(type, _symbols.IsShared(type) ? new MirRvalue.Share(target) : new MirRvalue.Use(new MirOperand.Copy(target)), SpanOf(operation));
             var after = compute(before);
             EndGuards(mark);
             result = ResultOf(assignment, after);
@@ -557,8 +557,8 @@ internal sealed partial class MethodLowerer
         return (before, result);
 
         // The getter and the setter each get a share of a string.
-        MirOperand ShareOf(MirOperand argument) => argument is MirOperand.Move { Source: var source } && _locals[source.Index].Type is { IsText: true } text
-            ? Evaluate(text, new MirRvalue.Share(new Place(source)))
+        MirOperand ShareOf(MirOperand argument) => argument is MirOperand.Move { Source: var source } && _locals[source.Index].Type is var shared && _symbols.IsShared(shared)
+            ? Evaluate(shared, new MirRvalue.Share(new Place(source)))
             : argument;
 
         // A new string goes into a place that can also have null.
@@ -622,7 +622,7 @@ internal sealed partial class MethodLowerer
                 Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(i)));
 
                 // An object moves into an element, which is still null, see ADR-0026.
-                _current.Statements.Add(type.Element!.IsReleased
+                _current.Statements.Add(_symbols.IsReleased(type.Element!)
                     ? new MirStatement.Replace(array.Element(index.Root), value, SpanOf(initializer.ElementValues[i]))
                     : new MirStatement.Assign(array.Element(index.Root), new MirRvalue.Use(value)));
             }

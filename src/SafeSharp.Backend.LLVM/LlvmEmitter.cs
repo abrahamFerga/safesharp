@@ -58,7 +58,7 @@ public static class LlvmEmitter
 
     /// <summary>
     /// Gives every function of the module the stack probes, also those of the runtime. Windows probes large frames through
-    /// __chkstk by default; Linux does not. Every definition starts a line and ends it with its opening brace.
+    /// __chkstk by default; Linux does not. Every definition starts a line and ends it with its opening brace, which only "noinline" can precede.
     /// </summary>
     private static string WithStackProbes(string module)
     {
@@ -67,7 +67,7 @@ public static class LlvmEmitter
         {
             if (lines[i].StartsWith("define ", StringComparison.Ordinal))
             {
-                lines[i] = lines[i].EndsWith(") {", StringComparison.Ordinal)
+                lines[i] = lines[i].EndsWith(") {", StringComparison.Ordinal) || lines[i].EndsWith(") noinline {", StringComparison.Ordinal)
                     ? $"{lines[i][..^2]} #0 {{"
                     : throw new InvalidOperationException($"Unexpected function definition '{lines[i]}'.");
             }
@@ -105,6 +105,7 @@ public static class LlvmEmitter
         private readonly Dictionary<string, int> _strings = new(StringComparer.Ordinal);
         private readonly List<string> _stringsInOrder = [];
         private readonly ClassGroups _groups = new(program);
+        private readonly SharedValues _shares = new(program.Classes);
 
         /// <summary>The types of the objects and arrays that are elements of an array that is freed somewhere.</summary>
         private readonly HashSet<MirType> _arrayDrops = [];
@@ -200,8 +201,19 @@ public static class LlvmEmitter
         /// </summary>
         public void EmitDropFunctions()
         {
-            foreach (var type in program.Classes.Where(c => !c.IsStruct))
+            foreach (var type in program.Classes)
             {
+                if (type.IsStruct)
+                {
+                    if (_shares.IsShared(MirType.Struct(type.Id)))
+                    {
+                        EmitStructFunction(type, ShareFunction(type), (field, value, _) => EmitShare(field, value));
+                        EmitStructFunction(type, DropFunction(type), EmitDrop);
+                    }
+
+                    continue;
+                }
+
                 if (!_groups.IsRecursive(type))
                 {
                     EmitDropFunction(type);
@@ -212,6 +224,28 @@ public static class LlvmEmitter
                 }
             }
         }
+
+        /// <summary>A function that shares or releases every string of a struct.</summary>
+        /// <param name="emit">For a field, a value and a free register name.</param>
+        private void EmitStructFunction(MirClass type, string name, Action<MirType, string, string> emit)
+        {
+            Functions.Append($"\ndefine internal void {name}({ClassName(type)} %value) {{\nentry:\n");
+            for (int i = 0; i < type.Fields.Length; i++)
+            {
+                if (_shares.IsShared(type.Fields[i].Type))
+                {
+                    Functions.Append($"  %field{i} = extractvalue {ClassName(type)} %value, {i}\n");
+                    emit(type.Fields[i].Type, $"%field{i}", $"%elements{i}");
+                }
+            }
+
+            Functions.Append("  ret void\n}\n");
+        }
+
+        /// <summary>Counts another share of a string, or of every string in a struct.</summary>
+        public void EmitShare(MirType type, string value) => Functions.Append(type.Kind == MirTypeKind.Struct
+            ? $"  call void {ShareFunction(ClassOf(type))}({TypeName(type)} {value})\n"
+            : $"  call void {Runtime.Use(LlvmRuntime.ShareText)}({LlvmRuntime.StringType} {value})\n");
 
         private void EmitDropFunction(MirClass type)
         {
@@ -231,7 +265,7 @@ public static class LlvmEmitter
                 """.ReplaceLineEndings("\n"));
             for (int i = 0; i < type.Fields.Length; i++)
             {
-                if (type.Fields[i].Type is { IsReleased: true } field)
+                if (type.Fields[i].Type is var field && _shares.IsReleased(field))
                 {
                     string owner = EmitLoadOwner(type, "%object", i, suffix: $"{i}");
                     EmitDrop(field, owner, $"%elements{i}");
@@ -271,7 +305,8 @@ public static class LlvmEmitter
                     """.ReplaceLineEndings("\n"));
                 for (int f = 0; f < type.Fields.Length; f++)
                 {
-                    if (type.Fields[f].Type is not { IsReleased: true } field)
+                    var field = type.Fields[f].Type;
+                    if (!_shares.IsReleased(field))
                     {
                         continue;
                     }
@@ -438,7 +473,13 @@ public static class LlvmEmitter
                 return;
             }
 
-            if (type is { Kind: MirTypeKind.Array, Element: { IsReleased: true } released })
+            if (type.Kind == MirTypeKind.Struct)
+            {
+                Functions.Append($"  call void {DropFunction(ClassOf(type))}({TypeName(type)} {owner})\n");
+                return;
+            }
+
+            if (type is { Kind: MirTypeKind.Array, Element: { } released } && _shares.IsReleased(released))
             {
                 // An array of objects, arrays or strings frees its elements first.
                 var element = released.IsNullable ? released.Element! : released;
@@ -515,16 +556,18 @@ public static class LlvmEmitter
                 : $"  %result = call i32 {Symbol(entryPoint)}()\n  store i32 %result, ptr %status\n  ret ptr null\n}}\n");
         }
 
-        private static bool OwnsMore(MirClass type) => type.Fields.Any(f => f.Type.IsReleased);
+        private bool OwnsMore(MirClass type) => type.Fields.Any(f => _shares.IsReleased(f.Type));
 
         /// <summary>No method name contains a space before its first '('.</summary>
         private static string DropFunction(MirClass type) => "@" + Quote($"drop {type.Name}");
+
+        private static string ShareFunction(MirClass type) => "@" + Quote($"share {type.Name}");
 
         private string ArrayDropFunction(MirType element) => "@" + Quote($"drop {NameOf(element)}[]");
 
         private string NameOf(MirType type) => type.Kind switch
         {
-            MirTypeKind.Owner => ClassOf(type).Name,
+            MirTypeKind.Owner or MirTypeKind.Struct => ClassOf(type).Name,
             MirTypeKind.Nullable => $"{NameOf(type.Element!)}?",
             MirTypeKind.Array => $"{NameOf(type.Element!)}[]",
             MirTypeKind.String => "a string", // Not the name of a class.
@@ -880,8 +923,9 @@ public static class LlvmEmitter
                     return Load(use.Operand);
 
                 case MirRvalue.Share share:
-                    string text = Load(share.Place);
-                    CallRuntime(LlvmRuntime.ShareText, $"{LlvmRuntime.StringType} {text}");
+                    var (shared, sharedType) = Locate(share.Place);
+                    string text = Compute($"load {module.TypeName(sharedType)}, ptr {shared}");
+                    module.EmitShare(sharedType, text);
                     return text;
 
                 case MirRvalue.Join join:

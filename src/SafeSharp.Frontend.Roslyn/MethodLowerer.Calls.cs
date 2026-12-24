@@ -285,7 +285,7 @@ internal sealed partial class MethodLowerer
 
             case IDiscardOperation:
                 variable = NewTemporary(type.Referent);
-                if (type.Referent.IsReleased)
+                if (_symbols.IsReleased(type.Referent))
                 {
                     _open.Add((variable.Root, IsGuard: false)); // Freed after the call.
                 }

@@ -54,6 +54,9 @@ internal static class SubsetTypes
     /// </summary>
     public static bool CanBeCompared(ITypeSymbol? type) => ConsistsOf(type, IsScalar) ?? true;
 
+    /// <summary>Whether a value is a string or a struct with one, at any depth, which no type argument can be yet, see ADR-0027.</summary>
+    public static bool ContainsText(ITypeSymbol? type) => ConsistsOf(type, t => !IsString(t) && !IsStruct(t)) == false;
+
     /// <summary>As in Rust, floating-point numbers cannot be keys: zero has two representations, and NaN has many.</summary>
     public static bool CanBeKey(ITypeSymbol? type) => ConsistsOf(type, IsPartOfKey) ?? true;
 

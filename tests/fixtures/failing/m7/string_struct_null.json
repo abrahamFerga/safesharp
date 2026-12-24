@@ -1,0 +1,10 @@
+{
+  "id": "string_struct_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "say1 say1 ",
+  "expectedReason": "a string in a new element is null"
+}

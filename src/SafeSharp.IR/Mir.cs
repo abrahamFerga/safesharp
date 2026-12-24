@@ -105,7 +105,7 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
 
     public bool IsScalar => Kind == MirTypeKind.Bool || IsInteger || IsFloating;
 
-    /// <summary>Whether reading a value leaves the original usable.</summary>
+    /// <summary>Whether reading a value leaves the original usable. A struct can have strings, see <see cref="SharedValues"/>.</summary>
     public bool IsCopy => IsScalar || Kind == MirTypeKind.Struct;
 
     /// <summary>Whether a new variable or field can start as zero or null.</summary>
@@ -116,6 +116,7 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
 
     /// <summary>
     /// Whether each value must be released or passed on exactly once: an owner of an object or array, or a share of a string.
+    /// The same holds for a struct with strings, which only <see cref="SharedValues"/> knows.
     /// </summary>
     public bool IsReleased => IsOwner || IsText;
 

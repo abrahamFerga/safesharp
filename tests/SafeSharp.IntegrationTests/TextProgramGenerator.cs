@@ -12,6 +12,19 @@ internal sealed class TextProgramGenerator(int seed)
     private const string Prelude = """
         using System;
 
+        struct Tag
+        {
+            public string? Text;
+            public int Size;
+            public string? More { get; set; }
+            public Tag(string? text, string? more) { Text = text; More = more; Size = text == null ? -1 : text.Length; }
+            public void Turn() { string? old = Text; Text = More; More = old; Size++; }
+            public readonly string Shown() => (Text ?? "null") + "/" + More + Size;
+            public static Tag operator +(Tag a, Tag b) => new Tag(a.Text + b.More, b.Text);
+        }
+
+        struct Two { public Tag One; public Tag Other; }
+
         sealed class Cell
         {
             public string Text;
@@ -19,6 +32,8 @@ internal sealed class TextProgramGenerator(int seed)
             public Cell? Next;
             public string? Maybe;
             public string[] Tags;
+            public Tag Tag;
+            public Two Two;
             public Cell(string text, string name) { Text = text; Name = name + text; Tags = new[] { text + 1, name }; }
             public string Both { get => Text + Name; set { Name = Text; Text = value; } }
             public string Swap() { string old = Text; Text = Name; Name = old; return old; }
@@ -37,6 +52,23 @@ internal sealed class TextProgramGenerator(int seed)
             static void TameAll(ref string[] a) { for (int i = 0; i < a.Length; i++) { Tame(ref a[i]); } }
 
             static string All(in string?[] a) { string all = ""; foreach (var s in a) { all += s == null ? "null;" : s + ";"; } return all; }
+
+            static Tag Tamed(Tag t) { if (t.Text != null) { t.Text = Limit(t.Text); } if (t.More != null) { t.More = Limit(t.More); } return t; }
+
+            static void TameTags(ref Tag t0, ref Tag t1, ref Two w, ref Cell c0, ref Cell c1, ref Tag[] ts)
+            {
+                t0 = Tamed(t0); t1 = Tamed(t1); w.One = Tamed(w.One); w.Other = Tamed(w.Other);
+                c0.Tag = Tamed(c0.Tag); c1.Two.Other = Tamed(c1.Two.Other); ts[0] = Tamed(ts[0]); ts[1] = Tamed(ts[1]);
+            }
+
+            static void ShowTags(in Tag t0, in Tag t1, in Two w, in Cell c0, in Cell c1, in Tag[] ts)
+            {
+                Show(t0.Shown() + t1.Shown(), w.One.Shown() + w.Other.Shown(), c0.Tag.Shown() + c1.Two.Other.Shown(), ts[0].Shown() + ts[1].Shown(), w.One.Size);
+            }
+
+            static Tag Trade(ref Tag place, Tag by) { Tag old = place; place = Tamed(by); return old; }
+
+            static string Hidden(in Tag t) { t.Turn(); return t.Shown(); }
 
             static string[] Turn(string[] a) { string first = a[0]; a[0] = a[1]; a[1] = first; return a; }
 
@@ -104,18 +136,25 @@ internal sealed class TextProgramGenerator(int seed)
         Line("var c1 = new Cell(s1 + 1, s2);");
         Line("string[] a0 = { s0 + s1, \"x\" };");
         Line("string?[] a1 = { m1, s3 };");
+        Line("var t0 = new Tag(s0, m1);");
+        Line("Tag t1 = default;");
+        Line("var w = new Two { One = t0 };");
+        Line("var ts = new Tag[2];");
         int count = _random.Next(15, 40);
         for (int i = 0; i < count; i++)
         {
             Statement();
-            Line("Tame(ref s0); Tame(ref s1); Tame(ref s2); Tame(ref s3); Tame(ref c0.Text); Tame(ref c1.Text); c0.Name = Limit(c0.Name); c1.Name = Limit(c1.Name); TameAll(ref a0); TameAll(ref c0.Tags); TameAll(ref c1.Tags);");
-            Line("Show(s0, s1, s2, s3, n); Show(c0.Text, c0.Name, c1.Text, c1.Name, c0.Both.Length); Show(m0 ?? \"null\", c0.Maybe ?? \"null\", $\"{m1}\", c1.Maybe + m1, m0 == m1 ? 1 : 0); Show(a0[0], a0[1], All(in a1), c0.Tags[0] + c1.Tags[1], a0.Length);");
+            Line("Tame(ref s0); Tame(ref s1); Tame(ref s2); Tame(ref s3); Tame(ref c0.Text); Tame(ref c1.Text); c0.Name = Limit(c0.Name); c1.Name = Limit(c1.Name); TameAll(ref a0); TameAll(ref c0.Tags); TameAll(ref c1.Tags); TameTags(ref t0, ref t1, ref w, ref c0, ref c1, ref ts);");
+            Line("Show(s0, s1, s2, s3, n); Show(c0.Text, c0.Name, c1.Text, c1.Name, c0.Both.Length); Show(m0 ?? \"null\", c0.Maybe ?? \"null\", $\"{m1}\", c1.Maybe + m1, m0 == m1 ? 1 : 0); Show(a0[0], a0[1], All(in a1), c0.Tags[0] + c1.Tags[1], a0.Length); ShowTags(in t0, in t1, in w, in c0, in c1, in ts);");
         }
 
-        switch (_random.Next(8))
+        switch (_random.Next(9))
         {
             case 5:
                 Line($"a0[{Pick("2", "-1")}] = {Text(2)};");
+                break;
+            case 7:
+                Line($"ts[1].Text = null; s0 = {Text(1)} + ts[1].Text!.Length;");
                 break;
             case 6:
                 Line($"a1[1] = {MaybeText(1)}; s2 = {Text(1)} + a1[{Pick("1", "2")}]!.Length;");
@@ -143,7 +182,7 @@ internal sealed class TextProgramGenerator(int seed)
 
     private void Statement()
     {
-        switch (_random.Next(21))
+        switch (_random.Next(27))
         {
             case 11:
                 Line($"{Maybe()} = {MaybeText(2)};");
@@ -159,6 +198,24 @@ internal sealed class TextProgramGenerator(int seed)
                 break;
             case 15:
                 Line($"switch ({Pick(Maybe(), $"Some({Text(1)})")}) {{ case null: {Maybe()} = {MaybeText(1)}; break; case \"\": n = 2; break; default: {Place()} = {Text(1)}; break; }}");
+                break;
+            case 21:
+                Line($"{TagPlace()} = {TagText(2)};");
+                break;
+            case 22:
+                Line($"{TagPlace()} += {TagText(1)};");
+                break;
+            case 23:
+                Line($"{{ Two copy = w; copy.One.Text = {MaybeText(1)}; copy.Other.Turn(); w = {Pick("copy", "new Two { One = copy.Other }", "w", "c1.Two")}; c1.Two = copy; }}");
+                break;
+            case 24:
+                Line($"foreach (var t in {Pick("ts", $"new[] {{ {TagText(1)}, t0 }}")}) {{ if (t.Size > {_random.Next(0, 9)}) {{ {Pick("break", "continue")}; }} {Pick("t1", "w.One", "c0.Tag")} = t; }}");
+                break;
+            case 25:
+                Line($"{TagPlace()}.Turn(); {Place()} = {TagText(1)}.Shown() + Hidden({Pick("in t0", "in c0.Tag", "in w.Other", "in ts[1]")});");
+                break;
+            case 26:
+                Line($"if (t0.Text != null) {{ {Place()} = t0.Text; t0.Text = {MaybeText(1)}; }} {{ Tag kept = {TagPlace()} = {TagText(1)}; ts = new[] {{ kept, {TagText(1)} }}; }}");
                 break;
             case 16:
                 Line($"a0 = new[] {{ {Text(2)}, {Text(1)} }};");
@@ -279,6 +336,20 @@ internal sealed class TextProgramGenerator(int seed)
         3 => $"({Maybe()} ?? {MaybeText(0)})",
         4 => Lose(depth),
         _ => Maybe(),
+    };
+
+    private string TagPlace() => Pick("t0", "t1", "w.One", "w.Other", "c0.Tag", "c1.Two.Other", "ts[0]", "ts[n & 1]");
+
+    /// <summary>A struct with strings. No statement that uses one passes a reference to it, or to a part of it, at the same time.</summary>
+    private string TagText(int depth) => _random.Next(depth == 0 ? 2 : 7) switch
+    {
+        0 => TagPlace(),
+        1 => "default(Tag)",
+        2 => $"({Condition(depth - 1)} ? {TagText(depth - 1)} : {TagText(depth - 1)})",
+        3 => $"({TagText(depth - 1)} + {TagText(depth - 1)})",
+        4 => $"Trade(ref {Pick("t0", "t1", "w.One")}, new Tag({Text(depth - 1)}, {Pick("null", "\"b\"")}))",
+        5 => $"new Tag {{ Text = {Text(depth - 1)}, Size = {_random.Next(5)} }}",
+        _ => $"new Tag({MaybeText(depth - 1)}, {Text(depth - 1)})",
     };
 
     private string Lose(int depth)

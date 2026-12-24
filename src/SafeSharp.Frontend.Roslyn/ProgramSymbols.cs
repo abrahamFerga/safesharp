@@ -53,6 +53,9 @@ internal sealed class ProgramSymbols
     /// <summary>The type of each class, in the same order.</summary>
     private readonly List<ITypeSymbol> _classTypes = [];
     private readonly Dictionary<ClassId, int> _sizes = [];
+
+    /// <summary>The structs with a string in a field, at any depth.</summary>
+    private readonly HashSet<ClassId> _sharedStructs = [];
     private readonly List<INamedTypeSymbol> _largeTypes = [];
     private readonly Dictionary<IMethodSymbol, MethodId> _methodIds = new(InstanceComparer.Instance);
     private readonly Dictionary<IMethodSymbol, MethodId> _exclusiveIds = new(InstanceComparer.Instance);
@@ -95,6 +98,15 @@ internal sealed class ProgramSymbols
 
     /// <summary>Whether the program has more of something than supported. Not everything is lowered then.</summary>
     public bool IsTooComplex => ExceededLimit is not null || _largeTypes.Count > 0;
+
+    /// <inheritdoc cref="SharedValues.IsShared"/>
+    public bool IsShared(MirType type) => type.IsText || (type.Kind == MirTypeKind.Struct && _sharedStructs.Contains(type.Class));
+
+    /// <inheritdoc cref="SharedValues.IsReleased"/>
+    public bool IsReleased(MirType type) => type.IsOwner || IsShared(type);
+
+    /// <inheritdoc cref="SharedValues.IsCopied"/>
+    public bool IsCopied(MirType type) => type.IsCopy && !IsShared(type);
 
     /// <summary>The method of the program that is only checked and is being lowered, or null.</summary>
     public IMethodSymbol? CheckedMethod { get; private set; }
@@ -406,6 +418,11 @@ internal sealed class ProgramSymbols
         _classes.Add(new MirClass(id, NameOf(type), [], isStruct));
         MirField[] fields = [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];
         _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
+        if (isStruct && fields.Any(f => IsShared(f.Type)))
+        {
+            _sharedStructs.Add(id);
+        }
+
         long size = fields.Sum(f => f.Type.Kind == MirTypeKind.Struct ? (long)_sizes.GetValueOrDefault(f.Type.Class, 1) : 1);
 
         // A struct without fields counts as one, because nesting it can still give types of any size.
@@ -430,6 +447,12 @@ internal sealed class ProgramSymbols
         if (SubsetTypes.IsLargerThan(arguments, MaxTypeSize))
         {
             throw new LimitException($"a type that consists of more than {MaxTypeSize} types");
+        }
+
+        // Validation says this where the source names the type. This is for everything that it could miss.
+        if (arguments.FirstOrDefault(a => IsShared(ToMirType(a))) is { } text)
+        {
+            throw new LimitException($"the type argument '{text.ToDisplayString()}', which contains a string");
         }
     }
 

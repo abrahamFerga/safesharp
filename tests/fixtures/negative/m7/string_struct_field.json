@@ -1,0 +1,9 @@
+{
+  "id": "string_struct_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 3,
+  "expectedReason": "a struct can be created without a value for the field"
+}

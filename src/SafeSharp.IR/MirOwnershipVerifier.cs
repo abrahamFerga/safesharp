@@ -26,27 +26,29 @@ internal sealed class MirOwnershipVerifier
 
     /// <summary>The owners that must stay in their place, by the local that holds them.</summary>
     private ImmutableDictionary<int, MirRvalue.Hold> _holds = ImmutableDictionary<int, MirRvalue.Hold>.Empty;
+    private readonly SharedValues _shares;
     private string _where = "";
 
-    private MirOwnershipVerifier(MirProgram program, MirMethod method, List<string> errors)
+    private MirOwnershipVerifier(MirProgram program, SharedValues shares, MirMethod method, List<string> errors)
     {
+        _shares = shares;
         _program = program;
         _method = method;
         _errors = errors;
     }
 
     /// <summary>Requires a method whose structure and types have already been verified.</summary>
-    public static void Verify(MirProgram program, MirMethod method, List<string> errors)
+    public static void Verify(MirProgram program, SharedValues shares, MirMethod method, List<string> errors)
     {
-        if (method.Locals.Any(l => IsTracked(l.Type)))
+        if (method.Locals.Any(l => shares.IsReleased(l.Type) || l.Type.IsLoan))
         {
-            new MirOwnershipVerifier(program, method, errors).Run();
+            new MirOwnershipVerifier(program, shares, method, errors).Run();
         }
     }
 
     private readonly record struct Loan(Place Place, bool IsExclusive);
 
-    private static bool IsTracked(MirType type) => type.IsReleased || type.IsLoan;
+    private bool IsTracked(MirType type) => _shares.IsReleased(type) || type.IsLoan;
 
     private void Run()
     {
@@ -176,7 +178,7 @@ internal sealed class MirOwnershipVerifier
                 break;
 
             case MirTerminator.Return:
-                if (_method.ReturnType.IsReleased)
+                if (_shares.IsReleased(_method.ReturnType))
                 {
                     Consume(LocalId.Return, "return of");
                 }
@@ -303,7 +305,7 @@ internal sealed class MirOwnershipVerifier
     {
         RequireAccess(place, "write to", isContent: !place.IsLocal);
         RequireNoLoan(place, "write to");
-        if (place.IsLocal && _method.Locals[place.Root.Index].Type.IsReleased)
+        if (place.IsLocal && _shares.IsReleased(_method.Locals[place.Root.Index].Type))
         {
             if (_live.Contains(place.Root.Index))
             {

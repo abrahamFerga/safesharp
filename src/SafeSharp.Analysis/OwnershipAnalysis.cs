@@ -21,8 +21,9 @@ public static class OwnershipAnalysis
     public static OwnershipResult Run(MirProgram program)
     {
         var diagnostics = ImmutableArray.CreateBuilder<CompilerDiagnostic>();
+        var shares = new SharedValues(program.Classes);
         var methods = program.Methods
-            .Select(m => m.Locals.Any(l => l.Type.IsReleased || l.Type.IsLoan) ? new MethodAnalysis(program, m, diagnostics).Run() : m)
+            .Select(m => m.Locals.Any(l => shares.IsReleased(l.Type) || l.Type.IsLoan) ? new MethodAnalysis(program, shares, m, diagnostics).Run() : m)
             .ToImmutableArray();
         return diagnostics.Count > 0
             ? new OwnershipResult(null, diagnostics.ToImmutable())
@@ -76,7 +77,7 @@ public static class OwnershipAnalysis
     /// <param name="Parts">The places from which owners were moved.</param>
     private sealed record State(ImmutableSortedDictionary<int, OwnerState> Owners, ImmutableDictionary<Place, MovedPart> Parts);
 
-    private sealed class MethodAnalysis(MirProgram program, MirMethod method, ImmutableArray<CompilerDiagnostic>.Builder diagnostics)
+    private sealed class MethodAnalysis(MirProgram program, SharedValues shares, MirMethod method, ImmutableArray<CompilerDiagnostic>.Builder diagnostics)
     {
         private static readonly ImmutableSortedDictionary<int, OwnerState> Empty = ImmutableSortedDictionary<int, OwnerState>.Empty;
 
@@ -101,7 +102,7 @@ public static class OwnershipAnalysis
             // A join can only make an owner less live, more partial or moved earlier, and the same holds for parts. So the
             // iteration ends.
             var parameters = Empty.AddRange(Enumerable.Range(1, method.ParameterCount)
-                .Where(i => method.Locals[i].Type.IsReleased)
+                .Where(i => shares.IsReleased(method.Locals[i].Type))
                 .Select(i => KeyValuePair.Create(i, new OwnerState(Live: true))));
             var atEntry = ForwardAnalysis.Solve(method, new State(parameters, _parts), Transfer, Join, Refine);
 
@@ -216,7 +217,7 @@ public static class OwnershipAnalysis
             MirStatement[] DropsFor(BlockId successor) => ReferenceEquals(_state, atEntry[successor.Index].Owners) ? [] :
             [
                 .. _state
-                    .Where(s => s.Value.Live && method.Locals[s.Key].Type.IsReleased && !atEntry[successor.Index].Owners.GetValueOrDefault(s.Key).Live)
+                    .Where(s => s.Value.Live && shares.IsReleased(method.Locals[s.Key].Type) && !atEntry[successor.Index].Owners.GetValueOrDefault(s.Key).Live)
                     .Reverse()
                     .Select(s => new MirStatement.Drop(new LocalId(s.Key))),
             ];
@@ -321,7 +322,7 @@ public static class OwnershipAnalysis
 
                     break;
 
-                case MirTerminator.Return when method.ReturnType.IsReleased:
+                case MirTerminator.Return when shares.IsReleased(method.ReturnType):
                     Move(LocalId.Return, span: null);
                     break;
             }
@@ -465,7 +466,7 @@ public static class OwnershipAnalysis
         {
             switch (operand)
             {
-                case MirOperand.Move move when method.Locals[move.Source.Index].Type.IsReleased:
+                case MirOperand.Move move when shares.IsReleased(method.Locals[move.Source.Index].Type):
                     Move(move.Source, span);
                     break;
                 case MirOperand.Move move:
@@ -498,7 +499,7 @@ public static class OwnershipAnalysis
             {
                 CheckUse(destination, span);
             }
-            else if (method.Locals[root.Index].Type.IsReleased)
+            else if (shares.IsReleased(method.Locals[root.Index].Type))
             {
                 // The value was already evaluated, so nothing needs the previous object any more.
                 if (_state.GetValueOrDefault(root.Index).Live)
@@ -580,7 +581,7 @@ public static class OwnershipAnalysis
                 ReportMoved(part.Name, part.Type, part.MovedAt, part.Partial, span);
             }
 
-            if (!method.Locals[owner.Index].Type.IsReleased)
+            if (!shares.IsReleased(method.Locals[owner.Index].Type))
             {
                 return;
             }

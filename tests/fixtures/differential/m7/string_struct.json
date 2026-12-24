@@ -1,0 +1,9 @@
+{
+  "id": "string_struct",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 49,
+  "expectedOutput": "'m1'1'm1x1'3\r\nnonem1x1'm1x1?'4'm1x1'3\r\nm5m5!m6'm7'7\r\nm1x1|m2|True|m77m2\r\nm77|m1x1q|True|changedm1x1q\r\nnone|none|False|\r\n'm3m1x1m4m3m1x1m4'2036\r\nm9none\r\n'grown'5;'m9'9;m10;m9+;none;m77\r\nm11m113\r\n''0'm9'9m9!m9+\r\n3m49\r\n",
+  "expectedReason": "structs with strings: every copy shares, also hidden ones, and every replaced value is released"
+}

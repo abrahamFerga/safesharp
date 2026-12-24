@@ -1,0 +1,10 @@
+{
+  "id": "string_struct_type_argument_inferred",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "type argument 'Label', which contains a string",
+  "expectedReason": "the source does not name the type argument"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "string_struct_type_argument_nested",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "type argument 'Inner', which contains a string",
+  "expectedReason": "a struct in a struct can have a string"
+}

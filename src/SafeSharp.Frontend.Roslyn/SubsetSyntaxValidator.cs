@@ -590,6 +590,12 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitGenericName(GenericNameSyntax name)
     {
+        if (name.TypeArgumentList.Arguments.FirstOrDefault(a => !SubsetTypes.IsString(model.GetTypeInfo(a).Type) && SubsetTypes.ContainsText(model.GetTypeInfo(a).Type)) is { } text)
+        {
+            Unsupported($"type argument '{text}', which contains a string", text.GetLocation());
+            return false;
+        }
+
         // The type of a static method that is called is not the type of an expression, so nothing else looks at it.
         if (model.GetSymbolInfo(name).Symbol is INamedTypeSymbol program && SubsetTypes.IsDeclaredHere(program))
         {

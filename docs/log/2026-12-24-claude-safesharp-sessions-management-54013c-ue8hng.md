@@ -58,7 +58,17 @@ One of our 400 programs failed because the generator let a string grow without a
 - Removed fixtures, because SafeSharp now accepts what they show: `m5/syntax_array_of_strings`, `m7/string_null_array`.
 - The random programs have arrays of strings. Seeds 1 to 100 pass.
 
-Structs with strings, the second half, are not started. They stay SS100.
+- Integration tests on 0ea67ef, Linux: 2,310 passed, 0 failed, 68 skipped. CI run 51486483820 on it passed on both hosts.
+
+### Step 4, second half: structs with strings
+A field of a struct can be `string?`; `string` is SS212. Every copy of such a struct is a share of each string in it, also the hidden copies of C#. As a type argument, at any depth, it is SS100.
+- `SharedValues` computes from the fields which structs these are. The verifier, the ownership analysis and the emitter use it; the front end keeps the same knowledge per class. No mark in the type can be wrong.
+- The emitter writes a function that shares and one that releases for each such struct.
+- Removed fixtures: `m5/syntax_string_in_struct` (now SS212: `m7/string_struct_field`), `m7/string_null_in_struct` (now accepted).
+- **Slow builds at O3, found by the random programs.** `opt` and `llc` needed 76 s for one program of about 200 lines, and `llc timed out` failed the test. On Linux `safesharp_fail` ends in a loop around `_exit`. LLVM inlined it into a method that always fails, which then had no way out, and the post-dominator tree needs time that grows with the square of the size there. `safesharp_fail` is now `noinline`: 8 s for the same program. The attribute promises nothing to the optimizer. Nothing else is `noinline`: for the functions that count strings it cost 55 to 60 % in a loop that only copies strings.
+- The random programs have structs with strings. Seeds 1 to 100 pass at O0 and O3, on the checked and the normal heap.
+- Old and new compiler on 1,043 sources: only the intended messages differ.
+- This half and the correction above have had no independent review.
 
 ## Merged into this branch
 - **WP-17a** (70dc7f9). Checked before the merge: `compare.sh` has 83 passed and 0 failed, `check-today.sh` prints 36 errors, and only new files changed. `DIAGNOSTICS.md` shows the compiler of 138b448, so its parts about WP-12 are out of date.
@@ -77,4 +87,4 @@ From WP-07:
 5. A method that fills a collection of its own counts as one that replaces such objects of its caller, so some valid programs are SS202. It is safe, but too strict. A correction needs an amendment of ADR-0014 and a review.
 
 ## Next
-WP-12, step 4, second half: structs with strings. Then steps 5 to 8, with an independent review of what follows step 3. docs/01 and docs/02 describe strings as before WP-12 until step 8.
+WP-12, step 5: `StringBuilder`. Then steps 6 to 8, with an independent review of what follows step 3. docs/01 and docs/02 describe strings as before WP-12 until step 8.

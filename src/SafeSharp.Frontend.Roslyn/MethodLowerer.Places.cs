@@ -156,7 +156,7 @@ internal sealed partial class MethodLowerer
     {
         var type = TypeOf(operation);
         var local = ToLocal(LowerValue(operation), type);
-        if (type.IsText)
+        if (_symbols.IsShared(type))
         {
             _open.Add((local, IsGuard: false));
         }

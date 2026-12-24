@@ -171,9 +171,10 @@ internal sealed partial class LlvmRuntime
             """),
 
         // An error while writing the message is ignored: nothing could report it, and the status still tells the failure.
-        // The loop keeps the block terminated without assuming that _exit does not return.
+        // The loop keeps the block terminated without assuming that _exit does not return. Not inlined: a method that always
+        // fails would then have no way out, for which some passes of LLVM need time that grows with the square of its size.
         new(Fail, [WriteAll, CExit], $$"""
-            define internal void @safesharp_fail(ptr %message, i32 %length) {
+            define internal void @safesharp_fail(ptr %message, i32 %length) noinline {
             entry:
               %count = zext i32 %length to i64
               %ignored = call i1 @safesharp_write_all(i32 2, ptr %message, i64 %count)

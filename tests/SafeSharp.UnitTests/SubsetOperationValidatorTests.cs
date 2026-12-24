@@ -119,7 +119,7 @@ public class SubsetOperationValidatorTests
     [InlineData("RefStruct", "this form of type 'RefStruct'")]
     [InlineData("RecordStruct", "this form of type 'RecordStruct'")]
     [InlineData("WithOwner",
-        "field 'Box' of type 'Box' in this form", "field 'Items' of type 'int[]' in this form", "field 'Text' of type 'string' in this form")]
+        "field 'Box' of type 'Box' in this form", "field 'Items' of type 'int[]' in this form")]
     [InlineData("Fields", "field 'Static' of type 'int' in this form", "field 'Volatile' of type 'int' in this form")]
     public void Rejects_classes(string name, params string[] expected)
     {
@@ -348,7 +348,7 @@ public class SubsetOperationValidatorTests
                 public static Point operator +(Point a, Point b) { return a; }
             }
             struct Pair<T> where T : unmanaged { public T First, Second; }
-            struct WithOwner { public Box Box; public string Text; public int[] Items; }
+            struct WithOwner { public Box Box; public string? Text; public int[] Items; }
             struct ManagedStruct : System.IDisposable { public void Dispose() { } }
             ref struct RefStruct { }
             record struct RecordStruct;

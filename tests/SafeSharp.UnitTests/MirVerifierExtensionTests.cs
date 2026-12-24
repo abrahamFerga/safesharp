@@ -20,6 +20,8 @@ public class MirVerifierExtensionTests
         new(new ClassId(1), "Pair", [new MirField("First", Box), new MirField("Second", Box)]),
         new(new ClassId(2), "Point", [new MirField("X", MirType.Double), new MirField("Flag", MirType.Bool)], IsStruct: true),
         new(new ClassId(3), "Node", [new MirField("Number", MirType.Int32), new MirField("Next", Maybe)]),
+        new(new ClassId(4), "Tag", [new MirField("Text", MirType.Nullable(MirType.String)), new MirField("Size", MirType.Int32)], IsStruct: true),
+        new(new ClassId(5), "Outer", [new MirField("Size", MirType.Int32), new MirField("Inner", MirType.Struct(new ClassId(4)))], IsStruct: true),
     ];
 
     private static readonly MirOperand[] BoxFields = [MirOperand.ConstInt32(1), new MirOperand.ConstString("a")];
@@ -535,6 +537,34 @@ public class MirVerifierExtensionTests
         Reject("copies _2[_5] of type String", created, Set(6, new MirOperand.Copy(element)), Drop(6), Drop(2));
         Reject("overwrites _2[_5] of type String", created, Set(element, new MirOperand.ConstString("c")), Drop(2));
         Reject("returns without ending [_2]", created);
+
+        void Accept(params MirStatement[] middle) => Check(null, types, [.. start, .. middle, Zero]);
+        void Reject(string error, params MirStatement[] middle) => Check(error, types, [.. start, .. middle, Zero]);
+    }
+
+    [Fact]
+    public void Checks_structs_with_strings()
+    {
+        var tag = MirType.Struct(new ClassId(4));
+        var outer = MirType.Struct(new ClassId(5));
+        MirType[] types = [outer, tag, tag, MirType.Array(tag), MirType.Int32, outer];
+        MirStatement[] start = [Set(1, MirOperand.DefaultOf(outer)), Set(5, MirOperand.ConstInt32(0))];
+        var inner = PartOf(1, 1);
+        var element = new Place(new LocalId(4)).Element(new LocalId(5));
+        var construct = new MirRvalue.Construct(new ClassId(5), [MirOperand.ConstInt32(1), Move(2)]);
+        Accept(Assign(2, new MirRvalue.Share(inner)), new MirStatement.Replace(inner, Move(2)), Drop(1));
+        Accept(Assign(2, new MirRvalue.Share(inner)), Assign(6, construct), Drop(6), Drop(1));
+        Accept(Assign(4, new MirRvalue.AllocateArray(tag, MirOperand.ConstInt32(1))), Assign(2, new MirRvalue.Share(element)), new MirStatement.Replace(element, Move(2)), Drop(4), Drop(1));
+
+        // Each of these would count a string wrongly, although nothing in the type says that it has one.
+        Reject("copies _1 of type Struct(5)", Set(6, new MirOperand.Copy(new Place(new LocalId(1)))), Drop(6), Drop(1));
+        Reject("copies _1.1 of type Struct(4)", Set(2, new MirOperand.Copy(inner)), Drop(2), Drop(1));
+        Reject("overwrites _1.1 of type Struct(4)", Set(inner, MirOperand.DefaultOf(tag)), Drop(1));
+        Reject("replaces _1.0 of type Int32", new MirStatement.Replace(PartOf(1, 0), MirOperand.ConstInt32(1)), Drop(1));
+        Reject("returns without ending [_1]");
+        Reject("assignment to live owner _1", Set(1, MirOperand.DefaultOf(outer)), Drop(1));
+        Reject("drop of _2, which is not live", Assign(2, new MirRvalue.Share(inner)), Assign(6, construct), Drop(2), Drop(6), Drop(1));
+        Reject("shares _1.0 of type Int32", Assign(5, new MirRvalue.Share(PartOf(1, 0))), Drop(1));
 
         void Accept(params MirStatement[] middle) => Check(null, types, [.. start, .. middle, Zero]);
         void Reject(string error, params MirStatement[] middle) => Check(error, types, [.. start, .. middle, Zero]);

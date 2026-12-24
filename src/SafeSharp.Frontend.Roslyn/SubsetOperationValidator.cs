@@ -47,6 +47,21 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
         foreach (var member in type.GetMembers())
         {
+            var inStruct = type.TypeKind != TypeKind.Struct ? null : member switch
+            {
+                IFieldSymbol { IsConst: false, IsStatic: false, IsImplicitlyDeclared: false } stored => stored.Type,
+                IPropertySymbol { IsStatic: false } property when SubsetTypes.BackingField(property) is not null => property.Type,
+                _ => null,
+            };
+            if (SubsetTypes.IsString(inStruct) && !SubsetTypes.CanBeNull(inStruct))
+            {
+                sink.Error(
+                    DiagnosticCodes.MayBeNull,
+                    $"a struct can be created without a constructor, and then '{member.Name}' is null; declare it as 'string?'",
+                    member.Locations[0]);
+                continue;
+            }
+
             string? reason = member switch
             {
                 IFieldSymbol { AssociatedSymbol: IPropertySymbol } => null, // Checked as a property.
@@ -227,7 +242,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// unless they can be null, but a struct can always be created without calling a constructor.
     /// </summary>
     private static bool IsFieldType(INamedTypeSymbol container, ITypeSymbol type) =>
-        SubsetTypes.HasDefault(type) || SubsetTypes.IsLibraryParameter(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type));
+        SubsetTypes.HasDefault(type) || (SubsetTypes.IsString(type) && SubsetTypes.CanBeNull(type)) || SubsetTypes.IsLibraryParameter(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type));
 
     /// <summary>The children to validate. Skips conversions that only exist in the operation tree.</summary>
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
@@ -597,6 +612,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         var argument = method.TypeArguments.FirstOrDefault(a => !SubsetTypes.IsTypeArgument(a))
             ?? (SubsetTypes.IsDeclaredHere(method) ? SubsetTypes.FindUnsupportedArgument(method.ContainingType) : null);
         return supported && argument is not null ? $"type argument '{argument.ToDisplayString()}'"
+            : supported && method.TypeArguments.FirstOrDefault(SubsetTypes.ContainsText) is { } text ? $"type argument '{text.ToDisplayString()}', which contains a string"
             : supported ? StandardLibrary.RejectElements(method) : $"this form of call to '{method.ToDisplayString()}'";
     }
 
