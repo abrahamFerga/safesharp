@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/SafeSharp.IR/SafeSharp.IR.csproj" />
     <Project Path="src/SafeSharp.Analysis/SafeSharp.Analysis.csproj" />
+    <Project Path="src/SafeSharp.Core/SafeSharp.Core.csproj" />
     <Project Path="src/SafeSharp.Frontend.Roslyn/SafeSharp.Frontend.Roslyn.csproj" />
     <Project Path="src/SafeSharp.Backend.LLVM/SafeSharp.Backend.LLVM.csproj" />
     <Project Path="src/SafeSharp.Cli/SafeSharp.Cli.csproj" />

@@ -1,0 +1,10 @@
+{
+  "id": "result_unwrap_error",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "result has no value",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "a result with an error"
+}

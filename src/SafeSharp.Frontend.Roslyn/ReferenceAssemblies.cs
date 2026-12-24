@@ -26,6 +26,9 @@ internal static class ReferenceAssemblies
 
     public static ImmutableArray<MetadataReference> Net110 => Cached.Value;
 
+    /// <summary>The types that .NET lacks, such as <c>Result</c>, see ADR-0028. The library implements them for a native program.</summary>
+    public static MetadataReference Core { get; } = MetadataReference.CreateFromFile(typeof(SafeSharp.None).Assembly.Location);
+
     /// <summary>
     /// The folder of the reference assemblies of <paramref name="packVersion"/> in the .NET root of
     /// <paramref name="runtimeDirectory"/>, <c>&lt;root&gt;/shared/Microsoft.NETCore.App/&lt;version&gt;</c>. The version

@@ -122,6 +122,9 @@ internal static class ManagedOracle
     public static string[] References => Directory.GetFiles(
         Path.Combine(Root, "packs", "Microsoft.NETCore.App.Ref", RuntimeVersion, "ref", "net11.0"), "*.dll");
 
+    /// <summary>The types that .NET lacks, see ADR-0028. It stands next to the compiler.</summary>
+    public static string Core { get; } = typeof(SafeSharp.None).Assembly.Location;
+
     /// <summary>The source files of a program: the file itself, or those of a folder (ADR-0032).</summary>
     public static string[] Sources(string source) =>
         Directory.Exists(source) ? [.. Directory.GetFiles(source, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal)] : [source];
@@ -133,7 +136,7 @@ internal static class ManagedOracle
         [
             "exec", CompilerPath, "/nologo", "/noconfig", "/nostdlib+", "/langversion:15", "/nullable:enable", "/checked-",
             "/unsafe-", "/deterministic+", "/target:exe", $"/out:{output}",
-            .. References.Select(r => $"/reference:{r}"),
+            .. References.Append(Core).Select(r => $"/reference:{r}"),
             .. Sources(source),
         ];
         var result = ProcessRunner.Run(DotNet, options, TimeSpan.FromMinutes(2));
@@ -143,6 +146,7 @@ internal static class ManagedOracle
                 { "runtimeOptions": { "tfm": "net11.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{RuntimeVersion}}" } } }
                 """;
             File.WriteAllText(Path.ChangeExtension(output, ".runtimeconfig.json"), config);
+            File.Copy(Core, Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileName(Core)), overwrite: true);
         }
 
         return result;

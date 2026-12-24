@@ -8,7 +8,7 @@ using SafeSharp.IR;
 namespace SafeSharp.Frontend.Roslyn;
 
 /// <summary>
-/// The types of .NET that SafeSharp implements itself, see ADR-0023. The official compiler binds a program to the types of
+/// The types of .NET and SafeSharp.Core that SafeSharp implements itself, see ADR-0023 and ADR-0028. The official compiler binds a program to the types of
 /// .NET, as always. This class finds the implementation of a type or member by its exact signature; what it does not
 /// find is not supported. The implementation is a program in the subset that passes the same checks as that of a user.
 /// </summary>
@@ -53,12 +53,15 @@ internal sealed class StandardLibrary
         Effects = new ProgramEffects(compilation, Bodies, isLibrary: true);
         _public = Types
             .Where(t => t.DeclaredAccessibility == Accessibility.Public)
-            .SelectMany(t => t.GetMembers().Where(m => m.DeclaredAccessibility == Accessibility.Public).Prepend(t))
+            .SelectMany(t => t.GetMembers().Where(m => m.DeclaredAccessibility == Accessibility.Public && !ShowsBox(m)).Prepend(t))
             .ToDictionary(SignatureOf);
         AnyValue = Types.Single(t => t.Name == nameof(AnyValue));
         _failures = Types.Single(t => t.Name == "Failure").GetMembers().OfType<IMethodSymbol>()
             .ToDictionary<IMethodSymbol, IMethodSymbol, MirFailure>(m => m, m => Enum.Parse<MirFailure>(m.Name), SymbolEqualityComparer.Default);
     }
+
+    /// <summary>What C# generates for every union, of type <c>object</c>.</summary>
+    private static bool ShowsBox(ISymbol member) => member is { ContainingType.IsUnion: true, Name: "Value" or "get_Value" };
 
     public static StandardLibrary Instance => Loaded.Value;
 
@@ -80,7 +83,7 @@ internal sealed class StandardLibrary
 
     /// <inheritdoc cref="FindClass"/>
     public static INamedTypeSymbol? FindStruct(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { TypeKind: TypeKind.Struct, IsGenericType: true } named ? FindType(named) : null;
+        type is INamedTypeSymbol { TypeKind: TypeKind.Struct } named ? FindType(named) : null;
 
     /// <summary>The implementation of a method, constructor or accessor of .NET with the same type arguments, or null.</summary>
     public static IMethodSymbol? FindMethod(IMethodSymbol method) =>

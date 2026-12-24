@@ -93,6 +93,33 @@ public class StandardLibraryTests
         ITypeSymbol Argument(ITypeParameterSymbol parameter) => SubsetTypes.IsValueParameter(parameter) ? key : argument;
     }
 
+    /// <summary>Its public types are those that the library implements, with all of their members, see ADR-0028.</summary>
+    [Fact]
+    public void The_library_implements_all_of_SafeSharp_Core()
+    {
+        var core = (IAssemblySymbol)CSharpProgram.Create().GetAssemblyOrModuleSymbol(ReferenceAssemblies.Core)!;
+        var types = ((INamespaceSymbol)core.GlobalNamespace.GetMembers("SafeSharp").Single()).GetTypeMembers().Where(t => t.DeclaredAccessibility == Accessibility.Public).ToArray();
+        Assert.Equal(["Err", "None", "Ok", "Option", "Result", "Some"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
+
+        var expected = types.SelectMany(t => t.GetMembers().Prepend(t))
+            .Where(s => s.DeclaredAccessibility == Accessibility.Public && s is not { Name: "Value" or "get_Value", ContainingType.IsUnion: true });
+        var ours = StandardLibrary.Instance.PublicSymbols.Where(s => (s as INamedTypeSymbol ?? s.ContainingType).ContainingNamespace.Name == "SafeSharp");
+        Assert.Equal(expected.Select(DocumentationCommentId.CreateDeclarationId).Order(), ours.Select(DocumentationCommentId.CreateDeclarationId).Order());
+    }
+
+    /// <summary>The program's own types come first, as C# says in a warning, and nothing of the library stands for them.</summary>
+    [Fact]
+    public void A_program_can_have_its_own_result()
+    {
+        var program = RoslynFrontend.Compile("p.cs", """
+            namespace SafeSharp { struct Ok<T> where T : unmanaged { public int X; } }
+            static class Program { static int Main() { var x = new SafeSharp.Ok<int> { X = 3 }; return x.X; } }
+            """).Program!.Program;
+
+        Assert.Equal(["Program.Main()"], program.Methods.Select(m => m.Name));
+        Assert.Equal("X", Assert.Single(Assert.Single(program.Classes).Fields).Name);
+    }
+
     [Fact]
     public void A_program_contains_only_what_it_uses()
     {
@@ -156,7 +183,7 @@ public class StandardLibraryTests
     [InlineData("var m = l; return l.Count;", "SS200 'l' ")]
     [InlineData("List<int>? m = null; return m.Count;", "SS212 'm' ")]
     [InlineData("int[] a = l; return 0;", "CS0029")]
-    [InlineData("SafeSharp.Library.Failure.EmptyCollection(); return 0;", "CS0400|CS0103|CS0234|CS0246")]
+    [InlineData("SafeSharp.Library.Failure.EmptyCollection(); return 0;", "CS0122")]
     public void Rejects(string body, string expected)
     {
         var errors = Compile("return F(new List<int>());", $"static int F(List<int> l) {{ {body} }}").Diagnostics.Where(d => d.Severity == IR.DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}").ToArray();

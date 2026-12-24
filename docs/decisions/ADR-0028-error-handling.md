@@ -1,6 +1,6 @@
 # ADR-0028: Errors that a caller can handle: `Result<T, E>`
 
-Status: proposed on 2026-12-23. Accepted the same day with option A only, by [ADR-0029](ADR-0029-decisions-and-direction.md): `Result<T, E>` and `Option<T>` are C# 15 unions in a reference library, and the struct of option B is not built. Nothing in it is implemented; it waits for phase 1 of [ADR-0020](ADR-0020-csharp-15-unions.md). Written at the owner's question of 2026-12-23, relayed by another Claude session, from `main` at 5d22681. The next commit on the same branch, f5de808, moved the pin to SDK 11.0.101, `net11.0` and C# 15 (ADR-0020, "Step 3 as carried out"). After an independent review the text was brought to that pin, and the questions that need a C# 15 compiler were measured (see "Probes with C# 15"). The proposal was B now and A later; "Decision" is rewritten for A, and the struct of B stays only in "Context" and "Options", where it was measured. Objects in a result depend on [ADR-0021](ADR-0021-owners-as-type-arguments.md), accepted by ADR-0029. It extends [ADR-0023](ADR-0023-library.md) with a reference library for the managed target. It adds two messages to ADR-0007's list of failures (section 5) and changes nothing else in [ADR-0007](ADR-0007-arrays.md) or [ADR-0019](ADR-0019-errors-of-reading-and-writing.md).
+Status: proposed on 2026-12-23. Accepted the same day with option A only, by [ADR-0029](ADR-0029-decisions-and-direction.md): `Result<T, E>` and `Option<T>` are C# 15 unions in a reference library, and the struct of option B is not built. Implemented on 2026-12-24 (WP-15), after phase 1 of [ADR-0020](ADR-0020-csharp-15-unions.md); see "As implemented". Written at the owner's question of 2026-12-23, relayed by another Claude session, from `main` at 5d22681. The next commit on the same branch, f5de808, moved the pin to SDK 11.0.101, `net11.0` and C# 15 (ADR-0020, "Step 3 as carried out"). After an independent review the text was brought to that pin, and the questions that need a C# 15 compiler were measured (see "Probes with C# 15"). The proposal was B now and A later; "Decision" is rewritten for A, and the struct of B stays only in "Context" and "Options", where it was measured. Objects in a result depend on [ADR-0021](ADR-0021-owners-as-type-arguments.md), accepted by ADR-0029. It extends [ADR-0023](ADR-0023-library.md) with a reference library for the managed target. It adds two messages to ADR-0007's list of failures (section 5) and changes nothing else in [ADR-0007](ADR-0007-arrays.md) or [ADR-0019](ADR-0019-errors-of-reading-and-writing.md).
 
 ## Context
 The owner asked: "What about error handling? … Something similar to rust? Do we need union types for that?"
@@ -334,6 +334,16 @@ public union Result<T, E>(Ok<T>, Err<E>)
 ~~~
 
 Measured with it: static `Ok` and `Err` in the body of a union do not conflict with the case types `Ok<T>` and `Err<E>`, and `this is Ok<T> ok` works in a union's own body. These are two of the three questions that decision 4 of ADR-0029 asks to measure before anything is written; the third, a member named `Value`, is error CS0102. All three are in "Probes with C# 15".
+
+## As implemented
+WP-15, 2026-12-24.
+- The six types are in `src/SafeSharp.Library`, one file for each. `src/SafeSharp.Core` builds the assembly from the same files and a `Failure` that throws. The compiler has it next to itself and binds every program against it, and its types are found as those of .NET are (`StandardLibrary`). `StandardLibraryTests` compares both sides, member by member.
+- `Option<T>.Unwrap()` without a value fails with `option has no value`, and `InvalidOperationException` on .NET.
+- The static `Ok` and `Err`, `TryGetOk`, `TryGetErr` and `UnwrapOr` are not added: neither the flagship nor another accepted ADR needs them.
+- The members of the unions are `readonly`, so they can be called through `in` without a copy. The case types have a field and a property instead of an automatic property, because the native library has no automatic properties of its own types, like `KeyValuePair`.
+- `Value` of a union, which C# generates, is not a member of the library.
+- An empty result is rejected as every empty union is ([ADR-0039](ADR-0039-patterns.md), section 5).
+- Tests: `result_propagation` (the program of section 3), `result_and_option`, three failing and three negative fixtures. Not written: random programs with results; `PatternTests` has them with generic unions of the same shape that the program declares. Native AOT is WP-06.
 
 ## Alternatives
 - **Exceptions with unwinding:** see "Why values and not exceptions".

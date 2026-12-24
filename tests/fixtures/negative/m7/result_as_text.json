@@ -1,0 +1,9 @@
+{
+  "id": "result_as_text",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 5,
+  "expectedReason": "ToString shows the name of the type"
+}

@@ -40,6 +40,7 @@ A native program that fails at run time writes `safesharp: ` and the reason to s
 | `empty collection` | `Pop`, `Dequeue` or `Peek` without an element. |
 | `key not found` | A dictionary has no value for this key. See [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). |
 | `unmatched value` | A `switch` expression finds a union without contents. No accepted program can have one; this is a second guard. See [ADR-0039](decisions/ADR-0039-patterns.md). |
+| `result has no value`, `result has no error`, `option has no value` | `Unwrap()` or `UnwrapErr()` of a `Result`, or `Unwrap()` of an `Option`, that has the other case. See [ADR-0028](decisions/ADR-0028-error-handling.md). |
 | `not a number` | `Math.Sign` of NaN. |
 | `unexpected null; this is a bug of SafeSharp` | A proof of the compiler was wrong. |
 | `character outside of ASCII` | Such a character is written or read. .NET does not fail here, see [ADR-0011](decisions/ADR-0011-text-and-console.md). |

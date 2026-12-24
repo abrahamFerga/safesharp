@@ -106,6 +106,13 @@ class System.Collections.Generic.Dictionary<TKey, TValue> where TKey : unmanaged
       changes its object
       can replace or take out: TKey[], TValue?[], int[]
 
+readonly struct SafeSharp.Err<E> where E : unmanaged
+
+  Err(E error)
+
+  E Error { get; }
+    does not change its struct
+
 class SafeSharp.Library.Failure
 
   static void ArgumentOutOfRange()
@@ -119,6 +126,12 @@ class SafeSharp.Library.Failure
   static void ArithmeticOverflow()
 
   static void NotANumber()
+
+  static void NoResultValue()
+
+  static void NoResultError()
+
+  static void NoOptionValue()
 
 class SafeSharp.Library.Growth
 
@@ -420,6 +433,24 @@ class System.Math
 
   static double Round(double a)
 
+readonly struct SafeSharp.Ok<T> where T : unmanaged
+
+  Ok(T value)
+
+  T Value { get; }
+    does not change its struct
+
+union SafeSharp.Option<T> where T : unmanaged
+
+  readonly bool IsSome { get; }
+    does not change its struct
+
+  readonly bool IsNone { get; }
+    does not change its struct
+
+  readonly T Unwrap()
+    does not change its struct
+
 class System.Collections.Generic.Queue<T>
 
   Queue()
@@ -494,6 +525,20 @@ class System.Collections.Generic.Queue<T>
   int IndexOf(int position)
     does not change its object
 
+union SafeSharp.Result<T, E> where T : unmanaged where E : unmanaged
+
+  readonly bool IsOk { get; }
+    does not change its struct
+
+  readonly bool IsErr { get; }
+    does not change its struct
+
+  readonly T Unwrap()
+    does not change its struct
+
+  readonly E UnwrapErr()
+    does not change its struct
+
 class SafeSharp.Library.Slot
 
   static T? Take<T>(ref T? slot)
@@ -502,6 +547,13 @@ class SafeSharp.Library.Slot
       can replace or take out: T
       gives its result away
     if T is a value: nothing
+
+readonly struct SafeSharp.Some<T> where T : unmanaged
+
+  Some(T value)
+
+  T Value { get; }
+    does not change its struct
 
 class System.Collections.Generic.Stack<T>
 

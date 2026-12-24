@@ -1,4 +1,6 @@
-# What SafeSharp rejects in the flagship today
+# What SafeSharp rejected in the flagship at first
+
+**Since 2026-12-24 it accepts the flagship.** WP-12 to WP-15 and WP-08 brought what sections 1a, 1b and 2 to 5 list. For section 1c, the program changed: `Items`, `Members` and `Value` are `readonly` fields, which can be passed with `in`; letting `{ get; }` properties lend would change the meaning of accepted programs. The script and the stand-ins that this list was made with are in the history (138b448 and the commits after it). The rest of this file is as it was written.
 
 Measured on 2026-12-24 at 138b448 with SDK 11.0.101 on Linux x64. `safesharp check` reports 32 errors, and 4 more behind them. This is a snapshot; when the language grows, run the script again.
 

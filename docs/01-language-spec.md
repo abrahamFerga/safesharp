@@ -135,6 +135,7 @@ Freeing a structure of any size and shape needs no stack.
 - A union is a value. It can be a variable, a parameter, a result, or a field or automatic property of a class with an initializer. It cannot be in a struct, an array or a collection, or be a type argument.
 - No union is empty: `default` and `new Pet()` are rejected.
 - `Value`, `ToString` and `Equals` of a union are rejected, because they show an `object`.
+- `using SafeSharp;` gives `Result<T, E>` with the cases `Ok<T>` and `Err<E>`, and `Option<T>` with `Some<T>` and `None`, for values ([ADR-0028](decisions/ADR-0028-error-handling.md)). They have `IsOk`, `IsErr`, `Unwrap()` and `UnwrapErr()`, and `IsSome`, `IsNone` and `Unwrap()`. On .NET, the program references `SafeSharp.Core.dll`.
 
 ### M7 owners as type arguments
 [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules, the members and the reasons.
@@ -160,7 +161,7 @@ Collections of objects, arrays and collections:
 
 - A loan ends after the last use of its reference on every path, not at the end of the block. A `foreach` loop uses its collection until the next iteration, so a `break` or `return` ends that loan.
 - A method, property or indexer can return `ref T` or `ref readonly T`. The caller treats the result as a loan of the object of the method, if it is a class, and of every argument for a `ref` or `in` parameter that is not `scoped`. A returned reference must refer to one of these (SS203).
-- A method, property without `set` or indexer that returns an object or array of a class either gives it away or lends it. The returned expressions decide: `this`, a place behind `this` or a reference, a variable with a lent object or the result of a method that lends make it lend. All paths must agree (SS210).
+- A method, property without `set` or indexer that returns an object or array of a class either gives it away or lends it. The returned expressions decide: `this`, a place behind `this` or a reference, a variable with a lent object or the result of a method that lends make it lend. All paths must agree (SS210). An automatic property (`{ get; }`) is like its field: reading it moves the object, and it lends only where it is used in place, as in `node.Items.Count`. A program that wants to pass such an object on uses a `readonly` field with `in`, or a property `=> _items`.
 - A lent object stays with its owner. The caller can use its members, compare it with `null`, pass it with `in`, store it in a local variable and lend it on. It cannot give it away (SS210). Whether the loan is exclusive is inferred from what the caller does with the object, as for the object of a method (ADR-0009). Through `in` or `ref readonly`, a method only lends for reading (SS209). A `ref` variable that only walks to the object that the method lends borrows as the caller needs.
 - A local variable with a lent object can only move on to a part of that object, as in `n = n.Next` (SS210), and cannot be passed by `ref` or `out`.
 - Not supported: references in fields, in type arguments or in `ref struct` types such as `Span<T>`; conditional references; a conditional expression that lends an object.

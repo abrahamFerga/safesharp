@@ -1,0 +1,9 @@
+{
+  "id": "result_and_option",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "True False 0\r\nx True\r\nTrue 2 False 2\r\n2\r\n1\r\nFalse 0\r\nTrue 3 1\r\n4\r\n18446744073709551615\r\nTrue\r\n",
+  "expectedReason": "every member of Result and Option, with values of different kinds, through ref, out and in, in fields and nested"
+}

@@ -14,4 +14,10 @@ internal static class Failure
     public static void ArithmeticOverflow() { }
 
     public static void NotANumber() { }
+
+    public static void NoResultValue() { }
+
+    public static void NoResultError() { }
+
+    public static void NoOptionValue() { }
 }

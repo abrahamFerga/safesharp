@@ -27,11 +27,15 @@
           "SafeSharp.IR": "[0.1.0-m7, )"
         }
       },
+      "safesharp.core": {
+        "type": "Project"
+      },
       "safesharp.frontend.roslyn": {
         "type": "Project",
         "dependencies": {
           "Microsoft.CodeAnalysis.CSharp": "[5.12.0, 5.12.0]",
           "SafeSharp.Analysis": "[0.1.0-m7, )",
+          "SafeSharp.Core": "[0.1.0-m7, )",
           "SafeSharp.IR": "[0.1.0-m7, )"
         }
       },

@@ -1,0 +1,10 @@
+{
+  "id": "result_of_program_with_same_name",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "expectedReason": "a class of the program, which must be sealed",
+  "diagnosticConstruct": "a class that is neither static nor sealed"
+}

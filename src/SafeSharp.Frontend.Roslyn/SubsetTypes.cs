@@ -39,12 +39,12 @@ internal static class SubsetTypes
         } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
 
     /// <summary>
-    /// A union of the program, see ADR-0020. It is copied like a struct, but it has no value to start with. So it can be neither a
+    /// A union of the program or the library, see ADR-0020. It is copied like a struct, but it has no value to start with. So it can be neither a
     /// type argument nor a part of an array or struct.
     /// </summary>
     public static bool IsUnion(ITypeSymbol? type) =>
         type is INamedTypeSymbol { IsUnion: true, IsRecord: false, IsRefLikeType: false, IsFileLocal: false, ContainingType: null, AllInterfaces: [{ Name: "IUnion" }] } union
-            && IsDeclaredHere(type) && FindUnsupportedArgument(union) is null;
+            && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument(union) is null;
 
     /// <summary>The different case types of a union in the order of the declaration. The tag of the first one is 1.</summary>
     /// <param name="type">With type arguments, which can make two case types the same.</param>

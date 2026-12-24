@@ -1,0 +1,9 @@
+{
+  "id": "result_propagation",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "8080\r\nmissing port\r\nbad port\r\nbad port\r\nTrue 3 True\r\n",
+  "expectedReason": "the program of ADR-0028, section 3"
+}

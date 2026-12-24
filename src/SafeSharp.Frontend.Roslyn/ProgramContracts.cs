@@ -49,7 +49,7 @@ public sealed class ProgramContracts
                 continue;
             }
 
-            text.Append(text.Length == 0 ? "" : "\n").Append(type.ToDisplayString(MemberFormat)).Append('\n');
+            text.Append(text.Length == 0 ? "" : "\n").Append(NameOf(type)).Append('\n');
             foreach (var (header, lines) in members)
             {
                 text.Append("\n  ").Append(header).Append('\n');
@@ -61,6 +61,13 @@ public sealed class ProgramContracts
         }
 
         return text.ToString();
+    }
+
+    /// <summary>Roslyn calls a union a struct.</summary>
+    private static string NameOf(INamedTypeSymbol type)
+    {
+        string name = type.ToDisplayString(MemberFormat);
+        return type.IsUnion ? $"union {name[(name.IndexOf("struct ", StringComparison.Ordinal) + 7)..]}" : name;
     }
 
     private static string HeaderOf(ISymbol member)
@@ -83,6 +90,8 @@ public sealed class ProgramContracts
     {
         switch (member)
         {
+            case IPropertySymbol { IsImplicitlyDeclared: true }:
+                return null; // What C# generates for a union, which no program can use.
             case IPropertySymbol property:
                 return SubsetTypes.BackingField(property) is null ? null : ["is a field"];
             case IMethodSymbol { AssociatedSymbol: IPropertySymbol property } when SubsetTypes.BackingField(property) is not null:

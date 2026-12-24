@@ -42,7 +42,7 @@ public class GateTests
         }
 
         directory.Write("managed/global.json", $$"""{ "sdk": { "version": "{{ManagedOracle.SdkVersion}}" } }""");
-        directory.Write("managed/app.csproj", """
+        directory.Write("managed/app.csproj", $$"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <OutputType>Exe</OutputType>
@@ -52,6 +52,9 @@ public class GateTests
                 <ImplicitUsings>disable</ImplicitUsings>
                 <CheckForOverflowUnderflow>false</CheckForOverflowUnderflow>
               </PropertyGroup>
+              <ItemGroup>
+                <Reference Include="{{ManagedOracle.Core}}" />
+              </ItemGroup>
             </Project>
             """);
         var build = ProcessRunner.Run(

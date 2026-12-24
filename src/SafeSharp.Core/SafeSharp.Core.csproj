@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The types that .NET lacks, for programs that run on .NET (ADR-0028, section 6). A native program has them from the same
+       sources in SafeSharp.Library. The compiler binds programs against this assembly. -->
+  <PropertyGroup>
+    <LangVersion>15.0</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../SafeSharp.Library/Err.cs;../SafeSharp.Library/None.cs;../SafeSharp.Library/Ok.cs;../SafeSharp.Library/Option.cs;../SafeSharp.Library/Result.cs;../SafeSharp.Library/Some.cs" />
+  </ItemGroup>
+</Project>

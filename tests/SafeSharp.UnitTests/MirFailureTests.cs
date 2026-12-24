@@ -29,7 +29,14 @@ public class MirFailureTests
         {
             string module = LlvmEmitter.Emit(Verify(result.Program!), "p.cs", target);
             Assert.Matches($@"\n(\w+):\n(  .*\n)*  call void @safesharp_fail_{name}\(\)\n  br label %\1\n", module);
-            Assert.Contains($"safesharp: {name.Replace('_', ' ')}\\0A", module, StringComparison.Ordinal);
+            string message = reason switch
+            {
+                MirFailure.NoResultValue => "result has no value",
+                MirFailure.NoResultError => "result has no error",
+                MirFailure.NoOptionValue => "option has no value",
+                _ => name.Replace('_', ' '),
+            };
+            Assert.Contains($"safesharp: {message}\\0A", module, StringComparison.Ordinal);
             Assert.DoesNotContain("unreachable", module, StringComparison.Ordinal);
         }
     }

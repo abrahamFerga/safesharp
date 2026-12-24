@@ -31,6 +31,9 @@
           "SafeSharp.IR": "[0.1.0-m7, )"
         }
       },
+      "safesharp.core": {
+        "type": "Project"
+      },
       "safesharp.ir": {
         "type": "Project"
       }

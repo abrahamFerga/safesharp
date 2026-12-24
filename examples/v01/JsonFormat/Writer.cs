@@ -18,15 +18,13 @@ internal sealed class Writer
 
     public void Write(in JsonValue value)
     {
-        var items = value.Items;
-        var members = value.Members;
-        if (items != null)
+        if (value.Items != null)
         {
-            WriteArray(in items);
+            WriteArray(in value.Items);
         }
-        else if (members != null)
+        else if (value.Members != null)
         {
-            WriteObject(in members);
+            WriteObject(in value.Members);
         }
         else
         {
@@ -73,8 +71,7 @@ internal sealed class Writer
             StartItem(i);
             var member = members[i];
             _output.Append(member.Name).Append(": ");
-            var value = member.Value;
-            Write(in value);
+            Write(in member.Value);
         }
 
         Close('}');

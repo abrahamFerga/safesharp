@@ -3,6 +3,6 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../SafeSharp.Core/SafeSharp.Core.csproj" />
+    <ProjectReference Include="../../../src/SafeSharp.Core/SafeSharp.Core.csproj" />
   </ItemGroup>
 </Project>

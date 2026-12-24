@@ -597,6 +597,15 @@ public enum MirFailure
     ArithmeticOverflow,
     NotANumber,
 
+    /// <summary><c>Unwrap</c> of a result with an error, see ADR-0028.</summary>
+    NoResultValue,
+
+    /// <summary><c>UnwrapErr</c> of a result with a value.</summary>
+    NoResultError,
+
+    /// <summary><c>Unwrap</c> of an option without a value.</summary>
+    NoOptionValue,
+
     /// <summary>A <c>switch</c> expression over an empty union, see ADR-0039.</summary>
     UnmatchedValue,
 }
