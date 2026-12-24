@@ -63,9 +63,9 @@ Measured with .NET 11 on Linux; the codes of Windows come from its documentation
 
 ## Known differences
 - On Linux, relative paths start from the folder that the process has open, for .NET from the path that this folder had. So they differ if the current folder is deleted or cannot be read, or if the whole path is longer than the system allows.
-- On Windows, a root behind a prefix that is not the one of a drive, such as `\\?\1:\`, is `NotFound`; .NET says `AccessDenied`.
-- On Windows, .NET replaces short names such as `DIR~1` in the text of a path by the long ones. If the long name of the folder ends with a dot, which needs a prefix such as `\\?\` to create, .NET then means the folder without the dot. The native program opens the one with the short name.
-- On Windows, .NET opens paths of 260 characters and more. The native program opens them only behind `\\?\` and `\??\`, and behind `//?/` up to 1,023 characters; for others it gets `NotFound` or `Other`. The same holds for a path that is short only after `.` and `..` are removed, if it has 1,024 characters or more before that, with the current folder in front.
+- On Windows, a root behind a prefix that is not a letter with a colon can be `NotFound` where .NET says `AccessDenied` or `Other`. An example is the name of a volume, `\\?\Volume{...}\`, also if it is the one of a drive.
+- On Windows, .NET replaces short names such as `DIR~1` in the text of a path by the long ones. If the long name of the folder ends with one dot, which needs a prefix such as `\\?\` to create, .NET then means the folder without the dot. The native program opens the one with the short name.
+- On Windows, .NET opens paths of 260 characters and more. The native program opens them only behind `\\?\` and `\??\`, and behind `//?/` up to 1,023 characters; for others it gets `NotFound` or `Other`. The same holds for a path that is short only after `.`, `..`, and dots and spaces at the end are removed, if it has 1,024 characters or more before that, with the current folder in front.
 - `DOTNET_SYSTEM_IO_DISABLEFILELOCKING` turns the locks of .NET off, but not those of a native program.
 
 ## Alternatives
