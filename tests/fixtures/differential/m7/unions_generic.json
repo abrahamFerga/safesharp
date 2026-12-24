@@ -1,0 +1,9 @@
+{
+  "id": "unions_generic",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 32,
+  "expectedOutput": "ok 42\r\nempty\r\nno digit\r\ntoo large\r\nok 0\r\nTrue 1099511627776 3 d\r\nT T long 6 T T T\r\nlong 5 T long 6 long 7\r\n",
+  "expectedReason": "generic unions; when two case types are the same, the first arm gets the value"
+}

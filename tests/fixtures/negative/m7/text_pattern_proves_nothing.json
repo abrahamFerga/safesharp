@@ -1,0 +1,9 @@
+{
+  "id": "text_pattern_proves_nothing",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 7,
+  "expectedReason": "only a pattern with null proves something"
+}

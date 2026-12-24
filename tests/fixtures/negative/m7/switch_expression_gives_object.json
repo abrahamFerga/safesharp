@@ -1,0 +1,10 @@
+{
+  "id": "switch_expression_gives_object",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "a 'switch' expression that gives a value of type 'int[]'; use 'if' or a 'switch' statement",
+  "expectedReason": "only values that are copied"
+}

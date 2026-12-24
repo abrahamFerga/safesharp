@@ -61,6 +61,8 @@ All sources were read on 2026-12-21. S1 to S6, S8, S9 and S13 to S16 were read d
 - LLVM stays 19.1.0 from the packs 10.0.12, on both hosts. On Windows this needs a change first, because discovery does not check the pack (see "LLVM while the SDK moves"). A newer LLVM needs its own ADR.
 
 ### 2. Phase 1: unions of values
+Implemented on 2026-12-24 with [ADR-0039](ADR-0039-patterns.md), which adds more patterns (`not`, `and`, `or`, and constants for other types than unions) and asks for an initializer where this section asks for an assignment before the first read.
+
 A union whose case types are all values in the sense of M5 is itself a value.
 
 Declarations:
@@ -88,6 +90,8 @@ What a program cannot use:
 - `Value`, `IUnion`, `UnionAttribute`, `object`, and `ToString`, `Equals`, `GetHashCode` and `GetType` of a union. With them, a program could see the box. `==` exists only if the body declares it.
 
 ### 3. Representation in MIR and LLVM
+Replaced by section 4 of [ADR-0039](ADR-0039-patterns.md): a union is an ordinary struct of MIR. The following was the plan.
+
 - MIR gets a union type: an ordered list of distinct case types after substitution of the type arguments. Tag 0 means empty; tags 1 to n follow the first occurrence of each type in the declaration.
 - A tag stands for a type, not for a constructor. If `union U<T>(T, int)` is used as `U<int>`, both constructors make tag 1, as both put an `int` into the box on .NET. No pattern can tell them apart there either.
 - Two MIR operations: `u = union U.k(operand)` makes a union, and the terminator `match u [k1 -> bb1(x1), k2 -> bb2, otherwise -> bbF]` reads the tag once and gives each target a copy of the contents. Nothing else reads the contents. Each tag appears at most once; lowering keeps the first arm for a tag. `otherwise` goes to the `_` arm, to the false branch of `is`, past a `switch` statement, or, for a `switch` expression without `_`, to the failure. The MIR verifier checks that contents are read only this way, so that no later analysis has to find out again which tag a place has.

@@ -126,6 +126,16 @@ Freeing a structure of any size and shape needs no stack.
 - A loop over a dictionary or set has the order of the pinned .NET (the same on .NET 10 and 11): a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
 - `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
 
+### M7 patterns, `switch` expressions and unions
+[ADR-0039](decisions/ADR-0039-patterns.md) has the rules and the reasons, and [ADR-0020](decisions/ADR-0020-csharp-15-unions.md) the ones about unions.
+
+- `is`, `case` and the arms of a `switch` expression take constants, `<` `<=` `>` `>=`, `not`, `and`, `or` and `_` for integers, `char`, `bool` and enums; constants, `null`, `not`, `and` and `or` for strings; and case types, also with a new variable (`Cat c`), for unions. A variable can only be declared by a whole pattern, or a whole pattern after `not`. Other patterns, and `when`, are rejected (SS100).
+- The arms of a `switch` expression give values that are copied, and must cover every value (SS213). C# only warns there. An enum always needs `_`.
+- `union Pet(Cat, Dog);`, generic or not, with methods, properties with bodies, indexers and operators. The case types are numbers, `bool`, `char`, enums, and structs without strings.
+- A union is a value. It can be a variable, a parameter, a result, or a field or automatic property of a class with an initializer. It cannot be in a struct, an array or a collection, or be a type argument.
+- No union is empty: `default` and `new Pet()` are rejected.
+- `Value`, `ToString` and `Equals` of a union are rejected, because they show an `object`.
+
 ### M7 owners as type arguments
 [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules, the members and the reasons.
 
@@ -345,8 +355,8 @@ Longer programs are in [examples/m5](../examples/m5) and [examples/m6](../exampl
 Memory safety requires bounds, null/proven initialization, arithmetic/allocation overflow and ABI checks. M1 has no explicit exception constructs and no operations requiring recoverable exceptions. A failed check ends the native program with a message and status 134, while managed execution throws ([ADR-0007](decisions/ADR-0007-arrays.md)). What the program wrote before that is the same on both targets. Characters outside of ASCII are a check of the native target only ([ADR-0011](decisions/ADR-0011-text-and-console.md)). This is a documented prototype limitation, not full equivalence for failing programs. Test positive-domain equivalence and negative failures separately. Later decide precise supported error/unwind semantics or constrain to proven non-trapping operations / explicit Result APIs. No catch, throw, finally, using, async cancellation or unwinding until designed. Abrupt process termination may rely on OS reclamation; no claim drops execute on termination. Normal scope exits/return must clean up.
 
 ## 6. Deferred features and rationale
-Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values, destructors, pattern matching and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
+Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values, destructors, patterns other than those of ADR-0039 and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): other generic constraints, Option<T>/Result<T,E>, closed sum representations in C#, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): other generic constraints, Option<T>/Result<T,E>, unions with owners, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.

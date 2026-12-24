@@ -1,0 +1,10 @@
+{
+  "id": "union_created_empty",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "an empty union; give it a value of one of its case types",
+  "expectedReason": "an empty union"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "union_null_pattern",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "a constant as a pattern for a union; use a case type",
+  "expectedReason": "no program can have an empty union"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "switch_expression_misses_value",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS213",
+  "diagnosticLine": 7,
+  "expectedReason": "5 has no arm; .NET would throw"
+}

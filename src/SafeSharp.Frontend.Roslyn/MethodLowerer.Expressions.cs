@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Operations;
 using SafeSharp.IR;
 
@@ -110,6 +111,7 @@ internal sealed partial class MethodLowerer
             case ICoalesceOperation coalesce:
                 return LowerCoalesce(coalesce);
 
+            case IIsPatternOperation or IIsTypeOperation:
             case IInvocationOperation { TargetMethod: var method } when PlatformMethods.Find(method) == PlatformMethod.IsNullOrEmpty:
                 return LowerShortCircuitValue(operation);
 
@@ -154,6 +156,9 @@ internal sealed partial class MethodLowerer
             case IObjectCreationOperation creation when PlatformMethods.Find(creation.Constructor!) is { } platform:
                 return LowerTextCreation(platform, creation);
 
+            case IObjectCreationOperation { Type: INamedTypeSymbol { IsUnion: true }, Constructor: { } constructor, Arguments: [{ Value: var content }] }:
+                return LowerUnion(constructor, content);
+
             case IObjectCreationOperation creation:
                 return LowerObjectCreation(creation);
 
@@ -162,6 +167,12 @@ internal sealed partial class MethodLowerer
 
             case IConditionalOperation conditional:
                 return LowerConditionalValue(conditional);
+
+            case ISwitchExpressionOperation @switch:
+                return LowerSwitchExpression(@switch);
+
+            case IConversionOperation conversion when conversion.GetConversion().IsUnion:
+                return LowerUnion(conversion.OperatorMethod!, conversion.Operand);
 
             case IConversionOperation conversion:
                 return ConvertTo(LowerValue(conversion.Operand), TypeOf(conversion.Operand), TypeOf(conversion));

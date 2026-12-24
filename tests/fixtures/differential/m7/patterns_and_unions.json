@@ -1,0 +1,9 @@
+{
+  "id": "patterns_and_unions",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "brace brace digit digit digit digit letter letter other letter letter other other other high\r\n1233545\r\n123\r\n014232\r\n-101\r\n0 1 2 2 3 11 10 -1 -1 2\r\nTrue True False\r\n3 77 42 -5 True -1 0 -1\r\nTrue 7 False 99 5 65\r\n1121 1122334 False 100\r\n6\r\n103\r\n77 True False True True\r\n",
+  "expectedReason": "every kind of pattern for each type that can be tested, and unions in locals, parameters, fields and properties"
+}

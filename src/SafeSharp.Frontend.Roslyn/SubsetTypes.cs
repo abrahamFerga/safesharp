@@ -38,6 +38,19 @@ internal static class SubsetTypes
             AllInterfaces.IsEmpty: true,
         } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
 
+    /// <summary>
+    /// A union of the program, see ADR-0020. It is copied like a struct, but it has no value to start with. So it can be neither a
+    /// type argument nor a part of an array or struct.
+    /// </summary>
+    public static bool IsUnion(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { IsUnion: true, IsRecord: false, IsRefLikeType: false, IsFileLocal: false, ContainingType: null, AllInterfaces: [{ Name: "IUnion" }] } union
+            && IsDeclaredHere(type) && FindUnsupportedArgument(union) is null;
+
+    /// <summary>The different case types of a union in the order of the declaration. The tag of the first one is 1.</summary>
+    /// <param name="type">With type arguments, which can make two case types the same.</param>
+    public static ImmutableArray<ITypeSymbol> CasesOf(INamedTypeSymbol type) =>
+        [.. type.UnionCaseTypes.Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)];
+
     /// <summary>A class of the program, or one of .NET that the library implements.</summary>
     public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && HasSupportedElements(found) && HasSupportedKeys(found));
 
@@ -259,7 +272,7 @@ internal static class SubsetTypes
     /// </summary>
     public static bool IsLibraryParameter(ITypeSymbol? type) => IsOwnerParameter(type) && StandardLibrary.IsDeclaredIn(type!);
 
-    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type);
+    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type) || IsUnion(type);
 
     /// <summary>A type of by-value variables, return values and expressions.</summary>
     public static bool IsValue(ITypeSymbol? type) => IsCopy(type) || IsOwner(type);
@@ -269,9 +282,12 @@ internal static class SubsetTypes
         .OfType<IFieldSymbol>()
         .FirstOrDefault(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, property));
 
-    /// <summary>The fields of an object in declaration order, with those behind properties.</summary>
+    /// <summary>
+    /// The fields of an object in declaration order, with those behind properties. For a union none, because the one that C# generates
+    /// has the type <c>object</c>. <see cref="CasesOf"/> says what it can contain.
+    /// </summary>
     public static IEnumerable<IFieldSymbol> InstanceFields(INamedTypeSymbol type) =>
-        type.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic);
+        type.IsUnion ? [] : type.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic);
 
     /// <summary>The initializer in the declaration of a field or property, or null.</summary>
     public static EqualsValueClauseSyntax? InitializerOf(ISymbol member) => member.DeclaringSyntaxReferences[0].GetSyntax() switch

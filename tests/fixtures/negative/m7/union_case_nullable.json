@@ -1,0 +1,10 @@
+{
+  "id": "union_case_nullable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "type 'int?'; only a class, a string, an array or a type parameter without a constraint can be nullable",
+  "expectedReason": "nullable case types"
+}

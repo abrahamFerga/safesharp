@@ -1,0 +1,9 @@
+{
+  "id": "union_type_test",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedOutput": "",
+  "expectedReason": "rejected until phase 1 of ADR-0020"
+}

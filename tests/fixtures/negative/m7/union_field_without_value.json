@@ -1,0 +1,10 @@
+{
+  "id": "union_field_without_value",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "'P' without an initializer; it would start as an empty union, so give it a value in its declaration",
+  "expectedReason": "the constructor could read it before"
+}

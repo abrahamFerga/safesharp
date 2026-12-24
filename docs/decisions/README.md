@@ -33,6 +33,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0032](ADR-0032-several-files.md) | Programs of more than one file: which files a folder stands for, diagnostics, outputs |
 | [ADR-0033](ADR-0033-collections-of-strings.md) | `Console.ReadLine`; open: strings as type arguments and keys |
 | [ADR-0035](ADR-0035-apis-and-benchmarks.md) | Programs that serve requests (files, sockets, threads, HTTP), and benchmarks against .NET, Native AOT and Rust; the order of the work after v0.1 (accepted, not implemented) |
+| [ADR-0039](ADR-0039-patterns.md) | Patterns, `switch` expressions, and unions as implemented |
 
 ## Reserved numbers
 Planned ADRs have their numbers, so that sessions that work at the same time do not take the same one ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 9). An ADR that is not planned here takes the next free number after the reserved ones and adds its row to the table above in the same commit. If two branches took one number, the second to be merged takes a new one.

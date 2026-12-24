@@ -596,6 +596,9 @@ public enum MirFailure
     KeyNotFound,
     ArithmeticOverflow,
     NotANumber,
+
+    /// <summary>A <c>switch</c> expression over an empty union, see ADR-0039.</summary>
+    UnmatchedValue,
 }
 
 public abstract record MirTerminator

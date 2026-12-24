@@ -281,7 +281,7 @@ public class OwnerTypeArgumentTests
     [InlineData("var b = new Box<System.Collections.Generic.List<string>?>(null); return 0;", "", "List<string>")]
     [InlineData("return 0;", "static void G<T>(T x) { x.ToString(); }", "'object.ToString()' is not one of the members")]
     [InlineData("return 0;", "static bool G<T>(T x, T y) => Equals(x, y);", "object.Equals")]
-    [InlineData("return 0;", "static bool G<T>(T x) => x is Item;", "C# syntax 'IsExpression'")]
+    [InlineData("return 0;", "static bool G<T>(T x) => x is Item;", "'is' with a type for anything but a union")]
     [InlineData("return 0;", "static object? G<T>(T x) => x;", "type 'object'")]
     [InlineData("return 0;", "static void G<T>(out T x) { x = default!; }", "an 'out' parameter of type 'T'; an object needs a type with '?' there")]
     [InlineData("return 0;", "static void G<T>(T x) { var l = new System.Collections.Generic.HashSet<T>(); }", "HashSet<T>")]

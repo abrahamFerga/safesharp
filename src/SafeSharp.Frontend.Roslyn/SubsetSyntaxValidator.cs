@@ -22,6 +22,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.QualifiedName,
         SyntaxKind.ClassDeclaration,
         SyntaxKind.StructDeclaration,
+        SyntaxKind.UnionDeclaration,
         SyntaxKind.EnumDeclaration,
         SyntaxKind.EnumMemberDeclaration,
         SyntaxKind.BaseList,
@@ -75,6 +76,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.SwitchStatement,
         SyntaxKind.SwitchSection,
         SyntaxKind.CaseSwitchLabel,
+        SyntaxKind.CasePatternSwitchLabel,
         SyntaxKind.DefaultSwitchLabel,
         SyntaxKind.InvocationExpression,
         SyntaxKind.ObjectCreationExpression,
@@ -130,6 +132,16 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.IsPatternExpression,
         SyntaxKind.ConstantPattern,
         SyntaxKind.NotPattern,
+        SyntaxKind.AndPattern,
+        SyntaxKind.OrPattern,
+        SyntaxKind.ParenthesizedPattern,
+        SyntaxKind.RelationalPattern,
+        SyntaxKind.TypePattern,
+        SyntaxKind.DeclarationPattern,
+        SyntaxKind.DiscardPattern,
+        SyntaxKind.IsExpression,
+        SyntaxKind.SwitchExpression,
+        SyntaxKind.SwitchExpressionArm,
         SyntaxKind.InterpolatedStringExpression,
         SyntaxKind.InterpolatedStringText,
         SyntaxKind.Interpolation,
@@ -180,6 +192,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.NamespaceKeyword,
         SyntaxKind.ClassKeyword,
         SyntaxKind.StructKeyword,
+        SyntaxKind.UnionKeyword,
         SyntaxKind.EnumKeyword,
         SyntaxKind.WhereKeyword,
         SyntaxKind.GetKeyword,
@@ -213,6 +226,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.NullKeyword,
         SyntaxKind.IsKeyword,
         SyntaxKind.NotKeyword,
+        SyntaxKind.AndKeyword,
+        SyntaxKind.OrKeyword,
         SyntaxKind.IfKeyword,
         SyntaxKind.ElseKeyword,
         SyntaxKind.WhileKeyword,
@@ -376,6 +391,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             UsingDirectiveSyntax directive => VisitUsing(directive),
             ClassDeclarationSyntax type => VisitClass(type),
             StructDeclarationSyntax type => VisitType("struct", type, type.ParameterList, StructModifiers),
+            UnionDeclarationSyntax type => VisitType("union", type, null, Accessibility),
             EnumDeclarationSyntax type => VisitType("enum", type, null, Accessibility),
             MethodDeclarationSyntax method => VisitMethod(method),
             ConstructorDeclarationSyntax constructor => VisitConstructor(constructor),
@@ -629,7 +645,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
-        if (SubsetTypes.IsOwner(type) || SubsetTypes.IsStruct(type))
+        if (SubsetTypes.IsOwner(type) || SubsetTypes.IsStruct(type) || SubsetTypes.IsUnion(type))
         {
             return true;
         }

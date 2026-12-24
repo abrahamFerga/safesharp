@@ -115,7 +115,7 @@ public class FrontendTests
             static class Program
             {
                 static int B() { return checked(One() + 2); }
-                static int A() { return One() is > 1 ? 1 : 2; }
+                static int A() { return One() is var x ? 1 : 2; }
                 static int One() { return 1; }
                 static int Main() { return System.Math.ILogB(One()); }
             }

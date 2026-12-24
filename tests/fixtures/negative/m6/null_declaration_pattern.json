@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 32,
-  "diagnosticConstruct": "C# syntax 'DeclarationPattern'",
+  "diagnosticConstruct": "a pattern for a value of type 'Node?'; it must be an integer, char, bool, enum, string or union",
   "expectedReason": "a pattern that declares a variable"
 }

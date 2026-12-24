@@ -31,7 +31,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return;
         }
 
-        bool supported = type.TypeKind == TypeKind.Enum || SubsetTypes.IsStruct(type) || SubsetTypes.IsClassOfProgram(type)
+        if (type.IsUnion)
+        {
+            ValidateCases((UnionDeclarationSyntax)syntax, type);
+        }
+
+        bool supported = type.TypeKind == TypeKind.Enum || SubsetTypes.IsStruct(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsClassOfProgram(type)
             || (type is { IsStatic: true, TypeKind: TypeKind.Class, IsFileLocal: false } && SubsetTypes.IsDeclaredHere(type));
         if (!supported)
         {
@@ -45,7 +50,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return;
         }
 
-        foreach (var member in type.GetMembers())
+        // What C# generates for a union is only used by the operations on it.
+        foreach (var member in type.GetMembers().Where(m => !(type.IsUnion && m.IsImplicitlyDeclared)))
         {
             var inStruct = type.TypeKind != TypeKind.Struct ? null : member switch
             {
@@ -78,6 +84,26 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 Unsupported(reason, member.Locations[0]);
             }
         }
+    }
+
+    /// <summary>A value of a case type is copied, and it is not a union itself, see ADR-0020.</summary>
+    private void ValidateCases(UnionDeclarationSyntax syntax, INamedTypeSymbol type)
+    {
+        var cases = type.UnionCaseTypes;
+        for (int i = 0; i < cases.Length; i++)
+        {
+            if (!SubsetTypes.HasDefault(cases[i]) || SubsetTypes.ContainsText(cases[i]))
+            {
+                if (!SubsetTypes.HasUnsupportedParameter(cases[i]))
+                {
+                    Unsupported(
+                        $"case type '{cases[i].ToDisplayString()}' of a union; it must be a number, bool, char, enum, or a struct without strings",
+                        syntax.ParameterList!.Parameters[i].GetLocation());
+                }
+            }
+        }
+
+        CheckLimit($"union '{type.Name}'", cases.Length + 1, MaxFields, "case types", syntax.Identifier);
     }
 
     /// <summary>Checks a method, constructor or accessor, except for its body.</summary>
@@ -207,7 +233,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             IsImplicitlyDeclared: false,
             RefKind: RefKind.None,
         } && (field.IsConst ? SubsetTypes.IsCopy(field.Type) : !field.IsStatic && IsFieldType(field.ContainingType, field.Type));
-        return supported ? null : $"field '{field.Name}' of type '{field.Type.ToDisplayString()}' in this form";
+        return supported ? RejectUnion(field, field.Type) : $"field '{field.Name}' of type '{field.Type.ToDisplayString()}' in this form";
     }
 
     private static string? RejectProperty(IPropertySymbol property)
@@ -230,8 +256,13 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         bool hasSupportedType = SubsetTypes.BackingField(property) is null
             ? property.RefKind == RefKind.None && property.SetMethod is not null ? SubsetTypes.IsCopy(property.Type) || SubsetTypes.IsLibraryParameter(property.Type) : SubsetTypes.IsValue(property.Type)
             : IsFieldType(property.ContainingType, property.Type) && HasNoBodies(property);
-        return isSupported && hasSupportedType ? null : $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' in this form";
+        return isSupported && hasSupportedType ? (SubsetTypes.BackingField(property) is null ? null : RejectUnion(property, property.Type)) : $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' in this form";
     }
+
+    /// <summary>A union has no value to start with. An initializer comes before all code that could read the field.</summary>
+    private static string? RejectUnion(ISymbol member, ITypeSymbol type) => SubsetTypes.IsUnion(type) && SubsetTypes.InitializerOf(member) is null
+        ? $"'{member.Name}' without an initializer; it would start as an empty union, so give it a value in its declaration"
+        : null;
 
     private static bool HasNoBodies(IPropertySymbol property) =>
         property.DeclaringSyntaxReferences[0].GetSyntax() is PropertyDeclarationSyntax { ExpressionBody: null, AccessorList: { } accessors }
@@ -299,6 +330,18 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case ICaseClauseOperation { CaseKind: CaseKind.Pattern, Parent.Parent: ISwitchOperation { Value.Type: var tested } } when SubsetTypes.IsFloating(tested):
                 return "'switch' on a floating-point number; use 'if'";
 
+            case IPatternCaseClauseOperation { Guard: null, Pattern: var pattern, Parent.Parent: ISwitchOperation { Value.Type: var tested } }:
+                return RejectTested(tested) ?? RejectVariable(pattern);
+
+            case ISwitchExpressionOperation @switch:
+                return RejectTested(@switch.Value.Type) ?? RejectSwitch(@switch);
+
+            case ISwitchExpressionArmOperation arm:
+                return arm.Guard is null ? RejectVariable(arm.Pattern) : "a condition of an arm";
+
+            case IPatternOperation pattern:
+                return RejectPattern(pattern);
+
             case IVariableDeclaratorOperation { IgnoredArguments.IsEmpty: true } declarator:
                 return RejectLocal(declarator.Symbol)
                     ?? (declarator.Symbol.RefKind == RefKind.None ? null : RejectBorrow(declarator.Initializer?.Value));
@@ -323,6 +366,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case IDefaultValueOperation:
                 return SubsetTypes.HasDefault(operation.Type) || SubsetTypes.IsOwnerParameter(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
+
+            case IObjectCreationOperation creation when SubsetTypes.IsUnion(creation.Type):
+                return creation is { Arguments: [_], Initializer: null } ? null : "an empty union; give it a value of one of its case types";
 
             case IObjectCreationOperation creation:
                 return creation.Constructor is { } constructor
@@ -402,6 +448,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IBinaryOperation or IIsPatternOperation when NullTest.Find(operation) is not null:
                 return null;
 
+            case IIsPatternOperation @is:
+                return RejectTested(@is.Value.Type) ?? RejectVariable(@is.Pattern);
+
+            case IIsTypeOperation { ValueOperand.Type: var tested, IsNegated: false }:
+                return SubsetTypes.IsUnion(tested) ? null : "'is' with a type for anything but a union";
+
             case IBinaryOperation binary:
                 return RejectBinary(binary);
 
@@ -409,6 +461,18 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return RejectUnary(unary);
 
             case IConversionOperation conversion when KeepsValue(conversion):
+                return null;
+
+            // C# generates one constructor for each case type.
+            case IConversionOperation { OperatorMethod: { Parameters: [{ Type: var content }] } } conversion when conversion.GetConversion().IsUnion:
+                return SubsetTypes.IsUnion(conversion.Type) && SymbolEqualityComparer.Default.Equals(content, conversion.Operand.Type)
+                    ? null
+                    : $"conversion from '{conversion.Operand.Type?.ToDisplayString() ?? "null"}' to '{conversion.Type?.ToDisplayString()}'";
+
+            // Its values already have the type.
+            case IConversionOperation { Operand: ISwitchExpressionOperation or IConditionalOperation } conversion
+                when (conversion.GetConversion() is var kind && (kind.IsSwitchExpression || (kind.IsConditionalExpression && SubsetTypes.IsUnion(conversion.Type))))
+                    && SymbolEqualityComparer.Default.Equals(conversion.Type, conversion.Operand.Type):
                 return null;
 
             case IConversionOperation { Operand: IConditionalOperation } conversion when conversion.GetConversion().IsConditionalExpression:
@@ -449,6 +513,66 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             default:
                 return $"operation '{operation.Kind}'";
         }
+    }
+
+    private static string? RejectTested(ITypeSymbol? type) => TestedValue.IsSupported(type) ? null
+        : $"a pattern for a value of type '{type?.ToDisplayString()}'; it must be an integer, char, bool, enum, string or union";
+
+    /// <summary>The type of the tested value is already checked.</summary>
+    private static string? RejectPattern(IPatternOperation pattern) => pattern switch
+    {
+        IDiscardPatternOperation or INegatedPatternOperation or IBinaryPatternOperation => null,
+        IConstantPatternOperation { Value.ConstantValue.HasValue: true } or IRelationalPatternOperation { Value.ConstantValue.HasValue: true } =>
+            SubsetTypes.IsUnion(pattern.InputType) ? "a constant as a pattern for a union; use a case type"
+            : SymbolEqualityComparer.Default.Equals(pattern.InputType, pattern.NarrowedType) ? null
+            : "this form of pattern",
+        ITypePatternOperation { MatchedType: var type } => RejectCase(pattern, type),
+        IDeclarationPatternOperation { MatchedType: { } type, MatchesNull: false, DeclaredSymbol: null or ILocalSymbol } => RejectCase(pattern, type),
+        _ => "this form of pattern",
+    };
+
+    private static string? RejectCase(IPatternOperation pattern, ITypeSymbol type) =>
+        pattern.InputType is INamedTypeSymbol union && SubsetTypes.IsUnion(union) && union.UnionCaseTypes.Contains(type, SymbolEqualityComparer.Default)
+            ? null
+            : "a type as a pattern for anything but a case of a union";
+
+    /// <summary>It must be clear on which way out of the test a variable has a value.</summary>
+    private static string? RejectVariable(IPatternOperation pattern) =>
+        pattern.DescendantsAndSelf().OfType<IDeclarationPatternOperation>().Any(d => d.DeclaredSymbol is not null) && TestedValue.VariableOf(pattern) is null
+            ? "a variable in a part of a pattern"
+            : null;
+
+    private string? RejectSwitch(ISwitchExpressionOperation @switch)
+    {
+        if (!SubsetTypes.IsCopy(@switch.Type))
+        {
+            return $"a 'switch' expression that gives a value of type '{@switch.Type?.ToDisplayString()}'; use 'if' or a 'switch' statement";
+        }
+
+        if (@switch.Arms.Any(a => a.Guard is not null || a.Pattern.DescendantsAndSelf().OfType<IPatternOperation>().Any(p => RejectPattern(p) is not null)))
+        {
+            return null; // Reported for the arm.
+        }
+
+        var tested = new TestedValue(@switch.Value, @switch.Arms.Select(a => a.Pattern));
+        var rest = @switch.Arms.Aggregate(tested.Possible, (rest, arm) => rest.Except(tested.Match(arm.Pattern)));
+        string? missing = null;
+        if (@switch.Value.Type is INamedTypeSymbol { IsUnion: true } union)
+        {
+            string[] cases = [.. SubsetTypes.CasesOf(union).Where((_, i) => rest.Contains(i + 1)).Select(c => $"'{ProgramSymbols.NameOf(c)}'")];
+            missing = cases.Length == 0 ? null : $"has no arm for {string.Join(", ", cases)}; add one, or one with '_'";
+        }
+        else if (!rest.IsEmpty)
+        {
+            missing = "does not cover every value; add an arm with '_'";
+        }
+
+        if (missing is not null)
+        {
+            sink.Error(DiagnosticCodes.IncompleteSwitch, $"this 'switch' expression {missing}", ((SwitchExpressionSyntax)@switch.Syntax).SwitchKeyword.GetLocation());
+        }
+
+        return null;
     }
 
     /// <summary>Null is an empty text there, whatever its type is.</summary>

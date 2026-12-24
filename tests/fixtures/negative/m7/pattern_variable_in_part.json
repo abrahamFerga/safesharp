@@ -1,0 +1,10 @@
+{
+  "id": "pattern_variable_in_part",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "a variable in a part of a pattern",
+  "expectedReason": "which way out gives the variable a value"
+}

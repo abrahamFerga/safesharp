@@ -1,0 +1,9 @@
+{
+  "id": "patterns_evaluate_once",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 15,
+  "expectedOutput": "True True 2\r\nthree 3\r\n5 5 ab ab\r\nx\r\nTrue True True x12x12\r\nTrue False -1 null\r\nTrue q True False True\r\n3 True 10\r\n7 78 True 78 9\r\n0 114 4 1\r\n335\r\nTrue 114 15\r\n",
+  "expectedReason": "the tested value is evaluated once, before the arms that change it, also in loops and with strings that only the test has"
+}

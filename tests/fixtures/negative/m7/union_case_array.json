@@ -1,0 +1,10 @@
+{
+  "id": "union_case_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "case type 'int[]' of a union; it must be a number, bool, char, enum, or a struct without strings",
+  "expectedReason": "unions with owners"
+}

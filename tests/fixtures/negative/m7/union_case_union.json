@@ -1,0 +1,10 @@
+{
+  "id": "union_case_union",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "case type 'Pet' of a union; it must be a number, bool, char, enum, or a struct without strings",
+  "expectedReason": "unions in unions"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "switch_expression_of_strings",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 12,
+  "expectedOutput": "n0;1;n22;?;\r\none two null four?\r\nnull zero xxx3\r\nn0;1;n22;?;!\r\n",
+  "expectedReason": "arms that give new, shared and missing strings and structs with strings"
+}

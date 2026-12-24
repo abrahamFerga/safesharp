@@ -40,6 +40,7 @@ public static class DiagnosticCodes
     public const string MoveOutOfBorrow = "SS210";
     public const string UnassignedField = "SS211";
     public const string MayBeNull = "SS212";
+    public const string IncompleteSwitch = "SS213";
     public const string BackendError = "SS300";
     public const string InternalError = "SS900";
 }

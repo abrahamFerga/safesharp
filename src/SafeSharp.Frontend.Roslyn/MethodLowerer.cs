@@ -247,6 +247,7 @@ internal sealed partial class MethodLowerer
         IUnaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),
         IConditionalOperation { WhenFalse: { } whenFalse } conditional => CanBeNull(conditional.WhenTrue) || CanBeNull(whenFalse),
         ICoalesceOperation coalesce => CanBeNull(coalesce.WhenNull),
+        ISwitchExpressionOperation @switch => @switch.Arms.Any(a => CanBeNull(a.Value)),
         ISimpleAssignmentOperation assignment => TypeOf(assignment.Target).IsNullable,
         ICompoundAssignmentOperation assignment => TextOperands.Find(assignment) is null && TypeOf(assignment.Target).IsNullable,
         IConversionOperation conversion => CanBeNull(conversion.Operand),

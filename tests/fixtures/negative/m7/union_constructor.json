@@ -1,0 +1,10 @@
+{
+  "id": "union_constructor",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "a call to another constructor",
+  "expectedReason": "constructors of unions"
+}

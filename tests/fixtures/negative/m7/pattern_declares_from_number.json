@@ -1,0 +1,10 @@
+{
+  "id": "pattern_declares_from_number",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "a type as a pattern for anything but a case of a union",
+  "expectedReason": "type patterns need a union"
+}

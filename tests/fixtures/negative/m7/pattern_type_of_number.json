@@ -1,0 +1,10 @@
+{
+  "id": "pattern_type_of_number",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "'is' with a type for anything but a union",
+  "expectedReason": "type tests need a union"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "union_by_hand",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "base classes and interfaces",
+  "expectedReason": "unions without a declaration"
+}

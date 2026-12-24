@@ -1,0 +1,10 @@
+{
+  "id": "union_as_text",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "a value of type 'Pet' in an interpolated string",
+  "expectedReason": "would write the name of the type"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "pattern_type_of_object",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "a pattern for a value of type 'int[]?'; it must be an integer, char, bool, enum, string or union",
+  "expectedReason": "objects are only compared with null"
+}

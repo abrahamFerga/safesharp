@@ -1,0 +1,10 @@
+{
+  "id": "union_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "local 'a' of type 'Pet[]?' in this form",
+  "expectedReason": "elements of a new array would be empty unions"
+}

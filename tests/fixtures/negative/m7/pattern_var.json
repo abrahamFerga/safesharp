@@ -1,0 +1,10 @@
+{
+  "id": "pattern_var",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "C# syntax 'VarPattern'",
+  "expectedReason": "var patterns"
+}

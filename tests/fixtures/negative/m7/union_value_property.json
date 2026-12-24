@@ -1,0 +1,10 @@
+{
+  "id": "union_value_property",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "type 'object'",
+  "expectedReason": "shows the box"
+}

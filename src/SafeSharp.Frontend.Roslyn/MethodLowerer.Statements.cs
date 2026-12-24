@@ -399,74 +399,6 @@ internal sealed partial class MethodLowerer
         static bool IsVar(IForEachLoopOperation loop) => loop.Syntax is ForEachStatementSyntax { Type.IsVar: true } or ForEachVariableStatementSyntax;
     }
 
-    private void LowerSwitch(ISwitchOperation @switch)
-    {
-        var type = TypeOf(@switch.Value);
-        int mark = _open.Count;
-        var value = LowerForReading(@switch.Value);
-        LocalId[] compared = [.. _open.Skip(mark).Select(o => o.Local)]; // A string, which every way out of the comparisons ends.
-        _open.RemoveRange(mark, compared.Length);
-        var exit = NewBlock();
-        var sections = @switch.Cases.Select(c => (Case: c, Block: NewBlock())).ToArray();
-        var otherwise = sections.FirstOrDefault(s => s.Case.Clauses.Any(c => c is IDefaultCaseClauseOperation)).Block;
-        var none = otherwise is null ? NewBlock() : null;
-        otherwise ??= none!;
-        var cases = sections
-            .SelectMany(s => s.Case.Clauses.OfType<ISingleValueCaseClauseOperation>().Select(c => (c.Value.ConstantValue.Value, s.Block)))
-            .ToList();
-
-        if (@switch.Value.ConstantValue is { HasValue: true, Value: var known })
-        {
-            // Only one section is reachable, and the official compiler knows it.
-            GoTo(cases.FirstOrDefault(c => Equals(c.Value, known)).Block ?? otherwise);
-        }
-        else
-        {
-            if (type == MirType.Bool && cases.Count == 2)
-            {
-                otherwise = cases[1].Block; // There is no third value, which the official compiler knows as well.
-                cases.RemoveAt(1);
-            }
-
-            foreach (var (constant, block) in cases)
-            {
-                var next = NewBlock();
-                var matches = constant is not null ? Evaluate(MirType.Bool, new MirRvalue.Binary(MirBinaryOperator.Equal, value, Constant(constant, type)))
-                    : type.IsNullable ? Evaluate(MirType.Bool, new MirRvalue.IsNull(((MirOperand.Copy)value).Place))
-                    : new MirOperand.ConstBool(false);
-                Terminate(new MirTerminator.CondBranch(matches, block.Id, next.Id));
-                _current = next;
-            }
-
-            GoTo(otherwise);
-        }
-
-        if (none is not null)
-        {
-            _current = none;
-            Array.ForEach(compared, End);
-            GoTo(exit);
-        }
-
-        _jumpTargets.Add(new JumpTarget(exit, Continue: null, _scopes.Count));
-        foreach (var (section, block) in sections)
-        {
-            _current = block;
-            Array.ForEach(compared, End);
-            InScope(() => LowerStatements(section.Body));
-            GoTo(exit); // Never reached: C# requires a jump at the end of a section.
-
-            // C# lets other sections use these variables, but their scope here has ended.
-            foreach (var local in @switch.Locals)
-            {
-                _variables.Remove(local);
-            }
-        }
-
-        _jumpTargets.RemoveAt(_jumpTargets.Count - 1);
-        _current = exit;
-    }
-
     /// <summary>
     /// Branches on a condition. Constant operands branch unconditionally, which makes MIR reachability agree with the
     /// C# rules for end points (for example after <c>while (true)</c>). Comparison with a constant bool branches on the
@@ -483,6 +415,14 @@ internal sealed partial class MethodLowerer
             case var _ when NullTest.Find(condition) is { } test:
                 var isNull = LowerNullTest(test.Owner);
                 Terminate(new MirTerminator.CondBranch(isNull, test.IsEqual ? whenTrue : whenFalse, test.IsEqual ? whenFalse : whenTrue));
+                break;
+
+            case IIsPatternOperation { Value: var tested, Pattern: var pattern }:
+                LowerTests(tested, [(pattern, whenTrue)], whenFalse);
+                break;
+
+            case IIsTypeOperation { ValueOperand: var tested }:
+                LowerTests(tested, [(condition, whenTrue)], whenFalse);
                 break;
 
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd, OperatorMethod: null } and:

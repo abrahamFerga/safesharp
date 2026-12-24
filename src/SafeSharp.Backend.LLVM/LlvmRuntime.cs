@@ -116,6 +116,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
         Message("empty_collection", "empty collection"),
         Message("key_not_found", "key not found"),
         Message("not_a_number", "not a number"),
+        Message("unmatched_value", "unmatched value"),
         new(Allocate, [CAllocate, "out_of_memory"], $$"""
             define internal ptr @safesharp_allocate(i64 %size) {
             entry:
@@ -703,6 +704,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             MirFailure.KeyNotFound => "key_not_found",
             MirFailure.ArithmeticOverflow => "arithmetic_overflow",
             MirFailure.NotANumber => "not_a_number",
+            MirFailure.UnmatchedValue => "unmatched_value",
             _ => throw new InvalidOperationException($"Unknown failure {reason}."),
         };
         Use(name);
