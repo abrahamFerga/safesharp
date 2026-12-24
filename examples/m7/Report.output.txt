@@ -1,0 +1,8 @@
+bread..................7
+milk..................13
+eggs..................-2
+coffee..............1250
+========================
+4 names, sum 1268
+line 4: 'hello' is not a name and an amount
+line 8: 'milk x' is not a name and an amount

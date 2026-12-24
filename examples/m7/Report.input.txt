@@ -1,0 +1,9 @@
+bread 3
+milk 12
+bread 4
+hello
+eggs -2
+
+coffee 1250
+milk x
+milk 1

@@ -1,0 +1,27 @@
+class Table
+
+  int Count { get; }
+    does not change its object
+
+  void Add(string name, int amount)
+    changes its object
+    can replace or take out: Entry[]
+
+  string Write(int width)
+    does not change its object
+    can replace or take out: char[]
+
+  Table()
+    is not in the source: gives the fields their values
+
+class Program
+
+  static string? ReadLine()
+    can replace or take out: char[]
+
+  static bool TryParse(string text, out int value)
+
+  static int IndexOf(string text, char wanted)
+
+  static int Main()
+    can replace or take out: Entry[], char[]

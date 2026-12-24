@@ -29,6 +29,14 @@ static class Program
         sb.Append($"a{$"b{sb.Length}c{sb.Length}"}d{sb.Length}");
         Console.WriteLine(sb.ToString());
 
+        // Parentheses change nothing, and each branch of a condition is one string.
+        sb.Clear().Append("xy");
+        sb.Append(($"a{sb.Length}b{sb.Length}")).Append("|");
+        sb.Append(sb.Length > 1 ? $"a{sb.Length}b{sb.Length}" : $"c{sb.Length}").Append("|");
+        sb.Append($"a{sb.Length}" + ($"b{sb.Length}" + $"c{sb.Length}")).Append("|");
+        sb.AppendLine((($"{sb.Length}")));
+        Console.Write(sb.ToString());
+
         string? none = null;
         string made = "m" + sb.Length;
         long big = -9876543210;

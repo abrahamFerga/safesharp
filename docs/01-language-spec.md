@@ -67,7 +67,7 @@ Types:
 | Kind | Types | Assignment |
 | --- | --- | --- |
 | Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters with the constraint `unmanaged` | copies |
-| Text | `string`, only from literals with ASCII characters | copies |
+| Text | `string`; in M5 only from literals with ASCII characters, since M7 also created at run time | copies |
 | Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements; since M7 collections, arrays of arrays and collections, and type parameters without a constraint | moves |
 
 - Struct fields are values. So are the arguments of a type parameter with `unmanaged`. Elements of arrays are values, or objects, arrays and collections that can be null (M7). Fields of classes can have any of these types.
@@ -80,7 +80,7 @@ Members:
 
 Statements and expressions:
 - `if`, `while`, `do`, `for`, `foreach` over arrays and strings, `switch` with constants on integers, `char`, `bool`, enums and strings, `break`, `continue`, `return`.
-- All operators on numbers, `bool` and enums, conversions between them, `?:`, assignments and increments as expressions, object and array initializers, `default`, and interpolated strings as an argument of `Console.Write` and `Console.WriteLine`.
+- All operators on numbers, `bool` and enums, conversions between them, `?:`, assignments and increments as expressions, object and array initializers, `default`, and interpolated strings as an argument of `Console.Write` and `Console.WriteLine` (since M7, wherever a string can stand).
 - Conversions behave like on the pinned .NET, also where C# leaves the result unspecified (ADR-0008, ADR-0029). At run time, an unchecked conversion of a `float` or `double` to an integer type rounds toward zero; a result outside the type becomes its smallest or largest value, and NaN becomes 0. This holds for every integer type from `sbyte` to `ulong` and for `char`. .NET 10 and older gave other values for types smaller than `int`. A conversion of a constant is folded by the official compiler, and SafeSharp takes the folded value: out of range, it is error CS0221, and inside `unchecked` it gives 0 (Roslyn 5.12.0, measured).
 - Recursion. Running out of stack is outside of the equivalence contract, like running out of memory.
 
@@ -165,6 +165,18 @@ Collections of objects, arrays and collections:
 - A discard `_ = a[i];`, and a call whose result is not used, only load the object, which stays where it is. This holds for every owner in a place, and for each value of a discarded conditional expression, such as `_ = c ? a[0] : a[1];`. A method with such a discard does not change its object.
 - A reference of a type without `?` to an element is rejected (SS212), because C# does not check for `null` there and a comparison proves nothing about an element. `ref C? r = ref a[i];` works.
 - Freeing the array frees its elements. The methods of `Array` for such arrays are not supported.
+
+### M7 strings that are created at run time
+[ADR-0027](decisions/ADR-0027-runtime-strings.md) has the rules, the reasons and the exact signatures of all members.
+
+- A string is still a value: assigning, passing and storing it copies it, and the source stays usable. The native program counts the places that hold a string that it created, and frees it with the last one. Literals are not counted. Nothing in the program can observe this. All other owners still have exactly one owner.
+- `string` never holds `null`; `string?` can. Using a `string?` needs a proof or `!`, as for an object (SS212). `a ?? b` works if `a` is a `string?`. `string.IsNullOrEmpty(s)` proves that `s` is a string where it is `false`.
+- A string can be in a local, parameter, result, property, and in a field of a class. An array created with all its elements can be a `string[]`; all others are `string?[]`. A field of a struct must be a `string?`, because a struct can exist without its constructor having run (SS212).
+- Strings, and structs that contain them, are not type arguments, elements or keys of collections (SS100).
+- `+`, `+=` and interpolated strings take strings, `char`, `bool` and integers; `null` is an empty text. Enums, floating-point numbers, alignments and formats are rejected (SS100).
+- `Length`, the index, `foreach`, `==`, `!=`, `Equals`, `Substring`, `Concat`, `IsNullOrEmpty`, `ToString`, `string.Empty`, `new string(…)` from characters, `ToString()` of integers, `char` and `bool`, and `Environment.NewLine`. Members that depend on the culture are rejected (SS206). Negative numbers have `-` in every culture.
+- A string can contain characters outside of ASCII; writing it then ends the native program with `character outside of ASCII`. Literals must be ASCII (SS100).
+- `StringBuilder` of `System.Text` is an owner, like a collection. Its methods that return it lend it, so chains work, but `sb.Append(1).Append(sb.Length)` is SS202 and `sb = sb.Append(1)` is SS210. `Append` with an interpolated string appends part by part, so a hole sees what was appended before it, as in C#. `Capacity` and the overloads for other types are rejected (SS206).
 
 ## 4. Illustrative code (valid only after corresponding features pass)
 
@@ -327,8 +339,8 @@ Longer programs are in [examples/m5](../examples/m5) and [examples/m6](../exampl
 Memory safety requires bounds, null/proven initialization, arithmetic/allocation overflow and ABI checks. M1 has no explicit exception constructs and no operations requiring recoverable exceptions. A failed check ends the native program with a message and status 134, while managed execution throws ([ADR-0007](decisions/ADR-0007-arrays.md)). What the program wrote before that is the same on both targets. Characters outside of ASCII are a check of the native target only ([ADR-0011](decisions/ADR-0011-text-and-console.md)). This is a documented prototype limitation, not full equivalence for failing programs. Test positive-domain equivalence and negative failures separately. Later decide precise supported error/unwind semantics or constrain to proven non-trapping operations / explicit Result APIs. No catch, throw, finally, using, async cancellation or unwinding until designed. Abrupt process termination may rely on OS reclamation; no claim drops execute on termination. Normal scope exits/return must clean up.
 
 ## 6. Deferred features and rationale
-Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values and strings, destructors, pattern matching and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
+Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values, destructors, pattern matching and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): other generic constraints, Option<T>/Result<T,E>, closed sum representations in C#, strings created at run time or an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): other generic constraints, Option<T>/Result<T,E>, closed sum representations in C#, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.

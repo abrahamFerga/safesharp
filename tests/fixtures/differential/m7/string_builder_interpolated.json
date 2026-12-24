@@ -3,7 +3,7 @@
   "stage": "M7",
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
-  "expectedExitCode": 85,
-  "expectedOutput": "xya3b5\r\nxya3b5a6b6\r\nxyab3c3d8\r\nm9|-9876543210|200|c|True|{}|m9m9|7|18446744073709551615|-5endm9\r\n\r\nconstant\r\n#1: firstm9 12\r\n#2: second1 27\r\n(-1, True)2#\r\nm9|-9876543210|200|c|True|{}|m9m9|7|18446744073709551615|-5endm9\r\n\r\nconstant<oldnewnew>last\r\nm9!12\r\nlast0n1n3m9\r\n",
+  "expectedExitCode": 89,
+  "expectedOutput": "xya3b5\r\nxya3b5a6b6\r\nxyab3c3d8\r\nxya3b5|a7b7|a13b16c19|22\r\nm25|-9876543210|200|c|True|{}|m25m25|7|18446744073709551615|-5endm25\r\n\r\nconstant\r\n#1: firstm25 13\r\n#2: second1 28\r\n(-1, True)2#\r\nm25|-9876543210|200|c|True|{}|m25m25|7|18446744073709551615|-5endm25\r\n\r\nconstant<oldnewnew>last\r\nm25!12\r\nlast0n1n3m25\r\n",
   "expectedReason": "an interpolated string is appended part by part, so a hole sees what was appended before it"
 }
