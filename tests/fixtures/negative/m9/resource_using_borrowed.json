@@ -1,0 +1,9 @@
+{
+  "id": "resource_using_borrowed",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 10,
+  "expectedReason": "the caller still has the file and closes it"
+}

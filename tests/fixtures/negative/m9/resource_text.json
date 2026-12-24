@@ -1,0 +1,9 @@
+{
+  "id": "resource_text",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 9,
+  "expectedReason": "its text would be the name of its type"
+}

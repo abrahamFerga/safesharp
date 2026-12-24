@@ -1,0 +1,9 @@
+{
+  "id": "resource_not_closed_on_early_return",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS214",
+  "diagnosticLine": 8,
+  "expectedReason": "the compiler does not know that there is nothing to close where the variable is null"
+}

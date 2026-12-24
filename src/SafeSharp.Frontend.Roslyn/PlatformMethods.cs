@@ -39,6 +39,15 @@ internal enum PlatformMethod
 
     /// <inheritdoc cref="AreEqual"/>
     IsLess,
+
+    /// <summary>Only for the library itself, see <c>SafeSharp.Library.Files</c>.</summary>
+    OpenFile,
+
+    /// <inheritdoc cref="OpenFile"/>
+    ReadFile,
+
+    /// <inheritdoc cref="OpenFile"/>
+    WriteFile,
 }
 
 /// <summary>

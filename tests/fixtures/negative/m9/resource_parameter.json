@@ -1,0 +1,10 @@
+{
+  "id": "resource_parameter",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "expectedReason": "nothing in the method could close it",
+  "diagnosticConstruct": "parameter 'file' without 'in' or 'ref', because a resource can only be in a variable of the method that closes it"
+}

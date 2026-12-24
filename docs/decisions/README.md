@@ -35,6 +35,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0033](ADR-0033-collections-of-strings.md) | `Console.ReadLine`; strings as type arguments, in collections and as keys |
 | [ADR-0034](ADR-0034-interfaces.md) | Interfaces as constraints, with declared contracts |
 | [ADR-0035](ADR-0035-apis-and-benchmarks.md) | Programs that serve requests (files, sockets, threads, HTTP), and benchmarks against .NET, Native AOT and Rust; the order of the work after v0.1 (accepted, not implemented) |
+| [ADR-0036](ADR-0036-resources-and-files.md) | Resources that `using` closes, and files |
 | [ADR-0039](ADR-0039-patterns.md) | Patterns, `switch` expressions, and unions as implemented |
 | [ADR-0040](ADR-0040-output-buffer.md) | One system call for each `Console.Write` |
 
@@ -44,7 +45,6 @@ Planned ADRs have their numbers, so that sessions that work at the same time do 
 | Number | Subject | Work package in docs/DIRECTION.md |
 | --- | --- | --- |
 | ADR-0030 | Kinds of types: Copy, Share and Move; structs, tuples and unions with owners | after v0.1, in the other lane (ADR-0035) |
-| ADR-0036 | Resources that must be closed, and files | WP-20 of ADR-0035 |
 | ADR-0037 | Sockets | WP-21 of ADR-0035 |
 | ADR-0038 | Threads, and what they can share | WP-23 of ADR-0035 |
 

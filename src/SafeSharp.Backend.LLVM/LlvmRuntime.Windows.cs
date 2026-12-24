@@ -36,6 +36,20 @@ internal sealed partial class LlvmRuntime
     private const string CStandardHandle = "c_standard_handle";
     private const string CWriteFile = "c_write_file";
     private const string CSystemError = "c_system_error";
+    private const string CCreateFile = "c_create_file";
+    private const string CReadFile = "c_read_file";
+    private const string CCloseHandle = "c_close_handle";
+    private const string CLastError = "c_last_error";
+
+    /// <summary><c>GENERIC_READ</c>, <c>GENERIC_WRITE</c>, <c>CREATE_ALWAYS</c>, <c>OPEN_EXISTING</c>, <c>FILE_ATTRIBUTE_NORMAL</c>.</summary>
+    internal const int GenericRead = int.MinValue;
+    internal const int GenericWrite = 0x40000000;
+    internal const int CreateAlways = 2;
+    internal const int ExistingFile = 3;
+    internal const int NormalFile = 0x80;
+
+    /// <summary><c>FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE</c>.</summary>
+    internal const int ShareAll = 7;
     private const string SystemError = "system_error";
     private const string StandardHandle = "standard_handle";
     private const string OutputUsable = "output_usable";
@@ -183,5 +197,96 @@ internal sealed partial class LlvmRuntime
             """),
 
         Message(CannotRead, "cannot read the input"),
+        new(CCreateFile, [], "declare ptr @CreateFileW(ptr, i32, i32, ptr, i32, i32, ptr)"),
+        new(CReadFile, [], "declare i32 @ReadFile(ptr, ptr, i32, ptr, ptr)"),
+        new(CCloseHandle, [], "declare i32 @CloseHandle(ptr)"),
+        new(CLastError, [], "declare i32 @GetLastError()"),
+
+        // ADR-0036: as FileStream of .NET with FileShare.ReadWrite | FileShare.Delete. A folder gives ERROR_ACCESS_DENIED. No valid
+        // handle is zero or negative.
+        new(OpenFile, [CheckPath, CCreateFile, CLastError], $$"""
+            define internal i64 @safesharp_open_file({{ArrayType}} %path, i1 %is_new) {
+            entry:
+              %name = call ptr @safesharp_check_path({{ArrayType}} %path)
+              %access = select i1 %is_new, i32 {{GenericWrite}}, i32 {{GenericRead}}
+              %disposition = select i1 %is_new, i32 {{CreateAlways}}, i32 {{ExistingFile}}
+              %handle = call ptr @CreateFileW(ptr %name, i32 %access, i32 {{ShareAll}}, ptr null, i32 %disposition, i32 {{NormalFile}}, ptr null)
+              %address = ptrtoint ptr %handle to i64
+              %opened = icmp sgt i64 %address, 0
+              br i1 %opened, label %done, label %failed
+            done:
+              ret i64 %address
+            failed:
+              %code = call i32 @GetLastError()
+              %wide = zext i32 %code to i64
+              %result = sub i64 0, %wide
+              ret i64 %result
+            }
+            """),
+
+        // A pipe whose other end is closed is at its end, as on .NET.
+        new(ReadFile, [CheckSlice, CReadFile, CLastError], $$"""
+            define internal i32 @safesharp_read_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
+            entry:
+              %received = alloca i32
+              store i32 0, ptr %received
+              %bytes = extractvalue {{ArrayType}} %buffer, 0
+              %length = extractvalue {{ArrayType}} %buffer, 1
+              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
+              %target = getelementptr i8, ptr %bytes, i32 %start
+              %file = inttoptr i64 %handle to ptr
+              %succeeded = call i32 @ReadFile(ptr %file, ptr %target, i32 %count, ptr %received, ptr null)
+              %failed = icmp eq i32 %succeeded, 0
+              br i1 %failed, label %error, label %done
+            error:
+              %code = call i32 @GetLastError()
+              %ended = icmp eq i32 %code, {{BrokenPipeError}}
+              br i1 %ended, label %end, label %refused
+            refused:
+              %negated = sub i32 0, %code
+              ret i32 %negated
+            end:
+              ret i32 0
+            done:
+              %result = load i32, ptr %received
+              ret i32 %result
+            }
+            """),
+        new(WriteFile, [CheckSlice, CWriteFile, CLastError], $$"""
+            define internal i32 @safesharp_write_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
+            entry:
+              %written = alloca i32
+              store i32 0, ptr %written
+              %bytes = extractvalue {{ArrayType}} %buffer, 0
+              %length = extractvalue {{ArrayType}} %buffer, 1
+              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
+              %source = getelementptr i8, ptr %bytes, i32 %start
+              %file = inttoptr i64 %handle to ptr
+              %succeeded = call i32 @WriteFile(ptr %file, ptr %source, i32 %count, ptr %written, ptr null)
+              %failed = icmp eq i32 %succeeded, 0
+              br i1 %failed, label %error, label %done
+            error:
+              %code = call i32 @GetLastError()
+              %negated = sub i32 0, %code
+              ret i32 %negated
+            done:
+              %result = load i32, ptr %written
+              ret i32 %result
+            }
+            """),
+        new(CloseFile, [CCloseHandle], """
+            define internal void @safesharp_close_file(ptr %resource) {
+            entry:
+              %missing = icmp eq ptr %resource, null
+              br i1 %missing, label %done, label %close
+            close:
+              %handle = load i64, ptr %resource
+              %file = inttoptr i64 %handle to ptr
+              %ignored = call i32 @CloseHandle(ptr %file)
+              br label %done
+            done:
+              ret void
+            }
+            """),
     ];
 }

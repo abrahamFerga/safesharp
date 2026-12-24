@@ -18,6 +18,14 @@ internal sealed partial class MethodLowerer
             case IEmptyOperation:
                 break;
 
+            case IUsingDeclarationOperation @using:
+                LowerStatement(@using.DeclarationGroup);
+                break;
+
+            case IUsingOperation @using:
+                InScope(() => LowerStatements([@using.Resources, @using.Body]));
+                break;
+
             case IVariableDeclarationGroupOperation group:
                 foreach (var declarator in group.Declarations.SelectMany(d => d.Declarators).Where(d => !d.Symbol.IsConst))
                 {
@@ -87,6 +95,11 @@ internal sealed partial class MethodLowerer
         var value = declarator.Initializer?.Value;
         var type = TypeOf(symbol, value);
         bool isLent = _effects.IsLentLocal(symbol);
+        if (symbol.IsUsing && isLent)
+        {
+            Report(DiagnosticCodes.MoveOutOfBorrow, $"'{symbol.Name}' would only borrow its object, and 'using' would close it for the one who has it", value!);
+        }
+
         if (symbol.RefKind != RefKind.None || isLent)
         {
             int mark = _open.Count;
@@ -119,6 +132,11 @@ internal sealed partial class MethodLowerer
         if (value is not null)
         {
             Assign(local, new MirRvalue.Use(LowerValue(value, type)), SpanOf(declarator));
+        }
+
+        if (symbol.IsUsing)
+        {
+            _closed.Add(local.Root, SpanOf(declarator));
         }
     }
 

@@ -206,11 +206,21 @@ docs/STATUS.md is the summary. Its "Results" and "Independent review" and the im
 - The JSON tool of v0.1 reads its lines from a class `Input`, so that the API can give it a text. DIRECTION.md puts this package after the release of v0.1; the goal of 2026-12-24 asks to go on.
 
 ## Independent review before v0.1
-A separate agent tested the compiler of `af1884c` without seeing how it was made. It ran natively at -O0 and -O3 against .NET, on Linux only: about 16,000 combinations of a use and an effect, 33 random programs, 50 cases with pairs, and 15,000 inputs for JsonFormat. It found no wrong result, no memory error and no program that was accepted wrongly.
+A separate agent tested the compiler of `af1884c` without seeing how it was made. It ran natively at -O0 and -O3 against .NET, on Linux only: about 16,000 combinations of a use and an effect (the ones that SafeSharp accepts were run), 33 random programs, 50 cases with pairs, and 15,000 inputs for JsonFormat. It found no wrong result, no memory error and no program that was accepted wrongly.
 
 - **One defect, corrected:** SS900 for valid code. A `switch` expression without `_` has a way out that no value can take. If an object was lent while the expression ran, and the expression called something that replaces such objects, that way ended the reference before the hold that needs it. The verifier refused the program, as it should. Now the hold ends on that way too (`switch_expression_during_loan`).
 - docs/contracts.md now says that the command takes several files, and in which order.
 - Not covered by the review: Windows, interfaces (ADR-0034), random programs over several files, and 32 of its 125 effects.
+
+## Results on af1884c
+CI run 51558677723 passed on both hosts. Linux: 1,443 unit tests passed; 2,503 integration tests passed and 79 were skipped, of 2,582. Windows: 1,443 unit tests passed; 2,319 integration tests passed and 263 were skipped, of 2,582.
+
+## WP-20: resources and files (ADR-0036)
+- `FileReader` and `FileWriter`, with one implementation for each target. `using` closes them at the same point as on .NET. SS214 reports every place where the compiler would have to free one.
+- MIR has a statement `close` and two operations for files. The verifier refuses to free a resource in any other way, and to put one into anything else. That needs no analysis, so an error in the ownership analysis cannot leave a file open unnoticed.
+- What Linux does with a path differs from .NET, which removes `..` from the text first. The library does it as .NET does.
+- Checks on Linux: 314 paths, 300 of them random, with the same output and the same files as on .NET at -O0 and -O3, and no error or open file under valgrind; `FileTests` with every way out of a block 6,000 times; 27 ways to misuse a resource; hand-written MIR for each rule. The tests ran as root, so a file without permission was not tested.
+- Not yet: the independent review. Windows only runs in CI.
 
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.

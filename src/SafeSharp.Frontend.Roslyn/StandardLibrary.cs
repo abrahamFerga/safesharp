@@ -53,7 +53,7 @@ internal sealed class StandardLibrary
         Effects = new ProgramEffects(compilation, Bodies, isLibrary: true);
         _public = Types
             .Where(t => t.DeclaredAccessibility == Accessibility.Public)
-            .SelectMany(t => t.GetMembers().Where(m => m.DeclaredAccessibility == Accessibility.Public && !ShowsBox(m)).Prepend(t))
+            .SelectMany(t => t.GetMembers().Where(m => m.DeclaredAccessibility == Accessibility.Public && !ShowsBox(m) && !IsClose(m)).Prepend(t))
             .ToDictionary(SignatureOf);
         AnyValue = Types.Single(t => t.Name == nameof(AnyValue));
         _failures = Types.Single(t => t.Name == "Failure").GetMembers().OfType<IMethodSymbol>()
@@ -62,6 +62,12 @@ internal sealed class StandardLibrary
 
     /// <summary>What C# generates for every union, of type <c>object</c>.</summary>
     private static bool ShowsBox(ISymbol member) => member is { ContainingType.IsUnion: true, Name: "Value" or "get_Value" };
+
+    /// <summary>
+    /// A program cannot call it, because the object would still be there afterwards, see ADR-0036. The library only declares it to say
+    /// that a class is a resource.
+    /// </summary>
+    private static bool IsClose(ISymbol member) => member.Name == nameof(IDisposable.Dispose) && SubsetTypes.IsResource(member.ContainingType);
 
     public static StandardLibrary Instance => Loaded.Value;
 
@@ -198,7 +204,7 @@ internal sealed class StandardLibrary
 
     /// <summary>What the compiler does instead of calling a method of the library itself, or null.</summary>
     public static PlatformMethod? FindIntrinsic(IMethodSymbol method) =>
-        Contains(method) && (method.ContainingType.Name is "Values" or "Input" || method is { Name: "Seed", ContainingType.Name: "TextHash" })
+        Contains(method) && (method.ContainingType.Name is "Values" or "Input" or "Files" || method is { Name: "Seed", ContainingType.Name: "TextHash" })
             ? Enum.Parse<PlatformMethod>(method.Name)
             : null;
 

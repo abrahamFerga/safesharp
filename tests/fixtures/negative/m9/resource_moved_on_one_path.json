@@ -1,0 +1,9 @@
+{
+  "id": "resource_moved_on_one_path",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS214",
+  "diagnosticLine": 10,
+  "expectedReason": "nothing would close the file"
+}

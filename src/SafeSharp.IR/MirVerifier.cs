@@ -151,11 +151,20 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: type parameter in a program that is not generic");
                 }
 
+                if (type.IsResource && (type.IsStruct || type.Fields is not [{ Type.Kind: MirTypeKind.Int64 }, ..]))
+                {
+                    Errors.Add($"{type.Name}: a resource without a handle as its first field");
+                }
+
                 foreach (var field in type.Fields)
                 {
                     if (type.IsStruct ? !IsField(field.Type) : !IsValue(field.Type))
                     {
                         Errors.Add($"{type.Name}: field {field.Name} has invalid type {field.Type}");
+                    }
+                    else if (_shares.IsResource(field.Type))
+                    {
+                        Errors.Add($"{type.Name}: field {field.Name} is a resource");
                     }
                 }
             }
@@ -201,9 +210,9 @@ public static class MirVerifier
         };
 
         /// <summary>
-        /// A type of array elements. Only strings have none that is zero.
+        /// A type of array elements. Only strings have none that is zero. A resource is not a part of anything, see ADR-0036.
         /// </summary>
-        private bool IsElement(MirType? type) => StartsAsZero(type) || type == MirType.String;
+        private bool IsElement(MirType? type) => (StartsAsZero(type) && !_shares.IsResource(type!)) || type == MirType.String;
 
         /// <summary>
         /// A type of the elements of an array that is created without values. They start as zero, so they are values that can be
@@ -268,6 +277,11 @@ public static class MirVerifier
                     Errors.Add($"{method.Name}: local {local.Id} has invalid type {local.Type}");
                 }
 
+                if (local.Kind == MirLocalKind.Parameter && _shares.IsResource(local.Type))
+                {
+                    Errors.Add($"{method.Name}: parameter {local.Id} is a resource, which the method could only return");
+                }
+
                 if (local.IsScoped && !(local.Kind == MirLocalKind.Parameter && local.Type.IsReference))
                 {
                     Errors.Add($"{method.Name}: local {local.Id} is scoped, but not a reference parameter");
@@ -321,7 +335,13 @@ public static class MirVerifier
 
                             break;
                         case MirStatement.Replace replace:
-                            Expect(where, "replacement", TypeOfTarget(method, where, replace.Destination, isReplaced: true), TypeOf(method, where, replace.Value));
+                            var replaced = TypeOfTarget(method, where, replace.Destination, isReplaced: true);
+                            Expect(where, "replacement", replaced, TypeOf(method, where, replace.Value));
+                            if (isElaborated && replaced is not null && _shares.IsResource(replaced))
+                            {
+                                Errors.Add($"{where}: replaces a resource in {replace.Destination} without closing it");
+                            }
+
                             break;
                         case MirStatement.Check check:
                             TypeOf(method, where, check.Place);
@@ -353,7 +373,10 @@ public static class MirVerifier
                         case MirStatement.WriteLineEnd:
                             break;
                         case MirStatement.Drop drop when isElaborated:
-                            Require(method, where, drop.Owner, _shares.IsReleased, "an owner or a string");
+                            Require(method, where, drop.Owner, t => _shares.IsReleased(t) && !_shares.IsResource(t), "an owner that is not a resource, or a string");
+                            break;
+                        case MirStatement.Close close:
+                            Require(method, where, close.Owner, _shares.IsResource, "a resource");
                             break;
                         case MirStatement.StorageDead dead when isElaborated:
                             Require(method, where, dead.Local, t => t.IsLoan, "a reference");
@@ -650,7 +673,7 @@ public static class MirVerifier
 
                 case MirRvalue.AllocateArray allocate:
                     Expect(where, "array length", MirType.Int32, TypeOf(method, where, allocate.Length, Use.Read));
-                    if (StartsAsZero(allocate.Element))
+                    if (StartsAsZero(allocate.Element) && IsElement(allocate.Element))
                     {
                         return MirType.Array(allocate.Element);
                     }
@@ -685,6 +708,22 @@ public static class MirVerifier
 
                 case MirRvalue.RandomSeed:
                     return MirType.UInt64;
+
+                case MirRvalue.OpenFile open:
+                    Expect(where, "path of a file", MirType.Array(MirType.Byte), TypeOf(method, where, open.Path));
+                    return MirType.Int64;
+
+                case MirRvalue.Transfer transfer:
+                    Expect(where, "handle", MirType.Int64, TypeOf(method, where, transfer.Handle, Use.Read));
+                    Expect(where, "buffer", MirType.Array(MirType.Byte), TypeOf(method, where, transfer.Buffer));
+                    Expect(where, "start", MirType.Int32, TypeOf(method, where, transfer.Start, Use.Read));
+                    Expect(where, "number of bytes", MirType.Int32, TypeOf(method, where, transfer.Count, Use.Read));
+                    if (!transfer.IsWrite && !IsMutable(method, transfer.Buffer))
+                    {
+                        Errors.Add($"{where}: reads into {transfer.Buffer}, which cannot be changed");
+                    }
+
+                    return MirType.Int32;
 
                 case MirRvalue.Borrow borrow:
                     if (TypeOf(method, where, borrow.Place) is not { } referent)
@@ -1040,6 +1079,8 @@ public static class MirVerifier
                 MirRvalue.Hold hold => Read(hold.Place),
                 MirRvalue.Take take => Read(take.Place),
                 MirRvalue.IsNull test => Read(test.Place),
+                MirRvalue.OpenFile open => Read(open.Path),
+                MirRvalue.Transfer transfer => ReadAll([transfer.Handle, transfer.Start, transfer.Count]).Concat(Read(transfer.Buffer)),
                 MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.LendNull => [],
                 _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
             };
@@ -1051,7 +1092,7 @@ public static class MirVerifier
                 MirStatement.Check check => Read(check.Place),
                 MirStatement.Rebind rebind => Read(rebind.Place),
                 MirStatement.Write write => ReadAll(write.Values),
-                MirStatement.StorageDead or MirStatement.Drop or MirStatement.WriteLineEnd => [],
+                MirStatement.StorageDead or MirStatement.Drop or MirStatement.Close or MirStatement.WriteLineEnd => [],
                 _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}."),
             });
             return statements.Concat(block.Terminator switch

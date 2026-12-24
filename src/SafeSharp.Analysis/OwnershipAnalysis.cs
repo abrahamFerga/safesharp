@@ -34,10 +34,11 @@ public static class OwnershipAnalysis
     /// <param name="Live">Owns an object, or has a share of a string, on every path.</param>
     /// <param name="Partial">Not live, but live on some path into an earlier join.</param>
     /// <param name="MovedAt">The first move in source order that can reach this point.</param>
-    private readonly record struct OwnerState(bool Live, bool Partial = false, SourceSpan? MovedAt = null)
+    /// <param name="Opened">For a resource that is live on some path: the first assignment that can have stored it.</param>
+    private readonly record struct OwnerState(bool Live, bool Partial = false, SourceSpan? MovedAt = null, SourceSpan? Opened = null)
     {
         public static OwnerState Join(OwnerState a, OwnerState b) => a.Live && b.Live
-            ? a
+            ? a with { Opened = First(a.Opened, b.Opened) }
             : new OwnerState(Live: false, a.Live || b.Live || a.Partial || b.Partial, First(a.MovedAt, b.MovedAt));
     }
 
@@ -93,6 +94,9 @@ public static class OwnershipAnalysis
 
         /// <summary>The moves out of references that were reported, because several ways out of a method can miss one value.</summary>
         private readonly HashSet<SourceSpan> _reportedMoves = [];
+
+        /// <summary>Where the resources that were reported came from.</summary>
+        private readonly HashSet<SourceSpan> _reportedOpen = [];
 
         /// <summary>Receives the elaborated statements. Null while iterating, when nothing is reported either.</summary>
         private List<MirStatement>? _output;
@@ -214,13 +218,27 @@ public static class OwnershipAnalysis
             State[] atEntry,
             List<MirBlock> blocks)
         {
-            MirStatement[] DropsFor(BlockId successor) => ReferenceEquals(_state, atEntry[successor.Index].Owners) ? [] :
-            [
-                .. _state
-                    .Where(s => s.Value.Live && shares.IsReleased(method.Locals[s.Key].Type) && !atEntry[successor.Index].Owners.GetValueOrDefault(s.Key).Live)
-                    .Reverse()
-                    .Select(s => new MirStatement.Drop(new LocalId(s.Key))),
-            ];
+            MirStatement[] DropsFor(BlockId successor)
+            {
+                if (ReferenceEquals(_state, atEntry[successor.Index].Owners))
+                {
+                    return [];
+                }
+
+                LocalId[] dropped =
+                [
+                    .. _state
+                        .Where(s => s.Value.Live && shares.IsReleased(method.Locals[s.Key].Type) && !atEntry[successor.Index].Owners.GetValueOrDefault(s.Key).Live)
+                        .Reverse()
+                        .Select(s => new LocalId(s.Key)),
+                ];
+                foreach (var owner in dropped)
+                {
+                    RequireNoResource(owner);
+                }
+
+                return [.. dropped.Select(d => new MirStatement.Drop(d))];
+            }
 
             BlockId Redirect(BlockId successor)
             {
@@ -264,6 +282,11 @@ public static class OwnershipAnalysis
                     case MirStatement.Replace replace:
                         Visit(replace.Value, replace.Span);
                         Write(replace.Destination, replace.Span);
+                        if (_output is not null && replace.Value is MirOperand.Move { Source: var stored } && shares.IsResource(method.Locals[stored.Index].Type))
+                        {
+                            ReportOpen(replace.Span, "is stored where another one can be, which the program would no longer close; return it instead");
+                        }
+
                         _output?.Add(replace);
                         break;
 
@@ -287,9 +310,24 @@ public static class OwnershipAnalysis
                         _output?.Add(dead);
                         break;
 
+                    case MirStatement.Close close:
+                        if (_state.GetValueOrDefault(close.Owner.Index) is { Live: false, MovedAt: { } moved } && _output is not null && _reportedMoves.Add(moved))
+                        {
+                            string name = method.Locals[close.Owner.Index].Name ?? $"{close.Owner}";
+                            Report(DiagnosticCodes.UseAfterMove, $"'{name}' gives its object away, but 'using' closes it at the end of the block; declare the variable without 'using' to give it away", moved);
+                        }
+                        else
+                        {
+                            Move(close.Owner, close.Span);
+                        }
+
+                        _output?.Add(close);
+                        break;
+
                     case MirStatement.StorageDead dead:
                         if (_state.GetValueOrDefault(dead.Local.Index).Live)
                         {
+                            RequireNoResource(dead.Local);
                             _output?.Add(new MirStatement.Drop(dead.Local));
                         }
 
@@ -455,6 +493,15 @@ public static class OwnershipAnalysis
                 case MirRvalue.Unwrap unwrap:
                     Move(unwrap.Source, span);
                     break;
+                case MirRvalue.OpenFile open:
+                    CheckUse(open.Path, span);
+                    break;
+                case MirRvalue.Transfer transfer:
+                    Visit(transfer.Handle, span);
+                    Visit(transfer.Start, span);
+                    Visit(transfer.Count, span);
+                    CheckUse(transfer.Buffer, span);
+                    break;
                 case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull:
                     break;
                 default:
@@ -504,11 +551,30 @@ public static class OwnershipAnalysis
                 // The value was already evaluated, so nothing needs the previous object any more.
                 if (_state.GetValueOrDefault(root.Index).Live)
                 {
+                    RequireNoResource(root);
                     _output?.Add(new MirStatement.Drop(root));
                 }
 
-                _state = _state.SetItem(root.Index, new OwnerState(Live: true));
+                _state = _state.SetItem(root.Index, new OwnerState(Live: true, Opened: shares.IsResource(method.Locals[root.Index].Type) ? span : null));
                 ForgetHolder(root);
+            }
+        }
+
+        /// <summary>Where this analysis would free the object of a local. It never does so with a resource, see ADR-0036.</summary>
+        private void RequireNoResource(LocalId owner)
+        {
+            if (_output is not null && shares.IsResource(method.Locals[owner.Index].Type))
+            {
+                ReportOpen(_state[owner.Index].Opened, "is not closed on every path; declare a variable for it with 'using var', or return it");
+            }
+        }
+
+        /// <summary>Reports each resource once, because several ways out of a method can miss it.</summary>
+        private void ReportOpen(SourceSpan? opened, string problem)
+        {
+            if (opened is null || _reportedOpen.Add(opened))
+            {
+                Report(DiagnosticCodes.OpenResource, $"the resource {problem}", opened);
             }
         }
 

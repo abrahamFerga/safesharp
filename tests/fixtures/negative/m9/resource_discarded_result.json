@@ -1,0 +1,9 @@
+{
+  "id": "resource_discarded_result",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS214",
+  "diagnosticLine": 8,
+  "expectedReason": "nothing would close the file"
+}

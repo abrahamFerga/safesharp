@@ -1,0 +1,10 @@
+{
+  "id": "resource_using_expression",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "expectedReason": "nothing could use the file",
+  "diagnosticConstruct": "'using' without a variable"
+}

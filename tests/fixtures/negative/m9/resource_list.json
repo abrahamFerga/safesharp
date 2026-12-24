@@ -1,0 +1,10 @@
+{
+  "id": "resource_list",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "expectedReason": "freeing the list would not close the files",
+  "diagnosticConstruct": "type 'List<FileReader>'; the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these"
+}

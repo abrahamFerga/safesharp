@@ -1,0 +1,10 @@
+{
+  "id": "resource_switch",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "expectedReason": "a file has no value to compare",
+  "diagnosticConstruct": "'switch' on an object of type 'SafeSharp.FileReader'; use 'if' to compare it with null"
+}

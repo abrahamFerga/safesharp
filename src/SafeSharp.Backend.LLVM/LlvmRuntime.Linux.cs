@@ -24,6 +24,10 @@ internal sealed partial class LlvmRuntime
     private const string WaitForOutput = "wait_for_output";
     private const string ErrorNumber = "error_number";
     private const string CPoll = "c_poll";
+    private const string COpen = "c_open";
+    private const string CClose = "c_close";
+    private const string CLock = "c_lock";
+    private const string CTruncate = "c_truncate";
 
     /// <summary><c>EINTR</c>: a signal interrupted the call before it did anything.</summary>
     internal const int Interrupted = 4;
@@ -42,6 +46,22 @@ internal sealed partial class LlvmRuntime
 
     /// <summary><c>SIG_IGN</c>, a handler that is the address 1.</summary>
     internal const int IgnoreSignal = 1;
+
+    /// <summary><c>EISDIR</c>, <c>EINVAL</c>.</summary>
+    internal const int IsFolder = 21;
+    internal const int InvalidArgument = 22;
+
+    /// <summary><c>O_RDONLY | O_CLOEXEC</c>: programs that this one starts do not get the file.</summary>
+    internal const int OpenExisting = 0x80000;
+
+    /// <summary><c>O_WRONLY | O_CREAT | O_CLOEXEC</c>. Without <c>O_TRUNC</c>, because the lock comes first.</summary>
+    internal const int OpenNew = 0x80041;
+
+    /// <summary>The permissions of a new file, <c>0666</c>, from which the system takes those that the user does not want.</summary>
+    internal const int NewFileMode = 438;
+
+    /// <summary><c>LOCK_SH | LOCK_NB</c>.</summary>
+    internal const int SharedLock = 5;
 
     /// <summary><c>struct pollfd</c>: the descriptor, the events to wait for, and those that occurred.</summary>
     internal const string PollRequest = "{ i32, i16, i16 }";
@@ -274,6 +294,145 @@ internal sealed partial class LlvmRuntime
               br label %ready
             ready:
               ret i1 true
+            }
+            """),
+
+        new(COpen, [], "declare i32 @open(ptr, i32, ...)"),
+        new(CClose, [], "declare i32 @close(i32)"),
+        new(CLock, [], "declare i32 @flock(i32, i32)"),
+        new(CTruncate, [], "declare i32 @ftruncate(i32, i64)"),
+
+        // ADR-0036: as FileStream of .NET. A folder can be opened for reading, so a read of nothing tells it apart: EISDIR. Then
+        // a shared lock, which only fails if another program has the file for itself. Any other error of the lock is ignored.
+        // Only now the file loses what it had; something that has no length, such as a pipe, gives EINVAL, which is ignored too.
+        // The handle is one more than the descriptor. Close does nothing for zero.
+        new(OpenFile, [CheckPath, COpen, CRead, CLock, CTruncate, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+            define internal i64 @safesharp_open_file({{ArrayType}} %path, i1 %is_new) {
+            entry:
+              %nothing = alloca i8
+              %name = call ptr @safesharp_check_path({{ArrayType}} %path)
+              %flags = select i1 %is_new, i32 {{OpenNew}}, i32 {{OpenExisting}}
+              br label %open
+            open:
+              %descriptor = call i32 (ptr, i32, ...) @open(ptr %name, i32 %flags, i32 {{NewFileMode}})
+              %opened = icmp sge i32 %descriptor, 0
+              br i1 %opened, label %check, label %not_opened
+            not_opened:
+              %open_error = call i32 @safesharp_error_number()
+              %interrupted = icmp eq i32 %open_error, {{Interrupted}}
+              br i1 %interrupted, label %open, label %failed
+            check:
+              br i1 %is_new, label %lock, label %probe
+            probe:
+              %probed = call i64 @read(i32 %descriptor, ptr %nothing, i64 0)
+              %readable = icmp sge i64 %probed, 0
+              br i1 %readable, label %lock, label %unreadable
+            unreadable:
+              %probe_error = call i32 @safesharp_error_number()
+              %folder = icmp eq i32 %probe_error, {{IsFolder}}
+              br i1 %folder, label %refused, label %lock
+            lock:
+              %locked = call i32 @flock(i32 %descriptor, i32 {{SharedLock}})
+              %lock_free = icmp eq i32 %locked, 0
+              br i1 %lock_free, label %empty, label %not_locked
+            not_locked:
+              %lock_error = call i32 @safesharp_error_number()
+              %taken = icmp eq i32 %lock_error, {{TryAgain}}
+              br i1 %taken, label %refused, label %empty
+            empty:
+              br i1 %is_new, label %truncate, label %done
+            truncate:
+              %truncated = call i32 @ftruncate(i32 %descriptor, i64 0)
+              %truncated_ok = icmp eq i32 %truncated, 0
+              br i1 %truncated_ok, label %done, label %not_truncated
+            not_truncated:
+              %truncate_error = call i32 @safesharp_error_number()
+              %no_length = icmp eq i32 %truncate_error, {{InvalidArgument}}
+              br i1 %no_length, label %done, label %refused
+            refused:
+              %refusal = phi i32 [ %probe_error, %unreadable ], [ %lock_error, %not_locked ], [ %truncate_error, %not_truncated ]
+              %closed = call i32 @close(i32 %descriptor)
+              br label %failed
+            failed:
+              %code = phi i32 [ %open_error, %not_opened ], [ %refusal, %refused ]
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              %wide = sext i32 %descriptor to i64
+              %handle = add i64 %wide, 1
+              ret i64 %handle
+            }
+            """),
+        new(ReadFile, [CheckSlice, CRead, ErrorNumber], $$"""
+            define internal i32 @safesharp_read_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
+            entry:
+              %bytes = extractvalue {{ArrayType}} %buffer, 0
+              %length = extractvalue {{ArrayType}} %buffer, 1
+              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
+              %target = getelementptr i8, ptr %bytes, i32 %start
+              %size = zext i32 %count to i64
+              %position = sub i64 %handle, 1
+              %descriptor = trunc i64 %position to i32
+              br label %read
+            read:
+              %received = call i64 @read(i32 %descriptor, ptr %target, i64 %size)
+              %succeeded = icmp sge i64 %received, 0
+              br i1 %succeeded, label %done, label %error
+            error:
+              %code = call i32 @safesharp_error_number()
+              %interrupted = icmp eq i32 %code, {{Interrupted}}
+              br i1 %interrupted, label %read, label %failed
+            failed:
+              %negated = sub i32 0, %code
+              ret i32 %negated
+            done:
+              %result = trunc i64 %received to i32
+              ret i32 %result
+            }
+            """),
+        new(WriteFile, [CheckSlice, CWrite, ErrorNumber], $$"""
+            define internal i32 @safesharp_write_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
+            entry:
+              %bytes = extractvalue {{ArrayType}} %buffer, 0
+              %length = extractvalue {{ArrayType}} %buffer, 1
+              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
+              %source = getelementptr i8, ptr %bytes, i32 %start
+              %size = zext i32 %count to i64
+              %position = sub i64 %handle, 1
+              %descriptor = trunc i64 %position to i32
+              br label %write
+            write:
+              %written = call i64 @write(i32 %descriptor, ptr %source, i64 %size)
+              %succeeded = icmp sge i64 %written, 0
+              br i1 %succeeded, label %done, label %error
+            error:
+              %code = call i32 @safesharp_error_number()
+              %interrupted = icmp eq i32 %code, {{Interrupted}}
+              br i1 %interrupted, label %write, label %failed
+            failed:
+              %negated = sub i32 0, %code
+              ret i32 %negated
+            done:
+              %result = trunc i64 %written to i32
+              ret i32 %result
+            }
+            """),
+
+        // Not repeated after EINTR: Linux has closed the descriptor then, and another file could have got its number.
+        new(CloseFile, [CClose], """
+            define internal void @safesharp_close_file(ptr %resource) {
+            entry:
+              %missing = icmp eq ptr %resource, null
+              br i1 %missing, label %done, label %close
+            close:
+              %handle = load i64, ptr %resource
+              %position = sub i64 %handle, 1
+              %descriptor = trunc i64 %position to i32
+              %ignored = call i32 @close(i32 %descriptor)
+              br label %done
+            done:
+              ret void
             }
             """),
 

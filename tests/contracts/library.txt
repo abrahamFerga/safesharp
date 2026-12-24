@@ -229,6 +229,45 @@ class SafeSharp.Library.Failure
 
   static void NoOptionValue()
 
+class SafeSharp.FileReader
+
+  FileReader(long handle)
+
+  static SafeSharp.FileReader? Open(string path, out SafeSharp.IoError error)
+    gives its result away
+
+  int Read(ref byte[] buffer, int start, int count, out SafeSharp.IoError error)
+    does not change its object
+    borrows 'buffer' exclusively
+
+  void Dispose()
+    does not change its object
+
+class SafeSharp.FileWriter
+
+  FileWriter(long handle)
+
+  static SafeSharp.FileWriter? Create(string path, out SafeSharp.IoError error)
+    gives its result away
+
+  bool Write(in byte[] buffer, int start, int count, out SafeSharp.IoError error)
+    does not change its object
+    borrows 'buffer' shared
+
+  void Dispose()
+    does not change its object
+
+class SafeSharp.Library.Files
+
+  static long OpenFile(in byte[] path, bool isNew)
+    borrows 'path' shared
+
+  static int ReadFile(long handle, ref byte[] buffer, int start, int count)
+    borrows 'buffer' exclusively
+
+  static int WriteFile(long handle, in byte[] buffer, int start, int count)
+    borrows 'buffer' shared
+
 class SafeSharp.Library.Growth
 
   static int Next(int length, int needed)
@@ -568,6 +607,22 @@ union SafeSharp.Option<T> where T : unmanaged
 
   readonly T Unwrap()
     does not change its struct
+
+class SafeSharp.Library.Paths
+
+  static bool IsWindows()
+
+  static byte[]? ForSystem(string path)
+    gives its result away
+
+  static byte[] Normalize(string path)
+    gives its result away
+
+  static byte[] Encode(in char[] text, int length)
+    borrows 'text' shared
+    gives its result away
+
+  static SafeSharp.IoError ErrorOf(long code)
 
 class System.Collections.Generic.Queue<T>
 

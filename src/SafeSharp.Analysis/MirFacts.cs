@@ -34,7 +34,7 @@ internal static class MirFacts
         MirStatement.Check check => [check.Place],
         MirStatement.Rebind rebind => [rebind.Place],
         MirStatement.Write write => PlacesOf(write.Values),
-        MirStatement.StorageDead or MirStatement.Drop or MirStatement.WriteLineEnd => [],
+        MirStatement.StorageDead or MirStatement.Drop or MirStatement.Close or MirStatement.WriteLineEnd => [],
         _ => throw new InvalidOperationException($"Unexpected statement {statement.GetType().Name}."),
     };
 
@@ -55,6 +55,8 @@ internal static class MirFacts
         MirRvalue.Hold hold => [hold.Place],
         MirRvalue.Take take => [take.Place],
         MirRvalue.IsNull test => [test.Place],
+        MirRvalue.OpenFile open => [open.Path],
+        MirRvalue.Transfer transfer => PlacesOf([transfer.Handle, transfer.Start, transfer.Count]).Append(transfer.Buffer),
         MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull => [],
         _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
     };

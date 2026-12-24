@@ -805,12 +805,38 @@ public static class LlvmEmitter
                     module.EmitDrop(TypeOf(drop.Owner), owner, NewRegister());
                     break;
 
+                case MirStatement.Close close:
+                    EmitClose(close.Owner);
+                    break;
+
                 case MirStatement.StorageDead:
                     break; // A reference owns nothing, so the end of its loan needs no code.
 
                 default:
                     throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}.");
             }
+        }
+
+        /// <summary>The verifier ensures that the first field is the handle. The runtime does nothing for null.</summary>
+        private void EmitClose(LocalId local)
+        {
+            var type = TypeOf(local);
+            string resource = Load(new Place(local));
+            CallRuntime(LlvmRuntime.CloseFile, $"ptr {resource}");
+            module.EmitDrop(type, resource, NewRegister());
+        }
+
+        /// <summary>The runtime compares the part of the array with its length before the system gets its address.</summary>
+        private string EmitTransfer(MirRvalue.Transfer transfer)
+        {
+            string handle = Load(transfer.Handle);
+            string buffer = Load(transfer.Buffer);
+            string start = Load(transfer.Start);
+            string count = Load(transfer.Count);
+            return CallRuntime(
+                "i32",
+                transfer.IsWrite ? LlvmRuntime.WriteFile : LlvmRuntime.ReadFile,
+                $"i64 {handle}, {LlvmRuntime.ArrayType} {buffer}, i32 {start}, i32 {count}");
         }
 
         private void EmitWrite(ImmutableArray<MirOperand> operands)
@@ -975,6 +1001,12 @@ public static class LlvmEmitter
 
                 case MirRvalue.Convert convert:
                     return EmitConversion(Load(convert.Operand), TypeOf(convert.Operand), convert.Type);
+
+                case MirRvalue.OpenFile open:
+                    return CallRuntime("i64", LlvmRuntime.OpenFile, $"{LlvmRuntime.ArrayType} {Load(open.Path)}, i1 {(open.IsNew ? "true" : "false")}");
+
+                case MirRvalue.Transfer transfer:
+                    return EmitTransfer(transfer);
 
                 case MirRvalue.RandomSeed:
                     return CallRuntime("i64", LlvmRuntime.RandomSeed, "");

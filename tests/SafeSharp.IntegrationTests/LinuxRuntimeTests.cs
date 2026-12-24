@@ -655,6 +655,10 @@ public class LinuxRuntimeTests
             ["declare void @_exit(i32)"] = "void (*const c_exit)(int) = _exit;",
             ["declare i64 @write(i32, ptr, i64)"] = "long (*const c_write)(int, const void *, unsigned long) = write;",
             ["declare i64 @read(i32, ptr, i64)"] = "long (*const c_read)(int, void *, unsigned long) = read;",
+            ["declare i32 @open(ptr, i32, ...)"] = "int (*const c_open)(const char *, int, ...) = open;",
+            ["declare i32 @close(i32)"] = "int (*const c_close)(int) = close;",
+            ["declare i32 @flock(i32, i32)"] = "int (*const c_flock)(int, int) = flock;",
+            ["declare i32 @ftruncate(i32, i64)"] = "int (*const c_ftruncate)(int, long) = ftruncate;",
             ["declare ptr @signal(i32, ptr)"] = "void (*(*const c_signal)(int, void (*)(int)))(int) = signal;",
             ["declare ptr @__errno_location()"] = "int *(*const c_errno_location)(void) = __errno_location;",
             ["declare i32 @poll(ptr, i64, i32)"] = "int (*const c_poll)(struct pollfd *, unsigned long, int) = poll;",
@@ -682,12 +686,14 @@ public class LinuxRuntimeTests
         using var directory = new TempDirectory();
         string code = directory.Write("abi.c", $$"""
             #include <errno.h>
+            #include <fcntl.h>
             #include <malloc.h>
             #include <poll.h>
             #include <pthread.h>
             #include <signal.h>
             #include <stddef.h>
             #include <stdlib.h>
+            #include <sys/file.h>
             #include <sys/random.h>
             #include <unistd.h>
 
@@ -695,6 +701,11 @@ public class LinuxRuntimeTests
 
             _Static_assert(EINTR == {{LlvmRuntime.Interrupted}}, "EINTR");
             _Static_assert(EAGAIN == {{LlvmRuntime.TryAgain}} && EWOULDBLOCK == EAGAIN, "EAGAIN");
+            _Static_assert(EISDIR == {{LlvmRuntime.IsFolder}} && EINVAL == {{LlvmRuntime.InvalidArgument}}, "EISDIR, EINVAL");
+            _Static_assert((O_RDONLY | O_CLOEXEC) == {{LlvmRuntime.OpenExisting}}, "O_RDONLY");
+            _Static_assert((O_WRONLY | O_CREAT | O_CLOEXEC) == {{LlvmRuntime.OpenNew}}, "O_WRONLY");
+            _Static_assert(0666 == {{LlvmRuntime.NewFileMode}} && (LOCK_SH | LOCK_NB) == {{LlvmRuntime.SharedLock}}, "LOCK_SH");
+            _Static_assert(ENOENT == 2 && ENOTDIR == 20 && EPERM == 1 && EBADF == 9 && EACCES == 13 && ECONNRESET == 104, "SafeSharp.Library.Paths");
             _Static_assert(POLLOUT == {{LlvmRuntime.PollOutput}}, "POLLOUT");
             _Static_assert(SIGPIPE == {{LlvmRuntime.BrokenPipeSignal}}, "SIGPIPE");
             _Static_assert(EPIPE == {{LlvmRuntime.BrokenPipe}}, "EPIPE");
@@ -713,6 +724,7 @@ public class LinuxRuntimeTests
             {
                 (void)c_calloc; (void)c_free; (void)c_exit; (void)c_write; (void)c_read; (void)c_signal; (void)c_errno_location; (void)c_poll;
                 (void)c_mallopt; (void)c_getrandom; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
+                (void)c_open; (void)c_close; (void)c_flock; (void)c_ftruncate;
                 return SIG_IGN == (void (*)(int)){{LlvmRuntime.IgnoreSignal}} ? 0 : 1;
             }
 

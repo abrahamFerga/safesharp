@@ -138,6 +138,13 @@ public static class BorrowAnalysis
                     case MirStatement.StorageDead dead:
                         EndLoans(dead.Local);
                         break;
+                    case MirStatement.Close close:
+                        if (FirstLoan(new Place(close.Owner)) is { } lent)
+                        {
+                            Report(DiagnosticCodes.MoveWhileBorrowed, new Place(close.Owner), "cannot be closed", lent, close.Span);
+                        }
+
+                        break;
                     default:
                         throw new InvalidOperationException($"Unexpected statement {statement.GetType().Name}.");
                 }
@@ -257,6 +264,23 @@ public static class BorrowAnalysis
                     break;
                 case MirRvalue.Unwrap unwrap:
                     Move(new Place(unwrap.Source), span);
+                    break;
+                case MirRvalue.OpenFile open:
+                    Read(open.Path, span);
+                    break;
+                case MirRvalue.Transfer transfer:
+                    Read(transfer.Handle, span);
+                    Read(transfer.Start, span);
+                    Read(transfer.Count, span);
+                    if (transfer.IsWrite)
+                    {
+                        Read(transfer.Buffer, span);
+                    }
+                    else
+                    {
+                        Write(transfer.Buffer, span);
+                    }
+
                     break;
                 case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull:
                     break;

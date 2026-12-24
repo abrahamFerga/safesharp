@@ -118,11 +118,14 @@ public class StandardLibraryTests
     public void The_library_implements_all_of_SafeSharp_Core()
     {
         var core = (IAssemblySymbol)CSharpProgram.Create().GetAssemblyOrModuleSymbol(ReferenceAssemblies.Core)!;
-        var types = ((INamespaceSymbol)core.GlobalNamespace.GetMembers("SafeSharp").Single()).GetTypeMembers().Where(t => t.DeclaredAccessibility == Accessibility.Public).ToArray();
-        Assert.Equal(["Err", "None", "Ok", "Option", "Result", "Some"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
+        var types = ((INamespaceSymbol)core.GlobalNamespace.GetMembers("SafeSharp").Single()).GetTypeMembers()
+            .Where(t => t.DeclaredAccessibility == Accessibility.Public && t.Name is not ("Listener" or "Connection" or "Threads" or "IWork" or "Locked" or "IChange")) // Of WP-21 and WP-23, only on .NET until then.
+            .ToArray();
+        Assert.Equal(["Err", "FileReader", "FileWriter", "IoError", "None", "Ok", "Option", "Result", "Some"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
 
-        var expected = types.SelectMany(t => t.GetMembers().Prepend(t))
-            .Where(s => s.DeclaredAccessibility == Accessibility.Public && s is not { Name: "Value" or "get_Value", ContainingType.IsUnion: true });
+        // The library uses the enum itself. No program can call Dispose, see ADR-0036.
+        var expected = types.Where(t => t.TypeKind != TypeKind.Enum).SelectMany(t => t.GetMembers().Prepend(t))
+            .Where(s => s.DeclaredAccessibility == Accessibility.Public && s is not ({ Name: "Value" or "get_Value", ContainingType.IsUnion: true } or { Name: "Dispose" }));
         var ours = StandardLibrary.Instance.PublicSymbols.Where(s => (s as INamedTypeSymbol ?? s.ContainingType).ContainingNamespace.Name == "SafeSharp");
         Assert.Equal(expected.Select(DocumentationCommentId.CreateDeclarationId).Order(), ours.Select(DocumentationCommentId.CreateDeclarationId).Order());
     }

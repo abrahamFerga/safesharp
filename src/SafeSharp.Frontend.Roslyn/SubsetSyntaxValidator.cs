@@ -73,6 +73,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.DoStatement,
         SyntaxKind.ForStatement,
         SyntaxKind.ForEachStatement,
+        SyntaxKind.UsingStatement,
         SyntaxKind.ForEachVariableStatement,
         SyntaxKind.BreakStatement,
         SyntaxKind.ContinueStatement,
@@ -413,6 +414,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             GenericNameSyntax name => VisitGenericName(name),
             RefExpressionSyntax reference => VisitRefExpression(reference),
             LocalDeclarationStatementSyntax local => VisitLocalDeclaration(local),
+            UsingStatementSyntax @using => VisitUsing(@using),
             CommonForEachStatementSyntax loop => VisitForEach(loop),
             InterpolationSyntax interpolation => VisitInterpolation(interpolation),
             InvocationExpressionSyntax invocation => VisitInvocation(invocation),
@@ -460,7 +462,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
 
         if (type is TypeDeclarationSyntax { BaseList: { } bases }
-            && (type is not (ClassDeclarationSyntax or StructDeclarationSyntax) || !bases.Types.All(b => SubsetTypes.IsInterface(model.GetTypeInfo(b.Type).Type))))
+            && (type is not (ClassDeclarationSyntax or StructDeclarationSyntax) || !bases.Types.All(b => SubsetTypes.CanImplement(model.GetDeclaredSymbol(type)!, model.GetTypeInfo(b.Type).Type))))
         {
             Unsupported(
                 type is InterfaceDeclarationSyntax ? "an interface that extends others" : "base classes and interfaces other than those of the program",
@@ -711,13 +713,25 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
-        if (!local.UsingKeyword.IsKind(SyntaxKind.None) || !local.AwaitKeyword.IsKind(SyntaxKind.None))
+        if (!local.AwaitKeyword.IsKind(SyntaxKind.None))
         {
-            Unsupported("using declarations", local.GetLocation());
+            Unsupported("'await using'", local.GetLocation());
             return false;
         }
 
         return true;
+    }
+
+    /// <summary>C# would close the value of an expression without giving it a name. Then nothing could use it.</summary>
+    private bool VisitUsing(UsingStatementSyntax statement)
+    {
+        if (statement.Declaration is not null && statement.AwaitKeyword.IsKind(SyntaxKind.None))
+        {
+            return true;
+        }
+
+        Unsupported("'using' without a variable", statement.UsingKeyword.GetLocation());
+        return false;
     }
 
     private bool VisitForEach(CommonForEachStatementSyntax loop)

@@ -403,6 +403,19 @@ internal sealed partial class MethodLowerer
             case PlatformMethod.Seed:
                 return Evaluate(MirType.UInt64, new MirRvalue.RandomSeed());
 
+            case PlatformMethod.OpenFile when LowerValue(invocation.Arguments[1].Value) is MirOperand.ConstBool { Value: var isNew }:
+                return Evaluate(MirType.Int64, new MirRvalue.OpenFile(LowerElements(invocation.Arguments[0].Value), isNew));
+
+            case PlatformMethod.ReadFile or PlatformMethod.WriteFile:
+                var handle = LowerValue(invocation.Arguments[0].Value);
+                var buffer = LowerElements(invocation.Arguments[1].Value);
+                return Evaluate(MirType.Int32, new MirRvalue.Transfer(
+                    handle,
+                    buffer,
+                    LowerValue(invocation.Arguments[2].Value),
+                    LowerValue(invocation.Arguments[3].Value),
+                    IsWrite: method == PlatformMethod.WriteFile));
+
             case PlatformMethod.IsOwner:
                 return new MirOperand.ConstBool(_symbols.IsReleased(ToMirType(invocation.TargetMethod.TypeArguments[0])));
 
@@ -429,6 +442,13 @@ internal sealed partial class MethodLowerer
             default:
                 throw Unexpected($"platform method {method}");
         }
+    }
+
+    /// <summary>An array that the library passes on. Null analysis proves that it is there.</summary>
+    private Place LowerElements(IOperation array)
+    {
+        var place = LowerPlace(array);
+        return TypeOf(place)!.IsNullable ? place.NonNull() : place;
     }
 
     /// <summary>As EqualityComparer&lt;T&gt;.Default of .NET. Structs of the subset have equal fields.</summary>

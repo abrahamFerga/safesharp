@@ -456,7 +456,7 @@ internal sealed class ProgramSymbols
         _classIds.Add(type, id);
         _classTypes.Add(type);
         bool isStruct = type.TypeKind == TypeKind.Struct;
-        _classes.Add(new MirClass(id, NameOf(type), [], isStruct));
+        _classes.Add(new MirClass(id, NameOf(type), [], isStruct, IsResource: SubsetTypes.IsResource(type)));
         MirField[] fields = type.IsUnion
             ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select((c, i) => new MirField($"case{i + 1}", ToMirType(c)))] // See ADR-0039.
             : [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];

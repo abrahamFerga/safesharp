@@ -1,0 +1,9 @@
+{
+  "id": "resource_second_using",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 9,
+  "expectedReason": "the file would be closed twice"
+}

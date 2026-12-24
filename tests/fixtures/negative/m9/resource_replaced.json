@@ -1,0 +1,9 @@
+{
+  "id": "resource_replaced",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS214",
+  "diagnosticLine": 8,
+  "expectedReason": "the second file replaces the first one"
+}

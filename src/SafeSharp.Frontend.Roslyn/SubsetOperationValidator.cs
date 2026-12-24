@@ -258,8 +258,17 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     private void Unsupported(string what, Location location) => sink.Unsupported(what, location);
 
+    private static string PartOf(ISymbol member) => $"'{member.Name}' as a part of an object, because {ResourceReason}";
+
+    private const string ResourceReason = "a resource can only be in a variable of the method that closes it";
+
     private static string? RejectField(IFieldSymbol field)
     {
+        if (SubsetTypes.IsResource(field.Type))
+        {
+            return PartOf(field);
+        }
+
         bool supported = field is
         {
             IsVolatile: false,
@@ -273,6 +282,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     private static string? RejectProperty(IPropertySymbol property)
     {
+        if (SubsetTypes.IsResource(property.Type) && SubsetTypes.BackingField(property) is not null)
+        {
+            return PartOf(property);
+        }
+
         bool isSupported = property is
         {
             IsStatic: false,
@@ -351,6 +365,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                     or IIncrementOrDecrementOperation or IObjectCreationOperation,
             }:
             case IVariableDeclarationGroupOperation:
+            case IUsingDeclarationOperation { IsAsynchronous: false } or IUsingOperation { IsAsynchronous: false, Resources: IVariableDeclarationGroupOperation }:
             case IVariableDeclarationOperation { IgnoredDimensions.IsEmpty: true, Initializer: null }:
             case IVariableInitializerOperation:
             case IReturnOperation { Kind: OperationKind.Return }:
@@ -848,7 +863,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     private static string? RejectLocal(ILocalSymbol local)
     {
-        bool supported = local is { IsFixed: false, IsUsing: false }
+        if (local.IsUsing && !SubsetTypes.IsResource(local.Type))
+        {
+            return $"'using' for '{local.Name}' of type '{local.Type.ToDisplayString()}', which has nothing that must be closed";
+        }
+
+        bool supported = local is { IsFixed: false }
             && (local.IsConst
                 ? SubsetTypes.IsCopy(local.Type)
                 : IsVariable(local.Type, local.RefKind, local.ScopedKind));
@@ -870,6 +890,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             : parameter;
 
     private static string? RejectParameter(IParameterSymbol parameter) =>
+        parameter.RefKind is RefKind.None or RefKind.Out && SubsetTypes.IsResource(parameter.Type)
+            ? $"parameter '{parameter.Name}' without 'in' or 'ref', because {ResourceReason}" :
         parameter is { RefKind: RefKind.Out, Type: var type } && SubsetTypes.IsOwner(type) && !SubsetTypes.IsNullableOwner(type)
             ? $"an 'out' parameter of type '{type.ToDisplayString()}'; an object needs a type with '?' there, because the variable of the caller has none before the call" :
         parameter is { IsParams: false }

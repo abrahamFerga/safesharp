@@ -53,6 +53,12 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     public const string ReadInput = "read_input";
     public const string PeekInput = "peek_input";
     public const string RandomSeed = "random_seed";
+    public const string OpenFile = "open_file";
+    public const string ReadFile = "read_file";
+    public const string WriteFile = "write_file";
+    public const string CloseFile = "close_file";
+    private const string CheckPath = "check_path";
+    private const string InvalidPath = "invalid_path";
     private const string CRandom = "c_random";
     private const string NoRandomBytes = "no_random_bytes";
     public const string SetBinaryMode = "set_binary_mode";
@@ -126,6 +132,34 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
         Message("no_result_error", "result has no error"),
         Message("no_option_value", "option has no value"),
         Message("unmatched_value", "unmatched value"),
+
+        // ADR-0036: the system reads a path up to its zero, so the library must have put one there. Two bytes, for a character
+        // of Windows.
+        Message(InvalidPath, "path without an end; this is a bug of SafeSharp"),
+        new(CheckPath, [InvalidPath], $$"""
+            define internal ptr @safesharp_check_path({{ArrayType}} %path) {
+            entry:
+              %bytes = extractvalue {{ArrayType}} %path, 0
+              %length = extractvalue {{ArrayType}} %path, 1
+              %long = icmp sge i32 %length, 2
+              br i1 %long, label %check, label %invalid
+            check:
+              %last_index = sub i32 %length, 1
+              %previous_index = sub i32 %length, 2
+              %last_address = getelementptr i8, ptr %bytes, i32 %last_index
+              %previous_address = getelementptr i8, ptr %bytes, i32 %previous_index
+              %last = load i8, ptr %last_address
+              %previous = load i8, ptr %previous_address
+              %both = or i8 %last, %previous
+              %ended = icmp eq i8 %both, 0
+              br i1 %ended, label %done, label %invalid
+            invalid:
+              call void @safesharp_fail_{{InvalidPath}}()
+              br label %invalid
+            done:
+              ret ptr %bytes
+            }
+            """),
         new(Allocate, [CAllocate, "out_of_memory"], $$"""
             define internal ptr @safesharp_allocate(i64 %size) {
             entry:

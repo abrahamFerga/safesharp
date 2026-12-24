@@ -92,6 +92,7 @@ public static class MirPrinter
         MirStatement.WriteLineEnd => "write_line_end",
         MirStatement.StorageDead s => $"storage_dead {s.Local}",
         MirStatement.Drop d => $"drop {d.Owner}",
+        MirStatement.Close c => $"close {c.Owner}",
         _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}."),
     };
 
@@ -103,6 +104,8 @@ public static class MirPrinter
         MirRvalue.LengthOf l => $"length {l.Place}",
         MirRvalue.Convert c => $"convert {Format(program, c.Operand)} to {TypeName(program.Classes, c.Type)}",
         MirRvalue.RandomSeed => "random seed",
+        MirRvalue.OpenFile o => $"open {(o.IsNew ? "new " : "")}file {o.Path}",
+        MirRvalue.Transfer t => $"{(t.IsWrite ? "write" : "read")} {t.Buffer} at {Format(program, t.Start)} length {Format(program, t.Count)} with {Format(program, t.Handle)}",
         MirRvalue.ReadInput read => read.IsPeek ? "peek input" : "read input",
         MirRvalue.Borrow b => $"{(b.IsLent ? "lend" : "borrow")} {(b.IsExclusive ? "exclusive" : "shared")} {b.Place}{(b.IsWidened ? " as nullable" : "")}",
         MirRvalue.LendNull n => $"lend {(n.IsExclusive ? "exclusive" : "shared")} null",

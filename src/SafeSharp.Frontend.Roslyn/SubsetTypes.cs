@@ -24,7 +24,9 @@ internal static class SubsetTypes
 
     public static bool IsString(ITypeSymbol? type) => type?.SpecialType == SpecialType.System_String;
 
-    public static bool IsEnum(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Enum } && IsDeclaredHere(type);
+    /// <summary>An enum of the program, or the one of SafeSharp.Core, which the library uses as well.</summary>
+    public static bool IsEnum(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Enum }
+        && (IsDeclaredHere(type) || type is { Name: "IoError", ContainingAssembly.Name: "SafeSharp.Core" });
 
     /// <summary>The validation of its declaration guarantees that its fields can be copied.</summary>
     public static bool IsStruct(ITypeSymbol? type) =>
@@ -60,6 +62,21 @@ internal static class SubsetTypes
 
     /// <summary>A class of the program, or one of .NET that the library implements.</summary>
     public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && found.TypeArguments.All(IsTypeArgument) && HasSupportedKeys(found));
+
+    /// <summary>
+    /// An object that stands for something open of the system, see ADR-0036. <c>using</c> closes it. It is never a part of
+    /// something else.
+    /// </summary>
+    public static bool IsResource(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class }
+        && (StandardLibrary.FindClass(type) ?? type) is var implementation
+        && StandardLibrary.IsDeclaredIn(implementation)
+        && implementation.AllInterfaces.Any(IsDisposable);
+
+    private static bool IsDisposable(INamedTypeSymbol type) => type.SpecialType == SpecialType.System_IDisposable;
+
+    /// <summary>Whether a type can have an interface after its name. The library says with one that a class is a resource.</summary>
+    public static bool CanImplement(INamedTypeSymbol declared, ITypeSymbol? type) =>
+        IsInterface(type) || (type is INamedTypeSymbol named && IsDisposable(named) && StandardLibrary.IsDeclaredIn(declared));
 
     /// <summary>Whether a class of the library needs no keys, or has some that can be compared and hashed.</summary>
     public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name is not ("Dictionary" or "HashSet") || CanBeKey(type.TypeArguments[0]);
@@ -156,7 +173,8 @@ internal static class SubsetTypes
         type is INamedTypeSymbol { TypeKind: TypeKind.Interface, IsFileLocal: false, ContainingType: null, AllInterfaces.IsEmpty: true } && IsDeclaredHere(type);
 
     /// <summary>A union implements the interface <c>IUnion</c>, which has nothing to do with this.</summary>
-    private static bool HasSupportedInterfaces(ITypeSymbol type) => type is INamedTypeSymbol { IsUnion: false } && type.AllInterfaces.All(HasFormOfInterface);
+    private static bool HasSupportedInterfaces(ITypeSymbol type) => type is INamedTypeSymbol { IsUnion: false }
+        && type.AllInterfaces.All(i => HasFormOfInterface(i) || (IsDisposable(i) && StandardLibrary.IsDeclaredIn(type)));
 
     /// <summary>
     /// Whether a type parameter has no constraint for a type but interfaces of the program. The operation validator checks their type
@@ -204,7 +222,7 @@ internal static class SubsetTypes
     /// object or array, the type argument must say whether it can be null.
     /// </summary>
     public static bool IsTypeArgument(ITypeSymbol? type) =>
-        HasDefault(type) || IsOwnerParameter(type) || ((IsOwner(type) || IsString(type)) && type!.NullableAnnotation != NullableAnnotation.None);
+        HasDefault(type) || IsOwnerParameter(type) || ((IsOwner(type) || IsString(type)) && type!.NullableAnnotation != NullableAnnotation.None && !IsResource(type));
 
     /// <summary>
     /// The first type argument that a class or struct of the program cannot have, or null. A struct has values only, like
@@ -223,7 +241,7 @@ internal static class SubsetTypes
     /// The element type of an array of objects or arrays. A new array has null in every element, so it says that it can be
     /// null.
     /// </summary>
-    public static bool IsObjectElement(ITypeSymbol? type) => IsNullableOwner(type);
+    public static bool IsObjectElement(ITypeSymbol? type) => IsNullableOwner(type) && !IsResource(type);
 
     /// <summary>An array of objects whose element type says that it cannot be null, which a new array contradicts.</summary>
     public static bool LacksQuestionMark(ITypeSymbol? type) =>

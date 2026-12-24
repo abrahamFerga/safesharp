@@ -1,0 +1,9 @@
+{
+  "id": "resource_replaced_through_ref",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS214",
+  "diagnosticLine": 8,
+  "expectedReason": "the caller could already have a file there"
+}

@@ -127,6 +127,9 @@ internal sealed class MirOwnershipVerifier
                 case MirStatement.Drop drop:
                     Consume(drop.Owner, "drop of");
                     break;
+                case MirStatement.Close close:
+                    Consume(close.Owner, "close of");
+                    break;
                 case MirStatement.StorageDead dead:
                     // Something can still be borrowed through a reference that ends, because it holds the same loans.
                     RequireLive(dead.Local, "end of");
@@ -271,6 +274,24 @@ internal sealed class MirOwnershipVerifier
                 break;
             case MirRvalue.Unwrap unwrap:
                 Consume(unwrap.Source, "move from");
+                break;
+            case MirRvalue.OpenFile open:
+                Read(open.Path, "read of");
+                break;
+            case MirRvalue.Transfer transfer:
+                Visit(transfer.Handle);
+                Visit(transfer.Start);
+                Visit(transfer.Count);
+                if (transfer.IsWrite)
+                {
+                    Read(transfer.Buffer, "read of");
+                }
+                else
+                {
+                    RequireAccess(transfer.Buffer, "write to", isContent: true);
+                    RequireNoLoan(transfer.Buffer, "write to");
+                }
+
                 break;
             case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull:
                 break;

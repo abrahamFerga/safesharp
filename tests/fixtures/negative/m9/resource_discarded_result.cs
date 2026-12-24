@@ -1,0 +1,11 @@
+using System;
+using SafeSharp;
+
+static class Program
+{
+    static int Main()
+    {
+        _ = FileReader.Open("a", out _);
+        return 0;
+    }
+}

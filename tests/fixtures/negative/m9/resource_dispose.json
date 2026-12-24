@@ -1,0 +1,9 @@
+{
+  "id": "resource_dispose",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 11,
+  "expectedReason": "the file could be used afterwards"
+}

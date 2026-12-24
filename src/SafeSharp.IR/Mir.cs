@@ -173,7 +173,11 @@ public sealed record MirField(string Name, MirType Type);
 /// The name of the type parameter that the class stands for, in methods that are only checked, see ADR-0021. It is not a
 /// part of any verified program.
 /// </param>
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null);
+/// <param name="IsResource">
+/// Whether an object stands for something open of the system, whose handle is its first field, see ADR-0036. Only closing it frees
+/// the object.
+/// </param>
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false);
 
 public enum MirLocalKind
 {
@@ -539,6 +543,19 @@ public abstract record MirRvalue
 
     /// <summary>A random number that stays the same while the program runs. Only the library uses it, for hashes, see ADR-0033.</summary>
     public sealed record RandomSeed : MirRvalue;
+
+    /// <summary>
+    /// Opens a file and gives its handle, or the negated error code of the system. Only the library uses it, see ADR-0036.
+    /// </summary>
+    /// <param name="Path">An array of bytes: the path as the system expects it, with a character of zero at the end.</param>
+    /// <param name="IsNew">Whether to write a file, without what it had, instead of reading one.</param>
+    public sealed record OpenFile(Place Path, bool IsNew) : MirRvalue;
+
+    /// <summary>
+    /// Reads bytes from a file into a part of an array, or writes them. Gives their number, or the negated error code of the
+    /// system. The program ends if the part is not inside the array.
+    /// </summary>
+    public sealed record Transfer(MirOperand Handle, Place Buffer, MirOperand Start, MirOperand Count, bool IsWrite) : MirRvalue;
 }
 
 public abstract record MirStatement
@@ -588,6 +605,13 @@ public abstract record MirStatement
     /// share of the local.
     /// </summary>
     public sealed record Drop(LocalId Owner) : MirStatement;
+
+    /// <summary>
+    /// Closes the resource that the local owns, if any, and frees its object, see ADR-0036. Nothing else frees one, so the source
+    /// says where each is closed.
+    /// </summary>
+    /// <param name="Span">The declaration that closes the variable.</param>
+    public sealed record Close(LocalId Owner, SourceSpan? Span = null) : MirStatement;
 }
 
 /// <summary>Why the library ends a program. Failures of the language itself belong to the operations that can fail.</summary>

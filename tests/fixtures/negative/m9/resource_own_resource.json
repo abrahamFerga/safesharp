@@ -1,0 +1,10 @@
+{
+  "id": "resource_own_resource",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "expectedReason": "closing has no order for the parts of an object",
+  "diagnosticConstruct": "base classes and interfaces other than those of the program"
+}

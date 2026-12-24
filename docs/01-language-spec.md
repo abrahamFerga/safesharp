@@ -145,6 +145,13 @@ Freeing a structure of any size and shape needs no stack.
 - **The interface says what its methods do,** because generic code cannot see them: a call borrows the object exclusively, or shared if the method has `[Pure]` of `System.Diagnostics.Contracts`. The caller owns what is returned. A method that does more than its interface says is rejected: it changes the object despite `[Pure]` (SS209), lends its result (SS210) or differs in what can be null (SS212).
 - The compiler assumes that such a call can replace any object that its caller can see (SS202).
 
+### Resources and files
+[ADR-0036](decisions/ADR-0036-resources-and-files.md) has the rules and the reasons.
+- `FileReader.Open(path, out var error)` and `FileWriter.Create(path, out var error)` of `SafeSharp.Core` give a file, or `null` and the reason as an `IoError`. `Read` and `Write` pass bytes between the file and a part of an array.
+- A file is a **resource**. Only `using var file = ...;` and `using (var file = ...) { }` close it, at the end of the block of the variable, on every way out. `Dispose()` cannot be called (SS206).
+- The compiler never frees a resource by itself: where a variable, a result or an assignment would leave one open, there is an error (SS214). A method can return a resource that it opened.
+- A resource is never a field, an element, a type argument, a part of a union, or a parameter without `in` or `ref` (SS100). Classes of a program cannot be resources.
+
 ### M7 owners as type arguments
 [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules, the members and the reasons.
 
