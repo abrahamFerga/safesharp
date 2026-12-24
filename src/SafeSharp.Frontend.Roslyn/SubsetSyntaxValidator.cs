@@ -297,6 +297,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     public void Validate(CompilationUnitSyntax root)
     {
+        int before = sink.Count;
         foreach (var trivia in root.DescendantTrivia())
         {
             if (trivia.IsDirective)
@@ -306,7 +307,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
 
         Visit(root);
-        if (sink.HasErrors)
+        if (sink.Count > before)
         {
             return; // Tokens of rejected nodes would only repeat the same errors.
         }

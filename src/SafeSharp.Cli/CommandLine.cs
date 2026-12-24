@@ -144,10 +144,14 @@ internal sealed record CommandLine(Command Command, IReadOnlyList<string> Source
     /// <exception cref="UsageException">The output is one of the sources.</exception>
     public static void RequireOtherOutput(string? output, IEnumerable<string> sources)
     {
+        // On Linux, a file system that ignores the case is left to OutputPath.Check, which compares the files themselves.
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (output is not (null or Dash)
-            && sources.FirstOrDefault(s => string.Equals(Path.GetFullPath(output), Path.GetFullPath(s), StringComparison.OrdinalIgnoreCase)) is { } source)
+            && sources.FirstOrDefault(s => string.Equals(Path.GetFullPath(output), Path.GetFullPath(s), comparison)) is { } source)
         {
-            throw new UsageException($"the output file would overwrite the source file '{source}'");
+            throw new UsageException(Directory.Exists(source)
+                ? $"the output file has the name of the source folder '{source}'"
+                : $"the output file would overwrite the source file '{source}'");
         }
     }
 

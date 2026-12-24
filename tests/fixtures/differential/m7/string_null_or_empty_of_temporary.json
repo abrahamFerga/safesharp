@@ -1,0 +1,9 @@
+{
+  "id": "string_null_or_empty_of_temporary",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 27,
+  "expectedOutput": "127\r\n127\r\n16\r\n",
+  "expectedReason": "what holds the text is freed on the way for null, for an empty string and for another one"
+}

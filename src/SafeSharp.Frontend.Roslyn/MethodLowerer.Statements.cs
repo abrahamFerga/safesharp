@@ -362,7 +362,7 @@ internal sealed partial class MethodLowerer
             }
             else if (variables[i] is { } shared && members is null && TypeOf(elements.Element(index.Root)) is { } sharedType && _symbols.IsShared(sharedType))
             {
-                // Each round has a share of its own, so the loop can replace the element.
+                // Each round has a share of its own, as C# copies the element into the variable.
                 var share = Evaluate(sharedType, new MirRvalue.Share(elements.Element(index.Root)), span);
                 var declared = IsVar(loop) ? sharedType : ToMirType(shared.Type);
                 var local = new Place(DeclareVariable(shared, declared, MirLocalKind.User));

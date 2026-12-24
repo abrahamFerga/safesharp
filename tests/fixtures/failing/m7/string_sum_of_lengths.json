@@ -1,0 +1,10 @@
+{
+  "id": "string_sum_of_lengths",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OutOfMemoryException",
+  "nativeFailure": "out of memory",
+  "expectedOutput": "before ",
+  "expectedReason": "the sum of the lengths is larger than 32 bits"
+}

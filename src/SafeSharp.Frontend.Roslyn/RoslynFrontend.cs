@@ -46,8 +46,9 @@ public static class RoslynFrontend
     public static FrontendResult Compile(string displayPath, byte[] source) => Compile([new SourceFile(displayPath, source)]);
 
     /// <summary>
-    /// Compiles files into one program. Their order makes no difference, because this sorts them by path, see ADR-0032. Decodes like the official compiler, except that it does not fall back to the machine's ANSI code page: the same
-    /// bytes would then be different programs on different machines.
+    /// Compiles files into one program. Their order makes no difference, because this sorts them by path, see ADR-0032.
+    /// Decodes like the official compiler, except that it does not fall back to the machine's ANSI code page: the same bytes would
+    /// then be different programs on different machines.
     /// </summary>
     public static FrontendResult Compile(IReadOnlyList<SourceFile> files)
     {

@@ -7,13 +7,13 @@ namespace SafeSharp.Frontend.Roslyn;
 /// <summary>How the official compiler reads a program. All compilations share the symbols of .NET.</summary>
 internal static class CSharpProgram
 {
-    public static readonly CSharpCompilationOptions Options = new(
+    public static readonly CSharpCompilationOptions Options = new CSharpCompilationOptions(
         OutputKind.ConsoleApplication,
         checkOverflow: false,
         allowUnsafe: false,
         nullableContextOptions: NullableContextOptions.Enable,
         deterministic: true,
-        concurrentBuild: false);
+        concurrentBuild: false).WithSyntaxTreeOptionsProvider(new NothingIsGenerated());
 
     private static readonly Lazy<CSharpCompilation> Empty = new(() =>
     {
@@ -31,4 +31,25 @@ internal static class CSharpProgram
         path);
 
     public static CSharpCompilation Create(params IEnumerable<SyntaxTree> trees) => Empty.Value.AddSyntaxTrees(trees);
+
+    /// <summary>
+    /// In a file that looks generated, such as <c>Model.g.cs</c>, the official compiler does not track null, and types do not say
+    /// whether they can be null. That changes its warnings but no program, so here every file counts as written by hand.
+    /// </summary>
+    private sealed class NothingIsGenerated : SyntaxTreeOptionsProvider
+    {
+        public override GeneratedKind IsGenerated(SyntaxTree tree, CancellationToken cancellationToken) => GeneratedKind.NotGenerated;
+
+        public override bool TryGetDiagnosticValue(SyntaxTree tree, string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic severity)
+        {
+            severity = ReportDiagnostic.Default;
+            return false;
+        }
+
+        public override bool TryGetGlobalDiagnosticValue(string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic severity)
+        {
+            severity = ReportDiagnostic.Default;
+            return false;
+        }
+    }
 }

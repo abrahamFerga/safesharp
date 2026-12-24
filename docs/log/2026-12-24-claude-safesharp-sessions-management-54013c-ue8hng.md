@@ -81,7 +81,12 @@ A class of the library in SafeSharp, on one `char[]`. It has the members of ADR-
 - The random programs use a `StringBuilder`. Seeds 1 to 60 pass at O0 and O3, on the checked and the normal heap.
 - Integration tests on 2731cd3, Linux: 2,352 passed, **13 failed**, 68 skipped. All 13 were wrong expectations of new fixtures in `failing/m7`: a mistake in the script that wrote them named the wrong exception. Corrected in the next commit but one; all 176 tests of failing fixtures passed after that. The programs behaved as on .NET.
 - CI on fde1e02 (run 51502451173): passed on Linux, **failed on Windows** in `string_builder` and `string_builder_interpolated` (4 tests). Both fixtures wrote a length that includes a line end, which has one more unit there. The native program and .NET agreed. The fixtures no longer write such a length; on .NET they were also run with `"\r\n"` in place of the line end, with the same result.
-- Not reviewed independently yet, as the second half of step 4.
+
+### Independent review of arrays, structs and `StringBuilder` (480c060 to 2731cd3)
+A reviewer that did not write the code reported no memory error, no wrong result, no wrong acceptance, no wrong proof about `null` and no crash of the compiler. Its own runs: 1,200 random programs (949 accepted, all as .NET), 181,245 mutated sources (no SS900; 330 of the accepted ones were run, 327 as .NET, 1 stopped at a character outside ASCII, 2 not comparable), 14,102 mutated MIR programs on the checked heap (2,500 accepted by the verifiers, no crash or leak, 11 did not finish), and 213 programs written by hand. It ran nothing on Windows. Its findings:
+- `opt` at O3 takes minutes for a method that creates thousands of strings: 16 to 28 s for 1,000, 86 s or more for 2,000, and a timeout (SS300) for 5,000 or for 2,000 separate locals. O0 works. Not corrected; in "Known limits".
+- `log.M.Append($"{log.Next()}{log.M.Length}")` is SS212 if `M` is a `StringBuilder?` proven before, because the call in the first hole ends the proof. `!` helps. Not corrected; in "Known limits".
+- A wrong comment and a comment in the wrong place. Corrected.
 
 ## WP-08: programs of several files (ADR-0032)
 Done while the independent review and the injected faults of WP-12 ran.
@@ -89,7 +94,13 @@ Done while the independent review and the injected faults of WP-12 ran.
 - The files are sorted by path before anything else. The first draft of the ADR said that no order could matter; the test of the order showed that types and methods get their numbers in the order of the declarations.
 - A fixture can be a folder. New: `differential/m7/several_files`, six `negative/m7/files_*`, `SeveralFilesTests`, and the example `examples/m7/Ledger/`, which the gate builds with `dotnet build` and natively.
 - `safesharp check JsonFormat SafeSharp.Core` takes the flagship without the script that joins its files. Its first round has 14 errors instead of 32: 8 patterns, 2 `switch` expressions, 2 `Console.ReadLine`, 2 unions.
-- Run on Linux: 1,397 unit tests passed; `SeveralFilesTests` and the two new examples passed (21). The full suite and CI follow.
+- On 3a402f9: 1,397 unit tests passed; integration tests on Linux: 2,395 passed, 0 failed, 68 skipped; **CI passed on both hosts** (run 51508069971).
+- Independent review of 3a402f9: nothing serious, no wrongly accepted program, no source overwritten, no wrong file in a diagnostic. It split 715 fixtures into one file for each type and got the same verdicts and positions. Its findings:
+  - Files such as `Model.g.cs` were rejected with a message that contradicts itself, because Roslyn does not track null in files that look generated. Every file now counts as written by hand.
+  - `build Ledger -o ledger` was refused on Linux, because the names were compared without case. Corrected.
+  - Errors about tokens in a file were not shown if an earlier file had an error. Corrected.
+  - A FIFO named `*.cs` in a folder makes the compiler wait. In "Known limits", as direction 1 says for special files.
+  - `./z.cs` and `z.cs` can sort differently next to a folder, so MIR can differ between these spellings. As the ADR says; not changed.
 
 ## Merged into this branch
 - **WP-17a** (70dc7f9). Checked before the merge: `compare.sh` has 83 passed and 0 failed, `check-today.sh` prints 36 errors, and only new files changed. `DIAGNOSTICS.md` shows the compiler of 138b448, so its parts about WP-12 are out of date.
