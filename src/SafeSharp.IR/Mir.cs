@@ -534,7 +534,7 @@ public abstract record MirRvalue
     public sealed record Unwrap(LocalId Source, bool IsTrusted = false) : MirRvalue;
 
     /// <summary>The next character of the input as an int, or -1 at its end.</summary>
-    /// <param name="IsPeek">The character stays there, and is only a byte: one outside of ASCII is no error.</param>
+    /// <param name="IsPeek">The next byte, which stays there.</param>
     public sealed record ReadInput(bool IsPeek = false) : MirRvalue;
 }
 

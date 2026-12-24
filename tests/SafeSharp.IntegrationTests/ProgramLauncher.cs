@@ -68,7 +68,7 @@ internal static class ProgramLauncher
         string report = Compiled.Directory.PathOf($"report-{Guid.NewGuid():N}.txt");
         try
         {
-            var result = ProcessRunner.Run(Executable, ["--report", report, program, .. arguments], timeout, workingDirectory, configureEnvironment, input: input);
+            var result = ProcessRunner.Run(Executable, ["--report", report, program, .. arguments], timeout, workingDirectory, configureEnvironment, NativeProgram.Text, input);
             return Interpret(program, result, File.Exists(report) ? File.ReadAllLines(report) : []);
         }
         finally

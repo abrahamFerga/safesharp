@@ -599,9 +599,16 @@ public static class LlvmEmitter
             for (int i = 0; i < method.Blocks.Length; i++)
             {
                 _text.Append($"bb{i}:\n");
-                foreach (var statement in method.Blocks[i].Statements)
+                var statements = method.Blocks[i].Statements;
+                for (int s = 0; s < statements.Length; s++)
                 {
-                    EmitStatement(statement);
+                    EmitStatement(statements[s]);
+
+                    // A line end cannot fail, so it can share the system call. Anything else could, or could take time.
+                    if (statements[s] is MirStatement.Write or MirStatement.WriteLineEnd && statements.ElementAtOrDefault(s + 1) is not MirStatement.WriteLineEnd)
+                    {
+                        CallRuntime(LlvmRuntime.FlushOutput, "");
+                    }
                 }
 
                 EmitTerminator(new BlockId(i), method.Blocks[i].Terminator);
@@ -804,23 +811,9 @@ public static class LlvmEmitter
             }
         }
 
-        /// <summary>.NET builds the whole text before it writes any of it, so all of it is checked first, see ADR-0027.</summary>
         private void EmitWrite(ImmutableArray<MirOperand> operands)
         {
             string[] values = [.. operands.Select(Load)];
-            foreach (var (operand, value) in operands.Zip(values))
-            {
-                switch (TypeOf(operand))
-                {
-                    case { IsText: true } when operand is not (MirOperand.ConstString or MirOperand.LineEnd):
-                        CallRuntime(LlvmRuntime.CheckText, $"{LlvmRuntime.StringType} {value}");
-                        break;
-                    case { Kind: MirTypeKind.Char } when operands.Length > 1:
-                        CallRuntime(LlvmRuntime.CheckCharacter, $"i16 {value}");
-                        break;
-                }
-            }
-
             foreach (var (operand, value) in operands.Zip(values))
             {
                 EmitWrite(TypeOf(operand), value);

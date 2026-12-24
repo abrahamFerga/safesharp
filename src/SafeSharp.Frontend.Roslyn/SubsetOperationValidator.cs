@@ -155,10 +155,6 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 string what = constant is null ? "null" : "a constant";
                 Unsupported(operation.Type is { } type ? $"{what} of type '{type.ToDisplayString()}'" : what, operation.Syntax.GetLocation());
             }
-            else if (constant is string text && !text.All(char.IsAscii))
-            {
-                Unsupported("a string with characters outside of ASCII", operation.Syntax.GetLocation());
-            }
 
             return;
         }
@@ -531,10 +527,18 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         _ => "this form of pattern",
     };
 
-    private static string? RejectCase(IPatternOperation pattern, ITypeSymbol type) =>
-        pattern.InputType is INamedTypeSymbol union && SubsetTypes.IsUnion(union) && union.UnionCaseTypes.Contains(type, SymbolEqualityComparer.Default)
+    /// <summary>The input of a part of a pattern can be narrowed, for example behind <c>and</c>, so the union is that of the whole.</summary>
+    private static string? RejectCase(IPatternOperation pattern, ITypeSymbol type)
+    {
+        while (pattern.Parent is IPatternOperation whole)
+        {
+            pattern = whole;
+        }
+
+        return pattern.InputType is INamedTypeSymbol union && SubsetTypes.IsUnion(union) && union.UnionCaseTypes.Contains(type, SymbolEqualityComparer.Default)
             ? null
             : "a type as a pattern for anything but a case of a union";
+    }
 
     /// <summary>It must be clear on which way out of the test a variable has a value.</summary>
     private static string? RejectVariable(IPatternOperation pattern) =>

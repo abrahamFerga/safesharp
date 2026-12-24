@@ -143,7 +143,8 @@ internal static class ManagedOracle
         if (result.Succeeded)
         {
             string config = $$"""
-                { "runtimeOptions": { "tfm": "net11.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{RuntimeVersion}}" } } }
+                { "runtimeOptions": { "tfm": "net11.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{RuntimeVersion}}" },
+                  "configProperties": { "System.Globalization.Invariant": true } } }
                 """;
             File.WriteAllText(Path.ChangeExtension(output, ".runtimeconfig.json"), config);
             File.Copy(Core, Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileName(Core)), overwrite: true);
@@ -152,18 +153,23 @@ internal static class ManagedOracle
         return result;
     }
 
+    /// <summary>Runs a program as every program runs. On Windows, only for text in ASCII.</summary>
     public static ProcessResult Execute(string assembly, string input = "") =>
         NativeProgram.RequireFinished(
-            assembly, ProcessRunner.Run(DotNet, ["exec", assembly], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input)));
+            assembly, ProcessRunner.Run(DotNet, ["exec", assembly], NativeProgram.TimeLimit, outputEncoding: NativeProgram.Text, input: NativeProgram.ToBytes(input)));
 
     /// <summary>
-    /// Runs a program that may end with an exception, and writes the type of that exception to the standard error. The
-    /// program runs inside a host that catches it, because Windows records unhandled exceptions in its event log.
+    /// Runs a program in the environment of ADR-0031, with a UTF-8 console also on Windows. If it ends with an exception,
+    /// the type of that exception is in the standard error. The host catches it, because Windows records unhandled exceptions
+    /// in its event log.
     /// After an exception the status is -1, which Linux reports as 255, so tests compare only the output and error output.
     /// </summary>
-    public static ProcessResult ExecuteInHost(string assembly, string input = "") =>
+    public static ProcessResult ExecuteInHost(string assembly, string input = "") => ExecuteInHost(assembly, NativeProgram.ToBytes(input));
+
+    /// <inheritdoc cref="ExecuteInHost(string, string)"/>
+    public static ProcessResult ExecuteInHost(string assembly, byte[] input) =>
         NativeProgram.RequireFinished(
-            assembly, ProcessRunner.Run(DotNet, ["exec", Host.Value, assembly], NativeProgram.TimeLimit, input: NativeProgram.ToBytes(input)));
+            assembly, ProcessRunner.Run(DotNet, ["exec", Host.Value, assembly], NativeProgram.TimeLimit, outputEncoding: NativeProgram.Text, input: input));
 
     /// <summary>The command line of <see cref="ExecuteInHost"/>, for a test that starts the program itself.</summary>
     public static string[] CommandInHost(string assembly) => [DotNet, "exec", Host.Value, assembly];
@@ -179,6 +185,11 @@ internal static class ManagedOracle
             {
                 static int Main(string[] arguments)
                 {
+                    if (OperatingSystem.IsWindows())
+                    {
+                        Console.InputEncoding = Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+                    }
+
                     try
                     {
                         var program = Assembly.LoadFrom(arguments[0]).EntryPoint!;
@@ -206,11 +217,10 @@ internal static class NativeProgram
     /// <summary>Detects hangs only: on a busy machine, starting a new executable alone can take many seconds.</summary>
     public static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(1);
 
-    private static readonly Encoding Ascii =
-        Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+    /// <summary>What programs write, see ADR-0031. Bytes that are not UTF-8 throw, so they cannot pass for U+FFFD.</summary>
+    public static readonly Encoding Text = new UTF8Encoding(false, throwOnInvalidBytes: true);
 
-    /// <summary>Throws for other characters, for which .NET and SafeSharp differ, see ADR-0011.</summary>
-    public static byte[] ToBytes(string input) => Ascii.GetBytes(input);
+    public static byte[] ToBytes(string input) => Text.GetBytes(input);
 
     /// <summary>Runs a program that must finish.</summary>
     public static ProcessResult Execute(string path, string input = "") =>
@@ -232,7 +242,7 @@ internal static class NativeProgram
         Action<IDictionary<string, string?>>? configureEnvironment = null,
         byte[]? input = null) =>
         HostTarget.IsWindows
-            ? ProcessRunner.Run(path, arguments, timeout, workingDirectory, configureEnvironment, input: input)
+            ? ProcessRunner.Run(path, arguments, timeout, workingDirectory, configureEnvironment, Text, input)
             : ProgramLauncher.Run(path, arguments, timeout, workingDirectory, configureEnvironment, input);
 
     public static ProcessResult RequireFinished(string path, ProcessResult result)
@@ -251,7 +261,7 @@ internal sealed record DifferentialResult(string Managed, string NativeO0, strin
         using var directory = new TempDirectory();
         string assembly = directory.PathOf("managed.dll");
         var compilation = ManagedOracle.Compile(source, assembly);
-        string managed = compilation.Succeeded ? Describe(ManagedOracle.Execute(assembly, input)) : $"C# compilation failed: {compilation.AllOutput}";
+        string managed = compilation.Succeeded ? Describe(ManagedOracle.ExecuteInHost(assembly, input)) : $"C# compilation failed: {compilation.AllOutput}";
         return new DifferentialResult(managed, Native(directory, source, 0, input), Native(directory, source, 3, input));
     }
 

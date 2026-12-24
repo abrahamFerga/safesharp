@@ -26,6 +26,8 @@ Only these methods can be called (SS206 for any other). Each is identified by it
 - Floating-point numbers cannot be written. The shortest text that gives the same number back needs a long algorithm, and the decimal separator depends on the culture. `examples/m5/Particles.cs` writes scaled integers instead.
 
 ### Limits of the equivalence
+**Replaced in part on 2026-12-24:** [ADR-0031](ADR-0031-environment-contract.md) makes text UTF-8 and the culture invariant, so the first two items, and the rule above that literals are ASCII, no longer hold. [ADR-0040](ADR-0040-output-buffer.md) brings a buffer for each call.
+
 - Negative numbers are written with `-`. .NET takes the minus sign from the culture, and a few cultures use another one.
 - Writing a `char` outside of ASCII, or reading a byte outside of ASCII, ends the native program with `character outside of ASCII` and the status of [ADR-0007](ADR-0007-arrays.md). What .NET does depends on the code page of the console: with code page 437, it writes `é` as the byte 82 and reads the byte E9 as `Θ`. No result would be right on every machine, so the program fails instead of continuing with another character.
 - The native program writes directly, without a buffer. [ADR-0019](ADR-0019-errors-of-reading-and-writing.md) replaces the rest of this item: an error of reading or writing, except a closed pipe, ends the program with a message and 134, where .NET ends with an exception. On Windows, a program without a usable standard output drops its output, and one without a standard input reads the end of the input, as .NET does there.

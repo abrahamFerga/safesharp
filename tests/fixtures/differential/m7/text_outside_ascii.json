@@ -1,0 +1,10 @@
+{
+  "id": "text_outside_ascii",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 11,
+  "input": "﻿x\näöü\r\nLösung 漢字 😀!\n",
+  "expectedOutput": "größe € 漢字 😀\r\n5 2 2 True 8364\r\n﻿x|x﻿|2 0 mark\r\näöü|üöä|3 3 umlauts\r\nLösung 漢字 😀!|!�� 字漢 gnusöL|13 221 other\r\nhalf: 😀�\r\n",
+  "expectedReason": "UTF-8 on both sides, see ADR-0031"
+}

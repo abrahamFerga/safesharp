@@ -1,0 +1,9 @@
+{
+  "id": "switch_reads_unassigned_text",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS211",
+  "diagnosticLine": 13,
+  "expectedReason": "a value that no test needs is still read"
+}

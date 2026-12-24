@@ -43,11 +43,11 @@ public class WindowsRuntimeOnLinuxTests
         // The input is "xy". A closed pipe is the end of the input, and the next read reads again, as on .NET. Every other
         // error ends the program, also ERROR_PIPE_NOT_CONNECTED, which .NET ignores only when writing.
         { Reader, "", "", "", "GetStdHandle -10 -> 10|_read 0 4096 -> 2|" + ReaderOutput + "|_write 1 3 -> 3|_write 1 1 -> 1|_write 1 3 -> 3", "120 121", "", 0 },
-        { Reader, "input=0", "", "", "GetStdHandle -10 -> 0|" + ReaderOutput + "|" + EndTwice, "-1 -1", "", 0 },
-        { Reader, "input=-1", "", "", "GetStdHandle -10 -> -1|" + ReaderOutput + "|" + EndTwice, "-1 -1", "", 0 },
-        { Reader, "", "", "zero,zero", "GetStdHandle -10 -> 10|_read 0 4096 -> 0|_read 0 4096 -> 0|" + ReaderOutput + "|" + EndTwice, "-1 -1", "", 0 },
-        { Reader, "", "", "e232", "GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 232|_read 0 4096 -> 2|" + ReaderOutput + "|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 3 -> 3", "-1 120", "", 0 },
-        { Reader, "", "", "e109", "GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 109|_read 0 4096 -> 2|" + ReaderOutput + "|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 3 -> 3", "-1 120", "", 0 },
+        { Reader, "input=0", "", "", "GetStdHandle -10 -> 0|" + ReaderOutput + "|_write 1 2 -> 2|_write 1 1 -> 1|_write 1 2 -> 2", "-1 -1", "", 0 },
+        { Reader, "input=-1", "", "", "GetStdHandle -10 -> -1|" + ReaderOutput + "|_write 1 2 -> 2|_write 1 1 -> 1|_write 1 2 -> 2", "-1 -1", "", 0 },
+        { Reader, "", "", "zero,zero", "GetStdHandle -10 -> 10|_read 0 4096 -> 0|_read 0 4096 -> 0|" + ReaderOutput + "|_write 1 2 -> 2|_write 1 1 -> 1|_write 1 2 -> 2", "-1 -1", "", 0 },
+        { Reader, "", "", "e232", "GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 232|_read 0 4096 -> 2|" + ReaderOutput + "|_write 1 2 -> 2|_write 1 1 -> 1|_write 1 3 -> 3", "-1 120", "", 0 },
+        { Reader, "", "", "e109", "GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 109|_read 0 4096 -> 2|" + ReaderOutput + "|_write 1 2 -> 2|_write 1 1 -> 1|_write 1 3 -> 3", "-1 120", "", 0 },
         { Reader, "", "", "e233", "GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 233|_write 2 33 -> 33", "", CannotRead, 134 },
         { Reader, "", "", "e6", "GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 6|_write 2 33 -> 33", "", CannotRead, 134 },
         { WriteThenRead, "", "", "e5", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1|_write 1 6 -> 6|GetStdHandle -10 -> 10|_read 0 4096 -> -1|_get_doserrno -> 5|_write 2 33 -> 33", "start ", CannotRead, 134 },
@@ -55,9 +55,6 @@ public class WindowsRuntimeOnLinuxTests
     };
 
     private const string ReaderOutput = "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1";
-
-    /// <summary>"-1 -1": the sign and the digit of each number are written separately.</summary>
-    private const string EndTwice = "_write 1 1 -> 1|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 1 -> 1|_write 1 1 -> 1";
 
     /// <summary>The fake writes the message as it is; the real C runtime writes "\r\n" for its end.</summary>
     private const string CannotWrite = "safesharp: cannot write the output\n";

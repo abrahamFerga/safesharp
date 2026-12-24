@@ -43,8 +43,8 @@ Nothing is written before the whole input was read, so an error never follows ha
 - **Comments, trailing commas and single quotes** are errors.
 
 ## Text
-Text outside ASCII passes through unchanged. **Assumption, because WP-09 (ADR-0031) is not decided:** the input and the output are both UTF-8, as [ADR-0029](../../docs/decisions/ADR-0029-decisions-and-direction.md) plans, and the managed program runs in globalization-invariant mode, which `Directory.Build.props` sets. The program does not choose an encoding itself, because no accepted ADR has a member for it. Two consequences:
-- On Windows, .NET uses the code page of the console, so text outside ASCII may need `chcp 65001` first. Not tried.
+Text outside ASCII passes through unchanged. The input and the output are UTF-8 ([ADR-0031](../../docs/decisions/ADR-0031-environment-contract.md)), and the managed program runs in globalization-invariant mode, which `Directory.Build.props` sets.
+- On Windows, .NET uses the code page of the console, so text outside ASCII needs `chcp 65001` first. The native program always writes UTF-8.
 - Bytes that are not UTF-8 arrive as U+FFFD, and the tool writes U+FFFD. It cannot notice this. Input in UTF-16 is an error at one of its first characters.
 
 ## Choices

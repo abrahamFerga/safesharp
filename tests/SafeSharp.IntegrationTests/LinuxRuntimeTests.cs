@@ -274,15 +274,15 @@ public class LinuxRuntimeTests
         { Writer, "2,zero", "", "", "write 1 10 -> 2|write 1 8 -> 0|write 2 35 -> 35", "ab", CannotWrite, 134 },
         { Writer, "eio,eio", "", "", "write 1 10 -> -1 eio|write 2 35 -> -1 eio", "", "", 134 },
         { Writer, "epipe", "", "", "write 1 10 -> -1 epipe", "", "", 7 },
-        // A string of 257 characters is converted in chunks of 256 bytes: the second write has the last byte.
-        { LongWriter, "", "", "", "write 1 256 -> 256|write 1 1 -> 1", LongText, "", 7 },
+        // One system call for each call of Console.Write, see ADR-0040.
+        { LongWriter, "", "", "", "write 1 257 -> 257", LongText, "", 7 },
         { TwoWrites, "epipe", "", "", "write 1 3 -> -1 epipe|write 1 4 -> 4", "defg", "", 7 },
         { Failure, "5", "", "", "write 2 28 -> 5|write 2 23 -> 23", "", "safesharp: division by zero\n", 134 },
         { Failure, "eio", "", "", "write 2 28 -> -1 eio", "", "", 134 },
         { Reader, "", "", "eintr", "read 0 4096 -> -1 eintr|read 0 4096 -> 2|write 1 3 -> 3|write 1 1 -> 1|write 1 3 -> 3", "120 121", "", 0 },
         { Reader, "", "", "eagain", "read 0 4096 -> -1 eagain|write 2 33 -> 33", "", CannotRead, 134 },
         { Reader, "", "", "eio", "read 0 4096 -> -1 eio|write 2 33 -> 33", "", CannotRead, 134 },
-        { Reader, "", "", "zero,zero", "read 0 4096 -> 0|read 0 4096 -> 0|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1|write 1 1 -> 1", "-1 -1", "", 0 },
+        { Reader, "", "", "zero,zero", "read 0 4096 -> 0|read 0 4096 -> 0|write 1 2 -> 2|write 1 1 -> 1|write 1 2 -> 2", "-1 -1", "", 0 },
         { WriteThenRead, "", "", "eio", "write 1 6 -> 6|read 0 4096 -> -1 eio|write 2 33 -> 33", "start ", CannotRead, 134 },
     };
 

@@ -137,13 +137,17 @@ public static class MirPrinter
         MirOperand.Move m => $"move {m.Source}",
         MirOperand.ConstInteger c => $"const {Integer(c)}{(c.Type == MirType.Int32 ? "" : $" {TypeName(program.Classes, c.Type)}")}",
         MirOperand.ConstFloating c => $"const {c.Value.ToString("R", CultureInfo.InvariantCulture)} {TypeName(program.Classes, c.Type)}",
-        MirOperand.ConstString c => $"const \"{JsonEncodedText.Encode(c.Value)}\"",
+        MirOperand.ConstString c => $"const \"{string.Concat(c.Value.Select(Escape))}\"",
         MirOperand.LineEnd => "line_end",
         MirOperand.ConstZero c => $"zero {TypeName(program.Classes, c.Type)}",
         MirOperand.ConstNull c => $"null {TypeName(program.Classes, c.Type)}",
         MirOperand.ConstBool c => c.Value ? "const true" : "const false",
         _ => throw new InvalidOperationException($"Unknown operand {operand.GetType().Name}."),
     };
+
+    /// <summary>As in JSON, whose encoder refuses half of a surrogate pair.</summary>
+    private static string Escape(char character) =>
+        char.IsSurrogate(character) ? $"\\u{(int)character:X4}" : JsonEncodedText.Encode(character.ToString()).ToString();
 
     private static string Format(MirProgram program, MirTerminator terminator) => terminator switch
     {

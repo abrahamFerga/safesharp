@@ -33,6 +33,8 @@ internal sealed partial class MethodLowerer
         var temporaries = _open.Skip(mark).Select(o => o.Local).Reverse().ToArray(); // Every way out ends them.
         _open.RemoveRange(mark, temporaries.Length);
 
+        var start = _current;
+        bool isRead = false;
         var rest = tested.Possible;
         var exits = new List<(BlockBuilder Block, BlockId Target, IDeclarationPatternOperation? Variable)>();
         foreach (var (pattern, target) in ways)
@@ -55,10 +57,22 @@ internal sealed partial class MethodLowerer
             }
             else
             {
-                LowerTest(value, number, tested, match, block, next);
+                isRead |= LowerTest(value, number, tested, match, block, next);
             }
 
             _current = next;
+        }
+
+        // The place of a string must be read also if no test needs it: its index can be wrong, and its owner moved or null.
+        if (!isRead && number is MirOperand.Copy { Place: var text } && TypeOf(text) is { IsText: true } textType)
+        {
+            var end = _current;
+            _current = start;
+            Evaluate(
+                textType.IsNullable ? MirType.Bool : MirType.Int32,
+                textType.IsNullable ? new MirRvalue.IsNull(text) : new MirRvalue.LengthOf(text),
+                SpanOf(value));
+            _current = end;
         }
 
         exits.Add((_current, otherwise, ways is [var (single, _)] ? VariableOf(single, ifMatch: false) : null));
@@ -93,9 +107,11 @@ internal sealed partial class MethodLowerer
     /// <summary>Tests the ranges of a set, or those of all other values if there are fewer.</summary>
     /// <param name="number">The number, the tag or the string itself.</param>
     /// <param name="match">Neither empty nor every value.</param>
-    private void LowerTest(IOperation value, MirOperand number, TestedValue tested, ValueRanges match, BlockBuilder whenTrue, BlockBuilder whenFalse)
+    /// <returns>Whether a test reads the value on every way.</returns>
+    private bool LowerTest(IOperation value, MirOperand number, TestedValue tested, ValueRanges match, BlockBuilder whenTrue, BlockBuilder whenFalse)
     {
         bool isText = SubsetTypes.IsString(value.Type);
+        var start = _current;
         var others = tested.All.Except(match);
         if (isText ? match.Contains(tested.Texts.Length + 1) : others.Ranges.Length < match.Ranges.Length)
         {
@@ -153,7 +169,9 @@ internal sealed partial class MethodLowerer
             }
         }
 
+        bool hasTest = _current != start;
         GoTo(whenFalse);
+        return hasTest;
 
         void BranchIf(MirRvalue condition)
         {

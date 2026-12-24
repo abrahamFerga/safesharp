@@ -1,0 +1,10 @@
+{
+  "id": "switch_reads_element",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "a value that no test needs is still read"
+}

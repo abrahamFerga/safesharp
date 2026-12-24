@@ -43,12 +43,11 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     public const string AppendBool = "append_bool";
     public const string MeasureInteger = "measure_integer";
     public const string AppendInteger = "append_integer";
-    public const string CheckText = "check_text";
-    public const string CheckCharacter = "check_character";
     public const string AreEqual = "are_equal";
     public const string WriteText = "write_text";
     public const string WriteCharacter = "write_character";
     public const string WriteBool = "write_bool";
+    public const string FlushOutput = "flush_output";
     public const string WriteSigned = "write_signed";
     public const string WriteUnsigned = "write_unsigned";
     public const string ReadInput = "read_input";
@@ -61,11 +60,16 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     private const string CExit = "c_exit";
     private const string Fail = "fail";
     private const string WriteBytes = "write_bytes";
-    private const string ToAscii = "to_ascii";
+    private const string EncodeCharacter = "encode_character";
+    private const string WriteAscii = "write_ascii";
+    private const string ReserveOutput = "reserve_output";
     private const string FillInput = "fill_input";
 
     /// <summary>The largest length that .NET supports for an array.</summary>
     private const int MaxArrayLength = 0x7FFF_FFC7;
+
+    /// <summary>The bytes that the program writes at once.</summary>
+    private const int OutputSize = 4096;
 
     /// <summary>The number of characters of the longest string of .NET.</summary>
     private const int MaxTextLength = 0x3FFF_FFDF;
@@ -110,7 +114,6 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
         Message("unexpected_null", "unexpected null; this is a bug of SafeSharp"),
         Message("division_by_zero", "division by zero"),
         Message("arithmetic_overflow", "arithmetic overflow"),
-        Message("unsupported_character", "character outside of ASCII"),
         Message("argument_out_of_range", "argument out of range"),
         Message("invalid_argument", "invalid argument"),
         Message("empty_collection", "empty collection"),
@@ -454,93 +457,190 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             }
             """),
 
-        // .NET converts all other characters in a way that depends on the console. See ADR-0011.
-        new(ToAscii, ["unsupported_character"], """
-            define internal i8 @safesharp_to_ascii(i16 %character) {
+        // ADR-0031: the UTF-8 bytes of one UTF-16 unit, at most 6, and their number. .NET remembers a high surrogate until it knows
+        // the next unit, also in the next call. Without a low one it becomes U+FFFD, and at the end of the program nothing.
+        new(EncodeCharacter, [], """
+            @safesharp_high_surrogate = internal global i16 0
+
+            define internal i32 @safesharp_encode_character(ptr %target, i16 %character) {
             entry:
-              %ascii = icmp ult i16 %character, 128
-              br i1 %ascii, label %done, label %unsupported
-            unsupported:
-              call void @safesharp_fail_unsupported_character()
-              br label %unsupported
-            done:
-              %byte = trunc i16 %character to i8
-              ret i8 %byte
+              %code = zext i16 %character to i32
+              %kind = and i32 %code, 64512
+              %is_low = icmp eq i32 %kind, 56320
+              %high = load i16, ptr @safesharp_high_surrogate
+              %none = icmp eq i16 %high, 0
+              br i1 %none, label %single, label %after_high
+            after_high:
+              store i16 0, ptr @safesharp_high_surrogate
+              br i1 %is_low, label %pair, label %alone
+            pair:
+              %wide_high = zext i16 %high to i32
+              %upper = mul i32 %wide_high, 1024
+              %sum = add i32 %upper, %code
+              %point = sub i32 %sum, 56613888
+              %pair_first = lshr i32 %point, 18
+              %pair_lead = or i32 %pair_first, 240
+              %pair_second_bits = lshr i32 %point, 12
+              %pair_second = and i32 %pair_second_bits, 63
+              %pair_second_byte = or i32 %pair_second, 128
+              %pair_third_bits = lshr i32 %point, 6
+              %pair_third = and i32 %pair_third_bits, 63
+              %pair_third_byte = or i32 %pair_third, 128
+              %pair_fourth = and i32 %point, 63
+              %pair_fourth_byte = or i32 %pair_fourth, 128
+              call void @safesharp_store_byte(ptr %target, i32 0, i32 %pair_lead)
+              call void @safesharp_store_byte(ptr %target, i32 1, i32 %pair_second_byte)
+              call void @safesharp_store_byte(ptr %target, i32 2, i32 %pair_third_byte)
+              call void @safesharp_store_byte(ptr %target, i32 3, i32 %pair_fourth_byte)
+              ret i32 4
+            alone:
+              call void @safesharp_store_byte(ptr %target, i32 0, i32 239)
+              call void @safesharp_store_byte(ptr %target, i32 1, i32 191)
+              call void @safesharp_store_byte(ptr %target, i32 2, i32 189)
+              br label %single
+            single:
+              %start = phi i32 [ 0, %entry ], [ 3, %alone ]
+              %ascii = icmp ult i32 %code, 128
+              br i1 %ascii, label %one, label %longer
+            one:
+              call void @safesharp_store_byte(ptr %target, i32 %start, i32 %code)
+              %after_one = add i32 %start, 1
+              ret i32 %after_one
+            longer:
+              %short = icmp ult i32 %code, 2048
+              br i1 %short, label %two, label %surrogate
+            two:
+              %two_lead_bits = lshr i32 %code, 6
+              %two_lead = or i32 %two_lead_bits, 192
+              %two_rest = and i32 %code, 63
+              %two_byte = or i32 %two_rest, 128
+              %two_position = add i32 %start, 1
+              call void @safesharp_store_byte(ptr %target, i32 %start, i32 %two_lead)
+              call void @safesharp_store_byte(ptr %target, i32 %two_position, i32 %two_byte)
+              %after_two = add i32 %start, 2
+              ret i32 %after_two
+            surrogate:
+              %is_high = icmp eq i32 %kind, 55296
+              br i1 %is_high, label %remember, label %three
+            remember:
+              store i16 %character, ptr @safesharp_high_surrogate
+              ret i32 %start
+            three:
+              %written = select i1 %is_low, i32 65533, i32 %code
+              %three_lead_bits = lshr i32 %written, 12
+              %three_lead = or i32 %three_lead_bits, 224
+              %three_second_bits = lshr i32 %written, 6
+              %three_second = and i32 %three_second_bits, 63
+              %three_second_byte = or i32 %three_second, 128
+              %three_third = and i32 %written, 63
+              %three_third_byte = or i32 %three_third, 128
+              %three_second_position = add i32 %start, 1
+              %three_third_position = add i32 %start, 2
+              call void @safesharp_store_byte(ptr %target, i32 %start, i32 %three_lead)
+              call void @safesharp_store_byte(ptr %target, i32 %three_second_position, i32 %three_second_byte)
+              call void @safesharp_store_byte(ptr %target, i32 %three_third_position, i32 %three_third_byte)
+              %after_three = add i32 %start, 3
+              ret i32 %after_three
             }
-            """),
-        new(CheckCharacter, [ToAscii], """
-            define internal void @safesharp_check_character(i16 %character) {
+
+            define internal void @safesharp_store_byte(ptr %target, i32 %position, i32 %value) {
             entry:
-              %byte = call i8 @safesharp_to_ascii(i16 %character)
+              %offset = zext i32 %position to i64
+              %address = getelementptr i8, ptr %target, i64 %offset
+              %byte = trunc i32 %value to i8
+              store i8 %byte, ptr %address
               ret void
             }
             """),
 
-        // Before any of a text is written, so that the output does not depend on the size of a buffer.
-        new(CheckText, [CheckCharacter], $$"""
-            define internal void @safesharp_check_text({{StringType}} %text) {
+        // ADR-0040: what consecutive writes have in common is one system call. The emitter calls this before it does anything else, so
+        // the buffer is empty whenever a program can fail, read or end.
+        new(FlushOutput, [WriteBytes], $$"""
+            @safesharp_output = internal global [{{OutputSize}} x i8] zeroinitializer
+            @safesharp_output_length = internal global i32 0
+
+            define internal void @safesharp_flush_output() {
             entry:
-              %characters = extractvalue {{StringType}} %text, 0
-              %text_length = extractvalue {{StringType}} %text, 1
-              %length = zext i32 %text_length to i64
-              br label %next
-            next:
-              %index = phi i64 [ 0, %entry ], [ %following, %check ]
-              %done = icmp eq i64 %index, %length
-              br i1 %done, label %finish, label %check
-            check:
-              %source = getelementptr i16, ptr %characters, i64 %index
-              %character = load i16, ptr %source
-              call void @safesharp_check_character(i16 %character)
-              %following = add i64 %index, 1
-              br label %next
-            finish:
+              %length = load i32, ptr @safesharp_output_length
+              store i32 0, ptr @safesharp_output_length
+              call void @safesharp_write_bytes(ptr @safesharp_output, i32 %length)
               ret void
             }
             """),
-        new(WriteText, [WriteBytes, ToAscii], $$"""
+
+        // The address of a number of free bytes at the end of the buffer, which must be far smaller than the buffer.
+        new(ReserveOutput, [FlushOutput], $$"""
+            define internal ptr @safesharp_reserve_output(i32 %needed) {
+            entry:
+              %length = load i32, ptr @safesharp_output_length
+              %end = add i32 %length, %needed
+              %fits = icmp ule i32 %end, {{OutputSize}}
+              br i1 %fits, label %done, label %flush
+            flush:
+              call void @safesharp_flush_output()
+              br label %done
+            done:
+              %start = phi i32 [ %length, %entry ], [ 0, %flush ]
+              %offset = zext i32 %start to i64
+              %address = getelementptr i8, ptr @safesharp_output, i64 %offset
+              ret ptr %address
+            }
+            """),
+        new(WriteCharacter, [ReserveOutput, EncodeCharacter], """
+            define internal void @safesharp_write_character(i16 %character) {
+            entry:
+              %target = call ptr @safesharp_reserve_output(i32 6)
+              %size = call i32 @safesharp_encode_character(ptr %target, i16 %character)
+              %length = load i32, ptr @safesharp_output_length
+              %more = add i32 %length, %size
+              store i32 %more, ptr @safesharp_output_length
+              ret void
+            }
+            """),
+        new(WriteText, [WriteCharacter], $$"""
             define internal void @safesharp_write_text({{StringType}} %text) {
             entry:
-              %buffer = alloca [256 x i8]
               %characters = extractvalue {{StringType}} %text, 0
               %text_length = extractvalue {{StringType}} %text, 1
               %length = zext i32 %text_length to i64
               br label %next
             next:
-              %index = phi i64 [ 0, %entry ], [ %following, %convert ], [ %following, %flush ]
-              %count = phi i32 [ 0, %entry ], [ %more, %convert ], [ 0, %flush ]
+              %index = phi i64 [ 0, %entry ], [ %following, %convert ]
               %done = icmp eq i64 %index, %length
               br i1 %done, label %finish, label %convert
             convert:
               %source = getelementptr i16, ptr %characters, i64 %index
               %character = load i16, ptr %source
-              %byte = call i8 @safesharp_to_ascii(i16 %character)
-              %offset = zext i32 %count to i64
-              %target = getelementptr i8, ptr %buffer, i64 %offset
-              store i8 %byte, ptr %target
+              call void @safesharp_write_character(i16 %character)
               %following = add i64 %index, 1
-              %more = add i32 %count, 1
-              %full = icmp eq i32 %more, 256
-              br i1 %full, label %flush, label %next
-            flush:
-              call void @safesharp_write_bytes(ptr %buffer, i32 256)
               br label %next
             finish:
-              call void @safesharp_write_bytes(ptr %buffer, i32 %count)
               ret void
             }
             """),
-        new(WriteCharacter, [WriteBytes, ToAscii], """
-            define internal void @safesharp_write_character(i16 %character) {
+
+        // Bytes of ASCII, which are no surrogate, so a remembered one stays alone.
+        new(WriteAscii, [WriteCharacter], """
+            define internal void @safesharp_write_ascii(ptr %bytes, i32 %length) {
             entry:
-              %buffer = alloca i8
-              %byte = call i8 @safesharp_to_ascii(i16 %character)
-              store i8 %byte, ptr %buffer
-              call void @safesharp_write_bytes(ptr %buffer, i32 1)
+              br label %next
+            next:
+              %index = phi i32 [ 0, %entry ], [ %following, %copy ]
+              %done = icmp eq i32 %index, %length
+              br i1 %done, label %finish, label %copy
+            copy:
+              %offset = zext i32 %index to i64
+              %source = getelementptr i8, ptr %bytes, i64 %offset
+              %byte = load i8, ptr %source
+              %character = zext i8 %byte to i16
+              call void @safesharp_write_character(i16 %character)
+              %following = add i32 %index, 1
+              br label %next
+            finish:
               ret void
             }
             """),
-        new(WriteBool, [WriteBytes], """
+        new(WriteBool, [WriteAscii], """
             @safesharp_true = private constant [4 x i8] c"True"
             @safesharp_false = private constant [5 x i8] c"False"
 
@@ -548,13 +648,13 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             entry:
               %bytes = select i1 %value, ptr @safesharp_true, ptr @safesharp_false
               %length = select i1 %value, i32 4, i32 5
-              call void @safesharp_write_bytes(ptr %bytes, i32 %length)
+              call void @safesharp_write_ascii(ptr %bytes, i32 %length)
               ret void
             }
             """),
 
         // From the last digit to the first. The largest number has 20 digits.
-        new(WriteUnsigned, [WriteBytes], """
+        new(WriteUnsigned, [WriteAscii], """
             define internal void @safesharp_write_unsigned(i64 %value) {
             entry:
               %buffer = alloca [20 x i8]
@@ -574,7 +674,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             done:
               %count = sub i64 20, %previous
               %length = trunc i64 %count to i32
-              call void @safesharp_write_bytes(ptr %target, i32 %length)
+              call void @safesharp_write_ascii(ptr %target, i32 %length)
               ret void
             }
             """),
@@ -637,30 +737,116 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             }
             """),
 
-        // The next character of the input, or -1 at its end.
-        new(ReadInput, [FillInput, ToAscii], """
+        // The next UTF-16 unit of the input, which is UTF-8, or -1 at its end. ADR-0031: like .NET, one U+FFFD for each longest start
+        // of a valid sequence that does not go on. The byte after it is only looked at, so it is read again.
+        new(ReadInput, [PeekInput], """
+            @safesharp_low_surrogate = internal global i32 0
+
             define internal i32 @safesharp_read_input() {
             entry:
-              %available = call i1 @safesharp_fill_input()
-              br i1 %available, label %take, label %end
+              %low = load i32, ptr @safesharp_low_surrogate
+              %none = icmp eq i32 %low, 0
+              br i1 %none, label %start, label %second_half
+            second_half:
+              store i32 0, ptr @safesharp_low_surrogate
+              ret i32 %low
+            start:
+              %first = call i32 @safesharp_peek_input()
+              %ended = icmp slt i32 %first, 0
+              br i1 %ended, label %end, label %take
             end:
               ret i32 -1
             take:
+              call void @safesharp_skip_input()
+              %ascii = icmp ult i32 %first, 128
+              br i1 %ascii, label %single, label %lead
+            single:
+              ret i32 %first
+            lead:
+              switch i32 %first, label %by_range [
+                i32 224, label %three_from_a0
+                i32 237, label %three_to_9f
+                i32 240, label %four_from_90
+                i32 244, label %four_to_8f
+              ]
+            by_range:
+              %from_c2 = icmp uge i32 %first, 194
+              %below_e0 = icmp ult i32 %first, 224
+              %two = and i1 %from_c2, %below_e0
+              br i1 %two, label %two_bytes, label %not_two
+            not_two:
+              %from_e0 = icmp uge i32 %first, 224
+              %below_f0 = icmp ult i32 %first, 240
+              %three = and i1 %from_e0, %below_f0
+              br i1 %three, label %three_bytes, label %not_three
+            not_three:
+              %from_f0 = icmp uge i32 %first, 240
+              %below_f4 = icmp ult i32 %first, 244
+              %four = and i1 %from_f0, %below_f4
+              br i1 %four, label %four_bytes, label %invalid
+            two_bytes:
+              %two_bits = and i32 %first, 31
+              br label %next
+            three_from_a0:
+              br label %next
+            three_to_9f:
+              br label %next
+            three_bytes:
+              %three_bits = and i32 %first, 15
+              br label %next
+            four_from_90:
+              br label %next
+            four_to_8f:
+              br label %next
+            four_bytes:
+              %four_bits = and i32 %first, 7
+              br label %next
+            next:
+              %needed = phi i32 [ 1, %two_bytes ], [ 2, %three_from_a0 ], [ 2, %three_to_9f ], [ 2, %three_bytes ], [ 3, %four_from_90 ], [ 3, %four_to_8f ], [ 3, %four_bytes ], [ %fewer, %append ]
+              %bits = phi i32 [ %two_bits, %two_bytes ], [ 0, %three_from_a0 ], [ 13, %three_to_9f ], [ %three_bits, %three_bytes ], [ 0, %four_from_90 ], [ 4, %four_to_8f ], [ %four_bits, %four_bytes ], [ %more_bits, %append ]
+              %least = phi i32 [ 128, %two_bytes ], [ 160, %three_from_a0 ], [ 128, %three_to_9f ], [ 128, %three_bytes ], [ 144, %four_from_90 ], [ 128, %four_to_8f ], [ 128, %four_bytes ], [ 128, %append ]
+              %most = phi i32 [ 191, %two_bytes ], [ 191, %three_from_a0 ], [ 159, %three_to_9f ], [ 191, %three_bytes ], [ 191, %four_from_90 ], [ 143, %four_to_8f ], [ 191, %four_bytes ], [ 191, %append ]
+              %following = call i32 @safesharp_peek_input()
+              %is_above = icmp sge i32 %following, %least
+              %is_below = icmp sle i32 %following, %most
+              %belongs = and i1 %is_above, %is_below
+              br i1 %belongs, label %append, label %invalid
+            append:
+              call void @safesharp_skip_input()
+              %shifted = mul i32 %bits, 64
+              %six = and i32 %following, 63
+              %more_bits = or i32 %shifted, %six
+              %fewer = sub i32 %needed, 1
+              %complete = icmp eq i32 %fewer, 0
+              br i1 %complete, label %whole, label %next
+            whole:
+              %is_one_unit = icmp ult i32 %more_bits, 65536
+              br i1 %is_one_unit, label %unit, label %halves
+            unit:
+              ret i32 %more_bits
+            halves:
+              %low_bits = and i32 %more_bits, 1023
+              %low_unit = or i32 %low_bits, 56320
+              store i32 %low_unit, ptr @safesharp_low_surrogate
+              %rest = sub i32 %more_bits, 65536
+              %high_bits = lshr i32 %rest, 10
+              %high_unit = or i32 %high_bits, 55296
+              ret i32 %high_unit
+            invalid:
+              ret i32 65533
+            }
+
+            ; Only after a byte that peek_input gave.
+            define internal void @safesharp_skip_input() {
+            entry:
               %position = load i32, ptr @safesharp_input_position
-              %next = add i32 %position, 1
-              store i32 %next, ptr @safesharp_input_position
-              %offset = zext i32 %position to i64
-              %source = getelementptr i8, ptr @safesharp_input, i64 %offset
-              %byte = load i8, ptr %source
-              %wide = zext i8 %byte to i16
-              %ascii = call i8 @safesharp_to_ascii(i16 %wide)
-              %character = zext i8 %ascii to i32
-              ret i32 %character
+              %following = add i32 %position, 1
+              store i32 %following, ptr @safesharp_input_position
+              ret void
             }
             """),
 
-        // The next byte of the input, which stays there, or -1 at its end. The program may never read the byte, so one
-        // outside of ASCII is no error here.
+        // The next byte of the input, which stays there, or -1 at its end.
         new(PeekInput, [FillInput], """
             define internal i32 @safesharp_peek_input() {
             entry:

@@ -24,7 +24,7 @@ Decision:
 - `static string? ReadLine()` is supported. A line ends with `\n`, `\r` or `\r\n`, on every host. `null` means that the input was at its end before the call.
 - After `\r`, the next byte is looked at and taken only if it is `\n`. This can wait for the next piece of a pipe, as on .NET.
 - The result is `string?`, so a program has to prove that it is not `null` (ADR-0027, section 3).
-- A character outside ASCII that is read ends the program, as in `Console.Read` (ADR-0011), until ADR-0031 decides about the encoding. One that is only looked at after `\r` does not.
+- A character outside ASCII that is read ends the program, as in `Console.Read` (ADR-0011), until ADR-0031 decides about the encoding (since 2026-12-24: input is UTF-8, and nothing ends the program). One that is only looked at after `\r` does not.
 - `ReadLine` counts as a method that can replace a `char[]` of its caller, as every method that fills a collection of its own (ADR-0014). `a[0] = ReadLine()...` with a `char[]` that the statement has loaded can therefore be SS202, although it is safe.
 - The line has no limit but the memory and the longest string.
 

@@ -2,7 +2,7 @@
 
 An experimental compiler that turns a strict subset of standard C# into native executables without a CLR or garbage collector. Every accepted source file is also an ordinary C# program with the same behavior under .NET.
 
-> **Experimental.** The current milestone (M7) can compile realistic programs of one file, such as those in [examples/m5](examples/m5), [examples/m6](examples/m6), [examples/m7](examples/m7) and [examples/m8](examples/m8). Nothing here is a claim of production readiness, memory safety or performance.
+> **Experimental.** The current milestone (M7) can compile realistic programs, such as the JSON formatter in [examples/v01](examples/v01) and those in [examples/m5](examples/m5), [examples/m6](examples/m6), [examples/m7](examples/m7) and [examples/m8](examples/m8). Nothing here is a claim of production readiness, memory safety or performance.
 
 ## What works today
 - **Values:** all integer types, `float`, `double`, `bool`, `char`, enums, structs and strings.
@@ -13,12 +13,12 @@ An experimental compiler that turns a strict subset of standard C# into native e
 - **Unions** of C# 15 with values: `union Pet(Cat, Dog);` ([ADR-0039](docs/decisions/ADR-0039-patterns.md)).
 - **Errors as values:** `Result<T, E>` and `Option<T>` for values, in `SafeSharp.Core` ([ADR-0028](docs/decisions/ADR-0028-error-handling.md)).
 - **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals. A loan ends at the last use of its reference, methods can return references, and methods, properties and indexers can lend an object without giving it away, such as `people[0]` ([ADR-0025](docs/decisions/ADR-0025-lifetimes.md)).
-- **Console:** reading characters, and writing text, numbers and interpolated strings.
+- **Console:** reading characters and lines, and writing text, numbers and interpolated strings, as UTF-8 ([ADR-0031](docs/decisions/ADR-0031-environment-contract.md)).
 - **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for numbers and structs, the first four also for objects, arrays and other collections, such as `List<Person>` ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md)), and parts of `Math`, with the results and failures of .NET.
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) has the complete list.
 
-Not supported yet: strings in collections and arrays, strings that are created at run time, inheritance and interfaces, exceptions, delegates, threads, and most of the .NET library. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
+Not supported yet: strings in collections, floating-point numbers as text, inheritance and interfaces, exceptions, delegates, threads, and most of the .NET library. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.

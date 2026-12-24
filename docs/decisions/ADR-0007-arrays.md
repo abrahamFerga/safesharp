@@ -63,4 +63,4 @@ Looked at again on 2026-12-23 ([ADR-0029](ADR-0029-decisions-and-direction.md), 
 - `ref int[]` and `in int[]` borrow a whole array, see [ADR-0009](ADR-0009-nested-and-borrowed-owners.md).
 - The message for a wrong index is now `index out of range`, because it is also used for strings.
 - `a[i] += v` and calls on `a[i]` check the index before they evaluate what follows. MIR has a `Check` statement for this. It only fixes the order; every access is still checked by itself.
-- Divisions and characters outside of ASCII can also fail, see [ADR-0008](ADR-0008-values-and-control-flow.md) and [ADR-0011](ADR-0011-text-and-console.md). So can errors of reading and writing, see [ADR-0019](ADR-0019-errors-of-reading-and-writing.md), and the start of a Linux program, see [ADR-0015](ADR-0015-linux-x64-target.md).
+- Divisions can also fail, see [ADR-0008](ADR-0008-values-and-control-flow.md). So can errors of reading and writing, see [ADR-0019](ADR-0019-errors-of-reading-and-writing.md), and the start of a Linux program, see [ADR-0015](ADR-0015-linux-x64-target.md).

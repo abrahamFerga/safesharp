@@ -1,0 +1,9 @@
+{
+  "id": "pattern_narrowed_case",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 12,
+  "expectedOutput": "",
+  "expectedReason": "'and' narrows the type of its right side"
+}
