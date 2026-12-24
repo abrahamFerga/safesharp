@@ -85,9 +85,9 @@ internal sealed class StandardLibrary
     /// <summary>The definitions that programs can use, without the members that they cannot.</summary>
     public IEnumerable<ISymbol> PublicSymbols => _public.Values;
 
-    /// <summary>The implementation of a generic class of .NET with the same type arguments, or null.</summary>
+    /// <summary>The implementation of a class of .NET with the same type arguments, or null.</summary>
     public static INamedTypeSymbol? FindClass(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsGenericType: true } named ? FindType(named) : null;
+        type is INamedTypeSymbol { TypeKind: TypeKind.Class } named ? FindType(named) : null;
 
     /// <inheritdoc cref="FindClass"/>
     public static INamedTypeSymbol? FindStruct(ITypeSymbol? type) =>
@@ -95,7 +95,11 @@ internal sealed class StandardLibrary
 
     /// <summary>The implementation of a method, constructor or accessor of .NET with the same type arguments, or null.</summary>
     public static IMethodSymbol? FindMethod(IMethodSymbol method) =>
-        CanHave(method.ContainingType) && !method.IsGenericMethod ? Instance.FindMember(method) : null;
+        !CanHave(method.ContainingType) || method.IsGenericMethod ? null
+        : IsAppendOfParts(method) ? FindAppend(SpecialType.System_String, method.Name) // Changes and lends the same.
+        : method.AssociatedSymbol is IPropertySymbol { IsIndexer: true } indexer // Its accessors have other names in a StringBuilder.
+            ? method.MethodKind == MethodKind.PropertyGet ? FindProperty(indexer)?.GetMethod : FindProperty(indexer)?.SetMethod
+        : Instance.FindMember(method);
 
     public static IPropertySymbol? FindProperty(IPropertySymbol property) =>
         CanHave(property.ContainingType)
@@ -209,6 +213,28 @@ internal sealed class StandardLibrary
     /// it knows which of its members are only used with values, and which places have an object, see ADR-0021.
     /// </summary>
     public static bool IsDeclaredIn(ISymbol symbol) => symbol.ContainingAssembly is ISourceAssemblySymbol { Name: AssemblyName };
+
+    /// <summary>
+    /// Whether the method appends the parts of an interpolated string one by one, see ADR-0027. The library has no such method;
+    /// the compiler calls another one for each part.
+    /// </summary>
+    public static bool IsAppendOfParts(IMethodSymbol method) => method is
+    {
+        Name: "Append" or "AppendLine",
+        ContainingType: { Name: "StringBuilder" } type,
+        Parameters: [{ Type: { Name: "AppendInterpolatedStringHandler", ContainingType: { } container } }],
+    } && SymbolEqualityComparer.Default.Equals(container, type) && CanHave(type);
+
+    /// <param name="type">The type of the only parameter, or none for a method without parameters.</param>
+    public static IMethodSymbol FindAppend(SpecialType type, string name = "Append") =>
+        Instance.Types.Single(t => t.Name == "StringBuilder").GetMembers(name).OfType<IMethodSymbol>()
+            .Single(m => type == SpecialType.None ? m.Parameters.IsEmpty : m.Parameters is [{ Type.SpecialType: var parameter }] && parameter == type);
+
+    /// <summary>
+    /// Whether the method is the <c>ToString()</c> of a class of the library. Its class is sealed and declares it, so a call is
+    /// never virtual.
+    /// </summary>
+    public static bool IsTextOf(IMethodSymbol method) => method is { Name: "ToString", IsOverride: true, IsSealed: false, Parameters.IsEmpty: true } && IsDeclaredIn(method);
 
     private static string SignatureOf(ISymbol definition) =>
         DocumentationCommentId.CreateDeclarationId(definition) ?? throw new InvalidOperationException($"'{definition}' has no identifier.");

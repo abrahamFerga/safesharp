@@ -27,7 +27,11 @@ public class StandardLibraryTests
     public void Every_public_member_has_the_signature_of_dotnet(string id)
     {
         var ours = StandardLibrary.Instance.PublicSymbols.Single(s => DocumentationCommentId.CreateDeclarationId(s) == id);
-        var theirs = Assert.Single(DocumentationCommentId.GetSymbolsForDeclarationId(id, CSharpProgram.Create()));
+
+        // The only indexer with a name of its own, which the subset cannot give it. No program can use the name.
+        string name = id.Replace("StringBuilder.get_Item(", "StringBuilder.get_Chars(", StringComparison.Ordinal)
+            .Replace("StringBuilder.set_Item(", "StringBuilder.set_Chars(", StringComparison.Ordinal);
+        var theirs = Assert.Single(DocumentationCommentId.GetSymbolsForDeclarationId(name, CSharpProgram.Create()));
 
         Assert.Equal(theirs.ToDisplayString(Signature), ours.ToDisplayString(Signature));
         Assert.Equal((theirs.Kind, theirs.IsStatic, theirs.DeclaredAccessibility), (ours.Kind, ours.IsStatic, ours.DeclaredAccessibility));

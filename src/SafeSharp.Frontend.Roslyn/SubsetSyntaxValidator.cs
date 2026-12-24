@@ -313,7 +313,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         foreach (var token in root.DescendantTokens())
         {
-            if (!AllowedTokens.Contains(token.Kind()))
+            if (!AllowedTokens.Contains(token.Kind()) && !IsOverrideOfLibrary(token))
             {
                 Unsupported($"token '{token.ValueText}'", token.GetLocation());
             }
@@ -461,8 +461,14 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return true;
     }
 
-    /// <summary>A method can return a reference, see ADR-0025.</summary>
-    private bool VisitMethod(MethodDeclarationSyntax method) => CheckModifiers("method", method.Modifiers, MethodModifiers);
+    /// <summary>A method can return a reference, see ADR-0025. Classes of the library replace <c>ToString</c>, as those of .NET do.</summary>
+    private bool VisitMethod(MethodDeclarationSyntax method) => CheckModifiers(
+        "method",
+        method.Modifiers.Where(m => !IsOverrideOfLibrary(m)),
+        MethodModifiers);
+
+    private bool IsOverrideOfLibrary(SyntaxToken token) =>
+        token.IsKind(SyntaxKind.OverrideKeyword) && token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol && StandardLibrary.IsTextOf(symbol);
 
     private bool VisitConstructor(ConstructorDeclarationSyntax constructor)
     {
@@ -518,7 +524,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return true;
     }
 
-    private bool CheckModifiers(string what, SyntaxTokenList modifiers, FrozenSet<SyntaxKind> allowed)
+    private bool CheckModifiers(string what, IEnumerable<SyntaxToken> modifiers, FrozenSet<SyntaxKind> allowed)
     {
         bool valid = true;
         foreach (var modifier in modifiers)

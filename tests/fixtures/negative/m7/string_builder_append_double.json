@@ -1,0 +1,10 @@
+{
+  "id": "string_builder_append_double",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "double",
+  "expectedReason": "not one of the members that the library has"
+}

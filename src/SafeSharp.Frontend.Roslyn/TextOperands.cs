@@ -19,6 +19,36 @@ internal static class TextOperands
         _ => null,
     };
 
+    /// <summary>
+    /// The parts of an interpolated string, or of a sum of them, that the official compiler gives to a handler one by one, see
+    /// ADR-0027. An interpolated string inside a hole is an ordinary string.
+    /// </summary>
+    public static IEnumerable<IOperation> PartsOf(IInterpolatedStringHandlerCreationOperation handler)
+    {
+        var pending = new Stack<IOperation>([handler.Content]);
+        while (pending.TryPop(out var content))
+        {
+            switch (content)
+            {
+                case IInterpolatedStringAdditionOperation sum:
+                    pending.Push(sum.Right);
+                    pending.Push(sum.Left);
+                    break;
+                case IInterpolatedStringOperation text:
+                    foreach (var part in text.Parts)
+                    {
+                        yield return part is IInterpolatedStringAppendOperation { AppendCall: IInvocationOperation { Arguments: [{ Value: var value }, ..] } }
+                            ? WithoutConversion(value)
+                            : throw new InvalidOperationException($"{part.Kind} in the text of a handler.");
+                    }
+
+                    break;
+                default:
+                    throw new InvalidOperationException($"{content.Kind} as the text of a handler.");
+            }
+        }
+    }
+
     private static bool IsOfStrings(IMethodSymbol? @operator, ITypeSymbol? result) =>
         SubsetTypes.IsString(result) && @operator is null or { ContainingType.SpecialType: SpecialType.System_String };
 

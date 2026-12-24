@@ -1,0 +1,9 @@
+{
+  "id": "string_builder_maybe_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "expectedReason": "the object can be null"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "string_builder_null_hole_first",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "say1 say2 ",
+  "expectedReason": "the first part is evaluated before the object is used"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "string_builder_capacity_negative",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "'s' can be null here",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "say1 say-1 ",
+  "expectedReason": "the capacity is checked"
+}

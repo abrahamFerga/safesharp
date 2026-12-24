@@ -70,6 +70,17 @@ A field of a struct can be `string?`; `string` is SS212. Every copy of such a st
 - Old and new compiler on 1,043 sources: only the intended messages differ.
 - This half and the correction above have had no independent review.
 
+- Integration tests on 1c45df6, Linux: 2,319 passed, **2 failed**, 68 skipped. `GateTests` for `m7/Route.cs` and `self-hosting/ReferenceLiveness.cs`: the executables at O3 import `memset`, which was not on the gate's list. The cause is `noinline` on `safesharp_fail`; see ADR-0015, "Deviations". `memset` is on the list now, `memcpy` and `memmove` are not.
+
+### Step 5: `StringBuilder`
+A class of the library in SafeSharp, on one `char[]`. It has the members of ADR-0027, section 7.
+- `Append` and `AppendLine` with an interpolated string append part by part, as the handler of .NET does. A hole sees what was appended before it. No part can replace the object (SS202).
+- The library can have classes without type parameters and an `override` of `ToString()`; a program still cannot.
+- ADR-0027 said that `sb.Append(sb.Append(1).Length)` is SS202. It is accepted and gives what .NET gives, so the ADR is corrected.
+- `tests/contracts/library.txt` got the contracts of the new class; no other contract changed.
+- The random programs use a `StringBuilder`. Seeds 1 to 60 pass at O0 and O3, on the checked and the normal heap.
+- Not reviewed independently yet, as the second half of step 4.
+
 ## Merged into this branch
 - **WP-17a** (70dc7f9). Checked before the merge: `compare.sh` has 83 passed and 0 failed, `check-today.sh` prints 36 errors, and only new files changed. `DIAGNOSTICS.md` shows the compiler of 138b448, so its parts about WP-12 are out of date.
 - **WP-07** (5018038). Its changes to the inference were read before the merge: they expose results and move one rule, and change no verdict.
@@ -87,4 +98,4 @@ From WP-07:
 5. A method that fills a collection of its own counts as one that replaces such objects of its caller, so some valid programs are SS202. It is safe, but too strict. A correction needs an amendment of ADR-0014 and a review.
 
 ## Next
-WP-12, step 5: `StringBuilder`. Then steps 6 to 8, with an independent review of what follows step 3. docs/01 and docs/02 describe strings as before WP-12 until step 8.
+WP-12, steps 6 to 8: random tests in full and injected faults, measuring, documentation, with an independent review of what follows step 3. docs/01 and docs/02 describe strings as before WP-12 until step 8.

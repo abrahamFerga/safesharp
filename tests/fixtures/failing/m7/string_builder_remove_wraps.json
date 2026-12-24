@@ -1,0 +1,10 @@
+{
+  "id": "string_builder_remove_wraps",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "'s' can be null here",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "say1 say2147483647 say2147483647 ",
+  "expectedReason": "the sum of start and length does not fit in an int"
+}

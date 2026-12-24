@@ -34,6 +34,7 @@ internal sealed class TextProgramGenerator(int seed)
             public string[] Tags;
             public Tag Tag;
             public Two Two;
+            public System.Text.StringBuilder Built = new System.Text.StringBuilder();
             public Cell(string text, string name) { Text = text; Name = name + text; Tags = new[] { text + 1, name }; }
             public string Both { get => Text + Name; set { Name = Text; Text = value; } }
             public string Swap() { string old = Text; Text = Name; Name = old; return old; }
@@ -140,18 +141,22 @@ internal sealed class TextProgramGenerator(int seed)
         Line("Tag t1 = default;");
         Line("var w = new Two { One = t0 };");
         Line("var ts = new Tag[2];");
+        Line("var b0 = new System.Text.StringBuilder(s1);");
         int count = _random.Next(15, 40);
         for (int i = 0; i < count; i++)
         {
             Statement();
-            Line("Tame(ref s0); Tame(ref s1); Tame(ref s2); Tame(ref s3); Tame(ref c0.Text); Tame(ref c1.Text); c0.Name = Limit(c0.Name); c1.Name = Limit(c1.Name); TameAll(ref a0); TameAll(ref c0.Tags); TameAll(ref c1.Tags); TameTags(ref t0, ref t1, ref w, ref c0, ref c1, ref ts);");
-            Line("Show(s0, s1, s2, s3, n); Show(c0.Text, c0.Name, c1.Text, c1.Name, c0.Both.Length); Show(m0 ?? \"null\", c0.Maybe ?? \"null\", $\"{m1}\", c1.Maybe + m1, m0 == m1 ? 1 : 0); Show(a0[0], a0[1], All(in a1), c0.Tags[0] + c1.Tags[1], a0.Length); ShowTags(in t0, in t1, in w, in c0, in c1, in ts);");
+            Line("Tame(ref s0); Tame(ref s1); Tame(ref s2); Tame(ref s3); Tame(ref c0.Text); Tame(ref c1.Text); c0.Name = Limit(c0.Name); c1.Name = Limit(c1.Name); TameAll(ref a0); TameAll(ref c0.Tags); TameAll(ref c1.Tags); TameTags(ref t0, ref t1, ref w, ref c0, ref c1, ref ts); if (b0.Length > 60) { b0.Remove(20, b0.Length - 30); }");
+            Line("Show(s0, s1, s2, s3, n); Show(c0.Text, c0.Name, c1.Text, c1.Name, c0.Both.Length); Show(m0 ?? \"null\", c0.Maybe ?? \"null\", $\"{m1}\", c1.Maybe + m1, m0 == m1 ? 1 : 0); Show(a0[0], a0[1], All(in a1), c0.Tags[0] + c1.Tags[1], a0.Length); ShowTags(in t0, in t1, in w, in c0, in c1, in ts); Show(b0.ToString(), c1.Built.ToString(), \"\", \"\", b0.Length);");
         }
 
-        switch (_random.Next(9))
+        switch (_random.Next(10))
         {
             case 5:
                 Line($"a0[{Pick("2", "-1")}] = {Text(2)};");
+                break;
+            case 8:
+                Line($"b0.{Pick("Remove(1, b0.Length)", "Insert(b0.Length + 1, s0)", "Length = -1", "Append('x', -1)")};");
                 break;
             case 7:
                 Line($"ts[1].Text = null; s0 = {Text(1)} + ts[1].Text!.Length;");
@@ -182,7 +187,7 @@ internal sealed class TextProgramGenerator(int seed)
 
     private void Statement()
     {
-        switch (_random.Next(27))
+        switch (_random.Next(32))
         {
             case 11:
                 Line($"{Maybe()} = {MaybeText(2)};");
@@ -198,6 +203,21 @@ internal sealed class TextProgramGenerator(int seed)
                 break;
             case 15:
                 Line($"switch ({Pick(Maybe(), $"Some({Text(1)})")}) {{ case null: {Maybe()} = {MaybeText(1)}; break; case \"\": n = 2; break; default: {Place()} = {Text(1)}; break; }}");
+                break;
+            case 27:
+                Line($"b0.Append({Text(2)}).Append({Pick("n", "'q'", "n > 3", "-7L")}).{Pick("AppendLine()", "Append(m0)", "Insert(0, m1)", "AppendLine(s2)")};");
+                break;
+            case 28:
+                Line($"b0.Append($\"{{{MaybeText(1)}}}<{{b0.Length}}>{{{Text(1)}}}{{b0.Length}}\"){Pick("", ".Append('.')", ".AppendLine($\"{n}\")")};");
+                break;
+            case 29:
+                Line($"{Place()} = b0.ToString(){Pick("", " + b0.Length", ".Substring(0, b0.Length > 2 ? 2 : 0)")}; {Pick("b0.Clear();", "b0.Length = n + 3;", "b0.Length /= 2;", "b0 = new System.Text.StringBuilder(" + Text(1) + ");")}");
+                break;
+            case 30:
+                Line($"if (b0.Length > {_random.Next(1, 6)}) {{ b0[{Pick("0", "b0.Length - 1")}] = {Pick("b0[b0.Length / 2]", "'z'", "(char)('a' + b0.Length % 9)")}; b0.Remove(b0.Length - 1, 1).Insert(1, {Text(1)}); }}");
+                break;
+            case 31:
+                Line($"c1.Built = new System.Text.StringBuilder(b0.ToString()); c1.Built.Append($\"{{c1.Built.Length}}{{{Text(1)}}}\");");
                 break;
             case 21:
                 Line($"{TagPlace()} = {TagText(2)};");

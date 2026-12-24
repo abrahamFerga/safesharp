@@ -563,6 +563,137 @@ class System.Collections.Generic.Stack<T>
     if T is a value:
       does not change its object
 
+class System.Text.StringBuilder
+
+  StringBuilder()
+
+  StringBuilder(int capacity)
+
+  StringBuilder(string? value)
+
+  int Length { get; }
+    does not change its object
+
+  int Length { set; }
+    changes its object
+    can replace or take out: char[]
+
+  char this[int index] { get; }
+    does not change its object
+
+  char this[int index] { set; }
+    changes its object
+
+  System.Text.StringBuilder Append(string? value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(char value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(char value, int repeatCount)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(bool value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(sbyte value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(byte value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(short value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(ushort value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(int value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(uint value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(long value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(ulong value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder AppendLine()
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder AppendLine(string? value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Insert(int index, string? value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Insert(int index, char value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Remove(int startIndex, int length)
+    changes its object
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Clear()
+    changes its object
+    lends its result from this: exclusively
+
+  override string ToString()
+    does not change its object
+
+  string ToString(int startIndex, int length)
+    does not change its object
+
+  void AppendInteger(long value)
+    changes its object
+    can replace or take out: char[]
+
+  void AppendNatural(ulong value)
+    changes its object
+    can replace or take out: char[]
+
+  void MakeRoom(int index, int count)
+    changes its object
+    can replace or take out: char[]
+
+  void Reserve(int count)
+    changes its object
+    can replace or take out: char[]
+
 class SafeSharp.Library.Table<T> where T : unmanaged
 
   Table(int capacity)

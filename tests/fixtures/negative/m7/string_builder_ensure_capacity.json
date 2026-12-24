@@ -1,0 +1,10 @@
+{
+  "id": "string_builder_ensure_capacity",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "EnsureCapacity",
+  "expectedReason": "not one of the members that the library has"
+}

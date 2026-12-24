@@ -135,7 +135,7 @@ A sum of lengths is computed in 64 bits, so it cannot wrap. `Substring(s.Length)
 - `Append(object)`, `Append(char[])`, `Append(StringBuilder)`, `Append(double)`, `AppendFormat`, `AppendJoin`, `Replace`, `Equals` and `CopyTo` are SS206.
 - **Methods that return the object lend it** (ADR-0025), because their body says `return this;`. So `sb.Append("a").Append(i);` and a statement `sb.Append("a");` work without a new rule. Some forms that C# accepts are rejected, as for a class of the program. The most common ones:
   - `sb.Append(1).Append(sb.Length);` is SS202: the first call has lent `sb` exclusively. `sb.Append(1); sb.Append(sb.Length);` works.
-  - `sb.Append(sb.Append(1).Length);` is SS202 for the same reason.
+  - `sb.Append(sb.Append(1).Length);` works, and gives what .NET gives. Until 2026-12-24 this ADR said that it is SS202. The object is only lent exclusively at the call, after its argument is evaluated, and until then it is held in its place (ADR-0014). An argument that replaces `sb` is SS202.
   - `sb = sb.Append(1);` is SS210. `sb.Append(1);` does the same.
   - `return new StringBuilder().Append(1);` is SS203. `new StringBuilder().Append(1).ToString()` works.
   - `static StringBuilder F(StringBuilder b) => b.Append(1);`, a common helper, is SS203 too, because `b` belongs to the method. With `ref StringBuilder b` it is accepted, and the method lends.

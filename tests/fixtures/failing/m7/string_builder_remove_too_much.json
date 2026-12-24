@@ -1,0 +1,10 @@
+{
+  "id": "string_builder_remove_too_much",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "'s' can be null here",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "say1 say3 say2 ",
+  "expectedReason": "one more than what follows the start"
+}

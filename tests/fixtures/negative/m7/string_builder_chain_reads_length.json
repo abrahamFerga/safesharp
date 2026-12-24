@@ -1,0 +1,9 @@
+{
+  "id": "string_builder_chain_reads_length",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 8,
+  "expectedReason": "the first call has lent the object exclusively"
+}

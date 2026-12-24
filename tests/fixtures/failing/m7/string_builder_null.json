@@ -1,0 +1,10 @@
+{
+  "id": "string_builder_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "say1 say2 ",
+  "expectedReason": "the object is checked after the arguments are evaluated"
+}

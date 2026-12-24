@@ -1,0 +1,10 @@
+{
+  "id": "string_builder_hole_fails",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "say1 say2 say9 ",
+  "expectedReason": "no hole after the one that fails is evaluated"
+}

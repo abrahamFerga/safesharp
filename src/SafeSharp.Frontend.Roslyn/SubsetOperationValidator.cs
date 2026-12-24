@@ -88,7 +88,6 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             {
                 IsAbstract: false,
                 IsVirtual: false,
-                IsOverride: false,
                 IsAsync: false,
                 IsExtern: false,
                 IsPartialDefinition: false,
@@ -96,6 +95,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 RefKind: RefKind.None or RefKind.Ref or RefKind.RefReadOnly,
                 PartialDefinitionPart: null,
             }
+            || (method.IsOverride && !StandardLibrary.IsTextOf(method))
             || (method.MethodKind == MethodKind.Constructor && method.IsStatic)
             || (method.RefKind != RefKind.None && method.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet)))
         {
@@ -250,6 +250,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         IForEachLoopOperation loop => [LoopSource.Of(loop).Collection, loop.Body],
         _ when TextOperands.Find(operation) is { } operands => operands.Where(o => !NullTest.IsNull(o)),
         IInterpolationOperation { Expression: var value } when NullTest.IsNull(value) => [],
+        IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts } => TextOperands.PartsOf(parts).Where(p => !NullTest.IsNull(p)),
         _ when NullTest.Find(operation) is { Owner: var owner } => [owner],
         _ => operation.ChildOperations,
     };
@@ -421,6 +422,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case IInvocationOperation invocation:
                 return RejectInvocation(invocation);
+
+            case IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts, Parent: IInvocationOperation { TargetMethod: var appending } }
+                when StandardLibrary.IsAppendOfParts(appending):
+                return TextOperands.PartsOf(parts).FirstOrDefault(p => !IsText(p)) is { } wrong ? $"a value of type '{wrong.Type?.ToDisplayString()}' in an interpolated string" : null;
 
             case IArgumentOperation argument:
                 return argument is { ArgumentKind: ArgumentKind.Explicit or ArgumentKind.DefaultValue, Parameter: { } parameterSymbol }
@@ -604,7 +609,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
-        bool supported = (invocation is { IsVirtual: false } || PlatformMethods.Find(method) == PlatformMethod.ToText) && invocation.ConstrainedToType is null
+        bool supported = (invocation is { IsVirtual: false } || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))

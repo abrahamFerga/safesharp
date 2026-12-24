@@ -1,0 +1,10 @@
+{
+  "id": "string_builder_write_past_end",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "'s' can be null here",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "say1 say4 ",
+  "expectedReason": "writing outside throws another exception than reading"
+}

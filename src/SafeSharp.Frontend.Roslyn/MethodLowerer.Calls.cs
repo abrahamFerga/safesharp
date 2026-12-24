@@ -31,6 +31,17 @@ internal sealed partial class MethodLowerer
         bool lendsExclusively = false)
     {
         int mark = _open.Count;
+        if (arguments is [{ Value: IInterpolatedStringHandlerCreationOperation parts }])
+        {
+            var last = LowerAppend(operation, target, instance!, [.. TextOperands.PartsOf(parts)], lendsExclusively);
+            if (!keepsTemporaries)
+            {
+                EndTemporaries(mark);
+            }
+
+            return last;
+        }
+
         var method = _arguments.Apply(target);
         Place? receiver = instance is null ? null : LowerReceiver(instance, method, arguments);
         var values = LowerArguments(arguments, method);

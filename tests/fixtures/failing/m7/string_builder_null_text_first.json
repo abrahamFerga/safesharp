@@ -1,0 +1,10 @@
+{
+  "id": "string_builder_null_text_first",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "say1 ",
+  "expectedReason": "the first text is appended before the hole is evaluated"
+}

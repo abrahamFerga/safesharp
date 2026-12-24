@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 using SafeSharp.IR;
@@ -127,6 +128,45 @@ internal sealed partial class MethodLowerer
 
             default:
                 throw Unexpected($"text method {method}");
+        }
+    }
+
+    /// <summary>
+    /// C# appends each part of the interpolated string before it evaluates the next one, which can see that. The object is
+    /// evaluated once, and no part can replace it: something holds it while each of them is evaluated, and lets it go for the
+    /// call that appends. The caller ends the temporaries of the object.
+    /// </summary>
+    /// <returns>What the last call returns, which is what C# returns.</returns>
+    private MirOperand? LowerAppend(IOperation operation, IMethodSymbol target, IOperation instance, IOperation[] parts, bool lendsExclusively)
+    {
+        int mark = _open.Count;
+        var builder = LowerObject(instance);
+        Check(builder.WithoutNonNull(), instance);
+        bool endsLine = target.Name == "AppendLine";
+        MirOperand? result = null;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            int start = _open.Count;
+            var part = parts[i];
+            var append = StandardLibrary.FindAppend(NullTest.IsNull(part) ? SpecialType.System_String : part.Type!.SpecialType);
+            Guard(builder, instance, isItself: true, part);
+            var value = NullTest.IsNull(part) ? new MirOperand.ConstString("") : LowerValue(part);
+            value = Fit(value, NullTest.IsNull(part) ? MirType.String : TypeOf(part), ToMirType(append.Parameters[0].Type), part);
+
+            // Those of the object are ended before the first call, also if they are in front of the others.
+            start -= _open.Take(start).Skip(mark).Count(o => o.IsGuard);
+            EndGuards(mark);
+            result = Append(append, [value], isLast: !endsLine && i == parts.Length - 1);
+            EndTemporaries(start);
+        }
+
+        return endsLine ? Append(StandardLibrary.FindAppend(SpecialType.None, target.Name), [], isLast: true)
+            : result ?? throw Unexpected("an interpolated string without parts");
+
+        MirOperand? Append(IMethodSymbol method, ImmutableArray<MirOperand> arguments, bool isLast)
+        {
+            bool isExclusive = isLast && lendsExclusively;
+            return Call(operation, method, [BorrowReceiver(builder, method, instance, isExclusive), .. arguments], isExclusive);
         }
     }
 
