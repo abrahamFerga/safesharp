@@ -1,0 +1,9 @@
+{
+  "id": "string_concat_order",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "<a>(1)<b>(2)a1b2\r\noldoldnewnew\r\nold1old1new2new2\r\nold3old3new4\r\nn56667\r\nfieldfield+field+1\r\nfieldfield+field+fieldfield+field++fieldfield+field++2\r\nget(7)\r\n<x><y7>x|y7|old3old3new4z|z\r\n",
+  "expectedReason": "operands are evaluated from left to right, and one that was read is not changed by a later one"
+}

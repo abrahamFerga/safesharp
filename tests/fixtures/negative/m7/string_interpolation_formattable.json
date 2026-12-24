@@ -1,0 +1,10 @@
+{
+  "id": "string_interpolation_formattable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "local 'f' of type 'System.FormattableString' in this form",
+  "expectedReason": "an interpolated string is only text"
+}

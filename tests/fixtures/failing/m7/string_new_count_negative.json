@@ -1,0 +1,10 @@
+{
+  "id": "string_new_count_negative",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "say1 say-1 ",
+  "expectedReason": "a string cannot have a negative number of characters"
+}

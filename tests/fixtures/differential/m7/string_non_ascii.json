@@ -1,0 +1,9 @@
+{
+  "id": "string_non_ascii",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5 55357 56832 233 65535\r\nTrueFalse1\r\na\r\n",
+  "expectedReason": "a string is a sequence of UTF-16 units"
+}

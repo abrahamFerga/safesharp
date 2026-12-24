@@ -185,6 +185,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         {
             IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
             IInvocationOperation invocation => invocation.Instance != operation,
+            IArgumentOperation argument when PlatformMethods.ReadsElements(argument) => false,
             IArgumentOperation { Parameter.RefKind: not RefKind.None } or IDeclarationExpressionOperation => false,
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
             ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,

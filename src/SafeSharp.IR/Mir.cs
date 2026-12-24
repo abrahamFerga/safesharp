@@ -336,6 +336,12 @@ public abstract record MirOperand
 
     public sealed record ConstString(string Value) : MirOperand;
 
+    /// <summary>
+    /// The string that ends a line, as Environment.NewLine of .NET on the target: "\r\n" on Windows and "\n" on Linux. MIR is
+    /// the same for every target (ADR-0015).
+    /// </summary>
+    public sealed record LineEnd : MirOperand;
+
     /// <summary>A struct with every field zero.</summary>
     public sealed record ConstZero(MirType Type) : MirOperand;
 
@@ -407,6 +413,37 @@ public enum MirUnaryOperator
     SquareRoot,
 }
 
+/// <summary>A part of a string that <see cref="MirRvalue.Join"/> creates. It only reads its source.</summary>
+public abstract record MirPiece
+{
+    private MirPiece() { }
+
+    /// <summary>The place of the characters, or null for a value.</summary>
+    public virtual Place? Characters => null;
+
+    public virtual ImmutableArray<MirOperand> Operands => [];
+
+    /// <summary>The text that <see cref="MirStatement.Write"/> writes for a value.</summary>
+    public sealed record Value(MirOperand Operand) : MirPiece
+    {
+        public override ImmutableArray<MirOperand> Operands => [Operand];
+    }
+
+    /// <summary>All characters of an array, or none if there is no array.</summary>
+    public sealed record Elements(Place Array) : MirPiece
+    {
+        public override Place? Characters => Array;
+    }
+
+    /// <summary>Some characters of a string or array. The program ends if they are not all there.</summary>
+    public sealed record Slice(Place Source, MirOperand Start, MirOperand Length) : MirPiece
+    {
+        public override Place? Characters => Source;
+
+        public override ImmutableArray<MirOperand> Operands => [Start, Length];
+    }
+}
+
 public abstract record MirRvalue
 {
     private MirRvalue() { }
@@ -415,6 +452,15 @@ public abstract record MirRvalue
 
     /// <summary>Another share of the string in a place, which keeps its own. Every copy of a string in C# is one.</summary>
     public sealed record Share(Place Place) : MirRvalue;
+
+    /// <summary>
+    /// A new string with one share, from the texts of the pieces in their order. Ends the program if a slice is not inside its
+    /// source, or if the string would be longer than one of .NET can be.
+    /// </summary>
+    public sealed record Join(ImmutableArray<MirPiece> Pieces) : MirRvalue;
+
+    /// <summary>A new string that has the same character <paramref name="Count"/> times. A negative count ends the program.</summary>
+    public sealed record Repeat(MirOperand Character, MirOperand Count) : MirRvalue;
 
     /// <summary>The operands have the same type, except for shifts.</summary>
     public sealed record Binary(MirBinaryOperator Operator, MirOperand Left, MirOperand Right) : MirRvalue;
@@ -510,12 +556,13 @@ public abstract record MirStatement
     /// <param name="Place">A place behind the same reference.</param>
     public sealed record Rebind(LocalId Reference, Place Place, SourceSpan? Span = null) : MirStatement;
 
-    /// <summary>Writes a value to the standard output as text.</summary>
-    public sealed record Write(MirOperand Value) : MirStatement;
+    /// <summary>
+    /// Writes values to the standard output as text. Nothing is written if a character of one of them has no representation there.
+    /// </summary>
+    public sealed record Write(params ImmutableArray<MirOperand> Values) : MirStatement;
 
     /// <summary>
-    /// Writes the end of a line to the standard output, as Environment.NewLine of .NET on the target: "\r\n" on Windows
-    /// and "\n" on Linux. MIR is the same for every target (ADR-0015).
+    /// Writes the end of a line to the standard output, see <see cref="MirOperand.LineEnd"/>.
     /// </summary>
     public sealed record WriteLineEnd : MirStatement;
 

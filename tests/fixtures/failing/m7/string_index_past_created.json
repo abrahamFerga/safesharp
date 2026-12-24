@@ -1,0 +1,10 @@
+{
+  "id": "string_index_past_created",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "say1 say4 ",
+  "expectedReason": "the index of a string that was created at run time is checked"
+}

@@ -323,9 +323,18 @@ public static class MirVerifier
 
                             break;
                         case MirStatement.Write write:
-                            if (TypeOf(method, where, write.Value, Use.Read) is { } written && !IsWritable(written))
+                            if (write.Values.IsDefaultOrEmpty)
                             {
-                                Errors.Add($"{where}: writes a value of type {written}");
+                                Errors.Add($"{where}: writes nothing");
+                                break;
+                            }
+
+                            foreach (var value in write.Values)
+                            {
+                                if (TypeOf(method, where, value, Use.Read) is { } written && !IsWritable(written))
+                                {
+                                    Errors.Add($"{where}: writes a value of type {written}");
+                                }
                             }
 
                             break;
@@ -577,7 +586,7 @@ public static class MirVerifier
                     return floating;
                 case MirOperand.ConstBool:
                     return MirType.Bool;
-                case MirOperand.ConstString { Value: not null }:
+                case MirOperand.ConstString { Value: not null } or MirOperand.LineEnd:
                     return MirType.String;
                 case MirOperand.ConstZero { Type: { Kind: MirTypeKind.Struct } zero } when IsValue(zero):
                     return zero;
@@ -604,6 +613,25 @@ public static class MirVerifier
                     }
 
                     return shared;
+
+                case MirRvalue.Join join:
+                    if (join.Pieces.IsDefaultOrEmpty)
+                    {
+                        Errors.Add($"{where}: joins nothing");
+                        return MirType.String;
+                    }
+
+                    foreach (var piece in join.Pieces)
+                    {
+                        Verify(method, where, piece);
+                    }
+
+                    return MirType.String;
+
+                case MirRvalue.Repeat repeat:
+                    Expect(where, "repeated value", MirType.Char, TypeOf(method, where, repeat.Character, Use.Read));
+                    Expect(where, "number of characters", MirType.Int32, TypeOf(method, where, repeat.Count, Use.Read));
+                    return MirType.String;
 
                 case MirRvalue.Construct construct:
                     return TypeOf(method, where, construct);
@@ -723,6 +751,45 @@ public static class MirVerifier
                     Errors.Add($"{where}: unknown rvalue");
                     return null;
             }
+        }
+
+        private void Verify(MirMethod method, string where, MirPiece? piece)
+        {
+            var type = piece?.Characters is { } place ? TypeOf(method, where, place) : null;
+            switch (piece)
+            {
+                case MirPiece.Value value:
+                    if (TypeOf(method, where, value.Operand, Use.Read) is { } joined && !IsWritable(joined))
+                    {
+                        Errors.Add($"{where}: joins a value of type {joined}");
+                    }
+
+                    break;
+
+                case MirPiece.Elements:
+                    if (type is not null && !IsCharacters(type.IsNullable ? type.Element! : type))
+                    {
+                        Errors.Add($"{where}: joins the elements of {piece.Characters} of type {type}");
+                    }
+
+                    break;
+
+                case MirPiece.Slice slice:
+                    if (type is { IsText: false } && !IsCharacters(type))
+                    {
+                        Errors.Add($"{where}: joins a slice of {slice.Source} of type {type}");
+                    }
+
+                    Expect(where, "start of a slice", MirType.Int32, TypeOf(method, where, slice.Start, Use.Read));
+                    Expect(where, "length of a slice", MirType.Int32, TypeOf(method, where, slice.Length, Use.Read));
+                    break;
+
+                default:
+                    Errors.Add($"{where}: unknown piece");
+                    break;
+            }
+
+            static bool IsCharacters(MirType type) => type.Kind == MirTypeKind.Array && type.Element == MirType.Char;
         }
 
         private MirType? TypeOf(MirMethod method, string where, MirRvalue.Construct construct)
@@ -936,6 +1003,8 @@ public static class MirVerifier
                 MirRvalue.Construct construct => ReadAll(construct.Fields),
                 MirRvalue.AllocateArray allocate => ReadAll([allocate.Length]),
                 MirRvalue.Share share => Read(share.Place),
+                MirRvalue.Join join => join.Pieces.SelectMany(p => (p.Characters is { } place ? Read(place) : []).Concat(ReadAll(p.Operands))),
+                MirRvalue.Repeat repeat => ReadAll([repeat.Character, repeat.Count]),
                 MirRvalue.LengthOf length => Read(length.Place),
                 MirRvalue.Borrow borrow => Read(borrow.Place),
                 MirRvalue.Hold hold => Read(hold.Place),
@@ -951,7 +1020,7 @@ public static class MirVerifier
                 MirStatement.Replace replace => ReadAll([replace.Value]).Concat(Write(replace.Destination)),
                 MirStatement.Check check => Read(check.Place),
                 MirStatement.Rebind rebind => Read(rebind.Place),
-                MirStatement.Write write => ReadAll([write.Value]),
+                MirStatement.Write write => ReadAll(write.Values),
                 MirStatement.StorageDead or MirStatement.Drop or MirStatement.WriteLineEnd => [],
                 _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}."),
             });

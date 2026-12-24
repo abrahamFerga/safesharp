@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace SafeSharp.Frontend.Roslyn;
 
@@ -8,6 +9,14 @@ internal enum PlatformMethod
     WriteLine,
     Read,
     SquareRoot,
+
+    /// <summary><c>ToString()</c> of a string, number, char or bool. The members of strings are those of ADR-0027.</summary>
+    ToText,
+    AreTextsEqual,
+    Concat,
+    Substring,
+    RepeatCharacter,
+    TextOfElements,
 
     /// <summary>Only for the library itself, see <see cref="StandardLibrary.FindFailure"/>.</summary>
     Fail,
@@ -41,7 +50,58 @@ internal static class PlatformMethods
             ("System.Console", "System.Console", "WriteLine") when method.Parameters is [{ Type: var type }] && IsWritable(type) => PlatformMethod.WriteLine,
             ("System.Console", "System.Console", "Read") when method.Parameters is [] => PlatformMethod.Read,
             ("System.Runtime", "System.Math", "Sqrt") when method.Parameters is [_] => PlatformMethod.SquareRoot,
+            ("System.Runtime", _, "ToString") when method.Parameters is [] && CanBeText(method.ContainingType) => PlatformMethod.ToText,
+            ("System.Runtime", "string", _) => FindOfString(method),
             _ => null,
+        };
+
+    private static PlatformMethod? FindOfString(IMethodSymbol method)
+    {
+        SpecialType[] types = [.. method.Parameters.Select(p => p.RefKind != RefKind.None ? SpecialType.None
+            : p.Type is IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Char } ? SpecialType.System_Array
+            : p.Type.SpecialType)];
+        return (method.MethodKind, method.Name, method.IsStatic, types) switch
+        {
+            (MethodKind.Ordinary, "Equals", false, [SpecialType.System_String]) => PlatformMethod.AreTextsEqual,
+            (MethodKind.Ordinary, "Equals", true, [SpecialType.System_String, SpecialType.System_String]) => PlatformMethod.AreTextsEqual,
+            (MethodKind.Ordinary, "Concat", true, { Length: >= 2 and <= 4 }) when types.All(t => t == SpecialType.System_String) => PlatformMethod.Concat,
+            (MethodKind.Ordinary, "Substring", false, [SpecialType.System_Int32] or [SpecialType.System_Int32, SpecialType.System_Int32]) => PlatformMethod.Substring,
+            (MethodKind.Constructor, _, _, [SpecialType.System_Char, SpecialType.System_Int32]) => PlatformMethod.RepeatCharacter,
+            (MethodKind.Constructor, _, _, [SpecialType.System_Array] or [SpecialType.System_Array, SpecialType.System_Int32, SpecialType.System_Int32]) => PlatformMethod.TextOfElements,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Whether an argument is an array of characters from which .NET creates a string. It only reads the array and does not keep
+    /// it, so the array is lent for the call and not moved, see ADR-0027.
+    /// </summary>
+    public static bool ReadsElements(IOperation argument) =>
+        argument is IArgumentOperation { Parameter.Type.TypeKind: TypeKind.Array, Parent: IObjectCreationOperation { Constructor: { } constructor } }
+            && constructor.ContainingType.SpecialType == SpecialType.System_String;
+
+    /// <summary><c>string.Empty</c>, the only field of .NET that a program can use.</summary>
+    public static bool IsEmptyText(IFieldSymbol field) => field is { Name: "Empty", ContainingType.SpecialType: SpecialType.System_String };
+
+    public static bool IsLineEnd(IPropertySymbol property) => property is { Name: "NewLine", IsStatic: true, ContainingAssembly.Name: "System.Runtime" }
+        && property.ContainingType.ToDisplayString() == "System.Environment";
+
+    /// <summary>
+    /// The types whose text is the same in every culture, except for the minus sign (ADR-0011). The library declares none.
+    /// </summary>
+    public static bool CanBeText(ITypeSymbol? type) =>
+        SubsetTypes.IsInteger(type) || SubsetTypes.IsString(type) || type?.SpecialType == SpecialType.System_Boolean;
+
+    /// <summary>
+    /// Whether the result of a method of .NET depends on the culture of the machine, although its name and parameters do not say
+    /// so. Other overloads with the same names compare the characters themselves.
+    /// </summary>
+    public static bool DependsOnCulture(ISymbol member) => member is IMethodSymbol { ContainingType.SpecialType: SpecialType.System_String } method
+        && method.Name switch
+        {
+            "CompareTo" or "Compare" or "ToUpper" or "ToLower" => true,
+            "StartsWith" or "EndsWith" or "IndexOf" or "LastIndexOf" => method.Parameters.FirstOrDefault()?.Type.SpecialType == SpecialType.System_String,
+            _ => false,
         };
 
     private static bool IsWritable(ITypeSymbol type) => type.SpecialType is

@@ -90,6 +90,35 @@ public class TextTests
         Assert.Equal((LlvmEmitter.FailureStatus, "before ", Failure), (run.ExitCode, run.StandardOutput, run.StandardError));
     }
 
+    /// <summary>The whole text is checked before any of it is written, however it is made and however long it is.</summary>
+    [Theory]
+    [InlineData(0, "text")]
+    [InlineData(3, "text")]
+    [InlineData(0, "text + 'x'")]
+    [InlineData(3, "$\"abc{'x'}{text}\"")]
+    [InlineData(0, "$\"abc{(char)233}def\"")]
+    [InlineData(3, "$\"abc{(char)233}def\"")]
+    public void Nothing_of_a_text_with_another_character_is_written(int level, string text)
+    {
+        string source = $$"""
+            using System;
+            static class Program
+            {
+                static int Main()
+                {
+                    string text = new string('a', 299) + (char)233;
+                    Console.Write("before ");
+                    Console.Write({{text}});
+                    return 0;
+                }
+            }
+            """;
+
+        var run = Run(source, level, []);
+
+        Assert.Equal((LlvmEmitter.FailureStatus, "before ", Failure), (run.ExitCode, run.StandardOutput, run.StandardError));
+    }
+
     [Theory]
     [MemberData(nameof(UnsupportedBytes))]
     public void Reading_another_character_fails(int level, int value)

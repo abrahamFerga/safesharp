@@ -1,0 +1,157 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+using SafeSharp.IR;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+/// <summary>Strings that are created at run time, see ADR-0027.</summary>
+internal sealed partial class MethodLowerer
+{
+    /// <summary>
+    /// The operands of a chain of <c>+</c>, or the parts of an interpolated string, also inside each other. C# evaluates them from
+    /// left to right and then creates one string.
+    /// </summary>
+    private static IEnumerable<IOperation> PartsOf(IOperation text)
+    {
+        // Without recursion, because a chain can be long.
+        var pending = new Stack<IOperation>([text]);
+        while (pending.TryPop(out var part))
+        {
+            var parts = part switch
+            {
+                { ConstantValue.HasValue: true } => null,
+                IBinaryOperation => TextOperands.Find(part),
+                IInterpolatedStringOperation interpolated => interpolated.Parts.Select(p => p switch
+                {
+                    IInterpolatedStringTextOperation { Text: var literal } => literal,
+                    IInterpolationOperation { Expression: var expression } => expression,
+                    _ => throw Unexpected($"{p.Kind} in an interpolated string"),
+                }),
+                _ => null,
+            };
+            if (parts is null)
+            {
+                yield return part;
+            }
+            else
+            {
+                foreach (var next in parts.Reverse())
+                {
+                    pending.Push(next);
+                }
+            }
+        }
+    }
+
+    /// <summary>The values that together are a text. The caller ends the temporaries after it has read them.</summary>
+    private MirOperand[] LowerTexts(IOperation text)
+    {
+        MirOperand[] values = [.. PartsOf(text).Select(part =>
+        {
+            var type = TypeOf(part);
+            return ConvertTo(LowerForReading(part), type, type == MirType.Char ? type : Promote(type));
+        })];
+        return values is [] ? [new MirOperand.ConstString("")] : values;
+    }
+
+    private IEnumerable<MirPiece> LowerPieces(IOperation text) => LowerTexts(text).Select(v => new MirPiece.Value(v));
+
+    private MirOperand LowerJoin(IOperation text)
+    {
+        int mark = _open.Count;
+        return Join(mark, LowerPieces(text));
+    }
+
+    /// <summary>Creates a string and ends the temporaries since a mark.</summary>
+    private MirOperand Join(int mark, IEnumerable<MirPiece> pieces, SourceSpan? span = null)
+    {
+        var text = Evaluate(MirType.String, new MirRvalue.Join([.. pieces]), span);
+        EndTemporaries(mark);
+        return text;
+    }
+
+    private MirOperand LowerTextMethod(PlatformMethod method, IInvocationOperation call)
+    {
+        int mark = _open.Count;
+        switch (method)
+        {
+            case PlatformMethod.ToText:
+                return TypeOf(call.Instance!).IsText ? LowerValue(call.Instance!) : LowerJoin(call.Instance!);
+
+            case PlatformMethod.AreTextsEqual:
+                // In the order of the source. It makes no difference which one is compared with the other.
+                IOperation[] compared = [.. (call.Instance is { } instance ? [instance] : Array.Empty<IOperation>()), .. call.Arguments.Select(a => a.Value)];
+                return LowerTextComparison(MirBinaryOperator.Equal, compared[0], compared[1]);
+
+            case PlatformMethod.Concat:
+                var parts = new MirPiece[call.Arguments.Length];
+                foreach (var argument in call.Arguments)
+                {
+                    parts[argument.Parameter!.Ordinal] = new MirPiece.Value(LowerForReading(argument.Value));
+                }
+
+                return Join(mark, parts);
+
+            case PlatformMethod.Substring:
+                var source = LowerIndexedText(call.Instance!, call.Arguments.Select(a => a.Value));
+                var numbers = LowerByPosition(call.Arguments);
+                var span = SpanOf(call.Instance!);
+
+                // If the start is outside of the string, then so is the slice, whatever this subtraction gives.
+                var length = numbers is [_, var given] ? given
+                    : Evaluate(MirType.Int32, new MirRvalue.Binary(MirBinaryOperator.Subtract, Evaluate(MirType.Int32, new MirRvalue.LengthOf(source), span), numbers[0]));
+                return Join(mark, [new MirPiece.Slice(source, numbers[0], length)], span);
+
+            default:
+                throw Unexpected($"text method {method}");
+        }
+    }
+
+    private MirOperand LowerTextCreation(PlatformMethod method, IObjectCreationOperation creation)
+    {
+        int mark = _open.Count;
+        if (method == PlatformMethod.RepeatCharacter)
+        {
+            var values = LowerByPosition(creation.Arguments);
+            return Evaluate(MirType.String, new MirRvalue.Repeat(values[0], values[1]));
+        }
+
+        if (creation.Arguments is [{ Value: var single }])
+        {
+            // No array is no text, as in .NET.
+            return NullTest.IsNull(single) ? new MirOperand.ConstString("") : Join(mark, [new MirPiece.Elements(LowerPlace(single))], SpanOf(single));
+        }
+
+        // The array is only lent, but the arguments after it cannot replace it, because C# has already loaded it.
+        Place? array = null;
+        var numbers = new MirOperand[creation.Arguments.Length];
+        for (int i = 0; i < creation.Arguments.Length; i++)
+        {
+            var argument = creation.Arguments[i];
+            if (argument.Parameter!.Ordinal > 0)
+            {
+                numbers[argument.Parameter.Ordinal] = LowerValue(argument.Value);
+                continue;
+            }
+
+            var place = LowerObject(argument.Value);
+            Check(place.WithoutNonNull(), argument.Value);
+            Guard(place, argument.Value, isItself: true, creation.Arguments.Skip(i + 1).Select(a => a.Value));
+            array = place;
+        }
+
+        EndGuards(mark);
+        return Join(mark, [new MirPiece.Slice(array!.Value, numbers[1], numbers[2])], SpanOf(creation));
+    }
+
+    /// <summary>Evaluates arguments in the order of the source, and returns them in the order of the parameters.</summary>
+    private MirOperand[] LowerByPosition(IEnumerable<IArgumentOperation> arguments) =>
+        [.. arguments.Select(a => (a.Parameter!.Ordinal, Value: LowerValue(a.Value))).ToArray().OrderBy(a => a.Ordinal).Select(a => a.Value)];
+
+    /// <summary>
+    /// A string of which something is read after other expressions. C# has loaded the string before, so it needs a share if one of
+    /// them could replace it.
+    /// </summary>
+    private Place LowerIndexedText(IOperation text, IEnumerable<IOperation> following) =>
+        IsTextPlace(text) && following.All(ChangesNothing) ? LowerPlace(text) : LowerCopy(text);
+}

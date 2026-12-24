@@ -591,7 +591,7 @@ public static class LlvmEmitter
             MirOperand.ConstInteger constant => constant.Type,
             MirOperand.ConstFloating constant => constant.Type,
             MirOperand.ConstBool => MirType.Bool,
-            MirOperand.ConstString => MirType.String,
+            MirOperand.ConstString or MirOperand.LineEnd => MirType.String,
             MirOperand.ConstZero constant => constant.Type,
             MirOperand.ConstNull constant => constant.Type,
             _ => throw new InvalidOperationException($"Unknown operand {operand.GetType().Name}."),
@@ -672,6 +672,7 @@ public static class LlvmEmitter
             MirOperand.ConstFloating constant => ToLiteral(constant),
             MirOperand.ConstBool constant => constant.Value ? "true" : "false",
             MirOperand.ConstString constant => module.StringConstant(constant.Value),
+            MirOperand.LineEnd => module.StringConstant(module.Target.LineEnd),
             MirOperand.ConstZero or MirOperand.ConstNull => "zeroinitializer",
             _ => throw new InvalidOperationException($"Unknown operand {operand.GetType().Name}."),
         };
@@ -738,11 +739,11 @@ public static class LlvmEmitter
                     break;
 
                 case MirStatement.Write write:
-                    EmitWrite(write.Value);
+                    EmitWrite(write.Values);
                     break;
 
                 case MirStatement.WriteLineEnd:
-                    EmitWrite(new MirOperand.ConstString(module.Target.LineEnd));
+                    EmitWrite([new MirOperand.LineEnd()]);
                     break;
 
                 case MirStatement.Drop drop:
@@ -758,10 +759,31 @@ public static class LlvmEmitter
             }
         }
 
-        private void EmitWrite(MirOperand operand)
+        /// <summary>.NET builds the whole text before it writes any of it, so all of it is checked first, see ADR-0027.</summary>
+        private void EmitWrite(ImmutableArray<MirOperand> operands)
         {
-            var type = TypeOf(operand);
-            string value = Load(operand);
+            string[] values = [.. operands.Select(Load)];
+            foreach (var (operand, value) in operands.Zip(values))
+            {
+                switch (TypeOf(operand).Kind)
+                {
+                    case MirTypeKind.String when operand is not (MirOperand.ConstString or MirOperand.LineEnd):
+                        CallRuntime(LlvmRuntime.CheckText, $"{LlvmRuntime.StringType} {value}");
+                        break;
+                    case MirTypeKind.Char when operands.Length > 1:
+                        CallRuntime(LlvmRuntime.CheckCharacter, $"i16 {value}");
+                        break;
+                }
+            }
+
+            foreach (var (operand, value) in operands.Zip(values))
+            {
+                EmitWrite(TypeOf(operand), value);
+            }
+        }
+
+        private void EmitWrite(MirType type, string value)
+        {
             switch (type.Kind)
             {
                 case MirTypeKind.Bool:
@@ -780,6 +802,74 @@ public static class LlvmEmitter
             }
         }
 
+        /// <summary>Measures every piece, creates a string of the length of all, and then stores the pieces one after the other.</summary>
+        private string EmitJoin(MirRvalue.Join join)
+        {
+            string total = "0";
+            var pieces = join.Pieces.Select(Measure).ToArray();
+            foreach (var (length, _) in pieces)
+            {
+                total = Compute($"add i64 {total}, {Compute($"zext i32 {length} to i64")}");
+            }
+
+            string text = CallRuntime(LlvmRuntime.StringType, LlvmRuntime.CreateText, $"i64 {total}");
+            string target = Compute($"extractvalue {LlvmRuntime.StringType} {text}, 0");
+            foreach (var (length, append) in pieces)
+            {
+                append(target);
+                target = Compute($"getelementptr i16, ptr {target}, i32 {length}");
+            }
+
+            return text;
+        }
+
+        /// <returns>The number of characters of a piece, and what stores them at an address.</returns>
+        private (string Length, Action<string> Append) Measure(MirPiece piece)
+        {
+            if (piece.Characters is { } place)
+            {
+                string source = Load(place);
+                string characters = Compute($"extractvalue {LlvmRuntime.StringType} {source}, 0");
+                string available = Compute($"extractvalue {LlvmRuntime.StringType} {source}, 1");
+                if (piece is not MirPiece.Slice slice)
+                {
+                    return (available, Copy(characters, available));
+                }
+
+                string start = Load(slice.Start);
+                string length = Load(slice.Length);
+                CallRuntime(LlvmRuntime.CheckSlice, $"i32 {available}, i32 {start}, i32 {length}");
+                return (length, Copy(Compute($"getelementptr i16, ptr {characters}, i32 {start}"), length));
+            }
+
+            var operand = ((MirPiece.Value)piece).Operand;
+            var type = TypeOf(operand);
+            string value = Load(operand);
+            switch (type.Kind)
+            {
+                case MirTypeKind.String:
+                    string count = Compute($"extractvalue {LlvmRuntime.StringType} {value}, 1");
+                    return (count, Copy(Compute($"extractvalue {LlvmRuntime.StringType} {value}, 0"), count));
+
+                case MirTypeKind.Char:
+                    return ("1", target => _text.Append($"  store i16 {value}, ptr {target}\n"));
+
+                case MirTypeKind.Bool:
+                    return (Compute($"select i1 {value}, i32 4, i32 5"), target => CallRuntime(LlvmRuntime.AppendBool, $"ptr {target}, i1 {value}"));
+
+                default:
+                    // The magnitude of the smallest number is right as an unsigned one.
+                    string wide = EmitConversion(value, type, type.IsSigned ? MirType.Int64 : MirType.UInt64);
+                    string isNegative = type.IsSigned ? Compute($"icmp slt i64 {wide}, 0") : "false";
+                    string magnitude = type.IsSigned ? Compute($"select i1 {isNegative}, i64 {Compute($"sub i64 0, {wide}")}, i64 {wide}") : wide;
+                    string digits = CallRuntime("i32", LlvmRuntime.MeasureInteger, $"i64 {magnitude}, i1 {isNegative}");
+                    return (digits, target => CallRuntime(LlvmRuntime.AppendInteger, $"ptr {target}, i64 {magnitude}, i1 {isNegative}, i32 {digits}"));
+            }
+
+            Action<string> Copy(string characters, string length) =>
+                target => CallRuntime(LlvmRuntime.AppendCharacters, $"ptr {target}, ptr {characters}, i32 {length}");
+        }
+
         private string EmitRvalue(MirRvalue value)
         {
             switch (value)
@@ -791,6 +881,13 @@ public static class LlvmEmitter
                     string text = Load(share.Place);
                     CallRuntime(LlvmRuntime.ShareText, $"{LlvmRuntime.StringType} {text}");
                     return text;
+
+                case MirRvalue.Join join:
+                    return EmitJoin(join);
+
+                case MirRvalue.Repeat repeat:
+                    string character = Load(repeat.Character);
+                    return CallRuntime(LlvmRuntime.StringType, LlvmRuntime.RepeatCharacter, $"i16 {character}, i32 {Load(repeat.Count)}");
 
                 case MirRvalue.Construct construct:
                     return EmitConstruct(construct);

@@ -88,7 +88,7 @@ public static class MirPrinter
         MirStatement.Replace r => $"replace {r.Destination} = {Format(program, r.Value)}",
         MirStatement.Check c => $"check {c.Place}",
         MirStatement.Rebind r => $"rebind {r.Reference} = {r.Place}",
-        MirStatement.Write w => $"write {Format(program, w.Value)}",
+        MirStatement.Write w => $"write {string.Join(", ", w.Values.Select(v => Format(program, v)))}",
         MirStatement.WriteLineEnd => "write_line_end",
         MirStatement.StorageDead s => $"storage_dead {s.Local}",
         MirStatement.Drop d => $"drop {d.Owner}",
@@ -111,6 +111,8 @@ public static class MirPrinter
         MirRvalue.Unwrap u => $"unwrap{(u.IsTrusted ? " trusted" : "")} {u.Source}",
         MirRvalue.Use u => Format(program, u.Operand),
         MirRvalue.Share s => $"share {s.Place}",
+        MirRvalue.Join j => $"join({string.Join(", ", j.Pieces.Select(p => Format(program, p)))})",
+        MirRvalue.Repeat r => $"repeat({Format(program, r.Character)}, {Format(program, r.Count)})",
         MirRvalue.Binary b => $"{b.Operator}({Format(program, b.Left)}, {Format(program, b.Right)})",
         MirRvalue.Unary u => $"{u.Operator}({Format(program, u.Operand)})",
         _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
@@ -120,6 +122,14 @@ public static class MirPrinter
         ? ((ulong)constant.Value).ToString(CultureInfo.InvariantCulture)
         : constant.Value.ToString(CultureInfo.InvariantCulture);
 
+    private static string Format(MirProgram program, MirPiece piece) => piece switch
+    {
+        MirPiece.Value v => Format(program, v.Operand),
+        MirPiece.Elements e => $"elements {e.Array}",
+        MirPiece.Slice s => $"slice {s.Source} at {Format(program, s.Start)} length {Format(program, s.Length)}",
+        _ => throw new InvalidOperationException($"Unknown piece {piece.GetType().Name}."),
+    };
+
     private static string Format(MirProgram program, MirOperand operand) => operand switch
     {
         MirOperand.Copy c => $"copy {c.Place}",
@@ -127,6 +137,7 @@ public static class MirPrinter
         MirOperand.ConstInteger c => $"const {Integer(c)}{(c.Type == MirType.Int32 ? "" : $" {TypeName(program.Classes, c.Type)}")}",
         MirOperand.ConstFloating c => $"const {c.Value.ToString("R", CultureInfo.InvariantCulture)} {TypeName(program.Classes, c.Type)}",
         MirOperand.ConstString c => $"const \"{JsonEncodedText.Encode(c.Value)}\"",
+        MirOperand.LineEnd => "line_end",
         MirOperand.ConstZero c => $"zero {TypeName(program.Classes, c.Type)}",
         MirOperand.ConstNull c => $"null {TypeName(program.Classes, c.Type)}",
         MirOperand.ConstBool c => c.Value ? "const true" : "const false",

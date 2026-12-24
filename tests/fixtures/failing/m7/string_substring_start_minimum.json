@@ -1,0 +1,10 @@
+{
+  "id": "string_substring_start_minimum",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "say1 say-2147483648 ",
+  "expectedReason": "the subtraction from the length wraps"
+}

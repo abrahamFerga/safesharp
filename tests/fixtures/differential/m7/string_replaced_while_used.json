@@ -1,0 +1,9 @@
+{
+  "id": "string_replaced_while_used",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "cnone2\r\nnone2no2\r\nn-o-2-1-\r\n115\r\n",
+  "expectedReason": "an index and foreach use the string that was loaded"
+}

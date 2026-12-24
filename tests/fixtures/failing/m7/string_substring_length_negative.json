@@ -1,0 +1,10 @@
+{
+  "id": "string_substring_length_negative",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "say1 say2 say-1 ",
+  "expectedReason": "the length of a slice is checked after both arguments are evaluated"
+}

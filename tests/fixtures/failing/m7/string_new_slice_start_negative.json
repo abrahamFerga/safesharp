@@ -1,0 +1,10 @@
+{
+  "id": "string_new_slice_start_negative",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "say1 say-1 say1 ",
+  "expectedReason": "the start of a slice of an array is checked"
+}

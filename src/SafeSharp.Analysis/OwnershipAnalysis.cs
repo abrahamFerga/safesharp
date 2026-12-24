@@ -402,6 +402,25 @@ public static class OwnershipAnalysis
                 case MirRvalue.Share share:
                     CheckUse(share.Place, span);
                     break;
+                case MirRvalue.Join join:
+                    foreach (var piece in join.Pieces)
+                    {
+                        if (piece.Characters is { } place)
+                        {
+                            CheckUse(place, span);
+                        }
+
+                        foreach (var operand in piece.Operands)
+                        {
+                            Visit(operand, span);
+                        }
+                    }
+
+                    break;
+                case MirRvalue.Repeat repeat:
+                    Visit(repeat.Character, span);
+                    Visit(repeat.Count, span);
+                    break;
                 case MirRvalue.LengthOf length:
                     CheckUse(length.Place, span);
                     break;

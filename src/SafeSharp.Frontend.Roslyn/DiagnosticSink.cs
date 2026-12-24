@@ -31,7 +31,8 @@ internal sealed class DiagnosticSink(string displayPath)
 
     public void UnverifiedCall(ISymbol member, Location location) => Error(
         DiagnosticCodes.UnverifiedCall,
-        $"'{member.ToDisplayString()}' is not one of the members of the .NET library that SafeSharp supports",
+        $"'{member.ToDisplayString()}' is not one of the members of the .NET library that SafeSharp supports"
+            + (PlatformMethods.DependsOnCulture(member) ? "; its result depends on the culture of the machine" : ""),
         location);
 
     public void Add(CompilerDiagnostic diagnostic)

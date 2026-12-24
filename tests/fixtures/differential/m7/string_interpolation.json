@@ -1,0 +1,9 @@
+{
+  "id": "string_interpolation",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 17,
+  "expectedOutput": "n1#2\r\nn1#2 (2, True)\r\nab2cde{}True\r\n0\r\n200-5-6789\r\nn1#2ab2cde{}True1\r\n\r\n",
+  "expectedReason": "an interpolated string outside of Console.Write is a new string"
+}

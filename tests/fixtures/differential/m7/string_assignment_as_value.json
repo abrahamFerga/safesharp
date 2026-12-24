@@ -1,0 +1,9 @@
+{
+  "id": "string_assignment_as_value",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 10,
+  "expectedOutput": "x7x7\r\n3yy7\r\nyy7x7,yy7x7,yy7x7\r\nd7,d7d7\r\nyy7x7e7,yy7x7e7\r\nd7d7f,d7d7fd7d7f\r\nseven case7\r\np7p7\r\ngone7gone7gone7gone7\r\n",
+  "expectedReason": "the value of an assignment is another share of the string"
+}

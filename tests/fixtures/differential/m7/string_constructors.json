@@ -1,0 +1,9 @@
+{
+  "id": "string_constructors",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 7,
+  "expectedOutput": "xyzx-z3\r\n-z||x-z\r\nabcdebcz\r\n====================...\r\n0\r\n0\r\nabc\r\nx2\r\nbc10bc\r\n",
+  "expectedReason": "the constructors read an array and leave it to its owner"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "string_shared",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 8,
+  "expectedOutput": "othertext3text3\r\ntext3text3'text3\r\ntext3'\r\ntext3'text3'gone\r\nfilled3filled3True\r\nfilled3!\r\nfilled3!filled3!filled3!\r\n",
+  "expectedReason": "copies stay when their source is replaced or freed"
+}

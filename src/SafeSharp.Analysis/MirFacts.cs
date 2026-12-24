@@ -33,7 +33,7 @@ internal static class MirFacts
         MirStatement.Replace replace => PlacesOf([replace.Value]).Append(replace.Destination),
         MirStatement.Check check => [check.Place],
         MirStatement.Rebind rebind => [rebind.Place],
-        MirStatement.Write write => PlacesOf([write.Value]),
+        MirStatement.Write write => PlacesOf(write.Values),
         MirStatement.StorageDead or MirStatement.Drop or MirStatement.WriteLineEnd => [],
         _ => throw new InvalidOperationException($"Unexpected statement {statement.GetType().Name}."),
     };
@@ -47,6 +47,8 @@ internal static class MirFacts
         MirRvalue.Construct construct => PlacesOf(construct.Fields),
         MirRvalue.AllocateArray allocate => PlacesOf([allocate.Length]),
         MirRvalue.Share share => [share.Place],
+        MirRvalue.Join join => join.Pieces.SelectMany(p => (p.Characters is { } place ? [place] : Enumerable.Empty<Place>()).Concat(PlacesOf(p.Operands))),
+        MirRvalue.Repeat repeat => PlacesOf([repeat.Character, repeat.Count]),
         MirRvalue.LengthOf length => [length.Place],
         MirRvalue.Borrow borrow => [borrow.Place],
         MirRvalue.Hold hold => [hold.Place],

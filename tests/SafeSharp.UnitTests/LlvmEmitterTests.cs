@@ -845,7 +845,7 @@ public class LlvmEmitterTests
         ];
 
         // The count of a string can be at any even address, so its accesses claim less than the default of an i64 (ADR-0027).
-        module = Regex.Replace(module, @"(?<=(load i64, ptr %address|store i64 %(more|less|count), ptr %address)), align 2(?=\n)", "");
+        module = Regex.Replace(module, @"(?<=(load i64, ptr %address|store i64 (1|%more|%less), ptr %address)), align 2(?=\n)", "");
         Assert.All(forbidden, word => Assert.DoesNotMatch($@"(?<![\w.]){Regex.Escape(word)}(?![\w])", module));
     }
 

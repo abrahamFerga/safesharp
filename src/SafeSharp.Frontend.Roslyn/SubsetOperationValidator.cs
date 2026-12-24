@@ -145,6 +145,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         IObjectCreationOperation { Constructor: { } constructor } when IsInLibrary(constructor.ContainingType) =>
             StandardLibrary.FindMethod(constructor) is null ? constructor : null,
+        IObjectCreationOperation { Constructor: { } constructor } when SubsetTypes.IsString(constructor.ContainingType) =>
+            PlatformMethods.IsVerified(constructor) ? null : constructor,
         IPropertyReferenceOperation { Property: var property } when IsInLibrary(property.ContainingType) =>
             StandardLibrary.FindProperty(property) is null ? property : null,
         _ => null,
@@ -231,6 +233,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
     {
         IForEachLoopOperation loop => [LoopSource.Of(loop).Collection, loop.Body],
+        _ when TextOperands.Find(operation) is { } operands => operands,
         _ when NullTest.Find(operation) is { Owner: var owner } => [owner],
         _ => operation.ChildOperations,
     };
@@ -308,6 +311,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return creation.Constructor is { } constructor
                     && (SubsetTypes.IsDeclaredHere(constructor.ContainingType) || StandardLibrary.FindMethod(constructor) is not null)
                     && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsStruct(creation.Type))
+                    || PlatformMethods.IsVerified(creation.Constructor!)
                         ? null
                         : $"this form of creating '{creation.Type?.ToDisplayString()}'";
 
@@ -333,7 +337,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return RejectPropertyReference(property);
 
             case IFieldReferenceOperation field:
-                return field is { IsDeclaration: false, Instance: not null } && SubsetTypes.IsDeclaredHere(field.Field)
+                return field is { IsDeclaration: false, Instance: not null } && SubsetTypes.IsDeclaredHere(field.Field) || PlatformMethods.IsEmptyText(field.Field)
                     ? null
                     : $"field '{field.Field.ToDisplayString()}'";
 
@@ -343,6 +347,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case ICompoundAssignmentOperation { Target: IPropertyReferenceOperation target } when !CanRepeatArguments(target):
             case IIncrementOrDecrementOperation { Target: IPropertyReferenceOperation changed } when !CanRepeatArguments(changed):
                 return "compound assignment, increment or decrement of an indexer with an argument that is an object, an array or a reference";
+
+            case ICompoundAssignmentOperation or IBinaryOperation when TextOperands.Find(operation) is { } operands:
+                return operands.FirstOrDefault(o => !PlatformMethods.CanBeText(o.Type)) is { } other
+                    ? $"a value of type '{other.Type?.ToDisplayString() ?? "null"}' as an operand of '+' for strings"
+                    : null;
 
             case ICompoundAssignmentOperation assignment:
                 return assignment is { IsChecked: false, IsLifted: false }
@@ -399,13 +408,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                         ? RejectParameter(ImplementationOf(parameterSymbol)) ?? RejectPassing(parameterSymbol, argument)
                         : "implicit, converted or expanded arguments";
 
-            case IInterpolatedStringOperation { Parent: IArgumentOperation { Parent: IInvocationOperation invocation } }
-                when PlatformMethods.IsVerified(invocation.TargetMethod):
+            case IInterpolatedStringOperation when SubsetTypes.IsString(operation.Type):
             case IInterpolatedStringTextOperation:
                 return null;
 
             case IInterpolationOperation interpolation:
-                return interpolation is { Alignment: null, FormatString: null } && IsFormattable(interpolation.Expression.Type)
+                return interpolation is { Alignment: null, FormatString: null } && PlatformMethods.CanBeText(interpolation.Expression.Type)
                     ? null
                     : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string";
 
@@ -416,10 +424,6 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return $"operation '{operation.Kind}'";
         }
     }
-
-    /// <summary>The types that .NET writes the same way in every culture, except for the minus sign, see ADR-0011.</summary>
-    private static bool IsFormattable(ITypeSymbol? type) =>
-        SubsetTypes.IsInteger(type) || SubsetTypes.IsString(type) || type?.SpecialType == SpecialType.System_Boolean;
 
     /// <summary>
     /// Whether the conversion only gives <c>new(…)</c> or <c>default</c> its type, or leaves a copy as it is. A cast of an
@@ -475,7 +479,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static string? RejectPropertyReference(IPropertyReferenceOperation reference)
     {
         var property = reference.Property;
-        bool supported = reference.Instance is not null && (property switch
+        bool supported = PlatformMethods.IsLineEnd(property) || reference.Instance is not null && (property switch
         {
             { Name: "Length", IsIndexer: false, ContainingType.SpecialType: SpecialType.System_Array or SpecialType.System_String } => true,
             { IsIndexer: true, ContainingType.SpecialType: SpecialType.System_String } => reference.Arguments is [{ Value: var index }] && IsInt(index),
@@ -576,7 +580,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
-        bool supported = invocation is { IsVirtual: false, ConstrainedToType: null }
+        bool supported = (invocation is { IsVirtual: false } || PlatformMethods.Find(method) == PlatformMethod.ToText) && invocation.ConstrainedToType is null
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))

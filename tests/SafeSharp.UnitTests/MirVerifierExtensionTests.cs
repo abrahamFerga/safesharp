@@ -438,6 +438,51 @@ public class MirVerifierExtensionTests
     }
 
     [Fact]
+    public void Checks_new_strings()
+    {
+        var one = MirOperand.ConstInt32(1);
+        var text = new Place(new LocalId(1));
+        var letters = new Place(new LocalId(2));
+        var number = new Place(new LocalId(3));
+        MirType[] types = [MirType.String, MirType.Array(MirType.Char), MirType.Int32, MirType.String, MirType.Int32Array, MirType.Nullable(MirType.Array(MirType.Char))];
+        MirStatement[] start = [Set(1, new MirOperand.ConstString("ab")), Assign(2, new MirRvalue.AllocateArray(MirType.Char, one)), Set(3, one)];
+        MirStatement[] end = [Drop(1), Drop(2), Zero];
+        Join(null, new MirPiece.Value(new MirOperand.Copy(text)), new MirPiece.Value(new MirOperand.LineEnd()), new MirPiece.Value(new MirOperand.Copy(number)));
+        Join(null, new MirPiece.Slice(text, one, new MirOperand.Copy(number)), new MirPiece.Slice(letters, one, one), new MirPiece.Elements(letters));
+        Join("joins nothing");
+        Join("joins a value of type Double", new MirPiece.Value(new MirOperand.ConstFloating(MirType.Double, 1)));
+        Join("joins a value of type Byte", new MirPiece.Value(new MirOperand.ConstInteger(MirType.Byte, 1)));
+        Join("moves the string _1 into an operation that only reads it", new MirPiece.Value(Move(1)));
+        Join("joins the elements of _1 of type String", new MirPiece.Elements(text));
+        Join("joins the elements of _3 of type Int32", new MirPiece.Elements(number));
+        Join("joins a slice of _3 of type Int32", new MirPiece.Slice(number, one, one));
+        Join("start of a slice expected Int32 but found Bool", new MirPiece.Slice(text, new MirOperand.ConstBool(true), one));
+        Join("length of a slice expected Int32 but found String", new MirPiece.Slice(text, one, new MirOperand.Copy(text)));
+        Join("read of _4, which is not live", new MirPiece.Value(new MirOperand.Copy(new Place(new LocalId(4)))));
+
+        // An array that can be null has no slice, but all of its elements can be none.
+        var maybe = new Place(new LocalId(6));
+        MirStatement none = Set(6, new MirOperand.ConstNull(types[5]));
+        Check(null, types, [.. start, none, Assign(4, new MirRvalue.Join([new MirPiece.Elements(maybe)])), Drop(4), Drop(6), .. end]);
+        Check("joins a slice of _6 of type Nullable", types, [.. start, none, Assign(4, new MirRvalue.Join([new MirPiece.Slice(maybe, one, one)])), Drop(4), Drop(6), .. end]);
+        Check("joins the elements of _5 of type Array(Int32)", types, [.. start, Assign(5, new MirRvalue.AllocateArray(MirType.Int32, one)), Assign(4, new MirRvalue.Join([new MirPiece.Elements(new Place(new LocalId(5)))])), Drop(4), Drop(5), .. end]);
+
+        // A new string has one share, which something must release.
+        var joined = new MirRvalue.Join([new MirPiece.Value(one)]);
+        Check("returns without ending [_4]", types, [.. start, Assign(4, joined), .. end]);
+        Check("assignment expected Int32 but found String", types, [.. start, Assign(3, joined), .. end]);
+
+        var letter = new MirOperand.ConstInteger(MirType.Char, 'a');
+        Check(null, types, [.. start, Assign(4, new MirRvalue.Repeat(letter, one)), Drop(4), .. end]);
+        Check("repeated value expected Char but found Int32", types, [.. start, Assign(4, new MirRvalue.Repeat(one, one)), Drop(4), .. end]);
+        Check("number of characters expected Int32 but found Char", types, [.. start, Assign(4, new MirRvalue.Repeat(letter, letter)), Drop(4), .. end]);
+        Check("writes nothing", types, [.. start, new MirStatement.Write(), .. end]);
+        Check("writes a value of type Byte", types, [.. start, new MirStatement.Write(one, new MirOperand.ConstInteger(MirType.Byte, 1)), .. end]);
+
+        void Join(string? error, params MirPiece[] pieces) => Check(error, types, [.. start, Assign(4, new MirRvalue.Join([.. pieces])), Drop(4), .. end]);
+    }
+
+    [Fact]
     public void Checks_owners_that_can_be_null()
     {
         var next = PartOf(1, 1);

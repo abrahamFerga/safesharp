@@ -1,0 +1,10 @@
+{
+  "id": "string_new_slice_too_large",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "say1 say1 say3 ",
+  "expectedReason": "one more than what follows the start"
+}

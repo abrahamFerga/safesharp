@@ -94,7 +94,7 @@ internal sealed partial class MethodLowerer
                 return LowerElement(LowerObject(array), array, index);
 
             case IPropertyReferenceOperation { Instance: { } text, Property: { IsIndexer: true, ContainingType.SpecialType: SpecialType.System_String }, Arguments: [var argument] }:
-                return LowerElement(IsTextPlace(text) && ChangesNothing(argument.Value) ? LowerPlace(text) : LowerCopy(text), text, argument.Value);
+                return LowerElement(LowerIndexedText(text, [argument.Value]), text, argument.Value);
 
             case ILocalReferenceOperation { Local: var local }:
                 return LowerVariable(local, operation);

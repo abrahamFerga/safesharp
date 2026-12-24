@@ -1,0 +1,10 @@
+{
+  "id": "string_live_at_failure",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "say1 say0 ",
+  "expectedReason": "a program that fails frees nothing"
+}

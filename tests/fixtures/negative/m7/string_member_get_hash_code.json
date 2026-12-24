@@ -1,0 +1,9 @@
+{
+  "id": "string_member_get_hash_code",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 7,
+  "expectedReason": "not one of the members that ADR-0027 lists"
+}

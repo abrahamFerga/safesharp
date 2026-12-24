@@ -1,0 +1,9 @@
+{
+  "id": "string_substring",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 6,
+  "expectedOutput": "True\r\n42\r\n0\r\nhello|o 4||el\r\neralit\r\nlloswapped2\r\nwapped2swapped1\r\niel1\r\n",
+  "expectedReason": "slices of strings in variables, fields and temporaries, also of one that an argument replaces"
+}

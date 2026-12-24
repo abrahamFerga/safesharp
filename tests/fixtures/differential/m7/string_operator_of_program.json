@@ -1,0 +1,9 @@
+{
+  "id": "string_operator_of_program",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 6,
+  "expectedOutput": "s15c5c\r\nl5c5c8?\r\ns15c5c\r\n",
+  "expectedReason": "an operator of the program with a string, also in a compound assignment"
+}

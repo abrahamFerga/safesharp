@@ -127,7 +127,11 @@ public static class BorrowAnalysis
                         CheckBorrow(rebind.Place, _method.Locals[rebind.Reference.Index].Type.Kind == MirTypeKind.ExclusiveReference, rebind.Span);
                         break;
                     case MirStatement.Write write:
-                        Read(write.Value, span: null);
+                        foreach (var part in write.Values)
+                        {
+                            Read(part, span: null);
+                        }
+
                         break;
                     case MirStatement.WriteLineEnd:
                         break;
@@ -212,6 +216,25 @@ public static class BorrowAnalysis
                     break;
                 case MirRvalue.Share share:
                     Read(share.Place, span);
+                    break;
+                case MirRvalue.Join join:
+                    foreach (var piece in join.Pieces)
+                    {
+                        if (piece.Characters is { } place)
+                        {
+                            Read(place, span);
+                        }
+
+                        foreach (var operand in piece.Operands)
+                        {
+                            Read(operand, span);
+                        }
+                    }
+
+                    break;
+                case MirRvalue.Repeat repeat:
+                    Read(repeat.Character, span);
+                    Read(repeat.Count, span);
                     break;
                 case MirRvalue.LengthOf length:
                     Read(length.Place, span);

@@ -114,7 +114,11 @@ internal sealed class MirOwnershipVerifier
                     RequireBorrow(rebind.Place, _method.Locals[rebind.Reference.Index].Type.Kind == MirTypeKind.ExclusiveReference);
                     break;
                 case MirStatement.Write write:
-                    Visit(write.Value);
+                    foreach (var part in write.Values)
+                    {
+                        Visit(part);
+                    }
+
                     break;
                 case MirStatement.WriteLineEnd:
                     break;
@@ -223,6 +227,25 @@ internal sealed class MirOwnershipVerifier
                 break;
             case MirRvalue.Share share:
                 Read(share.Place, "share of");
+                break;
+            case MirRvalue.Join join:
+                foreach (var piece in join.Pieces)
+                {
+                    if (piece.Characters is { } place)
+                    {
+                        Read(place, "read of");
+                    }
+
+                    foreach (var operand in piece.Operands)
+                    {
+                        Visit(operand);
+                    }
+                }
+
+                break;
+            case MirRvalue.Repeat repeat:
+                Visit(repeat.Character);
+                Visit(repeat.Count);
                 break;
             case MirRvalue.LengthOf length:
                 Read(length.Place, "length of");

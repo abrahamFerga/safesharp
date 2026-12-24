@@ -96,6 +96,16 @@ internal sealed partial class MethodLowerer
                 var isNull = LowerNullTest(test.Owner);
                 return test.IsEqual ? isNull : Evaluate(MirType.Bool, new MirRvalue.Unary(MirUnaryOperator.Not, isNull));
 
+            case IFieldReferenceOperation { Field: var field } when PlatformMethods.IsEmptyText(field):
+                return new MirOperand.ConstString("");
+
+            case IPropertyReferenceOperation { Property: var property } when PlatformMethods.IsLineEnd(property):
+                return new MirOperand.LineEnd();
+
+            case IInterpolatedStringOperation:
+            case IBinaryOperation when TextOperands.Find(operation) is not null:
+                return LowerJoin(operation);
+
             case IPropertyReferenceOperation { Property: var property } reference when IsLength(property):
                 return LowerLength(reference);
 
@@ -124,6 +134,9 @@ internal sealed partial class MethodLowerer
             case IIncrementOrDecrementOperation increment:
                 return LowerIncrement(increment);
 
+            case IObjectCreationOperation creation when PlatformMethods.Find(creation.Constructor!) is { } platform:
+                return LowerTextCreation(platform, creation);
+
             case IObjectCreationOperation creation:
                 return LowerObjectCreation(creation);
 
@@ -146,7 +159,7 @@ internal sealed partial class MethodLowerer
                 return CallOperator(binary, method, binary.LeftOperand, binary.RightOperand);
 
             case IBinaryOperation binary when TypeOf(binary.LeftOperand).IsText:
-                return LowerTextComparison(binary);
+                return LowerTextComparison(ToMirOperator(binary.OperatorKind), binary.LeftOperand, binary.RightOperand);
 
             case IBinaryOperation binary:
                 var left = LowerValue(binary.LeftOperand);
@@ -315,16 +328,13 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>The left string is shared if the right operand could change its variable.</summary>
-    private MirOperand LowerTextComparison(IBinaryOperation comparison)
+    private MirOperand LowerTextComparison(MirBinaryOperator @operator, IOperation first, IOperation second)
     {
         int mark = _open.Count;
-        bool isRightConstant = comparison.RightOperand.ConstantValue.HasValue;
-        var left = LowerForReading(comparison.LeftOperand, isReadNext: isRightConstant);
-        var right = LowerForReading(comparison.RightOperand, isReadNext: true);
-        var areEqual = Evaluate(
-            MirType.Bool,
-            new MirRvalue.Binary(ToMirOperator(comparison.OperatorKind), left, right),
-            SpanOf(isRightConstant ? comparison.LeftOperand : comparison.RightOperand));
+        bool isRightConstant = second.ConstantValue.HasValue;
+        var left = LowerForReading(first, isReadNext: isRightConstant);
+        var right = LowerForReading(second, isReadNext: true);
+        var areEqual = Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, left, right), SpanOf(isRightConstant ? first : second));
         EndTemporaries(mark);
         return areEqual;
     }
@@ -382,18 +392,21 @@ internal sealed partial class MethodLowerer
         Guard(target, assignment.Target, isItself: false, assignment.Value);
         var value = LowerValue(assignment.Value, type);
         EndGuards(mark);
-        var span = SpanOf(assignment.Target);
         var result = ResultOf(assignment, value);
-        _current.Statements.Add(type.IsReleased && !target.IsLocal
-            ? new MirStatement.Replace(target, value, span)
-            : new MirStatement.Assign(target, new MirRvalue.Use(value), span));
+        Store(target, value, SpanOf(assignment.Target));
         EndTemporaries(mark);
         return type.IsOwner ? null : result;
     }
 
+    /// <summary>Assigns a value to a place that already has one.</summary>
+    private void Store(Place target, MirOperand value, SourceSpan? span) =>
+        _current.Statements.Add(TypeOf(target) is { IsReleased: true } && !target.IsLocal
+            ? new MirStatement.Replace(target, value, span)
+            : new MirStatement.Assign(target, new MirRvalue.Use(value), span));
+
     /// <summary>The value of an assignment. For a string, it is another share than the one that the target gets.</summary>
     /// <returns>Null for a string that nothing uses.</returns>
-    private MirOperand? ResultOf(ISimpleAssignmentOperation assignment, MirOperand value)
+    private MirOperand? ResultOf(IOperation assignment, MirOperand value)
     {
         if (value is not MirOperand.Move { Source: var source } || !_locals[source.Index].Type.IsText)
         {
@@ -430,14 +443,26 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>C# reads the target before it evaluates the value, and evaluates the parts of the target only once.</summary>
-    private MirOperand LowerCompoundAssignment(ICompoundAssignmentOperation assignment)
+    /// <returns>Null for a string that nothing uses.</returns>
+    private MirOperand? LowerCompoundAssignment(ICompoundAssignmentOperation assignment)
     {
         var type = TypeOf(assignment.Target);
+        if (TextOperands.Find(assignment) is [_, var added])
+        {
+            return Modify(assignment, assignment.Target, assignment.Value, old =>
+            {
+                int mark = _open.Count;
+                var before = new Place(((MirOperand.Move)old).Source);
+                _open.Add((before.Root, IsGuard: false));
+                return Join(mark, [new MirPiece.Value(new MirOperand.Copy(before)), .. LowerPieces(added)]);
+            }).New;
+        }
+
         if (assignment.OperatorMethod is { } method)
         {
             // The target converts to the first parameter, and the result converts back.
             var @operator = _arguments.Apply(method);
-            return Modify(assignment.Target, assignment.Value, old =>
+            return Modify(assignment, assignment.Target, assignment.Value, old =>
             {
                 var left = ConvertTo(old, type, _symbols.ToMirType(@operator.Parameters[0].Type));
                 var right = LowerValue(assignment.Value, _symbols.ToMirType(@operator.Parameters[1].Type));
@@ -448,7 +473,7 @@ internal sealed partial class MethodLowerer
 
         bool isShift = assignment.OperatorKind is BinaryOperatorKind.LeftShift or BinaryOperatorKind.RightShift or BinaryOperatorKind.UnsignedRightShift;
         var operationType = isShift ? Promote(type) : TypeOf(assignment.Value);
-        return Modify(assignment.Target, assignment.Value, old =>
+        return Modify(assignment, assignment.Target, assignment.Value, old =>
         {
             var left = ConvertTo(old, type, operationType);
             var right = LowerValue(assignment.Value);
@@ -463,18 +488,23 @@ internal sealed partial class MethodLowerer
         var operationType = Promote(type);
         MirOperand one = operationType.IsFloating ? new MirOperand.ConstFloating(operationType, 1) : new MirOperand.ConstInteger(operationType, 1);
         var @operator = increment.Kind == OperationKind.Increment ? MirBinaryOperator.Add : MirBinaryOperator.Subtract;
-        var (before, after) = Modify(increment.Target, value: null, old =>
+        var (before, after) = Modify(increment, increment.Target, value: null, old =>
             ConvertTo(Evaluate(operationType, new MirRvalue.Binary(@operator, ConvertTo(old, type, operationType), one)), operationType, type));
-        return increment.IsPostfix ? before : after;
+        return increment.IsPostfix ? before : after!;
     }
 
-    /// <summary>Reads a place or property, and stores what <paramref name="compute"/> returns for it.</summary>
+    /// <summary>
+    /// Reads a place or property, and stores what <paramref name="compute"/> returns for it, which also gets a share of its own
+    /// if the value is a string.
+    /// </summary>
+    /// <param name="assignment">The whole expression.</param>
     /// <param name="value">An expression that <paramref name="compute"/> evaluates.</param>
-    private (MirOperand Old, MirOperand New) Modify(IOperation operation, IOperation? value, Func<MirOperand, MirOperand> compute)
+    /// <returns>The new value is null for a string that nothing uses.</returns>
+    private (MirOperand Old, MirOperand? New) Modify(IOperation assignment, IOperation operation, IOperation? value, Func<MirOperand, MirOperand> compute)
     {
         int mark = _open.Count;
         MirOperand before;
-        MirOperand after;
+        MirOperand? result;
         if (operation is IPropertyReferenceOperation { Property: var property } reference && IsComputed(property))
         {
             var access = PrepareAccess(reference, value);
@@ -486,8 +516,9 @@ internal sealed partial class MethodLowerer
             EndGuards(mark);
             before = CallAccessor(access, access.Property.GetMethod!)!;
             Guard(access.Object, access.Instance, isItself: true, value);
-            after = compute(before);
+            var after = compute(before);
             EndGuards(mark);
+            result = ResultOf(assignment, after);
             CallAccessor(access, access.Property.SetMethod!, after);
         }
         else
@@ -495,14 +526,16 @@ internal sealed partial class MethodLowerer
             var target = LowerPlace(operation);
             RequireWritable(target, operation);
             Guard(target, operation, isItself: false, value);
-            before = Evaluate(TypeOf(operation), new MirRvalue.Use(new MirOperand.Copy(target)), SpanOf(operation));
-            after = compute(before);
+            var type = TypeOf(operation);
+            before = Evaluate(type, type.IsText ? new MirRvalue.Share(target) : new MirRvalue.Use(new MirOperand.Copy(target)), SpanOf(operation));
+            var after = compute(before);
             EndGuards(mark);
-            Assign(target, new MirRvalue.Use(after), SpanOf(operation));
+            result = ResultOf(assignment, after);
+            Store(target, after, SpanOf(operation));
         }
 
         EndTemporaries(mark);
-        return (before, after);
+        return (before, result);
     }
 
     private MirOperand LowerObjectCreation(IObjectCreationOperation creation)

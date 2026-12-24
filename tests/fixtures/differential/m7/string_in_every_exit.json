@@ -1,0 +1,9 @@
+{
+  "id": "string_in_every_exit",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 28,
+  "expectedOutput": "helz?b?\r\nlate1\r\n",
+  "expectedReason": "strings are released on every way out of a scope"
+}

@@ -333,9 +333,10 @@ internal sealed partial class MethodLowerer
             case PlatformMethod.Write or PlatformMethod.WriteLine:
                 // C# builds the whole text before it writes any of it.
                 int mark = _open.Count;
-                foreach (var part in invocation.Arguments.SelectMany(a => LowerText(a.Value)).ToArray())
+                if (invocation.Arguments is [var written])
                 {
-                    Write(part);
+                    var texts = LowerTexts(written.Value); // Can end the block, with a call.
+                    _current.Statements.Add(new MirStatement.Write([.. texts]));
                 }
 
                 EndTemporaries(mark);
@@ -371,6 +372,9 @@ internal sealed partial class MethodLowerer
 
             case PlatformMethod.SquareRoot:
                 return Evaluate(MirType.Double, new MirRvalue.Unary(MirUnaryOperator.SquareRoot, LowerValue(invocation.Arguments[0].Value)));
+
+            case PlatformMethod.ToText or PlatformMethod.AreTextsEqual or PlatformMethod.Concat or PlatformMethod.Substring:
+                return LowerTextMethod(method, invocation);
 
             default:
                 throw Unexpected($"platform method {method}");
@@ -450,26 +454,4 @@ internal sealed partial class MethodLowerer
 
     private IEnumerable<(FieldId Field, MirType Type)> FieldsOf(MirType type) =>
         _symbols.Classes[type.Class.Index].Fields.Select((f, i) => (new FieldId(i), f.Type));
-
-    private void Write(MirOperand value) => _current.Statements.Add(new MirStatement.Write(value));
-
-    private IEnumerable<MirOperand> LowerText(IOperation text)
-    {
-        if (text is not IInterpolatedStringOperation { ConstantValue.HasValue: false } interpolated)
-        {
-            return [LowerForReading(text)];
-        }
-
-        return interpolated.Parts.Select(part =>
-        {
-            var value = part switch
-            {
-                IInterpolatedStringTextOperation { Text: var literal } => literal,
-                IInterpolationOperation { Expression: var expression } => expression,
-                _ => throw Unexpected($"{part.Kind} in an interpolated string"),
-            };
-            var type = TypeOf(value);
-            return ConvertTo(LowerForReading(value), type, type == MirType.Char ? type : Promote(type));
-        });
-    }
 }

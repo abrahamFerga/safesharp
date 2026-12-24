@@ -36,6 +36,15 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     public const string CheckDivision64 = "check_division_64";
     public const string ShareText = "share_text";
     public const string ReleaseText = "release_text";
+    public const string CreateText = "create_text";
+    public const string CheckSlice = "check_slice";
+    public const string RepeatCharacter = "repeat_character";
+    public const string AppendCharacters = "append_characters";
+    public const string AppendBool = "append_bool";
+    public const string MeasureInteger = "measure_integer";
+    public const string AppendInteger = "append_integer";
+    public const string CheckText = "check_text";
+    public const string CheckCharacter = "check_character";
     public const string AreEqual = "are_equal";
     public const string WriteText = "write_text";
     public const string WriteCharacter = "write_character";
@@ -55,6 +64,9 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
 
     /// <summary>The largest length that .NET supports for an array.</summary>
     private const int MaxArrayLength = 0x7FFF_FFC7;
+
+    /// <summary>The number of characters of the longest string of .NET.</summary>
+    private const int MaxTextLength = 0x3FFF_FFDF;
 
     private static readonly Function[] Functions =
     [
@@ -224,6 +236,149 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
               ret void
             }
             """),
+        // One share of a new string. Its characters are zero, and the caller stores all of them. The sum of the lengths of all
+        // pieces fits in an i64, and so does the size.
+        new(CreateText, [Allocate, "out_of_memory"], $$"""
+            define internal {{StringType}} @safesharp_create_text(i64 %length) {
+            entry:
+              %excessive = icmp ugt i64 %length, {{MaxTextLength}}
+              br i1 %excessive, label %out_of_memory, label %allocate
+            out_of_memory:
+              call void @safesharp_fail_out_of_memory()
+              br label %out_of_memory
+            allocate:
+              %characters_size = mul i64 %length, 2
+              %size = add i64 %characters_size, 8
+              %address = call ptr @safesharp_allocate(i64 %size)
+              store i64 1, ptr %address, align 2
+              %characters = getelementptr i8, ptr %address, i64 8
+              %count = trunc i64 %length to i32
+              %partial = insertvalue {{StringType}} zeroinitializer, ptr %characters, 0
+              %text = insertvalue {{StringType}} %partial, i32 %count, 1
+              ret {{StringType}} %text
+            }
+            """),
+        new(CheckSlice, ["argument_out_of_range"], """
+            define internal void @safesharp_check_slice(i32 %available, i32 %start, i32 %length) {
+            entry:
+              %negative_start = icmp slt i32 %start, 0
+              %negative_length = icmp slt i32 %length, 0
+              %negative = or i1 %negative_start, %negative_length
+              %wide_start = zext i32 %start to i64
+              %wide_length = zext i32 %length to i64
+              %end = add i64 %wide_start, %wide_length
+              %limit = zext i32 %available to i64
+              %outside = icmp ugt i64 %end, %limit
+              %wrong = or i1 %negative, %outside
+              br i1 %wrong, label %invalid, label %done
+            invalid:
+              call void @safesharp_fail_argument_out_of_range()
+              br label %invalid
+            done:
+              ret void
+            }
+            """),
+        new(RepeatCharacter, [CreateText, "argument_out_of_range"], $$"""
+            define internal {{StringType}} @safesharp_repeat_character(i16 %character, i32 %count) {
+            entry:
+              %negative = icmp slt i32 %count, 0
+              br i1 %negative, label %invalid, label %create
+            invalid:
+              call void @safesharp_fail_argument_out_of_range()
+              br label %invalid
+            create:
+              %length = zext i32 %count to i64
+              %text = call {{StringType}} @safesharp_create_text(i64 %length)
+              %characters = extractvalue {{StringType}} %text, 0
+              br label %next
+            next:
+              %index = phi i64 [ 0, %create ], [ %following, %fill ]
+              %done = icmp eq i64 %index, %length
+              br i1 %done, label %finish, label %fill
+            fill:
+              %target = getelementptr i16, ptr %characters, i64 %index
+              store i16 %character, ptr %target
+              %following = add i64 %index, 1
+              br label %next
+            finish:
+              ret {{StringType}} %text
+            }
+            """),
+        new(AppendCharacters, [], """
+            define internal void @safesharp_append_characters(ptr %target, ptr %source, i32 %count) {
+            entry:
+              %length = zext i32 %count to i64
+              br label %next
+            next:
+              %index = phi i64 [ 0, %entry ], [ %following, %copy ]
+              %done = icmp eq i64 %index, %length
+              br i1 %done, label %finish, label %copy
+            copy:
+              %from = getelementptr i16, ptr %source, i64 %index
+              %to = getelementptr i16, ptr %target, i64 %index
+              %character = load i16, ptr %from
+              store i16 %character, ptr %to
+              %following = add i64 %index, 1
+              br label %next
+            finish:
+              ret void
+            }
+            """),
+        new(AppendBool, [AppendCharacters], """
+            @safesharp_true_text = private constant [4 x i16] [i16 84, i16 114, i16 117, i16 101]
+            @safesharp_false_text = private constant [5 x i16] [i16 70, i16 97, i16 108, i16 115, i16 101]
+
+            define internal void @safesharp_append_bool(ptr %target, i1 %value) {
+            entry:
+              %source = select i1 %value, ptr @safesharp_true_text, ptr @safesharp_false_text
+              %length = select i1 %value, i32 4, i32 5
+              call void @safesharp_append_characters(ptr %target, ptr %source, i32 %length)
+              ret void
+            }
+            """),
+
+        // The digits of a number without its sign, and the minus sign of a negative one.
+        new(MeasureInteger, [], """
+            define internal i32 @safesharp_measure_integer(i64 %magnitude, i1 %negative) {
+            entry:
+              %sign = zext i1 %negative to i32
+              br label %next
+            next:
+              %count = phi i32 [ %sign, %entry ], [ %more, %next ]
+              %remaining = phi i64 [ %magnitude, %entry ], [ %quotient, %next ]
+              %quotient = udiv i64 %remaining, 10
+              %more = add i32 %count, 1
+              %done = icmp eq i64 %quotient, 0
+              br i1 %done, label %finish, label %next
+            finish:
+              ret i32 %more
+            }
+            """),
+
+        // From the last digit to the first. The length is the result of measure_integer for the same number.
+        new(AppendInteger, [], """
+            define internal void @safesharp_append_integer(ptr %target, i64 %magnitude, i1 %negative, i32 %length) {
+            entry:
+              br i1 %negative, label %minus, label %next
+            minus:
+              store i16 45, ptr %target
+              br label %next
+            next:
+              %position = phi i32 [ %length, %entry ], [ %length, %minus ], [ %previous, %next ]
+              %remaining = phi i64 [ %magnitude, %entry ], [ %magnitude, %minus ], [ %quotient, %next ]
+              %quotient = udiv i64 %remaining, 10
+              %digit = urem i64 %remaining, 10
+              %narrow = trunc i64 %digit to i16
+              %character = add i16 %narrow, 48
+              %previous = sub i32 %position, 1
+              %place = getelementptr i16, ptr %target, i32 %previous
+              store i16 %character, ptr %place
+              %done = icmp eq i64 %quotient, 0
+              br i1 %done, label %finish, label %next
+            finish:
+              ret void
+            }
+            """),
         new(AreEqual, [], $$"""
             define internal i1 @safesharp_are_equal({{StringType}} %left, {{StringType}} %right) {
             entry:
@@ -300,6 +455,36 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             done:
               %byte = trunc i16 %character to i8
               ret i8 %byte
+            }
+            """),
+        new(CheckCharacter, [ToAscii], """
+            define internal void @safesharp_check_character(i16 %character) {
+            entry:
+              %byte = call i8 @safesharp_to_ascii(i16 %character)
+              ret void
+            }
+            """),
+
+        // Before any of a text is written, so that the output does not depend on the size of a buffer.
+        new(CheckText, [CheckCharacter], $$"""
+            define internal void @safesharp_check_text({{StringType}} %text) {
+            entry:
+              %characters = extractvalue {{StringType}} %text, 0
+              %text_length = extractvalue {{StringType}} %text, 1
+              %length = zext i32 %text_length to i64
+              br label %next
+            next:
+              %index = phi i64 [ 0, %entry ], [ %following, %check ]
+              %done = icmp eq i64 %index, %length
+              br i1 %done, label %finish, label %check
+            check:
+              %source = getelementptr i16, ptr %characters, i64 %index
+              %character = load i16, ptr %source
+              call void @safesharp_check_character(i16 %character)
+              %following = add i64 %index, 1
+              br label %next
+            finish:
+              ret void
             }
             """),
         new(WriteText, [WriteBytes, ToAscii], $$"""

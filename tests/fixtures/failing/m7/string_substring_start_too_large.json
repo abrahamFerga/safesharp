@@ -1,0 +1,10 @@
+{
+  "id": "string_substring_start_too_large",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "say1 say5 ",
+  "expectedReason": "one more than the length"
+}

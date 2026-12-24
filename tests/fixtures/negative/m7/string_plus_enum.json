@@ -1,0 +1,10 @@
+{
+  "id": "string_plus_enum",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "a value of type 'Color' as an operand of '+' for strings",
+  "expectedReason": "the text would be the name of the constant"
+}
