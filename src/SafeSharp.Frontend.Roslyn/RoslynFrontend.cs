@@ -148,7 +148,7 @@ public static class RoslynFrontend
         }
 
         var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
-        return Lower(entryPoint, symbols, sink) is { } program 
+        return Lower(entryPoint, symbols, sink) is { } program
             ? (program, new ProgramContracts(symbols.Effects, valid.Types), entryPoint.Locations[0].SourceTree!.FilePath)
             : null;
     }
