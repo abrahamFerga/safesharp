@@ -1946,9 +1946,10 @@ internal static class RuntimeTable
         runtime.Add(5, "c_read_file", "", "declare i32 @ReadFile(ptr, ptr, i32, ptr, ptr)");
         runtime.Add(5, "c_close_handle", "", "declare i32 @CloseHandle(ptr)");
         runtime.Add(5, "c_last_error", "", "declare i32 @GetLastError()");
-        runtime.Add(5, "c_file_attributes", "", "declare i32 @GetFileAttributesW(ptr)");
-        runtime.Add(5, "open_file", "check_path c_create_file c_file_attributes c_last_error", "define internal i64 @safesharp_open_file({ ptr, i32 } %path, i1 %is_new) {\n"
+        runtime.Add(5, "c_full_path", "", "declare i32 @GetFullPathNameW(ptr, i32, ptr, ptr)");
+        runtime.Add(5, "open_file", "check_path c_create_file c_full_path c_last_error", "define internal i64 @safesharp_open_file({ ptr, i32 } %path, i1 %is_new) {\n"
             + "entry:\n"
+            + "  %full = alloca [1024 x i16]\n"
             + "  %name = call ptr @safesharp_check_path({ ptr, i32 } %path)\n"
             + "  %access = select i1 %is_new, i32 1073741824, i32 -2147483648\n"
             + "  %disposition = select i1 %is_new, i32 2, i32 3\n"
@@ -1963,9 +1964,9 @@ internal static class RuntimeTable
             + "  %no_path = icmp eq i32 %code, 3\n"
             + "  br i1 %no_path, label %search, label %refused\n"
             + "search:\n"
-            + "  %found = call i32 @GetFileAttributesW(ptr %name)\n"
-            + "  %exists = icmp ne i32 %found, -1\n"
-            + "  %meaning = select i1 %exists, i32 5, i32 3\n"
+            + "  %length = call i32 @GetFullPathNameW(ptr %name, i32 1024, ptr %full, ptr null)\n"
+            + "  %is_root = icmp eq i32 %length, 3\n"
+            + "  %meaning = select i1 %is_root, i32 5, i32 3\n"
             + "  br label %refused\n"
             + "refused:\n"
             + "  %error = phi i32 [ %code, %failed ], [ %meaning, %search ]\n"

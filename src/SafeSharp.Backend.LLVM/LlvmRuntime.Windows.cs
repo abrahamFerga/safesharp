@@ -89,7 +89,7 @@ internal sealed partial class LlvmRuntime
     internal const int UnknownSocketError = 10022;
     private const string CReadFile = "c_read_file";
     private const string CCloseHandle = "c_close_handle";
-    private const string CFileAttributes = "c_file_attributes";
+    private const string CFullPath = "c_full_path";
     private const string CLastError = "c_last_error";
 
     /// <summary><c>GENERIC_READ</c>, <c>GENERIC_WRITE</c>, <c>CREATE_ALWAYS</c>, <c>OPEN_EXISTING</c>, <c>FILE_ATTRIBUTE_NORMAL</c>.</summary>
@@ -522,11 +522,14 @@ internal sealed partial class LlvmRuntime
         new(CLastError, [], "declare i32 @GetLastError()"),
 
         // ADR-0036: as FileStream of .NET with FileShare.ReadWrite | FileShare.Delete. A folder gives ERROR_ACCESS_DENIED,
-        // except the root of a drive, which .NET corrects. No valid handle is zero or negative.
-        new(CFileAttributes, [], "declare i32 @GetFileAttributesW(ptr)"),
-        new(OpenFile, [CheckPath, CCreateFile, CFileAttributes, CLastError], $$"""
+        // except the root of a drive, which .NET corrects: its full path is a letter, a colon and a backslash, and no other full
+        // path has three characters. A folder with a separator at the end stays "path not found", as on .NET. No valid handle is
+        // zero or negative.
+        new(CFullPath, [], "declare i32 @GetFullPathNameW(ptr, i32, ptr, ptr)"),
+        new(OpenFile, [CheckPath, CCreateFile, CFullPath, CLastError], $$"""
             define internal i64 @safesharp_open_file({{ArrayType}} %path, i1 %is_new) {
             entry:
+              %full = alloca [1024 x i16]
               %name = call ptr @safesharp_check_path({{ArrayType}} %path)
               %access = select i1 %is_new, i32 {{GenericWrite}}, i32 {{GenericRead}}
               %disposition = select i1 %is_new, i32 {{CreateAlways}}, i32 {{ExistingFile}}
@@ -541,9 +544,9 @@ internal sealed partial class LlvmRuntime
               %no_path = icmp eq i32 %code, {{PathNotFoundError}}
               br i1 %no_path, label %search, label %refused
             search:
-              %found = call i32 @GetFileAttributesW(ptr %name)
-              %exists = icmp ne i32 %found, -1
-              %meaning = select i1 %exists, i32 {{AccessDeniedError}}, i32 {{PathNotFoundError}}
+              %length = call i32 @GetFullPathNameW(ptr %name, i32 1024, ptr %full, ptr null)
+              %is_root = icmp eq i32 %length, 3
+              %meaning = select i1 %is_root, i32 {{AccessDeniedError}}, i32 {{PathNotFoundError}}
               br label %refused
             refused:
               %error = phi i32 [ %code, %failed ], [ %meaning, %search ]

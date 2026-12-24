@@ -41,7 +41,7 @@ internal static class LoweredPrograms
     /// The steps of <see cref="RoslynFrontend"/> before the analysis, which has no result of its own. Null if an error ends
     /// the compilation before that. The numbers make the names unique, as the verifier requires.
     /// </summary>
-    private static MirProgram? Lower(string[] paths)
+    internal static MirProgram? Lower(string[] paths)
     {
         SourceFile[] files = [.. paths.Select(p => new SourceFile(p, File.ReadAllBytes(p)))];
         var compiled = RoslynFrontend.Compile(files);

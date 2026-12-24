@@ -13,10 +13,10 @@ internal static class Program
         int programs = input.ReadBelow(int.MaxValue);
         for (int i = 0; i < programs; i++)
         {
-            var command = (Command)input.ReadBelow(5);
+            var command = (Command)input.ReadBelow(6);
             string sourceName = "";
             bool isWindows = false;
-            if (command == Command.Emit)
+            if (command is Command.Emit or Command.Compile)
             {
                 isWindows = input.ReadBool();
                 sourceName = input.ReadText();
@@ -57,17 +57,51 @@ internal static class Program
                 Verify(program, true);
                 break;
             case Command.Analyze:
-                Analyze(program);
+                var analyzed = Analyze(program);
+                if (analyzed != null)
+                {
+                    new MirWriter().Write(in analyzed);
+                }
+
                 break;
             case Command.Emit:
-                program.FindSharedValues();
-                Console.Write(new Emitter(program, sourceName, isWindows).Emit());
+                Emit(program, sourceName, isWindows);
+                break;
+            case Command.Compile:
+                Compile(program, sourceName, isWindows);
                 break;
         }
     }
 
-    // Writes what the analyses report, or the program that goes to the backend.
-    private static void Analyze(Mir program)
+    private static void Emit(Mir program, string sourceName, bool isWindows)
+    {
+        program.FindSharedValues();
+        Console.Write(new Emitter(program, sourceName, isWindows).Emit());
+    }
+
+    private static void Compile(Mir program, string sourceName, bool isWindows)
+    {
+        var lowered = Verify(program, false);
+        if (lowered == null)
+        {
+            return;
+        }
+
+        var analyzed = Analyze(lowered);
+        if (analyzed == null)
+        {
+            return;
+        }
+
+        var verified = Verify(analyzed, true);
+        if (verified != null)
+        {
+            Emit(verified, sourceName, isWindows);
+        }
+    }
+
+    // Writes what the analyses report, or returns the program that goes to the backend.
+    private static Mir? Analyze(Mir program)
     {
         program.FindSharedValues();
         var liveness = new ReferenceLiveness();
@@ -89,7 +123,7 @@ internal static class Program
         Codes.Print(in borrowed, in borrows.Diagnostics);
         if (errors > 0)
         {
-            return;
+            return null;
         }
 
         var nulls = new NullAnalysis();
@@ -97,15 +131,17 @@ internal static class Program
         nulls.Run();
         var checkedProgram = nulls.Give();
         Codes.Print(in checkedProgram, in nulls.Diagnostics);
-        if (nulls.Diagnostics.Count == 0)
+        if (nulls.Diagnostics.Count > 0)
         {
-            ownership.StoreMethods(ref checkedProgram);
-            new MirWriter().Write(in checkedProgram);
+            return null;
         }
+
+        ownership.StoreMethods(ref checkedProgram);
+        return checkedProgram;
     }
 
-    // Writes each error on a line.
-    private static bool Verify(Mir program, bool isElaborated)
+    // Writes each error on a line, or returns the program.
+    private static Mir? Verify(Mir program, bool isElaborated)
     {
         var verifier = new Verifier(isElaborated);
         verifier.Take(program);
@@ -116,7 +152,7 @@ internal static class Program
             Console.Write('\n');
         }
 
-        return verifier.Errors.Count == 0;
+        return verifier.Errors.Count == 0 ? verifier.Give() : null;
     }
 }
 
@@ -134,4 +170,8 @@ internal enum Command
 
     // Writes the LLVM IR of an elaborated program. In front of it come 1 for Windows or 0 for Linux, and the name of the source.
     Emit,
+
+    // All of it: verifies the lowered program, analyzes it, verifies the result and writes the LLVM IR, as the compiler does.
+    // The input is the one of Emit.
+    Compile,
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using SafeSharp.Analysis;
@@ -24,6 +25,7 @@ public class MiddleEndTests
         VerifyElaborated,
         Analyze,
         Emit,
+        Compile,
     }
 
     [Fact]
@@ -230,13 +232,152 @@ public class MiddleEndTests
             if (Elaborate(lowered) is { } program && MirVerifier.TryVerify(program, out var verified, out _))
             {
                 string source = programs.Count % 10 == 0 ? "\"é\\\ud83d\ude00" : name;
-                string header = $"{(target == NativeTarget.WindowsX64 ? 1 : 0)}\n{source.Length}\n{string.Concat(source.Select(c => $"{(int)c}\n"))}";
-                programs.Add((name, header + MirFile.Write(program), LlvmEmitter.Emit(verified!, source, target)));
+                programs.Add((name, Header(source, target) + MirFile.Write(program), LlvmEmitter.Emit(verified!, source, target)));
             }
         }
 
         Assert.True(programs.Count > 300, $"only {programs.Count} programs");
         Compare(Command.Emit, programs);
+    }
+
+    /// <summary>What <see cref="Command.Emit"/> and <see cref="Command.Compile"/> read before the program.</summary>
+    private static string Header(string source, NativeTarget target) =>
+        $"{(target == NativeTarget.WindowsX64 ? 1 : 0)}\n{source.Length}\n{string.Concat(source.Select(c => $"{(int)c}\n"))}";
+
+    /// <summary>Damaged programs that both verifiers accept have code that the frontend never writes.</summary>
+    [Fact]
+    public void The_emitter_writes_the_same_module_for_damaged_programs()
+    {
+        var programs = LoweredPrograms.All.Value.Lowered.Where(p => p.Program.Methods.Length < 60)
+            .Select(p => (p.Name, Program: Elaborate(p.Program))).Where(p => p.Program is not null).ToArray();
+        var random = new Random(44);
+        int count = RandomProgramTests.Setting("SAFESHARP_FUZZ_COUNT", 1000);
+        var damaged = new List<(string, string, string)>();
+        for (int seed = 0; damaged.Count < count; seed++)
+        {
+            var (name, program) = programs[random.Next(programs.Length)];
+            if (Damage(MirFile.Write(program!), random) is { } other && MirVerifier.TryVerify(other, out var verified, out _))
+            {
+                var target = (NativeTarget)(seed % 2);
+                damaged.Add(($"{name}, seed {seed}", Header(name, target) + MirFile.Write(other), LlvmEmitter.Emit(verified!, name, target)));
+            }
+        }
+
+        Compare(Command.Emit, damaged);
+    }
+
+    /// <summary>What the compiler does with a lowered program, and what <see cref="Command.Compile"/> writes for it.</summary>
+    private static string Compile(MirProgram lowered, string source, NativeTarget target)
+    {
+        if (Errors(lowered, isElaborated: false) is { Length: > 0 } errors)
+        {
+            return errors;
+        }
+
+        string analyzed = Analyze(lowered);
+        if (MirFile.Read(analyzed) is not { } program)
+        {
+            return analyzed;
+        }
+
+        return MirVerifier.TryVerify(program, out var verified, out _) ? LlvmEmitter.Emit(verified!, source, target) : Errors(program, isElaborated: true);
+    }
+
+    private static readonly (string Kind, Func<int, string> Generate)[] Generators =
+    [
+        ("statements", seed => new ProgramGenerator(seed).Generate()),
+        ("collections", seed => new LibraryProgramGenerator(seed).Generate()),
+        ("collections of objects", seed => new ObjectCollectionGenerator(seed).Generate()),
+        ("texts", seed => new TextProgramGenerator(seed).Generate()),
+        ("patterns", seed => new PatternProgramGenerator(seed).Generate()),
+        ("owners", seed => new OwnershipProgramGenerator(seed, hasArrays: false).Generate().CSharp),
+        ("owners and arrays", seed => new OwnershipProgramGenerator(seed, hasArrays: true).Generate().CSharp),
+        ("nested owners", seed => new NestedOwnerGenerator(seed).Generate().CSharp),
+        ("owners that can be null", seed => new NullableOwnerGenerator(seed).Generate().CSharp),
+        ("lent objects", seed => new LentObjectGenerator(seed).Generate().CSharp),
+        ("arrays of objects", seed => new ObjectArrayGenerator(seed).Generate().CSharp),
+        ("collections that own", seed => new CollectionOwnerGenerator(seed).Generate().CSharp),
+    ];
+
+    /// <summary>The whole middle end, from the lowered program to the module or the diagnostics.</summary>
+    [Fact]
+    public void The_middle_end_gives_the_same_result_for_random_programs()
+    {
+        int first = RandomProgramTests.Setting("SAFESHARP_FUZZ_SEED", 1);
+        int count = RandomProgramTests.Setting("SAFESHARP_FUZZ_COUNT", 300);
+        int rejected = 0;
+        var programs = new ConcurrentBag<(string Name, string File, string Expected)>();
+        Load.ForEach(Enumerable.Range(first, count), seed =>
+        {
+            var (kind, generate) = Generators[seed % Generators.Length];
+            string name = $"{kind}, seed {seed}";
+            using var directory = new TempDirectory();
+            string file = directory.Write("Program.cs", generate(seed));
+            if (LoweredPrograms.Lower([file]) is not { } program)
+            {
+                // The frontend itself finds some loans that last too long.
+                string output = SafeSharpCli.RunInProcess("check", file).AllOutput;
+                Assert.True(output.Contains("SS2", StringComparison.Ordinal), $"{name}: {output}");
+                Interlocked.Increment(ref rejected);
+                return;
+            }
+
+            var target = (NativeTarget)(seed / Generators.Length % 2);
+            programs.Add((name, Header(name, target) + MirFile.Write(program), Compile(program, name, target)));
+        });
+        Assert.True(rejected <= count / 5, $"{rejected} programs do not get to the middle end");
+        Compare(Command.Compile, programs);
+        int compiled = programs.Count(p => p.Expected.StartsWith("source_filename", StringComparison.Ordinal));
+        TestContext.Current.SendDiagnosticMessage($"middle end: {compiled} of {count} random programs are accepted, {rejected} are rejected before");
+        Assert.True(compiled > count / 3, $"only {compiled} programs are accepted");
+    }
+
+    /// <summary>
+    /// The native port compiles itself. What comes out is what the compiler makes of it, and the program that LLVM makes of
+    /// that text does the same again.
+    /// </summary>
+    [Fact]
+    public void The_port_compiles_itself()
+    {
+        using var directory = new TempDirectory();
+        var program = LoweredPrograms.Lower(ManagedOracle.Sources(Source))!;
+        string expected = Compile(program, "MiddleEnd", HostTarget.Target);
+        Assert.StartsWith("source_filename", expected, StringComparison.Ordinal);
+        string input = $"1\n{(int)Command.Compile}\n{Header("MiddleEnd", HostTarget.Target)}{MirFile.Write(program)}";
+
+        string executable = SafeSharpCli.Build(Source, directory.PathOf(HostTarget.Executable("first")), 3);
+        for (int generation = 1; generation <= 2; generation++)
+        {
+            var result = NativeProgram.Execute(executable, input);
+            Assert.Equal((0, ""), (result.ExitCode, result.StandardError));
+            Assert.True(result.StandardOutput == $"{expected}end\n", $"generation {generation}: {Difference(expected, result.StandardOutput)}");
+            executable = directory.PathOf(HostTarget.Executable($"next{generation}"));
+            CheckedHeap.Build(result.StandardOutput[..^"end\n".Length], OptimizationLevel.O3, executable);
+        }
+    }
+
+    /// <summary>The port frees every object once and touches none after that, also when it reports errors.</summary>
+    [Fact]
+    public void The_port_is_correct_on_the_checked_heap()
+    {
+        string module = CheckedHeap.EmitModule(Source);
+        var programs = LoweredPrograms.All.Value.Lowered.Where(p => MirFile.Write(p.Program).Length < 12_000).ToArray();
+        Assert.True(programs.Length > 50, $"only {programs.Length} programs are small");
+        foreach (var level in new[] { OptimizationLevel.O0, OptimizationLevel.O3 })
+        {
+            using var directory = new TempDirectory();
+            string executable = directory.PathOf(HostTarget.Executable("checked"));
+            CheckedHeap.Build(CheckedHeap.Instrument(module), level, executable);
+            Load.ForEach(programs.Index(), p =>
+            {
+                var target = (NativeTarget)(p.Index % 2);
+                string input = $"1\n{(int)Command.Compile}\n{Header(p.Item.Name, target)}{MirFile.Write(p.Item.Program)}";
+                var run = CheckedHeap.Judge(NativeProgram.Execute(executable, input));
+                Assert.Equal((0, "", $"{Compile(p.Item.Program, p.Item.Name, target)}end\n"), (run.Process.ExitCode, run.Process.StandardError, run.Process.StandardOutput));
+                Assert.True(run.Allocated > 100, $"{p.Item.Name}: {run.Allocated} objects");
+                Assert.Equal(run.Allocated, run.Freed);
+            });
+        }
     }
 
     /// <summary>

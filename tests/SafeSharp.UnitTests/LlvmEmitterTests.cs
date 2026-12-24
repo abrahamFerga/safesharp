@@ -695,7 +695,7 @@ public class LlvmEmitterTests
                 "declare i32 @setsockopt(i64, i32, i32, ptr, i32)", "declare i32 @bind(i64, ptr, i32)", "declare i32 @listen(i64, i32)", "declare i32 @getsockname(i64, ptr, ptr)",
                 "declare i64 @accept(i64, ptr, ptr)", "declare i32 @ioctlsocket(i64, i32, ptr)", "declare i32 @WSAPoll(ptr, i32, i32)", "declare i32 @recv(i64, ptr, i32, i32)",
                 "declare i32 @send(i64, ptr, i32, i32)", "declare i32 @closesocket(i64)",
-                "declare ptr @CreateFileW(ptr, i32, i32, ptr, i32, i32, ptr)", "declare i32 @ReadFile(ptr, ptr, i32, ptr, ptr)", "declare i32 @CloseHandle(ptr)", "declare i32 @GetLastError()", "declare i32 @GetFileAttributesW(ptr)"],
+                "declare ptr @CreateFileW(ptr, i32, i32, ptr, i32, i32, ptr)", "declare i32 @ReadFile(ptr, ptr, i32, ptr, ptr)", "declare i32 @CloseHandle(ptr)", "declare i32 @GetLastError()", "declare i32 @GetFullPathNameW(ptr, i32, ptr, ptr)"],
             Declarations(module));
         AssertCallsOnlyWhatExists(module);
         AssertNoOptimizerAssumptions(module);

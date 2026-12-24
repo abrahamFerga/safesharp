@@ -268,6 +268,18 @@ Results with the corrections, on Linux: 1,480 of 1,480 unit tests; 521 of 521 in
 ## CI on 7370dcd
 Run 51590033510: on Linux, 1 of the integration tests failed and the job then reached its limit of 30 minutes. The server of `SocketTests` waited 0.3 seconds for a client that had to share the processors with other tests. It now waits 1.5 seconds, and the job has 60 minutes.
 
+## Stage 2 of ADR-0004: the middle end in SafeSharp (ADR-0041)
+Steps 1 to 5 are written: `examples/self-hosting/MiddleEnd` reads the lowered program, verifies and analyzes it, and writes the LLVM IR for Windows and Linux. Results on Linux, compared with the compiler on .NET and natively at O0 and O3:
+- The same LLVM IR, byte for byte, for every fixture and example that goes to the backend, for both targets, and for 1,000 damaged programs that the verifiers accept.
+- The same result of the whole middle end for 2,400 random programs of twelve generators: 1,407 were accepted, and 184 more were rejected before the middle end.
+- The native port compiles itself. The program that LLVM makes of its output does the same again.
+- On the checked heap, it frees every object once.
+
+The runtime in the port is a table that `SAFESHARP_UPDATE_RUNTIME=1` writes from the one of the compiler; a test compares them. Not reviewed. **After the correction for Windows below, these tests were not run again:** the owner stopped that run.
+
+## Windows on 7370dcd
+Run 51590033510: 1,479 unit tests passed; of 2,736 integration tests, 2,470 passed, 1 failed and 265 were skipped. `Files_behave_as_on_dotnet` failed: for `folder/`, .NET says `NotFound` and the native program said `AccessDenied`. .NET corrects "path not found" only for the root of a drive, the native program did for every folder that exists. It now compares the full path. LLVM accepts the Windows runtime with the correction; **it has not run on Windows.**
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
