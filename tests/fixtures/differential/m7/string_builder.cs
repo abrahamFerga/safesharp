@@ -28,7 +28,8 @@ static class Program
         Show("numbers", in a);
         a.Append('x', 3).Append('y', 0);
         a.AppendLine().AppendLine("line").AppendLine(null);
-        Show("lines", in a);
+        // Lengths do not count the line end, which differs between the hosts.
+        Console.WriteLine("lines[" + a.ToString() + "]" + (a.Length - 3 * Environment.NewLine.Length));
 
         var b = new StringBuilder("start");
         b.Insert(0, "<").Insert(6, ">").Insert(3, "-mid-").Insert(2, 'c');

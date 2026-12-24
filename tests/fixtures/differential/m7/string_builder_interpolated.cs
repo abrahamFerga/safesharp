@@ -5,8 +5,9 @@ sealed class Log
 {
     public StringBuilder Text = new StringBuilder();
     public int Count { get; private set; }
+    private int _lineEnds; // Their length differs between the hosts.
     public int Next() { Count++; Text.Append('#'); return Count; }
-    public void Note(string s) { Text.AppendLine($"{Next()}: {s} {Text.Length}"); }
+    public void Note(string s) { Text.AppendLine($"{Next()}: {s} {Text.Length - _lineEnds}"); _lineEnds += Environment.NewLine.Length; }
     public void Pair(int a, bool b) => Text.Append($"({a}, {b})");
 }
 
@@ -38,9 +39,9 @@ static class Program
         Console.Write(sb.ToString());
 
         string? none = null;
-        string made = "m" + sb.Length;
-        long big = -9876543210;
         sb.Clear();
+        string made = "m" + (sb.Length + 9);
+        long big = -9876543210;
         sb.Append($"{made}{none}{null}|{big}|{(byte)200}|{'c'}|{sb.Length > 3}|{{}}|{made + made}|{7u}|{ulong.MaxValue}|{(short)-5}").Append("end").AppendLine($"{made}").AppendLine($"").Append($"constant");
         Console.WriteLine(sb.ToString());
 
@@ -63,7 +64,7 @@ static class Program
         }
 
         Console.WriteLine(other.ToString());
-        return sb.Length;
+        return sb.Length - 2 * Environment.NewLine.Length;
     }
 
     static string Replace(ref StringBuilder b, string s) { string old = b.ToString(); b = new StringBuilder(s); return old; }
