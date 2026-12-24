@@ -22,6 +22,7 @@ public class MiddleEndTests
         Copy,
         VerifyLowered,
         VerifyElaborated,
+        Analyze,
     }
 
     [Fact]
@@ -102,6 +103,56 @@ public class MiddleEndTests
     }
 
     /// <summary>
+    /// The analyses report the same about every program that is lowered, also those that they reject, and elaborate the others
+    /// in the same way.
+    /// </summary>
+    [Fact]
+    public void The_analyses_give_the_same_result()
+    {
+        var programs = LoweredPrograms.All.Value.Lowered.Select(p => (p.Name, MirFile.Write(p.Program), Analyze(p.Program))).ToArray();
+        int rejected = programs.Count(p => p.Item3.StartsWith("SS", StringComparison.Ordinal));
+        Assert.True(rejected > 100, $"only {rejected} programs are rejected");
+        Assert.True(programs.Length - rejected > 300, $"only {programs.Length - rejected} programs are accepted");
+        Compare(Command.Analyze, programs);
+    }
+
+    /// <summary>Damaged programs whose structure is right, which mostly use, move and borrow other places than the original.</summary>
+    [Fact]
+    public void The_analyses_give_the_same_result_for_damaged_programs()
+    {
+        var programs = LoweredPrograms.All.Value.Lowered.Where(p => p.Program.Methods.Length < 60).ToArray();
+        var random = new Random(43);
+        int count = int.Parse(Environment.GetEnvironmentVariable("SAFESHARP_FUZZ_COUNT") ?? "2000", CultureInfo.InvariantCulture);
+        var damaged = new List<(string Name, string File, string Expected)>();
+        for (int seed = 0; damaged.Count < count; seed++)
+        {
+            var (name, program) = programs[random.Next(programs.Length)];
+            if (Damage(MirFile.Write(program), random) is not { } other || !MirVerifier.CheckLowered(other).IsEmpty)
+            {
+                continue;
+            }
+
+            string file = MirFile.Write(other);
+            string expected;
+            try
+            {
+                expected = Analyze(other);
+            }
+            catch (InvalidOperationException)
+            {
+                continue; // A diagnostic would have no place in the source.
+            }
+
+            damaged.Add(($"{name}, seed {seed}", file, expected));
+        }
+
+        int rejected = damaged.Count(p => p.Expected.StartsWith("SS", StringComparison.Ordinal));
+        TestContext.Current.SendDiagnosticMessage($"middle end: {rejected} of {count} damaged programs are rejected");
+        Assert.True(rejected > count / 5, $"only {rejected} programs are rejected");
+        Compare(Command.Analyze, damaged);
+    }
+
+    /// <summary>
     /// Programs in which some numbers of the file have other values, and still make a program. Many are wrong, and both
     /// verifiers say the same about each.
     /// </summary>
@@ -164,6 +215,19 @@ public class MiddleEndTests
     {
         var result = OwnershipAnalysis.Run(ReferenceLiveness.Run(program));
         return result.Diagnostics.IsEmpty ? result.Program : null;
+    }
+
+    /// <summary>What the frontend does with a lowered program, up to the verifier.</summary>
+    private static string Analyze(MirProgram lowered)
+    {
+        var program = ReferenceLiveness.Run(lowered);
+        var ownership = OwnershipAnalysis.Run(program);
+        var diagnostics = ownership.Diagnostics.AddRange(BorrowAnalysis.Run(program));
+        diagnostics = diagnostics.IsEmpty ? NullAnalysis.Run(program) : diagnostics;
+        return diagnostics.IsEmpty
+            ? MirFile.Write(ownership.Program!)
+            : string.Concat(diagnostics.Select(d =>
+                $"{d.Code} {d.Method!.Value.Index} {(d.Span is { } s ? $"{s.File}({s.StartLine},{s.StartColumn},{s.EndLine},{s.EndColumn})" : "")}: {d.Message}\n"));
     }
 
     private static string Errors(MirProgram program, bool isElaborated)

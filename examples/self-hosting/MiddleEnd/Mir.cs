@@ -41,8 +41,9 @@ internal sealed class Mir
         _typeIds.Add(hold, Types.Count);
         Types.Add(hold);
 
-        // For Behind.
+        // For Behind and NonNull.
         Projections.Add(new Projection { Kind = ProjectionKind.Referent });
+        Projections.Add(new Projection { Kind = ProjectionKind.NonNull });
     }
 
     public int Intern(TypeInfo type)
@@ -172,6 +173,28 @@ internal sealed class Mir
 
     public bool IsReferent(Place place) => place.Count > 0 && Projections[place.First].Kind == ProjectionKind.Referent;
 
+    // The object of an owner that can be null.
+    public Place NonNull(Place place) => Rebase(new Place { First = 1, Count = 1 }, 0, place);
+
+    // The place that has the same position in another one as this has in the one of its first projections.
+    public Place Rebase(Place place, int count, Place to)
+    {
+        int first = Projections.Count;
+        for (int i = 0; i < to.Count; i++)
+        {
+            var projection = Projections[to.First + i];
+            Projections.Add(projection);
+        }
+
+        for (int i = count; i < place.Count; i++)
+        {
+            var projection = Projections[place.First + i];
+            Projections.Add(projection);
+        }
+
+        return new Place { Root = to.Root, First = first, Count = Projections.Count - first };
+    }
+
     public Place WithoutNonNull(Place place)
     {
         if (place.Count > 0 && Projections[place.First + place.Count - 1].Kind == ProjectionKind.NonNull)
@@ -181,6 +204,15 @@ internal sealed class Mir
 
         return place;
     }
+
+    // Whether the first span starts before the second one.
+    public bool StartsBefore(int a, int b) => Spans[a].StartLine < Spans[b].StartLine
+        || (Spans[a].StartLine == Spans[b].StartLine && Spans[a].StartColumn < Spans[b].StartColumn);
+
+    // The one of two spans that starts first, if there is one.
+    public int First(int a, int b) => a < 0 || (b >= 0 && StartsBefore(b, a)) ? b : a;
+
+    public string Position(int span) => $"line {Spans[span].StartLine}, column {Spans[span].StartColumn}";
 
     // Two projections are the same whatever a NonNull says about its proof.
     private static bool IsSame(Projection a, Projection b) => a.Kind == b.Kind && a.Id == b.Id;

@@ -13,7 +13,7 @@ internal static class Program
         int programs = input.ReadBelow(int.MaxValue);
         for (int i = 0; i < programs; i++)
         {
-            var command = (Command)input.ReadBelow(3);
+            var command = (Command)input.ReadBelow(4);
             var reader = new MirReader(input);
             reader.Read();
             input = reader.Rest;
@@ -48,6 +48,47 @@ internal static class Program
             case Command.VerifyElaborated:
                 Verify(program, true);
                 break;
+            case Command.Analyze:
+                Analyze(program);
+                break;
+        }
+    }
+
+    // Writes what the analyses report, or the program that goes to the backend.
+    private static void Analyze(Mir program)
+    {
+        program.FindSharedValues();
+        var liveness = new ReferenceLiveness();
+        liveness.Take(program);
+        liveness.Run();
+
+        var ownership = new OwnershipAnalysis();
+        ownership.Take(liveness.Give());
+        ownership.Run();
+        int errors = ownership.Diagnostics.Count;
+        var analyzed = ownership.Give();
+        Codes.Print(in analyzed, in ownership.Diagnostics);
+
+        var borrows = new BorrowAnalysis();
+        borrows.Take(analyzed);
+        borrows.Run();
+        errors += borrows.Diagnostics.Count;
+        var borrowed = borrows.Give();
+        Codes.Print(in borrowed, in borrows.Diagnostics);
+        if (errors > 0)
+        {
+            return;
+        }
+
+        var nulls = new NullAnalysis();
+        nulls.Take(borrowed);
+        nulls.Run();
+        var checkedProgram = nulls.Give();
+        Codes.Print(in checkedProgram, in nulls.Diagnostics);
+        if (nulls.Diagnostics.Count == 0)
+        {
+            ownership.StoreMethods(ref checkedProgram);
+            new MirWriter().Write(in checkedProgram);
         }
     }
 
@@ -75,4 +116,7 @@ internal enum Command
     // Write what is wrong with the program, as MirVerifier.CheckLowered and TryVerify do.
     VerifyLowered,
     VerifyElaborated,
+
+    // Runs the analyses, and writes what they report or the elaborated program.
+    Analyze,
 }
