@@ -13,7 +13,7 @@ internal static class Program
         int programs = input.ReadBelow(int.MaxValue);
         for (int i = 0; i < programs; i++)
         {
-            var command = (Command)input.ReadBelow(1);
+            var command = (Command)input.ReadBelow(3);
             var reader = new MirReader(input);
             reader.Read();
             input = reader.Rest;
@@ -22,7 +22,7 @@ internal static class Program
                 break;
             }
 
-            Run(command, ref reader.Program);
+            Run(command, reader.Give());
             Console.Write("end\n");
         }
 
@@ -35,14 +35,35 @@ internal static class Program
         return 0;
     }
 
-    private static void Run(Command command, ref Mir mir)
+    private static void Run(Command command, Mir program)
     {
         switch (command)
         {
             case Command.Copy:
-                new MirWriter().Write(in mir);
+                new MirWriter().Write(in program);
+                break;
+            case Command.VerifyLowered:
+                Verify(program, false);
+                break;
+            case Command.VerifyElaborated:
+                Verify(program, true);
                 break;
         }
+    }
+
+    // Writes each error on a line.
+    private static bool Verify(Mir program, bool isElaborated)
+    {
+        var verifier = new Verifier(isElaborated);
+        verifier.Take(program);
+        verifier.Run();
+        foreach (string error in verifier.Errors)
+        {
+            Console.Write(error);
+            Console.Write('\n');
+        }
+
+        return verifier.Errors.Count == 0;
     }
 }
 
@@ -50,4 +71,8 @@ internal enum Command
 {
     // Writes the program again.
     Copy,
+
+    // Write what is wrong with the program, as MirVerifier.CheckLowered and TryVerify do.
+    VerifyLowered,
+    VerifyElaborated,
 }

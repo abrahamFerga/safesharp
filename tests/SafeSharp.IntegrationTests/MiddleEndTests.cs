@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using SafeSharp.Analysis;
 using SafeSharp.Backend.LLVM;
 using SafeSharp.IR;
 
@@ -18,6 +20,8 @@ public class MiddleEndTests
     private enum Command
     {
         Copy,
+        VerifyLowered,
+        VerifyElaborated,
     }
 
     [Fact]
@@ -86,7 +90,94 @@ public class MiddleEndTests
         Assert.InRange(malformed, 150, files.Count - 10);
     }
 
-    private static void Compare(Command command, (string Name, string File, string Expected)[] programs)
+    /// <summary>What the compiler itself verifies: every program as it is lowered, and as it goes to the backend.</summary>
+    [Fact]
+    public void The_verifiers_accept_what_the_compiler_accepts()
+    {
+        var (lowered, _) = LoweredPrograms.All.Value;
+        Compare(Command.VerifyLowered, [.. lowered.Select(p => (p.Name, MirFile.Write(p.Program), ""))]);
+        var elaborated = lowered.Select(p => (p.Name, Program: Elaborate(p.Program))).Where(p => p.Program is not null).ToArray();
+        Assert.True(elaborated.Length > 300, $"only {elaborated.Length} programs");
+        Compare(Command.VerifyElaborated, [.. elaborated.Select(p => (p.Name, MirFile.Write(p.Program!), Errors(p.Program!, isElaborated: true)))]);
+    }
+
+    /// <summary>
+    /// Programs in which some numbers of the file have other values, and still make a program. Many are wrong, and both
+    /// verifiers say the same about each.
+    /// </summary>
+    [Fact]
+    public void The_verifiers_report_the_same_errors_about_damaged_programs()
+    {
+        var programs = LoweredPrograms.All.Value.Lowered.Where(p => p.Program.Methods.Length < 60).ToArray();
+        var random = new Random(42);
+        int count = int.Parse(Environment.GetEnvironmentVariable("SAFESHARP_FUZZ_COUNT") ?? "4000", CultureInfo.InvariantCulture);
+        var lowered = new List<(string, string, string)>();
+        var elaborated = new List<(string, string, string)>();
+        for (int seed = 0; lowered.Count + elaborated.Count < count; seed++)
+        {
+            var (name, program) = programs[random.Next(programs.Length)];
+            bool isElaborated = random.Next(3) > 0;
+            if ((isElaborated ? Elaborate(program) : program) is not { } original || Damage(MirFile.Write(original), random) is not { } damaged)
+            {
+                continue;
+            }
+
+            (isElaborated ? elaborated : lowered).Add(($"{name}, seed {seed}", MirFile.Write(damaged), Errors(damaged, isElaborated)));
+        }
+
+        int wrong = lowered.Concat(elaborated).Count(p => p.Item3.Length > 0);
+        TestContext.Current.SendDiagnosticMessage($"middle end: {wrong} of {count} damaged programs are wrong");
+        Assert.True(wrong > count / 5, $"only {wrong} programs are wrong");
+        Compare(Command.VerifyLowered, lowered);
+        Compare(Command.VerifyElaborated, elaborated);
+    }
+
+    /// <summary>Changes one or two numbers to ones that stand nearby, or that are close, until the file is one of a program.</summary>
+    private static MirProgram? Damage(string file, Random random)
+    {
+        string[] lines = file.Split('\n');
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            string[] damaged = [.. lines];
+            for (int i = random.Next(2); i >= 0; i--)
+            {
+                int line = random.Next(lines.Length / 4, lines.Length - 1); // Classes come first, and every error in them ends the check.
+                damaged[line] = random.Next(3) switch
+                {
+                    0 => lines[Math.Clamp(line + random.Next(-200, 200), 1, lines.Length - 2)],
+                    1 => (long.Parse(lines[line], CultureInfo.InvariantCulture) + random.Next(-2, 3)).ToString(CultureInfo.InvariantCulture),
+                    _ => random.Next(4).ToString(CultureInfo.InvariantCulture),
+                };
+            }
+
+            if (MirFile.Read(string.Join('\n', damaged)) is { } program)
+            {
+                return program;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>What goes to the backend, without the parts that are only checked. Null if an analysis finds an error.</summary>
+    private static MirProgram? Elaborate(MirProgram program)
+    {
+        var result = OwnershipAnalysis.Run(ReferenceLiveness.Run(program));
+        return result.Diagnostics.IsEmpty ? result.Program : null;
+    }
+
+    private static string Errors(MirProgram program, bool isElaborated)
+    {
+        var errors = MirVerifier.CheckLowered(program);
+        if (isElaborated)
+        {
+            MirVerifier.TryVerify(program, out _, out errors);
+        }
+
+        return string.Concat(errors.Select(e => $"{e}\n"));
+    }
+
+    private static void Compare(Command command, IReadOnlyCollection<(string Name, string File, string Expected)> programs)
     {
         using var directory = new TempDirectory();
         var sides = Build(directory);

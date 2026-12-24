@@ -7,6 +7,9 @@ namespace SafeSharp.MiddleEnd;
 // Strings and types are numbers too, and equal ones have equal numbers. -1 stands for none.
 internal sealed class Mir
 {
+    // The numbers of types without parts are the numbers of their kinds, except for this one.
+    public const int HoldType = (int)TypeKind.String + 1;
+
     public List<string> Strings = new();
     public List<TypeInfo> Types = new();
     public List<ClassInfo> Classes = new();
@@ -20,6 +23,208 @@ internal sealed class Mir
     public List<Projection> Projections = new();
     public List<Span> Spans = new();
     public int EntryPoint;
+
+    private readonly Dictionary<TypeInfo, int> _typeIds = new();
+    private readonly HashSet<int> _sharedStructs = new();
+    private readonly HashSet<int> _resources = new();
+
+    public Mir()
+    {
+        for (int kind = (int)TypeKind.Void; kind <= (int)TypeKind.String; kind++)
+        {
+            var type = new TypeInfo { Kind = (TypeKind)kind, Element = -1 };
+            _typeIds.Add(type, Types.Count);
+            Types.Add(type);
+        }
+
+        var hold = new TypeInfo { Kind = TypeKind.Hold, Element = -1 };
+        _typeIds.Add(hold, Types.Count);
+        Types.Add(hold);
+
+        // For Behind.
+        Projections.Add(new Projection { Kind = ProjectionKind.Referent });
+    }
+
+    public int Intern(TypeInfo type)
+    {
+        if (_typeIds.TryGetValue(type, out int known))
+        {
+            return known;
+        }
+
+        _typeIds.Add(type, Types.Count);
+        Types.Add(type);
+        return Types.Count - 1;
+    }
+
+    public int TypeOfClass(TypeKind kind, int type) => Intern(new TypeInfo { Kind = kind, Class = type, Element = -1 });
+
+    public int TypeWith(TypeKind kind, int element) => Intern(new TypeInfo { Kind = kind, Element = element });
+
+    public int Reference(int referent, bool isExclusive, bool isLent) => Intern(new TypeInfo
+    {
+        Kind = isExclusive ? TypeKind.ExclusiveReference : TypeKind.SharedReference,
+        Element = referent,
+        IsLent = isLent,
+    });
+
+    public TypeKind KindOf(int type) => Types[type].Kind;
+
+    public int ElementOf(int type) => Types[type].Element;
+
+    public static bool IsIntegerKind(TypeKind kind) => kind is >= TypeKind.Char and <= TypeKind.UInt64;
+
+    public bool IsInteger(int type) => IsIntegerKind(KindOf(type));
+
+    public bool IsFloating(int type) => KindOf(type) is TypeKind.Single or TypeKind.Double;
+
+    public bool IsScalar(int type) => KindOf(type) == TypeKind.Bool || IsInteger(type) || IsFloating(type);
+
+    public bool HasDefault(int type) => IsScalar(type) || KindOf(type) is TypeKind.Struct or TypeKind.Nullable;
+
+    public bool IsNullable(int type) => KindOf(type) == TypeKind.Nullable;
+
+    public bool IsText(int type) => KindOf(type) == TypeKind.String || (IsNullable(type) && ElementOf(type) == (int)TypeKind.String);
+
+    public bool IsOwner(int type) =>
+        KindOf(type) is TypeKind.Owner or TypeKind.Array || (IsNullable(type) && ElementOf(type) != (int)TypeKind.String);
+
+    public bool IsReference(int type) => KindOf(type) is TypeKind.SharedReference or TypeKind.ExclusiveReference;
+
+    public bool IsLoan(int type) => IsReference(type) || KindOf(type) == TypeKind.Hold;
+
+    public bool IsSigned(int type) => KindOf(type) is TypeKind.SByte or TypeKind.Int16 or TypeKind.Int32 or TypeKind.Int64;
+
+    public int BitsOf(int type) => KindOf(type) switch
+    {
+        TypeKind.SByte or TypeKind.Byte => 8,
+        TypeKind.Char or TypeKind.Int16 or TypeKind.UInt16 => 16,
+        TypeKind.Int32 or TypeKind.UInt32 => 32,
+        _ => 64,
+    };
+
+    // What IsShared and IsResource need. SharedValues.cs of the compiler has the reasons.
+    public void FindSharedValues()
+    {
+        _sharedStructs.Clear();
+        _resources.Clear();
+        foreach (var type in Classes)
+        {
+            if (type.IsResource)
+            {
+                _resources.Add(type.Id);
+            }
+        }
+
+        bool hasChanged = true;
+        while (hasChanged)
+        {
+            hasChanged = false;
+            foreach (var type in Classes)
+            {
+                if (type.IsStruct && !_sharedStructs.Contains(type.Id) && HasSharedField(type))
+                {
+                    _sharedStructs.Add(type.Id);
+                    hasChanged = true;
+                }
+            }
+        }
+    }
+
+    private bool HasSharedField(ClassInfo type)
+    {
+        for (int i = 0; i < type.FieldCount; i++)
+        {
+            if (IsShared(Fields[type.FirstField + i].Type))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool IsShared(int type) => IsText(type) || (KindOf(type) == TypeKind.Struct && _sharedStructs.Contains(Types[type].Class));
+
+    public bool IsReleased(int type) => IsOwner(type) || IsShared(type);
+
+    public bool IsResource(int type)
+    {
+        int inner = IsNullable(type) ? ElementOf(type) : type;
+        return inner >= 0 && KindOf(inner) == TypeKind.Owner && _resources.Contains(Types[inner].Class);
+    }
+
+    public bool IsCopied(int type) => (IsScalar(type) || KindOf(type) == TypeKind.Struct) && !IsShared(type);
+
+    public static int SuccessorCount(Block block) => block.Kind switch
+    {
+        TerminatorKind.Goto or TerminatorKind.Call => 1,
+        TerminatorKind.CondBranch => 2,
+        _ => 0,
+    };
+
+    public static int Successor(Block block, int position) => position == 0 ? block.Next : block.Otherwise;
+
+    public static Place Whole(int local) => new Place { Root = local };
+
+    // What a local reference refers to.
+    public static Place Behind(int local) => new Place { Root = local, First = 0, Count = 1 };
+
+    public bool IsReferent(Place place) => place.Count > 0 && Projections[place.First].Kind == ProjectionKind.Referent;
+
+    public Place WithoutNonNull(Place place)
+    {
+        if (place.Count > 0 && Projections[place.First + place.Count - 1].Kind == ProjectionKind.NonNull)
+        {
+            place.Count--;
+        }
+
+        return place;
+    }
+
+    // Two projections are the same whatever a NonNull says about its proof.
+    private static bool IsSame(Projection a, Projection b) => a.Kind == b.Kind && a.Id == b.Id;
+
+    public bool IsSamePlace(Place a, Place b) => a.Count == b.Count && IsWithin(a, b);
+
+    public bool IsWithin(Place place, Place container)
+    {
+        if (place.Root != container.Root || place.Count < container.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < container.Count; i++)
+        {
+            if (!IsSame(Projections[place.First + i], Projections[container.First + i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Like IsWithin, but two indexes can have the same value.
+    public bool MayBeWithin(Place place, Place container)
+    {
+        if (place.Root != container.Root || place.Count < container.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < container.Count; i++)
+        {
+            var a = Projections[place.First + i];
+            var b = Projections[container.First + i];
+            if (!IsSame(a, b) && !(a.Kind == ProjectionKind.Index && b.Kind == ProjectionKind.Index))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
 
 internal struct TypeInfo

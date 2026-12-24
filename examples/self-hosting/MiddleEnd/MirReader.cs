@@ -9,15 +9,23 @@ internal sealed class MirReader
     public const string Version = "safesharp-mir 1";
     private const int MaxTypeDepth = 200;
 
-    public Mir Program = new();
+    private readonly Stack<Mir> _program = new();
     private readonly Dictionary<string, int> _strings = new();
-    private readonly Dictionary<TypeInfo, int> _types = new();
+
+    // The numbers that the types of the file have in the program, and the same as a set.
+    private readonly List<int> _types = new();
+    private readonly HashSet<int> _knownTypes = new();
     private Input _input;
 
     public MirReader(Input input)
     {
         _input = input;
+        _program.Push(new Mir());
     }
+
+    private Mir Program => _program.Peek();
+
+    public Mir Give() => _program.Pop();
 
     // What follows the program, or an input that has failed.
     public Input Rest => _input;
@@ -37,7 +45,8 @@ internal sealed class MirReader
             ReadMethod();
         }
 
-        Program.EntryPoint = _input.ReadInt();
+        int entryPoint = _input.ReadInt();
+        Program.EntryPoint = entryPoint;
     }
 
     // Nothing is created for a count, so one that is too high ends at the end of the input.
@@ -72,10 +81,10 @@ internal sealed class MirReader
 
     private int ReadType(int depth)
     {
-        int known = _input.ReadBelow(Program.Types.Count + 1);
+        int known = _input.ReadBelow(_types.Count + 1);
         if (known > 0)
         {
-            return known - 1;
+            return _types[known - 1];
         }
 
         if (depth == MaxTypeDepth)
@@ -86,13 +95,14 @@ internal sealed class MirReader
         var type = new TypeInfo { Kind = (TypeKind)_input.ReadBelow(Kinds.Types), Class = _input.ReadInt() };
         type.IsLent = _input.ReadBool();
         type.Element = _input.ReadBool() ? ReadType(depth + 1) : -1;
-        if (!_types.TryAdd(type, Program.Types.Count))
+        int id = Program.Intern(type);
+        if (!_knownTypes.Add(id))
         {
             _input.Fail();
         }
 
-        Program.Types.Add(type);
-        return Program.Types.Count - 1;
+        _types.Add(id);
+        return id;
     }
 
     private int ReadType() => ReadType(0);
@@ -122,7 +132,8 @@ internal sealed class MirReader
         type.FieldCount = Count();
         for (int i = 0; i < type.FieldCount && !_input.HasFailed; i++)
         {
-            Program.Fields.Add(new FieldInfo { Name = ReadString(), Type = ReadType() });
+            var field = new FieldInfo { Name = ReadString(), Type = ReadType() };
+            Program.Fields.Add(field);
         }
 
         Program.Classes.Add(type);

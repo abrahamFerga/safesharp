@@ -1,0 +1,128 @@
+using System.Text;
+
+namespace SafeSharp.MiddleEnd;
+
+// The texts of MIR nodes in messages: what ToString gives in the compiler.
+internal static class Names
+{
+    public static string Of(TypeKind kind) => kind switch
+    {
+        TypeKind.Void => "Void",
+        TypeKind.Bool => "Bool",
+        TypeKind.Char => "Char",
+        TypeKind.SByte => "SByte",
+        TypeKind.Byte => "Byte",
+        TypeKind.Int16 => "Int16",
+        TypeKind.UInt16 => "UInt16",
+        TypeKind.Int32 => "Int32",
+        TypeKind.UInt32 => "UInt32",
+        TypeKind.Int64 => "Int64",
+        TypeKind.UInt64 => "UInt64",
+        TypeKind.Single => "Single",
+        TypeKind.Double => "Double",
+        TypeKind.String => "String",
+        TypeKind.Struct => "Struct",
+        TypeKind.Owner => "Owner",
+        TypeKind.Array => "Array",
+        TypeKind.Nullable => "Nullable",
+        TypeKind.SharedReference => "SharedReference",
+        TypeKind.ExclusiveReference => "ExclusiveReference",
+        _ => "Hold",
+    };
+
+    public static string Of(LocalKind kind) => kind switch
+    {
+        LocalKind.Return => "Return",
+        LocalKind.Parameter => "Parameter",
+        LocalKind.User => "User",
+        _ => "Temporary",
+    };
+
+    public static string Of(BinaryOperator kind) => kind switch
+    {
+        BinaryOperator.Add => "Add",
+        BinaryOperator.Subtract => "Subtract",
+        BinaryOperator.Multiply => "Multiply",
+        BinaryOperator.Divide => "Divide",
+        BinaryOperator.Remainder => "Remainder",
+        BinaryOperator.And => "And",
+        BinaryOperator.Or => "Or",
+        BinaryOperator.Xor => "Xor",
+        BinaryOperator.ShiftLeft => "ShiftLeft",
+        BinaryOperator.ShiftRight => "ShiftRight",
+        BinaryOperator.UnsignedShiftRight => "UnsignedShiftRight",
+        BinaryOperator.Equal => "Equal",
+        BinaryOperator.NotEqual => "NotEqual",
+        BinaryOperator.LessThan => "LessThan",
+        BinaryOperator.LessThanOrEqual => "LessThanOrEqual",
+        BinaryOperator.GreaterThan => "GreaterThan",
+        _ => "GreaterThanOrEqual",
+    };
+
+    public static string Of(UnaryOperator kind) => kind switch
+    {
+        UnaryOperator.Negate => "Negate",
+        UnaryOperator.Not => "Not",
+        UnaryOperator.Complement => "Complement",
+        _ => "SquareRoot",
+    };
+
+    public static string Of(SystemFunction function) => function switch
+    {
+        SystemFunction.Listen => "Listen",
+        SystemFunction.LocalPort => "LocalPort",
+        SystemFunction.Accept => "Accept",
+        SystemFunction.LockInput => "LockInput",
+        _ => "UnlockInput",
+    };
+
+    // A type that could not be found has the empty text, like null.
+    public static string OfType(in Mir mir, int type)
+    {
+        if (type < 0)
+        {
+            return "";
+        }
+
+        var info = mir.Types[type];
+        if (info.Kind is TypeKind.Struct or TypeKind.Owner)
+        {
+            return $"{Of(info.Kind)}({info.Class})";
+        }
+
+        return info.Element < 0 ? Of(info.Kind) : $"{(info.IsLent ? "Lent" : "")}{Of(info.Kind)}({OfType(in mir, info.Element)})";
+    }
+
+    public static string OfPlace(in Mir mir, Place place)
+    {
+        var text = new StringBuilder();
+        int referents = 0;
+        for (int i = 0; i < place.Count; i++)
+        {
+            referents += mir.Projections[place.First + i].Kind == ProjectionKind.Referent ? 1 : 0;
+        }
+
+        // Each one stands before everything that comes before it.
+        text.Append('*', referents).Append('_').Append(place.Root);
+        for (int i = 0; i < place.Count; i++)
+        {
+            var projection = mir.Projections[place.First + i];
+            switch (projection.Kind)
+            {
+                case ProjectionKind.Referent:
+                    break;
+                case ProjectionKind.Field:
+                    text.Append('.').Append(projection.Id);
+                    break;
+                case ProjectionKind.Index:
+                    text.Append("[_").Append(projection.Id).Append(']');
+                    break;
+                case ProjectionKind.NonNull:
+                    text.Append(projection.IsAsserted ? "!!" : "!").Append(projection.IsTrusted ? "trusted" : "");
+                    break;
+            }
+        }
+
+        return text.ToString();
+    }
+}
