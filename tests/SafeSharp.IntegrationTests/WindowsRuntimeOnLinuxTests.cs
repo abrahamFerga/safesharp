@@ -136,6 +136,37 @@ public class WindowsRuntimeOnLinuxTests
         }
     }
 
+    /// <summary>After \r, the runtime of Windows looks at the next byte, which can be the end of the input, see ADR-0033.</summary>
+    [Theory]
+    [InlineData("x\r", "x|none|none")]
+    [InlineData("x\r\n", "x|none|none")]
+    [InlineData("x\r\ny", "x|y|none")]
+    [InlineData("x\ry\r", "x|y|none")]
+    [InlineData("\r\r\n", "||none")]
+    [InlineData("", "none|none|none")]
+    public void Lines_are_read(string input, string output)
+    {
+        HostTarget.RequireLinux("the module of Windows runs on Linux, with a fake of the C runtime and kernel32");
+        const string Source = """
+            using System;
+            static class Program
+            {
+                static string Next() => Console.ReadLine() ?? "none";
+
+                static void Main() { Console.Write(Next() + "|" + Next() + "|" + Next()); }
+            }
+            """;
+        foreach (int level in new[] { 0, 3 })
+        {
+            using var directory = new TempDirectory();
+            var run = NativeProgram.Run(
+                Executable(Source, level), [], NativeProgram.TimeLimit, directory.Root,
+                environment => environment["FAKE_LOG"] = directory.PathOf("calls.log"),
+                input: System.Text.Encoding.ASCII.GetBytes(input));
+            Assert.Equal((0, output, "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+        }
+    }
+
     /// <summary>The fake must not replace a function of glibc: the module of Windows calls no other.</summary>
     [Fact]
     public void The_fake_replaces_exactly_what_the_module_declares()

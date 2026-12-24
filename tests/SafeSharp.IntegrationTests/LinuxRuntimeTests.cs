@@ -716,6 +716,8 @@ public class LinuxRuntimeTests
             _watchdog = new Timer(_ => Expire(), null, NativeProgram.TimeLimit, Timeout.InfiniteTimeSpan);
         }
 
+        public StreamWriter StandardInput => _process.StandardInput;
+
         public StreamReader StandardOutput => _process.StandardOutput;
 
         public StreamReader StandardError => _process.StandardError;
@@ -757,6 +759,29 @@ public class LinuxRuntimeTests
                 // It has ended.
             }
         }
+    }
+
+    /// <summary>Whether \r is the whole end of the line can only be known when the next byte comes, see ADR-0033.</summary>
+    [Theory]
+    [InlineData("\nb", "a|b")]
+    [InlineData("b", "a|b")]
+    [InlineData("", "a|none")]
+    public async Task A_line_waits_for_the_byte_after_a_carriage_return(string rest, string output)
+    {
+        HostTarget.RequireLinux("the test watches the program through its pipes");
+        using var directory = new TempDirectory();
+        const string Source = "using System; static class Program { static string Next() => Console.ReadLine() ?? \"none\"; static void Main() { string first = Next(); Console.Write(first + \"|\"); Console.Write(Next()); } }";
+        using var program = StartWithOpenInput(SafeSharpCli.Build(directory.Write("p.cs", Source), directory.PathOf("p"), 3));
+
+        program.StandardInput.Write("a\r");
+        program.StandardInput.Flush();
+        var next = program.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.NotSame(next, await Task.WhenAny(next, Task.Delay(300, TestContext.Current.CancellationToken)));
+        program.StandardInput.Write(rest);
+        program.StandardInput.Close();
+
+        Assert.Equal(output, await next);
+        Assert.Equal(0, program.Finish());
     }
 
     private static Watched Start(string program, params string[] arguments) => Start(program, arguments, closeInput: true);

@@ -105,13 +105,17 @@ Done while the independent review and the injected faults of WP-12 ran.
 ## WP-13, first part: `Console.ReadLine` (ADR-0033, section 1)
 - The flagship needs only this member from WP-13, so it comes first. Strings as type arguments and keys are section 2 of the ADR, open, with nothing implemented.
 - Measured on .NET 11.0.101 before the code: which characters end a line, `Read` and `ReadLine` mixed, and that .NET waits after `\r` for the next byte. The native program does the same.
-- `ReadLine` is a library method in the subset. New trusted code: `peek_input`. Filling the buffer is now a function of its own for each host, `fill_input`, which `read_input` uses too. Needs an independent review.
+- `ReadLine` is a library method in the subset. New trusted code: `peek_input`. Filling the buffer is now a function of its own for each host, `fill_input`, which `read_input` uses too. 
+- Independent review of 5fccbf1: nothing serious. 600 random mixtures of `Read` and `ReadLine` on Linux and 500 with the runtime of Windows on a fake C runtime were the same as on .NET, at O0 and O3. Findings: input typed into a terminal can differ after Ctrl-D in the middle of a line (now a known limit); the ADR listed tests that did not exist (added: the pause in a pipe, the runtime text, the runtime of Windows); `Console.Title` and other properties are now SS206 in place of SS100, still rejected.
 - 1,398 of 1,399 unit tests passed; the other one wrote the new contracts of the library (two additions, no change). `TextTests` and the rules for fixtures: 47 passed.
 
 ## Merged into this branch
 - **WP-17a** (70dc7f9). Checked before the merge: `compare.sh` has 83 passed and 0 failed, `check-today.sh` prints 36 errors, and only new files changed. `DIAGNOSTICS.md` shows the compiler of 138b448, so its parts about WP-12 are out of date.
 - **WP-07** (5018038). Its changes to the inference were read before the merge: they expose results and move one rule, and change no verdict.
 - Neither had an independent review.
+
+## A finding for WP-10, buffered output
+A buffer that is only flushed when it is full, before reading, before a failure message and at the end loses output when the program ends in another way: by a stack overflow, which has no message (ADR-0010), or by a signal. .NET has written that output already, because `Console.Out` flushes after each call. WP-10 therefore needs a decision in an ADR first. An option without this problem: one system call for each `Console.Write` or `WriteLine`, where the native program makes one for each part of the text today. It gives less, but changes nothing that can be seen.
 
 ## Questions for the owner
 From WP-17a, details in `examples/v01/DIAGNOSTICS.md`:

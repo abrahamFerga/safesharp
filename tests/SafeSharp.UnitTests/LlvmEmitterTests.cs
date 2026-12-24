@@ -423,6 +423,25 @@ public class LlvmEmitterTests
             """,
             module);
 
+        Assert.Contains("  store i32 %received, ptr @safesharp_input_length\n  store i32 0, ptr @safesharp_input_position\n  br label %ready\n", Function(module, "safesharp_fill_input"));
+        Assert.Contains(
+            """
+            end:
+              ret i32 -1
+            take:
+              %position = load i32, ptr @safesharp_input_position
+              %next = add i32 %position, 1
+              store i32 %next, ptr @safesharp_input_position
+              %offset = zext i32 %position to i64
+              %source = getelementptr i8, ptr @safesharp_input, i64 %offset
+              %byte = load i8, ptr %source
+              %wide = zext i8 %byte to i16
+              %ascii = call i8 @safesharp_to_ascii(i16 %wide)
+              %character = zext i8 %ascii to i32
+              ret i32 %character
+
+            """,
+            Function(module, "safesharp_read_input"));
         string read = Function(module, "safesharp_fill_input");
         Assert.Contains(
             "  %count = call i64 @read(i32 0, ptr @safesharp_input, i64 4096)\n  %any = icmp sgt i64 %count, 0\n"

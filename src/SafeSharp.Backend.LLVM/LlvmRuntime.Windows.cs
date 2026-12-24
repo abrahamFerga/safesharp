@@ -4,7 +4,7 @@ namespace SafeSharp.Backend.LLVM;
 /// The stack that ADR-0010 keeps for handling its overflow, and the parts of ADR-0019 that only Windows has: what .NET 10
 /// does with the standard handles on Windows (<c>GetStandardFile</c> and <c>ConsoleHandleIsWritable</c> in
 /// <c>ConsolePal.Windows.cs</c>), and the error codes of the static C runtime, which were measured on Windows.
-/// <c>write_bytes</c> and <c>read_input</c> in LlvmRuntime.cs use them. They belong to the trusted code. Win32 functions
+/// <c>write_bytes</c> and <c>fill_input</c> in LlvmRuntime.cs use them. They belong to the trusted code. Win32 functions
 /// use the C calling convention on x64.
 /// </summary>
 internal sealed partial class LlvmRuntime

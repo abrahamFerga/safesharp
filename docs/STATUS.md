@@ -1052,6 +1052,7 @@ The first set of 33 faults, for M1, was much less flattering: the tests caught o
 - Output is not buffered, so programs that write a lot are slow.
 - `build --opt 3` takes minutes for a method that creates more than about a thousand strings, and ends with SS300 (timeout) for several thousand. `--opt 0` works, and so does a method for each part.
 - A call in an interpolated string ends the proofs about `null` for the parts after it (SS212); `!` helps.
+- Input that is typed into a terminal and ended with Ctrl-D in the middle of a line can give other lines than on .NET (ADR-0033).
 - A FIFO whose name ends in `.cs`, named on the command line or in a source folder, makes the compiler wait for a writer.
 - `Last = Pop();` and `c.Last = c.Pop();` are rejected (SS202) if `Pop` can replace an object inside of its own object, for example the first node of a list. The compiler does not see that the object itself stays where it is. A variable helps: `int x = Pop(); Last = x;`.
 - A moved variable that can be `null` stays moved, also if a comparison shows that the moved value was `null`. The same holds for the fields of an object in its constructor (ADR-0014).

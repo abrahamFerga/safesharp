@@ -28,16 +28,19 @@ Decision:
 - `ReadLine` counts as a method that can replace a `char[]` of its caller, as every method that fills a collection of its own (ADR-0014). `a[0] = ReadLine()...` with a `char[]` that the statement has loaded can therefore be SS202, although it is safe.
 - The line has no limit but the memory and the longest string.
 
-Representation: `ReadLine` is a method of the library in the subset, on `StringBuilder`. MIR's `ReadInput` has a second form that leaves the byte where it is, which only the library can use. In the runtime, filling the buffer is a function of its own, `fill_input`, for each host; `read_input` and `peek_input` are the same for both. A program that calls only other members of `Console` does not load the library.
+Representation: `ReadLine` is a method of the library in the subset, on `StringBuilder`. MIR's `ReadInput` has a second form that leaves the byte where it is, which only the library can use. In the runtime, filling the buffer is a function of its own, `fill_input`, for each host; `read_input` and `peek_input` are the same for both. A program that uses only the other supported members of `Console` does not load the library.
 
-Not measured: a terminal as the input. .NET reads it in another way (`StdInReader` on Linux) and handles editing keys itself.
+**A terminal as the input differs in rare cases.** The independent review measured it on Linux: typed lines and Ctrl-D on an empty line are the same. After text without Enter, Ctrl-D gives .NET the end of the line (`ab`, Ctrl-D, `cd`, Enter: `"ab"`, `"cd"`), and the native program goes on in the same line (`"abcd"`). .NET reads a terminal with a reader of its own (`StdInReader`). `Console.Read` already differed in the same way. This is a known limit; a console of Windows was not tried.
 
 ### Test coverage
 - A differential fixture with every form of line end, empty lines, control characters, `Read` and `ReadLine` mixed, and a last line without an end; lines longer than the buffer of 4,096 bytes, with the line end on each side of its border.
 - A pipe whose writer pauses between `\r` and `\n`.
 - A byte outside ASCII after `\r`: no failure if it is not read, a failure if it is.
 - The line end without a proof of the result is SS212.
-- The verifier and the text of the runtime functions for both hosts.
+- The text of the runtime functions, and the functions of Windows on Linux, with a line end before the end of the input.
+
+### Reading all lines
+`for (string? line = Console.ReadLine(); line != null; line = Console.ReadLine())` is accepted. The common `while ((line = Console.ReadLine()) != null)` is SS212 at the first use of `line`, because an assignment inside a comparison proves nothing (ADR-0014).
 
 ## 2. Open: strings as type arguments and keys
 ADR-0027, "What part 4 needs", has the requirements. To be decided here, each with measurements on .NET, before anything of it is implemented:
