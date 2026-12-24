@@ -1,0 +1,1 @@
+{"name":"warehouse","version":3,"tags":["fast","small"],"limits":{"cpu":0.5,"memory":null},"ports":[80,443],"enabled":true,"shelves":[{"id":1,"items":[]},{"id":2,"items":[{"number":104,"quantity":7}]}],"notes":{}}

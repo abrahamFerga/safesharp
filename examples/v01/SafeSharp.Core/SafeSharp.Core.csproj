@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A stand-in for the reference library of ADR-0028 until WP-15 creates it. Not part of the flagship. -->
+</Project>

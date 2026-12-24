@@ -1,0 +1,49 @@
+diff --git JsonFormat/JsonValue.cs JsonFormat/JsonValue.cs
+index 0f6cfee..a952aad 100644
+--- JsonFormat/JsonValue.cs
++++ JsonFormat/JsonValue.cs
+@@ -12,20 +12,24 @@ internal sealed class JsonValue
+ 
+     public JsonValue(List<JsonValue> items)
+     {
+-        Items = items;
++        _items = items;
+     }
+ 
+     public JsonValue(List<JsonMember> members)
+     {
+-        Members = members;
++        _members = members;
+     }
+ 
+     // A string with its quotes and escape sequences, a number, true, false or null.
+     public string Text { get; } = "";
+ 
+-    public List<JsonValue>? Items { get; }
++    private readonly List<JsonValue>? _items;
+ 
+-    public List<JsonMember>? Members { get; }
++    public List<JsonValue>? Items => _items;
++
++    private readonly List<JsonMember>? _members;
++
++    public List<JsonMember>? Members => _members;
+ }
+ 
+ internal sealed class JsonMember
+@@ -33,11 +37,13 @@ internal sealed class JsonMember
+     public JsonMember(string name, JsonValue value)
+     {
+         Name = name;
+-        Value = value;
++        _value = value;
+     }
+ 
+     // With its quotes and escape sequences.
+     public string Name { get; }
+ 
+-    public JsonValue Value { get; }
++    private readonly JsonValue _value;
++
++    public JsonValue Value => _value;
+ }
