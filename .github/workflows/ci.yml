@@ -145,8 +145,9 @@ jobs:
     runs-on: ubuntu-24.04
     # The first runs of main's code, on branches before CI was merged (ADR-0022), took 8 minutes, while most native
     # programs still failed early. With steps 2 to 9 of ADR-0015, the job took 28.5 minutes on 997c0d4 and 29 on
-    # b0590d4 (runs 51094465546 and 51108532964). Whether 30 is enough is open (ADR-0022, "Open questions").
-    timeout-minutes: 30
+    # b0590d4 (runs 51094465546 and 51108532964). On
+    # 2026-12-24 the tests of 7370dcd alone took 29 minutes, and the job was cancelled at 30 (51590033510).
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash

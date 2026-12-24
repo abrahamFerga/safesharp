@@ -86,7 +86,7 @@ public class SocketTests
             static int Main()
             {
                 int port;
-                using (var listener = Listener.Open(0, 300, out _))
+                using (var listener = Listener.Open(0, 1500, out _))
                 {
                     if (listener == null)
                     {
@@ -94,7 +94,7 @@ public class SocketTests
                     }
 
                     port = listener.Port;
-                    using var second = Listener.Open(port, 300, out var inUse);
+                    using var second = Listener.Open(port, 1500, out var inUse);
                     Console.WriteLine($"second: {second == null} {(int)inUse}");
                     using var none = listener.Accept(out var timedOut);
                     Console.WriteLine($"no client: {none == null} {(int)timedOut}");
@@ -212,7 +212,10 @@ public class SocketTests
         return string.Concat(lines.Select(l => l + "\n")) + "port\n" + rest;
     }
 
-    /// <summary>One connection after the other. The server only accepts the next one when it is done.</summary>
+    /// <summary>
+    /// One connection after the other. The server only accepts the next one when it is done. It gives up after 1.5 seconds: with
+    /// 0.3, a busy runner of CI once stopped this side for longer than that (51590033510).
+    /// </summary>
     private static void Talk(int port)
     {
         using (var client = Connect())
@@ -254,7 +257,7 @@ public class SocketTests
 
         using (var client = Connect("w")) // Does not read.
         {
-            Thread.Sleep(1500);
+            Thread.Sleep(5000);
         }
 
         using (var client = Connect("w"))
