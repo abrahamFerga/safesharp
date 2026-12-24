@@ -1,0 +1,138 @@
+using System.Text;
+using SafeSharp.Backend.LLVM;
+using SafeSharp.IR;
+
+namespace SafeSharp.IntegrationTests;
+
+/// <summary>
+/// The middle end written in SafeSharp (ADR-0041), <c>examples/self-hosting/MiddleEnd</c>, gives the same results as the one of
+/// the compiler, on .NET and natively at O0 and O3.
+/// </summary>
+public class MiddleEndTests
+{
+    /// <summary>How many programs one run gets, so that not every program needs a process.</summary>
+    private const int Batch = 40;
+
+    private static readonly string Source = Path.Combine(AppContext.BaseDirectory, "examples", "self-hosting", "MiddleEnd");
+
+    private enum Command
+    {
+        Copy,
+    }
+
+    [Fact]
+    public void Every_program_is_written_again_as_it_was()
+    {
+        var (lowered, _) = LoweredPrograms.All.Value;
+        Assert.Contains(LoweredPrograms.NameOf(Source), lowered.Select(p => p.Name));
+        Compare(Command.Copy, [.. lowered.Select(p =>
+        {
+            string file = MirFile.Write(p.Program);
+            var read = MirFile.Read(file);
+            Assert.NotNull(read);
+            Assert.True(file == MirFile.Write(read), $"{p.Name} differs after reading it");
+            Assert.True(MirPrinter.Print(p.Program) == MirPrinter.Print(read), $"{p.Name} has another meaning after reading it");
+            return (p.Name, file, file);
+        })]);
+    }
+
+    /// <summary>The compiler and the port agree about what is malformed. Neither ends in another way.</summary>
+    [Fact]
+    public void Damaged_files_are_malformed_for_both()
+    {
+        string[] lines = MirFile.Write(LoweredPrograms.All.Value.Lowered.First(p => p.Name.EndsWith("/m7/Route.cs", StringComparison.Ordinal)).Program).Split('\n');
+        string[] replacements = ["", "x", "-", "-0", "01", "+1", " 1", "1 ", "0", "1", "2", "-1", "4", "99", "2147483647", "2147483648", "9223372036854775807", "-9223372036854775808", "9223372036854775808"];
+        var random = new Random(41);
+        var files = new List<string> { "", "safesharp-mir 1", "safesharp-mir 1\n", "safesharp-mir 2\n0\n0\n0\n", "safesharp-mir 1\n0\n0\n0\n", "safesharp-mir 1\n0\n0\n0", "safesharp-mir 1\r\n0\n0\n0\n", "safesharp-mir 1\n0\n0\n0\n0\n" };
+        for (int i = 0; i < 300; i++)
+        {
+            int line = random.Next(lines.Length - 1);
+            var damaged = lines.ToList();
+            switch (random.Next(4))
+            {
+                case 0:
+                    damaged.RemoveAt(line);
+                    break;
+                case 1:
+                    damaged.RemoveRange(line, damaged.Count - line);
+                    break;
+                case 2:
+                    damaged.Insert(line, replacements[random.Next(replacements.Length)]);
+                    break;
+                default:
+                    damaged[line] = replacements[random.Next(replacements.Length)];
+                    break;
+            }
+
+            files.Add(string.Join('\n', damaged));
+        }
+
+        int malformed = 0;
+        using var directory = new TempDirectory();
+        var programs = Build(directory);
+        Load.ForEach(files, file =>
+        {
+            var read = MirFile.Read(file);
+            Assert.True(read is null || MirFile.Write(read) == file);
+            Interlocked.Add(ref malformed, read is null ? 1 : 0);
+            string expected = read is null ? "malformed\n" : $"{file}end\n";
+            Assert.All(programs, program =>
+            {
+                var result = program.Run($"1\n{(int)Command.Copy}\n{file}");
+                Assert.Equal((read is null ? 2 : 0, ""), (result.ExitCode, result.StandardError));
+                Assert.EndsWith(expected, result.StandardOutput, StringComparison.Ordinal);
+            });
+        });
+        Assert.InRange(malformed, 150, files.Count - 10);
+    }
+
+    private static void Compare(Command command, (string Name, string File, string Expected)[] programs)
+    {
+        using var directory = new TempDirectory();
+        var sides = Build(directory);
+        Load.ForEach(programs.Chunk(Batch).SelectMany(c => sides.Select(s => (c, s))), work =>
+        {
+            var (batch, side) = work;
+            var input = new StringBuilder().Append(batch.Length).Append('\n');
+            foreach (var (_, file, _) in batch)
+            {
+                input.Append((int)command).Append('\n').Append(file);
+            }
+
+            var result = side.Run(input.ToString());
+            int position = 0;
+            foreach (var (name, _, expected) in batch)
+            {
+                string text = $"{expected}end\n";
+                string actual = result.StandardOutput[position..Math.Min(position + text.Length, result.StandardOutput.Length)];
+                Assert.True(actual == text, $"{name}, {side.Name}: {Difference(text, actual)}\n{result.StandardError}");
+                position += text.Length;
+            }
+
+            Assert.Equal((0, "", result.StandardOutput.Length), (result.ExitCode, result.StandardError, position));
+        });
+    }
+
+    private static string Difference(string expected, string actual)
+    {
+        int at = expected.Zip(actual).TakeWhile(p => p.First == p.Second).Count();
+        int line = expected[..at].Count(c => c == '\n') + 1;
+        return $"line {line}: expected '{expected.Split('\n').ElementAtOrDefault(line - 1)}' but was '{actual.Split('\n').ElementAtOrDefault(line - 1)}'";
+    }
+
+    private static (string Name, Func<string, ProcessResult> Run)[] Build(TempDirectory directory)
+    {
+        string assembly = directory.PathOf("managed.dll");
+        var compilation = ManagedOracle.Compile(Source, assembly);
+        Assert.True(compilation.Succeeded, compilation.AllOutput);
+        return
+        [
+            ("dotnet", input => ManagedOracle.Execute(assembly, input)),
+            .. new[] { 0, 3 }.Select(level =>
+            {
+                string executable = SafeSharpCli.Build(Source, directory.PathOf(HostTarget.Executable($"native{level}")), level);
+                return ($"O{level}", (Func<string, ProcessResult>)(input => NativeProgram.Execute(executable, input)));
+            }),
+        ];
+    }
+}

@@ -1,0 +1,58 @@
+# ADR-0041: The middle end in SafeSharp
+
+Status: accepted on 2026-12-24 under the authority that the owner delegated on 2026-12-16. Step 1 is being implemented; the table under "Steps" says what is done.
+
+## Context
+Stage 2 of [ADR-0004](ADR-0004-self-hosting.md) is a middle end written in the subset: it reads MIR, checks it, and writes LLVM IR. It was planned after interfaces and the API, which exist now. ADR-0004 left three questions open until this stage starts: the format of the MIR file, who starts the LLVM tools, and how to check a checker that checks itself. The trial of 2026-12-23 ported one analysis and needed collections of objects and strings that are created at run time; the language has both since.
+
+## Decision
+### What it is for
+- The middle end in SafeSharp is a second implementation and the largest program in the language. It shows what the language lacks and tests the compiler on real code. **The compiler on .NET stays the product and uses its own middle end.** Nothing a user runs depends on the port.
+- It is an ordinary program of several files, `examples/self-hosting/MiddleEnd`. It has the rules of every other program: valid C#, the same on .NET and natively.
+- It needs no new language feature. A feature that would make it shorter is recorded here, and needs its own ADR.
+
+### Who does what
+- The compiler on .NET reads the source, lowers it and writes the MIR. The port reads that from its standard input and writes diagnostics or LLVM IR to its standard output. The .NET side keeps starting the LLVM tools: the language has no processes, and that part has no safety rules to learn from.
+- The first number of the input says what to do, because programs have no arguments.
+
+### The format of the file
+After the line `safesharp-mir 1`, one decimal number on each line. The number in the first line is the version; a reader accepts exactly the version that it knows.
+- Statements, values, operands and projections start with a number for their kind. A list starts with its length. A floating-point constant is written as its bits.
+- A string is written where it first occurs, as `0`, its length and its UTF-16 code units, and gets the next number; later it is that number. So names and constants need no escapes, and half of a surrogate pair survives.
+- Types are numbered the same way. No type occurs twice, so equal types have equal numbers.
+- Everything that the MIR contains is in the file, also source positions, so that diagnostics are the same.
+- Numbers instead of names: a file is made and read by programs. `emit-mir` stays the form for humans.
+
+**The file is untrusted.** Both readers reject as malformed, before any analysis: numbers that are not written in the shortest way, kinds that do not exist, numbers of strings and types that were not defined, and anything after the end. Whether a class, method, field, local or block exists is the business of the MIR verifier, which checks that anyway. So the MIR that tests write by hand to find gaps in the verifier can also be written to a file.
+
+### Checking a checker that checks itself
+- The two implementations are independent of each other at run time, and the .NET version decides. A difference is a failed test, never a silent choice.
+- A flaw that both have is not found by comparing them. That is what the other judges are for: rustc, the checked heap, and MIR written by hand.
+
+## Alternatives
+- **JSON,** which the language already reads in `examples/v01`: larger, slower to read, and strings need escapes. It gives nothing that numbers lack.
+- **A binary file:** needs its own way to read bytes from the standard input, which the language does not have.
+- **The output of `emit-mir`:** made for humans. It leaves out positions and some flags, and would need a parser for names that contain any character.
+- **The port replaces the .NET version:** the compiler would need a native binary of itself for each host, and a fault in it would decide what is safe. ADR-0004 allows it only after the results agree; nothing asks for it now.
+
+## Consequences
+Each change to the MIR now changes the format, both readers and the port. A test fails if they are forgotten, and the version changes with the format. Files are not kept, so no reader needs older versions.
+
+## Steps
+Each step is compared with the .NET version for every fixture and example that gets that far, on .NET and natively at O0 and O3.
+
+| Step | What | State |
+| --- | --- | --- |
+| 1 | The format: writer and reader on .NET; the reader in SafeSharp, which writes the same file again | done |
+| 2 | The MIR verifier and the ownership verifier | |
+| 3 | `ReferenceLiveness`, ownership, borrow and null analysis, with the same diagnostics and the same MIR after them | |
+| 4 | The LLVM emitter and the runtime: the same text, byte for byte | |
+| 5 | Random programs, damaged files, the checked heap, and the port compiling itself | |
+
+## Invariants
+- The .NET compiler gives the same results whether the port exists or not.
+- A file that a reader accepts gives, when written again, the same bytes.
+- No damaged file makes a reader fail other than with "malformed".
+
+## Test coverage
+Listed when each step is done.

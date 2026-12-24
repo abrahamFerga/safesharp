@@ -1,0 +1,189 @@
+namespace SafeSharp.MiddleEnd;
+
+// The kinds of MIR nodes, with the numbers that they have in the file. src/SafeSharp.IR/Mir.cs describes what they mean.
+internal enum TypeKind
+{
+    Void,
+    Bool,
+    Char,
+    SByte,
+    Byte,
+    Int16,
+    UInt16,
+    Int32,
+    UInt32,
+    Int64,
+    UInt64,
+    Single,
+    Double,
+    String,
+    Struct,
+    Owner,
+    Array,
+    Nullable,
+    SharedReference,
+    ExclusiveReference,
+    Hold,
+}
+
+internal enum LocalKind
+{
+    Return,
+    Parameter,
+    User,
+    Temporary,
+}
+
+internal enum TrustedKind
+{
+    None,
+    Parallel,
+    Locked,
+    LockedWithTest,
+}
+
+internal enum ProjectionKind
+{
+    Referent,
+    Field,
+    Index,
+    NonNull,
+}
+
+internal enum OperandKind
+{
+    Copy,
+    Move,
+    Integer,
+    Floating,
+    Bool,
+    String,
+    LineEnd,
+    Zero,
+    Null,
+}
+
+internal enum PieceKind
+{
+    Value,
+    Elements,
+    Slice,
+}
+
+internal enum BinaryOperator
+{
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    And,
+    Or,
+    Xor,
+    ShiftLeft,
+    ShiftRight,
+    UnsignedShiftRight,
+    Equal,
+    NotEqual,
+    LessThan,
+    LessThanOrEqual,
+    GreaterThan,
+    GreaterThanOrEqual,
+}
+
+internal enum UnaryOperator
+{
+    Negate,
+    Not,
+    Complement,
+    SquareRoot,
+}
+
+internal enum SystemFunction
+{
+    Listen,
+    LocalPort,
+    Accept,
+    LockInput,
+    UnlockInput,
+}
+
+internal enum RvalueKind
+{
+    Use,
+    Share,
+    Join,
+    Repeat,
+    Binary,
+    Unary,
+    Convert,
+    Construct,
+    AllocateArray,
+    NewArray,
+    LengthOf,
+    Borrow,
+    LendNull,
+    Hold,
+    Take,
+    IsNull,
+    Wrap,
+    Unwrap,
+    ReadInput,
+    RandomSeed,
+    OpenFile,
+    SystemCall,
+    Transfer,
+}
+
+internal enum StatementKind
+{
+    Assign,
+    Replace,
+    Check,
+    Rebind,
+    Write,
+    WriteLineEnd,
+    StorageDead,
+    Drop,
+    Close,
+}
+
+internal enum TerminatorKind
+{
+    Goto,
+    CondBranch,
+    Call,
+    Return,
+    Fail,
+}
+
+internal enum Failure
+{
+    ArgumentOutOfRange,
+    InvalidArgument,
+    EmptyCollection,
+    KeyNotFound,
+    ArithmeticOverflow,
+    NotANumber,
+    NoResultValue,
+    NoResultError,
+    NoOptionValue,
+    UnmatchedValue,
+}
+
+internal static class Kinds
+{
+    public const int Types = 21;
+    public const int Locals = 4;
+    public const int Trusted = 4;
+    public const int Projections = 4;
+    public const int Operands = 9;
+    public const int Pieces = 3;
+    public const int BinaryOperators = 17;
+    public const int UnaryOperators = 4;
+    public const int SystemFunctions = 5;
+    public const int Rvalues = 23;
+    public const int Statements = 9;
+    public const int Terminators = 5;
+    public const int Failures = 10;
+}

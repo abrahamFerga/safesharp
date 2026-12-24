@@ -40,6 +40,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0038](ADR-0038-threads.md) | Threads, locks, and what threads can share |
 | [ADR-0039](ADR-0039-patterns.md) | Patterns, `switch` expressions, and unions as implemented |
 | [ADR-0040](ADR-0040-output-buffer.md) | One system call for each `Console.Write` |
+| [ADR-0041](ADR-0041-middle-end.md) | The middle end in SafeSharp: stage 2 of ADR-0004, and the format of the MIR file |
 
 ## Reserved numbers
 Planned ADRs have their numbers, so that sessions that work at the same time do not take the same one ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 9). An ADR that is not planned here takes the next free number after the reserved ones and adds its row to the table above in the same commit. If two branches took one number, the second to be merged takes a new one.

@@ -17,40 +17,16 @@ public class ReferenceLivenessPortTests
 {
     private static readonly string Source = Path.Combine(AppContext.BaseDirectory, "examples", "self-hosting", "ReferenceLiveness.cs");
 
-    /// <summary>Errors that are only found after references got their ends, so such a program also reaches the analysis.</summary>
-    private static readonly string[] LaterErrors =
-    [
-        DiagnosticCodes.UseAfterMove, DiagnosticCodes.MoveWhileBorrowed, DiagnosticCodes.ConflictingBorrow, DiagnosticCodes.EscapingReference,
-        DiagnosticCodes.MaybeMoved, DiagnosticCodes.AccessWhileBorrowed, DiagnosticCodes.MayBeNull,
-    ];
-
     /// <summary>Every fixture and example that gets as far as the analysis, with the library that it uses, and the port itself.</summary>
     [Fact]
     public void Port_agrees_with_the_original_about_every_fixture_and_example()
     {
-        string[] sources =
-        [
-            .. new[] { "fixtures", "examples" }
-                .SelectMany(d => Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, d), "*.cs", SearchOption.AllDirectories))
-                .Order(StringComparer.Ordinal),
-        ];
-        var lowered = new ConcurrentDictionary<string, MirProgram>();
-        Load.ForEach(sources, source =>
-        {
-            if (Lower(source) is { } program)
-            {
-                Assert.Empty(MirVerifier.CheckLowered(program));
-                lowered[source] = program;
-            }
-        });
-
-        Assert.Contains(Source, lowered.Keys);
-        var methods = lowered.OrderBy(p => p.Key, StringComparer.Ordinal)
-            .SelectMany(p => p.Value.Methods.Select(m => ($"{Path.GetRelativePath(AppContext.BaseDirectory, p.Key)}, {m.Name}", m)))
-            .ToArray();
+        var (lowered, sources) = LoweredPrograms.All.Value;
+        Assert.Contains(LoweredPrograms.NameOf(Source), lowered.Select(p => p.Name));
+        var methods = lowered.SelectMany(p => p.Program.Methods.Select(m => ($"{p.Name}, {m.Name}", m))).ToArray();
         var summary = Compare(methods);
-        TestContext.Current.SendDiagnosticMessage($"liveness port: {lowered.Count} of {sources.Length} sources, {summary}");
-        Assert.True(lowered.Count > 300, $"only {lowered.Count} of {sources.Length} sources reach the analysis");
+        TestContext.Current.SendDiagnosticMessage($"liveness port: {lowered.Length} of {sources} sources, {summary}");
+        Assert.True(lowered.Length > 300, $"only {lowered.Length} of {sources} sources reach the analysis");
         Assert.True(summary.Ends > 300 && summary.AddedBlocks > 10, summary.ToString());
     }
 
@@ -161,50 +137,8 @@ public class ReferenceLivenessPortTests
         ];
     }
 
-    private static MirMethod Analyze(MirMethod method) =>
+    internal static MirMethod Analyze(MirMethod method) =>
         ReferenceLiveness.Run(new MirProgram([], [method], method.Id)).Methods[0];
-
-    /// <summary>
-    /// The steps of <see cref="RoslynFrontend"/> before the analysis, which has no result of its own. Null if an error ends
-    /// the compilation before that. The numbers make the names unique, as the verifier requires.
-    /// </summary>
-    private static MirProgram? Lower(string path)
-    {
-        byte[] bytes = File.ReadAllBytes(path);
-        var compiled = RoslynFrontend.Compile(path, bytes);
-        if (compiled.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && !LaterErrors.Contains(d.Code)))
-        {
-            return null;
-        }
-
-        var sink = new DiagnosticSink(path);
-        var tree = CSharpProgram.Parse(SourceText.From(bytes, bytes.Length), path);
-        var compilation = CSharpProgram.Create(tree);
-        if (SubsetValidation.Run(compilation, [tree], sink) is not { } valid)
-        {
-            return null;
-        }
-
-        var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
-        var methods = RoslynFrontend.LowerMethods(symbols, sink);
-        if (sink.HasErrors)
-        {
-            return null;
-        }
-
-        if (compiled.Program is { } verified)
-        {
-            // The compiler itself must have analyzed the same methods. Those that it only checks are not in its result.
-            Assert.Equal(verified.Program.Methods.Select(CountEnds), methods.Take(symbols.Native.Methods).Select(m => CountEnds(Analyze(m))));
-        }
-
-        return new MirProgram(
-            [.. symbols.Classes.Select((c, i) => c with { Name = $"{c.Name}#{i}" })],
-            [.. methods.Select((m, i) => m with { Name = $"{m.Name}#{i}" })],
-            symbols.GetMethod(compilation.GetEntryPoint(TestContext.Current.CancellationToken)!));
-
-        static int CountEnds(MirMethod method) => method.Blocks.Sum(b => b.Statements.Count(s => IsEndOfReference(method, s)));
-    }
 
     /// <summary>The format is described in the port.</summary>
     private static void WriteTables(StringBuilder output, MirMethod method)
@@ -290,7 +224,7 @@ public class ReferenceLivenessPortTests
     }
 
     /// <summary>Whether a statement ends a reference of the kind that the analysis ends, which excludes parameters.</summary>
-    private static bool IsEndOfReference(MirMethod method, MirStatement statement) => statement is MirStatement.StorageDead { Local: var id }
+    internal static bool IsEndOfReference(MirMethod method, MirStatement statement) => statement is MirStatement.StorageDead { Local: var id }
         && method.Locals[id.Index] is { Type.IsReference: true, Kind: MirLocalKind.User or MirLocalKind.Temporary };
 
     private static MirMethod RandomMethod(Random random)
