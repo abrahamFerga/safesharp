@@ -180,7 +180,7 @@ public class ReferenceLivenessPortTests
         var sink = new DiagnosticSink(path);
         var tree = CSharpProgram.Parse(SourceText.From(bytes, bytes.Length), path);
         var compilation = CSharpProgram.Create(tree);
-        if (SubsetValidation.Run(compilation, tree, sink) is not { } valid)
+        if (SubsetValidation.Run(compilation, [tree], sink) is not { } valid)
         {
             return null;
         }

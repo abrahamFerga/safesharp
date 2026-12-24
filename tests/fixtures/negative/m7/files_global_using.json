@@ -1,0 +1,11 @@
+{
+  "id": "files_global_using",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "expectedReason": "a file must say itself what it uses",
+  "diagnostic": "SS100",
+  "diagnosticFile": "Imports.cs",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "this form of using directive"
+}

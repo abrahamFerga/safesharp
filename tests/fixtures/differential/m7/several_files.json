@@ -1,0 +1,9 @@
+{
+  "id": "several_files",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedReason": "files of one program: using directives of their own, one namespace in several files, generic code and a method that lends from another file",
+  "expectedExitCode": 39,
+  "expectedOutput": "square 4\r\ntriangle 3\r\nline 2\r\n"
+}

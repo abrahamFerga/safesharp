@@ -13,7 +13,7 @@ internal enum Command
 
 internal sealed class UsageException(string message) : Exception(message);
 
-internal sealed record CommandLine(Command Command, string Source, string? Output, OptimizationLevel Optimization, bool JsonDiagnostics)
+internal sealed record CommandLine(Command Command, IReadOnlyList<string> Sources, string? Output, OptimizationLevel Optimization, bool JsonDiagnostics)
 {
     /// <summary>The output that is the standard output and not a file (ADR-0029, 2.9); <c>./-</c> names a file.</summary>
     private const string Dash = "-";
@@ -22,13 +22,17 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
         SafeSharp: experimental native compiler for a strict subset of C#
 
         Usage:
-          safesharp check <file.cs> [options]
-          safesharp contracts <file.cs> [-o <file.txt>] [options]
-          safesharp emit-mir <file.cs> -o <file.mir> [options]
-          safesharp emit-llvm <file.cs> -o <file.ll> [options]
-          safesharp build <file.cs> -o <file.exe> [--opt 0|3] [options]
+          safesharp check <source>... [options]
+          safesharp contracts <source>... [-o <file.txt>] [options]
+          safesharp emit-mir <source>... -o <file.mir> [options]
+          safesharp emit-llvm <source>... -o <file.ll> [options]
+          safesharp build <source>... -o <file.exe> [--opt 0|3] [options]
           safesharp --version
           safesharp --help
+
+        All sources together are one program. A source is a C# file, or a folder, which stands for the files that
+        'dotnet build' compiles in it: every *.cs file, also in folders below, but not in 'bin' and 'obj' directly
+        in it, and not in folders whose name starts with a dot.
 
         Options:
           -o <path>                         Output file; replaced only on success. '-o -' makes emit-mir and
@@ -54,7 +58,7 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
             _ => throw new UsageException($"unknown command '{args[0]}'"),
         };
 
-        string? source = null;
+        var sources = new List<string>();
         string? output = null;
         string? optimization = null;
         string? format = null;
@@ -74,17 +78,17 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
                 case ['-', ..]:
                     throw new UsageException($"unknown option '{args[i]}'");
                 default:
-                    source = source is null ? args[i] : throw new UsageException("exactly one source file is supported");
+                    sources.Add(args[i]);
                     break;
             }
         }
 
-        if (source is null)
+        if (sources.Count == 0)
         {
             throw new UsageException("a source file is required");
         }
 
-        if (source.Length == 0 || output is { Length: 0 })
+        if (sources.Contains("") || output is { Length: 0 })
         {
             throw new UsageException("file paths must not be empty");
         }
@@ -111,10 +115,7 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
             throw new UsageException("'-o -' and '--diagnostics-format json' would both write to standard output");
         }
 
-        if (output is not (null or Dash) && string.Equals(Path.GetFullPath(output), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase))
-        {
-            throw new UsageException("the output file would overwrite the source file");
-        }
+        RequireOtherOutput(output, sources);
 
         if (optimization is not null && command != Command.Build)
         {
@@ -123,7 +124,7 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
 
         return new CommandLine(
             command,
-            source,
+            sources,
             output,
             optimization switch
             {
@@ -137,6 +138,17 @@ internal sealed record CommandLine(Command Command, string Source, string? Outpu
                 "json" => true,
                 _ => throw new UsageException("--diagnostics-format must be text or json"),
             });
+    }
+
+    /// <summary>Also for the files in a folder, which <see cref="SourcePaths"/> finds later.</summary>
+    /// <exception cref="UsageException">The output is one of the sources.</exception>
+    public static void RequireOtherOutput(string? output, IEnumerable<string> sources)
+    {
+        if (output is not (null or Dash)
+            && sources.FirstOrDefault(s => string.Equals(Path.GetFullPath(output), Path.GetFullPath(s), StringComparison.OrdinalIgnoreCase)) is { } source)
+        {
+            throw new UsageException($"the output file would overwrite the source file '{source}'");
+        }
     }
 
     private static void SetOnce(ref string? value, IReadOnlyList<string> args, ref int index)

@@ -35,7 +35,7 @@ public class ContractMirTests
             var tree = CSharpProgram.Parse(SourceText.From(text, text.Length), source);
             var compilation = CSharpProgram.Create(tree);
             var sink = new DiagnosticSink(source);
-            var valid = SubsetValidation.Run(compilation, tree, sink)!;
+            var valid = SubsetValidation.Run(compilation, [tree], sink)!;
             var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
             var lowered = RoslynFrontend.LowerMethods(symbols, sink);
             foreach (var (instance, mir) in symbols.Methods.Zip(lowered))

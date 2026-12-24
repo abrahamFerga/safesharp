@@ -4,15 +4,18 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace SafeSharp.Frontend.Roslyn;
 
-/// <summary>The types and the code of a source file in which everything belongs to the subset.</summary>
+/// <summary>The types and the code of source files in which everything belongs to the subset.</summary>
 internal sealed record SubsetValidation(ImmutableArray<INamedTypeSymbol> Types, ImmutableArray<MethodBody> Bodies)
 {
     /// <summary>Returns null after reporting an error.</summary>
-    public static SubsetValidation? Run(Compilation compilation, SyntaxTree tree, DiagnosticSink sink)
+    public static SubsetValidation? Run(Compilation compilation, IReadOnlyList<SyntaxTree> trees, DiagnosticSink sink)
     {
-        var root = (CompilationUnitSyntax)tree.GetRoot();
-        var model = compilation.GetSemanticModel(tree);
-        new SubsetSyntaxValidator(model, sink).Validate(root);
+        var models = trees.ToDictionary(t => t, t => compilation.GetSemanticModel(t));
+        foreach (var tree in trees)
+        {
+            new SubsetSyntaxValidator(models[tree], sink).Validate((CompilationUnitSyntax)tree.GetRoot());
+        }
+
         if (sink.HasErrors)
         {
             return null;
@@ -20,15 +23,16 @@ internal sealed record SubsetValidation(ImmutableArray<INamedTypeSymbol> Types, 
 
         var operations = new SubsetOperationValidator(compilation, sink);
         var types = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
-        foreach (var syntax in root.DescendantNodes(n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<BaseTypeDeclarationSyntax>())
+        foreach (var syntax in trees.SelectMany(t => t.GetRoot().DescendantNodes(n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax))
+            .OfType<BaseTypeDeclarationSyntax>())
         {
-            var type = model.GetDeclaredSymbol(syntax) as INamedTypeSymbol
+            var type = models[syntax.SyntaxTree].GetDeclaredSymbol(syntax) as INamedTypeSymbol
                 ?? throw new InvalidOperationException($"No symbol for type '{syntax.Identifier.ValueText}'.");
             operations.Validate(syntax, type);
             types.Add(type);
         }
 
-        var bodies = new MemberReader(model).Read(types);
+        var bodies = new MemberReader(models).Read(types);
         foreach (var (method, body, initializers) in bodies)
         {
             operations.Validate(method);

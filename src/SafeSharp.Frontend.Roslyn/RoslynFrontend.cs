@@ -42,45 +42,52 @@ public static class RoslynFrontend
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
+    /// <summary>A program of one file.</summary>
+    public static FrontendResult Compile(string displayPath, byte[] source) => Compile([new SourceFile(displayPath, source)]);
+
     /// <summary>
-    /// Decodes like the official compiler, except that it does not fall back to the machine's ANSI code page: the same
+    /// Compiles files into one program. Their order makes no difference, because this sorts them by path, see ADR-0032. Decodes like the official compiler, except that it does not fall back to the machine's ANSI code page: the same
     /// bytes would then be different programs on different machines.
     /// </summary>
-    public static FrontendResult Compile(string displayPath, byte[] source)
+    public static FrontendResult Compile(IReadOnlyList<SourceFile> files)
     {
-        SourceText text;
-        try
+        // With the same separator on every host. Types and methods get their numbers in the order of the declarations.
+        files = [.. files.OrderBy(f => f.DisplayPath.Replace(Path.DirectorySeparatorChar, '/'), StringComparer.Ordinal)];
+        var texts = new (string Path, SourceText Text)[files.Count];
+        var sink = new DiagnosticSink([.. files.Select(f => f.DisplayPath)]);
+        for (int i = 0; i < texts.Length; i++)
         {
-            // The array overload recognizes the same byte order marks as csc; the stream overload also accepts UTF-32.
-            text = SourceText.From(source, source.Length, StrictUtf8);
-        }
-        catch (DecoderFallbackException)
-        {
-            var sink = new DiagnosticSink(displayPath);
-            sink.Error(
-                DiagnosticCodes.InvalidSourceEncoding,
-                "the source file is not valid UTF-8 or UTF-16 text with a byte order mark; save it as UTF-8",
-                span: null);
-            return new FrontendResult(sink.ToSorted(), Program: null);
+            var (path, content) = files[i];
+            try
+            {
+                // The array overload recognizes the same byte order marks as csc; the stream overload also accepts UTF-32.
+                texts[i] = (path, SourceText.From(content, content.Length, StrictUtf8));
+            }
+            catch (DecoderFallbackException)
+            {
+                sink.Error(
+                    DiagnosticCodes.InvalidSourceEncoding,
+                    $"the source file '{path}' is not valid UTF-8 or UTF-16 text with a byte order mark; save it as UTF-8",
+                    span: null);
+            }
         }
 
-        return Compile(displayPath, text);
+        return sink.HasErrors ? new FrontendResult(sink.ToSorted(), Program: null) : Compile(texts, sink);
     }
 
     public static FrontendResult Compile(string displayPath, string source) =>
-        Compile(displayPath, SourceText.From(source));
+        Compile([(displayPath, SourceText.From(source))], new DiagnosticSink(displayPath));
 
-    private static FrontendResult Compile(string displayPath, SourceText source)
+    private static FrontendResult Compile((string Path, SourceText Text)[] files, DiagnosticSink sink)
     {
-        var sink = new DiagnosticSink(displayPath);
-        (VerifiedMirProgram Program, ProgramContracts Contracts)? accepted = null;
+        (VerifiedMirProgram Program, ProgramContracts Contracts, string MainFile)? accepted = null;
         ExceptionDispatchInfo? failure = null;
         var thread = new Thread(
             () =>
             {
                 try
                 {
-                    accepted = Compile(sink, displayPath, source);
+                    accepted = Compile(sink, files);
                 }
                 catch (Exception exception)
                 {
@@ -91,32 +98,37 @@ public static class RoslynFrontend
         thread.Start();
         thread.Join();
         failure?.Throw();
-        var (program, contracts) = sink.HasErrors || accepted is null ? default : accepted.Value;
-        return new FrontendResult(sink.ToSorted(), program) { Contracts = contracts };
+        var (program, contracts, mainFile) = sink.HasErrors || accepted is null ? default : accepted.Value;
+        return new FrontendResult(sink.ToSorted(), program) { Contracts = contracts, MainFile = mainFile };
     }
 
-    private static (VerifiedMirProgram, ProgramContracts)? Compile(DiagnosticSink sink, string displayPath, SourceText source)
+    private static (VerifiedMirProgram, ProgramContracts, string)? Compile(DiagnosticSink sink, (string Path, SourceText Text)[] files)
     {
-        var tree = CSharpProgram.Parse(source, displayPath);
-        if (FindExcessiveNesting(tree.GetRoot()) is { } nested)
+        SyntaxTree[] trees = [.. files.Select(f => CSharpProgram.Parse(f.Text, f.Path))];
+        foreach (var root in trees.Select(t => t.GetRoot()))
         {
-            sink.Error(
-                DiagnosticCodes.ProgramTooComplex,
-                $"the program is nested deeper than {MaxSyntaxDepth} syntax levels; split large expressions or statements",
-                sink.ToSpan(nested.GetFirstToken().GetLocation()));
+            if (FindExcessiveNesting(root) is { } nested)
+            {
+                sink.Error(
+                    DiagnosticCodes.ProgramTooComplex,
+                    $"the program is nested deeper than {MaxSyntaxDepth} syntax levels; split large expressions or statements",
+                    sink.ToSpan(nested.GetFirstToken().GetLocation()));
+            }
+            else if (root.DescendantNodes().OfType<ArrayTypeSyntax>().FirstOrDefault(a => ArrayLevels(a) > MaxArrayLevels) is { } array)
+            {
+                sink.Error(
+                    DiagnosticCodes.ProgramTooComplex,
+                    $"a type has more than {MaxArrayLevels} levels of arrays; put the inner ones into a class",
+                    array.GetLocation());
+            }
+        }
+
+        if (sink.HasErrors)
+        {
             return null;
         }
 
-        if (tree.GetRoot().DescendantNodes().OfType<ArrayTypeSyntax>().FirstOrDefault(a => ArrayLevels(a) > MaxArrayLevels) is { } array)
-        {
-            sink.Error(
-                DiagnosticCodes.ProgramTooComplex,
-                $"a type has more than {MaxArrayLevels} levels of arrays; put the inner ones into a class",
-                array.GetLocation());
-            return null;
-        }
-
-        var compilation = CSharpProgram.Create(tree);
+        var compilation = CSharpProgram.Create(trees);
         if (!CheckIsValidCSharp(compilation, sink))
         {
             return null;
@@ -130,13 +142,15 @@ public static class RoslynFrontend
             return null;
         }
 
-        if (SubsetValidation.Run(compilation, tree, sink) is not { } valid)
+        if (SubsetValidation.Run(compilation, trees, sink) is not { } valid)
         {
             return null;
         }
 
         var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
-        return Lower(entryPoint, symbols, sink) is { } program ? (program, new ProgramContracts(symbols.Effects, valid.Types)) : null;
+        return Lower(entryPoint, symbols, sink) is { } program 
+            ? (program, new ProgramContracts(symbols.Effects, valid.Types), entryPoint.Locations[0].SourceTree!.FilePath)
+            : null;
     }
 
     /// <summary>Returns a node at the first level beyond the limit. Uses its own stack, so any depth is safe.</summary>

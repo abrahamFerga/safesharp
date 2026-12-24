@@ -36,18 +36,7 @@ internal sealed class StandardLibrary
     {
         var compilation = CreateCompilation();
         var sink = new DiagnosticSink(AssemblyName);
-        var types = new List<INamedTypeSymbol>();
-        var bodies = new List<MethodBody>();
-        foreach (var tree in compilation.SyntaxTrees)
-        {
-            if (!sink.HasErrors && SubsetValidation.Run(compilation, tree, sink) is { } valid)
-            {
-                types.AddRange(valid.Types);
-                bodies.AddRange(valid.Bodies);
-            }
-        }
-
-        if (sink.HasErrors)
+        if (SubsetValidation.Run(compilation, [.. compilation.SyntaxTrees], sink) is not { } valid)
         {
             throw new InvalidOperationException($"The library is invalid:\n{string.Join('\n', sink.ToSorted())}");
         }
@@ -59,15 +48,15 @@ internal sealed class StandardLibrary
             throw new InvalidOperationException("The library and the programs have different symbols for the types of .NET.");
         }
 
-        Types = [.. types];
-        Bodies = [.. bodies];
+        Types = valid.Types;
+        Bodies = valid.Bodies;
         Effects = new ProgramEffects(compilation, Bodies, isLibrary: true);
-        _public = types
+        _public = Types
             .Where(t => t.DeclaredAccessibility == Accessibility.Public)
             .SelectMany(t => t.GetMembers().Where(m => m.DeclaredAccessibility == Accessibility.Public).Prepend(t))
             .ToDictionary(SignatureOf);
-        AnyValue = types.Single(t => t.Name == nameof(AnyValue));
-        _failures = types.Single(t => t.Name == "Failure").GetMembers().OfType<IMethodSymbol>()
+        AnyValue = Types.Single(t => t.Name == nameof(AnyValue));
+        _failures = Types.Single(t => t.Name == "Failure").GetMembers().OfType<IMethodSymbol>()
             .ToDictionary<IMethodSymbol, IMethodSymbol, MirFailure>(m => m, m => Enum.Parse<MirFailure>(m.Name), SymbolEqualityComparer.Default);
     }
 

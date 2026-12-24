@@ -1,0 +1,8 @@
+ann: 74.95
+bob: 125.05
+refused: pay bob  eve 1 (no such account)
+refused: pay ann bob 99999 (not enough money)
+refused: pay ann bob x1 (not an amount)
+unknown command: close
+ann: 74.95
+bob: 125.05

@@ -6,7 +6,8 @@ using Severity = SafeSharp.IR.DiagnosticSeverity;
 
 namespace SafeSharp.Frontend.Roslyn;
 
-internal sealed class DiagnosticSink(string displayPath)
+/// <param name="files">The paths of the source files, in the order of their diagnostics.</param>
+internal sealed class DiagnosticSink(params string[] files)
 {
     private readonly List<CompilerDiagnostic> _diagnostics = [];
 
@@ -14,8 +15,8 @@ internal sealed class DiagnosticSink(string displayPath)
 
     public int Count => _diagnostics.Count;
 
-    /// <summary>One for the same file, without any diagnostics.</summary>
-    public DiagnosticSink Empty() => new(displayPath);
+    /// <summary>One for the same files, without any diagnostics.</summary>
+    public DiagnosticSink Empty() => new(files);
 
     public void Error(string code, string message, Location location) => Error(code, message, ToSpan(location));
 
@@ -65,19 +66,21 @@ internal sealed class DiagnosticSink(string displayPath)
             return null;
         }
 
-        var span = location.GetLineSpan().Span;
+        var place = location.GetLineSpan();
+        var span = place.Span;
         return new SourceSpan(
-            displayPath,
+            place.Path,
             span.Start.Line + 1,
             span.Start.Character + 1,
             span.End.Line + 1,
             span.End.Character + 1);
     }
 
-    /// <summary>Source order, independent of the order in which analysis stages ran.</summary>
+    /// <summary>Source order, file by file, independent of the order in which analysis stages ran.</summary>
     public ImmutableArray<CompilerDiagnostic> ToSorted() =>
         [.. _diagnostics
-            .OrderBy(d => d.Span?.StartLine ?? 0)
+            .OrderBy(d => d.Span is { } span ? Array.IndexOf(files, span.File) : -1)
+            .ThenBy(d => d.Span?.StartLine ?? 0)
             .ThenBy(d => d.Span?.StartColumn ?? 0)
             .ThenBy(d => d.Code, StringComparer.Ordinal)
             .ThenBy(d => d.Message, StringComparer.Ordinal)

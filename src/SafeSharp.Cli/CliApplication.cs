@@ -36,10 +36,12 @@ internal static class CliApplication
                 return Success;
         }
 
-        CommandLine options;
         try
         {
-            options = CommandLine.Parse(args);
+            var options = CommandLine.Parse(args);
+            var (exitCode, diagnostics) = Execute(options, output);
+            Report(options, diagnostics, output, error);
+            return exitCode;
         }
         catch (UsageException exception)
         {
@@ -47,53 +49,41 @@ internal static class CliApplication
             error.WriteLine("Run 'safesharp --help' for usage.");
             return InvalidUsage;
         }
-
-        var (exitCode, diagnostics) = Execute(options, output);
-        Report(options, diagnostics, output, error);
-        return exitCode;
     }
 
+    /// <exception cref="UsageException">The paths name a source file twice, or the output is one. Nothing was written.</exception>
     private static (int ExitCode, IReadOnlyList<CompilerDiagnostic> Diagnostics) Execute(CommandLine options, TextWriter output)
     {
         IReadOnlyList<CompilerDiagnostic> diagnostics = [];
         (int, IReadOnlyList<CompilerDiagnostic>) Fail(string code, string message) =>
             (Failure, [.. diagnostics, new CompilerDiagnostic(code, DiagnosticSeverity.Error, message, Span: null)]);
 
-        // Held open until the output is published. On Windows, without write or delete sharing, so that no spelling of
-        // the output path (\\?\ prefix, short name, hard link) can replace the source. Linux ignores open files when
-        // it renames; there Publish compares the output with this file (OutputPath.Check).
-        FileStream source;
-        byte[] content;
+        using var sources = new OpenSources();
+        var files = new List<SourceFile>();
         try
         {
-            source = new FileStream(options.Source, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var paths = SourcePaths.Expand(options.Sources);
+            CommandLine.RequireOtherOutput(options.Output, paths);
+            foreach (string path in paths)
+            {
+                files.Add(new SourceFile(path, sources.Read(path)));
+            }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return Fail(DiagnosticCodes.SourceUnavailable, exception.Message);
-        }
-
-        using var openSource = source;
-        try
-        {
-            content = new byte[source.Length];
-            source.ReadExactly(content);
-        }
-        catch (Exception exception) when (exception is IOException or NotSupportedException or OverflowException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or OverflowException)
         {
             return Fail(DiagnosticCodes.SourceUnavailable, exception.Message);
         }
 
         try
         {
-            var result = RoslynFrontend.Compile(options.Source, content);
+            var result = RoslynFrontend.Compile(files);
             diagnostics = result.Diagnostics;
             if (result.Program is not { } program)
             {
                 return (SourceRejected, diagnostics);
             }
 
-            Produce(options, program, result.Contracts!, source, output);
+            Produce(options, program, result, sources.Files, output);
             return (Success, diagnostics);
         }
         catch (Exception exception) when (exception is ToolchainException or IOException or UnauthorizedAccessException or Win32Exception)
@@ -106,7 +96,7 @@ internal static class CliApplication
         }
     }
 
-    private static void Produce(CommandLine options, VerifiedMirProgram program, ProgramContracts contracts, FileStream source, TextWriter output)
+    private static void Produce(CommandLine options, VerifiedMirProgram program, FrontendResult result, IReadOnlyList<FileStream> sources, TextWriter output)
     {
         switch (options.Command)
         {
@@ -114,26 +104,26 @@ internal static class CliApplication
                 break;
 
             case Command.Contracts:
-                WriteText(options, source, output, contracts.Print());
+                WriteText(options, sources, output, result.Contracts!.Print());
                 break;
 
             case Command.EmitMir:
-                WriteText(options, source, output, MirPrinter.Print(program.Program));
+                WriteText(options, sources, output, MirPrinter.Print(program.Program));
                 break;
 
             case Command.EmitLlvm:
             {
-                string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source), NativeTargets.Host);
+                string module = LlvmEmitter.Emit(program, Path.GetFileName(result.MainFile!), NativeTargets.Host);
                 new NativeBackend(NativeToolchain.Locate()).Verify(module);
-                WriteText(options, source, output, module);
+                WriteText(options, sources, output, module);
                 break;
             }
 
             case Command.Build:
             {
-                string module = LlvmEmitter.Emit(program, Path.GetFileName(options.Source), NativeTargets.Host);
+                string module = LlvmEmitter.Emit(program, Path.GetFileName(result.MainFile!), NativeTargets.Host);
                 var backend = new NativeBackend(NativeToolchain.Locate());
-                Publish(options.Output!, source, path => backend.Build(module, options.Optimization, path));
+                Publish(options.Output!, sources, path => backend.Build(module, options.Optimization, path));
                 break;
             }
 
@@ -147,11 +137,11 @@ internal static class CliApplication
     /// Program). What it got before an error cannot be taken back. A closed pipe is no error, as for every .NET program
     /// (ADR-0019).
     /// </summary>
-    private static void WriteText(CommandLine options, FileStream source, TextWriter output, string content)
+    private static void WriteText(CommandLine options, IReadOnlyList<FileStream> sources, TextWriter output, string content)
     {
         if (!options.WritesStandardOutput)
         {
-            Publish(options.Output!, source, path => File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)));
+            Publish(options.Output!, sources, path => File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)));
             return;
         }
 
@@ -168,18 +158,18 @@ internal static class CliApplication
 
     /// <summary>
     /// Produces the file next to its destination and renames it, so a failure never leaves a partial output. The
-    /// destination must name a regular file or nothing, and not the open <paramref name="source"/>; see
+    /// destination must name a regular file or nothing, and none of the open <paramref name="sources"/>; see
     /// <see cref="OutputPath.Check"/>. The path that is checked is the path that the rename uses.
     /// </summary>
-    internal static void Publish(string destination, FileStream source, Action<string> produce)
+    internal static void Publish(string destination, IReadOnlyList<FileStream> sources, Action<string> produce)
     {
         string fullPath = Path.GetFullPath(destination);
-        OutputPath.Check(fullPath, source);
+        OutputPath.Check(fullPath, sources);
         string temporary = $"{fullPath}.{Guid.NewGuid():N}.tmp";
         try
         {
             produce(temporary);
-            OutputPath.Check(fullPath, source); // The path may name another file by now.
+            OutputPath.Check(fullPath, sources); // The path may name another file by now.
             File.Move(temporary, fullPath, overwrite: true);
         }
         finally
@@ -187,6 +177,9 @@ internal static class CliApplication
             File.Delete(temporary);
         }
     }
+
+    /// <summary>For one source.</summary>
+    internal static void Publish(string destination, FileStream source, Action<string> produce) => Publish(destination, [source], produce);
 
     private static void Report(
         CommandLine options,

@@ -12,7 +12,7 @@ public class GateTests
     {
         { "m1/Return42.cs", 42 }, { "m1/Sum.cs", 55 }, { "m2/Box.cs", 42 }, { "m3/Arguments.cs", 42 }, { "m3/Scope.cs", 42 },
         { "m4/Entities.cs", 42 }, { "m4/Primes.cs", 42 }, { "m5/Calculator.cs", 5 }, { "m5/WordCount.cs", 0 }, { "m5/Particles.cs", 0 },
-        { "m6/SearchTree.cs", 1 }, { "m6/Scheduler.cs", 0 }, { "m7/Route.cs", 0 }, { "m7/Measurements.cs", 0 }, { "m7/Life.cs", 0 }, { "m7/Workshop.cs", 3 }, { "m7/Report.cs", 4 }, { "m8/Warehouse.cs", 0 },
+        { "m6/SearchTree.cs", 1 }, { "m6/Scheduler.cs", 0 }, { "m7/Route.cs", 0 }, { "m7/Measurements.cs", 0 }, { "m7/Life.cs", 0 }, { "m7/Workshop.cs", 3 }, { "m7/Report.cs", 4 }, { "m7/Ledger", 3 }, { "m8/Warehouse.cs", 0 },
         { "self-hosting/ReferenceLiveness.cs", 0 },
     };
 
@@ -27,7 +27,20 @@ public class GateTests
 
         // Managed half: an ordinary project built by the pinned SDK, outside this repository's build settings.
         Directory.CreateDirectory(directory.PathOf("managed"));
-        File.Copy(source, directory.PathOf("managed/Program.cs"));
+        if (Directory.Exists(source))
+        {
+            foreach (string file in ManagedOracle.Sources(source))
+            {
+                string copy = directory.PathOf(Path.Combine("managed", Path.GetRelativePath(source, file)));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                File.Copy(file, copy);
+            }
+        }
+        else
+        {
+            File.Copy(source, directory.PathOf("managed/Program.cs"));
+        }
+
         directory.Write("managed/global.json", $$"""{ "sdk": { "version": "{{ManagedOracle.SdkVersion}}" } }""");
         directory.Write("managed/app.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">

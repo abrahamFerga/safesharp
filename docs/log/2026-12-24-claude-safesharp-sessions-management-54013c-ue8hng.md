@@ -80,7 +80,16 @@ A class of the library in SafeSharp, on one `char[]`. It has the members of ADR-
 - `tests/contracts/library.txt` got the contracts of the new class; no other contract changed.
 - The random programs use a `StringBuilder`. Seeds 1 to 60 pass at O0 and O3, on the checked and the normal heap.
 - Integration tests on 2731cd3, Linux: 2,352 passed, **13 failed**, 68 skipped. All 13 were wrong expectations of new fixtures in `failing/m7`: a mistake in the script that wrote them named the wrong exception. Corrected in the next commit but one; all 176 tests of failing fixtures passed after that. The programs behaved as on .NET.
+- CI on fde1e02 (run 51502451173): passed on Linux, **failed on Windows** in `string_builder` and `string_builder_interpolated` (4 tests). Both fixtures wrote a length that includes a line end, which has one more unit there. The native program and .NET agreed. The fixtures no longer write such a length; on .NET they were also run with `"\r\n"` in place of the line end, with the same result.
 - Not reviewed independently yet, as the second half of step 4.
+
+## WP-08: programs of several files (ADR-0032)
+Done while the independent review and the injected faults of WP-12 ran.
+- Every command takes files and folders. A folder has the files that `dotnet build` compiles, compared with the list of MSBuild itself in a test.
+- The files are sorted by path before anything else. The first draft of the ADR said that no order could matter; the test of the order showed that types and methods get their numbers in the order of the declarations.
+- A fixture can be a folder. New: `differential/m7/several_files`, six `negative/m7/files_*`, `SeveralFilesTests`, and the example `examples/m7/Ledger/`, which the gate builds with `dotnet build` and natively.
+- `safesharp check JsonFormat SafeSharp.Core` takes the flagship without the script that joins its files. Its first round has 14 errors instead of 32: 8 patterns, 2 `switch` expressions, 2 `Console.ReadLine`, 2 unions.
+- Run on Linux: 1,397 unit tests passed; `SeveralFilesTests` and the two new examples passed (21). The full suite and CI follow.
 
 ## Merged into this branch
 - **WP-17a** (70dc7f9). Checked before the merge: `compare.sh` has 83 passed and 0 failed, `check-today.sh` prints 36 errors, and only new files changed. `DIAGNOSTICS.md` shows the compiler of 138b448, so its parts about WP-12 are out of date.
@@ -99,4 +108,4 @@ From WP-07:
 5. A method that fills a collection of its own counts as one that replaces such objects of its caller, so some valid programs are SS202. It is safe, but too strict. A correction needs an amendment of ADR-0014 and a review.
 
 ## Next
-WP-12, steps 6 to 8: random tests in full and injected faults, measuring, documentation, with an independent review of what follows step 3. docs/01 and docs/02 describe strings as before WP-12 until step 8.
+WP-12: runs of 1,000 random programs, the injected faults (running), measuring, and the findings of the independent review of what follows step 3 (running). WP-08: the full suite, CI and an independent review.

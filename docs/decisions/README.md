@@ -27,9 +27,10 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0024](ADR-0024-dictionaries-and-sets.md) | `Dictionary<K, V>`, `HashSet<T>`, searching and sorting |
 | [ADR-0025](ADR-0025-lifetimes.md) | Lifetimes: loans that end at their last use, returned references, lent objects |
 | [ADR-0026](ADR-0026-arrays-of-owners.md) | Arrays of objects |
-| [ADR-0027](ADR-0027-runtime-strings.md) | Strings that are created at run time, `string?` and `StringBuilder` (accepted, not implemented) |
+| [ADR-0027](ADR-0027-runtime-strings.md) | Strings that are created at run time, `string?` and `StringBuilder` |
 | [ADR-0028](ADR-0028-error-handling.md) | Errors that a caller can handle: `Result<T, E>` as a C# 15 union (accepted with option A by ADR-0029, not implemented) |
 | [ADR-0029](ADR-0029-decisions-and-direction.md) | The decisions of 2026-12-23, and the direction after M8 |
+| [ADR-0032](ADR-0032-several-files.md) | Programs of more than one file: which files a folder stands for, diagnostics, outputs |
 | [ADR-0035](ADR-0035-apis-and-benchmarks.md) | Programs that serve requests (files, sockets, threads, HTTP), and benchmarks against .NET, Native AOT and Rust; the order of the work after v0.1 (accepted, not implemented) |
 
 ## Reserved numbers
@@ -39,7 +40,6 @@ Planned ADRs have their numbers, so that sessions that work at the same time do 
 | --- | --- | --- |
 | ADR-0030 | Kinds of types: Copy, Share and Move; structs, tuples and unions with owners | after v0.1, in the other lane (ADR-0035) |
 | ADR-0031 | The environment contract: globalization-invariant mode, UTF-8 input and output | WP-09 |
-| ADR-0032 | Programs of more than one file | WP-08 |
 | ADR-0033 | Collections of strings, strings as keys, and the next members of `string` | WP-13 |
 | ADR-0034 | Interfaces as constraints, `IDisposable`, and declared contracts | after v0.1, first (ADR-0035) |
 | ADR-0036 | Resources that must be closed, and files | WP-20 of ADR-0035 |

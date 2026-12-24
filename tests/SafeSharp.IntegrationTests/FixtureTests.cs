@@ -41,7 +41,11 @@ internal sealed record Fixture(
     /// <summary>The name of this host in <see cref="Platforms"/>.</summary>
     public static string HostPlatform => HostTarget.IsWindows ? "windows" : "linux";
 
+    /// <summary>A file, or a folder with a program of several files (ADR-0032).</summary>
     public required string SourcePath { get; init; }
+
+    /// <summary>The file of the expected diagnostic in a folder, with '/'. Null if the fixture is one file.</summary>
+    public string? DiagnosticFile { get; init; }
 
     /// <summary>
     /// The hosts on which the fixture applies, from "platforms" in its metadata; every host if it has none. On other hosts
@@ -66,7 +70,9 @@ internal sealed record Fixture(
     {
         string root = Path.Combine(AppContext.BaseDirectory, "fixtures", kind);
         var fixtures = Directory.GetFiles(root, "*.json", SearchOption.AllDirectories).Select(Parse).ToDictionary(f => f.Id);
-        int sources = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories).Length;
+        string[] folders = [.. fixtures.Values.Select(f => f.SourcePath).Where(Directory.Exists).Select(f => f + Path.DirectorySeparatorChar)];
+        int sources = folders.Length + Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Count(f => !folders.Any(folder => f.StartsWith(folder, StringComparison.Ordinal)));
         return sources == fixtures.Count
             ? fixtures
             : throw new InvalidOperationException($"{kind}: {sources} sources but {fixtures.Count} metadata files.");
@@ -95,7 +101,8 @@ internal sealed record Fixture(
             root.TryGetProperty("input", out var input) ? input.GetString()! : "",
             root.TryGetProperty("expectedOutput", out var output) ? output.GetString()!.Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal) : "")
         {
-            SourcePath = Path.ChangeExtension(metadataPath, ".cs"),
+            SourcePath = Path.ChangeExtension(metadataPath, null) is var folder && Directory.Exists(folder) ? folder : Path.ChangeExtension(metadataPath, ".cs"),
+            DiagnosticFile = root.TryGetProperty("diagnosticFile", out var file) ? file.GetString() : null,
             Platforms = root.TryGetProperty("platforms", out var platforms) ? ParsePlatforms(metadataPath, platforms) : AllPlatforms,
         };
         return fixture.Id == Path.GetFileNameWithoutExtension(metadataPath)
@@ -224,13 +231,18 @@ public class FixtureRuleTests
         var found = new List<string>();
         foreach (var fixture in fixtures)
         {
-            var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(fixture.SourcePath), path: fixture.SourcePath, cancellationToken: cancellation);
-            var model = CSharpCompilation.Create("fixture", [tree], references).GetSemanticModel(tree);
-            found.AddRange(tree.GetRoot(cancellation).DescendantNodes()
-                .Where(node => model.GetConstantValue(node, cancellation) is { HasValue: true, Value: string text } && text.Contains('\r')
-                    || model.GetConstantValue(node, cancellation) is { HasValue: true, Value: '\r' }
-                    || node is InterpolatedStringTextSyntax part && part.TextToken.ValueText.Contains('\r'))
-                .Select(node => $"{fixture.Id}, line {node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: {node}"));
+            SyntaxTree[] trees = [.. ManagedOracle.Sources(fixture.SourcePath)
+                .Select(f => CSharpSyntaxTree.ParseText(File.ReadAllText(f), path: f, cancellationToken: cancellation))];
+            var compilation = CSharpCompilation.Create("fixture", trees, references);
+            foreach (var tree in trees)
+            {
+                var model = compilation.GetSemanticModel(tree);
+                found.AddRange(tree.GetRoot(cancellation).DescendantNodes()
+                    .Where(node => model.GetConstantValue(node, cancellation) is { HasValue: true, Value: string text } && text.Contains('\r')
+                        || model.GetConstantValue(node, cancellation) is { HasValue: true, Value: '\r' }
+                        || node is InterpolatedStringTextSyntax part && part.TextToken.ValueText.Contains('\r'))
+                    .Select(node => $"{fixture.Id}, line {node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: {node}"));
+            }
 
             using var metadata = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(fixture.SourcePath, ".json")));
             if (metadata.RootElement.TryGetProperty("expectedOutput", out var output)
@@ -278,6 +290,11 @@ public class NegativeFixtureTests
         Assert.NotEmpty(errors);
         Assert.All(errors, e => Assert.Equal(fixture.Diagnostic, e.Code));
         Assert.Equal(fixture.DiagnosticLine, errors[0].StartLine ?? 0);
+        if (Directory.Exists(fixture.SourcePath))
+        {
+            Assert.Equal(fixture.DiagnosticFile, Path.GetRelativePath(fixture.SourcePath, errors[0].File!).Replace('\\', '/'));
+        }
+
         if (fixture.Diagnostic == "SS100")
         {
             // SS100 covers every unsupported construct, so the code alone does not prove the reason.

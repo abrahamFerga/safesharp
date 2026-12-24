@@ -1,0 +1,10 @@
+{
+  "id": "files_two_entry_points",
+  "stage": "M7",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "expectedReason": "a program has one entry point",
+  "diagnostic": "CS0017",
+  "diagnosticFile": "A.cs",
+  "diagnosticLine": 1
+}

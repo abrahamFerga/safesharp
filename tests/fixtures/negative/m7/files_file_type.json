@@ -1,0 +1,11 @@
+{
+  "id": "files_file_type",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "expectedReason": "types that only one file can see are not supported",
+  "diagnostic": "SS100",
+  "diagnosticFile": "A.cs",
+  "diagnosticLine": 1,
+  "diagnosticConstruct": "class modifier 'file'"
+}

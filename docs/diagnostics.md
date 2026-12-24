@@ -5,8 +5,8 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | Code | Meaning | Exit code |
 | --- | --- | --- |
 | CSxxxx | Reported by the official C# compiler. Errors reject the program; warnings do not. | 1 (errors) |
-| SS001 | The source file cannot be read. | 3 |
-| SS002 | The source file is not valid UTF-8, or UTF-16 with a byte order mark. | 1 |
+| SS001 | A source file cannot be read. A folder has no source file, or has a link to a folder in it, see [ADR-0032](decisions/ADR-0032-several-files.md). | 3 |
+| SS002 | A source file is not valid UTF-8, or UTF-16 with a byte order mark. | 1 |
 | SS100 | Valid C# that is outside the supported subset. | 1 |
 | SS101 | The entry point is not `static int Main()` or `static void Main()` in a class named `Program`. | 1 |
 | SS103 | The program exceeds a size limit: 250 nested syntax levels, 5 arrays inside each other in one type that the source writes, 1,024 fields in a type including those of structs inside it, 1,024 parameters per method, 1,000 combinations of type arguments in the native program, in one generic method that is checked on its own or in the keys of a collection, or 1,000 types inside the type arguments of one type or method. | 1 |

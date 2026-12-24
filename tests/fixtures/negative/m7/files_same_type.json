@@ -1,0 +1,10 @@
+{
+  "id": "files_same_type",
+  "stage": "M7",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "expectedReason": "all files are one compilation",
+  "diagnostic": "CS0101",
+  "diagnosticFile": "Program.cs",
+  "diagnosticLine": 1
+}

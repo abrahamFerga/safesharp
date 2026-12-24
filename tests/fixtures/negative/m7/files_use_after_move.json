@@ -1,0 +1,10 @@
+{
+  "id": "files_use_after_move",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "expectedReason": "an error of the ownership analysis is in the file with the code, not in the one with the entry point",
+  "diagnostic": "SS200",
+  "diagnosticFile": "Second.cs",
+  "diagnosticLine": 10
+}

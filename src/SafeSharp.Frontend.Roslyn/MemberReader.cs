@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace SafeSharp.Frontend.Roslyn;
 
 /// <summary>Finds the code of every member of the types of a program that passed the syntax allowlist.</summary>
-internal sealed class MemberReader(SemanticModel model)
+internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel> models)
 {
     /// <summary>In source order, with the accessors of a property in place of the property.</summary>
     public ImmutableArray<MethodBody> Read(IEnumerable<INamedTypeSymbol> types)
@@ -43,7 +43,7 @@ internal sealed class MemberReader(SemanticModel model)
     private IBlockOperation? ReadBody(IMethodSymbol method)
     {
         var syntax = method.DeclaringSyntaxReferences[0].GetSyntax();
-        return model.GetOperation(syntax) switch
+        return models[syntax.SyntaxTree].GetOperation(syntax) switch
         {
             IMethodBodyBaseOperation body => body.BlockBody ?? body.ExpressionBody,
             IBlockOperation body => body, // The expression of a property without accessors.
@@ -59,7 +59,7 @@ internal sealed class MemberReader(SemanticModel model)
         {
             if (SubsetTypes.InitializerOf(field.AssociatedSymbol ?? field) is { } syntax)
             {
-                var initializer = model.GetOperation(syntax) as ISymbolInitializerOperation
+                var initializer = models[syntax.SyntaxTree].GetOperation(syntax) as ISymbolInitializerOperation
                     ?? throw new InvalidOperationException($"No operation tree for the initializer of '{field.Name}'.");
                 initializers.Add((field, initializer.Value));
             }

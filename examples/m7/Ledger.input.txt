@@ -1,0 +1,12 @@
+open ann
+open bob
+pay ann bob 2505
+show
+pay bob  eve 1
+pay ann bob 99999
+pay ann bob x1
+open ann
+
+close bob
+pay ann ann 5
+show

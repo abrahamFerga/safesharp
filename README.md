@@ -110,6 +110,7 @@ $safesharp = "src/SafeSharp.Cli/bin/Debug/net11.0/safesharp.exe"
 & artifacts/sum.exe; $LASTEXITCODE   # 55
 & $safesharp build examples/m5/Calculator.cs -o artifacts/calculator.exe --opt 3
 "1 + 2 * 3" | & artifacts/calculator.exe
+& $safesharp build examples/m7/Ledger -o artifacts/ledger.exe --opt 3   # a folder: a program of several files
 ~~~
 
 The output directory must exist. [docs/contracts.md](docs/contracts.md) describes the output of `contracts`.

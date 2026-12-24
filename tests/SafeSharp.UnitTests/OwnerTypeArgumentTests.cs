@@ -556,7 +556,7 @@ public class OwnerTypeArgumentTests
         var tree = CSharpProgram.Parse(SourceText.From(types), "p.cs");
         var compilation = CSharpProgram.Create(tree);
         var sink = new DiagnosticSink("p.cs");
-        var valid = SubsetValidation.Run(compilation, tree, sink)!;
+        var valid = SubsetValidation.Run(compilation, [tree], sink)!;
         return (compilation, new ProgramSymbols(compilation, valid.Types, valid.Bodies), sink);
     }
 
@@ -579,7 +579,7 @@ public class OwnerTypeArgumentTests
             var tree = CSharpProgram.Parse(SourceText.From("static class Program { static void F<T>(T x) { } static void Main() { } }"), "p.cs");
             var compilation = CSharpProgram.Create(tree);
             var sink = new DiagnosticSink("p.cs");
-            var valid = SubsetValidation.Run(compilation, tree, sink)!;
+            var valid = SubsetValidation.Run(compilation, [tree], sink)!;
             var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
             symbols.GetMethod(ProgramSymbols.Construct(valid.Bodies.Single(b => b.Symbol.Name == "F").Symbol, [ArrayOfArrays(compilation, depth)]));
             long before = GC.GetAllocatedBytesForCurrentThread();
@@ -663,7 +663,7 @@ public class OwnerTypeArgumentTests
         var tree = CSharpProgram.Parse(SourceText.From("static class Program { static void F<T>(T x) { } static void Main() { F(1); } }"), "p.cs");
         var compilation = CSharpProgram.Create(tree);
         var sink = new DiagnosticSink("p.cs");
-        var valid = SubsetValidation.Run(compilation, tree, sink)!;
+        var valid = SubsetValidation.Run(compilation, [tree], sink)!;
         var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
         var definition = valid.Bodies.Single(b => b.Symbol.Name == "F").Symbol;
         var instance = symbols.GetMethod(definition.Construct(compilation.GetSpecialType(SpecialType.System_Int32)));

@@ -4,7 +4,7 @@ namespace SafeSharp.Cli;
 /// What the output path may name (ADR-0015, "Invariants"). Publishing writes the output to a temporary file next to the
 /// path and renames it over the path. On Linux that rename replaces a file of any type except a directory, so a FIFO,
 /// a socket or a device would become a regular file. So the path must name a regular file or nothing, and on Linux,
-/// where a rename also replaces an open file, it must not name the source. <see cref="Check"/> says what each
+/// where a rename also replaces an open file, it must not name a source. <see cref="Check"/> says what each
 /// host did.
 /// </summary>
 internal static class OutputPath
@@ -15,7 +15,7 @@ internal static class OutputPath
     /// Refuses an output path that the rename must not replace. <see cref="CliApplication.Publish"/> calls this before the
     /// output is produced and again just before the rename; a change of the path after the second call is not detected.
     /// <list type="bullet">
-    /// <item>On Linux, a path whose existing file is the source (step 7). <c>stat</c> of the path, which follows every
+    /// <item>On Linux, a path whose existing file is one of the sources (step 7). <c>stat</c> of the path, which follows every
     /// symbolic link in it, gives the device and inode of the open source, or of the file that the source's path names
     /// now, which an editor may have saved by rename meanwhile. A symbolic link to the source's folder, a symbolic link to
     /// the source and a hard link are refused. On Windows the open source protects itself: it is open without write or
@@ -37,7 +37,7 @@ internal static class OutputPath
     /// On hosts other than Windows and Linux x64, <see cref="FileIdentity"/> fails closed.
     /// </summary>
     /// <exception cref="IOException">The path is refused, or cannot be checked.</exception>
-    public static void Check(string fullPath, FileStream source)
+    public static void Check(string fullPath, IReadOnlyList<FileStream> sources)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -54,9 +54,9 @@ internal static class OutputPath
             return;
         }
 
-        if (output.Identity == FileIdentity.OfHandle(source.SafeFileHandle) || output.Identity == FileIdentity.OfPath(source.Name))
+        if (sources.Any(s => output.Identity == FileIdentity.OfHandle(s.SafeFileHandle) || output.Identity == FileIdentity.OfPath(s.Name)))
         {
-            throw new IOException($"the output file '{fullPath}' is the source file");
+            throw new IOException($"the output file '{fullPath}' is {(sources.Count == 1 ? "the source file" : "one of the source files")}");
         }
 
         if (output.Type != FileType.Regular)

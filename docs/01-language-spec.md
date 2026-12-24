@@ -60,7 +60,7 @@ Use fixed C# language version (C# 15 since ADR-0020; C# 12 before), nullable ena
 The decisions have the reasons and details: [ADR-0008](decisions/ADR-0008-values-and-control-flow.md) to [ADR-0013](decisions/ADR-0013-generics.md). Everything that this section does not list is rejected.
 
 Program:
-- One file with namespaces, `using` directives, static classes, sealed classes, structs and enums. The entry point is `static int Main()` or `static void Main()` in a class named `Program`.
+- One file, since M7 also several, with namespaces, `using` directives, static classes, sealed classes, structs and enums. The entry point is `static int Main()` or `static void Main()` in a class named `Program`.
 
 Types:
 
@@ -165,6 +165,12 @@ Collections of objects, arrays and collections:
 - A discard `_ = a[i];`, and a call whose result is not used, only load the object, which stays where it is. This holds for every owner in a place, and for each value of a discarded conditional expression, such as `_ = c ? a[0] : a[1];`. A method with such a discard does not change its object.
 - A reference of a type without `?` to an element is rejected (SS212), because C# does not check for `null` there and a comparison proves nothing about an element. `ref C? r = ref a[i];` works.
 - Freeing the array frees its elements. The methods of `Array` for such arrays are not supported.
+
+### M7 programs of several files
+[ADR-0032](decisions/ADR-0032-several-files.md) has the rules and the reasons.
+
+- All files, and all folders with their files, that a command names are one program. A folder stands for the files that `dotnet build` compiles in it with default settings.
+- The order in which the files are named makes no difference. `using` directives belong to their file. `global using`, `partial` and `file` types are rejected (SS100).
 
 ### M7 strings that are created at run time
 [ADR-0027](decisions/ADR-0027-runtime-strings.md) has the rules, the reasons and the exact signatures of all members.

@@ -122,6 +122,10 @@ internal static class ManagedOracle
     public static string[] References => Directory.GetFiles(
         Path.Combine(Root, "packs", "Microsoft.NETCore.App.Ref", RuntimeVersion, "ref", "net11.0"), "*.dll");
 
+    /// <summary>The source files of a program: the file itself, or those of a folder (ADR-0032).</summary>
+    public static string[] Sources(string source) =>
+        Directory.Exists(source) ? [.. Directory.GetFiles(source, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal)] : [source];
+
     /// <summary>Compiles with the options that define the managed half of the language contract.</summary>
     public static ProcessResult Compile(string source, string output)
     {
@@ -130,7 +134,7 @@ internal static class ManagedOracle
             "exec", CompilerPath, "/nologo", "/noconfig", "/nostdlib+", "/langversion:15", "/nullable:enable", "/checked-",
             "/unsafe-", "/deterministic+", "/target:exe", $"/out:{output}",
             .. References.Select(r => $"/reference:{r}"),
-            source,
+            .. Sources(source),
         ];
         var result = ProcessRunner.Run(DotNet, options, TimeSpan.FromMinutes(2));
         if (result.Succeeded)
