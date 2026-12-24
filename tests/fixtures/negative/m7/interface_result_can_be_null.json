@@ -1,0 +1,9 @@
+{
+  "id": "interface_result_can_be_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 13,
+  "expectedReason": "the interface promises an object"
+}

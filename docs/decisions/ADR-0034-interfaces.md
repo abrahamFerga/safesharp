@@ -1,6 +1,6 @@
 # ADR-0034: Interfaces as constraints, with declared contracts
 
-Status: accepted on 2026-12-24 by the session that implements it, under the authority of [ADR-0029](ADR-0029-decisions-and-direction.md); the owner can reverse it. Not yet implemented. It is the first package after v0.1 ([ADR-0035](ADR-0035-apis-and-benchmarks.md)). It extends [ADR-0013](ADR-0013-generics.md) and [ADR-0021](ADR-0021-owners-as-type-arguments.md).
+Status: accepted on 2026-12-24 by the session that implements it, under the authority of [ADR-0029](ADR-0029-decisions-and-direction.md); the owner can reverse it. Implemented, except that `IDisposable` waits for ADR-0036. It is the first package after v0.1 ([ADR-0035](ADR-0035-apis-and-benchmarks.md)). It extends [ADR-0013](ADR-0013-generics.md) and [ADR-0021](ADR-0021-owners-as-type-arguments.md).
 
 ## Context
 Three things need interfaces: `using`, which C# allows on a class only with `IDisposable` (ADR-0036); the code of a thread, which must be a method called through an interface (ADR-0038); and generic code that does more with a `T` than store it, such as sorting objects.
@@ -28,17 +28,15 @@ What the declaration says, holds: `ref`, `in`, `out` and by-value parameters, an
 | | Rule | Checked against each implementation |
 | --- | --- | --- |
 | Changes its object | Yes, unless the method has `[Pure]` (`System.Diagnostics.Contracts`). A call borrows the object exclusively, with `[Pure]` shared. | An implementation of a `[Pure]` method that changes its object is an error (SS209). |
-| Result that is an object | The caller becomes its owner. An interface method never lends. | An implementation that lends its result is an error (SS208). |
+| Result that is an object | The caller becomes its owner. An interface method never lends. | An implementation that lends its result is an error (SS210). |
 | Can replace or take out | Any object that its caller can see. | Nothing to check. |
 
 - `[Pure]` belongs to .NET, needs no library of our own, and does nothing at run time. In a program it is allowed only on an interface method. A class needs none, because the compiler sees the body.
 - The last rule is the careful one: with `a.Use(b)` in the same statement, nothing that was loaded before can stay in use (SS202). A variable of its own helps. `[Pure]` does not change it, because a method that does not change its own object can still replace one behind a `ref` parameter.
 - The contracts that `safesharp contracts` prints include interfaces.
 
-### 4. `IComparable<T>` of .NET
-- A class or struct of the program can implement `IComparable<T>` for itself: `sealed class Person : IComparable<Person>` with `int CompareTo(Person? other)`.
-- In C# this parameter is passed by value. For an object that would move `other` into the comparison, and the list would lose it. **So a class cannot implement `IComparable<T>` usefully in SafeSharp**, and it is rejected for classes with a message that names section 5. For a struct, a comparison copies.
-- `where T : unmanaged, IComparable<T>` accepts the integers, `char`, `bool` and such structs. `CompareTo` of these types gives -1, 0 or 1 or the difference, exactly as .NET does for each type. `float` and `double` order NaN first, as in .NET. `string` is not `unmanaged`, and its `CompareTo` depends on the culture.
+### 4. `IComparable<T>` of .NET is not supported
+docs/DIRECTION.md expected it from this package. In C#, `CompareTo(T? other)` takes its argument by value. For an object that would move `other` into the comparison, and the list would lose it. For values it would work, but an interface of the program does the same without a second set of rules, and nothing needs it: `List<T>.Sort()` already sorts numbers.
 
 ### 5. Comparing objects
 An interface of the program with `in` does what `IComparable<T>` cannot:
@@ -47,14 +45,19 @@ An interface of the program with `in` does what `IComparable<T>` cannot:
 interface IOrder<T> { [Pure] bool IsBefore(in T a, in T b); }
 ~~~
 
-A sort that takes objects and such an order is a generic method of the program or a later member of `SafeSharp.Core`; `List<T>.Sort()` stays for values. .NET's `Sort` is not stable, and which of two equal objects comes first can be seen. A sort of our own is the same source on both targets, so the question does not arise.
+A sort that takes objects and such an order is a generic method of the program. It can become a member of `SafeSharp.Core` when a program needs it. .NET's `Sort` is not stable, and which of two equal objects comes first can be seen. A sort of our own is the same source on both targets, so the question does not arise. Keys of a program's own classes are not supported either; a key is still a value or a string.
 
 ### 6. `IDisposable`
 ADR-0036 decides which classes can implement it and what `using` means. Until then it is rejected like every other interface of .NET.
 
+### 7. Null
+- A type argument for a parameter with an interface cannot be nullable (SS100), because generic code calls the methods without a test. C# only warns.
+- An implementation must agree with the interface on what can be null, and a type argument must implement the interface with the same type arguments as the constraint says, including their `?` (SS212). C# only warns about both.
+
 ## Representation
 - MIR does not change. The frontend finds the method that implements the interface method when it lowers generic code for a set of type arguments, and emits a direct call.
 - Generic code is checked on its own as well, with a `T` that stands for any type (ADR-0021). For this, each interface method is a method without a body that has the contract of section 3.
+- The effects of generic code are inferred for each set of type parameters that stand for objects, as far as the program uses it (ADR-0021). A method that is called through an interface is named by no operation, so for a generic type that implements one they are inferred for all sets. Such a type can have 6 type parameters without `unmanaged` (SS103).
 - The verifiers need nothing new: they see the direct calls.
 
 ## Alternatives
@@ -68,4 +71,4 @@ ADR-0036 decides which classes can implement it and what `using` means. Until th
 - A method that returns a part of its object cannot be in an interface.
 
 ## Test coverage
-Differential fixtures for each form with classes, structs and values; negative fixtures for each rejection of sections 1 to 4 and for each check of section 3; Rust versions with traits as the judge of the ownership verdicts; random programs. An independent review.
+The fixtures `interface_*`: differential ones with classes, structs, generic types that implement interfaces and structs behind `in` and `readonly`; negative ones for each rejection and for each check of section 3, seven of them with a Rust version that uses traits. `ContractTests` has the printed contracts.

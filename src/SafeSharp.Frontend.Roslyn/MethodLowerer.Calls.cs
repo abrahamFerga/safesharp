@@ -43,15 +43,22 @@ internal sealed partial class MethodLowerer
         }
 
         var method = _arguments.Apply(target);
+        ITypeSymbol? type = null;
+        if (MethodEffects.IsDeclaration(method))
+        {
+            type = _arguments.Apply(instance!.Type!).WithNullableAnnotation(NullableAnnotation.None);
+            method = ProgramSymbols.FindImplementation(method, type);
+        }
+
         Place? receiver = instance is null ? null : LowerReceiver(instance, method, arguments);
         var values = LowerArguments(arguments, method);
         EndGuards(mark);
         if (receiver is { } place)
         {
-            values = values.Insert(0, BorrowReceiver(place, method, instance!, lendsExclusively));
+            values = values.Insert(0, BorrowReceiver(place, method, instance!, lendsExclusively, type));
         }
 
-        var result = Call(operation, method, values, lendsExclusively);
+        var result = Call(operation, method, values, lendsExclusively, type);
         if (!keepsTemporaries)
         {
             EndTemporaries(mark);
@@ -155,12 +162,14 @@ internal sealed partial class MethodLowerer
         Call(access.Instance, accessor, [BorrowReceiver(access.Object, accessor, access.Instance), .. access.Arguments, .. assigned]);
 
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
-    private MirOperand? Call(IOperation operation, IMethodSymbol method, ImmutableArray<MirOperand> arguments, bool lendsExclusively = false)
+    /// <param name="receiver">For a method of an interface: the type of the object or struct.</param>
+    private MirOperand? Call(IOperation operation, IMethodSymbol method, ImmutableArray<MirOperand> arguments, bool lendsExclusively = false, ITypeSymbol? receiver = null)
     {
         var returnType = ReturnTypeOf(_symbols, method, lendsExclusively);
         Place? destination = returnType == MirType.Void ? null : NewTemporary(returnType);
+        var id = MethodEffects.IsDeclaration(method) ? _symbols.GetDeclaration(method, receiver!) : _symbols.GetMethod(method, lendsExclusively);
         var next = NewBlock();
-        Terminate(new MirTerminator.Call(_symbols.GetMethod(method, lendsExclusively), arguments, destination, next.Id, SpanOf(operation)));
+        Terminate(new MirTerminator.Call(id, arguments, destination, next.Id, SpanOf(operation)));
         _current = next;
         return destination is { } place ? Read(place, returnType) : null;
     }
@@ -189,7 +198,8 @@ internal sealed partial class MethodLowerer
     }
 
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
-    private MirOperand BorrowReceiver(Place receiver, IMethodSymbol method, IOperation instance, bool lendsExclusively = false)
+    /// <param name="type">For a method of an interface: the type of the object or struct.</param>
+    private MirOperand BorrowReceiver(Place receiver, IMethodSymbol method, IOperation instance, bool lendsExclusively = false, ITypeSymbol? type = null)
     {
         bool isExclusive = _symbols.Effects.IsExclusive(method) || _symbols.LendsExclusively(method, lendsExclusively);
         if (isExclusive)
@@ -197,8 +207,8 @@ internal sealed partial class MethodLowerer
             RequireWritable(receiver, instance);
         }
 
-        var type = TypeOfThis(_symbols, method, isExclusive);
-        return Evaluate(type, new MirRvalue.Borrow(receiver, isExclusive, IsLent: type.IsLent), SpanOf(instance));
+        var reference = TypeOfThis(_symbols, MethodEffects.IsDeclaration(method) ? type! : method.ContainingType, isExclusive);
+        return Evaluate(reference, new MirRvalue.Borrow(receiver, isExclusive, IsLent: reference.IsLent), SpanOf(instance));
     }
 
     /// <summary>

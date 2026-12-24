@@ -1,0 +1,9 @@
+{
+  "id": "interface_constraint_of_dotnet",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 16,
+  "expectedReason": "CompareTo takes its argument by value, which moves an object"
+}

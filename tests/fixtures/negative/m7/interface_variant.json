@@ -1,0 +1,9 @@
+{
+  "id": "interface_variant",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "expectedReason": "without conversions between interfaces, variance does nothing"
+}

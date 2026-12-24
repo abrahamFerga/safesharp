@@ -223,10 +223,10 @@ public class OwnerTypeArgumentTests
 
     /// <summary>Not where it is used, which would hide the reason.</summary>
     [Theory]
-    [InlineData("struct P<T> { public int A; public static P<T> Make() { P<T> p = default; return p; } }", "type parameter 'T' of a struct without exactly the constraint 'unmanaged'")]
-    [InlineData("sealed class P<T> where T : notnull { public static P<T> Make() => new P<T>(); }", "type parameter 'T' with a constraint other than 'unmanaged'")]
-    [InlineData("static class P { static Box<Box<T>>? Make<T>(T x) where T : notnull => null; }", "type parameter 'T' with a constraint other than 'unmanaged'")]
-    [InlineData("static class P { static int Make<T>(T x) where T : notnull => new System.Collections.Generic.List<T>().Count; }", "type parameter 'T' with a constraint other than 'unmanaged'")]
+    [InlineData("struct P<T> { public int A; public static P<T> Make() { P<T> p = default; return p; } }", "type parameter 'T' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program")]
+    [InlineData("sealed class P<T> where T : notnull { public static P<T> Make() => new P<T>(); }", "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program")]
+    [InlineData("static class P { static Box<Box<T>>? Make<T>(T x) where T : notnull => null; }", "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program")]
+    [InlineData("static class P { static int Make<T>(T x) where T : notnull => new System.Collections.Generic.List<T>().Count; }", "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program")]
     public void A_type_parameter_is_rejected_where_it_is_declared(string type, string message)
     {
         var errors = Errors(Compile("return 0;", types: type));

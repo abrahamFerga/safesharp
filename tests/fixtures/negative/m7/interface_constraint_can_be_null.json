@@ -1,0 +1,9 @@
+{
+  "id": "interface_constraint_can_be_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "expectedReason": "generic code calls the method without a test for null"
+}

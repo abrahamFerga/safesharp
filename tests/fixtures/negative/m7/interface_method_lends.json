@@ -1,0 +1,10 @@
+{
+  "id": "interface_method_lends",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "the caller of an interface method becomes the owner of the result"
+}

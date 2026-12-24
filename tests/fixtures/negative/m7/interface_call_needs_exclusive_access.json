@@ -1,0 +1,10 @@
+{
+  "id": "interface_call_needs_exclusive_access",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 16,
+  "rustExpected": "reject",
+  "expectedReason": "without Pure, the method can change its object"
+}

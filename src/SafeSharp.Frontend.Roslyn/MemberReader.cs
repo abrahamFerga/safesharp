@@ -20,7 +20,11 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
                 bool isConstructor = method.MethodKind == MethodKind.Constructor;
                 if (!method.IsImplicitlyDeclared)
                 {
-                    if (ReadBody(method) is { } body)
+                    if (type.TypeKind == TypeKind.Interface)
+                    {
+                        bodies.Add(new MethodBody(method, Body: null, []));
+                    }
+                    else if (ReadBody(method) is { } body)
                     {
                         bodies.Add(new MethodBody(method, body, isConstructor ? initializers : []));
                     }

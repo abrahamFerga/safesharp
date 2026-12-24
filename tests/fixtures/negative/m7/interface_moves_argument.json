@@ -1,0 +1,10 @@
+{
+  "id": "interface_moves_argument",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 12,
+  "rustExpected": "reject",
+  "expectedReason": "the first call takes the object"
+}

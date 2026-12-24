@@ -1,0 +1,9 @@
+{
+  "id": "interface_nullable_argument_of_class",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 21,
+  "expectedReason": "generic code calls the method without a test for null"
+}

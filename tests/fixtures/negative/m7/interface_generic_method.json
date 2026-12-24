@@ -1,0 +1,9 @@
+{
+  "id": "interface_generic_method",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "expectedReason": "the contract would have to hold for every type argument"
+}

@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 3,
-  "diagnosticConstruct": "C# syntax 'AttributeList'",
+  "diagnosticConstruct": "an attribute other than '[Pure]' on a method of an interface",
   "expectedReason": "attributes are never silently ignored"
 }

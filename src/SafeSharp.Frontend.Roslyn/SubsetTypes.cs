@@ -35,8 +35,7 @@ internal static class SubsetTypes
             IsRefLikeType: false,
             IsFileLocal: false,
             ContainingType: null,
-            AllInterfaces.IsEmpty: true,
-        } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
+        } && HasSupportedInterfaces(type) && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
 
     /// <summary>
     /// A KeyValuePair with a string as its key or value, see ADR-0033. It is copied like a struct. It has no value to start with, because
@@ -144,8 +143,61 @@ internal static class SubsetTypes
             IsFileLocal: false,
             ContainingType: null,
             BaseType.SpecialType: SpecialType.System_Object,
-            AllInterfaces.IsEmpty: true,
-        } && IsDeclaredHere(type) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
+        } && HasSupportedInterfaces(type) && IsDeclaredHere(type) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
+
+    /// <summary>An interface of the program. It is a constraint and never the type of a value, see ADR-0034.</summary>
+    public static bool IsInterface(ITypeSymbol? type) => HasFormOfInterface(type) && FindUnsupportedArgument((INamedTypeSymbol)type!) is null;
+
+    /// <summary>
+    /// Without a look at the type arguments. A type can be one for its own interface, and whether it is supported would depend on
+    /// itself. <see cref="IsInterface"/> is checked where the source names the interface.
+    /// </summary>
+    private static bool HasFormOfInterface(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Interface, IsFileLocal: false, ContainingType: null, AllInterfaces.IsEmpty: true } && IsDeclaredHere(type);
+
+    /// <summary>A union implements the interface <c>IUnion</c>, which has nothing to do with this.</summary>
+    private static bool HasSupportedInterfaces(ITypeSymbol type) => type is INamedTypeSymbol { IsUnion: false } && type.AllInterfaces.All(HasFormOfInterface);
+
+    /// <summary>
+    /// Whether a type parameter has no constraint for a type but interfaces of the program. The operation validator checks their type
+    /// arguments, which can contain the type parameter.
+    /// </summary>
+    private static bool HasOnlyInterfaces(ITypeParameterSymbol parameter) => parameter.ConstraintNullableAnnotations.All(a => a != NullableAnnotation.Annotated)
+        && parameter.ConstraintTypes.All(HasFormOfInterface);
+
+    /// <summary>
+    /// The first type argument that implements an interface with other nulls than the constraint says, as in <c>IMaker&lt;Person?&gt;</c>
+    /// for <c>IMaker&lt;Person&gt;</c>, with that constraint. The official compiler only warns, and generic code would get null as an object.
+    /// </summary>
+    public static (ITypeSymbol Argument, ITypeSymbol Constraint)? FindOtherConstraint(Compilation compilation, ISymbol generic)
+    {
+        var (arguments, parameters, given) = generic switch
+        {
+            IMethodSymbol method => (new TypeArguments(compilation, method), method.OriginalDefinition.TypeParameters, method.TypeArguments),
+            INamedTypeSymbol type => (new TypeArguments(compilation, type), type.OriginalDefinition.TypeParameters, type.TypeArguments),
+            _ => throw new ArgumentException($"'{generic}' is not generic.", nameof(generic)),
+        };
+        foreach (var (parameter, argument) in parameters.Zip(given))
+        {
+            var implemented = argument is ITypeParameterSymbol other ? other.ConstraintTypes : ImmutableArray<ITypeSymbol>.CastUp(argument.AllInterfaces);
+            foreach (var constraint in parameter.ConstraintTypes.Select(arguments.Apply))
+            {
+                if (!implemented.Contains(constraint, InstanceComparer.Instance))
+                {
+                    return (argument, constraint);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The first type argument that can be null although its type parameter has an interface as a constraint, or null. Generic code
+    /// calls the methods of the interface on it without a test. The official compiler only warns.
+    /// </summary>
+    public static ITypeSymbol? FindNullableArgument(ImmutableArray<ITypeParameterSymbol> parameters, ImmutableArray<ITypeSymbol> arguments) =>
+        parameters.Zip(arguments).FirstOrDefault(p => !p.First.ConstraintTypes.IsEmpty && CanBeNull(p.Second)).Second;
 
     /// <summary>
     /// What a type parameter can stand for: a value, an object, an array, or another type parameter, see ADR-0021. For an
@@ -160,7 +212,7 @@ internal static class SubsetTypes
     /// </summary>
     public static ITypeSymbol? FindUnsupportedArgument(INamedTypeSymbol type) => type.TypeParameters.Zip(type.TypeArguments)
         .FirstOrDefault(p => (type.IsUnion && ContainsText(p.Second)) || !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) : IsTypeArgument(p.Second)))
-        .Second;
+        .Second ?? FindNullableArgument(type.TypeParameters, type.TypeArguments);
 
     /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026, or of strings, see ADR-0027.</summary>
     public static bool IsArray(ITypeSymbol? type) =>
@@ -205,10 +257,9 @@ internal static class SubsetTypes
     public static bool IsValueParameter(ITypeSymbol? type) => type is ITypeParameterSymbol
     {
         HasUnmanagedTypeConstraint: true,
-        ConstraintTypes.IsEmpty: true,
         HasConstructorConstraint: false,
         Variance: VarianceKind.None,
-    };
+    } parameter && HasOnlyInterfaces(parameter);
 
     /// <summary>A struct can only contain values, also in the library if a program uses it.</summary>
     public static bool IsSupportedParameter(ITypeParameterSymbol parameter) => IsValueParameter(parameter)
@@ -257,7 +308,7 @@ internal static class SubsetTypes
         return false;
     }
 
-    /// <summary>A type parameter that can stand for every supported type, see ADR-0021.</summary>
+    /// <summary>A type parameter that can stand for every supported type, or for every one that implements some interfaces, see ADR-0021 and ADR-0034.</summary>
     public static bool IsOwnerParameter(ITypeSymbol? type) => type is ITypeParameterSymbol
     {
         HasUnmanagedTypeConstraint: false,
@@ -266,9 +317,8 @@ internal static class SubsetTypes
         HasNotNullConstraint: false,
         HasConstructorConstraint: false,
         AllowsRefLikeType: false,
-        ConstraintTypes.IsEmpty: true,
         Variance: VarianceKind.None,
-    };
+    } parameter && HasOnlyInterfaces(parameter);
 
     /// <summary>
     /// A type parameter that can stand for objects, in the library. Some of its members are only for values, and C# has no

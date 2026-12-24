@@ -1,0 +1,9 @@
+{
+  "id": "interface_with_many_type_parameters",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS103",
+  "diagnosticLine": 6,
+  "expectedReason": "the effects are inferred for each set of type parameters that stand for objects"
+}

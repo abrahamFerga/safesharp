@@ -1,0 +1,9 @@
+{
+  "id": "interface_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 15,
+  "expectedReason": "an interface is no type of a value, so nothing is boxed"
+}

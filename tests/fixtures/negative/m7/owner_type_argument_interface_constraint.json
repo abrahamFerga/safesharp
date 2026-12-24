@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 3,
-  "diagnosticConstruct": "type parameter 'T' with a constraint other than 'unmanaged'",
+  "diagnosticConstruct": "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program",
   "expectedReason": "a type parameter has either the constraint unmanaged or none, not System.IDisposable"
 }

@@ -1,0 +1,9 @@
+{
+  "id": "interface_default_body",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "expectedReason": "a type that does not implement it would only have it through a boxed value"
+}

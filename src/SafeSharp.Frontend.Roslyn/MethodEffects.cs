@@ -122,8 +122,26 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         }
     }
 
+    /// <summary><c>System.Diagnostics.Contracts.PureAttribute</c>.</summary>
+    public static bool IsPure(ITypeSymbol? attribute) => attribute?.ToDisplayString() == "System.Diagnostics.Contracts.PureAttribute";
+
+    /// <summary>
+    /// Whether the method belongs to an interface. There is no code to look at, so its declaration says what every implementation
+    /// keeps to, and callers rely on no more than that, see ADR-0034.
+    /// </summary>
+    public static bool IsDeclaration(IMethodSymbol method) => method.ContainingType.TypeKind == TypeKind.Interface;
+
     private void FindDirectEffects(Propagation exclusive, ReplacedOwners.Propagation replacing)
     {
+        if (IsDeclaration(_method))
+        {
+            replacing.AddAny(this);
+            if (!_method.GetAttributes().Any(a => IsPure(a.AttributeClass)))
+            {
+                exclusive.Add(this);
+            }
+        }
+
         bool isConstructor = _method.MethodKind == MethodKind.Constructor;
         foreach (var operation in _operations)
         {

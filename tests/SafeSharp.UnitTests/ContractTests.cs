@@ -400,6 +400,69 @@ public class ContractTests
             """, ContractGoldens.Difference(expected, actual));
     }
 
+    [Fact]
+    public void Prints_the_declared_contracts_of_interfaces()
+    {
+        const string source = """
+            using System.Diagnostics.Contracts;
+
+            static class Program
+            {
+                static int Main() => 0;
+                static int Area<T>(in T shape) where T : IShape<int> => shape.Area();
+                static void Grow<T>(ref T shape) where T : IShape<int> { shape.Grow(1); }
+            }
+
+            interface IShape<T> where T : unmanaged
+            {
+                [Pure] int Area();
+                void Grow(T by);
+            }
+
+            sealed class Box<T> : IShape<int>
+            {
+                private int _side;
+                public int Area() => _side;
+                public void Grow(int by) { _side += by; }
+            }
+            """;
+
+        Assert.Equal("""
+            class Program
+
+              static int Main()
+
+              static int Area<T>(in T shape) where T : IShape<int>
+                if T is an object:
+                  borrows 'shape' shared
+                  can replace or take out any object
+
+              static void Grow<T>(ref T shape) where T : IShape<int>
+                if T is an object:
+                  borrows 'shape' exclusively
+                  can replace or take out any object
+
+            interface IShape<T> where T : unmanaged
+
+              int Area()
+                does not change its object
+                can replace or take out any object
+
+              void Grow(T by)
+                changes its object
+                can replace or take out any object
+
+            class Box<T>
+
+              int Area()
+                does not change its object
+
+              void Grow(int by)
+                changes its object
+
+            """, Print(source));
+    }
+
     private static string Print(string source)
     {
         var result = RoslynFrontend.Compile("p.cs", source);

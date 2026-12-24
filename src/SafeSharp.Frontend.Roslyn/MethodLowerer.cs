@@ -19,6 +19,9 @@ internal sealed partial class MethodLowerer
     private readonly ProgramSymbols _symbols;
     private readonly DiagnosticSink _sink;
     private readonly IMethodSymbol _method;
+
+    /// <summary>For a method of an interface: the type of its object or struct.</summary>
+    private readonly ITypeSymbol? _receiver;
     private readonly TypeArguments _arguments;
 
     /// <summary>What the code does with owners, with these type arguments.</summary>
@@ -68,9 +71,10 @@ internal sealed partial class MethodLowerer
     /// <summary>The temporaries of <see cref="_sharedResults"/> whose change is already reported where they were lent.</summary>
     private readonly HashSet<LocalId> _reportedResults = [];
 
-    private MethodLowerer(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively)
+    private MethodLowerer(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively, ITypeSymbol? receiver)
     {
         _method = method;
+        _receiver = receiver;
         _symbols = symbols;
         _sink = sink;
         _lendsExclusively = symbols.LendsExclusively(method, lendsExclusively);
@@ -88,8 +92,8 @@ internal sealed partial class MethodLowerer
         else if (!method.IsStatic)
         {
             // C# does not let a struct return a reference to itself, so its methods only borrow it for the call.
-            var type = TypeOfThis(symbols, method, symbols.Effects.IsExclusive(method) || _lendsExclusively);
-            _this = new Place(NewVariable(type, MirLocalKind.Parameter, "this", isScoped: method.ContainingType.IsValueType)).Referent();
+            var type = TypeOfThis(symbols, receiver ?? method.ContainingType, symbols.Effects.IsExclusive(method) || _lendsExclusively);
+            _this = new Place(NewVariable(type, MirLocalKind.Parameter, "this", isScoped: (receiver ?? method.ContainingType).IsValueType)).Referent();
         }
     }
 
@@ -116,9 +120,9 @@ internal sealed partial class MethodLowerer
     /// The type of <c>this</c>. A method of a class gets a reference to its object, so it can neither replace it nor give it
     /// away. A method of a struct gets one to the place of the struct, which C# can assign as a whole. See ADR-0025.
     /// </summary>
-    private static MirType TypeOfThis(ProgramSymbols symbols, IMethodSymbol method, bool isExclusive)
+    private static MirType TypeOfThis(ProgramSymbols symbols, ITypeSymbol container, bool isExclusive)
     {
-        var type = symbols.ToMirType(method.ContainingType);
+        var type = symbols.ToMirType(container);
         return MirType.Reference(type, isExclusive, isLent: type.IsOwner);
     }
 
@@ -126,7 +130,7 @@ internal sealed partial class MethodLowerer
     /// <param name="lendsExclusively">For a method that lends an object: whether this version lends it exclusively.</param>
     public static MirMethod Lower(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false)
     {
-        var lowerer = Start(method, symbols, sink, lendsExclusively);
+        var lowerer = Start(method, symbols, sink, lendsExclusively, receiver: null);
         var body = symbols.BodyOf(method);
         lowerer._exclusiveLentLocals = lowerer._effects.ExclusiveLentLocals(lowerer._lendsExclusively);
         int parameterCount = lowerer._locals.Count - 1;
@@ -154,17 +158,17 @@ internal sealed partial class MethodLowerer
     /// </summary>
     /// <param name="method">With type arguments, not type parameters.</param>
     /// <param name="lendsExclusively">For a method that lends an object: whether this version lends it exclusively.</param>
-    public static MirMethod Declare(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false)
+    public static MirMethod Declare(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false, ITypeSymbol? receiver = null)
     {
-        var lowerer = Start(method, symbols, sink, lendsExclusively);
+        var lowerer = Start(method, symbols, sink, lendsExclusively, receiver);
         lowerer.Terminate(new MirTerminator.Fail(MirFailure.InvalidArgument));
         return lowerer.Finish(parameterCount: lowerer._locals.Count - 1);
     }
 
     /// <summary>With a local for each parameter.</summary>
-    private static MethodLowerer Start(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively)
+    private static MethodLowerer Start(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively, ITypeSymbol? receiver)
     {
-        var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively);
+        var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively, receiver);
         foreach (var parameter in method.OriginalDefinition.Parameters)
         {
             bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out;
@@ -175,7 +179,7 @@ internal sealed partial class MethodLowerer
     }
 
     private MirMethod Finish(int parameterCount) => new(
-        _symbols.GetMethod(_method, _lendsExclusively),
+        _receiver is null ? _symbols.GetMethod(_method, _lendsExclusively) : _symbols.GetDeclaration(_method, _receiver),
         MethodName(),
         ReturnType,
         parameterCount,
@@ -214,7 +218,7 @@ internal sealed partial class MethodLowerer
 
         string arguments = _method.IsGenericMethod ? $"<{string.Join(",", _method.TypeArguments.Select(a => a.ToDisplayString()))}>" : "";
         string lending = !_symbols.HasBothWaysOfLending(_method) ? "" : _lendsExclusively ? " lending exclusively" : " lending shared";
-        return $"{ProgramSymbols.NameOf(_method.ContainingType)}.{_method.Name}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}";
+        return $"{(_receiver is null ? "" : $"{ProgramSymbols.NameOf(_receiver)} as ")}{ProgramSymbols.NameOf(_method.ContainingType)}.{_method.Name}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}";
     }
 
     private static InvalidOperationException Unexpected(string what) =>

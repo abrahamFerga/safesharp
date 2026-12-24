@@ -1,0 +1,9 @@
+{
+  "id": "interface_of_type_parameter_differs_in_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 22,
+  "expectedReason": "the keeper would get null as an object"
+}

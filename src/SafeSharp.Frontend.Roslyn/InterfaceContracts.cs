@@ -1,0 +1,55 @@
+using Microsoft.CodeAnalysis;
+using SafeSharp.IR;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+/// <summary>
+/// Checks that every method that implements one of an interface does only what the interface says, see ADR-0034. Generic code relies
+/// on that, because it does not know which method it calls.
+/// </summary>
+internal static class InterfaceContracts
+{
+    public static void Check(IEnumerable<INamedTypeSymbol> types, ProgramEffects effects, DiagnosticSink sink)
+    {
+        var known = effects.ByDefinition();
+        foreach (var type in types.Where(t => t.TypeKind is TypeKind.Class or TypeKind.Struct && !t.IsUnion))
+        {
+            foreach (var declaration in type.AllInterfaces.SelectMany(i => i.GetMembers().OfType<IMethodSymbol>()))
+            {
+                var method = type.FindImplementationForInterfaceMember(declaration) as IMethodSymbol
+                    ?? throw new InvalidOperationException($"'{type}' does not implement '{declaration}'.");
+                Check(declaration, method, [.. known[method].Select(e => e.Effects)], effects.IsExclusive(declaration.OriginalDefinition), sink);
+            }
+        }
+    }
+
+    private static void Check(IMethodSymbol declaration, IMethodSymbol method, MethodEffects[] effects, bool canChange, DiagnosticSink sink)
+    {
+        string name = declaration.OriginalDefinition.ToDisplayString();
+        if (!canChange && effects.Any(e => e.IsExclusive))
+        {
+            Error(DiagnosticCodes.SharedMutation, $"'{method.Name}' changes its object, but '{name}' is declared with '[Pure]'");
+        }
+
+        if (effects.Any(e => e.Lends))
+        {
+            Error(DiagnosticCodes.MoveOutOfBorrow, $"'{method.Name}' lends what it returns, but whoever calls '{name}' becomes its owner");
+        }
+
+        // The official compiler only warns if they differ in what can be null.
+        if (!HasSameNulls(declaration.ReturnType, method.ReturnType) || !declaration.Parameters.Zip(method.Parameters).All(p => HasSameNulls(p.First.Type, p.Second.Type)))
+        {
+            Error(DiagnosticCodes.MayBeNull, $"'{method.Name}' and '{name}' must agree on what can be null");
+        }
+
+        if (!declaration.Parameters.Zip(method.Parameters).All(p => p.First.RefKind == p.Second.RefKind && p.First.ScopedKind == p.Second.ScopedKind))
+        {
+            sink.Unsupported($"method '{method.Name}' with other kinds of parameters than '{name}'", method.Locations[0]);
+        }
+
+        void Error(string code, string message) => sink.Error(code, message, method.Locations[0]);
+    }
+
+    private static bool HasSameNulls(ITypeSymbol x, ITypeSymbol y) =>
+        InstanceComparer.Instance.Equals(x, y) && SubsetTypes.CanBeNull(x) == SubsetTypes.CanBeNull(y);
+}

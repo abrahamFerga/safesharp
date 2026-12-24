@@ -193,6 +193,12 @@ docs/STATUS.md is the summary. Its "Results" and "Independent review" and the im
 - The benchmark program runs on Linux, has Native AOT as a fourth side, and measures four more programs and the JSON tool. For that tool there is a Rust version, `programs/Json.rs`, which gives the expected output in 62 of the 63 cases with files; it does not take a lone carriage return for a line end.
 - Measured on af1884c on the cloud VM, see docs/benchmarks.md. In short: as fast as Rust and faster than .NET in calculations; about half as fast as .NET with collections and strings; on the JSON tool faster than CoreCLR, slower than Native AOT and Rust; the least memory and the smallest files. The laptop still has to measure for Windows.
 
+## ADR-0034: interfaces as constraints
+- `interface`, `where T : IShape` and `[Pure]`, for classes, structs and values, without boxing and without a table. The decision and the rules are in ADR-0034. `IComparable<T>` and keys of own classes, which docs/DIRECTION.md expected here, are left out for the reasons that it gives.
+- MIR, the analyses, the verifiers and the emitter did not change. New are `InterfaceContracts`, the effects of a method without a body, and the choice of the implementation where a call is lowered.
+- Found while testing: the effects of a generic class that is only used through an interface were missing (SS900). They are now inferred for all sets of type parameters.
+- 48 negative and 2 differential fixtures `interface_*`; rustc rejects the seven that have a Rust version with traits.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

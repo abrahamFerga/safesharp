@@ -1,0 +1,9 @@
+{
+  "id": "interface_static_abstract_method",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "expectedReason": "there is no object to find the type by"
+}

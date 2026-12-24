@@ -1,0 +1,9 @@
+{
+  "id": "interface_constraint_with_class",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "expectedReason": "a parameter without unmanaged is already treated like an object"
+}

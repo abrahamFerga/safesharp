@@ -149,6 +149,12 @@ public static class RoslynFrontend
         }
 
         var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
+        InterfaceContracts.Check(valid.Types, symbols.Effects, sink);
+        if (sink.HasErrors)
+        {
+            return null;
+        }
+
         return Lower(entryPoint, symbols, sink) is { } program
             ? (program, new ProgramContracts(symbols.Effects, valid.Types), entryPoint.Locations[0].SourceTree!.FilePath)
             : null;
@@ -308,7 +314,7 @@ public static class RoslynFrontend
         {
             while (methods.Count < symbols.Methods.Count)
             {
-                var (method, lendsExclusively, use) = symbols.Methods[methods.Count];
+                var (method, lendsExclusively, use, receiver) = symbols.Methods[methods.Count];
                 var own = sink.Empty();
                 if (use != InstanceUse.Native)
                 {
@@ -317,7 +323,7 @@ public static class RoslynFrontend
 
                 var id = new MethodId(methods.Count);
                 bool isComplete = symbols.IsWithinLimits(() => methods.Add(use == InstanceUse.Signature
-                    ? MethodLowerer.Declare(method, symbols, own, lendsExclusively)
+                    ? MethodLowerer.Declare(method, symbols, own, lendsExclusively, receiver)
                     : MethodLowerer.Lower(method, symbols, own, lendsExclusively)));
                 found.AddRange(own.ToSorted().Select(d => d with { Method = id }));
                 if (!isComplete)

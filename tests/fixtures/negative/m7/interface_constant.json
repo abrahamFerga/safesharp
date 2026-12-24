@@ -1,0 +1,9 @@
+{
+  "id": "interface_constant",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "expectedReason": "an interface only has methods"
+}

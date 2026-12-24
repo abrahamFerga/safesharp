@@ -23,6 +23,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.ClassDeclaration,
         SyntaxKind.StructDeclaration,
         SyntaxKind.UnionDeclaration,
+        SyntaxKind.InterfaceDeclaration,
+        SyntaxKind.AttributeList,
+        SyntaxKind.Attribute,
         SyntaxKind.EnumDeclaration,
         SyntaxKind.EnumMemberDeclaration,
         SyntaxKind.BaseList,
@@ -194,6 +197,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.StructKeyword,
         SyntaxKind.UnionKeyword,
         SyntaxKind.EnumKeyword,
+        SyntaxKind.InterfaceKeyword,
         SyntaxKind.WhereKeyword,
         SyntaxKind.GetKeyword,
         SyntaxKind.SetKeyword,
@@ -393,6 +397,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             StructDeclarationSyntax type => VisitType("struct", type, type.ParameterList, StructModifiers),
             UnionDeclarationSyntax type => VisitType("union", type, null, Accessibility),
             EnumDeclarationSyntax type => VisitType("enum", type, null, Accessibility),
+            InterfaceDeclarationSyntax type => VisitType("interface", type, null, Accessibility),
+            AttributeListSyntax attributes => VisitAttributes(attributes),
             MethodDeclarationSyntax method => VisitMethod(method),
             ConstructorDeclarationSyntax constructor => VisitConstructor(constructor),
             OperatorDeclarationSyntax @operator => VisitOperator(@operator),
@@ -453,13 +459,29 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
-        if (type is TypeDeclarationSyntax { BaseList: { } bases })
+        if (type is TypeDeclarationSyntax { BaseList: { } bases }
+            && (type is not (ClassDeclarationSyntax or StructDeclarationSyntax) || !bases.Types.All(b => SubsetTypes.IsInterface(model.GetTypeInfo(b.Type).Type))))
         {
-            Unsupported("base classes and interfaces", bases.GetLocation());
+            Unsupported(
+                type is InterfaceDeclarationSyntax ? "an interface that extends others" : "base classes and interfaces other than those of the program",
+                bases.GetLocation());
             return false;
         }
 
         return true;
+    }
+
+    /// <summary>The contract of an interface method, see ADR-0034. Everywhere else the compiler sees the code.</summary>
+    private bool VisitAttributes(AttributeListSyntax attributes)
+    {
+        if (attributes is { Target: null, Parent: MethodDeclarationSyntax { Parent: InterfaceDeclarationSyntax } }
+            && attributes.Attributes.All(a => a.ArgumentList is null && MethodEffects.IsPure(model.GetTypeInfo(a).Type)))
+        {
+            return true;
+        }
+
+        Unsupported("an attribute other than '[Pure]' on a method of an interface", attributes.GetLocation());
+        return false;
     }
 
     private bool VisitClass(ClassDeclarationSyntax type)
@@ -616,7 +638,19 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         // The type of a static method that is called is not the type of an expression, so nothing else looks at it.
         if (model.GetSymbolInfo(name).Symbol is INamedTypeSymbol program && SubsetTypes.IsDeclaredHere(program))
         {
-            if (IsSupportedInside(name.TypeArgumentList) && SubsetTypes.FindUnsupportedArgument(program) is { } argument && !SubsetTypes.HasUnsupportedParameter(argument))
+            if (!IsSupportedInside(name.TypeArgumentList))
+            {
+                return false;
+            }
+
+            if (SubsetTypes.FindUnsupportedArgument(program) is not { } argument)
+            {
+                if (SubsetTypes.FindOtherConstraint(model.Compilation, program) is { } different)
+                {
+                    sink.OtherConstraint(different, name.GetLocation());
+                }
+            }
+            else if (!SubsetTypes.HasUnsupportedParameter(argument))
             {
                 Unsupported($"type argument '{argument.ToDisplayString()}'", name.GetLocation());
             }

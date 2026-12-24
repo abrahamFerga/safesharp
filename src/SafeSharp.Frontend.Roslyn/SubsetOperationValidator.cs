@@ -23,6 +23,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <inheritdoc cref="MaxFields"/>
     public const int MaxParameters = 1_024;
 
+    /// <summary>
+    /// The effects of the methods of such a type are inferred for each set of type parameters that stand for objects, see
+    /// <see cref="ProgramEffects"/>.
+    /// </summary>
+    public const int MaxObjectParameters = 6;
+
     /// <summary>Checks a class, struct or enum, except for the bodies of its members.</summary>
     public void Validate(BaseTypeDeclarationSyntax syntax, INamedTypeSymbol type)
     {
@@ -36,7 +42,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             ValidateCases((UnionDeclarationSyntax)syntax, type);
         }
 
-        bool supported = type.TypeKind == TypeKind.Enum || SubsetTypes.IsStruct(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsClassOfProgram(type)
+        bool supported = type.TypeKind == TypeKind.Enum || SubsetTypes.IsInterface(type) || SubsetTypes.IsStruct(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsClassOfProgram(type)
             || (type is { IsStatic: true, TypeKind: TypeKind.Class, IsFileLocal: false } && SubsetTypes.IsDeclaredHere(type));
         if (!supported)
         {
@@ -48,6 +54,16 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         if (type.TypeKind == TypeKind.Enum)
         {
             return;
+        }
+
+        if (!type.AllInterfaces.IsEmpty)
+        {
+            CheckLimit(
+                $"type '{type.Name}', which implements an interface,",
+                type.TypeParameters.Count(SubsetTypes.IsOwnerParameter),
+                MaxObjectParameters,
+                "type parameters without 'unmanaged'",
+                syntax.Identifier);
         }
 
         // What C# generates for a union is only used by the operations on it.
@@ -70,6 +86,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             string? reason = member switch
             {
+                IMethodSymbol { MethodKind: not MethodKind.UserDefinedOperator } when type.TypeKind == TypeKind.Interface => null, // An accessor counts as its property.
+                _ when type.TypeKind == TypeKind.Interface => $"member '{member.Name}' of an interface; it can only have methods",
                 IFieldSymbol { AssociatedSymbol: IPropertySymbol } => null, // Checked as a property.
                 IFieldSymbol field => RejectField(field),
                 IPropertySymbol property => RejectProperty(property),
@@ -110,9 +128,18 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     public void Validate(IMethodSymbol method)
     {
         var location = method.Locations[0];
-        if (method is not
+        bool isDeclaration = method.ContainingType.TypeKind == TypeKind.Interface;
+        if (isDeclaration && method.MethodKind != MethodKind.Ordinary)
+        {
+            return; // Reported for the property.
+        }
+
+        if (isDeclaration && method is not { IsAbstract: true, IsStatic: false, IsGenericMethod: false, RefKind: RefKind.None })
+        {
+            Unsupported($"method '{method.Name}' of an interface in this form; it cannot be static or generic, have a body or return a reference", location);
+        }
+        else if (method is not
             {
-                IsAbstract: false,
                 IsVirtual: false,
                 IsAsync: false,
                 IsExtern: false,
@@ -121,6 +148,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 RefKind: RefKind.None or RefKind.Ref or RefKind.RefReadOnly,
                 PartialDefinitionPart: null,
             }
+            || (method.IsAbstract && !isDeclaration)
             || (method.IsOverride && !StandardLibrary.IsTextOf(method))
             || (method.MethodKind == MethodKind.Constructor && method.IsStatic)
             || (method.RefKind != RefKind.None && method.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet)))
@@ -209,12 +237,23 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         {
             Unsupported(
                 parameter.DeclaringType?.TypeKind == TypeKind.Struct
-                    ? $"type parameter '{parameter.Name}' of a struct without exactly the constraint 'unmanaged'"
-                    : $"type parameter '{parameter.Name}' with a constraint other than 'unmanaged'",
+                    ? $"type parameter '{parameter.Name}' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program"
+                    : $"type parameter '{parameter.Name}' with a constraint other than 'unmanaged' and interfaces of the program",
                 parameter.Locations[0]);
         }
 
-        return unsupported.Length == 0;
+        // An interface with its type arguments, which can be type parameters that are declared later.
+        bool isValid = unsupported.Length == 0;
+        foreach (var parameter in parameters.Except(unsupported))
+        {
+            foreach (var constraint in parameter.ConstraintTypes.Where(c => !SubsetTypes.IsInterface(c)))
+            {
+                Unsupported($"constraint '{constraint.ToDisplayString()}'", parameter.Locations[0]);
+                isValid = false;
+            }
+        }
+
+        return isValid;
     }
 
     private void Unsupported(string what, Location location) => sink.Unsupported(what, location);
@@ -741,13 +780,21 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
-        bool supported = (invocation is { IsVirtual: false } || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
+        bool isOfInterface = SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol;
+        bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && invocation.Arguments.Length == method.Parameters.Length;
         var argument = method.TypeArguments.FirstOrDefault(a => !SubsetTypes.IsTypeArgument(a))
+            ?? SubsetTypes.FindNullableArgument(method.TypeParameters, method.TypeArguments)
             ?? (SubsetTypes.IsDeclaredHere(method) ? SubsetTypes.FindUnsupportedArgument(method.ContainingType) : null);
+        if (supported && argument is null && SubsetTypes.FindOtherConstraint(compilation, method) is { } different)
+        {
+            sink.OtherConstraint(different, invocation.Syntax.GetLocation());
+            return null;
+        }
+
         return supported && argument is not null ? $"type argument '{argument.ToDisplayString()}'"
             : supported ? StandardLibrary.RejectElements(method) : $"this form of call to '{method.ToDisplayString()}'";
     }

@@ -23,7 +23,7 @@ internal sealed class ProgramEffects
         _bodies = bodies.ToDictionary(b => (ISymbol)b.Symbol, SymbolEqualityComparer.Default);
         foreach (var body in bodies)
         {
-            foreach (string owners in isLibrary ? AllOwners(body.Symbol) : [OwnersOf(body.Symbol, caller: null)])
+            foreach (string owners in isLibrary || IsCalledIndirectly(body.Symbol) ? AllOwners(body.Symbol) : [OwnersOf(body.Symbol, caller: null)])
             {
                 GetOrAdd(body, owners);
             }
@@ -112,6 +112,13 @@ internal sealed class ProgramEffects
             ? ""
             : string.Concat(method.ContainingType.TypeArguments.Concat(method.TypeArguments)
                 .Select(a => (caller is null ? SubsetTypes.IsOwner(a) : caller.IsOwner(a)) ? '1' : '0'));
+
+    /// <summary>
+    /// Whether generic code can call the method through an interface. Then no operation names the type with its type arguments, so all
+    /// sets are needed. There are few, see <see cref="SubsetOperationValidator.MaxObjectParameters"/>.
+    /// </summary>
+    private static bool IsCalledIndirectly(IMethodSymbol definition) =>
+        definition is { MethodKind: MethodKind.Ordinary, IsGenericMethod: false, ContainingType: { IsGenericType: true, IsUnion: false, AllInterfaces.IsEmpty: false } };
 
     private static IEnumerable<string> AllOwners(IMethodSymbol definition) => definition.ContainingType.TypeParameters.Concat(definition.TypeParameters)
         .Aggregate((IEnumerable<string>)[""], (all, parameter) => all.SelectMany<string, string>(o => SubsetTypes.IsOwner(parameter) ? [$"{o}0", $"{o}1"] : [$"{o}0"]));

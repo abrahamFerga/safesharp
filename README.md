@@ -18,7 +18,7 @@ An experimental compiler that turns a strict subset of standard C# into native e
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) has the complete list.
 
-Not supported yet: floating-point numbers as text, inheritance and interfaces, exceptions, delegates, threads, and most of the .NET library. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
+Not supported yet: floating-point numbers as text, inheritance, interfaces except as constraints of generic code, exceptions, delegates, threads, and most of the .NET library. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.

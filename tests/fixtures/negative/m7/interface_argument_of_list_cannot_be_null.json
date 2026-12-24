@@ -1,0 +1,9 @@
+{
+  "id": "interface_argument_of_list_cannot_be_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 15,
+  "expectedReason": "the list can contain null"
+}

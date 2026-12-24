@@ -1,0 +1,9 @@
+{
+  "id": "interface_argument_cannot_be_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 13,
+  "expectedReason": "the interface lets a caller pass null"
+}

@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 1,
-  "diagnosticConstruct": "type parameter 'T' of a struct without exactly the constraint 'unmanaged'",
+  "diagnosticConstruct": "type parameter 'T' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program",
   "expectedReason": "a struct can be copied, so it cannot contain an owner"
 }

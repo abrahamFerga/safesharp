@@ -69,6 +69,8 @@ internal sealed class ReplacedOwners
 
         public void Add(MethodEffects method, ITypeSymbol type) => _pending.Enqueue((method, type));
 
+        public void AddAny(MethodEffects method) => Get(method).IsAny = true;
+
         /// <param name="target">The callee as the caller refers to it.</param>
         /// <param name="known">What the callee replaces, if this is already known.</param>
         public void AddCall(MethodEffects caller, MethodEffects callee, IMethodSymbol target, ReplacedOwners? known)

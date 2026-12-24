@@ -53,6 +53,9 @@ Types and members are in source order. A type without methods and properties is 
 
 The compiler can be more careful than necessary. `can replace or take out` also has the types of what a called method replaces inside an object that belongs to the caller of that method alone, such as the array of a local `List<int>`.
 
+## Interfaces
+The methods of an interface have a contract as well. It is not inferred but follows from the declaration: `[Pure]` means `does not change its object`, and `can replace or take out any object` is always there ([ADR-0034](decisions/ADR-0034-interfaces.md)). Generic code that calls such a method has it too. For a method that implements one, the contract of its own code is printed.
+
 ## Generic code
 What a method does depends on whether a type parameter stands for an object or for a value: moving an object out of a place changes that place, and copying a value does not. The compiler infers the contract once for each such combination, not once for each type, so `List<Person>` and `List<int[]>` have the same one ([ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md)). The output has the same parts:
 

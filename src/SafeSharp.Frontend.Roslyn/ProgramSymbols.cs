@@ -22,7 +22,8 @@ internal enum InstanceUse
 /// <param name="LendsExclusively">
 /// For a method that lends an object: whether the caller can change it. The two are lowered separately, see ADR-0025.
 /// </param>
-internal readonly record struct MethodInstance(IMethodSymbol Method, bool LendsExclusively, InstanceUse Use);
+/// <param name="Receiver">For a method of an interface: the type of <c>this</c>, see <see cref="ProgramSymbols.GetDeclaration"/>.</param>
+internal readonly record struct MethodInstance(IMethodSymbol Method, bool LendsExclusively, InstanceUse Use, ITypeSymbol? Receiver = null);
 
 /// <summary>
 /// MIR identifiers of the types, fields and methods of one validated program. A generic type or method gets one
@@ -61,6 +62,9 @@ internal sealed class ProgramSymbols
     private readonly Dictionary<IMethodSymbol, MethodId> _exclusiveIds = new(InstanceComparer.Instance);
     private readonly List<MethodInstance> _methods = [];
 
+    /// <summary>The methods of interfaces, by the type parameter or the type for values on which they are called.</summary>
+    private readonly Dictionary<ITypeSymbol, Dictionary<IMethodSymbol, MethodId>> _declarations = new(SymbolEqualityComparer.Default);
+
     /// <summary>The generic methods of which something uses the version that lends exclusively.</summary>
     private readonly HashSet<IMethodSymbol> _lentExclusively = new(SymbolEqualityComparer.Default);
     private int _instances;
@@ -74,12 +78,12 @@ internal sealed class ProgramSymbols
         IsWithinLimits(() =>
         {
             // In source order, whether or not something uses them.
-            foreach (var type in types.Where(t => t is { IsGenericType: false, IsStatic: false, TypeKind: not TypeKind.Enum }))
+            foreach (var type in types.Where(t => t is { IsGenericType: false, IsStatic: false, TypeKind: not (TypeKind.Enum or TypeKind.Interface) }))
             {
                 ToMirType(type);
             }
 
-            foreach (var body in bodies.Where(b => b.Symbol is { IsGenericMethod: false, ContainingType.IsGenericType: false }))
+            foreach (var body in bodies.Where(b => !MethodEffects.IsDeclaration(b.Symbol) && b.Symbol is { IsGenericMethod: false, ContainingType.IsGenericType: false }))
             {
                 GetMethod(body.Symbol);
             }
@@ -197,6 +201,43 @@ internal sealed class ProgramSymbols
         return id;
     }
 
+    /// <summary>
+    /// What a call of an interface method calls: the method of the type that implements it, or the declaration itself if the type is
+    /// not known, in generic code that is only checked.
+    /// </summary>
+    /// <param name="method">With type arguments, not type parameters, except those that stand for themselves.</param>
+    /// <param name="receiver">The type of the object or struct.</param>
+    public static IMethodSymbol FindImplementation(IMethodSymbol method, ITypeSymbol receiver)
+    {
+        if (receiver is ITypeParameterSymbol || StandardLibrary.IsAnyValue(receiver))
+        {
+            return method;
+        }
+
+        var found = receiver.FindImplementationForInterfaceMember(method) as IMethodSymbol
+            ?? throw new InvalidOperationException($"'{receiver}' does not implement '{method}'.");
+        return MemberOf((INamedTypeSymbol)receiver, found);
+    }
+
+    /// <summary>The method of an interface for one type of <c>this</c>. It has no code, and no native program calls it.</summary>
+    /// <param name="receiver">A type parameter that stands for itself, or the type that stands for the ones for values.</param>
+    public MethodId GetDeclaration(IMethodSymbol method, ITypeSymbol receiver)
+    {
+        if (!_declarations.TryGetValue(receiver, out var ids))
+        {
+            _declarations.Add(receiver, ids = new(InstanceComparer.Instance));
+        }
+
+        if (!ids.TryGetValue(method, out var id))
+        {
+            id = new MethodId(_methods.Count);
+            ids.Add(method, id);
+            _methods.Add(new MethodInstance(method, LendsExclusively: false, InstanceUse.Signature, receiver));
+        }
+
+        return id;
+    }
+
     /// <inheritdoc cref="MethodEffects.LendsExclusively"/>
     public bool LendsExclusively(IMethodSymbol method, bool isAsked) => Effects.Find(method) is { } effects && effects.LendsExclusively(isAsked);
 
@@ -210,7 +251,7 @@ internal sealed class ProgramSymbols
     public void AddCheckedMethods()
     {
         _native = (_methods.Count, _classes.Count);
-        foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => m.IsGenericMethod || m.ContainingType.IsGenericType).OrderBy(m => m.Locations[0].SourceSpan.Start))
+        foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => (m.IsGenericMethod || m.ContainingType.IsGenericType) && !MethodEffects.IsDeclaration(m)).OrderBy(m => m.Locations[0].SourceSpan.Start))
         {
             var method = WithItself(definition);
             GetMethod(method);
@@ -463,17 +504,19 @@ internal sealed class TypeArguments
     private readonly Dictionary<ITypeSymbol, ITypeSymbol> _arguments = new(SymbolEqualityComparer.Default);
 
     public TypeArguments(Compilation compilation, IMethodSymbol method)
+        : this(compilation, method.ContainingType) => Add(method.OriginalDefinition.TypeParameters, method.TypeArguments);
+
+    public TypeArguments(Compilation compilation, INamedTypeSymbol type)
     {
         _compilation = compilation;
-        Add(method.ContainingType.OriginalDefinition.TypeParameters, method.ContainingType.TypeArguments);
-        Add(method.OriginalDefinition.TypeParameters, method.TypeArguments);
+        Add(type.OriginalDefinition.TypeParameters, type.TypeArguments);
+    }
 
-        void Add(ImmutableArray<ITypeParameterSymbol> parameters, ImmutableArray<ITypeSymbol> arguments)
+    private void Add(ImmutableArray<ITypeParameterSymbol> parameters, ImmutableArray<ITypeSymbol> arguments)
+    {
+        for (int i = 0; i < parameters.Length; i++)
         {
-            for (int i = 0; i < parameters.Length; i++)
-            {
-                _arguments.Add(parameters[i], arguments[i]);
-            }
+            _arguments.Add(parameters[i], arguments[i]);
         }
     }
 

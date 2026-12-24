@@ -1,0 +1,10 @@
+{
+  "id": "interface_method_can_replace_lent_object",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "the method can give the person another name"
+}

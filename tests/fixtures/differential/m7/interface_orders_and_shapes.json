@@ -1,0 +1,9 @@
+{
+  "id": "interface_orders_and_shapes",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedReason": "generic code calls the method of the type, for objects and structs",
+  "expectedExitCode": 0,
+  "expectedOutput": "36\r\n27\r\n36\r\n84\r\nn8 4\r\nn1 2\r\nn27 1\r\nn0 0\r\nn8 4\r\nn1 2\r\nn0 0\r\nn27 1\r\np0\r\np2\r\np4\r\np1\r\n"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "interface_of_type_argument_differs_in_null_for_class",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 33,
+  "expectedReason": "the keeper would get null as an object"
+}

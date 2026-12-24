@@ -1,0 +1,9 @@
+{
+  "id": "interface_nested_implementations",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedReason": "the implementation of an interface method can call others; structs behind in and readonly fields are copied",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 5 9\r\n10 9 9\r\nnone9|x9|small 9|?\r\n2 5 9\r\n10 9 9\r\nbig0|xbig0|big|?\r\n7\r\n31 9 11 9 86\r\n22 39 61\r\n62 61 909\r\n971 909\r\n39 84 172\r\n173 172 91809\r\n32219 11119\r\n20 56 96\r\n28 27 15\r\n22 16\r\n77 150 248\r\n138 137 912\r\n1112\r\n12\r\n"
+}

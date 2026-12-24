@@ -1,0 +1,9 @@
+{
+  "id": "interface_own_pure_attribute",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 1,
+  "expectedReason": "another attribute with the name means nothing"
+}

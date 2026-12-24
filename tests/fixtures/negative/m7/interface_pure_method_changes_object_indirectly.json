@@ -1,0 +1,9 @@
+{
+  "id": "interface_pure_method_changes_object_indirectly",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 17,
+  "expectedReason": "the method that it calls changes the object"
+}

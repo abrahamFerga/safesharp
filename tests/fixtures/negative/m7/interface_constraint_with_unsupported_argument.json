@@ -1,0 +1,9 @@
+{
+  "id": "interface_constraint_with_unsupported_argument",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "expectedReason": "object is not a type of the subset"
+}

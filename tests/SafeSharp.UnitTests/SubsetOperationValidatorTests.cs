@@ -69,7 +69,7 @@ public class SubsetOperationValidatorTests
     [InlineData("static int F(params int[] x) { return 0; }", "parameter 'x' of type 'params int[]'|parameter 'x' of type 'int[]'")]
     [InlineData("static nuint F() { while (true) { } }", "return type 'nuint'")]
     [InlineData("static int F(__arglist) { return 0; }", "this form of method 'F'")]
-    [InlineData("static int F<T>() where T : class { return 0; }", "type parameter 'T' with a constraint other than 'unmanaged'")]
+    [InlineData("static int F<T>() where T : class { return 0; }", "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program")]
     [InlineData("static async void F() { }", "this form of method 'F'")]
     public void Rejects_signatures(string member, string expectedReasons)
     {
@@ -110,8 +110,8 @@ public class SubsetOperationValidatorTests
     [InlineData("Open", "this form of type 'Open'")]
     [InlineData("Derived", "this form of type 'Derived'")]
     [InlineData("WithInterface", "this form of type 'WithInterface'")]
-    [InlineData("ClassGeneric", "type parameter 'T' with a constraint other than 'unmanaged'")]
-    [InlineData("StructGeneric", "type parameter 'T' of a struct without exactly the constraint 'unmanaged'")]
+    [InlineData("ClassGeneric", "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program")]
+    [InlineData("StructGeneric", "type parameter 'T' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program")]
     [InlineData("WithFinalizer", "member 'Finalize' of type 'WithFinalizer'")]
     [InlineData("WithStaticConstructor", "member '.cctor' of type 'WithStaticConstructor'", "field 'Value' of type 'int' in this form")]
     [InlineData("WithEvent", "member 'Happened' of type 'WithEvent'")]
@@ -313,7 +313,7 @@ public class SubsetOperationValidatorTests
             class Open { }
             sealed class Derived : Open { }
             interface IFace { }
-            sealed class WithInterface : IFace { }
+            sealed class WithInterface : System.IDisposable { public void Dispose() { } }
             sealed class Generic<T> where T : unmanaged { }
             sealed class AnyGeneric<T> { }
             sealed class ClassGeneric<T> where T : class { }

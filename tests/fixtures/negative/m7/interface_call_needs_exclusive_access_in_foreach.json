@@ -1,0 +1,9 @@
+{
+  "id": "interface_call_needs_exclusive_access_in_foreach",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 14,
+  "expectedReason": "without Pure, the method can change its object"
+}

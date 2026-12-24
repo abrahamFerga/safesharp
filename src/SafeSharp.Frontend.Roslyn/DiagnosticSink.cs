@@ -36,6 +36,12 @@ internal sealed class DiagnosticSink(params string[] files)
             + (PlatformMethods.DependsOnCulture(member) ? "; its result depends on the culture of the machine" : ""),
         location);
 
+    /// <inheritdoc cref="SubsetTypes.FindOtherConstraint"/>
+    public void OtherConstraint((ITypeSymbol Argument, ITypeSymbol Constraint) found, Location location) => Error(
+        DiagnosticCodes.MayBeNull,
+        $"'{ProgramSymbols.NameOf(found.Argument)}' does not implement '{ProgramSymbols.NameOf(found.Constraint)}', only an interface that differs in what can be null",
+        location);
+
     public void Add(CompilerDiagnostic diagnostic)
     {
         HasErrors |= diagnostic.Severity == Severity.Error;

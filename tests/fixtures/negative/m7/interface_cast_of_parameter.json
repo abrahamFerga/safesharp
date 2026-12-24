@@ -1,0 +1,9 @@
+{
+  "id": "interface_cast_of_parameter",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "expectedReason": "an interface is no type of a value, so nothing is boxed"
+}

@@ -137,11 +137,19 @@ Freeing a structure of any size and shape needs no stack.
 - `Value`, `ToString` and `Equals` of a union are rejected, because they show an `object`.
 - `using SafeSharp;` gives `Result<T, E>` with the cases `Ok<T>` and `Err<E>`, and `Option<T>` with `Some<T>` and `None`, for values ([ADR-0028](decisions/ADR-0028-error-handling.md)). They have `IsOk`, `IsErr`, `Unwrap()` and `UnwrapErr()`, and `IsSome`, `IsNone` and `Unwrap()`. On .NET, the program references `SafeSharp.Core.dll`.
 
+### Interfaces as constraints
+[ADR-0034](decisions/ADR-0034-interfaces.md) has the rules and the reasons.
+- `interface IShape { [Pure] double Area(); void Scale(double factor); }`: methods without bodies, at the top level. The interface can have type parameters. Properties, static and generic methods, `ref` results, default bodies and interfaces that extend others are rejected.
+- Sealed classes and structs implement interfaces of the program with public methods. No interface of .NET can be implemented yet.
+- `where T : IShape`, also several, also after `unmanaged`. `t.Area()` calls the method of the type directly. An interface is no type of a value (SS100), so nothing is boxed.
+- **The interface says what its methods do,** because generic code cannot see them: a call borrows the object exclusively, or shared if the method has `[Pure]` of `System.Diagnostics.Contracts`. The caller owns what is returned. A method that does more than its interface says is rejected: it changes the object despite `[Pure]` (SS209), lends its result (SS210) or differs in what can be null (SS212).
+- The compiler assumes that such a call can replace any object that its caller can see (SS202).
+
 ### M7 owners as type arguments
 [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules, the members and the reasons.
 
 Generic code:
-- A type parameter of a class or method without a constraint stands for any value, object, array or collection, with or without `?`. Strings and structs with strings are possible since [ADR-0033](decisions/ADR-0033-collections-of-strings.md). Nullable values, and type parameters of structs without `unmanaged`, are not supported. All other constraints are rejected (SS100).
+- A type parameter of a class or method without a constraint stands for any value, object, array or collection, with or without `?`. Strings and structs with strings are possible since [ADR-0033](decisions/ADR-0033-collections-of-strings.md). Nullable values, and type parameters of structs without `unmanaged`, are not supported. Interfaces of the program are the only other constraints (see "Interfaces as constraints"); all others are rejected (SS100).
 - Generic code is checked once, for a `T` that can be anything: assigning a value of `T` moves it (SS200), and `T` can contain `null` only as `T?`. For a value, `T?` is `T`, as in C#. A new array needs `T?` as its element type (SS212).
 - `List<C>` and `List<C?>` are different types, and neither becomes the other (SS212), also inside other type arguments. C# only warns there.
 
@@ -359,6 +367,6 @@ Memory safety requires bounds, null/proven initialization, arithmetic/allocation
 ## 6. Deferred features and rationale
 Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, threads/tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values, destructors, patterns other than those of ADR-0039 and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): other generic constraints, Option<T>/Result<T,E>, unions with owners, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, interface/trait contracts via C# static interfaces/generics, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): other generic constraints, Option<T>/Result<T,E>, unions with owners, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, explicit resource management, static interface methods, FFI through verified/trusted boundary, transitive Send/Sync-like capabilities, safe threads/channels, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.
