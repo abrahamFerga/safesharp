@@ -177,7 +177,8 @@ public class FileTests
             + $"w{new string('x', 255)}\nr{new string('x', 255)}\nw{new string('x', 256)}\nr{new string('é', 128)}\nwfolder/x/../y/.\nwnewfolder/\n";
         string windows = "rfolder\\inside\nwfolder\\new\nrFILE\nwfile \nrfile.\nrfolder\\..\\file\nrfile::$DATA\nra|b\nwa?b\nr/\nr\\\nw\\\nrC:\\\nrC:/missing\nr../../../../../../../../../../../..\nrNUL\nwNUL\n"
             + "rfolder/../folder/\nr../\nwfolder/\nwfolder\\\nw../\nwmissing/\nrmissing/\nrC:\nr//?/C:/Windows/./win.ini\n"
-            + "r\\\\?\\C:\\Windows\\win.ini\nr\\\\?\\C:\\Windows\\.\\win.ini\nr\\??\\C:\\Windows\\win.ini\nr\\\\?\\C:\\Windows\\\n";
+            + "r\\\\?\\C:\\Windows\\win.ini\nr\\\\?\\C:\\Windows\\.\\win.ini\nr\\??\\C:\\Windows\\win.ini\nr\\\\?\\C:\\Windows\\\n"
+            + "rc:/\nr//?/C:/\nr//./c:/\nr\\\\?\\C:\\\nr\\\\.\\C:\\\nr\\??\\C:\\\nr1:\\\nré:/\nr1:\\aX:\\\nr\\\\?\\a\\b\n";
         Compare(Tool, string.Join('\n', Commands) + "\n" + (OperatingSystem.IsWindows() ? windows : linux), folder =>
         {
             File.WriteAllText(Path.Combine(folder, "file"), "some text\n");

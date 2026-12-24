@@ -106,6 +106,13 @@ internal sealed partial class LlvmRuntime
     internal const long ExtendedPrefix = 0x005C_003F_005C_005C;
     internal const long NativePrefix = 0x005C_003F_003F_005C;
 
+    /// <summary>The first and the last of four characters, and both a backslash, as in every prefix such as <c>\\?\</c> and <c>\\.\</c>.</summary>
+    internal const long PrefixSeparatorMask = unchecked((long)0xFFFF_0000_0000_FFFF);
+    internal const long PrefixSeparators = 0x005C_0000_0000_005C;
+
+    /// <summary>The characters <c>a:\</c> and a zero.</summary>
+    internal const long FirstDrive = 0x0000_005C_003A_0061;
+
     /// <summary>In characters, with the zero at the end. Windows refuses paths of 260 and more, unless a program asks for them.</summary>
     internal const int FullPathSize = 1024;
     private const string SystemError = "system_error";
@@ -530,10 +537,12 @@ internal sealed partial class LlvmRuntime
 
         // ADR-0036: as FileStream of .NET with FileShare.ReadWrite | FileShare.Delete. Like .NET, it opens the full path, because the
         // error of Windows depends on how a path is written: for a folder, "folder/" is ERROR_ACCESS_DENIED and "C:\folder\" is
-        // ERROR_PATH_NOT_FOUND. .NET leaves a path with one of the two literal prefixes as it is, and so does this. The root of a
-        // drive is ERROR_PATH_NOT_FOUND too, which .NET corrects: its full path is a letter, a colon and a backslash, and no other
-        // full path has three characters. A path that is too long for the buffer is opened as it is written, and Windows refuses
-        // it. An array of bytes can start anywhere, so its first eight are read as a packed structure, which assumes no alignment.
+        // ERROR_PATH_NOT_FOUND. .NET leaves a path with one of the two literal prefixes as it is, and so does this. A path whose full
+        // path does not fit is opened as it is written; Windows counts before it removes "." and "..".
+        // The root of a drive is ERROR_PATH_NOT_FOUND too, which .NET corrects: three characters, or seven with a prefix such as
+        // "\\?\" or "\\.\". Such a path ends with a letter, a colon, a backslash and the zero. With the bit that makes a letter small, that
+        // is one of 26 numbers. "1:\" is no drive.
+        // An array of bytes can start anywhere, so four characters are read as a packed structure, which assumes no alignment.
         // No valid handle is zero or negative.
         new(CFullPath, [], "declare i32 @GetFullPathNameW(ptr, i32, ptr, ptr)"),
         new(OpenFile, [CheckPath, CCreateFile, CFullPath, CLastError], $$"""
@@ -550,6 +559,8 @@ internal sealed partial class LlvmRuntime
               %is_extended = icmp eq i64 %prefix, {{ExtendedPrefix}}
               %is_native = icmp eq i64 %prefix, {{NativePrefix}}
               %is_literal = or i1 %is_extended, %is_native
+              %characters = lshr i32 %size, 1
+              %literal_length = sub i32 %characters, 1
               br i1 %is_literal, label %open, label %expand
             expand:
               %length = call i32 @GetFullPathNameW(ptr %name, i32 {{FullPathSize}}, ptr %full, ptr null)
@@ -559,7 +570,7 @@ internal sealed partial class LlvmRuntime
               br label %open
             open:
               %target = phi ptr [ %name, %look ], [ %expanded, %expand ]
-              %target_length = phi i32 [ 0, %look ], [ %length, %expand ]
+              %target_length = phi i32 [ %literal_length, %look ], [ %length, %expand ]
               %access = select i1 %is_new, i32 {{GenericWrite}}, i32 {{GenericRead}}
               %disposition = select i1 %is_new, i32 {{CreateAlways}}, i32 {{ExistingFile}}
               %handle = call ptr @CreateFileW(ptr %target, i32 %access, i32 {{ShareAll}}, ptr null, i32 %disposition, i32 {{NormalFile}}, ptr null)
@@ -571,9 +582,29 @@ internal sealed partial class LlvmRuntime
             failed:
               %code = call i32 @GetLastError()
               %no_path = icmp eq i32 %code, {{PathNotFoundError}}
-              %is_root = icmp eq i32 %target_length, 3
-              %is_missing_root = and i1 %no_path, %is_root
-              %error = select i1 %is_missing_root, i32 {{AccessDeniedError}}, i32 %code
+              %has_drive_length = icmp eq i32 %target_length, 3
+              %has_prefixed_length = icmp eq i32 %target_length, 7
+              %has_root_length = or i1 %has_drive_length, %has_prefixed_length
+              %can_be_root = and i1 %no_path, %has_root_length
+              br i1 %can_be_root, label %check_root, label %refused
+            check_root:
+              %first = load <{ i64 }>, ptr %target
+              %first_characters = extractvalue <{ i64 }> %first, 0
+              %separators = and i64 %first_characters, {{PrefixSeparatorMask}}
+              %is_prefixed = icmp eq i64 %separators, {{PrefixSeparators}}
+              %is_complete = or i1 %has_drive_length, %is_prefixed
+              %drive_index = sub i32 %target_length, 3
+              %drive_address = getelementptr i16, ptr %target, i32 %drive_index
+              %drive = load <{ i64 }>, ptr %drive_address
+              %drive_characters = extractvalue <{ i64 }> %drive, 0
+              %small = or i64 %drive_characters, 32
+              %letter = sub i64 %small, {{FirstDrive}}
+              %is_drive = icmp ult i64 %letter, 26
+              %is_root = and i1 %is_complete, %is_drive
+              %meaning = select i1 %is_root, i32 {{AccessDeniedError}}, i32 %code
+              br label %refused
+            refused:
+              %error = phi i32 [ %code, %failed ], [ %meaning, %check_root ]
               %wide = zext i32 %error to i64
               %result = sub i64 0, %wide
               ret i64 %result
