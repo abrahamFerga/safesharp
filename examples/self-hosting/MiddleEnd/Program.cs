@@ -13,7 +13,15 @@ internal static class Program
         int programs = input.ReadBelow(int.MaxValue);
         for (int i = 0; i < programs; i++)
         {
-            var command = (Command)input.ReadBelow(4);
+            var command = (Command)input.ReadBelow(5);
+            string sourceName = "";
+            bool isWindows = false;
+            if (command == Command.Emit)
+            {
+                isWindows = input.ReadBool();
+                sourceName = input.ReadText();
+            }
+
             var reader = new MirReader(input);
             reader.Read();
             input = reader.Rest;
@@ -22,7 +30,7 @@ internal static class Program
                 break;
             }
 
-            Run(command, reader.Give());
+            Run(command, reader.Give(), sourceName, isWindows);
             Console.Write("end\n");
         }
 
@@ -35,7 +43,7 @@ internal static class Program
         return 0;
     }
 
-    private static void Run(Command command, Mir program)
+    private static void Run(Command command, Mir program, string sourceName, bool isWindows)
     {
         switch (command)
         {
@@ -50,6 +58,10 @@ internal static class Program
                 break;
             case Command.Analyze:
                 Analyze(program);
+                break;
+            case Command.Emit:
+                program.FindSharedValues();
+                Console.Write(new Emitter(program, sourceName, isWindows).Emit());
                 break;
         }
     }
@@ -119,4 +131,7 @@ internal enum Command
 
     // Runs the analyses, and writes what they report or the elaborated program.
     Analyze,
+
+    // Writes the LLVM IR of an elaborated program. In front of it come 1 for Windows or 0 for Linux, and the name of the source.
+    Emit,
 }

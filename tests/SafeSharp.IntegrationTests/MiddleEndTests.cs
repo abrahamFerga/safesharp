@@ -23,6 +23,7 @@ public class MiddleEndTests
         VerifyLowered,
         VerifyElaborated,
         Analyze,
+        Emit,
     }
 
     [Fact]
@@ -215,6 +216,90 @@ public class MiddleEndTests
     {
         var result = OwnershipAnalysis.Run(ReferenceLiveness.Run(program));
         return result.Diagnostics.IsEmpty ? result.Program : null;
+    }
+
+    /// <summary>The same LLVM IR for every program that goes to the backend, and for both targets.</summary>
+    [Theory]
+    [InlineData(NativeTarget.WindowsX64)]
+    [InlineData(NativeTarget.LinuxX64)]
+    public void The_emitter_writes_the_same_module(NativeTarget target)
+    {
+        var programs = new List<(string, string, string)>();
+        foreach (var (name, lowered) in LoweredPrograms.All.Value.Lowered)
+        {
+            if (Elaborate(lowered) is { } program && MirVerifier.TryVerify(program, out var verified, out _))
+            {
+                string source = programs.Count % 10 == 0 ? "\"é\\\ud83d\ude00" : name;
+                string header = $"{(target == NativeTarget.WindowsX64 ? 1 : 0)}\n{source.Length}\n{string.Concat(source.Select(c => $"{(int)c}\n"))}";
+                programs.Add((name, header + MirFile.Write(program), LlvmEmitter.Emit(verified!, source, target)));
+            }
+        }
+
+        Assert.True(programs.Count > 300, $"only {programs.Count} programs");
+        Compare(Command.Emit, programs);
+    }
+
+    /// <summary>
+    /// The port has the runtime as text, which nobody can check by reading. So it is a copy, made with
+    /// <c>SAFESHARP_UPDATE_RUNTIME=1</c>, and this compares it.
+    /// </summary>
+    [Fact]
+    public void The_table_of_the_runtime_is_up_to_date()
+    {
+        string expected = RuntimeTable();
+        if (Environment.GetEnvironmentVariable("SAFESHARP_UPDATE_RUNTIME") == "1")
+        {
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(ThisFile())!, "..", "..", "examples", "self-hosting", "MiddleEnd", "RuntimeTable.cs"), expected);
+        }
+
+        Assert.Equal(expected, File.ReadAllText(Path.Combine(Source, "RuntimeTable.cs")).ReplaceLineEndings("\n"));
+    }
+
+    private static string ThisFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+
+    private static string RuntimeTable()
+    {
+        // What a function is for: bit 0 for Windows and bit 1 for Linux without threads, bits 2 and 3 for the same with threads.
+        var entries = new List<(string Name, string Needs, string Text, int Uses)>();
+        for (int use = 0; use < 4; use++)
+        {
+            int at = 0;
+            foreach (var (name, needs, text) in LlvmRuntime.Table(use % 2 == 0 ? NativeTarget.WindowsX64 : NativeTarget.LinuxX64, use >= 2))
+            {
+                // Each target keeps its own order, so a function that is elsewhere for another one gets a second entry.
+                int known = entries.FindIndex(at, e => (e.Name, e.Needs, e.Text) == (name, string.Join(' ', needs), text));
+                if (known >= 0)
+                {
+                    entries[known] = entries[known] with { Uses = entries[known].Uses | 1 << use };
+                    at = known + 1;
+                }
+                else
+                {
+                    entries.Insert(at++, (name, string.Join(' ', needs), text, 1 << use));
+                }
+            }
+        }
+
+        var file = new StringBuilder("""
+            namespace SafeSharp.MiddleEnd;
+
+            // The runtime functions of native programs, copied from LlvmRuntime.cs of the compiler, which explains them. Do not change this
+            // file: MiddleEndTests writes it if SAFESHARP_UPDATE_RUNTIME is 1.
+            internal static class RuntimeTable
+            {
+                // Adds each function with the programs that it is for: 1 for Windows, 2 for Linux, and 4 and 8 for those with threads.
+                public static void Fill(ref Runtime runtime)
+                {
+
+            """.ReplaceLineEndings("\n"));
+        foreach (var (name, needs, text, uses) in entries)
+        {
+            string[] lines = text.Split('\n');
+            string constant = string.Join("\n            + ", lines.Select((l, i) => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(i < lines.Length - 1 ? l + "\n" : l, quote: true)));
+            file.Append(CultureInfo.InvariantCulture, $"        runtime.Add({uses}, \"{name}\", \"{needs}\", {constant});\n");
+        }
+
+        return file.Append("    }\n}\n").ToString();
     }
 
     /// <summary>What the frontend does with a lowered program, up to the verifier.</summary>

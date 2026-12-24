@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 
 namespace SafeSharp.MiddleEnd;
 
@@ -93,6 +94,19 @@ internal struct Input
     }
 
     public bool ReadBool() => ReadBelow(2) == 1;
+
+    // Its length and its characters.
+    public string ReadText()
+    {
+        var text = new StringBuilder();
+        int length = ReadBelow(int.MaxValue);
+        for (int i = 0; i < length && !HasFailed; i++)
+        {
+            text.Append((char)ReadBelow(65536));
+        }
+
+        return text.ToString();
+    }
 
     public bool IsAtEnd() => !HasFailed && Console.Read() == -1;
 }
