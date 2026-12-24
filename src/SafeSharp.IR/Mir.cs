@@ -43,7 +43,10 @@ public enum MirTypeKind
     Single,
     Double,
 
-    /// <summary>Text that exists for the whole run of the program, so a copy of it is as good as the original.</summary>
+    /// <summary>
+    /// One share of characters that nothing can change, see ADR-0027. C# copies strings; here each copy is an owner that is
+    /// released exactly once, and the characters are freed with the last share.
+    /// </summary>
     String,
 
     /// <summary>A struct whose fields can all be copied.</summary>
@@ -103,12 +106,20 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
     public bool IsScalar => Kind == MirTypeKind.Bool || IsInteger || IsFloating;
 
     /// <summary>Whether reading a value leaves the original usable.</summary>
-    public bool IsCopy => IsScalar || Kind is MirTypeKind.String or MirTypeKind.Struct;
+    public bool IsCopy => IsScalar || Kind == MirTypeKind.Struct;
 
     /// <summary>Whether a new variable or field can start as zero or null.</summary>
     public bool HasDefault => IsScalar || Kind is MirTypeKind.Struct or MirTypeKind.Nullable;
 
-    /// <summary>Whether a value can own heap memory: an object of a class or an array.</summary>
+    /// <summary>Whether a value is a string, of which each copy is a share of the same characters.</summary>
+    public bool IsText => Kind == MirTypeKind.String;
+
+    /// <summary>
+    /// Whether each value must be released or passed on exactly once: an owner of an object or array, or a share of a string.
+    /// </summary>
+    public bool IsReleased => IsOwner || IsText;
+
+    /// <summary>Whether a value is the only owner of an object of a class or of an array.</summary>
     public bool IsOwner => Kind is MirTypeKind.Owner or MirTypeKind.Array or MirTypeKind.Nullable;
 
     public bool IsNullable => Kind == MirTypeKind.Nullable;
@@ -304,11 +315,14 @@ public abstract record MirOperand
 {
     private MirOperand() { }
 
-    /// <summary>Reads a value that can be copied.</summary>
+    /// <summary>
+    /// Reads a value that can be copied. For a string, only as an operand of an operation that reads the characters and is then
+    /// done, because the copy is not a share.
+    /// </summary>
     public sealed record Copy(Place Place) : MirOperand;
 
     /// <summary>
-    /// Takes ownership out of a local, which then owns nothing. As an argument it can also pass a reference, whose loan
+    /// Takes an owner or a string out of a local, which then has nothing. As an argument it can also pass a reference, whose loan
     /// then ends when the call returns.
     /// </summary>
     public sealed record Move(LocalId Source) : MirOperand;
@@ -399,6 +413,9 @@ public abstract record MirRvalue
 
     public sealed record Use(MirOperand Operand) : MirRvalue;
 
+    /// <summary>Another share of the string in a place, which keeps its own. Every copy of a string in C# is one.</summary>
+    public sealed record Share(Place Place) : MirRvalue;
+
     /// <summary>The operands have the same type, except for shifts.</summary>
     public sealed record Binary(MirBinaryOperator Operator, MirOperand Left, MirOperand Right) : MirRvalue;
 
@@ -475,7 +492,7 @@ public abstract record MirStatement
     public sealed record Assign(Place Destination, MirRvalue Value, SourceSpan? Span = null) : MirStatement;
 
     /// <summary>
-    /// Stores an owner in a field or behind a reference, and frees the one that was there. Such a place can always have
+    /// Stores an owner or a string in a field or behind a reference, and releases the one that was there. Such a place can always have
     /// one, so a plain assignment to it would leak.
     /// </summary>
     public sealed record Replace(Place Destination, MirOperand Value, SourceSpan? Span = null) : MirStatement;
@@ -503,12 +520,15 @@ public abstract record MirStatement
     public sealed record WriteLineEnd : MirStatement;
 
     /// <summary>
-    /// The scope of an owner or reference ends, and with it the loan of the reference. For owners, it is only present
+    /// The scope of an owner, string or reference ends, and with it the loan of the reference. For owners and strings, it is only present
     /// before ownership analysis, which replaces it with a drop or with nothing.
     /// </summary>
     public sealed record StorageDead(LocalId Local) : MirStatement;
 
-    /// <summary>Frees the object or array that the local owns, if any, and everything that this owns in turn.</summary>
+    /// <summary>
+    /// Frees the object or array that the local owns, if any, and everything that this owns in turn. For a string, releases the
+    /// share of the local.
+    /// </summary>
     public sealed record Drop(LocalId Owner) : MirStatement;
 }
 

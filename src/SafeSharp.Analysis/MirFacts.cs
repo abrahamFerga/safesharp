@@ -46,6 +46,7 @@ internal static class MirFacts
         MirRvalue.Convert convert => PlacesOf([convert.Operand]),
         MirRvalue.Construct construct => PlacesOf(construct.Fields),
         MirRvalue.AllocateArray allocate => PlacesOf([allocate.Length]),
+        MirRvalue.Share share => [share.Place],
         MirRvalue.LengthOf length => [length.Place],
         MirRvalue.Borrow borrow => [borrow.Place],
         MirRvalue.Hold hold => [hold.Place],

@@ -381,17 +381,60 @@ public class MirVerifierExtensionTests
         var character = new Place(new LocalId(1)).Element(index);
         MirStatement[] start = [Set(1, new MirOperand.ConstString("ab")), Set(2, MirOperand.ConstInt32(1))];
         MirType[] types = [MirType.String, MirType.Int32, MirType.Reference(MirType.Char, isExclusive: false)];
-        Check(null, types, [.. start, new MirStatement.Check(character), new MirStatement.Write(new MirOperand.Copy(character)), Zero]);
-        Check(null, types, [.. start, Assign(0, new MirRvalue.LengthOf(new Place(new LocalId(1))))]);
+        Check(null, types, [.. start, new MirStatement.Check(character), new MirStatement.Write(new MirOperand.Copy(character)), Drop(1), Zero]);
+        Check(null, types, [.. start, Assign(0, new MirRvalue.LengthOf(new Place(new LocalId(1)))), Drop(1)]);
         Check("which is read-only", types, [.. start, Assign(character, new MirRvalue.Use(new MirOperand.ConstInteger(MirType.Char, 1))), Zero]);
         Check("_1[_2] cannot be borrowed", types, [.. start, Borrow(3, character, false), End(3), Zero]);
         Check("length of _2 of type Int32", types, [.. start, Assign(0, new MirRvalue.LengthOf(new Place(index)))]);
-        Check("_1 may be read before initialization", types, [start[1], new MirStatement.Write(new MirOperand.Copy(new Place(new LocalId(1)))), Zero]);
-        Check("_1 may be read before initialization", types, [start[1], new MirStatement.Check(character), Zero]);
+        Check("read of _1, which is not live", types, [start[1], new MirStatement.Write(new MirOperand.Copy(new Place(new LocalId(1)))), Zero]);
+        Check("check of _1, which is not live", types, [start[1], new MirStatement.Check(character), Zero]);
         Check("_2 may be read before initialization", types, [start[0], new MirStatement.Check(character), Zero]);
         Check("writes a value of type Double", [], new MirStatement.Write(new MirOperand.ConstFloating(MirType.Double, 1)), Zero);
         Check("writes a value of type Byte", [], new MirStatement.Write(new MirOperand.ConstInteger(MirType.Byte, 1)), Zero);
         Check("check of _1, which is not live", [MirType.Int32Array, MirType.Int32], start[1], new MirStatement.Check(character), Zero);
+    }
+
+    /// <summary>Each share of a string is released or passed on exactly once, so the count is right (ADR-0027).</summary>
+    [Fact]
+    public void Checks_the_shares_of_strings()
+    {
+        var text = new MirOperand.ConstString("ab");
+        var first = new Place(new LocalId(1));
+        MirType[] types = [MirType.String, MirType.String, MirType.Bool, MirType.Reference(MirType.String, isExclusive: true), Box];
+        MirStatement start = Set(1, text);
+        MirRvalue share = new MirRvalue.Share(first);
+        Check(null, types, start, Assign(2, share), Drop(1), Drop(2), Zero);
+        Check(null, types, start, Assign(2, share), Drop(2), Drop(1), Zero);
+        Check(null, types, start, Set(2, Move(1)), Drop(2), Zero);
+        Check(null, types, start, new MirStatement.Write(new MirOperand.Copy(first)), Drop(1), Zero);
+
+        // One share for each release, and none for a copy.
+        Check("returns without ending [_1]", types, start, Zero);
+        Check("returns without ending [_2]", types, start, Assign(2, share), Drop(1), Zero);
+        Check("drop of _1, which is not live", types, start, Drop(1), Drop(1), Zero);
+        Check("drop of _1, which is not live", types, start, Set(2, Move(1)), Drop(1), Drop(2), Zero);
+        Check("share of _1, which is not live", types, Assign(2, share), Drop(2), Zero);
+        Check("assignment to live owner _1", types, start, Set(1, text), Drop(1), Zero);
+        Check("copies _1 of type String", types, start, Set(2, new MirOperand.Copy(first)), Drop(1), Drop(2), Zero);
+        Check("moves the string _1 into an operation that only reads it", types, start, new MirStatement.Write(Move(1)), Zero);
+        Check(
+            "moves the string _1 into an operation that only reads it",
+            types,
+            start, Assign(3, new MirRvalue.Binary(MirBinaryOperator.Equal, Move(1), text)), Zero);
+
+        // The place of a string can be borrowed like every other one, but it never keeps an object in its place.
+        Check("share of _1 during an exclusive loan", types, start, Borrow(4, first, true), Assign(2, share), End(4), Drop(1), Drop(2), Zero);
+        Check(null, types, start, Borrow(4, first, true), new MirStatement.Replace(new Place(new LocalId(4)).Referent(), text), End(4), Drop(1), Zero);
+        Check("overwrites *_4 of type String", types, start, Borrow(4, first, true), Set(new Place(new LocalId(4)).Referent(), text), End(4), Drop(1), Zero);
+        Check("holds _1 of type String", [.. types, MirType.Hold], start, Assign(6, new MirRvalue.Hold(first)), End(6), Drop(1), Zero);
+        Check("_1 cannot be borrowed", types, start, Assign(4, new MirRvalue.Borrow(first, IsExclusive: true, IsLent: true)), End(4), Drop(1), Zero);
+        Check("shares _5 of type Owner", types, Assign(2, new MirRvalue.Share(new Place(new LocalId(5)))), Drop(2), Zero);
+
+        // A field of an object owns a share as well.
+        MirType[] boxes = [Box, MirType.String];
+        var name = PartOf(1, 1);
+        Check(null, boxes, Assign(1, new MirRvalue.Construct(new ClassId(0), [.. BoxFields])), Assign(2, new MirRvalue.Share(name)), new MirStatement.Replace(name, Move(2)), Drop(1), Zero);
+        Check("overwrites _1.1 of type String", boxes, Assign(1, new MirRvalue.Construct(new ClassId(0), [.. BoxFields])), Set(name, text), Drop(1), Zero);
     }
 
     [Fact]

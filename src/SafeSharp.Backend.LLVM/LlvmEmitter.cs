@@ -169,7 +169,7 @@ public static class LlvmEmitter
                 _stringsInOrder.Add(value);
             }
 
-            return $"{{ ptr @text.{id}, i32 {value.Length} }}";
+            return $"{{ ptr getelementptr ({LlvmRuntime.TextBlock(value.Length)}, ptr @text.{id}, i32 0, i32 1), i32 {value.Length} }}";
         }
 
         public void EmitStrings(StringBuilder text)
@@ -177,7 +177,7 @@ public static class LlvmEmitter
             for (int i = 0; i < _stringsInOrder.Count; i++)
             {
                 string characters = string.Join(", ", _stringsInOrder[i].Select(c => $"i16 {(int)c}"));
-                text.Append(i == 0 ? "\n" : "").Append($"@text.{i} = private constant [{_stringsInOrder[i].Length} x i16] [{characters}]\n");
+                text.Append(i == 0 ? "\n" : "").Append($"@text.{i} = private constant {LlvmRuntime.TextBlock(_stringsInOrder[i].Length)} {{ i64 0, [{_stringsInOrder[i].Length} x i16] [{characters}] }}\n");
             }
 
             if (LendsNull)
@@ -195,8 +195,8 @@ public static class LlvmEmitter
         public bool LendsNull { get; set; }
 
         /// <summary>
-        /// Functions that free an object and everything that it owns, if there is an object. Classes without owners only
-        /// need free.
+        /// Functions that free an object and everything that it owns, if there is an object. Classes without owners and
+        /// strings only need free.
         /// </summary>
         public void EmitDropFunctions()
         {
@@ -231,7 +231,7 @@ public static class LlvmEmitter
                 """.ReplaceLineEndings("\n"));
             for (int i = 0; i < type.Fields.Length; i++)
             {
-                if (type.Fields[i].Type is { IsOwner: true } field)
+                if (type.Fields[i].Type is { IsReleased: true } field)
                 {
                     string owner = EmitLoadOwner(type, "%object", i, suffix: $"{i}");
                     EmitDrop(field, owner, $"%elements{i}");
@@ -271,7 +271,7 @@ public static class LlvmEmitter
                     """.ReplaceLineEndings("\n"));
                 for (int f = 0; f < type.Fields.Length; f++)
                 {
-                    if (type.Fields[f].Type is not { IsOwner: true } field)
+                    if (type.Fields[f].Type is not { IsReleased: true } field)
                     {
                         continue;
                     }
@@ -423,13 +423,19 @@ public static class LlvmEmitter
             return $"%owner{suffix}";
         }
 
-        /// <summary>Frees an owner, which can be null if its type says so.</summary>
+        /// <summary>Frees an owner, which can be null if its type says so, or releases a share of a string.</summary>
         /// <param name="register">A free register name, for arrays.</param>
         public void EmitDrop(MirType type, string owner, string register)
         {
             if (type.IsNullable)
             {
                 type = type.Element!;
+            }
+
+            if (type.IsText)
+            {
+                Functions.Append($"  call void {Runtime.Use(LlvmRuntime.ReleaseText)}({LlvmRuntime.StringType} {owner})\n");
+                return;
             }
 
             if (type is { Kind: MirTypeKind.Array, Element: { IsNullable: true, Element: var element } })
@@ -508,7 +514,7 @@ public static class LlvmEmitter
                 : $"  %result = call i32 {Symbol(entryPoint)}()\n  store i32 %result, ptr %status\n  ret ptr null\n}}\n");
         }
 
-        private static bool OwnsMore(MirClass type) => type.Fields.Any(f => f.Type.IsOwner);
+        private static bool OwnsMore(MirClass type) => type.Fields.Any(f => f.Type.IsReleased);
 
         /// <summary>No method name contains a space before its first '('.</summary>
         private static string DropFunction(MirClass type) => "@" + Quote($"drop {type.Name}");
@@ -780,6 +786,11 @@ public static class LlvmEmitter
             {
                 case MirRvalue.Use use:
                     return Load(use.Operand);
+
+                case MirRvalue.Share share:
+                    string text = Load(share.Place);
+                    CallRuntime(LlvmRuntime.ShareText, $"{LlvmRuntime.StringType} {text}");
+                    return text;
 
                 case MirRvalue.Construct construct:
                     return EmitConstruct(construct);

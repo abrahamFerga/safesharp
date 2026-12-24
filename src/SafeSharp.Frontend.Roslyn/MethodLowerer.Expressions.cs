@@ -78,7 +78,7 @@ internal sealed partial class MethodLowerer
 
     /// <summary>
     /// Returns null for an expression without a value. Otherwise a constant or a temporary, which nothing changes later;
-    /// it is a <see cref="MirOperand.Move"/> if the caller now owns an object.
+    /// it is a <see cref="MirOperand.Move"/> if the caller now owns an object or a share of a string.
     /// </summary>
     private MirOperand? LowerExpression(IOperation operation)
     {
@@ -144,6 +144,9 @@ internal sealed partial class MethodLowerer
 
             case IBinaryOperation { OperatorMethod: { } method } binary when SubsetTypes.IsOperator(method):
                 return CallOperator(binary, method, binary.LeftOperand, binary.RightOperand);
+
+            case IBinaryOperation binary when TypeOf(binary.LeftOperand).IsText:
+                return LowerTextComparison(binary);
 
             case IBinaryOperation binary:
                 var left = LowerValue(binary.LeftOperand);
@@ -229,7 +232,7 @@ internal sealed partial class MethodLowerer
             return Read(NewTemporary(type), type);
         }
 
-        if (!type.IsCopy && place.Path.Any(p => p is MirProjection.Index))
+        if (type.IsOwner && place.Path.Any(p => p is MirProjection.Index))
         {
             // The compiler cannot follow which index has a gap, see ADR-0026.
             Report(
@@ -244,6 +247,10 @@ internal sealed partial class MethodLowerer
         {
             RequireWritable(place, operation, "moved from");
             read = new MirRvalue.Take(place);
+        }
+        else if (type.IsText)
+        {
+            read = new MirRvalue.Share(place);
         }
         else
         {
@@ -288,6 +295,40 @@ internal sealed partial class MethodLowerer
         return isNull;
     }
 
+    /// <summary>
+    /// The value of an expression for an operation that only reads it and is then done. For a string, the caller ends the
+    /// temporaries after that operation.
+    /// </summary>
+    /// <param name="isReadNext">
+    /// Whether nothing can change a variable between now and the operation. Then a string in one needs no share.
+    /// </param>
+    private MirOperand LowerForReading(IOperation operation, bool isReadNext = false)
+    {
+        if (!TypeOf(operation).IsText)
+        {
+            return LowerValue(operation);
+        }
+
+        return operation.ConstantValue is { HasValue: true, Value: { } constant }
+            ? Constant(constant, MirType.String)
+            : new MirOperand.Copy(isReadNext && IsTextPlace(operation) ? LowerPlace(operation) : LowerCopy(operation));
+    }
+
+    /// <summary>The left string is shared if the right operand could change its variable.</summary>
+    private MirOperand LowerTextComparison(IBinaryOperation comparison)
+    {
+        int mark = _open.Count;
+        bool isRightConstant = comparison.RightOperand.ConstantValue.HasValue;
+        var left = LowerForReading(comparison.LeftOperand, isReadNext: isRightConstant);
+        var right = LowerForReading(comparison.RightOperand, isReadNext: true);
+        var areEqual = Evaluate(
+            MirType.Bool,
+            new MirRvalue.Binary(ToMirOperator(comparison.OperatorKind), left, right),
+            SpanOf(isRightConstant ? comparison.LeftOperand : comparison.RightOperand));
+        EndTemporaries(mark);
+        return areEqual;
+    }
+
     private MirOperand LowerLength(IPropertyReferenceOperation reference)
     {
         int mark = _open.Count;
@@ -328,9 +369,10 @@ internal sealed partial class MethodLowerer
             var setter = access.Property.SetMethod!;
             var assigned = LowerValue(assignment.Value, ToMirType(setter.Parameters[^1].Type));
             EndGuards(mark);
+            var given = ResultOf(assignment, assigned);
             CallAccessor(access, setter, assigned);
             EndTemporaries(mark);
-            return assigned;
+            return given;
         }
 
         var type = TypeOf(assignment.Target);
@@ -341,11 +383,26 @@ internal sealed partial class MethodLowerer
         var value = LowerValue(assignment.Value, type);
         EndGuards(mark);
         var span = SpanOf(assignment.Target);
-        _current.Statements.Add(type.IsOwner && !target.IsLocal
+        var result = ResultOf(assignment, value);
+        _current.Statements.Add(type.IsReleased && !target.IsLocal
             ? new MirStatement.Replace(target, value, span)
             : new MirStatement.Assign(target, new MirRvalue.Use(value), span));
         EndTemporaries(mark);
-        return type.IsOwner ? null : value;
+        return type.IsOwner ? null : result;
+    }
+
+    /// <summary>The value of an assignment. For a string, it is another share than the one that the target gets.</summary>
+    /// <returns>Null for a string that nothing uses.</returns>
+    private MirOperand? ResultOf(ISimpleAssignmentOperation assignment, MirOperand value)
+    {
+        if (value is not MirOperand.Move { Source: var source } || !_locals[source.Index].Type.IsText)
+        {
+            return value;
+        }
+
+        return assignment.Parent is IExpressionStatementOperation or IObjectOrCollectionInitializerOperation
+            ? null
+            : Evaluate(_locals[source.Index].Type, new MirRvalue.Share(new Place(source)));
     }
 
     /// <summary>

@@ -210,6 +210,9 @@ public static class BorrowAnalysis
                 case MirRvalue.AllocateArray allocate:
                     Read(allocate.Length, span);
                     break;
+                case MirRvalue.Share share:
+                    Read(share.Place, span);
+                    break;
                 case MirRvalue.LengthOf length:
                     Read(length.Place, span);
                     break;

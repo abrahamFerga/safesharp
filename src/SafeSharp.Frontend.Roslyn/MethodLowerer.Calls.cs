@@ -255,11 +255,12 @@ internal sealed partial class MethodLowerer
         {
             case IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var local } } declaration:
                 var declared = DeclaredTypeOf(declaration, local, type);
-                variable = new Place(DeclareVariable(local, declared, MirLocalKind.User));
-                if (declared.IsCopy)
+                variable = new Place(DeclareVariable(local, declared, MirLocalKind.User, isForMethod: !declared.IsOwner));
+                if (!declared.IsOwner)
                 {
                     // This call may not run, as in b && F(out var x), and another one or an assignment to a field can use the
-                    // variable then. So it gets its first value at the start of the method. C# does not let anything read it.
+                    // variable then. So it gets its first value at the start of the method, and has one until its end. C# does
+                    // not let anything read it.
                     _blocks[0].Statements.Insert(0, new MirStatement.Assign(variable, new MirRvalue.Use(InitialValue(declared)), SpanOf(value)));
                     return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
                 }
@@ -273,7 +274,7 @@ internal sealed partial class MethodLowerer
 
             case IDiscardOperation:
                 variable = NewTemporary(type.Referent);
-                if (type.Referent.IsOwner)
+                if (type.Referent.IsReleased)
                 {
                     _open.Add((variable.Root, IsGuard: false)); // Freed after the call.
                 }
@@ -331,10 +332,13 @@ internal sealed partial class MethodLowerer
         {
             case PlatformMethod.Write or PlatformMethod.WriteLine:
                 // C# builds the whole text before it writes any of it.
+                int mark = _open.Count;
                 foreach (var part in invocation.Arguments.SelectMany(a => LowerText(a.Value)).ToArray())
                 {
                     Write(part);
                 }
+
+                EndTemporaries(mark);
 
                 if (method == PlatformMethod.WriteLine)
                 {
@@ -453,7 +457,7 @@ internal sealed partial class MethodLowerer
     {
         if (text is not IInterpolatedStringOperation { ConstantValue.HasValue: false } interpolated)
         {
-            return [LowerValue(text)];
+            return [LowerForReading(text)];
         }
 
         return interpolated.Parts.Select(part =>
@@ -465,7 +469,7 @@ internal sealed partial class MethodLowerer
                 _ => throw Unexpected($"{part.Kind} in an interpolated string"),
             };
             var type = TypeOf(value);
-            return ConvertTo(LowerValue(value), type, type == MirType.Char ? type : Promote(type));
+            return ConvertTo(LowerForReading(value), type, type == MirType.Char ? type : Promote(type));
         });
     }
 }

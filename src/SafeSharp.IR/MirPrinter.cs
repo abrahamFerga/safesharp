@@ -110,6 +110,7 @@ public static class MirPrinter
         MirRvalue.Wrap w => $"wrap {w.Source}",
         MirRvalue.Unwrap u => $"unwrap{(u.IsTrusted ? " trusted" : "")} {u.Source}",
         MirRvalue.Use u => Format(program, u.Operand),
+        MirRvalue.Share s => $"share {s.Place}",
         MirRvalue.Binary b => $"{b.Operator}({Format(program, b.Left)}, {Format(program, b.Right)})",
         MirRvalue.Unary u => $"{u.Operator}({Format(program, u.Operand)})",
         _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),

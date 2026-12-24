@@ -714,10 +714,10 @@ public class LlvmEmitterTests
         const string Source = "static class Program { static int Main() { System.Console.WriteLine(\"a\"); System.Console.Write(\"\\n\"); return 0; } }";
 
         Assert.Contains(
-            "\n@text.0 = private constant [1 x i16] [i16 97]\n@text.1 = private constant [2 x i16] [i16 13, i16 10]\n@text.2 = private constant [1 x i16] [i16 10]\n",
+            "\n@text.0 = private constant { i64, [1 x i16] } { i64 0, [1 x i16] [i16 97] }\n@text.1 = private constant { i64, [2 x i16] } { i64 0, [2 x i16] [i16 13, i16 10] }\n@text.2 = private constant { i64, [1 x i16] } { i64 0, [1 x i16] [i16 10] }\n",
             Emit(Source, NativeTarget.WindowsX64));
         string linux = Emit(Source, NativeTarget.LinuxX64);
-        Assert.Contains("\n@text.0 = private constant [1 x i16] [i16 97]\n@text.1 = private constant [1 x i16] [i16 10]\n", linux);
+        Assert.Contains("\n@text.0 = private constant { i64, [1 x i16] } { i64 0, [1 x i16] [i16 97] }\n@text.1 = private constant { i64, [1 x i16] } { i64 0, [1 x i16] [i16 10] }\n", linux);
         Assert.DoesNotContain("@text.2", linux); // The program's own "\n" is the same text.
         Assert.DoesNotContain("i16 13", linux);
     }
@@ -843,6 +843,9 @@ public class LlvmEmitterTests
             "noundef", "undef", "poison", "unreachable", "mustprogress", "willreturn", "nounwind", "attributes", "!",
             "fast", "nnan", "ninf", "nsz", "arcp", "contract", "afn", "reassoc", "disjoint", "nneg", "samesign", "nusw", "tail", "musttail", "immarg",
         ];
+
+        // The count of a string can be at any even address, so its accesses claim less than the default of an i64 (ADR-0027).
+        module = Regex.Replace(module, @"(?<=(load i64, ptr %address|store i64 %(more|less|count), ptr %address)), align 2(?=\n)", "");
         Assert.All(forbidden, word => Assert.DoesNotMatch($@"(?<![\w.]){Regex.Escape(word)}(?![\w])", module));
     }
 
@@ -1041,7 +1044,7 @@ public class LlvmEmitterTests
     {
         string module = Emit("static class Program { static int Main() { System.Console.Write(\"ab\"); return \"ab\" == \"c\" ? 1 : 0; } }");
 
-        Assert.Contains("@text.0 = private constant [2 x i16] [i16 97, i16 98]\n", module);
+        Assert.Contains("@text.0 = private constant { i64, [2 x i16] } { i64 0, [2 x i16] [i16 97, i16 98] }\n", module);
         Assert.DoesNotContain("@text.1 =", module); // The comparison is constant.
     }
 

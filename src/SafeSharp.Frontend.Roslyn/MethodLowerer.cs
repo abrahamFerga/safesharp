@@ -10,7 +10,7 @@ namespace SafeSharp.Frontend.Roslyn;
 /// <summary>
 /// Lowers one validated method body to MIR. Every read of a variable is copied to a fresh temporary at the point where
 /// C# evaluates it, so later side effects in the same expression cannot change an operand that was already evaluated.
-/// Owners are moved to the temporary instead. The end of the scope of every owner is marked; ownership analysis decides
+/// Owners are moved to the temporary instead, and strings are shared. The end of the scope of every owner and string is marked; ownership analysis decides
 /// later whether there is an object to free. If it reports an error, the resulting MIR is not valid. The ends of local
 /// references are left to <see cref="ReferenceLiveness"/>.
 /// </summary>
@@ -28,7 +28,7 @@ internal sealed partial class MethodLowerer
     private readonly Dictionary<ISymbol, LocalId> _variables = new(SymbolEqualityComparer.Default);
     private readonly List<BlockBuilder> _blocks = [];
 
-    /// <summary>Owners and reference parameters of each open scope, innermost last.</summary>
+    /// <summary>Owners, strings and reference parameters of each open scope, innermost last.</summary>
     private readonly List<List<LocalId>> _scopes = [];
 
     /// <summary>The loops and switches around the current statement, innermost last.</summary>
@@ -308,20 +308,21 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>A local whose scope ends with the current one.</summary>
-    private LocalId NewVariable(MirType type, MirLocalKind kind, string? name, bool isScoped = false)
+    /// <param name="isForMethod">Whether the scope is the whole method instead.</param>
+    private LocalId NewVariable(MirType type, MirLocalKind kind, string? name, bool isScoped = false, bool isForMethod = false)
     {
         var local = NewLocal(type, kind, name, isScoped);
-        if (type.IsOwner || (type.IsReference && kind == MirLocalKind.Parameter))
+        if (type.IsReleased || (type.IsReference && kind == MirLocalKind.Parameter))
         {
-            _scopes[^1].Add(local);
+            _scopes[isForMethod ? 0 : ^1].Add(local);
         }
 
         return local;
     }
 
-    private LocalId DeclareVariable(ISymbol symbol, MirType type, MirLocalKind kind, bool isScoped = false)
+    private LocalId DeclareVariable(ISymbol symbol, MirType type, MirLocalKind kind, bool isScoped = false, bool isForMethod = false)
     {
-        var local = NewVariable(type, kind, symbol.Name, isScoped);
+        var local = NewVariable(type, kind, symbol.Name, isScoped, isForMethod);
         _variables.Add(symbol, local);
         return local;
     }
@@ -380,7 +381,7 @@ internal sealed partial class MethodLowerer
         return Read(temporary, type);
     }
 
-    /// <summary>Reading an owner or a temporary reference consumes it.</summary>
+    /// <summary>Reading an owner, a string in a temporary, or a temporary reference consumes it.</summary>
     private static MirOperand Read(Place place, MirType type) =>
         type.IsCopy ? new MirOperand.Copy(place) : new MirOperand.Move(place.Root);
 

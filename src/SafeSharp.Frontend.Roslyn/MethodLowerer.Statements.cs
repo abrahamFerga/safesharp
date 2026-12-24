@@ -109,7 +109,7 @@ internal sealed partial class MethodLowerer
         }
 
         var local = new Place(DeclareVariable(symbol, type, MirLocalKind.User));
-        if (type.IsCopy && (value is null || Uses(value, symbol)))
+        if (!type.IsOwner && (value is null || Uses(value, symbol)))
         {
             // C# does not allow a read before the first assignment, but an out argument or a field needs a valid place,
             // also in the initializer of the variable itself.
@@ -295,7 +295,9 @@ internal sealed partial class MethodLowerer
         bool changes = false;
         if (type == MirType.String)
         {
+            int mark = _open.Count;
             elements = LowerCopy(collection);
+            KeepTemporaries(mark);
         }
         else
         {
@@ -393,10 +395,15 @@ internal sealed partial class MethodLowerer
     private void LowerSwitch(ISwitchOperation @switch)
     {
         var type = TypeOf(@switch.Value);
-        var value = LowerValue(@switch.Value);
+        int mark = _open.Count;
+        var value = LowerForReading(@switch.Value);
+        LocalId[] compared = [.. _open.Skip(mark).Select(o => o.Local)]; // A string, which every way out of the comparisons ends.
+        _open.RemoveRange(mark, compared.Length);
         var exit = NewBlock();
         var sections = @switch.Cases.Select(c => (Case: c, Block: NewBlock())).ToArray();
-        var otherwise = sections.FirstOrDefault(s => s.Case.Clauses.Any(c => c is IDefaultCaseClauseOperation)).Block ?? exit;
+        var otherwise = sections.FirstOrDefault(s => s.Case.Clauses.Any(c => c is IDefaultCaseClauseOperation)).Block;
+        var none = otherwise is null ? NewBlock() : null;
+        otherwise ??= none!;
         var cases = sections
             .SelectMany(s => s.Case.Clauses.OfType<ISingleValueCaseClauseOperation>().Select(c => (Value: c.Value.ConstantValue.Value!, s.Block)))
             .ToList();
@@ -425,10 +432,18 @@ internal sealed partial class MethodLowerer
             GoTo(otherwise);
         }
 
+        if (none is not null)
+        {
+            _current = none;
+            Array.ForEach(compared, End);
+            GoTo(exit);
+        }
+
         _jumpTargets.Add(new JumpTarget(exit, Continue: null, _scopes.Count));
         foreach (var (section, block) in sections)
         {
             _current = block;
+            Array.ForEach(compared, End);
             InScope(() => LowerStatements(section.Body));
             GoTo(exit); // Never reached: C# requires a jump at the end of a section.
 

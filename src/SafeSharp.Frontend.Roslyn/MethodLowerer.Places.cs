@@ -44,6 +44,19 @@ internal sealed partial class MethodLowerer
     };
 
     /// <summary>
+    /// Whether <see cref="LowerPlace"/> finds a string where it is stored, also behind a property without accessor bodies, so that
+    /// reading its characters needs no share.
+    /// </summary>
+    private bool IsTextPlace(IOperation operation) =>
+        IsPlace(operation) || operation is IPropertyReferenceOperation { Instance: not null, Property: var property } && !IsComputed(property);
+
+    /// <summary>Whether evaluating an expression changes nothing, so that a string which was loaded before is still in its place.</summary>
+    private static bool ChangesNothing(IOperation value) => value.DescendantsAndSelf().All(o => o is
+        ILiteralOperation or ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IFieldReferenceOperation
+        or IConversionOperation { OperatorMethod: null } or IUnaryOperation { OperatorMethod: null } or IBinaryOperation { OperatorMethod: null }
+        || o is IPropertyReferenceOperation { Property: var property } && IsLength(property));
+
+    /// <summary>
     /// Evaluates everything that is needed to access a place, but not the access itself. A value that is not in a
     /// variable gets a temporary one.
     /// </summary>
@@ -81,7 +94,7 @@ internal sealed partial class MethodLowerer
                 return LowerElement(LowerObject(array), array, index);
 
             case IPropertyReferenceOperation { Instance: { } text, Property: { IsIndexer: true, ContainingType.SpecialType: SpecialType.System_String }, Arguments: [var argument] }:
-                return LowerElement(LowerCopy(text), text, argument.Value);
+                return LowerElement(IsTextPlace(text) && ChangesNothing(argument.Value) ? LowerPlace(text) : LowerCopy(text), text, argument.Value);
 
             case ILocalReferenceOperation { Local: var local }:
                 return LowerVariable(local, operation);
@@ -133,8 +146,18 @@ internal sealed partial class MethodLowerer
         return elements.Element(ToLocal(LowerValue(index), MirType.Int32));
     }
 
-    /// <summary>The value of an expression in a local that nothing else changes.</summary>
-    private Place LowerCopy(IOperation operation) => new(ToLocal(LowerValue(operation), TypeOf(operation)));
+    /// <summary>The value of an expression in a local that nothing else changes. The caller ends the temporary of a string.</summary>
+    private Place LowerCopy(IOperation operation)
+    {
+        var type = TypeOf(operation);
+        var local = ToLocal(LowerValue(operation), type);
+        if (type.IsText)
+        {
+            _open.Add((local, IsGuard: false));
+        }
+
+        return new Place(local);
+    }
 
     /// <param name="value">A result of <see cref="LowerValue"/>.</param>
     private LocalId ToLocal(MirOperand value, MirType type)

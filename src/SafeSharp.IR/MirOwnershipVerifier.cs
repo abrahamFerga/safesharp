@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace SafeSharp.IR;
 
 /// <summary>
-/// Checks that every owned object is freed or transferred exactly once, that references are used only while they are
+/// Checks that every owned object and every share of a string is released or transferred exactly once, that references are used only while they are
 /// bound, that no access violates a loan, and that a returned reference refers to a place behind a reference parameter
 /// that is not scoped. After ownership elaboration the live owners, live references and loans at
 /// each block are exact, so one visit per block is enough: every further incoming edge must agree with the first. This
@@ -15,7 +15,7 @@ internal sealed class MirOwnershipVerifier
     private readonly MirMethod _method;
     private readonly List<string> _errors;
 
-    /// <summary>Owners that own an object and references that are bound.</summary>
+    /// <summary>Owners that own an object, strings that have a share, and references that are bound.</summary>
     private ImmutableSortedSet<int> _live = [];
 
     /// <summary>
@@ -46,7 +46,7 @@ internal sealed class MirOwnershipVerifier
 
     private readonly record struct Loan(Place Place, bool IsExclusive);
 
-    private static bool IsTracked(MirType type) => type.IsOwner || type.IsLoan;
+    private static bool IsTracked(MirType type) => type.IsReleased || type.IsLoan;
 
     private void Run()
     {
@@ -172,7 +172,7 @@ internal sealed class MirOwnershipVerifier
                 break;
 
             case MirTerminator.Return:
-                if (_method.ReturnType.IsOwner)
+                if (_method.ReturnType.IsReleased)
                 {
                     Consume(LocalId.Return, "return of");
                 }
@@ -220,6 +220,9 @@ internal sealed class MirOwnershipVerifier
                 break;
             case MirRvalue.AllocateArray allocate:
                 Visit(allocate.Length);
+                break;
+            case MirRvalue.Share share:
+                Read(share.Place, "share of");
                 break;
             case MirRvalue.LengthOf length:
                 Read(length.Place, "length of");
@@ -270,7 +273,7 @@ internal sealed class MirOwnershipVerifier
     {
         RequireAccess(place, "write to", isContent: !place.IsLocal);
         RequireNoLoan(place, "write to");
-        if (place.IsLocal && _method.Locals[place.Root.Index].Type.IsOwner)
+        if (place.IsLocal && _method.Locals[place.Root.Index].Type.IsReleased)
         {
             if (_live.Contains(place.Root.Index))
             {

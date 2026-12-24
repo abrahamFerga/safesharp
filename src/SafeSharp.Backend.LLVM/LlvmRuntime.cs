@@ -16,8 +16,14 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     /// <summary>The address of the elements and their number. The length is not in memory, so no store can change it.</summary>
     public const string ArrayType = "{ ptr, i32 }";
 
-    /// <summary>The address of the UTF-16 characters and their number.</summary>
+    /// <summary>
+    /// The address of the UTF-16 characters and their number. The 8 bytes in front of the characters hold the number of shares,
+    /// see <see cref="ShareText"/>.
+    /// </summary>
     public const string StringType = ArrayType;
+
+    /// <summary>The count of a string and its characters.</summary>
+    public static string TextBlock(int length) => $"{{ i64, [{length} x i16] }}";
 
     public const string Allocate = "allocate";
     public const string AllocateArray = "allocate_array";
@@ -28,6 +34,8 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     public const string CheckDivisor = "check_divisor";
     public const string CheckDivision32 = "check_division_32";
     public const string CheckDivision64 = "check_division_64";
+    public const string ShareText = "share_text";
+    public const string ReleaseText = "release_text";
     public const string AreEqual = "are_equal";
     public const string WriteText = "write_text";
     public const string WriteCharacter = "write_character";
@@ -169,6 +177,53 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             """),
         CheckDivision(CheckDivision32, 32, int.MinValue),
         CheckDivision(CheckDivision64, 64, long.MinValue),
+
+        // ADR-0027: the count is zero for a literal, which is constant memory and never freed or written, and otherwise the
+        // number of places that have the string. The checked heap can place it at an address that is not a multiple of 8.
+        new(ShareText, [], $$"""
+            define internal void @safesharp_share_text({{StringType}} %text) {
+            entry:
+              %characters = extractvalue {{StringType}} %text, 0
+              %missing = icmp eq ptr %characters, null
+              br i1 %missing, label %done, label %check
+            check:
+              %address = getelementptr i8, ptr %characters, i64 -8
+              %count = load i64, ptr %address, align 2
+              %literal = icmp eq i64 %count, 0
+              br i1 %literal, label %done, label %add
+            add:
+              %more = add i64 %count, 1
+              store i64 %more, ptr %address, align 2
+              br label %done
+            done:
+              ret void
+            }
+            """),
+        new(ReleaseText, [Free], $$"""
+            define internal void @safesharp_release_text({{StringType}} %text) {
+            entry:
+              %characters = extractvalue {{StringType}} %text, 0
+              %missing = icmp eq ptr %characters, null
+              br i1 %missing, label %done, label %check
+            check:
+              %address = getelementptr i8, ptr %characters, i64 -8
+              %count = load i64, ptr %address, align 2
+              %literal = icmp eq i64 %count, 0
+              br i1 %literal, label %done, label %subtract
+            subtract:
+              %last = icmp eq i64 %count, 1
+              br i1 %last, label %free, label %store
+            store:
+              %less = sub i64 %count, 1
+              store i64 %less, ptr %address, align 2
+              br label %done
+            free:
+              call void @free(ptr %address)
+              br label %done
+            done:
+              ret void
+            }
+            """),
         new(AreEqual, [], $$"""
             define internal i1 @safesharp_are_equal({{StringType}} %left, {{StringType}} %right) {
             entry:

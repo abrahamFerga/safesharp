@@ -22,18 +22,15 @@ public static class OwnershipAnalysis
     {
         var diagnostics = ImmutableArray.CreateBuilder<CompilerDiagnostic>();
         var methods = program.Methods
-            .Select(m => m.Locals.Any(l => IsTracked(l) || l.Type.IsLoan) ? new MethodAnalysis(program, m, diagnostics).Run() : m)
+            .Select(m => m.Locals.Any(l => l.Type.IsReleased || l.Type.IsLoan) ? new MethodAnalysis(program, m, diagnostics).Run() : m)
             .ToImmutableArray();
         return diagnostics.Count > 0
             ? new OwnershipResult(null, diagnostics.ToImmutable())
             : new OwnershipResult(program with { Methods = methods }, []);
     }
 
-    /// <summary>A string parameter always has a value, and so has a temporary local.</summary>
-    private static bool IsTracked(MirLocal local) => local.Type.IsOwner || local is { Kind: MirLocalKind.User, Type.Kind: MirTypeKind.String };
-
-    /// <summary>What is known about one owner. The default value means that it never owned an object on any path.</summary>
-    /// <param name="Live">Owns an object on every path.</param>
+    /// <summary>What is known about one owner or string. The default value means that it never had a value on any path.</summary>
+    /// <param name="Live">Owns an object, or has a share of a string, on every path.</param>
     /// <param name="Partial">Not live, but live on some path into an earlier join.</param>
     /// <param name="MovedAt">The first move in source order that can reach this point.</param>
     private readonly record struct OwnerState(bool Live, bool Partial = false, SourceSpan? MovedAt = null)
@@ -104,7 +101,7 @@ public static class OwnershipAnalysis
             // A join can only make an owner less live, more partial or moved earlier, and the same holds for parts. So the
             // iteration ends.
             var parameters = Empty.AddRange(Enumerable.Range(1, method.ParameterCount)
-                .Where(i => method.Locals[i].Type.IsOwner)
+                .Where(i => method.Locals[i].Type.IsReleased)
                 .Select(i => KeyValuePair.Create(i, new OwnerState(Live: true))));
             var atEntry = ForwardAnalysis.Solve(method, new State(parameters, _parts), Transfer, Join, Refine);
 
@@ -219,7 +216,7 @@ public static class OwnershipAnalysis
             MirStatement[] DropsFor(BlockId successor) => ReferenceEquals(_state, atEntry[successor.Index].Owners) ? [] :
             [
                 .. _state
-                    .Where(s => s.Value.Live && method.Locals[s.Key].Type.IsOwner && !atEntry[successor.Index].Owners.GetValueOrDefault(s.Key).Live)
+                    .Where(s => s.Value.Live && method.Locals[s.Key].Type.IsReleased && !atEntry[successor.Index].Owners.GetValueOrDefault(s.Key).Live)
                     .Reverse()
                     .Select(s => new MirStatement.Drop(new LocalId(s.Key))),
             ];
@@ -281,7 +278,7 @@ public static class OwnershipAnalysis
                         break;
 
                     case MirStatement.Write or MirStatement.WriteLineEnd:
-                        _output?.Add(statement); // Never an owner.
+                        _output?.Add(statement); // Reads a value that always exists, and moves nothing.
                         break;
 
                     case MirStatement.StorageDead dead when method.Locals[dead.Local.Index].Type.IsLoan:
@@ -324,7 +321,7 @@ public static class OwnershipAnalysis
 
                     break;
 
-                case MirTerminator.Return when method.ReturnType.IsOwner:
+                case MirTerminator.Return when method.ReturnType.IsReleased:
                     Move(LocalId.Return, span: null);
                     break;
             }
@@ -402,6 +399,9 @@ public static class OwnershipAnalysis
                 case MirRvalue.AllocateArray allocate:
                     Visit(allocate.Length, span);
                     break;
+                case MirRvalue.Share share:
+                    CheckUse(share.Place, span);
+                    break;
                 case MirRvalue.LengthOf length:
                     CheckUse(length.Place, span);
                     break;
@@ -439,7 +439,7 @@ public static class OwnershipAnalysis
         {
             switch (operand)
             {
-                case MirOperand.Move move when method.Locals[move.Source.Index].Type.IsOwner:
+                case MirOperand.Move move when method.Locals[move.Source.Index].Type.IsReleased:
                     Move(move.Source, span);
                     break;
                 case MirOperand.Move move:
@@ -472,10 +472,10 @@ public static class OwnershipAnalysis
             {
                 CheckUse(destination, span);
             }
-            else if (IsTracked(method.Locals[root.Index]))
+            else if (method.Locals[root.Index].Type.IsReleased)
             {
                 // The value was already evaluated, so nothing needs the previous object any more.
-                if (method.Locals[root.Index].Type.IsOwner && _state.GetValueOrDefault(root.Index).Live)
+                if (_state.GetValueOrDefault(root.Index).Live)
                 {
                     _output?.Add(new MirStatement.Drop(root));
                 }
@@ -554,7 +554,7 @@ public static class OwnershipAnalysis
                 ReportMoved(part.Name, part.Type, part.MovedAt, part.Partial, span);
             }
 
-            if (!IsTracked(method.Locals[owner.Index]))
+            if (!method.Locals[owner.Index].Type.IsReleased)
             {
                 return;
             }
