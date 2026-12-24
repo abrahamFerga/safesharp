@@ -64,11 +64,13 @@ public class LlvmToolchainTests
 
     /// <summary>All functions of the runtime of both targets, so that a host also finds what is wrong in the one of the other.</summary>
     [Theory]
-    [InlineData(NativeTarget.WindowsX64)]
-    [InlineData(NativeTarget.LinuxX64)]
-    public void The_host_tools_verify_and_compile_the_whole_runtime_of_each_target(NativeTarget target)
+    [InlineData(NativeTarget.WindowsX64, false)]
+    [InlineData(NativeTarget.WindowsX64, true)]
+    [InlineData(NativeTarget.LinuxX64, false)]
+    [InlineData(NativeTarget.LinuxX64, true)]
+    public void The_host_tools_verify_and_compile_the_whole_runtime_of_each_target(NativeTarget target, bool hasThreads)
     {
-        var runtime = new LlvmRuntime(target);
+        var runtime = new LlvmRuntime(target, hasThreads);
         foreach (string name in LlvmRuntime.Names(target))
         {
             runtime.Use(name);

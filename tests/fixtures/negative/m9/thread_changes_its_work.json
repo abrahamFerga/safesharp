@@ -1,0 +1,10 @@
+{
+  "id": "thread_changes_its_work",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 7,
+  "rustExpected": "reject",
+  "expectedReason": "all threads use the same work, so Run cannot change it"
+}

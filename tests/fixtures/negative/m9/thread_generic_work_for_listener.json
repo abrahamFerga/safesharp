@@ -1,0 +1,10 @@
+{
+  "id": "thread_generic_work_for_listener",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "type argument 'SafeSharp.Listener'",
+  "expectedReason": "only the interface itself can name a listener"
+}

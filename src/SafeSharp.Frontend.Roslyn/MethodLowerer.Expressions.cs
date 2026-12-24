@@ -685,6 +685,7 @@ internal sealed partial class MethodLowerer
         return Select(
             conditional.Condition,
             type,
+            SpanOf(conditional),
             () => LowerValue(conditional.WhenTrue, type),
             () => LowerValue(conditional.WhenFalse ?? throw Unexpected("a conditional expression without a second value"), type));
     }
@@ -694,7 +695,7 @@ internal sealed partial class MethodLowerer
     {
         var type = TypeOf(coalesce);
         var testedType = TypeOf(coalesce.Value);
-        var tested = new Place(ToLocal(LowerValue(coalesce.Value), testedType));
+        var tested = new Place(ToLocal(LowerValue(coalesce.Value), testedType, SpanOf(coalesce.Value)));
         var result = NewTemporary(type);
         var whenNull = NewBlock();
         var whenPresent = NewBlock();
@@ -704,11 +705,11 @@ internal sealed partial class MethodLowerer
 
         _current = whenNull;
         End(tested.Root);
-        Assign(result, new MirRvalue.Use(LowerValue(coalesce.WhenNull, type)));
+        Assign(result, new MirRvalue.Use(LowerValue(coalesce.WhenNull, type)), SpanOf(coalesce.WhenNull));
         GoTo(join);
 
         _current = whenPresent;
-        Assign(result, new MirRvalue.Use(Fit(Read(tested, testedType), testedType, type, coalesce.Value)));
+        Assign(result, new MirRvalue.Use(Fit(Read(tested, testedType), testedType, type, coalesce.Value)), SpanOf(coalesce.Value));
         GoTo(join);
 
         _current = join;
@@ -716,9 +717,9 @@ internal sealed partial class MethodLowerer
     }
 
     private MirOperand LowerShortCircuitValue(IOperation condition) =>
-        Select(condition, MirType.Bool, () => new MirOperand.ConstBool(true), () => new MirOperand.ConstBool(false));
+        Select(condition, MirType.Bool, span: null, () => new MirOperand.ConstBool(true), () => new MirOperand.ConstBool(false));
 
-    private MirOperand Select(IOperation condition, MirType type, Func<MirOperand> lowerWhenTrue, Func<MirOperand> lowerWhenFalse)
+    private MirOperand Select(IOperation condition, MirType type, SourceSpan? span, Func<MirOperand> lowerWhenTrue, Func<MirOperand> lowerWhenFalse)
     {
         var result = NewTemporary(type);
         var whenTrue = NewBlock();
@@ -727,11 +728,11 @@ internal sealed partial class MethodLowerer
         LowerCondition(condition, whenTrue.Id, whenFalse.Id);
 
         _current = whenTrue;
-        Assign(result, new MirRvalue.Use(lowerWhenTrue()));
+        Assign(result, new MirRvalue.Use(lowerWhenTrue()), span);
         GoTo(join);
 
         _current = whenFalse;
-        Assign(result, new MirRvalue.Use(lowerWhenFalse()));
+        Assign(result, new MirRvalue.Use(lowerWhenFalse()), span);
         GoTo(join);
 
         _current = join;

@@ -9,9 +9,11 @@ public static class Console
     /// <summary>A line ends with \n, \r or \r\n. Null only if the input was at its end before.</summary>
     public static string? ReadLine()
     {
+        Input.LockInput();
         int next = Input.Read();
         if (next < 0)
         {
+            Input.UnlockInput();
             return null;
         }
 
@@ -27,6 +29,7 @@ public static class Console
             Input.Read();
         }
 
+        Input.UnlockInput();
         return line.ToString(0, line.Length); // The library cannot call its own overrides.
     }
 }

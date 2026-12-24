@@ -165,6 +165,27 @@ internal sealed partial class MethodLowerer
         return lowerer.Finish(parameterCount: lowerer._locals.Count - 1);
     }
 
+    /// <summary>One of the methods for which <see cref="StandardLibrary.IsForThreads"/> is true, see <see cref="MirTrustedBody"/>.</summary>
+    public static MirMethod LowerForThreads(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink)
+    {
+        var declared = Declare(method, symbols, sink);
+        var arguments = new TypeArguments(symbols.Effects.Compilation, method);
+        var receiver = method.TypeArguments[0].WithNullableAnnotation(NullableAnnotation.None);
+        MethodId[] called = [.. symbols.BodyOf(method).Body!.Descendants()
+            .OfType<IInvocationOperation>()
+            .Select(c => symbols.GetMethod(ProgramSymbols.FindImplementation(arguments.Apply(c.TargetMethod), receiver)))];
+        return declared with
+        {
+            Trusted = (method.Name, called) switch
+            {
+                ("Run", [var run]) => new MirParallelCall(run),
+                ("Change", [var change]) => new MirLockedCall(change),
+                ("WaitFor", [var test, var change]) => new MirLockedCall(change, test),
+                _ => throw Unexpected($"'{method}'"),
+            },
+        };
+    }
+
     /// <summary>With a local for each parameter.</summary>
     private static MethodLowerer Start(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively, ITypeSymbol? receiver)
     {

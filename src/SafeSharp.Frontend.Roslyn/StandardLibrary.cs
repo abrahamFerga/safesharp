@@ -93,12 +93,14 @@ internal sealed class StandardLibrary
 
     /// <summary>The implementation of a method, constructor or accessor of .NET with the same type arguments, or null.</summary>
     public static IMethodSymbol? FindMethod(IMethodSymbol method) =>
-        !CanHave(method.ContainingType) || method.IsGenericMethod ? null
+        !CanHave(method.ContainingType) ? null
         : method is { ContainingType.Name: "Console", Name: not "ReadLine" } ? null // Without loading the library.
         : IsAppendOfParts(method) ? FindAppend(SpecialType.System_String, method.Name) // Changes and lends the same.
         : method.AssociatedSymbol is IPropertySymbol { IsIndexer: true } indexer // Its accessors have other names in a StringBuilder.
             ? method.MethodKind == MethodKind.PropertyGet ? FindProperty(indexer)?.GetMethod : FindProperty(indexer)?.SetMethod
-        : Instance.FindMember(method);
+        : Instance.FindMember(method) is not { } found ? null
+        : method.IsGenericMethod ? found.Construct(method.TypeArguments, method.TypeArgumentNullableAnnotations)
+        : found;
 
     public static IPropertySymbol? FindProperty(IPropertySymbol property) =>
         CanHave(property.ContainingType)
@@ -207,6 +209,34 @@ internal sealed class StandardLibrary
         Contains(method) && (method.ContainingType.Name is "Values" or "Input" or "Files" or "Network" || method is { Name: "Seed", ContainingType.Name: "TextHash" })
             ? Enum.Parse<PlatformMethod>(method.Name)
             : null;
+
+    /// <summary>
+    /// Whether a method of the library starts threads or uses a lock, see ADR-0038. Its code only names the methods that the
+    /// backend then calls in the right way. The other two do it with the content of the lock, although they do not change their object for their
+    /// callers.
+    /// </summary>
+    public static bool IsForThreads(IMethodSymbol method) => method.IsGenericMethod && method.ContainingType.Name is ("Threads" or "Locked") && IsDeclaredIn(method);
+
+    /// <summary>Whether the class is <c>Locked&lt;T&gt;</c> of the library.</summary>
+    public static bool IsLock(ITypeSymbol type) => type.Name == "Locked" && IsDeclaredIn(type);
+
+    /// <summary>
+    /// Whether an interface is one of those that the methods for threads need. Programs and the library both use those of
+    /// SafeSharp.Core.
+    /// </summary>
+    public static bool IsInterfaceForThreads(ITypeSymbol type) =>
+        type is { TypeKind: TypeKind.Interface, Name: "IWork" or "IChange" or "IAttempt", ContainingAssembly: { Name: "SafeSharp.Core" } and not ISourceAssemblySymbol };
+
+    /// <summary>
+    /// Whether the method does not change its object. The attribute <c>[Pure]</c> only exists in the source of SafeSharp.Core.
+    /// </summary>
+    public static bool IsPureForThreads(IMethodSymbol method) => (method.ContainingType.Name == "IWork" || method.Name == "CanChange") && IsInterfaceForThreads(method.ContainingType);
+
+    /// <summary>The methods of these interfaces. No code of a program declares them, but it can implement and call them.</summary>
+    public static IEnumerable<IMethodSymbol> MethodsForThreads(Compilation compilation) => new[] { "IWork", "IChange", "IAttempt" }
+        .Select(n => compilation.GetTypeByMetadataName($"SafeSharp.{n}`1"))
+        .Where(t => t is not null && IsInterfaceForThreads(t))
+        .SelectMany(t => t!.GetMembers().OfType<IMethodSymbol>());
 
     /// <summary>The method that hashes a <c>string?</c>.</summary>
     public static IMethodSymbol TextHash => Instance.Types.Single(t => t.Name == "TextHash").GetMembers("Of").OfType<IMethodSymbol>().Single();

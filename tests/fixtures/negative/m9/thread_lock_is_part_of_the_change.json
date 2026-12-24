@@ -1,0 +1,10 @@
+{
+  "id": "thread_lock_is_part_of_the_change",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 18,
+  "rustExpected": "reject",
+  "expectedReason": "the change could replace the lock that it holds"
+}

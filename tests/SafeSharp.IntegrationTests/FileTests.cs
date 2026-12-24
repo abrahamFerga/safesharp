@@ -175,7 +175,7 @@ public class FileTests
         string linux = "rlink/../file\nrnofolder/../file\nrlink/inside\nwlink/new\nrdangling\nwdangling/x\nrloop\nwloop\nrdangling/../folder/inside\n"
             + "w../../../../../../../../../../../../../../../../../../../../dev/null\nr/../dev/null\nw/dev/full\nr/dev/full\nw/dev/null\nwa\\b\nra\\b\n"
             + $"w{new string('x', 255)}\nr{new string('x', 255)}\nw{new string('x', 256)}\nr{new string('é', 128)}\nwfolder/x/../y/.\nwnewfolder/\n";
-        string windows = "rfolder\\inside\nwfolder\\new\nrFILE\nwfile \nrfile.\nrfolder\\..\\file\nrfile::$DATA\nra|b\nwa?b\nr\\\\?\\\n";
+        string windows = "rfolder\\inside\nwfolder\\new\nrFILE\nwfile \nrfile.\nrfolder\\..\\file\nrfile::$DATA\nra|b\nwa?b\nr/\nr\\\nw\\\nrC:\\\nrC:/missing\nr../../../../../../../../../../../..\nrNUL\nwNUL\n";
         Compare(Tool, string.Join('\n', Commands) + "\n" + (OperatingSystem.IsWindows() ? windows : linux), folder =>
         {
             File.WriteAllText(Path.Combine(folder, "file"), "some text\n");
@@ -196,21 +196,22 @@ public class FileTests
     public void A_locked_file_is_in_use()
     {
         var locks = new List<FileStream>();
-        try
-        {
-            string output = Compare(Tool, "rfile\nwfile\n", folder =>
+        string output = Compare(
+            Tool,
+            "rfile\nwfile\n",
+            folder =>
             {
                 string path = Path.Combine(folder, "file");
                 File.WriteAllText(path, "some text\n");
                 locks.Add(new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None));
-            }, compareFolders: false);
-            Assert.Equal("rfile\n  not opened: 3\nwfile\n  not created: 3\n  False\n", output.ReplaceLineEndings("\n"));
-            Assert.All(locks, l => Assert.Equal(10, l.Length));
-        }
-        finally
-        {
-            locks.ForEach(l => l.Dispose());
-        }
+            },
+            compareFolders: false,
+            finish: () =>
+            {
+                Assert.All(locks, l => Assert.Equal(10, l.Length));
+                locks.ForEach(l => l.Dispose()); // Windows deletes no folder with an open file.
+            });
+        Assert.Equal("rfile\n  not opened: 3\nwfile\n  not created: 3\n  False\n", output.ReplaceLineEndings("\n"));
     }
 
     [Theory]
@@ -260,7 +261,7 @@ public class FileTests
     }
 
     /// <summary>Runs the program in a folder of its own on .NET and at each level of optimization, and compares the output and the files.</summary>
-    private static string Compare(string source, string input, Action<string> prepare, bool compareFolders = true)
+    private static string Compare(string source, string input, Action<string> prepare, bool compareFolders = true, Action? finish = null)
     {
         using var directory = new TempDirectory();
         string file = directory.Write("Program.cs", source);
@@ -270,8 +271,14 @@ public class FileTests
         var expected = RunIn("dotnet", host[0], host[1..]);
         foreach (int level in new[] { 0, 3 })
         {
-            Assert.Equal(expected, RunIn($"native{level}", SafeSharpCli.Build(file, directory.PathOf(HostTarget.Executable($"program{level}")), level), []));
+            var actual = RunIn($"native{level}", SafeSharpCli.Build(file, directory.PathOf(HostTarget.Executable($"program{level}")), level), []);
+
+            // Line by line, so that a failure shows the line.
+            Assert.Equal(expected.Output.Split('\n'), actual.Output.Split('\n'));
+            Assert.Equal(expected.Files.Split('\n'), actual.Files.Split('\n'));
         }
+
+        finish?.Invoke();
 
         return expected.Output;
 

@@ -1,6 +1,6 @@
 # ADR-0034: Interfaces as constraints, with declared contracts
 
-Status: accepted on 2026-12-24 by the session that implements it, under the authority of [ADR-0029](ADR-0029-decisions-and-direction.md); the owner can reverse it. Implemented, except that `IDisposable` waits for ADR-0036. It is the first package after v0.1 ([ADR-0035](ADR-0035-apis-and-benchmarks.md)). It extends [ADR-0013](ADR-0013-generics.md) and [ADR-0021](ADR-0021-owners-as-type-arguments.md).
+Status: accepted on 2026-12-24 by the session that implements it, under the authority of [ADR-0029](ADR-0029-decisions-and-direction.md); the owner can reverse it. Implemented. It is the first package after v0.1 ([ADR-0035](ADR-0035-apis-and-benchmarks.md)). It extends [ADR-0013](ADR-0013-generics.md) and [ADR-0021](ADR-0021-owners-as-type-arguments.md).
 
 ## Context
 Three things need interfaces: `using`, which C# allows on a class only with `IDisposable` (ADR-0036); the code of a thread, which must be a method called through an interface (ADR-0038); and generic code that does more with a `T` than store it, such as sorting objects.
@@ -48,7 +48,10 @@ interface IOrder<T> { [Pure] bool IsBefore(in T a, in T b); }
 A sort that takes objects and such an order is a generic method of the program. It can become a member of `SafeSharp.Core` when a program needs it. .NET's `Sort` is not stable, and which of two equal objects comes first can be seen. A sort of our own is the same source on both targets, so the question does not arise. Keys of a program's own classes are not supported either; a key is still a value or a string.
 
 ### 6. `IDisposable`
-ADR-0036 decides which classes can implement it and what `using` means. Until then it is rejected like every other interface of .NET.
+[ADR-0036](ADR-0036-resources-and-files.md) decides what `using` means. Classes of a program cannot implement `IDisposable`; it is rejected like every other interface of .NET.
+
+### 7. Methods that every type has
+A type must write each method of its interfaces itself. `GetHashCode()` and `ToString()` of `object` do not count (SS100), because programs cannot call them either.
 
 ### 7. Null
 - A type argument for a parameter with an interface cannot be nullable (SS100), because generic code calls the methods without a test. C# only warns.

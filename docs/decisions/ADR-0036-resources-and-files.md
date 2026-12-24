@@ -41,6 +41,8 @@ public sealed class FileWriter : IDisposable
 - An error of the system is a value. A part outside the array is an error of the program and ends it (`argument out of range`).
 - `IoError` has the cases that both systems can tell apart: `NotFound`, `AccessDenied`, `AlreadyInUse`, `Disconnected`, `Other`; `TimedOut` is for sockets.
 - An error of closing is not reported, as in .NET.
+- On Linux, whoever starts a program can close its standard input, output or error, and the system would give that number to the next file. The program would then write its output into the file. So the runtime gives every new file and socket a number from 3 on. (.NET opens pipes of its own first, see ADR-0019.)
+- Windows says "path not found" for the root folder of a drive; as in .NET, that is `AccessDenied`, like every other folder. At a pipe without a reader, .NET drops what the program writes and reports success, and a pipe without a writer is at its end. The native program does the same.
 - The same path means the same file as for .NET. On Linux, .NET removes `.` and `..` from the text of a path before the system sees it, so `missing/../a` is `a` and `link/../a` does not follow the link. The library does the same. Windows does this itself.
 - .NET takes an advisory lock (`flock`) on each file that it opens on Linux. So does the runtime, with the same result: a file that another program has locked for itself alone is `AlreadyInUse`, and creating it does not empty it.
 
@@ -60,6 +62,8 @@ Measured with .NET 11 on Linux; the codes of Windows come from its documentation
 | `Other` | the rest | the rest | the rest |
 
 ## Known differences
+- On Linux, relative paths start from the folder that the process has open, for .NET from the path that this folder had. So they differ if the current folder is deleted or cannot be read, or if the whole path is longer than the system allows.
+- On Windows, `\\?\` without a drive is `NotFound`; .NET takes it for a root folder and says `AccessDenied`.
 - On Windows, .NET opens paths of 260 characters and more. The native program gets `NotFound` or `Other` for them.
 - `DOTNET_SYSTEM_IO_DISABLEFILELOCKING` turns the locks of .NET off, but not those of a native program.
 
@@ -72,7 +76,7 @@ Measured with .NET 11 on Linux; the codes of Windows come from its documentation
 
 ## Invariants
 - The same source closes a file at the same point on both targets.
-- No verified MIR frees a resource without closing it, closes it twice, or uses it afterwards.
+- No verified MIR frees a resource without closing it, closes it twice, or uses it afterwards. This is a statement about the object. That only this object has the number of the open file is ensured by the three classes of the library, which never copy it: a trusted place.
 - No access of the system goes outside an array of the program.
 
 ## Test coverage

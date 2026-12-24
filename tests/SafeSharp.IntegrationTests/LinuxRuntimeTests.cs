@@ -217,6 +217,8 @@ public class LinuxRuntimeTests
         { ["--output", "/dev/full"], Writer, "", "System.IO.IOException: No space left on device", CannotWrite },
         { ["--close-output"], Writer, "", null, CannotWrite },
         { ["--close-input"], WriteThenRead, "start ", null, CannotRead },
+        { ["--close-output"], WriteAfterOpeningFile, "", null, CannotWrite },
+        { ["--close-output"], WriteAfterListening, "", null, CannotWrite },
         { ["--input", "/"], WriteThenRead, "start ", "System.IO.IOException: Is a directory", CannotRead },
         { ["--nonblocking-input"], WriteThenRead, "start ", "System.IO.IOException: The process cannot access the file because it is being used by another process.", CannotRead },
         { ["--read-only-output", "/dev/null"], Writer, "", "System.UnauthorizedAccessException: Access to the path is denied.", CannotWrite },
@@ -291,6 +293,33 @@ public class LinuxRuntimeTests
     private const string CannotRead = "safesharp: cannot read the input\n";
 
     private const string TwoWrites = "static class Program { static int Main() { System.Console.Write(\"abc\"); System.Console.Write(\"defg\"); return 7; } }";
+
+    /// <summary>The file or socket does not become the closed standard output.</summary>
+    private const string WriteAfterOpeningFile = """
+        static class Program
+        {
+            static int Main()
+            {
+                using var file = SafeSharp.FileWriter.Create("/dev/null", out var error);
+                if (file == null) return 1;
+                System.Console.Write("a");
+                return 2;
+            }
+        }
+        """;
+
+    private const string WriteAfterListening = """
+        static class Program
+        {
+            static int Main()
+            {
+                using var listener = SafeSharp.Listener.Open(0, 1000, out var error);
+                if (listener == null) return 1;
+                System.Console.Write("a");
+                return 2;
+            }
+        }
+        """;
 
     private const string WriteThenRead = """
         static class Program
@@ -657,6 +686,7 @@ public class LinuxRuntimeTests
             ["declare i64 @read(i32, ptr, i64)"] = "long (*const c_read)(int, void *, unsigned long) = read;",
             ["declare i32 @open(ptr, i32, ...)"] = "int (*const c_open)(const char *, int, ...) = open;",
             ["declare i32 @close(i32)"] = "int (*const c_close)(int) = close;",
+            ["declare i32 @fcntl(i32, i32, ...)"] = "int (*const c_fcntl)(int, int, ...) = fcntl;",
             ["declare i32 @flock(i32, i32)"] = "int (*const c_flock)(int, int) = flock;",
             ["declare i32 @ftruncate(i32, i64)"] = "int (*const c_ftruncate)(int, long) = ftruncate;",
             ["declare i32 @socket(i32, i32, i32)"] = "int (*const c_socket)(int, int, int) = socket;",
@@ -675,6 +705,11 @@ public class LinuxRuntimeTests
             ["declare i32 @pthread_attr_setguardsize(ptr, i64)"] = "int (*const c_attr_setguardsize)(pthread_attr_t *, unsigned long) = pthread_attr_setguardsize;",
             ["declare i32 @pthread_create(ptr, ptr, ptr, ptr)"] = "int (*const c_create)(unsigned long *, const pthread_attr_t *, void *(*)(void *), void *) = pthread_create;",
             ["declare i32 @pthread_join(i64, ptr)"] = "int (*const c_join)(unsigned long, void **) = pthread_join;",
+            ["declare i32 @pause()"] = "int (*const c_pause)(void) = pause;",
+            ["declare i32 @pthread_mutex_lock(ptr)"] = "int (*const c_mutex_lock)(pthread_mutex_t *) = pthread_mutex_lock;",
+            ["declare i32 @pthread_mutex_unlock(ptr)"] = "int (*const c_mutex_unlock)(pthread_mutex_t *) = pthread_mutex_unlock;",
+            ["declare i32 @pthread_cond_wait(ptr, ptr)"] = "int (*const c_cond_wait)(pthread_cond_t *restrict, pthread_mutex_t *restrict) = pthread_cond_wait;",
+            ["declare i32 @pthread_cond_broadcast(ptr)"] = "int (*const c_cond_broadcast)(pthread_cond_t *) = pthread_cond_broadcast;",
         };
         var runtime = new LlvmRuntime(NativeTarget.LinuxX64);
         foreach (string name in LlvmRuntime.Names(NativeTarget.LinuxX64))
@@ -701,6 +736,7 @@ public class LinuxRuntimeTests
             #include <signal.h>
             #include <stddef.h>
             #include <stdlib.h>
+            #include <string.h>
             #include <sys/file.h>
             #include <sys/random.h>
             #include <sys/socket.h>
@@ -715,6 +751,7 @@ public class LinuxRuntimeTests
             _Static_assert(EISDIR == {{LlvmRuntime.IsFolder}} && EINVAL == {{LlvmRuntime.InvalidArgument}}, "EISDIR, EINVAL");
             _Static_assert((O_RDONLY | O_CLOEXEC) == {{LlvmRuntime.OpenExisting}}, "O_RDONLY");
             _Static_assert((O_WRONLY | O_CREAT | O_CLOEXEC) == {{LlvmRuntime.OpenNew}}, "O_WRONLY");
+            _Static_assert(F_DUPFD_CLOEXEC == {{LlvmRuntime.DuplicateFrom}}, "F_DUPFD_CLOEXEC");
             _Static_assert(0666 == {{LlvmRuntime.NewFileMode}} && (LOCK_SH | LOCK_NB) == {{LlvmRuntime.SharedLock}}, "LOCK_SH");
             _Static_assert(ENOENT == 2 && ENOTDIR == 20 && EPERM == 1 && EBADF == 9 && EACCES == 13 && ECONNRESET == 104, "SafeSharp.Library.Paths");
             _Static_assert(AF_INET == {{LlvmRuntime.InternetFamily}} && SOCK_STREAM == {{LlvmRuntime.StreamSocket}} && IPPROTO_TCP == {{LlvmRuntime.TcpProtocol}} && TCP_NODELAY == {{LlvmRuntime.NoDelay}}, "TCP");
@@ -736,6 +773,10 @@ public class LinuxRuntimeTests
                 && sizeof(ssize_t) == 8, "the sizes of the types");
             _Static_assert(sizeof(pthread_attr_t) <= 64 && _Alignof(pthread_attr_t) <= 16, "pthread_attr_t fits into [4 x i128]");
             _Static_assert(sizeof(pthread_t) == 8, "pthread_t is an i64");
+            _Static_assert(sizeof(pthread_mutex_t) == 40 && _Alignof(pthread_mutex_t) == 8 && sizeof(pthread_cond_t) == 48 && _Alignof(pthread_cond_t) == 8, "{{LlvmRuntime.LinuxLock}}");
+            _Static_assert(PTHREAD_STACK_MIN <= {{LlvmRuntime.WorkerStack}}, "the stack of the other threads is large enough");
+            static const pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+            static const pthread_cond_t condition = PTHREAD_COND_INITIALIZER;
             _Static_assert(M_ARENA_MAX == {{LlvmRuntime.ArenaLimit}}, "the option of mallopt that limits the arenas");
             _Static_assert(PTHREAD_STACK_MIN <= {{LlvmRuntime.ThreadStack}}, "the stack of the thread is large enough");
 
@@ -743,8 +784,13 @@ public class LinuxRuntimeTests
             {
                 (void)c_calloc; (void)c_free; (void)c_exit; (void)c_write; (void)c_read; (void)c_signal; (void)c_errno_location; (void)c_poll;
                 (void)c_mallopt; (void)c_getrandom; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
-                (void)c_open; (void)c_close; (void)c_flock; (void)c_ftruncate;
+                (void)c_open; (void)c_close; (void)c_fcntl; (void)c_flock; (void)c_ftruncate;
                 (void)c_socket; (void)c_setsockopt; (void)c_bind; (void)c_listen; (void)c_getsockname;
+                (void)c_pause; (void)c_mutex_lock; (void)c_mutex_unlock; (void)c_cond_wait; (void)c_cond_broadcast;
+
+                // A new object is all zero, and that is a lock that nobody has.
+                static const char zero[sizeof(pthread_cond_t)];
+                if (memcmp(&mutex, zero, sizeof(mutex)) != 0 || memcmp(&condition, zero, sizeof(condition)) != 0) return 2;
                 return c_accept4() == 0 && SIG_IGN == (void (*)(int)){{LlvmRuntime.IgnoreSignal}} ? 0 : 1;
             }
 

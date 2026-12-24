@@ -461,6 +461,15 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
+        if (type is TypeDeclarationSyntax { BaseList.Types: var implemented }
+            && implemented.Select(b => model.GetTypeInfo(b.Type).Type).OfType<INamedTypeSymbol>().FirstOrDefault(i => StandardLibrary.IsInterfaceForThreads(i) && SubsetTypes.IsResource(i.TypeArguments[0]) && !SubsetTypes.IsInterface(i)) is { } invalid)
+        {
+            Unsupported(
+                $"type argument '{invalid.TypeArguments[0].ToDisplayString()}' of '{invalid.Name}'; of all resources, threads can only share a 'Listener', and only as the type argument of 'IWork'",
+                type.Identifier.GetLocation());
+            return false;
+        }
+
         if (type is TypeDeclarationSyntax { BaseList: { } bases }
             && (type is not (ClassDeclarationSyntax or StructDeclarationSyntax) || !bases.Types.All(b => SubsetTypes.CanImplement(model.GetDeclaredSymbol(type)!, model.GetTypeInfo(b.Type).Type))))
         {
@@ -765,6 +774,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
 
         if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly)
+            && !StandardLibrary.IsInterfaceForThreads(target.ContainingType)
             && !PlatformMethods.IsVerified(target)
             && StandardLibrary.FindMethod(target) is null)
         {

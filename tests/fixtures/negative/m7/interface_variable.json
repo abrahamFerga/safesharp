@@ -5,5 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 17,
+  "diagnosticConstruct": "local 'shape' of type 'IShape' in this form",
   "expectedReason": "an interface is no type of a value, so nothing is boxed"
 }

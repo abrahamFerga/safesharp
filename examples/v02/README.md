@@ -18,18 +18,15 @@ printf '8080\n4\n' | dotnet ../../artifacts/v02/bin/Api/release/Api.dll     # th
 - A connection stays open for the next request, unless the client sends `Connection: close` or HTTP/1.0, or the request was wrong.
 - Limits: 8 KB for the request line and headers together (431), 1 MB for the body (413), 5 seconds without a byte (408, or the end if no request had started). A body needs `Content-Length`; `Transfer-Encoding` is 501.
 - Each thread serves one connection at a time, so there are never more than that many at once. The threads that wait for a connection notice `POST /stop` after at most 5 seconds.
-- `Listener`, `Connection`, `Threads`, `Locked<T>`, `IWork<TShared>` and `IChange<T>` are in `SafeSharp.Core`. So far they are drafts for .NET only.
+- `Listener`, `Connection`, `Threads`, `Locked<T>`, `IWork<TShared>`, `IChange<T>` and `IAttempt<T>` are in `SafeSharp.Core`.
 
-`ApiTests` in `tests/SafeSharp.IntegrationTests` has the requests and the expected answers. `tests/SafeSharp.Benchmarks/programs/Api.rs` has the same design in Rust. By hand on Linux, 31 requests got the same bytes from both; no test compares them yet.
+`ApiTests` in `tests/SafeSharp.IntegrationTests` has the requests and the expected answers, for .NET and for native programs at -O0 and -O3. `tests/SafeSharp.Benchmarks/programs/Api.rs` has the same design in Rust. By hand on Linux, 31 requests got the same bytes from both; no test compares them yet.
 
-## What SafeSharp rejects
-2026-12-24, with interfaces as constraints (ADR-0034):
+## Natively
+SafeSharp accepts the program unchanged, about 1,500 lines with those of the JSON tool:
 
-| What | Code | Comes with |
-| --- | --- | --- |
-| `using var listener = ...` and `using var connection = ...` | SS100 | WP-20, resources |
-| `Listener` and `Connection` | SS206 | WP-21, sockets |
-| `class Server : IWork<Listener>`, and structs with `IChange<State>` | SS100: the interface is not one of the program | WP-23, threads |
-| `Threads.Run`, `Locked<T>` | SS206 | WP-23, threads |
+~~~text
+dotnet safesharp.dll build Api -o api
+~~~
 
-Nothing else is missing. With classes and interfaces of the same shape in the program itself, SafeSharp accepts the whole program, about 1,500 lines with those of the JSON tool. (Those stand-ins do nothing, so this says nothing yet about the rules for `using`.) Two lines had to change for it: `connection.Read(ref _buffer, _end, _buffer.Length - _end, ...)` reads the array while it is borrowed (SS208), and `Encode(Body, ref bytes, Encode(head, ref bytes, 0))` borrows it twice (SS202). Both became two statements.
+It needed files, sockets and threads (ADR-0036 to ADR-0038). Two lines had to change before that: `connection.Read(ref _buffer, _end, _buffer.Length - _end, ...)` reads the array while it is borrowed (SS208), and `Encode(Body, ref bytes, Encode(head, ref bytes, 0))` borrows it twice (SS202). Both became two statements.

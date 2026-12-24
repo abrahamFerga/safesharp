@@ -13,7 +13,7 @@ public static class MirPrinter
         var text = new StringBuilder();
         foreach (var type in program.Classes)
         {
-            text.Append($"{(type.IsStruct ? "struct" : "class")} {type.Name}\n");
+            text.Append($"{(type.IsStruct ? "struct" : type.IsLock ? "lock" : "class")} {type.Name}\n");
             for (int i = 0; i < type.Fields.Length; i++)
             {
                 text.Append($"  {i}: {TypeName(program.Classes, type.Fields[i].Type)} {type.Fields[i].Name}\n");
@@ -68,6 +68,13 @@ public static class MirPrinter
                 _ => throw new InvalidOperationException($"Unknown local kind {local.Kind}."),
             };
             text.Append($"    {local.Id}: {TypeName(program.Classes, local.Type)} ({kind})\n");
+        }
+
+        if (method.Trusted is { } trusted)
+        {
+            string how = trusted is MirParallelCall ? "parallel" : trusted is MirLockedCall { Test: { } test } ? $"locked, waits for {program.Methods[test.Index].Name}" : "locked";
+            text.Append($"  {how}: {program.Methods[trusted.Target.Index].Name}\n");
+            return;
         }
 
         for (int i = 0; i < method.Blocks.Length; i++)

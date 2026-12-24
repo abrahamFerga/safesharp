@@ -1,0 +1,10 @@
+{
+  "id": "thread_lock_content_is_kept",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "the lock would have no content any more"
+}

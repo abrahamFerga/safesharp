@@ -177,7 +177,12 @@ public sealed record MirField(string Name, MirType Type);
 /// Whether an object stands for something open of the system, whose handle is its first field, see ADR-0036. Only closing it frees
 /// the object.
 /// </param>
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false);
+/// <param name="IsLock">
+/// Whether several threads can use an object, see ADR-0038. Its first field is the content, which only <see cref="MirLockedCall"/>
+/// reaches through a shared reference. The backend adds what the lock itself needs.
+/// </param>
+/// <param name="CanBeShared">For a resource: whether several threads can use it at once.</param>
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false);
 
 public enum MirLocalKind
 {
@@ -460,6 +465,12 @@ public enum MirSystemFunction
 
     /// <summary>Handle of a listener, and time limit. Gives the handle of the next connection, which has the same limit.</summary>
     Accept,
+
+    /// <summary>From now on, no other thread can read the standard input. Gives nothing useful.</summary>
+    LockInput,
+
+    /// <inheritdoc cref="LockInput"/>
+    UnlockInput,
 }
 
 public abstract record MirRvalue
@@ -688,18 +699,42 @@ public abstract record MirTerminator
     };
 }
 
+/// <summary>
+/// What a method for threads does, see ADR-0038. The library has one for each, and no program can write another. For whoever
+/// calls it, it is a method like all others, and its signature says everything that matters.
+/// </summary>
+public abstract record MirTrustedBody(MethodId Target);
+
+/// <summary>
+/// A method with an <c>Int32</c> and two shared references. Calls the target with the first reference, a number from 0, and the second
+/// one, so many times at once as the integer says, each on a thread of its own, and returns when all have ended.
+/// </summary>
+public sealed record MirParallelCall(MethodId Target) : MirTrustedBody(Target);
+
+/// <summary>
+/// A method with a shared reference to a lock and an exclusive one to something else. Calls the target with the second one and an
+/// exclusive reference to the content of the lock, while no other thread can do the same.
+/// </summary>
+/// <param name="Test">
+/// If not null, this method gets the same references first, but the one to the content is shared, and gives a <c>Bool</c>. While it is
+/// false, waits until another call has changed the content.
+/// </param>
+public sealed record MirLockedCall(MethodId Target, MethodId? Test = null) : MirTrustedBody(Target);
+
 public sealed record MirBlock(ImmutableArray<MirStatement> Statements, MirTerminator Terminator);
 
 /// <param name="Name">Unique within a program: containing type, method name and parameter types.</param>
 /// <param name="ReturnType">
 /// A value, or a reference that refers to a place behind one of the reference parameters that are not scoped, see ADR-0025.
 /// </param>
+/// <param name="Trusted">What the backend does instead of the code of the method, or null. The code then only ends the program.</param>
 public sealed record MirMethod(
     MethodId Id,
     string Name,
     MirType ReturnType,
     int ParameterCount,
     ImmutableArray<MirLocal> Locals,
-    ImmutableArray<MirBlock> Blocks);
+    ImmutableArray<MirBlock> Blocks,
+    MirTrustedBody? Trusted = null);
 
 public sealed record MirProgram(ImmutableArray<MirClass> Classes, ImmutableArray<MirMethod> Methods, MethodId EntryPoint);

@@ -1,0 +1,12 @@
+{
+  "id": "thread_shares_a_file",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "type argument 'SafeSharp.FileReader' of 'IWork'; of all resources, threads can only share a 'Listener', and only as the type argument of 'IWork'",
+  "rustExpected": "accept",
+  "expectedReason": ".NET does not promise what happens if two threads read one file",
+  "conservative": true
+}

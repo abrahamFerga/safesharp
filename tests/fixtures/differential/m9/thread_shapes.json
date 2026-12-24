@@ -1,0 +1,9 @@
+{
+  "id": "thread_shapes",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 20,
+  "expectedOutput": "500 -2733589792320236294\r\n10500\r\n312\r\nTrue\r\n",
+  "expectedReason": "recursive locks, work that is a struct, generic changes, threads that start threads, and every kind of shared value"
+}

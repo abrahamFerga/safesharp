@@ -1,0 +1,9 @@
+{
+  "id": "thread_queue",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "thread done\r\nthread done\r\nthread done\r\nthread done\r\nthread done\r\nthread done\r\nthread done\r\nthread done\r\n2000 21708\r\n",
+  "expectedReason": "threads hand strings to others through a queue behind a lock, and wait until there are some"
+}

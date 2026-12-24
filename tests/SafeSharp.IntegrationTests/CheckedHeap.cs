@@ -471,6 +471,55 @@ internal static class CheckedHeap
         }
         """;
 
+    /// <summary>
+    /// For programs with threads, see ADR-0038: one thread at a time uses the heap. Sizes are multiples of 8, because the atomic counts
+    /// of strings and the locks need such addresses. So a write of up to 6 bytes past the end of a string is not noticed here. Programs
+    /// without threads use the same library and notice it.
+    /// </summary>
+    private const string HeapForThreads = """
+
+        declare i32 @YIELD()
+
+        @checked_lock = internal global i32 0
+
+        define internal void @checked_enter() ATTRIBUTES{
+        entry:
+          br label %try
+        try:
+          %before = atomicrmw xchg ptr @checked_lock, i32 1 acquire
+          %is_free = icmp eq i32 %before, 0
+          br i1 %is_free, label %done, label %wait
+        wait:
+          %ignored = call i32 @YIELD()
+          br label %try
+        done:
+          ret void
+        }
+
+        define internal ptr @checked_calloc(i64 %count, i64 %size) ATTRIBUTES{
+        entry:
+          %bytes = mul i64 %count, %size
+          %with_rest = add i64 %bytes, 7
+          %rounded = and i64 %with_rest, -8
+          %all = or i64 %count, %size
+          %is_small = icmp ult i64 %all, 4294967296
+          %used_count = select i1 %is_small, i64 1, i64 %count
+          %used_size = select i1 %is_small, i64 %rounded, i64 %size
+          call void @checked_enter()
+          %object = call ptr @checked_calloc_alone(i64 %used_count, i64 %used_size)
+          store atomic i32 0, ptr @checked_lock release, align 4
+          ret ptr %object
+        }
+
+        define internal void @checked_free(ptr %object) ATTRIBUTES{
+        entry:
+          call void @checked_enter()
+          call void @checked_free_alone(ptr %object)
+          store atomic i32 0, ptr @checked_lock release, align 4
+          ret void
+        }
+        """;
+
     private static readonly Lazy<NativeToolchain> Toolchain = new(NativeToolchain.Locate);
 
     /// <summary>What a program without the checked heap wrote besides the markers.</summary>
@@ -522,18 +571,28 @@ internal static class CheckedHeap
             .Replace("@calloc(", "@checked_calloc(", StringComparison.Ordinal)
             .Replace("@free(", "@checked_free(", StringComparison.Ordinal);
 
+        bool hasThreads = module.Contains("@safesharp_run_threads(", StringComparison.Ordinal);
+        string heap = target == NativeTarget.WindowsX64 ? WindowsRuntime : LinuxRuntime;
+        if (hasThreads)
+        {
+            heap = heap.Replace(" @checked_calloc(", " @checked_calloc_alone(", StringComparison.Ordinal).Replace(" @checked_free(", " @checked_free_alone(", StringComparison.Ordinal)
+                + "\n" + HeapForThreads.ReplaceLineEndings("\n").Replace("ATTRIBUTES", target == NativeTarget.LinuxX64 ? "#0 " : "", StringComparison.Ordinal)
+                    .Replace("YIELD", target == NativeTarget.LinuxX64 ? "sched_yield" : "SwitchToThread", StringComparison.Ordinal)
+                + "\n";
+        }
+
         if (target == NativeTarget.WindowsX64)
         {
             // A program without a heap and without output does not need this function itself.
             const string Write = "declare i32 @_write(i32, ptr, i32)\n";
             string write = instrumented.Contains(Write, StringComparison.Ordinal) ? "" : Write;
-            return instrumented + WindowsRuntime + write;
+            return instrumented + heap + write;
         }
 
         Assert.Equal(NativeTarget.LinuxX64, target);
         Assert.Equal(PageSize, Environment.SystemPageSize);
         Assert.Contains(StackProbes, instrumented, StringComparison.Ordinal);
-        return instrumented + LinuxRuntime + "\n" + string.Concat(LinuxDeclarations.Select(Declare));
+        return instrumented + heap + "\n" + string.Concat(LinuxDeclarations.Select(Declare));
 
         // The module may already declare what the heap needs, but not differently.
         string Declare(string declaration)

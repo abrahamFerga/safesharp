@@ -5,5 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 3,
+  "diagnosticConstruct": "member 'this[]' of an interface; it can only have methods",
   "expectedReason": "an interface only has methods"
 }

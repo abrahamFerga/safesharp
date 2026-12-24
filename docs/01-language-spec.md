@@ -151,7 +151,15 @@ Freeing a structure of any size and shape needs no stack.
 - A file is a **resource**. Only `using var file = ...;` and `using (var file = ...) { }` close it, at the end of the block of the variable, on every way out. `Dispose()` cannot be called (SS206).
 - The compiler never frees a resource by itself: where a variable, a result or an assignment would leave one open, there is an error (SS214). A method can return a resource that it opened.
 - `Listener.Open(port, timeout, out var error)` and its `Accept(out var error)` give connections of this computer, which `Read` and `Write` like files ([ADR-0037](decisions/ADR-0037-sockets.md)). Nothing waits longer than `timeout` milliseconds without progress.
-- A resource is never a field, an element, a type argument, a part of a union, or a parameter without `in` or `ref` (SS100). Classes of a program cannot be resources.
+- A resource is never a field, an element, a type argument (except a `Listener` for threads), a part of a union, or a parameter without `in` or `ref` (SS100). Classes of a program cannot be resources.
+
+### Threads
+[ADR-0038](decisions/ADR-0038-threads.md) has the rules and the reasons.
+- `Threads.Run(count, in work, in shared)` calls `work.Run(thread, in shared)` on that many threads and returns when all have ended. `work` is a class or struct with `IWork<TShared>`. Its `Run` can change neither `work` nor `shared` (SS209).
+- `Locked<T>` has a content that several threads can change, one after the other: `Change(ref change)` calls `change.Change(ref content)` of an `IChange<T>`. `WaitFor(ref attempt)` sleeps until `attempt.CanChange(in content)` of an `IAttempt<T>` gives `true`, and then calls `attempt.Change(ref content)`. Both methods work through `in`.
+- Everything can be shared, except resources other than `Listener`. The content of a `Locked<T>` cannot be a resource.
+- An error on any thread ends the program. `Console` writes each text or line whole. In which order threads write, take locks and wake up is not specified; it can differ between targets and from run to run.
+- `lock`, `volatile`, `Interlocked`, `async` and every other type of `System.Threading` are rejected.
 
 ### M7 owners as type arguments
 [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules, the members and the reasons.

@@ -84,7 +84,7 @@ public class StandardLibraryTests
         IMethodSymbol[] methods =
         [
             .. StandardLibrary.Instance.Bodies.Select(b => b.Symbol)
-                .Where(m => !PlatformMethods.IsVerified(m))
+                .Where(m => !PlatformMethods.IsVerified(m) && !StandardLibrary.IsForThreads(m)) // The runtime implements them; ThreadTests has programs.
                 .Select(m => WithElement(m, argument, key))
                 .Where(m => StandardLibrary.RejectElements(m.ContainingType, m) is null && (m.ContainingType is not { IsValueType: true, IsGenericType: true } type || SubsetTypes.IsStruct(type)
                         || SubsetTypes.IsPairWithText(type) || SubsetTypes.IsUnion(type))),
@@ -119,9 +119,9 @@ public class StandardLibraryTests
     {
         var core = (IAssemblySymbol)CSharpProgram.Create().GetAssemblyOrModuleSymbol(ReferenceAssemblies.Core)!;
         var types = ((INamespaceSymbol)core.GlobalNamespace.GetMembers("SafeSharp").Single()).GetTypeMembers()
-            .Where(t => t.DeclaredAccessibility == Accessibility.Public && t.Name is not ("Threads" or "IWork" or "Locked" or "IChange")) // Of WP-23, only on .NET until then.
+            .Where(t => t.DeclaredAccessibility == Accessibility.Public && t.TypeKind != TypeKind.Interface) // Both sides use the interfaces for threads of SafeSharp.Core.
             .ToArray();
-        Assert.Equal(["Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "None", "Ok", "Option", "Result", "Some"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "Locked", "None", "Ok", "Option", "Result", "Some", "Threads"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         // The library uses the enum itself. No program can call Dispose, see ADR-0036.
         var expected = types.Where(t => t.TypeKind != TypeKind.Enum).SelectMany(t => t.GetMembers().Prepend(t))

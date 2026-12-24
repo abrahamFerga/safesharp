@@ -18,6 +18,13 @@ internal static class InterfaceContracts
             {
                 var method = type.FindImplementationForInterfaceMember(declaration) as IMethodSymbol
                     ?? throw new InvalidOperationException($"'{type}' does not implement '{declaration}'.");
+                if (method.DeclaringSyntaxReferences.IsEmpty)
+                {
+                    // It is one of the methods that every type has, such as GetHashCode, which programs cannot call either.
+                    sink.Unsupported($"type '{type.Name}' without a method '{declaration.Name}' of its own for '{declaration.OriginalDefinition.ToDisplayString()}'", type.Locations[0]);
+                    continue;
+                }
+
                 Check(declaration, method, [.. known[method].Select(e => e.Effects)], effects.IsExclusive(declaration.OriginalDefinition), sink);
             }
         }

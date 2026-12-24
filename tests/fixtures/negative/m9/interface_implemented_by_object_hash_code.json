@@ -1,0 +1,10 @@
+{
+  "id": "interface_implemented_by_object_hash_code",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "type 'Item' without a method 'GetHashCode' of its own for 'IItem.GetHashCode()'",
+  "expectedReason": "the method is the one of ValueType, which programs cannot use"
+}

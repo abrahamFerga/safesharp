@@ -1,0 +1,9 @@
+{
+  "id": "thread_test_changes_the_attempt",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 7,
+  "expectedReason": "how often a thread tries depends on the others"
+}

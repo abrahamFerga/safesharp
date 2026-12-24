@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 5,
-  "diagnosticConstruct": "using declarations",
-  "expectedReason": "IDisposable"
+  "diagnosticConstruct": "'using' for 's' of type 'System.IO.MemoryStream?', which has nothing that must be closed",
+  "expectedReason": "using closes the resources of SafeSharp.Core, and no other class"
 }

@@ -5,5 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 5,
+  "diagnosticConstruct": "an attribute other than '[Pure]' on a method of an interface",
   "expectedReason": "the compiler sees the code, so the attribute would be a second statement about it"
 }

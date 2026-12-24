@@ -156,6 +156,11 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: a resource without a handle as its first field");
                 }
 
+                if (type.IsLock && (type.IsStruct || type.IsResource || type.Fields.Length != 1))
+                {
+                    Errors.Add($"{type.Name}: a lock without exactly one field, its content");
+                }
+
                 foreach (var field in type.Fields)
                 {
                     if (type.IsStruct ? !IsField(field.Type) : !IsValue(field.Type))
@@ -294,6 +299,58 @@ public static class MirVerifier
             }
         }
 
+        /// <summary>
+        /// The backend relies on the signatures of the method and its target. They are all that the callers see, so they must say
+        /// what happens: only what is behind an exclusive reference changes, or what is behind a lock.
+        /// </summary>
+        private void VerifyTrusted(MirMethod method)
+        {
+            if (method.Trusted is not { } trusted)
+            {
+                return;
+            }
+
+            var test = (trusted as MirLockedCall)?.Test;
+            if (new[] { trusted.Target, test ?? trusted.Target }.Any(t => !IsMethod(t) || program.Methods[t.Index].Trusted is not null))
+            {
+                Errors.Add($"{method.Name}: its target is not a method with code");
+                return;
+            }
+
+            var target = program.Methods[trusted.Target.Index];
+            MirType[] own = Parameters(method);
+            MirType[] called = Parameters(target);
+            bool isValid = method.Blocks is [{ Statements.IsEmpty: true, Terminator: MirTerminator.Fail }]
+                && method.ReturnType == MirType.Void
+                && trusted switch
+                {
+                    MirParallelCall => own is [{ Kind: MirTypeKind.Int32 }, { Kind: MirTypeKind.SharedReference } work, { Kind: MirTypeKind.SharedReference } shared]
+                        && called is [{ Kind: MirTypeKind.SharedReference } receiver, { Kind: MirTypeKind.Int32 }, { Kind: MirTypeKind.SharedReference } given]
+                        && target.ReturnType == MirType.Void
+                        && receiver.Element == work.Element
+                        && given.Element == shared.Element
+                        && !(shared.Element is { Kind: MirTypeKind.Owner, Class: var used } && program.Classes[used.Index] is { IsResource: true, CanBeShared: false }),
+                    MirLockedCall locked => own is [{ Kind: MirTypeKind.SharedReference } @lock, { Kind: MirTypeKind.ExclusiveReference } change]
+                        && called is [{ IsReference: true } receiver, { Kind: MirTypeKind.ExclusiveReference } content]
+                        && target.ReturnType == MirType.Void
+                        && @lock.Element is { Kind: MirTypeKind.Owner, Class: var type }
+                        && program.Classes[type.Index] is { IsLock: true, Fields: [{ Type: var stored }] }
+                        && content.Element == stored
+                        && receiver.Element == change.Element
+                        && (test is not { } id || (program.Methods[id.Index].ReturnType == MirType.Bool
+                            && Parameters(program.Methods[id.Index]) is [{ Kind: MirTypeKind.SharedReference } asked, { Kind: MirTypeKind.SharedReference } seen]
+                            && asked.Element == change.Element
+                            && seen.Element == stored)),
+                    _ => false,
+                };
+            if (!isValid)
+            {
+                Errors.Add($"{method.Name}: its signature does not fit what it does with {target.Name}");
+            }
+
+            static MirType[] Parameters(MirMethod method) => [.. method.Locals.Skip(1).Take(method.ParameterCount).Select(l => l.Type)];
+        }
+
         private void VerifyBody(MirMethod method)
         {
             if (method.Blocks.IsDefaultOrEmpty)
@@ -301,6 +358,8 @@ public static class MirVerifier
                 Errors.Add($"{method.Name}: method has no blocks");
                 return;
             }
+
+            VerifyTrusted(method);
 
             // The caller binds the parameters.
             var bound = Enumerable.Range(1, method.ParameterCount).Select(i => new LocalId(i)).ToHashSet();
@@ -548,8 +607,16 @@ public static class MirVerifier
         private MirType? Project(MirMethod method, Place place)
         {
             MirType? type = method.Locals[place.Root.Index].Type;
+            bool isShared = false;
             foreach (var projection in place.Path)
             {
+                // Other threads can have the same lock. An exclusive reference proves that they do not.
+                isShared |= type.Kind == MirTypeKind.SharedReference;
+                if (isShared && projection is MirProjection.Field && IsClass(type.Class, isStruct: false) && type.Kind == MirTypeKind.Owner && program.Classes[type.Class.Index].IsLock)
+                {
+                    return null;
+                }
+
                 type = (projection, type.Kind) switch
                 {
                     (MirProjection.Referent, MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference) => type.Element,
@@ -715,6 +782,7 @@ public static class MirVerifier
                         MirSystemFunction.Listen => [MirType.Int32, MirType.Int32],
                         MirSystemFunction.LocalPort => [MirType.Int64],
                         MirSystemFunction.Accept => [MirType.Int64, MirType.Int32],
+                        MirSystemFunction.LockInput or MirSystemFunction.UnlockInput => [],
                         _ => null,
                     };
                     if (expected is null || call.Arguments.IsDefault || call.Arguments.Length != expected.Length)

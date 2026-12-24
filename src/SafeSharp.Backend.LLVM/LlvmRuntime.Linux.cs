@@ -29,6 +29,15 @@ internal sealed partial class LlvmRuntime
     private const string CLock = "c_lock";
     private const string CTruncate = "c_truncate";
     private const string CSocket = "c_socket";
+    private const string CPause = "c_pause";
+    private const string CThreads = "c_threads";
+    private const string CMutexLock = "c_mutex_lock";
+    private const string CMutexUnlock = "c_mutex_unlock";
+    private const string CConditionWait = "c_condition_wait";
+    private const string CConditionBroadcast = "c_condition_broadcast";
+
+    /// <summary><c>pthread_mutex_t</c> and <c>pthread_cond_t</c>.</summary>
+    internal const string LinuxLock = "{ [5 x i64], [6 x i64] }";
     private const string CSetOption = "c_set_option";
     private const string CBind = "c_bind";
     private const string CListen = "c_listen";
@@ -67,6 +76,12 @@ internal sealed partial class LlvmRuntime
 
     /// <summary>The permissions of a new file, <c>0666</c>, from which the system takes those that the user does not want.</summary>
     internal const int NewFileMode = 438;
+
+    /// <summary><c>F_DUPFD_CLOEXEC</c>: the same file with the lowest free number from a given one on.</summary>
+    internal const int DuplicateFrom = 1030;
+
+    private const string CDuplicate = "c_fcntl";
+    private const string KeepStandardFree = "keep_standard_free";
 
     /// <summary><c>SOCK_CLOEXEC</c>, and with <c>SOCK_STREAM</c>.</summary>
     internal const int CloseOnExecute = 0x80000;
@@ -241,13 +256,14 @@ internal sealed partial class LlvmRuntime
         new(CRandom, [], "declare i64 @getrandom(ptr, i64, i32)"),
 
         // ADR-0033: the seed of the hashes of strings, taken once. Zero means that there is none yet, so it is never the seed.
+        // If two threads take one at the same time, both use that of the first.
         Message(NoRandomBytes, "cannot get random bytes"),
         new(RandomSeed, [CRandom, ErrorNumber, NoRandomBytes], """
             @safesharp_seed = internal global i64 0
 
             define internal i64 @safesharp_random_seed() {
             entry:
-              %known = load i64, ptr @safesharp_seed
+              %known = load atomic i64, ptr @safesharp_seed monotonic, align 8
               %missing = icmp eq i64 %known, 0
               br i1 %missing, label %take, label %done
             done:
@@ -268,8 +284,11 @@ internal sealed partial class LlvmRuntime
               br label %store
             store:
               %seed = or i64 %random, 1
-              store i64 %seed, ptr @safesharp_seed
-              ret i64 %seed
+              %exchange = cmpxchg ptr @safesharp_seed, i64 0, i64 %seed monotonic monotonic
+              %earlier = extractvalue { i64, i1 } %exchange, 0
+              %is_first = extractvalue { i64, i1 } %exchange, 1
+              %chosen = select i1 %is_first, i64 %seed, i64 %earlier
+              ret i64 %chosen
             failed:
               call void @safesharp_fail_no_random_bytes()
               br label %failed
@@ -325,7 +344,25 @@ internal sealed partial class LlvmRuntime
         // a shared lock, which only fails if another program has the file for itself. Any other error of the lock is ignored.
         // Only now the file loses what it had; something that has no length, such as a pipe, gives EINVAL, which is ignored too.
         // The handle is one more than the descriptor. Close does nothing for zero.
-        new(OpenFile, [CheckPath, COpen, CRead, CLock, CTruncate, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+        new(CDuplicate, [], "declare i32 @fcntl(i32, i32, ...)"),
+
+        // Whoever starts the program can close its standard input, output or error. A new file would take that number, and
+        // the program would then write its output into it. The error of the call before, or of fcntl, stays in errno.
+        new(KeepStandardFree, [CDuplicate, CClose], $$"""
+            define internal i32 @safesharp_keep_standard_free(i32 %descriptor) {
+            entry:
+              %is_standard = icmp ult i32 %descriptor, 3
+              br i1 %is_standard, label %move, label %done
+            move:
+              %moved = call i32 (i32, i32, ...) @fcntl(i32 %descriptor, i32 {{DuplicateFrom}}, i32 3)
+              %closed = call i32 @close(i32 %descriptor)
+              br label %done
+            done:
+              %result = phi i32 [ %descriptor, %entry ], [ %moved, %move ]
+              ret i32 %result
+            }
+            """),
+        new(OpenFile, [CheckPath, COpen, KeepStandardFree, CRead, CLock, CTruncate, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
             define internal i64 @safesharp_open_file({{ArrayType}} %path, i1 %is_new) {
             entry:
               %nothing = alloca i8
@@ -333,7 +370,8 @@ internal sealed partial class LlvmRuntime
               %flags = select i1 %is_new, i32 {{OpenNew}}, i32 {{OpenExisting}}
               br label %open
             open:
-              %descriptor = call i32 (ptr, i32, ...) @open(ptr %name, i32 %flags, i32 {{NewFileMode}})
+              %lowest = call i32 (ptr, i32, ...) @open(ptr %name, i32 %flags, i32 {{NewFileMode}})
+              %descriptor = call i32 @safesharp_keep_standard_free(i32 %lowest)
               %opened = icmp sge i32 %descriptor, 0
               br i1 %opened, label %check, label %not_opened
             not_opened:
@@ -455,6 +493,104 @@ internal sealed partial class LlvmRuntime
             }
             """),
 
+        new(CPause, [], "declare i32 @pause()"),
+        new(WaitForEnd, [CPause], """
+            define internal void @safesharp_wait_for_end() {
+            entry:
+              %ignored = call i32 @pause()
+              ret void
+            }
+            """),
+
+        // ADR-0038. Both kinds of object are valid if all bytes are zero, and glibc needs nothing to end them.
+        new(CMutexLock, [], "declare i32 @pthread_mutex_lock(ptr)"),
+        new(CMutexUnlock, [], "declare i32 @pthread_mutex_unlock(ptr)"),
+        new(CConditionWait, [], "declare i32 @pthread_cond_wait(ptr, ptr)"),
+        new(CConditionBroadcast, [], "declare i32 @pthread_cond_broadcast(ptr)"),
+        new(LockHandle, [CMutexLock], """
+            define internal void @safesharp_lock_handle(ptr %mutex) {
+            entry:
+              %ignored = call i32 @pthread_mutex_lock(ptr %mutex)
+              ret void
+            }
+            """),
+        new(UnlockHandle, [CMutexUnlock], """
+            define internal void @safesharp_unlock_handle(ptr %mutex) {
+            entry:
+              %ignored = call i32 @pthread_mutex_unlock(ptr %mutex)
+              ret void
+            }
+            """),
+        new(EnterLock, [LockHandle], """
+            define internal void @safesharp_enter_lock(ptr %lock) {
+            entry:
+              call void @safesharp_lock_handle(ptr %lock)
+              ret void
+            }
+            """),
+        new(LeaveLock, [UnlockHandle, CConditionBroadcast], $$"""
+            define internal void @safesharp_leave_lock(ptr %lock) {
+            entry:
+              %condition = getelementptr {{LinuxLock}}, ptr %lock, i32 0, i32 1
+              %ignored = call i32 @pthread_cond_broadcast(ptr %condition)
+              call void @safesharp_unlock_handle(ptr %lock)
+              ret void
+            }
+            """),
+        new(WaitForChange, [CConditionWait], $$"""
+            define internal void @safesharp_wait_for_change(ptr %lock) {
+            entry:
+              %condition = getelementptr {{LinuxLock}}, ptr %lock, i32 0, i32 1
+              %ignored = call i32 @pthread_cond_wait(ptr %condition, ptr %lock)
+              ret void
+            }
+            """),
+        new(CreateWorker, [CThreads, WorkerNotStarted], $$"""
+            define internal void @safesharp_create_worker(ptr %start, ptr %function) {
+            entry:
+              %options = alloca [4 x i128]
+              %handle = getelementptr {{ThreadStart}}, ptr %start, i32 0, i32 2
+              %initialized = call i32 @pthread_attr_init(ptr %options)
+              %sized = call i32 @pthread_attr_setstacksize(ptr %options, i64 {{WorkerStack}})
+              %guarded = call i32 @pthread_attr_setguardsize(ptr %options, i64 {{ThreadGuard}})
+              %some = or i32 %initialized, %sized
+              %any = or i32 %some, %guarded
+              %prepared = icmp eq i32 %any, 0
+              br i1 %prepared, label %create, label %failed
+            create:
+              %created = call i32 @pthread_create(ptr %handle, ptr %options, ptr %function, ptr %start)
+              %succeeded = icmp eq i32 %created, 0
+              br i1 %succeeded, label %done, label %failed
+            failed:
+              call void @safesharp_fail_{{WorkerNotStarted}}()
+              br label %failed
+            done:
+              ret void
+            }
+            """),
+        new(JoinWorker, [CThreads, WorkerNotStarted], $$"""
+            define internal void @safesharp_join_worker(ptr %start) {
+            entry:
+              %address = getelementptr {{ThreadStart}}, ptr %start, i32 0, i32 2
+              %handle = load i64, ptr %address
+              %joined = call i32 @pthread_join(i64 %handle, ptr null)
+              %succeeded = icmp eq i32 %joined, 0
+              br i1 %succeeded, label %done, label %failed
+            failed:
+              call void @safesharp_fail_{{WorkerNotStarted}}()
+              br label %failed
+            done:
+              ret void
+            }
+            """),
+        new(CThreads, [], """
+            declare i32 @pthread_attr_init(ptr)
+            declare i32 @pthread_attr_setstacksize(ptr, i64)
+            declare i32 @pthread_attr_setguardsize(ptr, i64)
+            declare i32 @pthread_create(ptr, ptr, ptr, ptr)
+            declare i32 @pthread_join(i64, ptr)
+            """),
+
         new(CSocket, [], "declare i32 @socket(i32, i32, i32)"),
         new(CSetOption, [], "declare i32 @setsockopt(i32, i32, i32, ptr, i32)"),
         new(CBind, [], "declare i32 @bind(i32, ptr, i32)"),
@@ -491,12 +627,13 @@ internal sealed partial class LlvmRuntime
 
         // ADR-0037. As .NET, the port can be one that connections used shortly before. The time limit for receiving is the one of
         // accept, too.
-        new(Listen, [LocalAddress, SetOption, SetTimeLimit, CSocket, CBind, CListen, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+        new(Listen, [LocalAddress, SetOption, SetTimeLimit, CSocket, KeepStandardFree, CBind, CListen, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
             define internal i64 @safesharp_listen(i32 %port, i32 %milliseconds) {
             entry:
               %address = alloca {{SocketAddress}}
               call void @safesharp_local_address(ptr %address, i32 %port)
-              %socket = call i32 @socket(i32 {{InternetFamily}}, i32 {{ClosedSocketType}}, i32 {{TcpProtocol}})
+              %lowest = call i32 @socket(i32 {{InternetFamily}}, i32 {{ClosedSocketType}}, i32 {{TcpProtocol}})
+              %socket = call i32 @safesharp_keep_standard_free(i32 %lowest)
               %created = icmp sge i32 %socket, 0
               br i1 %created, label %reuse, label %not_created
             not_created:
@@ -560,14 +697,15 @@ internal sealed partial class LlvmRuntime
             """),
 
         // A connection that has already ended is not one, so this waits for the next.
-        new(Accept, [SetOption, SetTimeLimit, CAccept, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+        new(Accept, [SetOption, SetTimeLimit, CAccept, KeepStandardFree, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
             define internal i64 @safesharp_accept(i64 %handle, i32 %milliseconds) {
             entry:
               %position = sub i64 %handle, 1
               %listener = trunc i64 %position to i32
               br label %accept
             accept:
-              %socket = call i32 @accept4(i32 %listener, ptr null, ptr null, i32 {{CloseOnExecute}})
+              %lowest = call i32 @accept4(i32 %listener, ptr null, ptr null, i32 {{CloseOnExecute}})
+              %socket = call i32 @safesharp_keep_standard_free(i32 %lowest)
               %accepted = icmp sge i32 %socket, 0
               br i1 %accepted, label %send_at_once, label %error
             error:
@@ -628,13 +766,7 @@ internal sealed partial class LlvmRuntime
             }
             """),
 
-        new(RunMainThread, [ThreadNotStarted], $$"""
-            declare i32 @pthread_attr_init(ptr)
-            declare i32 @pthread_attr_setstacksize(ptr, i64)
-            declare i32 @pthread_attr_setguardsize(ptr, i64)
-            declare i32 @pthread_create(ptr, ptr, ptr, ptr)
-            declare i32 @pthread_join(i64, ptr)
-
+        new(RunMainThread, [CThreads, ThreadNotStarted], $$"""
             define internal i32 @safesharp_run_main_thread(ptr %program) {
             entry:
               %options = alloca [4 x i128]
@@ -670,7 +802,48 @@ internal sealed partial class LlvmRuntime
             """),
     ];
 
+    /// <summary>What the lock of an object needs, see ADR-0038. All zero is a lock that nobody has.</summary>
+    internal static string LockType(NativeTarget target) => target == NativeTarget.WindowsX64 ? WindowsLock : LinuxLock;
+
+    /// <summary>The result of the function that a new thread runs.</summary>
+    internal static string ThreadResult(NativeTarget target) => target == NativeTarget.WindowsX64 ? "i32" : "ptr";
+
+    /// <summary>What each thread calls first.</summary>
+    internal static string[] ThreadStartFunctions(NativeTarget target) => target == NativeTarget.WindowsX64 ? [KeepStackForOverflow] : [];
+
     /// <summary>The functions of each target, in the order in which a module contains them.</summary>
+    private static IEnumerable<Function> FunctionsOf(NativeTarget target, bool hasThreads)
+    {
+        var functions = FunctionsOf(target);
+        return !hasThreads ? functions : functions.Select(f => f.Name == Fail
+            ? WithOneFailure(f)
+            : ThreadedFunctions.SingleOrDefault(t => t.Name == f.Name) ?? f);
+    }
+
+    /// <summary>The first thread that ends the program writes its message, and all others wait for the end.</summary>
+    private static Function WithOneFailure(Function fail)
+    {
+        const string start = ") noinline {\nentry:\n";
+        string text = fail.Text.ReplaceLineEndings("\n");
+        int position = text.IndexOf(start, StringComparison.Ordinal);
+        if (position < 0 || text.Contains("%entry", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The function that ends the program has another form.");
+        }
+
+        return new Function(Fail, [.. fail.Needs, WaitForEnd], $"@safesharp_is_failing = internal global i32 0\n\n{text[..position]}{start}" + """
+              %earlier = atomicrmw xchg ptr @safesharp_is_failing, i32 1 monotonic
+              %is_first = icmp eq i32 %earlier, 0
+              br i1 %is_first, label %report, label %wait
+            wait:
+              call void @safesharp_wait_for_end()
+              br label %wait
+            report:
+
+            """.ReplaceLineEndings("\n") + text[(position + start.Length)..]);
+    }
+
+    /// <inheritdoc cref="FunctionsOf(NativeTarget, bool)"/>
     private static IEnumerable<Function> FunctionsOf(NativeTarget target) => target switch
     {
         NativeTarget.WindowsX64 => Functions.Concat(WindowsFunctions),
@@ -682,6 +855,6 @@ internal sealed partial class LlvmRuntime
     internal static IEnumerable<string> Names(NativeTarget target) => FunctionsOf(target).Select(f => f.Name);
 
     private Function FunctionOf(string name) =>
-        FunctionsOf(target).SingleOrDefault(f => f.Name == name)
+        FunctionsOf(target, hasThreads).SingleOrDefault(f => f.Name == name)
         ?? throw new ToolchainException($"the native runtime function '{name}' is not implemented for {target.Triple} (ADR-0015)");
 }

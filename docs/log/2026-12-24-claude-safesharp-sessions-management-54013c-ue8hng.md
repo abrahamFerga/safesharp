@@ -229,6 +229,29 @@ CI run 51558677723 passed on both hosts. Linux: 1,443 unit tests passed; 2,503 i
 - `SocketTests`: one client against .NET and native programs at -O0 and -O3, with connections that end at once, stay silent, send one byte at a time, are reset, or do not read, and 5 MB in both directions. valgrind reports nothing for a program with most of these connections.
 - LLVM now verifies and compiles the whole runtime of both targets on each host. Sockets on Windows only run in CI.
 
+## Independent review of ADR-0034 and ADR-0036
+A separate agent tested interfaces and files on Linux: 230 generated programs with resources, 4,138 with interfaces, and 9,400 changed MIR programs for the verifier. It found no memory error, no file left open and no program that was accepted wrongly. It did find, all corrected:
+
+- SS900 instead of an error with a place: `null` stored through a reference to a resource, a resource in `c ? a : b` or `default`, and an interface whose method `object` already has. Now SS214 and SS100 (`resource_cleared_through_ref`, `resource_of_conditional_expression`, `resource_default_compared`, `interface_implemented_by_object_*`).
+- **A native program whose standard output was closed by its caller could write its output into a file that it had opened.** The file got the free number. New files and sockets now get numbers from 3 on (ADR-0036).
+- ADR-0036 said too much about its invariant, and not enough about relative paths.
+
+From memory of the reviewer, for Windows: pipes, and the root of a drive. Both are as on .NET now, as far as CI shows. Not done: the flags with which .NET opens files that are really named pipes of other programs.
+
+## CI on a869ba3
+Run 51574197546 failed on both hosts, for reasons in the tests and one in the code:
+
+- 31 new negative fixtures had no expected message, and one had an old one. They were not run locally before the push. All messages are the intended ones.
+- Windows: the API formats JSON with the line ends of the system, as the tool of v0.1 does; the test expected `\n`. A test kept a file open while it deleted the folder.
+- Windows: one path of the file test gave another result than .NET. xUnit cut the text off. By the source of .NET, it was the root folder without a drive; the test now shows the line.
+
+## WP-23: threads (ADR-0038)
+- `Threads.Run`, `Locked<T>` with `Change` and `WaitFor`, and atomic counts for strings, only in programs that start threads. MIR has three trusted bodies; the verifier compares their signatures, and refuses every other way to the content of a lock.
+- The review of the design came first. The most important change: the attempt of `WaitFor` has a test and a change instead of one method, which could lose a wake-up.
+- **`examples/v02` compiles natively without a change** and passes every request of `ApiTests` at -O0 and -O3, with one thread and with four.
+- valgrind (DRD and Helgrind) reports nothing for two programs with many locks and waits, and reports 26 to 84 places as soon as the atomics or the locks are taken out of the same programs.
+- Windows only runs in CI. The review of the code is still to come.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

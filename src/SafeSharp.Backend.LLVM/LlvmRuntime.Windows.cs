@@ -27,6 +27,12 @@ internal sealed partial class LlvmRuntime
     /// <summary><c>ERROR_BROKEN_PIPE</c>: the other end of the pipe is closed. .NET ignores it when writing and reads the end.</summary>
     internal const int BrokenPipeError = 109;
 
+    /// <summary><c>ERROR_PATH_NOT_FOUND</c>, also for the root of a drive.</summary>
+    internal const int PathNotFoundError = 3;
+
+    /// <summary><c>ERROR_ACCESS_DENIED</c>, also for a folder.</summary>
+    internal const int AccessDeniedError = 5;
+
     /// <summary><c>ERROR_NO_DATA</c>: the pipe is being closed, or a non-blocking pipe is empty. As <see cref="BrokenPipeError"/>.</summary>
     internal const int NoDataError = 232;
 
@@ -38,6 +44,19 @@ internal sealed partial class LlvmRuntime
     private const string CSystemError = "c_system_error";
     private const string CCreateFile = "c_create_file";
     private const string CStartSockets = "c_start_sockets";
+    private const string CSleep = "c_sleep";
+    private const string CAcquireLock = "c_acquire_lock";
+    private const string CReleaseLock = "c_release_lock";
+    private const string CConditionSleep = "c_condition_sleep";
+    private const string CConditionWake = "c_condition_wake";
+    private const string CBeginThread = "c_begin_thread";
+    private const string CWaitForObject = "c_wait_for_object";
+
+    /// <summary><c>SRWLOCK</c> and <c>CONDITION_VARIABLE</c>.</summary>
+    internal const string WindowsLock = "{ ptr, ptr }";
+
+    /// <summary><c>STACK_SIZE_PARAM_IS_A_RESERVATION</c>.</summary>
+    internal const int StackIsReserved = 0x10000;
     private const string CSocketError = "c_socket_error";
     private const string CSetBlocking = "c_set_blocking";
     private const string CReceive = "c_receive";
@@ -70,6 +89,7 @@ internal sealed partial class LlvmRuntime
     internal const int UnknownSocketError = 10022;
     private const string CReadFile = "c_read_file";
     private const string CCloseHandle = "c_close_handle";
+    private const string CFileAttributes = "c_file_attributes";
     private const string CLastError = "c_last_error";
 
     /// <summary><c>GENERIC_READ</c>, <c>GENERIC_WRITE</c>, <c>CREATE_ALWAYS</c>, <c>OPEN_EXISTING</c>, <c>FILE_ATTRIBUTE_NORMAL</c>.</summary>
@@ -190,13 +210,14 @@ internal sealed partial class LlvmRuntime
         new(CRandom, [], "declare i32 @rand_s(ptr)"), // Of the C runtime. Its numbers come from the operating system.
 
         // ADR-0033: the seed of the hashes of strings, taken once. Zero means that there is none yet, so it is never the seed.
+        // If two threads take one at the same time, both use that of the first.
         Message(NoRandomBytes, "cannot get random bytes"),
         new(RandomSeed, [CRandom, NoRandomBytes], """
             @safesharp_seed = internal global i64 0
 
             define internal i64 @safesharp_random_seed() {
             entry:
-              %known = load i64, ptr @safesharp_seed
+              %known = load atomic i64, ptr @safesharp_seed monotonic, align 8
               %missing = icmp eq i64 %known, 0
               br i1 %missing, label %take, label %done
             done:
@@ -219,8 +240,11 @@ internal sealed partial class LlvmRuntime
               br label %store
             store:
               %seed = or i64 %random, 1
-              store i64 %seed, ptr @safesharp_seed
-              ret i64 %seed
+              %exchange = cmpxchg ptr @safesharp_seed, i64 0, i64 %seed monotonic monotonic
+              %earlier = extractvalue { i64, i1 } %exchange, 0
+              %is_first = extractvalue { i64, i1 } %exchange, 1
+              %chosen = select i1 %is_first, i64 %seed, i64 %earlier
+              ret i64 %chosen
             failed:
               call void @safesharp_fail_no_random_bytes()
               br label %failed
@@ -228,6 +252,94 @@ internal sealed partial class LlvmRuntime
             """),
 
         Message(CannotRead, "cannot read the input"),
+        new(CSleep, [], "declare void @Sleep(i32)"),
+        new(WaitForEnd, [CSleep], """
+            define internal void @safesharp_wait_for_end() {
+            entry:
+              call void @Sleep(i32 -1)
+              ret void
+            }
+            """),
+
+        // ADR-0038. Both kinds of object are valid if all bytes are zero, and Windows needs nothing to end them.
+        new(CAcquireLock, [], "declare void @AcquireSRWLockExclusive(ptr)"),
+        new(CReleaseLock, [], "declare void @ReleaseSRWLockExclusive(ptr)"),
+        new(CConditionSleep, [], "declare i32 @SleepConditionVariableSRW(ptr, ptr, i32, i32)"),
+        new(CConditionWake, [], "declare void @WakeAllConditionVariable(ptr)"),
+        new(LockHandle, [CAcquireLock], """
+            define internal void @safesharp_lock_handle(ptr %lock) {
+            entry:
+              call void @AcquireSRWLockExclusive(ptr %lock)
+              ret void
+            }
+            """),
+        new(UnlockHandle, [CReleaseLock], """
+            define internal void @safesharp_unlock_handle(ptr %lock) {
+            entry:
+              call void @ReleaseSRWLockExclusive(ptr %lock)
+              ret void
+            }
+            """),
+        new(EnterLock, [LockHandle], """
+            define internal void @safesharp_enter_lock(ptr %lock) {
+            entry:
+              call void @safesharp_lock_handle(ptr %lock)
+              ret void
+            }
+            """),
+        new(LeaveLock, [UnlockHandle, CConditionWake], $$"""
+            define internal void @safesharp_leave_lock(ptr %lock) {
+            entry:
+              %condition = getelementptr {{WindowsLock}}, ptr %lock, i32 0, i32 1
+              call void @WakeAllConditionVariable(ptr %condition)
+              call void @safesharp_unlock_handle(ptr %lock)
+              ret void
+            }
+            """),
+        new(WaitForChange, [CConditionSleep], $$"""
+            define internal void @safesharp_wait_for_change(ptr %lock) {
+            entry:
+              %condition = getelementptr {{WindowsLock}}, ptr %lock, i32 0, i32 1
+              %ignored = call i32 @SleepConditionVariableSRW(ptr %condition, ptr %lock, i32 -1, i32 0)
+              ret void
+            }
+            """),
+
+        // Of the C runtime, which prepares its own data for the thread. The size is that of the reserved stack, as for the first thread.
+        new(CBeginThread, [], "declare i64 @_beginthreadex(ptr, i32, ptr, ptr, i32, ptr)"),
+        new(CWaitForObject, [], "declare i32 @WaitForSingleObject(ptr, i32)"),
+        new(CreateWorker, [CBeginThread, WorkerNotStarted], $$"""
+            define internal void @safesharp_create_worker(ptr %start, ptr %function) {
+            entry:
+              %address = getelementptr {{ThreadStart}}, ptr %start, i32 0, i32 2
+              %handle = call i64 @_beginthreadex(ptr null, i32 {{WorkerStack}}, ptr %function, ptr %start, i32 {{StackIsReserved}}, ptr null)
+              store i64 %handle, ptr %address
+              %missing = icmp eq i64 %handle, 0
+              br i1 %missing, label %failed, label %done
+            failed:
+              call void @safesharp_fail_{{WorkerNotStarted}}()
+              br label %failed
+            done:
+              ret void
+            }
+            """),
+        new(JoinWorker, [CWaitForObject, CCloseHandle, WorkerNotStarted], $$"""
+            define internal void @safesharp_join_worker(ptr %start) {
+            entry:
+              %address = getelementptr {{ThreadStart}}, ptr %start, i32 0, i32 2
+              %number = load i64, ptr %address
+              %handle = inttoptr i64 %number to ptr
+              %waited = call i32 @WaitForSingleObject(ptr %handle, i32 -1)
+              %ended = icmp eq i32 %waited, 0
+              br i1 %ended, label %close, label %failed
+            failed:
+              call void @safesharp_fail_{{WorkerNotStarted}}()
+              br label %failed
+            close:
+              %closed = call i32 @CloseHandle(ptr %handle)
+              ret void
+            }
+            """),
         new(CStartSockets, [], "declare i32 @WSAStartup(i16, ptr)"),
         new(CSocketError, [], "declare i32 @WSAGetLastError()"),
         new(CSocket, [], "declare i64 @WSASocketW(i32, i32, i32, ptr, i32, i32)"),
@@ -409,9 +521,10 @@ internal sealed partial class LlvmRuntime
         new(CCloseHandle, [], "declare i32 @CloseHandle(ptr)"),
         new(CLastError, [], "declare i32 @GetLastError()"),
 
-        // ADR-0036: as FileStream of .NET with FileShare.ReadWrite | FileShare.Delete. A folder gives ERROR_ACCESS_DENIED. No valid
-        // handle is zero or negative.
-        new(OpenFile, [CheckPath, CCreateFile, CLastError], $$"""
+        // ADR-0036: as FileStream of .NET with FileShare.ReadWrite | FileShare.Delete. A folder gives ERROR_ACCESS_DENIED,
+        // except the root of a drive, which .NET corrects. No valid handle is zero or negative.
+        new(CFileAttributes, [], "declare i32 @GetFileAttributesW(ptr)"),
+        new(OpenFile, [CheckPath, CCreateFile, CFileAttributes, CLastError], $$"""
             define internal i64 @safesharp_open_file({{ArrayType}} %path, i1 %is_new) {
             entry:
               %name = call ptr @safesharp_check_path({{ArrayType}} %path)
@@ -425,13 +538,22 @@ internal sealed partial class LlvmRuntime
               ret i64 %address
             failed:
               %code = call i32 @GetLastError()
-              %wide = zext i32 %code to i64
+              %no_path = icmp eq i32 %code, {{PathNotFoundError}}
+              br i1 %no_path, label %search, label %refused
+            search:
+              %found = call i32 @GetFileAttributesW(ptr %name)
+              %exists = icmp ne i32 %found, -1
+              %meaning = select i1 %exists, i32 {{AccessDeniedError}}, i32 {{PathNotFoundError}}
+              br label %refused
+            refused:
+              %error = phi i32 [ %code, %failed ], [ %meaning, %search ]
+              %wide = zext i32 %error to i64
               %result = sub i64 0, %wide
               ret i64 %result
             }
             """),
 
-        // A pipe whose other end is closed is at its end, as on .NET.
+        // A pipe whose other end is closed is at its end, and what is written into it is lost, as on .NET.
         new(ReadFile, [CheckSlice, CReadFile, CLastError, CReceive, CSocketError], $$"""
             define internal i32 @safesharp_read_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
             entry:
@@ -462,7 +584,9 @@ internal sealed partial class LlvmRuntime
               br i1 %failed, label %error, label %done
             error:
               %code = call i32 @GetLastError()
-              %ended = icmp eq i32 %code, {{BrokenPipeError}}
+              %broken = icmp eq i32 %code, {{BrokenPipeError}}
+              %disconnected = icmp eq i32 %code, {{PipeNotConnectedError}}
+              %ended = or i1 %broken, %disconnected
               br i1 %ended, label %end, label %refused
             refused:
               %negated = sub i32 0, %code
@@ -504,8 +628,10 @@ internal sealed partial class LlvmRuntime
               br i1 %failed, label %error, label %done
             error:
               %code = call i32 @GetLastError()
+              %has_no_reader = icmp eq i32 %code, {{NoDataError}}
               %negated = sub i32 0, %code
-              ret i32 %negated
+              %outcome = select i1 %has_no_reader, i32 %count, i32 %negated
+              ret i32 %outcome
             done:
               %result = load i32, ptr %written
               ret i32 %result

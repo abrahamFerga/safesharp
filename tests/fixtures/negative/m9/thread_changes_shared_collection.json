@@ -1,0 +1,10 @@
+{
+  "id": "thread_changes_shared_collection",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 8,
+  "rustExpected": "reject",
+  "expectedReason": "a method that changes the list needs it for itself"
+}

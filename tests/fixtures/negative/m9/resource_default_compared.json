@@ -1,0 +1,9 @@
+{
+  "id": "resource_default_compared",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS214",
+  "diagnosticLine": 7,
+  "expectedReason": "conservative: this is no file, but every temporary resource counts as one"
+}

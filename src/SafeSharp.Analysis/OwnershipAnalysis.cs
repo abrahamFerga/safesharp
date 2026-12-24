@@ -282,7 +282,13 @@ public static class OwnershipAnalysis
                     case MirStatement.Replace replace:
                         Visit(replace.Value, replace.Span);
                         Write(replace.Destination, replace.Span);
-                        if (_output is not null && replace.Value is MirOperand.Move { Source: var stored } && shares.IsResource(method.Locals[stored.Index].Type))
+                        var stored = replace.Value switch
+                        {
+                            MirOperand.Move move => method.Locals[move.Source.Index].Type,
+                            MirOperand.ConstNull none => none.Type, // The one that was there is lost all the same.
+                            _ => null,
+                        };
+                        if (_output is not null && stored is not null && shares.IsResource(stored))
                         {
                             ReportOpen(replace.Span, "is stored where another one can be, which the program would no longer close; return it instead");
                         }

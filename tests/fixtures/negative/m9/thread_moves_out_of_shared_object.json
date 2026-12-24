@@ -1,0 +1,10 @@
+{
+  "id": "thread_moves_out_of_shared_object",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 17,
+  "rustExpected": "reject",
+  "expectedReason": "all threads would own the array"
+}

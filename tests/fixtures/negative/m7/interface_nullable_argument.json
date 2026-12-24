@@ -5,5 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 21,
+  "diagnosticConstruct": "type argument 'Square?'",
   "expectedReason": "generic code calls the method without a test for null"
 }

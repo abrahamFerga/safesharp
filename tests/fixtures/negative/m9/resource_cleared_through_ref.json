@@ -1,0 +1,9 @@
+{
+  "id": "resource_cleared_through_ref",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS214",
+  "diagnosticLine": 7,
+  "expectedReason": "the caller could still have a file there"
+}

@@ -8,4 +8,13 @@ internal static class Input
 
     /// <summary>The next byte, which stays there, or -1 at the end.</summary>
     public static int Peek() => -1;
+
+    /// <summary>From now on, no other thread can read, see ADR-0038.</summary>
+    public static void LockInput()
+    {
+    }
+
+    public static void UnlockInput()
+    {
+    }
 }

@@ -22,6 +22,17 @@ public class ApiTests
         Check(threads, ManagedOracle.DotNet, "exec", assembly);
     }
 
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 3)]
+    [InlineData(4, 0)]
+    [InlineData(4, 3)]
+    public void Every_request_gets_the_expected_answer_natively(int threads, int level)
+    {
+        using var directory = new TempDirectory();
+        Check(threads, SafeSharpCli.Build(CopySource(directory), directory.PathOf(HostTarget.Executable("api")), level));
+    }
+
     /// <summary>The files of the API and those of the JSON tool that it uses, as its project lists them.</summary>
     internal static string CopySource(TempDirectory directory)
     {
@@ -101,7 +112,8 @@ public class ApiTests
     private static IEnumerable<(string Name, byte[][] Parts, Answer[] Answers)> Requests()
     {
         const string nested = "{\"a\":[1,2,{\"b\":\"ü😀\"}]}";
-        const string formatted = "{\n  \"a\": [\n    1,\n    2,\n    {\n      \"b\": \"ü😀\"\n    }\n  ]\n}\n";
+        // The formatter ends its lines as the system does, and the answer has one more line end.
+        string formatted = "{\n  \"a\": [\n    1,\n    2,\n    {\n      \"b\": \"ü😀\"\n    }\n  ]\n}".ReplaceLineEndings() + "\n";
         yield return Case("health", Request("GET", "/health"), new Answer(200, "ok\n"));
         yield return Case("health with POST", Request("POST", "/health"), new Answer(405, "Method Not Allowed\n"));
         yield return Case("unknown path", Request("GET", "/"), new Answer(404, "Not Found\n"));
@@ -150,7 +162,7 @@ public class ApiTests
         yield return Case("chunked body", Request("POST", "/format", headers: "transfer-ENCODING: chunked\r\n"), new Answer(501, "Not Implemented\n"));
         yield return Case("too large body", Request("POST", "/format", headers: "Content-Length: 99999999999\r\n"), new Answer(413, "Content Too Large\n"));
         yield return Case("too long head", $"GET /health HTTP/1.1\r\nX: {new string('a', (8 * 1024) - 25)}", new Answer(431, "Request Header Fields Too Large\n"));
-        yield return Case("large body", Request("POST", "/format", $"[{string.Join(',', Enumerable.Range(0, 60_000))}]"), new Answer(200, $"[\n  {string.Join(",\n  ", Enumerable.Range(0, 60_000))}\n]\n"));
+        yield return Case("large body", Request("POST", "/format", $"[{string.Join(',', Enumerable.Range(0, 60_000))}]"), new Answer(200, $"[\n  {string.Join(",\n  ", Enumerable.Range(0, 60_000))}\n]".ReplaceLineEndings() + "\n"));
         yield return Case(
             "many requests at once",
             string.Concat(Enumerable.Repeat(Request("GET", "/health", close: false), 100)) + Request("GET", "/items/7"),

@@ -1,0 +1,10 @@
+{
+  "id": "thread_uses_moved_object",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "the object belongs to someone else"
+}

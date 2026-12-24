@@ -5,5 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 3,
+  "diagnosticConstruct": "method 'One' of an interface in this form; it cannot be static or generic, have a body or return a reference",
   "expectedReason": "a static method belongs into a class"
 }

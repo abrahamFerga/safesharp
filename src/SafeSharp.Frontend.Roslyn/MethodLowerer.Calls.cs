@@ -392,8 +392,18 @@ internal sealed partial class MethodLowerer
 
                 return null;
 
+            case PlatformMethod.Read when !_isOfLibrary: // The library locks the input itself, for a whole line.
+                Evaluate(MirType.Int64, new MirRvalue.SystemCall(MirSystemFunction.LockInput, []));
+                var read = Evaluate(MirType.Int32, new MirRvalue.ReadInput(IsPeek: false));
+                Evaluate(MirType.Int64, new MirRvalue.SystemCall(MirSystemFunction.UnlockInput, []));
+                return read;
+
             case PlatformMethod.Read or PlatformMethod.Peek:
                 return Evaluate(MirType.Int32, new MirRvalue.ReadInput(IsPeek: method == PlatformMethod.Peek));
+
+            case PlatformMethod.LockInput or PlatformMethod.UnlockInput:
+                Evaluate(MirType.Int64, new MirRvalue.SystemCall(Enum.Parse<MirSystemFunction>($"{method}"), []));
+                return null;
 
             case PlatformMethod.Fail:
                 Terminate(new MirTerminator.Fail(StandardLibrary.FindFailure(invocation.TargetMethod)!.Value));

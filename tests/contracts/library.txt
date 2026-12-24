@@ -346,6 +346,10 @@ class SafeSharp.Library.Input
 
   static int Peek()
 
+  static void LockInput()
+
+  static void UnlockInput()
+
 readonly struct System.Collections.Generic.KeyValuePair<TKey, TValue>
 
   KeyValuePair(TKey key, TValue value)
@@ -527,6 +531,45 @@ class SafeSharp.Listener
 
   void Dispose()
     does not change its object
+
+class SafeSharp.Locked<T>
+
+  Locked(T value)
+    if T is an object:
+      takes 'value'
+    if T is a value: nothing
+
+  void Change<TChange>(ref TChange change) where TChange : SafeSharp.IChange<T>
+    if T is an object and TChange is an object:
+      does not change its object
+      borrows 'change' exclusively
+      can replace or take out any object
+    if T is an object and TChange is a value:
+      does not change its object
+      can replace or take out any object
+    if T is a value and TChange is an object:
+      does not change its object
+      borrows 'change' exclusively
+      can replace or take out any object
+    if T is a value and TChange is a value:
+      does not change its object
+      can replace or take out any object
+
+  void WaitFor<TAttempt>(ref TAttempt attempt) where TAttempt : SafeSharp.IAttempt<T>
+    if T is an object and TAttempt is an object:
+      does not change its object
+      borrows 'attempt' exclusively
+      can replace or take out any object
+    if T is an object and TAttempt is a value:
+      does not change its object
+      can replace or take out any object
+    if T is a value and TAttempt is an object:
+      does not change its object
+      borrows 'attempt' exclusively
+      can replace or take out any object
+    if T is a value and TAttempt is a value:
+      does not change its object
+      can replace or take out any object
 
 class System.Math
 
@@ -1054,6 +1097,18 @@ class SafeSharp.Library.TextHash
   static ulong Of(string? text)
 
   static void Round(ref ulong a, ref ulong b, ref ulong c, ref ulong d)
+
+class SafeSharp.Threads
+
+  static void Run<TWork, TShared>(int count, in TWork work, in TShared shared) where TWork : SafeSharp.IWork<TShared>
+    if TWork is an object and TShared is an object:
+      borrows 'work' shared
+      borrows 'shared' shared
+    if TWork is an object and TShared is a value:
+      borrows 'work' shared
+    if TWork is a value and TShared is an object:
+      borrows 'shared' shared
+    if TWork is a value and TShared is a value: nothing
 
 class SafeSharp.Library.Values
 

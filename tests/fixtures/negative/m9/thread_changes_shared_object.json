@@ -1,0 +1,10 @@
+{
+  "id": "thread_changes_shared_object",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 12,
+  "rustExpected": "reject",
+  "expectedReason": "what all threads can see can only change behind a lock"
+}

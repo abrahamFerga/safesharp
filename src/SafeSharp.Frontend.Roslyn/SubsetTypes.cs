@@ -170,7 +170,17 @@ internal static class SubsetTypes
     /// itself. <see cref="IsInterface"/> is checked where the source names the interface.
     /// </summary>
     private static bool HasFormOfInterface(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { TypeKind: TypeKind.Interface, IsFileLocal: false, ContainingType: null, AllInterfaces.IsEmpty: true } && IsDeclaredHere(type);
+        type is INamedTypeSymbol { TypeKind: TypeKind.Interface, IsFileLocal: false, ContainingType: null, AllInterfaces.IsEmpty: true } && (IsDeclaredHere(type) || StandardLibrary.IsInterfaceForThreads(type));
+
+    /// <summary>
+    /// Several threads can wait for connections at once. For all other resources, .NET does not promise what happens if two threads use
+    /// one, so no thread gets one of another, see ADR-0038.
+    /// </summary>
+    public static bool CanBeShared(ITypeSymbol? type) => IsTypeArgument(type)
+        || (IsShareableResource(type) && type!.NullableAnnotation == NullableAnnotation.NotAnnotated);
+
+    /// <inheritdoc cref="CanBeShared"/>
+    public static bool IsShareableResource(ITypeSymbol? type) => type?.Name == "Listener" && IsResource(type);
 
     /// <summary>A union implements the interface <c>IUnion</c>, which has nothing to do with this.</summary>
     private static bool HasSupportedInterfaces(ITypeSymbol type) => type is INamedTypeSymbol { IsUnion: false }
@@ -229,7 +239,7 @@ internal static class SubsetTypes
     /// a type parameter with the constraint for them. A union cannot contain strings, see ADR-0020.
     /// </summary>
     public static ITypeSymbol? FindUnsupportedArgument(INamedTypeSymbol type) => type.TypeParameters.Zip(type.TypeArguments)
-        .FirstOrDefault(p => (type.IsUnion && ContainsText(p.Second)) || !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) : IsTypeArgument(p.Second)))
+        .FirstOrDefault(p => type.Name == "IWork" && StandardLibrary.IsInterfaceForThreads(type) ? !CanBeShared(p.Second) : (type.IsUnion && ContainsText(p.Second)) || !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) : IsTypeArgument(p.Second)))
         .Second ?? FindNullableArgument(type.TypeParameters, type.TypeArguments);
 
     /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026, or of strings, see ADR-0027.</summary>

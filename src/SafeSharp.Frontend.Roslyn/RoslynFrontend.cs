@@ -322,7 +322,8 @@ public static class RoslynFrontend
                 }
 
                 var id = new MethodId(methods.Count);
-                bool isComplete = symbols.IsWithinLimits(() => methods.Add(use == InstanceUse.Signature
+                bool isComplete = symbols.IsWithinLimits(() => methods.Add(StandardLibrary.IsForThreads(method) && use == InstanceUse.Native ? MethodLowerer.LowerForThreads(method, symbols, own)
+                    : use == InstanceUse.Signature
                     ? MethodLowerer.Declare(method, symbols, own, lendsExclusively, receiver)
                     : MethodLowerer.Lower(method, symbols, own, lendsExclusively)));
                 found.AddRange(own.ToSorted().Select(d => d with { Method = id }));

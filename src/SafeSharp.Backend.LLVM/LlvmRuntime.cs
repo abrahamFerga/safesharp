@@ -11,7 +11,8 @@ namespace SafeSharp.Backend.LLVM;
 /// The functions below call the C runtime of Windows. Those that do so directly have counterparts for glibc in
 /// LlvmRuntime.Linux.cs (ADR-0015).
 /// </param>
-internal sealed partial class LlvmRuntime(NativeTarget target)
+/// <param name="hasThreads">Whether the program can start threads. Others do not pay for them.</param>
+internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads = false)
 {
     /// <summary>The address of the elements and their number. The length is not in memory, so no store can change it.</summary>
     public const string ArrayType = "{ ptr, i32 }";
@@ -57,6 +58,26 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     public const string ReadFile = "read_file";
     public const string WriteFile = "write_file";
     public const string CloseFile = "close_file";
+    public const string RunThreads = "run_threads";
+    public const string EnterLock = "enter_lock";
+    public const string LeaveLock = "leave_lock";
+    public const string WaitForChange = "wait_for_change";
+    public const string LockOutput = "lock_output";
+    public const string UnlockOutput = "unlock_output";
+    public const string LockInput = "lock_input";
+    public const string UnlockInput = "unlock_input";
+
+    /// <summary>What a new thread gets: what all of them share, the number of the thread, and a place for its handle.</summary>
+    internal const string ThreadStart = "{ ptr, i32, i64 }";
+
+    /// <summary>The stack of each thread that a program starts, see ADR-0038.</summary>
+    internal const int WorkerStack = 16 * 1024 * 1024;
+    private const string WorkerNotStarted = "worker_not_started";
+    private const string CreateWorker = "create_worker";
+    private const string JoinWorker = "join_worker";
+    private const string WaitForEnd = "wait_for_end";
+    private const string LockHandle = "lock_handle";
+    private const string UnlockHandle = "unlock_handle";
     public const string Listen = "listen";
     public const string LocalPort = "local_port";
     public const string Accept = "accept";
@@ -149,6 +170,70 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
         Message("no_result_error", "result has no error"),
         Message("no_option_value", "option has no value"),
         Message("unmatched_value", "unmatched value"),
+
+        // ADR-0038: starts all threads and then waits for each. The slots stay where they are until the last one has ended.
+        Message(WorkerNotStarted, "cannot start a thread"),
+        new(RunThreads, [Allocate, Free, CreateWorker, JoinWorker, "argument_out_of_range"], $$"""
+            define internal void @safesharp_run_threads(i32 %count, ptr %function, ptr %shared) {
+            entry:
+              %negative = icmp slt i32 %count, 0
+              br i1 %negative, label %invalid, label %check
+            invalid:
+              call void @safesharp_fail_argument_out_of_range()
+              br label %invalid
+            check:
+              %none = icmp eq i32 %count, 0
+              br i1 %none, label %done, label %allocate
+            allocate:
+              %wide = zext i32 %count to i64
+              %size = mul i64 %wide, ptrtoint (ptr getelementptr ({{ThreadStart}}, ptr null, i32 1) to i64)
+              %starts = call ptr @safesharp_allocate(i64 %size)
+              br label %start
+            start:
+              %number = phi i32 [ 0, %allocate ], [ %next, %start ]
+              %created = getelementptr {{ThreadStart}}, ptr %starts, i32 %number
+              %number_address = getelementptr {{ThreadStart}}, ptr %created, i32 0, i32 1
+              store ptr %shared, ptr %created
+              store i32 %number, ptr %number_address
+              call void @safesharp_create_worker(ptr %created, ptr %function)
+              %next = add i32 %number, 1
+              %all_created = icmp eq i32 %next, %count
+              br i1 %all_created, label %join, label %start
+            join:
+              %position = phi i32 [ 0, %start ], [ %following, %join ]
+              %joined = getelementptr {{ThreadStart}}, ptr %starts, i32 %position
+              call void @safesharp_join_worker(ptr %joined)
+              %following = add i32 %position, 1
+              %all_joined = icmp eq i32 %following, %count
+              br i1 %all_joined, label %free, label %join
+            free:
+              call void @free(ptr %starts)
+              br label %done
+            done:
+              ret void
+            }
+            """),
+
+        // One call of Console at a time.
+        .. new[] { (LockOutput, UnlockOutput, "output"), (LockInput, UnlockInput, "input") }.SelectMany(l => new Function[]
+        {
+            new(l.Item1, [LockHandle, UnlockHandle], $$"""
+                @safesharp_{{l.Item3}}_lock = internal global [5 x i64] zeroinitializer
+
+                define internal void @safesharp_{{l.Item1}}() {
+                entry:
+                  call void @safesharp_lock_handle(ptr @safesharp_{{l.Item3}}_lock)
+                  ret void
+                }
+                """),
+            new(l.Item2, [l.Item1], $$"""
+                define internal void @safesharp_{{l.Item2}}() {
+                entry:
+                  call void @safesharp_unlock_handle(ptr @safesharp_{{l.Item3}}_lock)
+                  ret void
+                }
+                """),
+        }),
 
         // ADR-0037: the network has the high byte of a port first.
         new(SwapPort, [], """
@@ -941,7 +1026,59 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
             """),
     ];
 
+    /// <summary>
+    /// What is different in a program with threads, see ADR-0038. The count of a string is atomic. Whoever frees a string sees all
+    /// that the others did before they gave up their shares.
+    /// </summary>
+    private static readonly Function[] ThreadedFunctions =
+    [
+        new(ShareText, [], $$"""
+            define internal void @safesharp_share_text({{StringType}} %text) {
+            entry:
+              %characters = extractvalue {{StringType}} %text, 0
+              %missing = icmp eq ptr %characters, null
+              br i1 %missing, label %done, label %check
+            check:
+              %address = getelementptr i8, ptr %characters, i64 -8
+              %count = load atomic i64, ptr %address monotonic, align 8
+              %literal = icmp eq i64 %count, 0
+              br i1 %literal, label %done, label %add
+            add:
+              %before = atomicrmw add ptr %address, i64 1 monotonic, align 8
+              br label %done
+            done:
+              ret void
+            }
+            """),
+        new(ReleaseText, [Free], $$"""
+            define internal void @safesharp_release_text({{StringType}} %text) {
+            entry:
+              %characters = extractvalue {{StringType}} %text, 0
+              %missing = icmp eq ptr %characters, null
+              br i1 %missing, label %done, label %check
+            check:
+              %address = getelementptr i8, ptr %characters, i64 -8
+              %count = load atomic i64, ptr %address monotonic, align 8
+              %literal = icmp eq i64 %count, 0
+              br i1 %literal, label %done, label %subtract
+            subtract:
+              %before = atomicrmw sub ptr %address, i64 1 release, align 8
+              %last = icmp eq i64 %before, 1
+              br i1 %last, label %free, label %done
+            free:
+              fence acquire
+              call void @free(ptr %address)
+              br label %done
+            done:
+              ret void
+            }
+            """),
+    ];
+
     private readonly HashSet<string> _used = [];
+
+    /// <inheritdoc cref="LlvmRuntime(NativeTarget, bool)"/>
+    public bool HasThreads => hasThreads;
 
     /// <summary>Adds a function and everything that it needs, and returns its symbol.</summary>
     public string Use(string name)
@@ -983,7 +1120,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
 
     public void Emit(StringBuilder text)
     {
-        foreach (var function in FunctionsOf(target).Where(f => _used.Contains(f.Name)))
+        foreach (var function in FunctionsOf(target, hasThreads).Where(f => _used.Contains(f.Name)))
         {
             text.Append('\n').Append(function.Text.ReplaceLineEndings("\n")).Append('\n');
         }

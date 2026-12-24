@@ -5,5 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 15,
+  "diagnosticConstruct": "return type 'IShape'",
   "expectedReason": "an interface is no type of a value, so nothing is boxed"
 }

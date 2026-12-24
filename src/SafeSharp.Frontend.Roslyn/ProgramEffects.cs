@@ -20,10 +20,11 @@ internal sealed class ProgramEffects
     public ProgramEffects(Compilation compilation, IReadOnlyCollection<MethodBody> bodies, bool isLibrary = false)
     {
         Compilation = compilation;
-        _bodies = bodies.ToDictionary(b => (ISymbol)b.Symbol, SymbolEqualityComparer.Default);
-        foreach (var body in bodies)
+        MethodBody[] all = [.. bodies, .. StandardLibrary.MethodsForThreads(compilation).Select(m => new MethodBody(m, Body: null, []))];
+        _bodies = all.ToDictionary(b => (ISymbol)b.Symbol, SymbolEqualityComparer.Default);
+        foreach (var body in all)
         {
-            foreach (string owners in isLibrary || IsCalledIndirectly(body.Symbol) ? AllOwners(body.Symbol) : [OwnersOf(body.Symbol, caller: null)])
+            foreach (string owners in isLibrary || MethodEffects.IsDeclaration(body.Symbol) || IsCalledIndirectly(body.Symbol) ? AllOwners(body.Symbol) : [OwnersOf(body.Symbol, caller: null)])
             {
                 GetOrAdd(body, owners);
             }

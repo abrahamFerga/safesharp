@@ -136,10 +136,22 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         if (IsDeclaration(_method))
         {
             replacing.AddAny(this);
-            if (!_method.GetAttributes().Any(a => IsPure(a.AttributeClass)))
+            if (!StandardLibrary.IsPureForThreads(_method) && !_method.GetAttributes().Any(a => IsPure(a.AttributeClass)))
             {
                 exclusive.Add(this);
             }
+        }
+
+        if (StandardLibrary.IsForThreads(_method))
+        {
+            // Other threads can have the same lock, so its content is not a part of the object that its owner could rely on. Nothing
+            // behind the parameters of Threads.Run can change.
+            if (StandardLibrary.IsLock(_method.ContainingType))
+            {
+                replacing.AddAny(this);
+            }
+
+            return;
         }
 
         bool isConstructor = _method.MethodKind == MethodKind.Constructor;

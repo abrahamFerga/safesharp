@@ -5,5 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 3,
+  "diagnosticConstruct": "method 'Area' of an interface in this form; it cannot be static or generic, have a body or return a reference",
   "expectedReason": "a type that does not implement it would only have it through a boxed value"
 }

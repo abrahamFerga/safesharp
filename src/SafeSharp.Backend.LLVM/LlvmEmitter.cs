@@ -114,7 +114,10 @@ public static class LlvmEmitter
 
         public NativeTarget Target => target;
 
-        public LlvmRuntime Runtime { get; } = new(target);
+        public LlvmRuntime Runtime { get; } = new(target, hasThreads: program.Methods.Any(m => m.Trusted is MirParallelCall));
+
+        /// <summary>The position of what the lock of an object needs, after its fields.</summary>
+        public int LockIndex(MirClass type) => type.Fields.Length + (_groups.IsRecursive(type) ? 1 : 0);
 
         public StringBuilder Functions { get; } = new();
 
@@ -148,7 +151,12 @@ public static class LlvmEmitter
             if (_groups.IsRecursive(type))
             {
                 // Links the objects that a drop function still has to free. Otherwise zero, as every new object is.
-                return fields.Append("ptr");
+                fields = fields.Append("ptr");
+            }
+
+            if (type.IsLock)
+            {
+                fields = fields.Append(LlvmRuntime.LockType(target));
             }
 
             return type.Fields.IsEmpty ? ["i8"] : fields; // Objects without fields still need an allocation of their own.
@@ -538,7 +546,8 @@ public static class LlvmEmitter
         private void EmitMainThread(MirMethod entryPoint)
         {
             string run = Runtime.Use(LlvmRuntime.RunMainThread);
-            if (Runtime.IsUsed(LlvmRuntime.Allocate))
+            // Each thread needs a heap of its own, or all would wait for one.
+            if (Runtime.IsUsed(LlvmRuntime.Allocate) && !Runtime.HasThreads)
             {
                 Runtime.Use(LlvmRuntime.UseOneHeap);
             }
@@ -580,11 +589,88 @@ public static class LlvmEmitter
         private readonly StringBuilder _text = module.Functions;
         private int _nextRegister;
 
+        /// <summary>
+        /// The verifier compared the signatures of the method and its target. A reference is the address of a place, for objects as well,
+        /// so each argument fits the parameter of the target.
+        /// </summary>
+        private void EmitTrusted(MirTrustedBody trusted)
+        {
+            var target = module.Program.Methods[trusted.Target.Index];
+            if (trusted is MirParallelCall)
+            {
+                string start = "@" + Quote($"thread {method.Name}");
+                _text.Append($$"""
+                      %shared = alloca { ptr, ptr }
+                      %second = getelementptr { ptr, ptr }, ptr %shared, i32 0, i32 1
+                      store ptr %arg2, ptr %shared
+                      store ptr %arg3, ptr %second
+                      call void {{module.Runtime.Use(LlvmRuntime.RunThreads)}}(i32 %arg1, ptr {{start}}, ptr %shared)
+                      ret void
+                    }
+
+                    define internal {{LlvmRuntime.ThreadResult(module.Target)}} {{start}}(ptr %start) {
+                    entry:
+
+                    """.ReplaceLineEndings("\n"));
+                foreach (string each in LlvmRuntime.ThreadStartFunctions(module.Target))
+                {
+                    _text.Append($"  call void {module.Runtime.Use(each)}()\n");
+                }
+
+                _text.Append($$"""
+                      %number_address = getelementptr {{LlvmRuntime.ThreadStart}}, ptr %start, i32 0, i32 1
+                      %shared = load ptr, ptr %start
+                      %number = load i32, ptr %number_address
+                      %second = getelementptr { ptr, ptr }, ptr %shared, i32 0, i32 1
+                      %work = load ptr, ptr %shared
+                      %given = load ptr, ptr %second
+                      call void {{Symbol(target)}}(ptr %work, i32 %number, ptr %given)
+                      ret {{LlvmRuntime.ThreadResult(module.Target)}} {{(module.Target == NativeTarget.WindowsX64 ? "0" : "null")}}
+                    }
+
+                    """.ReplaceLineEndings("\n"));
+                return;
+            }
+
+            var type = module.ClassOf(method.Locals[1].Type.Element!);
+            _text.Append($$"""
+                  %object = load ptr, ptr %arg1
+                  call void {{module.Runtime.Use(LlvmRuntime.CheckProven)}}(ptr %object)
+                  %content = getelementptr {{ClassName(type)}}, ptr %object, i32 0, i32 0
+                  %lock = getelementptr {{ClassName(type)}}, ptr %object, i32 0, i32 {{module.LockIndex(type)}}
+                  call void {{module.Runtime.Use(LlvmRuntime.EnterLock)}}(ptr %lock)
+
+                """.ReplaceLineEndings("\n"));
+            if (trusted is MirLockedCall { Test: { } test })
+            {
+                _text.Append($$"""
+                      br label %try
+                    try:
+                      %possible = call i1 {{Symbol(module.Program.Methods[test.Index])}}(ptr %arg2, ptr %content)
+                      br i1 %possible, label %change, label %wait
+                    wait:
+                      call void {{module.Runtime.Use(LlvmRuntime.WaitForChange)}}(ptr %lock)
+                      br label %try
+                    change:
+
+                    """.ReplaceLineEndings("\n"));
+            }
+
+            _text.Append($"  call void {Symbol(target)}(ptr %arg2, ptr %content)\n");
+            _text.Append($"  call void {module.Runtime.Use(LlvmRuntime.LeaveLock)}(ptr %lock)\n  ret void\n}}\n");
+        }
+
         public void Emit()
         {
             var parameters = method.Locals.Skip(1).Take(method.ParameterCount).ToArray();
             string signature = string.Join(", ", parameters.Select(p => $"{module.TypeName(p.Type)} %arg{p.Id.Index}"));
             _text.Append($"\ndefine internal {module.TypeName(method.ReturnType)} {Symbol(method)}({signature}) {{\nentry:\n");
+            if (method.Trusted is { } trusted)
+            {
+                EmitTrusted(trusted);
+                return;
+            }
+
             foreach (var local in method.Locals.Where(l => l.Type != MirType.Void))
             {
                 _text.Append($"  {Slot(local.Id)} = alloca {module.StorageTypeName(local.Type)}\n");
@@ -600,8 +686,16 @@ public static class LlvmEmitter
             {
                 _text.Append($"bb{i}:\n");
                 var statements = method.Blocks[i].Statements;
+                bool hasOutput = false;
                 for (int s = 0; s < statements.Length; s++)
                 {
+                    // One call of the program keeps the output until all of it is written.
+                    if (module.Runtime.HasThreads && !hasOutput && statements[s] is (MirStatement.Write or MirStatement.WriteLineEnd))
+                    {
+                        CallRuntime(LlvmRuntime.LockOutput, "");
+                        hasOutput = true;
+                    }
+
                     EmitStatement(statements[s]);
 
                     // A line end cannot fail, and freeing a string before it neither, so it can share the system call. Anything else
@@ -610,6 +704,11 @@ public static class LlvmEmitter
                         && statements.Skip(s + 1).SkipWhile(n => n is MirStatement.Drop { Owner: var text } && TypeOf(text).IsText).FirstOrDefault() is not MirStatement.WriteLineEnd)
                     {
                         CallRuntime(LlvmRuntime.FlushOutput, "");
+                        if (hasOutput)
+                        {
+                            CallRuntime(LlvmRuntime.UnlockOutput, "");
+                            hasOutput = false;
+                        }
                     }
                 }
 
@@ -1001,6 +1100,14 @@ public static class LlvmEmitter
 
                 case MirRvalue.Convert convert:
                     return EmitConversion(Load(convert.Operand), TypeOf(convert.Operand), convert.Type);
+
+                case MirRvalue.SystemCall { Function: MirSystemFunction.LockInput or MirSystemFunction.UnlockInput } call:
+                    if (module.Runtime.HasThreads)
+                    {
+                        CallRuntime(call.Function == MirSystemFunction.LockInput ? LlvmRuntime.LockInput : LlvmRuntime.UnlockInput, "");
+                    }
+
+                    return "0";
 
                 case MirRvalue.SystemCall call:
                     return CallRuntime(

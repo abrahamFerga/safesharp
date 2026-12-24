@@ -1,0 +1,10 @@
+{
+  "id": "thread_test_changes_the_content",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 12,
+  "rustExpected": "reject",
+  "expectedReason": "no other thread would notice what a test changes that gives false"
+}

@@ -672,10 +672,12 @@ public class LlvmEmitterTests
     }
 
     /// <summary>All of the Windows runtime at once, also functions that no program above needs.</summary>
-    [Fact]
-    public void Windows_runtime_is_complete_and_calls_only_what_it_declares()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Windows_runtime_is_complete_and_calls_only_what_it_declares(bool hasThreads)
     {
-        var runtime = new LlvmRuntime(NativeTarget.WindowsX64);
+        var runtime = new LlvmRuntime(NativeTarget.WindowsX64, hasThreads);
         foreach (string name in LlvmRuntime.Names(NativeTarget.WindowsX64))
         {
             runtime.Use(name);
@@ -687,11 +689,13 @@ public class LlvmEmitterTests
 
         Assert.Equal(
             ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)", StackGuarantee, .. WindowsErrorDeclarations, "declare i32 @rand_s(ptr)",
+                "declare void @Sleep(i32)", "declare void @AcquireSRWLockExclusive(ptr)", "declare void @ReleaseSRWLockExclusive(ptr)", "declare i32 @SleepConditionVariableSRW(ptr, ptr, i32, i32)",
+                "declare void @WakeAllConditionVariable(ptr)", "declare i64 @_beginthreadex(ptr, i32, ptr, ptr, i32, ptr)", "declare i32 @WaitForSingleObject(ptr, i32)",
                 "declare i32 @WSAStartup(i16, ptr)", "declare i32 @WSAGetLastError()", "declare i64 @WSASocketW(i32, i32, i32, ptr, i32, i32)",
                 "declare i32 @setsockopt(i64, i32, i32, ptr, i32)", "declare i32 @bind(i64, ptr, i32)", "declare i32 @listen(i64, i32)", "declare i32 @getsockname(i64, ptr, ptr)",
                 "declare i64 @accept(i64, ptr, ptr)", "declare i32 @ioctlsocket(i64, i32, ptr)", "declare i32 @WSAPoll(ptr, i32, i32)", "declare i32 @recv(i64, ptr, i32, i32)",
                 "declare i32 @send(i64, ptr, i32, i32)", "declare i32 @closesocket(i64)",
-                "declare ptr @CreateFileW(ptr, i32, i32, ptr, i32, i32, ptr)", "declare i32 @ReadFile(ptr, ptr, i32, ptr, ptr)", "declare i32 @CloseHandle(ptr)", "declare i32 @GetLastError()"],
+                "declare ptr @CreateFileW(ptr, i32, i32, ptr, i32, i32, ptr)", "declare i32 @ReadFile(ptr, ptr, i32, ptr, ptr)", "declare i32 @CloseHandle(ptr)", "declare i32 @GetLastError()", "declare i32 @GetFileAttributesW(ptr)"],
             Declarations(module));
         AssertCallsOnlyWhatExists(module);
         AssertNoOptimizerAssumptions(module);
@@ -767,7 +771,7 @@ public class LlvmEmitterTests
     public void Linux_modules_declare_only_what_the_program_uses()
     {
         Assert.Equal(
-            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", "declare i32 @mallopt(i32, i32)", .. ThreadDeclarations],
+            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", .. ThreadDeclarations, "declare i32 @mallopt(i32, i32)"],
             Declarations(Emit(EveryOwnerOperation, NativeTarget.LinuxX64)));
         Assert.Equal(
             ["declare void @_exit(i32)", "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)", "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", .. ThreadDeclarations],
@@ -808,10 +812,12 @@ public class LlvmEmitterTests
     }
 
     /// <summary>All of the Linux runtime at once, also functions that no program above needs.</summary>
-    [Fact]
-    public void Linux_runtime_is_complete_and_calls_only_glibc()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Linux_runtime_is_complete_and_calls_only_glibc(bool hasThreads)
     {
-        var runtime = new LlvmRuntime(NativeTarget.LinuxX64);
+        var runtime = new LlvmRuntime(NativeTarget.LinuxX64, hasThreads);
         foreach (string name in LlvmRuntime.Names(NativeTarget.LinuxX64))
         {
             runtime.Use(name);
@@ -832,9 +838,11 @@ public class LlvmEmitterTests
         "declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)",
         "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)",
         "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", "declare i32 @mallopt(i32, i32)", "declare i64 @getrandom(ptr, i64, i32)",
-        "declare i32 @open(ptr, i32, ...)", "declare i32 @close(i32)", "declare i32 @flock(i32, i32)", "declare i32 @ftruncate(i32, i64)",
+        "declare i32 @open(ptr, i32, ...)", "declare i32 @close(i32)", "declare i32 @fcntl(i32, i32, ...)", "declare i32 @flock(i32, i32)", "declare i32 @ftruncate(i32, i64)",
         "declare i32 @socket(i32, i32, i32)", "declare i32 @setsockopt(i32, i32, i32, ptr, i32)", "declare i32 @bind(i32, ptr, i32)", "declare i32 @listen(i32, i32)",
         "declare i32 @getsockname(i32, ptr, ptr)", "declare i32 @accept4(i32, ptr, ptr, i32)", .. ThreadDeclarations,
+        "declare i32 @pause()", "declare i32 @pthread_mutex_lock(ptr)", "declare i32 @pthread_mutex_unlock(ptr)",
+        "declare i32 @pthread_cond_wait(ptr, ptr)", "declare i32 @pthread_cond_broadcast(ptr)",
     ];
 
     private static IEnumerable<string> Declarations(string module) =>
@@ -872,6 +880,9 @@ public class LlvmEmitterTests
 
         // The count of a string can be at any even address, so its accesses claim less than the default of an i64 (ADR-0027).
         module = Regex.Replace(module, @"(?<=(load i64, ptr %address|store i64 (1|%more|%less), ptr %address)), align 2(?=\n)", "");
+
+        // An atomic access must say its alignment, and the count of a string and the seed have that of every object of the C heap.
+        module = Regex.Replace(module, @"(?<=(load atomic i64, ptr (%address|@safesharp_seed) monotonic|atomicrmw (add|sub) ptr %address, i64 1 (monotonic|release))), align 8(?=\n)", "");
         Assert.All(forbidden, word => Assert.DoesNotMatch($@"(?<![\w.]){Regex.Escape(word)}(?![\w])", module));
     }
 

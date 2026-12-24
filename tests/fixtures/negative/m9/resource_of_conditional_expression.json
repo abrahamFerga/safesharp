@@ -1,0 +1,9 @@
+{
+  "id": "resource_of_conditional_expression",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS214",
+  "diagnosticLine": 7,
+  "expectedReason": "nobody closes the file that was opened"
+}

@@ -155,7 +155,7 @@ internal sealed partial class MethodLowerer
     private Place LowerCopy(IOperation operation)
     {
         var type = TypeOf(operation);
-        var local = ToLocal(LowerValue(operation), type);
+        var local = ToLocal(LowerValue(operation), type, SpanOf(operation));
         if (_symbols.IsShared(type))
         {
             _open.Add((local, IsGuard: false));
@@ -165,7 +165,7 @@ internal sealed partial class MethodLowerer
     }
 
     /// <param name="value">A result of <see cref="LowerValue"/>.</param>
-    private LocalId ToLocal(MirOperand value, MirType type)
+    private LocalId ToLocal(MirOperand value, MirType type, SourceSpan? span = null)
     {
         switch (value)
         {
@@ -175,7 +175,7 @@ internal sealed partial class MethodLowerer
                 return owner.Source;
             default:
                 var constant = NewTemporary(type);
-                Assign(constant, new MirRvalue.Use(value));
+                Assign(constant, new MirRvalue.Use(value), span);
                 return constant.Root;
         }
     }
