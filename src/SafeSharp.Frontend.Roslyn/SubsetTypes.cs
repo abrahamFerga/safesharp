@@ -39,8 +39,8 @@ internal static class SubsetTypes
         } && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
 
     /// <summary>
-    /// A KeyValuePair with a string that is never null, see ADR-0033. It is copied like a struct. Like a union it has no value to start
-    /// with, so it can be neither a type argument nor a part of an array or struct.
+    /// A KeyValuePair with a string as its key or value, see ADR-0033. It is copied like a struct. It has no value to start with, because
+    /// a string would be null, so it can be neither a type argument nor a field nor a part of an array.
     /// </summary>
     public static bool IsPairWithText(ITypeSymbol? type) =>
         type is INamedTypeSymbol { Name: "KeyValuePair" } pair && StandardLibrary.FindStruct(type) is not null && !IsStruct(type)
@@ -71,7 +71,7 @@ internal static class SubsetTypes
     /// </summary>
     public static bool CanBeCompared(ITypeSymbol? type) => ConsistsOf(type, t => IsScalar(t) || IsString(t)) ?? true;
 
-    /// <summary>Whether a value is a string or a struct with one, at any depth, which no type argument can be yet, see ADR-0027.</summary>
+    /// <summary>Whether a value is a string or a struct with one, at any depth. A union cannot have one, see ADR-0020.</summary>
     public static bool ContainsText(ITypeSymbol? type) => ConsistsOf(type, t => !IsString(t) && !IsStruct(t)) == false;
 
     /// <summary>As in Rust, floating-point numbers cannot be keys: zero has two representations, and NaN has many.</summary>

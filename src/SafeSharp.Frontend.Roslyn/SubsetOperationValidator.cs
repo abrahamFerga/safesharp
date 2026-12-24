@@ -266,10 +266,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     /// <summary>
     /// Strings and owners would start as null. Ownership analysis checks that the constructors of a class assign them
-    /// unless they can be null, but a struct can always be created without calling a constructor.
+    /// unless they can be null, but a struct can always be created without calling a constructor. A pair would start with
+    /// null as its string, and no analysis checks that, see ADR-0033.
     /// </summary>
     private static bool IsFieldType(INamedTypeSymbol container, ITypeSymbol type) =>
-        SubsetTypes.HasDefault(type) || (SubsetTypes.IsString(type) && SubsetTypes.CanBeNull(type)) || SubsetTypes.IsLibraryParameter(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type));
+        SubsetTypes.HasDefault(type) || (SubsetTypes.IsString(type) && SubsetTypes.CanBeNull(type)) || SubsetTypes.IsLibraryParameter(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type) && !SubsetTypes.IsPairWithText(type));
 
     /// <summary>The children to validate. Skips conversions that only exist in the operation tree.</summary>
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch

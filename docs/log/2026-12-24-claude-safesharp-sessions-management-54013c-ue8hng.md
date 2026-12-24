@@ -165,6 +165,34 @@ ADR-0028 as built: one source for both targets, `SafeSharp.Core.dll` for .NET. F
 - Twelve fixtures of rejected programs are gone, because SafeSharp now accepts what they show. New ones cover the forms that stay rejected.
 - The random programs with collections have strings and structs with strings, as elements and keys: seeds 1 to 400 pass at O0 and O3. Memory errors and leaks: none.
 
+### Independent review of the second part of WP-13
+No memory error, no leak and no hole in the patterns, in 246 random programs with strings in collections and 950 random methods with patterns. It ran nothing on Windows. Findings:
+
+| Finding | Result |
+| --- | --- |
+| **Wrong acceptance:** a field or property `KeyValuePair<string, V>` in a class was accepted without a value. Reading the key ended the native program with 134 where .NET gives `null` | rejected (SS100), as ADR-0033 said |
+| Assigning a pair to one with another `?` was an internal error (SS900). The MIR verifier stopped it | SS212, eight fixtures |
+| ADR-0033 promised more for a pair with `string?` than exists | ADR amended |
+| Outdated comments, and "pattern matching" as unsupported in the status | corrected |
+
+## WP-02: one LLVM for every host
+The compiler takes `SAFESHARP_LLVM_BIN`, or the tools that the bootstrap checked in this repository, and nothing else. A pack in `Program Files` is not looked for, so the laptop needs `tools/windows/bootstrap.ps1` once. `bootstrap.ps1 sdk` unpacks the pinned .NET SDK into `artifacts/`, after a check of its SHA-512; the Windows job of CI installs its SDK that way. The lock file has one set of hashes.
+
+## WP-06: Native AOT as the third target
+- The hosts lack nothing: the compiler is a NuGet package (11.0.1, lock file in `tools/native-aot`), and the linker is the one that SafeSharp uses.
+- `NativeAotTests` builds more than the package asked for, because a build takes only a few seconds: every differential and failing fixture, the examples and the 83 cases of the flagship. It is skipped without `SAFESHARP_NATIVE_AOT=1`. The workflow "Native AOT" sets it, each night and by hand; both start only when the file is in `main`, so until then it also runs when its own files change.
+- Result: all three tests passed on Linux in 17 minutes. No difference from .NET and no trimming or AOT warning. This is also the Native AOT run that the gate of WP-14 asks for.
+
+## WP-16: the gate
+The workflow "Stack on Windows" runs `Unlimited_recursion_ends_the_program` 50 times in a row on two runners. Its result is in "Results" below.
+
+## WP-04: records
+docs/STATUS.md is the summary. Its "Results" and "Independent review" and the implementation sections of ADR-0015 are in three files of this folder, with no change but the targets of links. A script compared them: 1,560 lines moved, none missing.
+
+## WP-18: benchmarks
+- The benchmark program runs on Linux, has Native AOT as a fourth side, and measures four more programs and the JSON tool. For that tool there is a Rust version, `programs/Json.rs`, which gives the expected output in 62 of the 63 cases with files; it does not take a lone carriage return for a line end.
+- BENCHRESULT
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
@@ -180,4 +208,4 @@ From WP-07:
 
 ## Next
 - `main` moves only when the owner asks.
-- WP-04, the rest of WP-16, WP-02 and WP-06, then the evidence and the documents for v0.1 (WP-17).
+- The evidence and the documents for v0.1 (WP-17).

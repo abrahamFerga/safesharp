@@ -1,0 +1,9 @@
+{
+  "id": "pair_returned_without_question_mark",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "expectedReason": "the key could then be null where a string is expected"
+}

@@ -21,9 +21,14 @@ internal sealed partial class MethodLowerer
     /// <summary>A value with another type, which differs in whether an owner or a string can be null.</summary>
     private MirOperand Fit(MirOperand value, MirType actual, MirType type, IOperation operation)
     {
-        if (!type.IsReleased || type == actual)
+        if (type == actual)
         {
             return value;
+        }
+
+        if (!type.IsReleased)
+        {
+            return KeepsTypeArguments(actual, type, operation) ? value : Read(NewTemporary(type), type);
         }
 
         if (type.IsText && value is not MirOperand.ConstNull)
@@ -60,12 +65,12 @@ internal sealed partial class MethodLowerer
     /// <summary>
     /// Whether two types differ at most in whether they can be null themselves. C# also converts a <c>Box&lt;Person&gt;</c>
     /// into a <c>Box&lt;Person?&gt;</c> and back, with a warning. Something could then store null where an object is
-    /// expected, so this is an error, see ADR-0021.
+    /// expected, so this is an error, see ADR-0021. The same is true of a pair with a string, see ADR-0033.
     /// </summary>
     /// <param name="what">What the message is about, if it is not the operation.</param>
     private bool KeepsTypeArguments(MirType? from, MirType? to, IOperation operation, string? what = null)
     {
-        if (from is not { IsOwner: true } || to is not { IsOwner: true } || Itself(from) == Itself(to))
+        if (from is null || to is null || !((from.IsOwner && to.IsOwner) || (from.Kind == MirTypeKind.Struct && to.Kind == MirTypeKind.Struct)) || Itself(from) == Itself(to))
         {
             return true;
         }
@@ -80,7 +85,7 @@ internal sealed partial class MethodLowerer
 
         string Name(MirType type) => type.Kind switch
         {
-            MirTypeKind.Owner => _symbols.Classes[type.Class.Index].Name,
+            MirTypeKind.Owner or MirTypeKind.Struct => _symbols.Classes[type.Class.Index].Name,
             MirTypeKind.Nullable => $"{Name(type.Element!)}?",
             MirTypeKind.Array => $"{Name(type.Element!)}[]",
             MirTypeKind.String => "string",
@@ -173,6 +178,9 @@ internal sealed partial class MethodLowerer
 
             case IConversionOperation conversion when conversion.GetConversion().IsUnion:
                 return LowerUnion(conversion.OperatorMethod!, conversion.Operand);
+
+            case IConversionOperation conversion when TypeOf(conversion) is { Kind: MirTypeKind.Struct } type:
+                return LowerValue(conversion.Operand, type);
 
             case IConversionOperation conversion:
                 return ConvertTo(LowerValue(conversion.Operand), TypeOf(conversion.Operand), TypeOf(conversion));

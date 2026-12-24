@@ -115,7 +115,7 @@ public class GateTests
         ["hostfxr", "hostpolicy", "coreclr", "clrjit", "mscoree", "System.Private.CoreLib", "RhpNewFast", "RhpGcAlloc"];
 
     /// <summary>With the line ends that .NET and SafeSharp write on this host, whatever a checkout uses.</summary>
-    private static string ReadIfExists(string path) =>
+    internal static string ReadIfExists(string path) =>
         File.Exists(path) ? File.ReadAllText(path).ReplaceLineEndings(HostTarget.LineEnd) : "";
 
     /// <summary>

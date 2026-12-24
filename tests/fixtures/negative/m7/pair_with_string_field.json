@@ -1,0 +1,10 @@
+{
+  "id": "pair_with_string_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "expectedReason": "the key would be null until the program assigns the field",
+  "diagnosticConstruct": "field 'P' of type 'System.Collections.Generic.KeyValuePair<string, int>' in this form"
+}

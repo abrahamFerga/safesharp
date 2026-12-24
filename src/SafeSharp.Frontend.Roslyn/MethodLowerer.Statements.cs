@@ -381,6 +381,21 @@ internal sealed partial class MethodLowerer
                     element = Fit(element, actual, declared, collection);
                 }
 
+                else if (declared.Kind == MirTypeKind.Struct)
+                {
+                    var actual = element switch
+                    {
+                        MirOperand.Copy { Place: var read } => TypeOf(read)!,
+                        MirOperand.Move { Source: var moved } => _locals[moved.Index].Type,
+                        _ => declared,
+                    };
+                    declared = IsVar(loop) ? actual : declared;
+                    if (!KeepsTypeArguments(actual, declared, collection, $"an element of '{collection.Syntax}'"))
+                    {
+                        element = Read(NewTemporary(declared), declared);
+                    }
+                }
+
                 var local = new Place(DeclareVariable(variable, declared, MirLocalKind.User));
                 Assign(local, new MirRvalue.Use(element), span);
             }

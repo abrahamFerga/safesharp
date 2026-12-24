@@ -1,0 +1,9 @@
+{
+  "id": "pair_gets_question_mark",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "expectedReason": "the two are different types, as for objects"
+}

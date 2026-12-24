@@ -1,0 +1,59 @@
+# The gate of WP-16 (docs/DIRECTION.md, ADR-0010): the test of the end of the stack, 50 times in a row on Windows.
+# By hand, and when this file changes.
+name: Stack on Windows
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/stack.yml
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  windows:
+    name: 50 times, runner ${{ matrix.runner }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # Runners differ in processor, and the failures of 2026-12-23 may depend on it.
+        runner: [1, 2]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the .NET SDK and LLVM
+        run: |
+          (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          $sdk = ./tools/windows/bootstrap.ps1 sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $sdk
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "DOTNET_ROOT=$sdk"
+          $env:PATH = "$sdk;$env:PATH"
+          $env:DOTNET_ROOT = $sdk
+          ./tools/windows/bootstrap.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: |
+          dotnet build tests/SafeSharp.IntegrationTests -c Release
+          exit $LASTEXITCODE
+      - name: Run StackTests.Unlimited_recursion_ends_the_program 50 times
+        run: |
+          $failed = 0
+          foreach ($i in 1..50) {
+            $output = dotnet test tests/SafeSharp.IntegrationTests -c Release --no-build --filter 'FullyQualifiedName~StackTests.Unlimited_recursion_ends_the_program' | Out-String
+            $passed = $LASTEXITCODE -eq 0 -and $output -match 'Passed!  - Failed:     0, Passed:     [1-9]'
+            "run ${i}: $($passed ? 'passed' : 'FAILED')"
+            if (-not $passed) { $failed++; $output }
+          }
+          "$failed of 50 runs failed"
+          exit ($failed -eq 0 ? 0 : 1)

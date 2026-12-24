@@ -1,0 +1,10 @@
+{
+  "id": "pair_with_string_property",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "expectedReason": "the value would be null until the program assigns the property",
+  "diagnosticConstruct": "property 'P' of type 'System.Collections.Generic.KeyValuePair<int, string>' in this form"
+}

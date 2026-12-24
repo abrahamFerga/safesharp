@@ -43,7 +43,7 @@ public class FlagshipTests
         Assert.Equal("", differences.ToString());
     }
 
-    private static IEnumerable<(string Name, byte[] Input, string Expected, int Status)> Cases(string example)
+    internal static IEnumerable<(string Name, byte[] Input, string Expected, int Status)> Cases(string example)
     {
         foreach (string folder in new[] { "valid", "invalid" })
         {

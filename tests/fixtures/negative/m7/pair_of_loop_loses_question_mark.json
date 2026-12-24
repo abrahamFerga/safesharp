@@ -1,0 +1,9 @@
+{
+  "id": "pair_of_loop_loses_question_mark",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "expectedReason": "the value could then be null where a string is expected"
+}

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Builds one program of the tests with Native AOT, see NativeAotTests and docs/decisions/ADR-0029-decisions-and-direction.md, 2.5 and 2.6.
+    SafeSharpSource is a file or a folder with a program; SafeSharpCore is the reference library. Not part of SafeSharp.slnx:
+    an ordinary build does not need the compiler packages.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <RuntimeIdentifiers>linux-x64;win-x64</RuntimeIdentifiers>
+    <LangVersion>15.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <CheckForOverflowUnderflow>false</CheckForOverflowUnderflow>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>program</AssemblyName>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <!-- The rest of a toolchain that SafeSharp needs anyway: GCC. The default is clang. -->
+  <PropertyGroup Condition="!$([MSBuild]::IsOSPlatform('windows'))">
+    <CppCompilerAndLinker>gcc</CppCompilerAndLinker>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Utf8Console.cs" Condition="'$(SafeSharpUtf8Console)' != 'false'" />
+    <Compile Include="$(SafeSharpSource)" Condition="$(SafeSharpSource.EndsWith('.cs'))" />
+    <Compile Include="$(SafeSharpSource)/**/*.cs" Condition="!$(SafeSharpSource.EndsWith('.cs')) and '$(SafeSharpSource)' != ''" />
+    <Reference Include="$(SafeSharpCore)" Condition="'$(SafeSharpCore)' != ''" />
+  </ItemGroup>
+</Project>
