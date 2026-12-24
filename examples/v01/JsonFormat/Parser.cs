@@ -8,8 +8,13 @@ internal sealed class Parser
     // Each level is a call, so the limit keeps the program from running out of stack.
     public const int MaxDepth = 512;
 
-    private readonly Lexer _lexer = new();
+    private readonly Lexer _lexer;
     private Token _token;
+
+    public Parser(Input input)
+    {
+        _lexer = new Lexer(input);
+    }
 
     public JsonError Error { get; private set; }
 

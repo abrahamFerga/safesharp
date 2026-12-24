@@ -181,7 +181,7 @@ The compiler takes `SAFESHARP_LLVM_BIN`, or the tools that the bootstrap checked
 ## WP-06: Native AOT as the third target
 - The hosts lack nothing: the compiler is a NuGet package (11.0.1, lock file in `tools/native-aot`), and the linker is the one that SafeSharp uses.
 - `NativeAotTests` builds more than the package asked for, because a build takes only a few seconds: every differential and failing fixture, the examples and the 83 cases of the flagship. It is skipped without `SAFESHARP_NATIVE_AOT=1`. The workflow "Native AOT" sets it, each night and by hand; both start only when the file is in `main`, so until then it also runs when its own files change.
-- Result: all three tests passed on Linux in 17 minutes. No difference from .NET and no trimming or AOT warning. This is also the Native AOT run that the gate of WP-14 asks for.
+- Result: all three tests passed on Linux in 17 minutes. No difference from .NET and no trimming or AOT warning. This is also the Native AOT run that the gate of WP-14 asks for. The workflow then passed on both hosts on af1884c.
 
 ## WP-16: the gate
 The workflow "Stack on Windows" runs `Unlimited_recursion_ends_the_program` 50 times in a row on two runners. On af1884c (run 51558678024): **0 of 50 failed on each runner,** an AMD EPYC 9V45 and an EPYC 9V74. The gate is met.
@@ -198,6 +198,12 @@ docs/STATUS.md is the summary. Its "Results" and "Independent review" and the im
 - MIR, the analyses, the verifiers and the emitter did not change. New are `InterfaceContracts`, the effects of a method without a body, and the choice of the implementation where a call is lowered.
 - Found while testing: the effects of a generic class that is only used through an interface were missing (SS900). They are now inferred for all sets of type parameters.
 - 48 negative and 2 differential fixtures `interface_*`; rustc rejects the seven that have a Rust version with traits.
+
+## WP-19: the API on .NET
+- `examples/v02` is the API of ADR-0035 as ordinary C#, with several threads. The types that it needs are drafts in `SafeSharp.Core`, for .NET only: `Listener`, `Connection`, `IoError`, `Threads`, `IWork<TShared>`, `Locked<T>`, `IChange<T>`. README.md there has the list of what SafeSharp rejects: resources, sockets and threads, and nothing else.
+- `ApiTests` sends valid and broken requests, one byte at a time and many at once, with one thread and with four, and compares every byte. It found one mistake: the version `HTTP/1.1` with a space behind it got 505 instead of 400. The Rust version gave the same bytes for 31 requests that a script sent on Linux; no test compares them yet. Nothing ran on Windows yet.
+- A lock lends its content through an interface with one method, `Change(ref T value)`. That answers an open question of ADR-0035: with `using`, the content would need a reference in a field.
+- The JSON tool of v0.1 reads its lines from a class `Input`, so that the API can give it a text. DIRECTION.md puts this package after the release of v0.1; the goal of 2026-12-24 asks to go on.
 
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.

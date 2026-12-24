@@ -11,7 +11,7 @@ internal static class Program
 
     private static int Main()
     {
-        var parser = new Parser();
+        var parser = new Parser(new Input());
         var value = parser.Parse();
         if (value == null)
         {

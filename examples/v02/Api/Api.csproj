@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The JSON tool of v0.1, with a text in memory as its input. -->
+    <Compile Include="../../v01/JsonFormat/*.cs" Exclude="../../v01/JsonFormat/Input.cs;../../v01/JsonFormat/Program.cs" LinkBase="Json" />
+    <ProjectReference Include="../../../src/SafeSharp.Core/SafeSharp.Core.csproj" />
+  </ItemGroup>
+</Project>

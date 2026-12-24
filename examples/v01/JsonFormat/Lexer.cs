@@ -1,4 +1,3 @@
-using System;
 using SafeSharp;
 
 namespace JsonFormat;
@@ -33,16 +32,18 @@ internal readonly struct Token
     public int Length { get; }
 }
 
-// Divides the standard input into tokens. It keeps one line at a time, because no token of JSON contains a line end.
+// Divides the input into tokens. It keeps one line at a time, because no token of JSON contains a line end.
 internal sealed class Lexer
 {
+    private readonly Input _input;
     private string _line;
     private int _lineNumber = 1;
     private int _index;
 
-    public Lexer()
+    public Lexer(Input input)
     {
-        _line = Console.ReadLine() ?? "";
+        _input = input;
+        _line = _input.NextLine() ?? "";
         if (_line.Length > 0 && _line[0] == '\uFEFF')
         {
             _line = _line.Substring(1); // The byte order mark that some editors write.
@@ -92,7 +93,7 @@ internal sealed class Lexer
                 return true;
             }
 
-            string? next = Console.ReadLine();
+            string? next = _input.NextLine();
             if (next == null)
             {
                 return false;
