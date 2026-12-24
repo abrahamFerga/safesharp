@@ -3,7 +3,7 @@
   "stage": "M7",
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
-  "managedException": "'s' can be null here",
+  "managedException": "System.ArgumentOutOfRangeException",
   "nativeFailure": "argument out of range",
   "expectedOutput": "say1 say2147483647 ",
   "expectedReason": "a text cannot have more than 2147483647 characters"

@@ -79,6 +79,7 @@ A class of the library in SafeSharp, on one `char[]`. It has the members of ADR-
 - ADR-0027 said that `sb.Append(sb.Append(1).Length)` is SS202. It is accepted and gives what .NET gives, so the ADR is corrected.
 - `tests/contracts/library.txt` got the contracts of the new class; no other contract changed.
 - The random programs use a `StringBuilder`. Seeds 1 to 60 pass at O0 and O3, on the checked and the normal heap.
+- Integration tests on 2731cd3, Linux: 2,352 passed, **13 failed**, 68 skipped. All 13 were wrong expectations of new fixtures in `failing/m7`: a mistake in the script that wrote them named the wrong exception. Corrected in the next commit but one; all 176 tests of failing fixtures passed after that. The programs behaved as on .NET.
 - Not reviewed independently yet, as the second half of step 4.
 
 ## Merged into this branch
