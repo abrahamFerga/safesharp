@@ -101,6 +101,13 @@ internal sealed partial class LlvmRuntime
 
     /// <summary><c>FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE</c>.</summary>
     internal const int ShareAll = 7;
+
+    /// <summary>The characters <c>\\?\</c> and <c>\??\</c> in UTF-16, as one number. Windows takes what follows them literally.</summary>
+    internal const long ExtendedPrefix = 0x005C_003F_005C_005C;
+    internal const long NativePrefix = 0x005C_003F_003F_005C;
+
+    /// <summary>In characters, with the zero at the end. Windows refuses paths of 260 and more, unless a program asks for them.</summary>
+    internal const int FullPathSize = 1024;
     private const string SystemError = "system_error";
     private const string StandardHandle = "standard_handle";
     private const string OutputUsable = "output_usable";
@@ -521,19 +528,41 @@ internal sealed partial class LlvmRuntime
         new(CCloseHandle, [], "declare i32 @CloseHandle(ptr)"),
         new(CLastError, [], "declare i32 @GetLastError()"),
 
-        // ADR-0036: as FileStream of .NET with FileShare.ReadWrite | FileShare.Delete. A folder gives ERROR_ACCESS_DENIED,
-        // except the root of a drive, which .NET corrects: its full path is a letter, a colon and a backslash, and no other full
-        // path has three characters. A folder with a separator at the end stays "path not found", as on .NET. No valid handle is
-        // zero or negative.
+        // ADR-0036: as FileStream of .NET with FileShare.ReadWrite | FileShare.Delete. Like .NET, it opens the full path, because the
+        // error of Windows depends on how a path is written: for a folder, "folder/" is ERROR_ACCESS_DENIED and "C:\folder\" is
+        // ERROR_PATH_NOT_FOUND. .NET leaves a path with one of the two literal prefixes as it is, and so does this. The root of a
+        // drive is ERROR_PATH_NOT_FOUND too, which .NET corrects: its full path is a letter, a colon and a backslash, and no other
+        // full path has three characters. A path that is too long for the buffer is opened as it is written, and Windows refuses
+        // it. An array of bytes can start anywhere, so its first eight are read as a packed structure, which assumes no alignment.
+        // No valid handle is zero or negative.
         new(CFullPath, [], "declare i32 @GetFullPathNameW(ptr, i32, ptr, ptr)"),
         new(OpenFile, [CheckPath, CCreateFile, CFullPath, CLastError], $$"""
             define internal i64 @safesharp_open_file({{ArrayType}} %path, i1 %is_new) {
             entry:
-              %full = alloca [1024 x i16]
+              %full = alloca [{{FullPathSize}} x i16]
               %name = call ptr @safesharp_check_path({{ArrayType}} %path)
+              %size = extractvalue {{ArrayType}} %path, 1
+              %has_prefix = icmp sge i32 %size, 8
+              br i1 %has_prefix, label %look, label %expand
+            look:
+              %start = load <{ i64 }>, ptr %name
+              %prefix = extractvalue <{ i64 }> %start, 0
+              %is_extended = icmp eq i64 %prefix, {{ExtendedPrefix}}
+              %is_native = icmp eq i64 %prefix, {{NativePrefix}}
+              %is_literal = or i1 %is_extended, %is_native
+              br i1 %is_literal, label %open, label %expand
+            expand:
+              %length = call i32 @GetFullPathNameW(ptr %name, i32 {{FullPathSize}}, ptr %full, ptr null)
+              %last = sub i32 %length, 1
+              %fits = icmp ult i32 %last, {{FullPathSize - 1}}
+              %expanded = select i1 %fits, ptr %full, ptr %name
+              br label %open
+            open:
+              %target = phi ptr [ %name, %look ], [ %expanded, %expand ]
+              %target_length = phi i32 [ 0, %look ], [ %length, %expand ]
               %access = select i1 %is_new, i32 {{GenericWrite}}, i32 {{GenericRead}}
               %disposition = select i1 %is_new, i32 {{CreateAlways}}, i32 {{ExistingFile}}
-              %handle = call ptr @CreateFileW(ptr %name, i32 %access, i32 {{ShareAll}}, ptr null, i32 %disposition, i32 {{NormalFile}}, ptr null)
+              %handle = call ptr @CreateFileW(ptr %target, i32 %access, i32 {{ShareAll}}, ptr null, i32 %disposition, i32 {{NormalFile}}, ptr null)
               %address = ptrtoint ptr %handle to i64
               %opened = icmp sgt i64 %address, 0
               br i1 %opened, label %done, label %failed
@@ -542,14 +571,9 @@ internal sealed partial class LlvmRuntime
             failed:
               %code = call i32 @GetLastError()
               %no_path = icmp eq i32 %code, {{PathNotFoundError}}
-              br i1 %no_path, label %search, label %refused
-            search:
-              %length = call i32 @GetFullPathNameW(ptr %name, i32 1024, ptr %full, ptr null)
-              %is_root = icmp eq i32 %length, 3
-              %meaning = select i1 %is_root, i32 {{AccessDeniedError}}, i32 {{PathNotFoundError}}
-              br label %refused
-            refused:
-              %error = phi i32 [ %code, %failed ], [ %meaning, %search ]
+              %is_root = icmp eq i32 %target_length, 3
+              %is_missing_root = and i1 %no_path, %is_root
+              %error = select i1 %is_missing_root, i32 {{AccessDeniedError}}, i32 %code
               %wide = zext i32 %error to i64
               %result = sub i64 0, %wide
               ret i64 %result

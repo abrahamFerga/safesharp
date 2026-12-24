@@ -175,7 +175,9 @@ public class FileTests
         string linux = "rlink/../file\nrnofolder/../file\nrlink/inside\nwlink/new\nrdangling\nwdangling/x\nrloop\nwloop\nrdangling/../folder/inside\n"
             + "w../../../../../../../../../../../../../../../../../../../../dev/null\nr/../dev/null\nw/dev/full\nr/dev/full\nw/dev/null\nwa\\b\nra\\b\n"
             + $"w{new string('x', 255)}\nr{new string('x', 255)}\nw{new string('x', 256)}\nr{new string('é', 128)}\nwfolder/x/../y/.\nwnewfolder/\n";
-        string windows = "rfolder\\inside\nwfolder\\new\nrFILE\nwfile \nrfile.\nrfolder\\..\\file\nrfile::$DATA\nra|b\nwa?b\nr/\nr\\\nw\\\nrC:\\\nrC:/missing\nr../../../../../../../../../../../..\nrNUL\nwNUL\n";
+        string windows = "rfolder\\inside\nwfolder\\new\nrFILE\nwfile \nrfile.\nrfolder\\..\\file\nrfile::$DATA\nra|b\nwa?b\nr/\nr\\\nw\\\nrC:\\\nrC:/missing\nr../../../../../../../../../../../..\nrNUL\nwNUL\n"
+            + "rfolder/../folder/\nr../\nwfolder/\nwfolder\\\nw../\nwmissing/\nrmissing/\nrC:\nr//?/C:/Windows/./win.ini\n"
+            + "r\\\\?\\C:\\Windows\\win.ini\nr\\\\?\\C:\\Windows\\.\\win.ini\nr\\??\\C:\\Windows\\win.ini\nr\\\\?\\C:\\Windows\\\n";
         Compare(Tool, string.Join('\n', Commands) + "\n" + (OperatingSystem.IsWindows() ? windows : linux), folder =>
         {
             File.WriteAllText(Path.Combine(folder, "file"), "some text\n");

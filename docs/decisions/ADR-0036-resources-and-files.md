@@ -42,7 +42,7 @@ public sealed class FileWriter : IDisposable
 - `IoError` has the cases that both systems can tell apart: `NotFound`, `AccessDenied`, `AlreadyInUse`, `Disconnected`, `Other`; `TimedOut` is for sockets.
 - An error of closing is not reported, as in .NET.
 - On Linux, whoever starts a program can close its standard input, output or error, and the system would give that number to the next file. The program would then write its output into the file. So a program that opens files or sockets first gives each free number below 3 a descriptor that can neither read nor write (`O_PATH`), and what the program writes there fails as before. The first version moved each new file to a number from 3 on, which left a moment in which another thread could write into it. (.NET opens pipes of its own first, see ADR-0019.)
-- Windows says "path not found" for the root folder of a drive; as in .NET, that is `AccessDenied`, like every other folder. For a folder whose path ends with a separator, both say `NotFound`. At a pipe without a reader, .NET drops what the program writes and reports success, and a pipe without a writer is at its end. The native program does the same.
+- On Windows, the native program opens the full path (`GetFullPathNameW`), as .NET does, because the error depends on how a path is written: for a folder, Windows says "access denied" to `folder/` and "path not found" to `C:\...\folder\`. So a folder whose path ends with a separator is `NotFound` on both. The root folder of a drive is "path not found" as well; as in .NET, that is `AccessDenied`, like a folder without a separator at the end. Both leave a path that starts with `\\?\` or `\??\` as it is. At a pipe without a reader, .NET drops what the program writes and reports success, and a pipe without a writer is at its end. The native program does the same.
 - The same path means the same file as for .NET. On Linux, .NET removes `.` and `..` from the text of a path before the system sees it, so `missing/../a` is `a` and `link/../a` does not follow the link. The library does the same. Windows does this itself.
 - .NET takes an advisory lock (`flock`) on each file that it opens on Linux. So does the runtime, with the same result: a file that another program has locked for itself alone is `AlreadyInUse`, and creating it does not empty it.
 
@@ -63,7 +63,7 @@ Measured with .NET 11 on Linux; the codes of Windows come from its documentation
 
 ## Known differences
 - On Linux, relative paths start from the folder that the process has open, for .NET from the path that this folder had. So they differ if the current folder is deleted or cannot be read, or if the whole path is longer than the system allows.
-- On Windows, `\\?\` without a drive, and the root folder of a network share, can be `NotFound`; .NET says `AccessDenied` for every root folder. The native program only knows those of drives.
+- On Windows, a root folder behind `\\?\`, such as `\\?\C:\`, and the root folder of a network share can be `NotFound`; .NET says `AccessDenied` for every root folder. The native program only knows those of drives, such as `C:\`.
 - On Windows, .NET opens paths of 260 characters and more. The native program gets `NotFound` or `Other` for them.
 - `DOTNET_SYSTEM_IO_DISABLEFILELOCKING` turns the locks of .NET off, but not those of a native program.
 
