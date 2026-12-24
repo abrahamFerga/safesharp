@@ -88,6 +88,15 @@ A reviewer that did not write the code reported no memory error, no wrong result
 - `log.M.Append($"{log.Next()}{log.M.Length}")` is SS212 if `M` is a `StringBuilder?` proven before, because the call in the first hole ends the proof. `!` helps. Not corrected; in "Known limits".
 - A wrong comment and a comment in the wrong place. Corrected.
 
+### Step 6: injected faults
+15 faults, one at a time, each against the unit tests, the string fixtures and 15 random programs. 14 were found, 13 of them by the tests as they were:
+- **A sum of lengths in 32 bits** was not found. New fixture `failing/m7/string_sum_of_lengths`, which finds it.
+- **No release on the way for `null` of `IsNullOrEmpty`** has no effect: the MIR is the same without that code, because the ownership analysis frees what is live on only one side of a join. New fixture `string_null_or_empty_of_temporary` all the same, because nothing covered an object that holds the string.
+- **Elements of a struct array not released** and **`share` counts nothing** are found by the random programs and the checked heap. The other faults are found by fixtures.
+- "Replace releases before it shares" of the ADR was not injected: sharing is an instruction of its own before `Replace`, so this fault cannot be made in one place.
+
+The first version of `string_sum_of_lengths` used an interpolated string. .NET builds that one piece by piece and needed 9.2 GB. On 71f250d (run 51514498218) it ran into the time limit on Windows, the only failure there (2,226 passed, 244 skipped), and the Linux runner was shut down during the tests, probably for the same reason. With `+`, .NET adds the lengths first and needs 95 MB.
+
 ## WP-08: programs of several files (ADR-0032)
 Done while the independent review and the injected faults of WP-12 ran.
 - Every command takes files and folders. A folder has the files that `dotnet build` compiles, compared with the list of MSBuild itself in a test.
@@ -105,7 +114,7 @@ Done while the independent review and the injected faults of WP-12 ran.
 ## WP-13, first part: `Console.ReadLine` (ADR-0033, section 1)
 - The flagship needs only this member from WP-13, so it comes first. Strings as type arguments and keys are section 2 of the ADR, open, with nothing implemented.
 - Measured on .NET 11.0.101 before the code: which characters end a line, `Read` and `ReadLine` mixed, and that .NET waits after `\r` for the next byte. The native program does the same.
-- `ReadLine` is a library method in the subset. New trusted code: `peek_input`. Filling the buffer is now a function of its own for each host, `fill_input`, which `read_input` uses too. 
+- `ReadLine` is a library method in the subset. New trusted code: `peek_input`. Filling the buffer is now a function of its own for each host, `fill_input`, which `read_input` uses too.
 - Independent review of 5fccbf1: nothing serious. 600 random mixtures of `Read` and `ReadLine` on Linux and 500 with the runtime of Windows on a fake C runtime were the same as on .NET, at O0 and O3. Findings: input typed into a terminal can differ after Ctrl-D in the middle of a line (now a known limit); the ADR listed tests that did not exist (added: the pause in a pipe, the runtime text, the runtime of Windows); `Console.Title` and other properties are now SS206 in place of SS100, still rejected.
 - 1,398 of 1,399 unit tests passed; the other one wrote the new contracts of the library (two additions, no change). `TextTests` and the rules for fixtures: 47 passed.
 
