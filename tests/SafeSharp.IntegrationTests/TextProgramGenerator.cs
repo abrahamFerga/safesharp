@@ -18,7 +18,8 @@ internal sealed class TextProgramGenerator(int seed)
             public string Name { get; set; }
             public Cell? Next;
             public string? Maybe;
-            public Cell(string text, string name) { Text = text; Name = name + text; }
+            public string[] Tags;
+            public Cell(string text, string name) { Text = text; Name = name + text; Tags = new[] { text + 1, name }; }
             public string Both { get => Text + Name; set { Name = Text; Text = value; } }
             public string Swap() { string old = Text; Text = Name; Name = old; return old; }
         }
@@ -32,6 +33,12 @@ internal sealed class TextProgramGenerator(int seed)
             }
 
             static string Limit(string s) => s.Length > 120 ? s.Substring(0, 60) + s.Substring(s.Length - 40) : s;
+
+            static void TameAll(ref string[] a) { for (int i = 0; i < a.Length; i++) { Tame(ref a[i]); } }
+
+            static string All(in string?[] a) { string all = ""; foreach (var s in a) { all += s == null ? "null;" : s + ";"; } return all; }
+
+            static string[] Turn(string[] a) { string first = a[0]; a[0] = a[1]; a[1] = first; return a; }
 
             static void Tame(ref string s) { s = Limit(s); }
 
@@ -95,16 +102,24 @@ internal sealed class TextProgramGenerator(int seed)
         Line("string? m1 = Some(s2);");
         Line("var c0 = new Cell(s0, \"n\");");
         Line("var c1 = new Cell(s1 + 1, s2);");
+        Line("string[] a0 = { s0 + s1, \"x\" };");
+        Line("string?[] a1 = { m1, s3 };");
         int count = _random.Next(15, 40);
         for (int i = 0; i < count; i++)
         {
             Statement();
-            Line("Tame(ref s0); Tame(ref s1); Tame(ref s2); Tame(ref s3); Tame(ref c0.Text); Tame(ref c1.Text); c0.Name = Limit(c0.Name); c1.Name = Limit(c1.Name);");
-            Line("Show(s0, s1, s2, s3, n); Show(c0.Text, c0.Name, c1.Text, c1.Name, c0.Both.Length); Show(m0 ?? \"null\", c0.Maybe ?? \"null\", $\"{m1}\", c1.Maybe + m1, m0 == m1 ? 1 : 0);");
+            Line("Tame(ref s0); Tame(ref s1); Tame(ref s2); Tame(ref s3); Tame(ref c0.Text); Tame(ref c1.Text); c0.Name = Limit(c0.Name); c1.Name = Limit(c1.Name); TameAll(ref a0); TameAll(ref c0.Tags); TameAll(ref c1.Tags);");
+            Line("Show(s0, s1, s2, s3, n); Show(c0.Text, c0.Name, c1.Text, c1.Name, c0.Both.Length); Show(m0 ?? \"null\", c0.Maybe ?? \"null\", $\"{m1}\", c1.Maybe + m1, m0 == m1 ? 1 : 0); Show(a0[0], a0[1], All(in a1), c0.Tags[0] + c1.Tags[1], a0.Length);");
         }
 
-        switch (_random.Next(6))
+        switch (_random.Next(8))
         {
+            case 5:
+                Line($"a0[{Pick("2", "-1")}] = {Text(2)};");
+                break;
+            case 6:
+                Line($"a1[1] = {MaybeText(1)}; s2 = {Text(1)} + a1[{Pick("1", "2")}]!.Length;");
+                break;
             case 0:
                 Line($"s0 = {Text(2)} + {Text(1)}.Substring({Pick("-1", "1000")});");
                 break;
@@ -128,7 +143,7 @@ internal sealed class TextProgramGenerator(int seed)
 
     private void Statement()
     {
-        switch (_random.Next(16))
+        switch (_random.Next(21))
         {
             case 11:
                 Line($"{Maybe()} = {MaybeText(2)};");
@@ -145,6 +160,21 @@ internal sealed class TextProgramGenerator(int seed)
             case 15:
                 Line($"switch ({Pick(Maybe(), $"Some({Text(1)})")}) {{ case null: {Maybe()} = {MaybeText(1)}; break; case \"\": n = 2; break; default: {Place()} = {Text(1)}; break; }}");
                 break;
+            case 16:
+                Line($"a0 = new[] {{ {Text(2)}, {Text(1)} }};");
+                break;
+            case 17:
+                Line($"a1 = new string?[] {{ {MaybeText(2)}, {MaybeText(1)} }};");
+                break;
+            case 18:
+                Line($"foreach (string t in {Pick("a0", "c0.Tags", $"new[] {{ {Text(1)}, {Text(2)} }}")}) {{ if (t.Length > {_random.Next(1, 20)}) {{ {Pick("break", "continue")}; }} {Pick("s0", "s1", "s2", "s3")} = t; }}");
+                break;
+            case 19:
+                Line($"a0 = Turn(new string[] {{ {Text(1)}, {Text(2)} }}); c1.Tags = Turn(new[] {{ {Text(1)}, a0[1] }});");
+                break;
+            case 20:
+                Line($"{{ var room = new string?[{_random.Next(2, 5)}]; room[1] = {MaybeText(1)}; {Place()} = All(in room); string? held = room[1]; if (held != null) {{ {Place()} = held; }} }}");
+                break;
             case 0:
                 Line($"{Place()} += {Operand(2)};");
                 break;
@@ -158,7 +188,8 @@ internal sealed class TextProgramGenerator(int seed)
                 Line($"for (int i = 0; i < {_random.Next(1, 5)}; i++) {{ string t = {Text(2)} + i; if (t.Length > {_random.Next(1, 20)}) {{ {Pick("break", "continue")}; }} {Place()} = t; }}");
                 break;
             case 4:
-                Line($"foreach (char c in {Text(2)}) {{ {Place()} += c; if (c == '1') {{ break; }} }}");
+                string grown = Place();
+                Line($"foreach (char c in {Text(2)}) {{ {grown} += c; {grown} = Limit({grown}); if (c == '1') {{ break; }} }}");
                 break;
             case 5:
                 Line($"{Pick("c0", "c1")} = new Cell({Text(2)}, {Text(1)}) {{ Name = {Text(1)}, Next = new Cell({Text(1)}, \"\") }};");
@@ -195,7 +226,7 @@ internal sealed class TextProgramGenerator(int seed)
                 return literal;
             }
 
-            string[] places = [.. (declared < 4 ? Enumerable.Range(0, declared).Select(i => $"s{i}") : Places).Where(p => !_borrowed.Contains(p) && !(p.Contains('.') && _borrowed.Any(b => b[..2] == p[..2])))];
+            string[] places = [.. (declared < 4 ? Enumerable.Range(0, declared).Select(i => $"s{i}") : Places).Where(p => !_borrowed.Contains(p) && !((p.Contains('.') || p.Contains('[')) && _borrowed.Any(b => b[..2] == p[..2])))];
             return places.Length == 0 ? literal : Pick(places);
         }
 
@@ -217,7 +248,7 @@ internal sealed class TextProgramGenerator(int seed)
                 return $"new string('{Pick("-", "q")}', {_random.Next(4)})";
             case 6:
                 return $"({Inner()}).ToString()";
-            case 7 or 8 when declared == 4 && Pick([.. Places.Take(6).Where(p => _borrowed.All(b => b[..2] != p[..2])), ""]) is { Length: > 0 } place:
+            case 7 or 8 when declared == 4 && Pick([.. Places.Take(9).Where(p => _borrowed.All(b => b[..2] != p[..2])), ""]) is { Length: > 0 } place:
                 _borrowed.Add(place);
                 string replaced = $"Replace(ref {place}, {Inner()})";
                 _borrowed.RemoveAt(_borrowed.Count - 1);
@@ -238,7 +269,7 @@ internal sealed class TextProgramGenerator(int seed)
     }
 
     /// <summary>A place that can have null. No expression names one while a reference to it is passed on.</summary>
-    private string Maybe() => Pick("m0", "m1", "c0.Maybe", "c1.Maybe");
+    private string Maybe() => Pick("m0", "m1", "c0.Maybe", "c1.Maybe", "a1[0]", "a1[n & 1]");
 
     private string MaybeText(int depth) => _random.Next(7) switch
     {
@@ -252,14 +283,14 @@ internal sealed class TextProgramGenerator(int seed)
 
     private string Lose(int depth)
     {
-        string lost = Pick("m0", "m1");
+        string lost = Pick("m0", "m1", "a1[1]");
         _borrowed.Add(lost);
         string call = $"Lose(ref {lost}, {Text(depth)})";
         _borrowed.RemoveAt(_borrowed.Count - 1);
         return call;
     }
 
-    private static string[] Places => ["s0", "s1", "s2", "s3", "c0.Text", "c1.Text", "c0.Name", "c1.Name", "c0.Both", "c1.Both"];
+    private static string[] Places => ["s0", "s1", "s2", "s3", "c0.Text", "c1.Text", "a0[0]", "a0[n & 1]", "c0.Tags[1]", "c0.Name", "c1.Name", "c0.Both", "c1.Both"];
 
     /// <summary>Something that a statement can assign.</summary>
     private string Place() => Pick(Places);

@@ -99,6 +99,7 @@ public static class MirPrinter
     {
         MirRvalue.Construct c => $"new {program.Classes[c.Class.Index].Name}({string.Join(", ", c.Fields.Select(f => Format(program, f)))})",
         MirRvalue.AllocateArray a => $"new {TypeName(program.Classes, a.Element)}[{Format(program, a.Length)}]",
+        MirRvalue.NewArray a => $"new {TypeName(program.Classes, a.Element)}[]({string.Join(", ", a.Elements.Select(e => Format(program, e)))})",
         MirRvalue.LengthOf l => $"length {l.Place}",
         MirRvalue.Convert c => $"convert {Format(program, c.Operand)} to {TypeName(program.Classes, c.Type)}",
         MirRvalue.ReadInput => "read input",

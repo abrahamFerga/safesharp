@@ -35,6 +35,31 @@ A string can be null where its type says so. The rules for owners that can be nu
 - Among the 1,045 earlier fixtures and examples, only these three have another verdict. Five have another message.
 - Unit tests: 1,364 passed, 0 failed. The random programs now have strings that can be null; the 40 default seeds pass.
 
+- Integration tests on 480c060, Linux: 2,287 passed, 0 failed, 68 skipped. CI run 51478833677 on it passed on both hosts.
+
+### Independent review of steps 1 to 3
+A separate agent reviewed 480c060 without knowing the author's conclusions: 368 hand-written cases, 2,100 programs of its own generator, 400 of ours and 2,468 mutants of MIR. It found no memory error, no wrong proof about `null` and no hole in the verifiers. It found six other faults:
+
+| Finding | Result |
+| --- | --- |
+| SS900 for a `return` before the declaration of an `out string x` (new since step 1) | fixed; `string_out_after_return` |
+| SS900 for a compound assignment to an indexer with a `string` parameter (new since step 1) | fixed; `string_indexer_key` |
+| `Substring` and `Equals` reported the failure of an argument where .NET reports that of the string | fixed; `string_substring_order_*`, `string_equals_order_null` |
+| `s!.Equals(a[5]!.N)` reported `null` before the index | fixed; `string_equals_order_argument` |
+| `Console.Write(a + b)` writes a text that is too long for a string | kept, written down in ADR-0027 |
+| `new string(null!, 0, 0)` says `null reference`, .NET `ArgumentNullException` | kept, written down in ADR-0027 |
+
+One of our 400 programs failed because the generator let a string grow without a limit; corrected.
+
+### Step 4, first half: arrays of strings
+`string?[]` starts with `null`; `string[]` needs all its elements when it is created (`NewArray` in MIR), except with a constant length of 0. A copy of an element is a share.
+- A comparison proves nothing about an element, as for objects (ADR-0026). The message says to use a variable.
+- `List<string[]>` and `Box<string[]>` are now accepted: an array of strings is an owner like any other.
+- Removed fixtures, because SafeSharp now accepts what they show: `m5/syntax_array_of_strings`, `m7/string_null_array`.
+- The random programs have arrays of strings. Seeds 1 to 100 pass.
+
+Structs with strings, the second half, are not started. They stay SS100.
+
 ## Merged into this branch
 - **WP-17a** (70dc7f9). Checked before the merge: `compare.sh` has 83 passed and 0 failed, `check-today.sh` prints 36 errors, and only new files changed. `DIAGNOSTICS.md` shows the compiler of 138b448, so its parts about WP-12 are out of date.
 - **WP-07** (5018038). Its changes to the inference were read before the merge: they expose results and move one rule, and change no verdict.
@@ -52,4 +77,4 @@ From WP-07:
 5. A method that fills a collection of its own counts as one that replaces such objects of its caller, so some valid programs are SS202. It is safe, but too strict. A correction needs an amendment of ADR-0014 and a review.
 
 ## Next
-WP-12, step 4: arrays and structs with strings. Then steps 5 to 8, with the independent review of all steps. docs/01 and docs/02 describe strings as before WP-12 until step 8.
+WP-12, step 4, second half: structs with strings. Then steps 5 to 8, with an independent review of what follows step 3. docs/01 and docs/02 describe strings as before WP-12 until step 8.

@@ -513,6 +513,34 @@ public class MirVerifierExtensionTests
     }
 
     [Fact]
+    public void Checks_arrays_of_strings()
+    {
+        var strings = MirType.Array(MirType.String);
+        var nullable = MirType.Nullable(MirType.String);
+        var maybes = MirType.Array(nullable);
+        MirType[] types = [MirType.String, strings, maybes, nullable, MirType.Int32, MirType.String];
+        MirStatement[] start = [Set(1, new MirOperand.ConstString("a")), Set(5, MirOperand.ConstInt32(0))];
+        var element = new Place(new LocalId(2)).Element(new LocalId(5));
+        var created = Assign(2, new MirRvalue.NewArray(MirType.String, [Move(1), new MirOperand.ConstString("b")]));
+        Accept(created, Drop(2));
+        Accept(Assign(2, new MirRvalue.NewArray(MirType.String, [])), Drop(1), Drop(2));
+        Accept(Assign(3, new MirRvalue.AllocateArray(nullable, MirOperand.ConstInt32(3))), Drop(1), Drop(3));
+        Accept(created, Assign(6, new MirRvalue.Share(element)), new MirStatement.Replace(element, Move(6)), Drop(2));
+        Reject("allocates an array of String", Assign(2, new MirRvalue.AllocateArray(MirType.String, MirOperand.ConstInt32(3))), Drop(1), Drop(2));
+        Reject("copies _1 of type String", Assign(2, new MirRvalue.NewArray(MirType.String, [new MirOperand.Copy(new Place(new LocalId(1)))])), Drop(1), Drop(2));
+        Reject("move from _1, which is not live", Assign(2, new MirRvalue.NewArray(MirType.String, [Move(1), Move(1)])), Drop(2));
+        Reject("element expected String but found Nullable(String)", Assign(2, new MirRvalue.NewArray(MirType.String, [new MirOperand.ConstNull(nullable)])), Drop(1), Drop(2));
+        Reject("assignment expected Array(Nullable(String)) but found Array(String)", Assign(3, new MirRvalue.NewArray(MirType.String, [Move(1)])), Drop(3));
+        Reject("creates an array of Void", Assign(2, new MirRvalue.NewArray(MirType.Void, [])), Drop(1), Drop(2));
+        Reject("copies _2[_5] of type String", created, Set(6, new MirOperand.Copy(element)), Drop(6), Drop(2));
+        Reject("overwrites _2[_5] of type String", created, Set(element, new MirOperand.ConstString("c")), Drop(2));
+        Reject("returns without ending [_2]", created);
+
+        void Accept(params MirStatement[] middle) => Check(null, types, [.. start, .. middle, Zero]);
+        void Reject(string error, params MirStatement[] middle) => Check(error, types, [.. start, .. middle, Zero]);
+    }
+
+    [Fact]
     public void Checks_owners_that_can_be_null()
     {
         var next = PartOf(1, 1);
@@ -554,8 +582,7 @@ public class MirVerifierExtensionTests
         }
 
         Check("has invalid type Nullable", [MirType.Nullable(MirType.Int32)], Zero);
-        Check("has invalid type Array", [MirType.Array(MirType.Nullable(MirType.String))], Zero);
-        Check("has invalid type Nullable", [MirType.Nullable(Maybe)], Zero);
+                Check("has invalid type Nullable", [MirType.Nullable(Maybe)], Zero);
         // A new array has null in every element, also if the elements are arrays.
         Check("has invalid type Array", [MirType.Array(MirType.Array(MirType.Int32))], Zero);
         Check("has invalid type Array", [MirType.Array(MirType.Nullable(MirType.Array(Node)))], Zero);
@@ -628,7 +655,7 @@ public class MirVerifierExtensionTests
     public void Rejects_arrays_and_variables_of_invalid_types()
     {
         Check(null, [MirType.Array(Point)], Assign(1, new MirRvalue.AllocateArray(Point, MirOperand.ConstInt32(1))), Drop(1), Zero);
-        foreach (var element in new[] { MirType.String, Box, MirType.Int32Array, MirType.Void })
+        foreach (var element in new[] { Box, MirType.Int32Array, MirType.Void })
         {
             Check("has invalid type Array", [MirType.Array(element)], Zero);
             Check($"allocates an array of {element}", [MirType.Int32Array], Assign(1, new MirRvalue.AllocateArray(element, MirOperand.ConstInt32(1))), Drop(1), Zero);

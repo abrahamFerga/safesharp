@@ -82,6 +82,7 @@ internal sealed partial class MethodLowerer
             MirTypeKind.Owner => _symbols.Classes[type.Class.Index].Name,
             MirTypeKind.Nullable => $"{Name(type.Element!)}?",
             MirTypeKind.Array => $"{Name(type.Element!)}[]",
+            MirTypeKind.String => "string",
             _ => type.ToString(),
         };
     }
@@ -532,7 +533,7 @@ internal sealed partial class MethodLowerer
             // arguments lead to, and the validator only lets values be the arguments of an indexer here. So the guards end
             // for the call, and start again for the value.
             EndGuards(mark);
-            before = CallAccessor(access, access.Property.GetMethod!)!;
+            before = CallAccessor(access with { Arguments = [.. access.Arguments.Select(ShareOf)] }, access.Property.GetMethod!)!;
             Guard(access.Object, access.Instance, isItself: true, value);
             var after = compute(before);
             EndGuards(mark);
@@ -554,6 +555,11 @@ internal sealed partial class MethodLowerer
 
         EndTemporaries(mark);
         return (before, result);
+
+        // The getter and the setter each get a share of a string.
+        MirOperand ShareOf(MirOperand argument) => argument is MirOperand.Move { Source: var source } && _locals[source.Index].Type is { IsText: true } text
+            ? Evaluate(text, new MirRvalue.Share(new Place(source)))
+            : argument;
 
         // A new string goes into a place that can also have null.
         MirOperand Stored(MirOperand text, MirType type) =>
@@ -600,6 +606,11 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerArrayCreation(IArrayCreationOperation creation)
     {
         var type = TypeOf(creation);
+        if (type.Element == MirType.String)
+        {
+            return LowerTextArrayCreation(creation, type);
+        }
+
         var array = NewTemporary(type);
         Assign(array, new MirRvalue.AllocateArray(type.Element!, LowerValue(creation.DimensionSizes[0])));
         if (creation.Initializer is { } initializer)
@@ -611,13 +622,36 @@ internal sealed partial class MethodLowerer
                 Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(i)));
 
                 // An object moves into an element, which is still null, see ADR-0026.
-                _current.Statements.Add(type.Element!.IsOwner
+                _current.Statements.Add(type.Element!.IsReleased
                     ? new MirStatement.Replace(array.Element(index.Root), value, SpanOf(initializer.ElementValues[i]))
                     : new MirStatement.Assign(array.Element(index.Root), new MirRvalue.Use(value)));
             }
         }
 
         return Read(array, type);
+    }
+
+    /// <summary>Strings that cannot be null have no value to start with, so every element must have one, see ADR-0027.</summary>
+    private MirOperand LowerTextArrayCreation(IArrayCreationOperation creation, MirType type)
+    {
+        if (creation is { Initializer: null, DimensionSizes: [var length] } && length.ConstantValue is not { HasValue: true, Value: 0 })
+        {
+            Report(
+                DiagnosticCodes.MayBeNull,
+                "the elements of a new array are null; give the array all its strings, as in 'new string[] { a, b }', or use 'string?[]'",
+                creation);
+            _ = LowerValue(length);
+            return Evaluate(type, new MirRvalue.NewArray(MirType.String, []), SpanOf(creation));
+        }
+
+        // In locals, because evaluating an element can end the block or change what an earlier one was read from.
+        var elements = new List<LocalId>();
+        foreach (var value in creation.Initializer?.ElementValues ?? [])
+        {
+            elements.Add(ToLocal(LowerValue(value, MirType.String), MirType.String));
+        }
+
+        return Evaluate(type, new MirRvalue.NewArray(MirType.String, [.. elements.Select(e => new MirOperand.Move(e))]), SpanOf(creation));
     }
 
     private MirOperand LowerConditionalValue(IConditionalOperation conditional)

@@ -46,6 +46,7 @@ internal static class MirFacts
         MirRvalue.Convert convert => PlacesOf([convert.Operand]),
         MirRvalue.Construct construct => PlacesOf(construct.Fields),
         MirRvalue.AllocateArray allocate => PlacesOf([allocate.Length]),
+        MirRvalue.NewArray array => PlacesOf(array.Elements),
         MirRvalue.Share share => [share.Place],
         MirRvalue.Join join => join.Pieces.SelectMany(p => (p.Characters is { } place ? [place] : Enumerable.Empty<Place>()).Concat(PlacesOf(p.Operands))),
         MirRvalue.Repeat repeat => PlacesOf([repeat.Character, repeat.Count]),

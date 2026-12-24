@@ -1,0 +1,9 @@
+{
+  "id": "string_array_new",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 7,
+  "expectedReason": "a new array has null in every element"
+}

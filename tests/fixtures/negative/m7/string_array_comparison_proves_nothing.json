@@ -1,0 +1,9 @@
+{
+  "id": "string_array_comparison_proves_nothing",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 10,
+  "expectedReason": "every access evaluates its index again"
+}

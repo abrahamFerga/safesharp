@@ -1,0 +1,9 @@
+{
+  "id": "string_indexer_key",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 9,
+  "expectedOutput": "get a;set a;key;get a1;set a1;get ab;set ab;get a;7 7\r\nkey;a1xanull2aa1xak13a4changedchanged\r\na1xanull2aa1xak13a4changedaend5\r\nget k;set k;",
+  "expectedReason": "a compound assignment passes the string arguments of an indexer to the getter and to the setter"
+}

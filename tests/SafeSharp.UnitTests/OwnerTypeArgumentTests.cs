@@ -276,7 +276,7 @@ public class OwnerTypeArgumentTests
     [InlineData("return Same(new Box<Box<string>?>(null)).IsEmpty ? 1 : 0;", "", "type argument 'string'")]
     [InlineData("return Tree<string>.Two();", "} sealed class Tree<T> { public static int Two() { T? x = default; return 2; }", "type argument 'string'")]
     [InlineData("return Only<string>.Two();", "} static class Only<T> { public static int Two() { T? x = default; return 2; }", "type argument 'string'")]
-    [InlineData("var b = new Box<string[]>(new string[1]); return 0;", "", "type argument 'string[]'")]
+    [InlineData("var b = new Box<object[]>(new object[1]); return 0;", "", "type 'object'")]
     [InlineData("var b = new Box<int[,]>(new int[1, 1]); return 0;", "", "type argument 'int[*,*]'")]
     [InlineData("var b = new Box<System.Collections.Generic.List<string>?>(null); return 0;", "", "List<string>")]
     [InlineData("return 0;", "static void G<T>(T x) { x.ToString(); }", "'object.ToString()' is not one of the members")]

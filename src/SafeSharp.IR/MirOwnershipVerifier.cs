@@ -222,6 +222,13 @@ internal sealed class MirOwnershipVerifier
                 }
 
                 break;
+            case MirRvalue.NewArray array:
+                foreach (var element in array.Elements)
+                {
+                    Visit(element);
+                }
+
+                break;
             case MirRvalue.AllocateArray allocate:
                 Visit(allocate.Length);
                 break;

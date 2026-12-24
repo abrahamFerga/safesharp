@@ -197,10 +197,15 @@ public static class MirVerifier
         };
 
         /// <summary>
-        /// A type of array elements. They start as zero, so they are values that can be copied and have such a value, or
-        /// objects or arrays that can be null, see ADR-0026.
+        /// A type of array elements. Only strings have none that is zero.
         /// </summary>
-        private bool IsElement(MirType? type) => IsField(type) || (type is { IsNullable: true, IsText: false } && IsValue(type));
+        private bool IsElement(MirType? type) => StartsAsZero(type) || type == MirType.String;
+
+        /// <summary>
+        /// A type of the elements of an array that is created without values. They start as zero, so they are values that can be
+        /// copied and have such a value, or objects, arrays or strings that can be null, see ADR-0026 and ADR-0027.
+        /// </summary>
+        private bool StartsAsZero(MirType? type) => IsField(type) || (type is { IsNullable: true } && IsValue(type));
 
         /// <summary>
         /// A type of struct fields. They start as zero and are copied, so they can contain neither owners nor a type without
@@ -641,13 +646,27 @@ public static class MirVerifier
 
                 case MirRvalue.AllocateArray allocate:
                     Expect(where, "array length", MirType.Int32, TypeOf(method, where, allocate.Length, Use.Read));
-                    if (IsElement(allocate.Element))
+                    if (StartsAsZero(allocate.Element))
                     {
                         return MirType.Array(allocate.Element);
                     }
 
                     Errors.Add($"{where}: allocates an array of {allocate.Element}");
                     return null;
+
+                case MirRvalue.NewArray array:
+                    if (array.Elements.IsDefault || !IsElement(array.Element))
+                    {
+                        Errors.Add($"{where}: creates an array of {array.Element}");
+                        return null;
+                    }
+
+                    foreach (var element in array.Elements)
+                    {
+                        Expect(where, "element", array.Element, TypeOf(method, where, element));
+                    }
+
+                    return MirType.Array(array.Element);
 
                 case MirRvalue.LengthOf length:
                     if (TypeOf(method, where, length.Place) is { Kind: not (MirTypeKind.Array or MirTypeKind.String) } measured)
@@ -1005,6 +1024,7 @@ public static class MirVerifier
                 MirRvalue.Binary binary => ReadAll([binary.Left, binary.Right]),
                 MirRvalue.Construct construct => ReadAll(construct.Fields),
                 MirRvalue.AllocateArray allocate => ReadAll([allocate.Length]),
+                MirRvalue.NewArray array => ReadAll(array.Elements),
                 MirRvalue.Share share => Read(share.Place),
                 MirRvalue.Join join => join.Pieces.SelectMany(p => (p.Characters is { } place ? Read(place) : []).Concat(ReadAll(p.Operands))),
                 MirRvalue.Repeat repeat => ReadAll([repeat.Character, repeat.Count]),

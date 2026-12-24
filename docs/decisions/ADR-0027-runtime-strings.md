@@ -103,6 +103,9 @@ Everything else is rejected: SS206 for a member, SS100 for a type or an operator
 | `Substring`, `new string` with a wrong start, length or count | `ArgumentOutOfRangeException` | `argument out of range` |
 | `s!.Length` and similar for `null` | `NullReferenceException` | `null reference` |
 | more than 1,073,741,791 characters | `OutOfMemoryException` | `out of memory` |
+| `new string(a!, start, length)` with `null` as the array | `ArgumentNullException` | `null reference` |
+
+`Console.Write(a + b)` writes the parts and builds no string, so it can write a text that is longer than the largest string, where .NET fails with `OutOfMemoryException` before it writes anything. Like every use of less memory, this is no difference that a program can rely on (review of steps 1 to 3).
 
 A sum of lengths is computed in 64 bits, so it cannot wrap. `Substring(s.Length)` is `""`.
 

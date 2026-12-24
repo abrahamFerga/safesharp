@@ -1,0 +1,9 @@
+{
+  "id": "string_array_element_without_proof",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "expectedReason": "an element that can be null is not a string"
+}

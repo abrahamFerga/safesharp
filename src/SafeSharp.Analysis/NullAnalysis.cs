@@ -47,6 +47,11 @@ public static class NullAnalysis
         }
 
         /// <summary>The set only gets smaller, so the iteration ends.</summary>
+        /// <summary>Whether a temporary has a share of an element of an array.</summary>
+        private bool IsElement(LocalId text) => method.Blocks.SelectMany(b => b.Statements).Any(s =>
+            s is MirStatement.Assign { Value: MirRvalue.Share { Place: var place }, Destination: { IsLocal: true, Root: var root } }
+                && root == text && place.Path is [.., MirProjection.Index]);
+
         private static ImmutableHashSet<Place> Join(ImmutableHashSet<Place> target, ImmutableHashSet<Place> incoming) =>
             ReferenceEquals(target, incoming) || target.IsSubsetOf(incoming) ? target : target.Intersect(incoming);
 
@@ -136,7 +141,9 @@ public static class NullAnalysis
                 {
                     Report(
                         method.Locals[source.Root.Index].Type.IsText
-                            ? "this value can be null, but a string is needed here; compare it with null before, or give another string for null with '??'"
+                            ? IsElement(source.Root)
+                                ? "this element can be null, but a string is needed here, and a comparison proves nothing about an element; compare a variable that has it, or give another string for null with '??'"
+                                : "this value can be null, but a string is needed here; compare it with null before, or give another string for null with '??'"
                             : "this value can be null, but an object is needed here; compare it with null before",
                         assign.Span);
                 }

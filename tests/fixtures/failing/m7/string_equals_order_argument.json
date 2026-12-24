@@ -1,0 +1,10 @@
+{
+  "id": "string_equals_order_argument",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "say1 ",
+  "expectedReason": "C# evaluates the argument before it checks the string for null"
+}

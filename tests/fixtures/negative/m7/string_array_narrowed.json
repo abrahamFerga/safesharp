@@ -1,0 +1,9 @@
+{
+  "id": "string_array_narrowed",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "expectedReason": "the array can have null"
+}

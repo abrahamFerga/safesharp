@@ -136,7 +136,7 @@ public class StandardLibraryTests
     [InlineData("return (int)SafeSharp.Library.Values.Hash(1);", "CS0400|CS0103|CS0234|CS0246")]
     [InlineData("List<string> m = new(); return 0;", "SS100 not supported: type 'List<string>'; the elements of a collection must be numbers, bools, chars, enums, KeyValuePairs, structs or classes of the program, or collections or arrays of these")]
     [InlineData("var m = new List<List<decimal>>(); return 0;", "SS100 not supported: type 'decimal'")]
-    [InlineData("var m = new Queue<string[]>(); return 0;", "SS100 not supported: type 'Queue<string[]>'; the elements")]
+    [InlineData("var m = new Queue<object[]>(); return 0;", "SS100 not supported: type 'object'")]
     [InlineData("var m = new Queue<int[,]>(); return 0;", "SS100 not supported: type 'Queue<int[,]>'; the elements")]
     [InlineData("var m = new HashSet<int[]>(); return 0;", "SS100 not supported: type 'HashSet<int[]>'; the keys")]
     [InlineData("var m = new Stack<int?>(); return 0;", "SS100 not supported: type 'int?'; only a class, a string, an array or a type parameter without a constraint can be nullable")]

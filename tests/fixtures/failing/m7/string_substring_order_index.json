@@ -1,0 +1,10 @@
+{
+  "id": "string_substring_order_index",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "say1 ",
+  "expectedReason": "C# loads the string before it evaluates the arguments"
+}

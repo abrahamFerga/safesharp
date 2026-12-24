@@ -1,0 +1,10 @@
+{
+  "id": "string_equals_order_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "say1 ",
+  "expectedReason": "C# loads the string before it evaluates the arguments"
+}

@@ -438,13 +438,14 @@ public static class LlvmEmitter
                 return;
             }
 
-            if (type is { Kind: MirTypeKind.Array, Element: { IsNullable: true, Element: var element } })
+            if (type is { Kind: MirTypeKind.Array, Element: { IsReleased: true } released })
             {
-                // An array of objects or arrays frees its elements first.
-                _arrayDrops.Add(element!);
+                // An array of objects, arrays or strings frees its elements first.
+                var element = released.IsNullable ? released.Element! : released;
+                _arrayDrops.Add(element);
                 Functions.Append($"  {register} = extractvalue {LlvmRuntime.ArrayType} {owner}, 0\n");
                 Functions.Append($"  {register}.length = extractvalue {LlvmRuntime.ArrayType} {owner}, 1\n");
-                Functions.Append($"  call void {ArrayDropFunction(element!)}(ptr {register}, i32 {register}.length)\n");
+                Functions.Append($"  call void {ArrayDropFunction(element)}(ptr {register}, i32 {register}.length)\n");
                 return;
             }
 
@@ -526,6 +527,7 @@ public static class LlvmEmitter
             MirTypeKind.Owner => ClassOf(type).Name,
             MirTypeKind.Nullable => $"{NameOf(type.Element!)}?",
             MirTypeKind.Array => $"{NameOf(type.Element!)}[]",
+            MirTypeKind.String => "a string", // Not the name of a class.
             _ => $"{type}",
         };
     }
@@ -896,6 +898,9 @@ public static class LlvmEmitter
                     string requested = Load(allocate.Length);
                     return CallRuntime(LlvmRuntime.ArrayType, LlvmRuntime.AllocateArray, $"i32 {requested}, i64 {module.SizeOf(allocate.Element)}");
 
+                case MirRvalue.NewArray array:
+                    return EmitNewArray(array);
+
                 case MirRvalue.LengthOf length:
                     string measured = Load(length.Place);
                     return Compute($"extractvalue {LlvmRuntime.ArrayType} {measured}, 1");
@@ -946,6 +951,21 @@ public static class LlvmEmitter
                 default:
                     throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}.");
             }
+        }
+
+        private string EmitNewArray(MirRvalue.NewArray array)
+        {
+            string type = module.StorageTypeName(array.Element);
+            string[] values = [.. array.Elements.Select(e => ToStorage(array.Element, Load(e)))];
+            string created = CallRuntime(LlvmRuntime.ArrayType, LlvmRuntime.AllocateArray, $"i32 {values.Length}, i64 {module.SizeOf(array.Element)}");
+            string elements = Compute($"extractvalue {LlvmRuntime.ArrayType} {created}, 0");
+            for (int i = 0; i < values.Length; i++)
+            {
+                string slot = Compute($"getelementptr {type}, ptr {elements}, i64 {i}");
+                _text.Append($"  store {type} {values[i]}, ptr {slot}\n");
+            }
+
+            return created;
         }
 
         private string EmitConstruct(MirRvalue.Construct construct)

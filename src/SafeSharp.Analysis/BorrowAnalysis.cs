@@ -211,6 +211,13 @@ public static class BorrowAnalysis
                     }
 
                     break;
+                case MirRvalue.NewArray array:
+                    foreach (var element in array.Elements)
+                    {
+                        Read(element, span);
+                    }
+
+                    break;
                 case MirRvalue.AllocateArray allocate:
                     Read(allocate.Length, span);
                     break;

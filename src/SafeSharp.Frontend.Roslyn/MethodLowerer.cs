@@ -53,6 +53,9 @@ internal sealed partial class MethodLowerer
     /// <summary>The variables with lent objects through which the method changes something.</summary>
     private ImmutableHashSet<ILocalSymbol> _exclusiveLentLocals = [];
 
+    /// <summary>Variables that have a value from the start of the method to each of its ends.</summary>
+    private readonly List<LocalId> _untilReturn = [];
+
     /// <summary>Variables of loops whose changes are already reported, because the loop cannot change its array.</summary>
     private readonly HashSet<ILocalSymbol> _reportedAsShared = new(SymbolEqualityComparer.Default);
 
@@ -311,13 +314,16 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>A local whose scope ends with the current one.</summary>
-    /// <param name="isForMethod">Whether the scope is the whole method instead.</param>
+    /// <param name="isForMethod">
+    /// Whether the scope is the whole method instead. A return before the declaration ends it too, so
+    /// <see cref="BuildReachableBlocks"/> does that for every return.
+    /// </param>
     private LocalId NewVariable(MirType type, MirLocalKind kind, string? name, bool isScoped = false, bool isForMethod = false)
     {
         var local = NewLocal(type, kind, name, isScoped);
         if (type.IsReleased || (type.IsReference && kind == MirLocalKind.Parameter))
         {
-            _scopes[isForMethod ? 0 : ^1].Add(local);
+            (isForMethod ? _untilReturn : _scopes[^1]).Add(local);
         }
 
         return local;
@@ -414,6 +420,11 @@ internal sealed partial class MethodLowerer
                     pending.Push(successor.Index);
                 }
             }
+        }
+
+        foreach (var block in _blocks.Where(b => b.Terminator is MirTerminator.Return))
+        {
+            block.Statements.AddRange(_untilReturn.AsEnumerable().Reverse().Select(l => new MirStatement.StorageDead(l)));
         }
 
         var renumbered = new BlockId[_blocks.Count];

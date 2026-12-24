@@ -89,7 +89,13 @@ internal sealed partial class MethodLowerer
                     // C# checks for null after it has evaluated the argument.
                     var argument = call.Arguments[0].Value;
                     var checkedText = LowerIndexedText(nullable, [argument]);
+                    Check(checkedText.WithoutNonNull(), nullable);
                     var other = LowerForReading(argument, isReadNext: true);
+                    if (other is MirOperand.Copy { Place: var otherPlace })
+                    {
+                        Check(otherPlace, argument);
+                    }
+
                     var areEqual = Evaluate(MirType.Bool, new MirRvalue.Binary(MirBinaryOperator.Equal, new MirOperand.Copy(checkedText), other), SpanOf(nullable));
                     EndTemporaries(mark);
                     return areEqual;
@@ -110,6 +116,7 @@ internal sealed partial class MethodLowerer
 
             case PlatformMethod.Substring:
                 var source = LowerIndexedText(call.Instance!, call.Arguments.Select(a => a.Value));
+                Check(source.WithoutNonNull(), call.Instance!); // C# loads the string before it evaluates the arguments, which can fail.
                 var numbers = LowerByPosition(call.Arguments);
                 var span = SpanOf(call.Instance!);
 

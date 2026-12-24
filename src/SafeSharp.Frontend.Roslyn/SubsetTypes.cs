@@ -142,10 +142,10 @@ internal static class SubsetTypes
         .FirstOrDefault(p => !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) : IsTypeArgument(p.Second)))
         .Second;
 
-    /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026.</summary>
+    /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026, or of strings, see ADR-0027.</summary>
     public static bool IsArray(ITypeSymbol? type) =>
         type is IArrayTypeSymbol { IsSZArray: true } array
-            && (HasDefault(array.ElementType) || IsObjectElement(array.ElementType) || IsLibraryParameter(array.ElementType));
+            && (HasDefault(array.ElementType) || IsString(array.ElementType) || IsObjectElement(array.ElementType) || IsLibraryParameter(array.ElementType));
 
     /// <summary>
     /// The element type of an array of objects or arrays. A new array has null in every element, so it says that it can be

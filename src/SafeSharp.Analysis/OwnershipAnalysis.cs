@@ -396,6 +396,13 @@ public static class OwnershipAnalysis
                     }
 
                     break;
+                case MirRvalue.NewArray array:
+                    foreach (var element in array.Elements)
+                    {
+                        Visit(element, span);
+                    }
+
+                    break;
                 case MirRvalue.AllocateArray allocate:
                     Visit(allocate.Length, span);
                     break;

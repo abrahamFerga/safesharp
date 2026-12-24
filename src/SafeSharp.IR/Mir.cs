@@ -479,6 +479,12 @@ public abstract record MirRvalue
     /// <summary>A new array with every element zero. A negative or excessive length ends the program.</summary>
     public sealed record AllocateArray(MirType Element, MirOperand Length) : MirRvalue;
 
+    /// <summary>
+    /// A new array with these elements, possibly none. It is the only way to an array of strings that are never null, so there
+    /// is none without its elements, see ADR-0027.
+    /// </summary>
+    public sealed record NewArray(MirType Element, ImmutableArray<MirOperand> Elements) : MirRvalue;
+
     /// <summary>The number of elements of an array or characters of a string.</summary>
     public sealed record LengthOf(Place Place) : MirRvalue;
 

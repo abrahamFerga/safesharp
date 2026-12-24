@@ -1,0 +1,10 @@
+{
+  "id": "string_array_store",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "say1 say-1 say3 ",
+  "expectedReason": "an index is checked after the value is evaluated"
+}
