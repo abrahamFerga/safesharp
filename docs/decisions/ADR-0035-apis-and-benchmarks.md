@@ -1,6 +1,6 @@
 # ADR-0035: Programs that serve requests, and what they are measured against
 
-Status: proposed on 2026-12-23, at the owner's request, and accepted by the owner the same day ("Accept this order"). Nothing in it is implemented. It changes the order of the work after v0.1 in direction 8 of [ADR-0029](ADR-0029-decisions-and-direction.md) and in the amendment of [ADR-0004](ADR-0004-self-hosting.md), which have a note. [docs/DIRECTION.md](../DIRECTION.md) still shows the old order until the next merge into `main`, because only the session that merges edits it. v0.1 does not change. What this ADR proposes for ADR-0036 to ADR-0038 is decided in those ADRs. Three agents that had not written it checked the first draft; what they found is worked in (see "Record").
+Status: proposed on 2026-12-23, at the owner's request, and accepted by the owner the same day ("Accept this order"). Nothing in it is implemented. It changes the order of the work after v0.1 in direction 8 of [ADR-0029](ADR-0029-decisions-and-direction.md) and in the amendment of [ADR-0004](ADR-0004-self-hosting.md), which have a note. [docs/DIRECTION.md](../DIRECTION.md) has the new order since the merge of 2026-12-23. v0.1 does not change. What this ADR proposes for ADR-0036 to ADR-0038 is decided in those ADRs. Three agents that had not written it checked the first draft; what they found is worked in (see "Record").
 
 ## Context
 The owner said on 2026-12-23: "Eventually we need to be able to create APIs with our language for real testing. We would like to run benchmarks against normal C#, AOT C# and Rust. In different things, like IO, Threads, Concurrency, APIs, etc".
@@ -142,7 +142,7 @@ The last row shows what one thread per connection costs. tokio and Kestrel are b
 - A result that is bad for SafeSharp is published like every other. No table claims more than its programs show.
 
 ### 9. Work packages
-For docs/DIRECTION.md. The session that merges adds them there, with other numbers if these are taken.
+They are in docs/DIRECTION.md since the merge of 2026-12-23.
 
 | WP | What | Before it | Gate |
 | --- | --- | --- | --- |
