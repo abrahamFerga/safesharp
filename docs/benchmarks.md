@@ -116,3 +116,19 @@ Close other programs first, then:
 ~~~powershell
 dotnet run --project tests/SafeSharp.Benchmarks -c Release -- artifacts/benchmarks.md
 ~~~
+
+## Strings on Linux, 2026-12-24
+Three programs that create and copy strings, for step 7 of [ADR-0027](decisions/ADR-0027-runtime-strings.md). Measured on a shared cloud VM (Intel Xeon, 4 virtual processors, load average 1.4 before and after), so the numbers are rougher than those above: the largest time was often 1.5 to 2 times the median. They are whole processes and **contain the start**, which is about 1 ms for SafeSharp and Rust and tens of milliseconds for .NET. Do not compare them with the tables above.
+
+Command: `tools/linux/measure.sh 21 TextJoins TextCopies TextBuilder`, on f027d16. 21 runs of each side, alternating. SafeSharp with `--opt 3`, rustc 1.92.0 with `-C opt-level=3` and `Rc<[u16]>` for the strings, .NET 11.0 from SDK 11.0.101 in Release with default settings.
+
+| Program | SafeSharp, median (min) | Rust | .NET, same source |
+| --- | ---: | ---: | ---: |
+| `TextJoins`: 3,000,000 strings joined, compared and dropped | 141.0 (135.7) ms | 120.5 (114.9) ms | 188.3 (167.2) ms |
+| `TextCopies`: 25,000,000 steps that copy strings between arrays | 123.3 (119.3) ms | 108.9 (99.2) ms | 91.0 (85.5) ms |
+| `TextBuilder`: 20,000 texts of 100 numbers in a `StringBuilder` | 34.3 (29.6) ms | 28.0 (24.2) ms | 63.0 (57.9) ms |
+
+- Copies are where counting costs: .NET copies a reference and is faster although its start is in the time. A last use that moves instead of sharing would remove some of these counts. It is not done; no program that needs it is known yet.
+- Three small programs on one machine say nothing about programs in general.
+
+The cost of WP-12 for programs without such strings, at `--opt 3`, medians of 41 runs, the compiler before WP-12 (138b448) against f027d16: Arithmetic +1.0 %, Allocations -1.0 %, Startup +0.1 %, Entities +0.5 %, Primes +6.9 % (its smallest time is 2 % lower, so this is probably noise). The limit of ADR-0027 was 10 %.

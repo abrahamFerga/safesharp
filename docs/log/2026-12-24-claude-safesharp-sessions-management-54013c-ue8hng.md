@@ -97,6 +97,11 @@ A reviewer that did not write the code reported no memory error, no wrong result
 
 The first version of `string_sum_of_lengths` used an interpolated string. .NET builds that one piece by piece and needed 9.2 GB. On 71f250d (run 51514498218) it ran into the time limit on Windows, the only failure there (2,226 passed, 244 skipped), and the Linux runner was shut down during the tests, probably for the same reason. With `+`, .NET adds the lengths first and needs 95 MB.
 
+The run of 1,000 random programs with strings (seeds 1001 to 2000, 71f250d, O0 and O3): all as on .NET, in 81 minutes.
+
+### Step 7: measured
+Numbers and caveats in docs/benchmarks.md. The gate of step 1 holds: five programs without strings created at run time are 1.0 % faster to 6.9 % slower than with the compiler before WP-12; the limit was 10 %.
+
 ## WP-08: programs of several files (ADR-0032)
 Done while the independent review and the injected faults of WP-12 ran.
 - Every command takes files and folders. A folder has the files that `dotnet build` compiles, compared with the list of MSBuild itself in a test.
@@ -138,4 +143,7 @@ From WP-07:
 5. A method that fills a collection of its own counts as one that replaces such objects of its caller, so some valid programs are SS202. It is safe, but too strict. A correction needs an amendment of ADR-0014 and a review.
 
 ## Next
-WP-12: runs of 1,000 random programs, the injected faults (running), measuring, and the findings of the independent review of what follows step 3 (running). WP-08: the full suite, CI and an independent review.
+- **WP-12 and WP-08 are done** when CI is green on this branch's last commit. `main` moves only when the owner asks.
+- WP-13, second part: section 2 of ADR-0033, strings as type arguments and keys. The flagship does not need it.
+- WP-14 (unions, `switch` expressions, patterns): what the flagship is rejected for now, besides two unions of WP-15. Questions 1 and 2 belong to it.
+- WP-10 needs a decision first, see above. WP-02, WP-04, WP-06, WP-09 and the rest of WP-16 are open.
