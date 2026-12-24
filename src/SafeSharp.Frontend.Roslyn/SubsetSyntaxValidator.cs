@@ -485,13 +485,17 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     /// <summary>The contract of an interface method, see ADR-0034. Everywhere else the compiler sees the code.</summary>
     private bool VisitAttributes(AttributeListSyntax attributes)
     {
-        if (attributes is { Target: null, Parent: MethodDeclarationSyntax { Parent: InterfaceDeclarationSyntax } }
-            && attributes.Attributes.All(a => a.ArgumentList is null && MethodEffects.IsPure(model.GetTypeInfo(a).Type)))
+        bool isPure = attributes.Target is null && attributes.Attributes.All(a => a.ArgumentList is null && MethodEffects.IsPure(model.GetTypeInfo(a).Type));
+        if (isPure && attributes.Parent is MethodDeclarationSyntax { Parent: InterfaceDeclarationSyntax })
         {
             return true;
         }
 
-        Unsupported("an attribute other than '[Pure]' on a method of an interface", attributes.GetLocation());
+        Unsupported(
+            isPure && attributes.Parent is MethodDeclarationSyntax
+                ? "'[Pure]' on a method with code; it belongs on the method of the interface"
+                : "an attribute other than '[Pure]' on a method of an interface",
+            attributes.GetLocation());
         return false;
     }
 

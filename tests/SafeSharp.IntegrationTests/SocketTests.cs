@@ -76,6 +76,10 @@ public class SocketTests
                     case (byte)'w':
                         Flood(in connection);
                         return true;
+                    case (byte)'b':
+                        var big = new byte[20000000];
+                        Console.WriteLine($"  wrote all: {connection.Write(in big, 0, big.Length, out error)} {(int)error}");
+                        return true;
                     case (byte)'c':
                         return true; // Closes at once.
                     default:
@@ -149,6 +153,8 @@ public class SocketTests
               write failed: 4, again: True 0
             w 0 0
               write failed: 5, again: True 0
+            b 0 0
+              wrote all: False 4
             c 0 0
             e 0 0
               read 5000000, sum 4069826648, error 0
@@ -265,6 +271,12 @@ public class SocketTests
             client.Receive(new byte[1000]);
         }
 
+        // The limit is one for the whole write, also if the system took a part of the bytes at first.
+        using (var client = Connect("b"))
+        {
+            Thread.Sleep(2500);
+        }
+
         using (var client = Connect("c"))
         {
             Assert.Empty(ReadAll(client));
@@ -278,13 +290,24 @@ public class SocketTests
                 sent[i] = (byte)(i * 7 % 251);
             }
 
-            var sending = Task.Run(() =>
+            // Not from the thread pool, which other tests can keep busy for longer than the server waits.
+            Exception? failure = null;
+            var sending = new Thread(() =>
             {
-                client.Send(sent);
-                client.Shutdown(SocketShutdown.Send);
+                try
+                {
+                    client.Send(sent);
+                    client.Shutdown(SocketShutdown.Send);
+                }
+                catch (SocketException e)
+                {
+                    failure = e;
+                }
             });
-            Assert.True(ReadAll(client).AsSpan().SequenceEqual(sent));
-            sending.Wait();
+            sending.Start();
+            byte[] received = ReadAll(client);
+            sending.Join();
+            Assert.True(received.AsSpan().SequenceEqual(sent), $"{received.Length} of {sent.Length} bytes came back; sending: {failure?.Message ?? "all sent"}");
         }
 
         Connect("q").Dispose();

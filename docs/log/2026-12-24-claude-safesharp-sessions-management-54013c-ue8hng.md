@@ -250,7 +250,23 @@ Run 51574197546 failed on both hosts, for reasons in the tests and one in the co
 - The review of the design came first. The most important change: the attempt of `WaitFor` has a test and a change instead of one method, which could lose a wake-up.
 - **`examples/v02` compiles natively without a change** and passes every request of `ApiTests` at -O0 and -O3, with one thread and with four.
 - valgrind (DRD and Helgrind) reports nothing for two programs with many locks and waits, and reports 26 to 84 places as soon as the atomics or the locks are taken out of the same programs.
-- Windows only runs in CI. The review of the code is still to come.
+- Windows only runs in CI. The review of the code: below.
+
+## Independent review of WP-21 and WP-23
+A separate agent tested the threads and sockets of 7370dcd on Linux: 120 generated and about 70 written programs against .NET at -O0 and -O3, 50,300 changed programs through the compiler, valgrind (DRD, Helgrind, memcheck) on about 110 programs, and changed MIR. It found no accepted program with a data race, a use after free, a leak, or a deadlock that .NET does not have. It found, all corrected:
+
+- **Console output could still get into a file that another thread was opening** when the program had been started without a standard output (4 of 100 runs). The runtime moved each new file to a number from 3 on, after the system had already given it the free one. Now `main` occupies the free numbers before anything else. With the reviewer's program, text got into a file in 12 of 1,000 runs before, and in none of 1,000 now.
+- **`Connection.Write` waited up to three times its limit** if the other side read nothing. Now a write that the system cut short is `TimedOut`, as on .NET, and the difference in ADR-0037 is gone.
+- **The verifier accepted MIR that lends the content of a lock** and then changes it through the lock, a use after free. No source program can do that, because only the constructor of `Locked<T>` names its field. Now nothing but the runtime reaches the content.
+- The verifier did not see that the work of `Threads.Run` was a resource, that the shared object was a resource that can be null, or that a change got a lent object as one that it may replace. None can come from a source program either.
+- `[Pure]` on a method with code has a message of its own. Two sentences about unions in the documents were wrong.
+
+The same corrections are in the port of the verifier. **They have not been reviewed yet.** Not tested by the reviewer: Windows, the checked heap with these programs, signals.
+
+Results with the corrections, on Linux: 1,480 of 1,480 unit tests; 521 of 521 integration tests for sockets, threads, files, the Linux runtime and the checked heap. In the run before, the echo of 5 MB in `SocketTests` failed once with the native server. The server then returned all of 220 such echoes, 120 of them on an overloaded computer. The test sent from the thread pool, which other tests can block for longer than the server waits, and a client that starts to send too late gives the same failure; so that is the likely cause, not a proven one. The test now sends from a thread of its own and says how much came back.
+
+## CI on 7370dcd
+Run 51590033510: on Linux, 1 of the integration tests failed and the job then reached its limit of 30 minutes. The server of `SocketTests` waited 0.3 seconds for a client that had to share the processors with other tests. It now waits 1.5 seconds, and the job has 60 minutes.
 
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.

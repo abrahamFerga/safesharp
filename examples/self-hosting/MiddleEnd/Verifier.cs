@@ -416,7 +416,8 @@ internal sealed class Verifier
         }
 
         var shared = Code.Types[ReferentOf(_method, 2)];
-        return shared.Kind != TypeKind.Owner || !Code.Classes[shared.Class].IsResource || Code.Classes[shared.Class].CanBeShared;
+        return !Code.IsResource(ReferentOf(_method, 1))
+            && (!Code.IsResource(ReferentOf(_method, 2)) || (shared.Kind == TypeKind.Owner && Code.Classes[shared.Class].CanBeShared));
     }
 
     private bool IsLockedCall(MethodInfo target)
@@ -439,7 +440,9 @@ internal sealed class Verifier
 
         int content = Code.Fields[Code.Classes[type.Class].FirstField].Type;
         int change = ReferentOf(_method, 1);
-        if (ReferentOf(target, 1) != content || ReferentOf(target, 0) != change)
+        if (ReferentOf(target, 1) != content
+            || ReferentOf(target, 0) != change
+            || (Code.Types[ParameterType(_method, 1)].IsLent && IsParameter(target, 0, TypeKind.ExclusiveReference) && !Code.Types[ParameterType(target, 0)].IsLent))
         {
             return false;
         }
@@ -734,14 +737,12 @@ internal sealed class Verifier
     private int Project(Place place)
     {
         int type = TypeOfLocal(place.Root);
-        bool isShared = false;
         for (int i = 0; i < place.Count && type >= 0; i++)
         {
             var projection = Code.Projections[place.First + i];
             var info = Code.Types[type];
-            isShared |= info.Kind == TypeKind.SharedReference;
             bool isFieldOfLock = projection.Kind == ProjectionKind.Field && info.Kind == TypeKind.Owner && IsClass(info.Class, false) && Code.Classes[info.Class].IsLock;
-            if (isShared && isFieldOfLock)
+            if (isFieldOfLock)
             {
                 return -1;
             }

@@ -77,11 +77,14 @@ internal sealed partial class LlvmRuntime
     /// <summary>The permissions of a new file, <c>0666</c>, from which the system takes those that the user does not want.</summary>
     internal const int NewFileMode = 438;
 
-    /// <summary><c>F_DUPFD_CLOEXEC</c>: the same file with the lowest free number from a given one on.</summary>
-    internal const int DuplicateFrom = 1030;
+    /// <summary><c>O_PATH | O_CLOEXEC</c>: only the name, without access to what is there.</summary>
+    internal const int OpenNothing = 0x280000;
 
-    private const string CDuplicate = "c_fcntl";
-    private const string KeepStandardFree = "keep_standard_free";
+    /// <summary><c>MSG_DONTWAIT</c>, <c>ENOTSOCK</c>.</summary>
+    internal const int DoNotWait = 0x40;
+    internal const int NoSocket = 88;
+
+    private const string ReserveStandard = "reserve_standard";
 
     /// <summary><c>SOCK_CLOEXEC</c>, and with <c>SOCK_STREAM</c>.</summary>
     internal const int CloseOnExecute = 0x80000;
@@ -113,7 +116,7 @@ internal sealed partial class LlvmRuntime
     internal const int ArenaLimit = -8;
 
     /// <summary>The functions that <c>main</c> calls before the program, if the program uses them.</summary>
-    public static readonly string[] StartFunctions = [KeepStackForOverflow, SetBinaryMode, IgnoreBrokenPipe, UseOneHeap];
+    public static readonly string[] StartFunctions = [KeepStackForOverflow, SetBinaryMode, IgnoreBrokenPipe, UseOneHeap, ReserveStandard];
 
     /// <summary>The functions of the Windows table that call the C runtime of Windows.</summary>
     private static readonly HashSet<string> WindowsOnly = [CWrite, CRead, SetBinaryMode, Fail, WriteBytes, FillInput];
@@ -344,25 +347,27 @@ internal sealed partial class LlvmRuntime
         // a shared lock, which only fails if another program has the file for itself. Any other error of the lock is ignored.
         // Only now the file loses what it had; something that has no length, such as a pipe, gives EINVAL, which is ignored too.
         // The handle is one more than the descriptor. Close does nothing for zero.
-        new(CDuplicate, [], "declare i32 @fcntl(i32, i32, ...)"),
 
-        // Whoever starts the program can close its standard input, output or error. A new file would take that number, and
-        // the program would then write its output into it. The error of the call before, or of fcntl, stays in errno.
-        new(KeepStandardFree, [CDuplicate, CClose], $$"""
-            define internal i32 @safesharp_keep_standard_free(i32 %descriptor) {
+        // Whoever starts the program can close its standard input, output or error. A new file or socket would take that
+        // number, and the program would then write its output into it. So before anything else, main gives each such number a
+        // descriptor that can neither read nor write: both fail with EBADF, as for a closed one. Moving the new file to
+        // another number instead would leave a moment in which another thread can write into it.
+        new(ReserveStandard, [COpen, CClose], $$"""
+            @safesharp_root_path = private constant [2 x i8] c"/\00"
+
+            define internal void @safesharp_reserve_standard() {
             entry:
+              br label %open
+            open:
+              %descriptor = call i32 (ptr, i32, ...) @open(ptr @safesharp_root_path, i32 {{OpenNothing}})
               %is_standard = icmp ult i32 %descriptor, 3
-              br i1 %is_standard, label %move, label %done
-            move:
-              %moved = call i32 (i32, i32, ...) @fcntl(i32 %descriptor, i32 {{DuplicateFrom}}, i32 3)
-              %closed = call i32 @close(i32 %descriptor)
-              br label %done
+              br i1 %is_standard, label %open, label %done
             done:
-              %result = phi i32 [ %descriptor, %entry ], [ %moved, %move ]
-              ret i32 %result
+              %closed = call i32 @close(i32 %descriptor)
+              ret void
             }
             """),
-        new(OpenFile, [CheckPath, COpen, KeepStandardFree, CRead, CLock, CTruncate, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+        new(OpenFile, [CheckPath, COpen, ReserveStandard, CRead, CLock, CTruncate, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
             define internal i64 @safesharp_open_file({{ArrayType}} %path, i1 %is_new) {
             entry:
               %nothing = alloca i8
@@ -370,8 +375,7 @@ internal sealed partial class LlvmRuntime
               %flags = select i1 %is_new, i32 {{OpenNew}}, i32 {{OpenExisting}}
               br label %open
             open:
-              %lowest = call i32 (ptr, i32, ...) @open(ptr %name, i32 %flags, i32 {{NewFileMode}})
-              %descriptor = call i32 @safesharp_keep_standard_free(i32 %lowest)
+              %descriptor = call i32 (ptr, i32, ...) @open(ptr %name, i32 %flags, i32 {{NewFileMode}})
               %opened = icmp sge i32 %descriptor, 0
               br i1 %opened, label %check, label %not_opened
             not_opened:
@@ -448,7 +452,11 @@ internal sealed partial class LlvmRuntime
               ret i32 %result
             }
             """),
-        new(WriteFile, [CheckSlice, CWrite, ErrorNumber], $$"""
+
+        // A connection writes less than asked when its time limit has passed, or when the other side has ended it meanwhile.
+        // Sending nothing tells the two apart. For a file it fails with ENOTSOCK, and the caller writes the rest.
+        new(CSend, [], "declare i64 @send(i32, ptr, i64, i32)"),
+        new(WriteFile, [CheckSlice, CWrite, CSend, ErrorNumber], $$"""
             define internal i32 @safesharp_write_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
             entry:
               %bytes = extractvalue {{ArrayType}} %buffer, 0
@@ -462,13 +470,25 @@ internal sealed partial class LlvmRuntime
             write:
               %written = call i64 @write(i32 %descriptor, ptr %source, i64 %size)
               %succeeded = icmp sge i64 %written, 0
-              br i1 %succeeded, label %done, label %error
+              br i1 %succeeded, label %written_some, label %error
             error:
               %code = call i32 @safesharp_error_number()
               %interrupted = icmp eq i32 %code, {{Interrupted}}
               br i1 %interrupted, label %write, label %failed
+            written_some:
+              %is_all = icmp eq i64 %written, %size
+              br i1 %is_all, label %done, label %short
+            short:
+              %sent = call i64 @send(i32 %descriptor, ptr %source, i64 0, i32 {{DoNotWait}})
+              %is_open = icmp sge i64 %sent, 0
+              br i1 %is_open, label %failed, label %not_sent
+            not_sent:
+              %send_error = call i32 @safesharp_error_number()
+              %is_file = icmp eq i32 %send_error, {{NoSocket}}
+              br i1 %is_file, label %done, label %failed
             failed:
-              %negated = sub i32 0, %code
+              %reason = phi i32 [ %code, %error ], [ {{TryAgain}}, %short ], [ %send_error, %not_sent ]
+              %negated = sub i32 0, %reason
               ret i32 %negated
             done:
               %result = trunc i64 %written to i32
@@ -627,13 +647,12 @@ internal sealed partial class LlvmRuntime
 
         // ADR-0037. As .NET, the port can be one that connections used shortly before. The time limit for receiving is the one of
         // accept, too.
-        new(Listen, [LocalAddress, SetOption, SetTimeLimit, CSocket, KeepStandardFree, CBind, CListen, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+        new(Listen, [LocalAddress, SetOption, SetTimeLimit, CSocket, ReserveStandard, CBind, CListen, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
             define internal i64 @safesharp_listen(i32 %port, i32 %milliseconds) {
             entry:
               %address = alloca {{SocketAddress}}
               call void @safesharp_local_address(ptr %address, i32 %port)
-              %lowest = call i32 @socket(i32 {{InternetFamily}}, i32 {{ClosedSocketType}}, i32 {{TcpProtocol}})
-              %socket = call i32 @safesharp_keep_standard_free(i32 %lowest)
+              %socket = call i32 @socket(i32 {{InternetFamily}}, i32 {{ClosedSocketType}}, i32 {{TcpProtocol}})
               %created = icmp sge i32 %socket, 0
               br i1 %created, label %reuse, label %not_created
             not_created:
@@ -697,15 +716,14 @@ internal sealed partial class LlvmRuntime
             """),
 
         // A connection that has already ended is not one, so this waits for the next.
-        new(Accept, [SetOption, SetTimeLimit, CAccept, KeepStandardFree, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+        new(Accept, [SetOption, SetTimeLimit, CAccept, ReserveStandard, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
             define internal i64 @safesharp_accept(i64 %handle, i32 %milliseconds) {
             entry:
               %position = sub i64 %handle, 1
               %listener = trunc i64 %position to i32
               br label %accept
             accept:
-              %lowest = call i32 @accept4(i32 %listener, ptr null, ptr null, i32 {{CloseOnExecute}})
-              %socket = call i32 @safesharp_keep_standard_free(i32 %lowest)
+              %socket = call i32 @accept4(i32 %listener, ptr null, ptr null, i32 {{CloseOnExecute}})
               %accepted = icmp sge i32 %socket, 0
               br i1 %accepted, label %send_at_once, label %error
             error:
@@ -853,6 +871,10 @@ internal sealed partial class LlvmRuntime
 
     /// <summary>The names of all runtime functions of a target.</summary>
     internal static IEnumerable<string> Names(NativeTarget target) => FunctionsOf(target).Select(f => f.Name);
+
+    /// <summary>All runtime functions of a target, for the copy of this table in examples/self-hosting/MiddleEnd (ADR-0041).</summary>
+    internal static IEnumerable<(string Name, string[] Needs, string Text)> Table(NativeTarget target, bool hasThreads) =>
+        FunctionsOf(target, hasThreads).Select(f => (f.Name, f.Needs, f.Text.ReplaceLineEndings("\n")));
 
     private Function FunctionOf(string name) =>
         FunctionsOf(target, hasThreads).SingleOrDefault(f => f.Name == name)

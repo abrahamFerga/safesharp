@@ -29,7 +29,7 @@ public sealed class Connection : IDisposable
 
 ### 2. MIR and the runtime
 - One new rvalue for operations of the system on numbers, with a `long` as the result: listen, local port, accept. A negative result is the negated code of the system. Reading and writing are the operations of ADR-0036.
-- Linux: `read` and `write` also work for sockets. The time limits are options of the socket, `SO_RCVTIMEO` (which `accept` follows as well) and `SO_SNDTIMEO`, so waiting costs no further call.
+- Linux: `read` and `write` also work for sockets. The time limits are options of the socket, `SO_RCVTIMEO` (which `accept` follows as well) and `SO_SNDTIMEO`, so waiting costs no further call. `write` then gives the number of bytes that the system took in time, so after a short count the runtime sends nothing with `MSG_DONTWAIT`: if that works, the time has passed. For a file it gives `ENOTSOCK`. A signal can also end `write` early; the runtime has no handlers, so that only happens to a program that was stopped and continued meanwhile, and gives `TimedOut` too.
 - Windows: sockets have functions of their own for reading, writing and closing. The lowest bit of a handle, which Windows keeps free, tells the runtime that it is a socket. `accept` has no limit there, so the program waits with `WSAPoll` first; the listener does not block, because another thread can take the connection in between.
 - `ws2_32.lib` is linked into every Windows program. The linker only takes what a program uses.
 
@@ -48,7 +48,6 @@ Measured with .NET 11 on Linux, where its codes are those of the system. Those o
 - A port that connections used shortly before can be opened again, as on .NET (`SO_REUSEADDR` on Linux).
 
 ## Known differences
-- **Slow readers:** .NET limits the time of a whole `Write`. A native program limits the time of each call of the system, so it goes on if the other side takes some bytes within each limit.
 - When exactly the other side sees an error after the program has closed the connection depends on the system and on the timing, on both targets.
 
 ## Alternatives
@@ -59,7 +58,7 @@ Measured with .NET 11 on Linux, where its codes are those of the system. Those o
 
 ## Invariants
 - A native program and .NET give the same bytes and the same `IoError` for the same behavior of the other side, except for the differences above.
-- No operation waits longer than its limit without progress.
+- No `Accept`, `Read` or `Write` waits longer than its limit, except that several threads that accept from one listener can start the limit again when another one was faster (always on .NET, natively only on Windows).
 
 ## Test coverage
 Connections that end early, are reset, stay silent, send one byte at a time, or do not read; many bytes in both directions; a port in use and one opened again. The same client against .NET and native programs at -O0 and -O3.

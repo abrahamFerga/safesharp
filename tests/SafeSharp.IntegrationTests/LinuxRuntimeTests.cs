@@ -686,7 +686,7 @@ public class LinuxRuntimeTests
             ["declare i64 @read(i32, ptr, i64)"] = "long (*const c_read)(int, void *, unsigned long) = read;",
             ["declare i32 @open(ptr, i32, ...)"] = "int (*const c_open)(const char *, int, ...) = open;",
             ["declare i32 @close(i32)"] = "int (*const c_close)(int) = close;",
-            ["declare i32 @fcntl(i32, i32, ...)"] = "int (*const c_fcntl)(int, int, ...) = fcntl;",
+            ["declare i64 @send(i32, ptr, i64, i32)"] = "ssize_t (*const c_send)(int, const void *, size_t, int) = send;",
             ["declare i32 @flock(i32, i32)"] = "int (*const c_flock)(int, int) = flock;",
             ["declare i32 @ftruncate(i32, i64)"] = "int (*const c_ftruncate)(int, long) = ftruncate;",
             ["declare i32 @socket(i32, i32, i32)"] = "int (*const c_socket)(int, int, int) = socket;",
@@ -751,7 +751,7 @@ public class LinuxRuntimeTests
             _Static_assert(EISDIR == {{LlvmRuntime.IsFolder}} && EINVAL == {{LlvmRuntime.InvalidArgument}}, "EISDIR, EINVAL");
             _Static_assert((O_RDONLY | O_CLOEXEC) == {{LlvmRuntime.OpenExisting}}, "O_RDONLY");
             _Static_assert((O_WRONLY | O_CREAT | O_CLOEXEC) == {{LlvmRuntime.OpenNew}}, "O_WRONLY");
-            _Static_assert(F_DUPFD_CLOEXEC == {{LlvmRuntime.DuplicateFrom}}, "F_DUPFD_CLOEXEC");
+            _Static_assert(MSG_DONTWAIT == {{LlvmRuntime.DoNotWait}} && ENOTSOCK == {{LlvmRuntime.NoSocket}}, "MSG_DONTWAIT and ENOTSOCK");
             _Static_assert(0666 == {{LlvmRuntime.NewFileMode}} && (LOCK_SH | LOCK_NB) == {{LlvmRuntime.SharedLock}}, "LOCK_SH");
             _Static_assert(ENOENT == 2 && ENOTDIR == 20 && EPERM == 1 && EBADF == 9 && EACCES == 13 && ECONNRESET == 104, "SafeSharp.Library.Paths");
             _Static_assert(AF_INET == {{LlvmRuntime.InternetFamily}} && SOCK_STREAM == {{LlvmRuntime.StreamSocket}} && IPPROTO_TCP == {{LlvmRuntime.TcpProtocol}} && TCP_NODELAY == {{LlvmRuntime.NoDelay}}, "TCP");
@@ -784,7 +784,7 @@ public class LinuxRuntimeTests
             {
                 (void)c_calloc; (void)c_free; (void)c_exit; (void)c_write; (void)c_read; (void)c_signal; (void)c_errno_location; (void)c_poll;
                 (void)c_mallopt; (void)c_getrandom; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
-                (void)c_open; (void)c_close; (void)c_fcntl; (void)c_flock; (void)c_ftruncate;
+                (void)c_open; (void)c_close; (void)c_send; (void)c_flock; (void)c_ftruncate;
                 (void)c_socket; (void)c_setsockopt; (void)c_bind; (void)c_listen; (void)c_getsockname;
                 (void)c_pause; (void)c_mutex_lock; (void)c_mutex_unlock; (void)c_cond_wait; (void)c_cond_broadcast;
 
@@ -797,10 +797,12 @@ public class LinuxRuntimeTests
             """);
 
         // Only declared for programs that ask for GNU extensions, which change the other headers.
-        string accept = directory.Write("accept.c", """
+        string accept = directory.Write("accept.c", $$"""
             #define _GNU_SOURCE
+            #include <fcntl.h>
             #include <sys/socket.h>
 
+            _Static_assert((O_PATH | O_CLOEXEC) == {{LlvmRuntime.OpenNothing}}, "O_PATH | O_CLOEXEC");
             _Static_assert(sizeof(__SOCKADDR_ARG) == sizeof(void *), "one pointer of several types");
             int check_accept4(void);
 

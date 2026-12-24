@@ -329,7 +329,8 @@ public static class MirVerifier
                         && target.ReturnType == MirType.Void
                         && receiver.Element == work.Element
                         && given.Element == shared.Element
-                        && !(shared.Element is { Kind: MirTypeKind.Owner, Class: var used } && program.Classes[used.Index] is { IsResource: true, CanBeShared: false }),
+                        && !_shares.IsResource(work.Element!)
+                        && (!_shares.IsResource(shared.Element!) || (shared.Element is { Kind: MirTypeKind.Owner, Class: var used } && program.Classes[used.Index].CanBeShared)),
                     MirLockedCall locked => own is [{ Kind: MirTypeKind.SharedReference } @lock, { Kind: MirTypeKind.ExclusiveReference } change]
                         && called is [{ IsReference: true } receiver, { Kind: MirTypeKind.ExclusiveReference } content]
                         && target.ReturnType == MirType.Void
@@ -337,6 +338,7 @@ public static class MirVerifier
                         && program.Classes[type.Index] is { IsLock: true, Fields: [{ Type: var stored }] }
                         && content.Element == stored
                         && receiver.Element == change.Element
+                        && (receiver.IsLent || !change.IsLent || receiver.Kind == MirTypeKind.SharedReference) // Who gets a lent object may not put another one in its place.
                         && (test is not { } id || (program.Methods[id.Index].ReturnType == MirType.Bool
                             && Parameters(program.Methods[id.Index]) is [{ Kind: MirTypeKind.SharedReference } asked, { Kind: MirTypeKind.SharedReference } seen]
                             && asked.Element == change.Element
@@ -607,12 +609,10 @@ public static class MirVerifier
         private MirType? Project(MirMethod method, Place place)
         {
             MirType? type = method.Locals[place.Root.Index].Type;
-            bool isShared = false;
             foreach (var projection in place.Path)
             {
-                // Other threads can have the same lock. An exclusive reference proves that they do not.
-                isShared |= type.Kind == MirTypeKind.SharedReference;
-                if (isShared && projection is MirProjection.Field && IsClass(type.Class, isStruct: false) && type.Kind == MirTypeKind.Owner && program.Classes[type.Class.Index].IsLock)
+                // Only the runtime reaches the content of a lock. A loan of it would not stop a change through the lock.
+                if (projection is MirProjection.Field && IsClass(type.Class, isStruct: false) && type.Kind == MirTypeKind.Owner && program.Classes[type.Class.Index].IsLock)
                 {
                     return null;
                 }

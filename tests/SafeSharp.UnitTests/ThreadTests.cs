@@ -37,6 +37,8 @@ public class ThreadTests
         Check(false, own, target, MirType.Int32);
         Check(true, [own[0], own[1], Shared(Of(Door))], [target[0], target[1], Shared(Of(Door))]);
         Check(false, [own[0], own[1], Shared(Of(File))], [target[0], target[1], Shared(Of(File))]); // Two threads would use one file.
+        Check(false, [own[0], own[1], Shared(MirType.Nullable(Of(File)))], [target[0], target[1], Shared(MirType.Nullable(Of(File)))]);
+        Check(false, [own[0], Shared(Of(File)), own[2]], [Shared(Of(File)), target[1], target[2]]);
 
         static void Check(bool isValid, MirType[] own, MirType[] target, MirType? result = null) =>
             Verify(isValid, new MirParallelCall(new MethodId(1)), own, (target, result ?? MirType.Void));
@@ -58,6 +60,13 @@ public class ThreadTests
         Check(false, own, [Exclusive(Of(Lock)), target[1]]);
         Check(false, own, [target[0]]);
         Check(false, own, target, MirType.Bool);
+
+        // Who gets a lent object may not put another one in its place.
+        var lent = MirType.Reference(Of(Work), isExclusive: true, isLent: true);
+        Check(true, [own[0], lent], [lent, target[1]]);
+        Check(true, own, [lent, target[1]]);
+        Check(true, [own[0], lent], [Shared(Of(Work)), target[1]]);
+        Check(false, [own[0], lent], target);
 
         static void Check(bool isValid, MirType[] own, MirType[] target, MirType? result = null) =>
             Verify(isValid, new MirLockedCall(new MethodId(1)), own, (target, result ?? MirType.Void));
@@ -101,11 +110,15 @@ public class ThreadTests
         }
     }
 
-    /// <summary>Other threads can change the content, so nobody reads it through a reference that others can have as well.</summary>
+    /// <summary>
+    /// Other threads can change the content. Even the only owner of a lock can still change it through a shared reference, so
+    /// nothing but the runtime reads or lends it.
+    /// </summary>
     [Fact]
-    public void The_content_of_a_shared_lock_cannot_be_reached()
+    public void The_content_of_a_lock_cannot_be_reached()
     {
-        Check(true, Exclusive(Of(Lock)));
+        Check(true, Exclusive(Of(Work)));
+        Check(false, Exclusive(Of(Lock)));
         Check(false, Shared(Of(Lock)));
         Assert.False(MirVerifier.TryVerify(With(Lock with { Fields = [] }), out _, out _));
         Assert.False(MirVerifier.TryVerify(With(Lock with { Fields = [.. Lock.Fields, .. Work.Fields] }), out _, out _));

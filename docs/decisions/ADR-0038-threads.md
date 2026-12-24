@@ -35,7 +35,7 @@ public sealed class Locked<T>
 - `TWork` and `TShared` are lent with `in`, and `[Pure]` on `Run` means that `Run` does not change `work` (SS209).
 - Behind `in`, a program can change nothing, except the content of a `Locked<T>`, through its two methods. The compiler knows them; no class of a program can do the same.
 - Objects can be shared and sent without a list of kinds: an object owns everything that it leads to, and strings are counted atomically (section 5). **The exceptions are resources.** A `FileReader`, `FileWriter` or `Connection` works through `in`, but .NET does not promise what happens when two threads use one at once. So of all resources only `Listener` can be shared. It is a type argument only of `IWork<Listener>` and of `Threads.Run`, not of generic code of a program (SS100). `TWork` cannot be a resource, and resources are never fields, so nothing else can bring one along. The verifier checks the same for each call that starts threads.
-- `T` of a `Locked<T>` is any type that can be a field, except a resource. A `Locked<T>` can itself be a field, an element, or the content of another one.
+- `T` of a `Locked<T>` is any type that can be a type argument, except a resource. A `Locked<T>` can itself be a field, an element, or the content of another one.
 
 ### 3. Why there is no data race
 1. While the threads run, the thread that called `Threads.Run` waits. All that the others got from it is behind `in`.
@@ -49,7 +49,7 @@ public sealed class Locked<T>
 ### 4. MIR
 - No new statements. Three kinds of methods have a **trusted body** instead of blocks that say what they do: `parallel: f` calls `f` on threads, `locked: f` calls `f` with the content of a lock, and `locked: f, waits for g` asks `g` before. All else sees an ordinary method with a signature.
 - The verifier compares the signatures of the method and of what it calls, reference by reference: the shared object is shared on both sides, the function of a thread gets nothing exclusive, a lock is only read by its caller, the content is exclusive for the change and shared for the test. The blocks of such a method consist of one failure, so that no analysis takes them for the truth.
-- `MirClass.IsLock` marks the class. It has exactly one field, the content. The verifier refuses a place that goes through a shared reference to a lock into its content. So only the constructor, freeing, and the runtime reach it.
+- `MirClass.IsLock` marks the class. It has exactly one field, the content. The verifier refuses every place that goes through a lock into its content, also for the only owner of the lock: a loan of the content would not stop a change through a shared reference to the lock. So only the constructor, freeing, and the runtime reach it.
 - The compiler reads what to call from the code of `Threads` and `Locked<T>` in the library, which does the same without threads. It accepts only that form.
 - For the analyses, `Threads.Run` reads its three arguments and replaces no object that the caller can see. `Change` and `WaitFor` borrow the change exclusively and the lock shared. They can replace any object that the caller sees through `change`, as every call through an interface does.
 

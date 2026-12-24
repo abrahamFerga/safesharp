@@ -799,6 +799,19 @@ public class LlvmEmitterTests
         Assert.DoesNotContain("@_setmode", module);
     }
 
+    /// <summary>
+    /// A file or socket never gets the number of a closed standard output, not even for a moment in which another thread could
+    /// write into it: the numbers are taken before any thread starts. Other programs need no such calls.
+    /// </summary>
+    [Fact]
+    public void Linux_programs_reserve_the_standard_descriptors_before_they_open_anything()
+    {
+        const string Reserve = "  call void @safesharp_reserve_standard()\n  %status = call i32 @safesharp_run_main_thread(";
+        Assert.Contains(Reserve, Emit("static class Program { static int Main() { using var file = SafeSharp.FileReader.Open(\"a\", out _); return 0; } }", NativeTarget.LinuxX64));
+        Assert.Contains(Reserve, Emit("static class Program { static int Main() { using var listener = SafeSharp.Listener.Open(0, 1, out _); return 0; } }", NativeTarget.LinuxX64));
+        Assert.DoesNotContain("reserve_standard", Emit(Return42, NativeTarget.LinuxX64));
+    }
+
     /// <summary>Every runtime function either exists for a target or is SS300; none falls back to the other target's.</summary>
     [Fact]
     public void Runtime_functions_fail_closed_on_the_other_target()
@@ -838,9 +851,9 @@ public class LlvmEmitterTests
         "declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare void @_exit(i32)",
         "declare i64 @write(i32, ptr, i64)", "declare i64 @read(i32, ptr, i64)", "declare ptr @signal(i32, ptr)",
         "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", "declare i32 @mallopt(i32, i32)", "declare i64 @getrandom(ptr, i64, i32)",
-        "declare i32 @open(ptr, i32, ...)", "declare i32 @close(i32)", "declare i32 @fcntl(i32, i32, ...)", "declare i32 @flock(i32, i32)", "declare i32 @ftruncate(i32, i64)",
+        "declare i32 @open(ptr, i32, ...)", "declare i32 @close(i32)", "declare i32 @flock(i32, i32)", "declare i32 @ftruncate(i32, i64)",
         "declare i32 @socket(i32, i32, i32)", "declare i32 @setsockopt(i32, i32, i32, ptr, i32)", "declare i32 @bind(i32, ptr, i32)", "declare i32 @listen(i32, i32)",
-        "declare i32 @getsockname(i32, ptr, ptr)", "declare i32 @accept4(i32, ptr, ptr, i32)", .. ThreadDeclarations,
+        "declare i32 @getsockname(i32, ptr, ptr)", "declare i32 @accept4(i32, ptr, ptr, i32)", "declare i64 @send(i32, ptr, i64, i32)", .. ThreadDeclarations,
         "declare i32 @pause()", "declare i32 @pthread_mutex_lock(ptr)", "declare i32 @pthread_mutex_unlock(ptr)",
         "declare i32 @pthread_cond_wait(ptr, ptr)", "declare i32 @pthread_cond_broadcast(ptr)",
     ];
