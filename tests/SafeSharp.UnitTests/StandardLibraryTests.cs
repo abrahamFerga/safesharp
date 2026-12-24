@@ -119,9 +119,9 @@ public class StandardLibraryTests
     {
         var core = (IAssemblySymbol)CSharpProgram.Create().GetAssemblyOrModuleSymbol(ReferenceAssemblies.Core)!;
         var types = ((INamespaceSymbol)core.GlobalNamespace.GetMembers("SafeSharp").Single()).GetTypeMembers()
-            .Where(t => t.DeclaredAccessibility == Accessibility.Public && t.Name is not ("Listener" or "Connection" or "Threads" or "IWork" or "Locked" or "IChange")) // Of WP-21 and WP-23, only on .NET until then.
+            .Where(t => t.DeclaredAccessibility == Accessibility.Public && t.Name is not ("Threads" or "IWork" or "Locked" or "IChange")) // Of WP-23, only on .NET until then.
             .ToArray();
-        Assert.Equal(["Err", "FileReader", "FileWriter", "IoError", "None", "Ok", "Option", "Result", "Some"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "None", "Ok", "Option", "Result", "Some"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         // The library uses the enum itself. No program can call Dispose, see ADR-0036.
         var expected = types.Where(t => t.TypeKind != TypeKind.Enum).SelectMany(t => t.GetMembers().Prepend(t))

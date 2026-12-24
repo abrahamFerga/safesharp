@@ -449,6 +449,19 @@ public abstract record MirPiece
     }
 }
 
+/// <summary>What <see cref="MirRvalue.SystemCall"/> can ask for.</summary>
+public enum MirSystemFunction
+{
+    /// <summary>Port, or 0 for any, and time limit in milliseconds. Gives the handle of a listener on this computer.</summary>
+    Listen,
+
+    /// <summary>Handle of a listener. Gives its port.</summary>
+    LocalPort,
+
+    /// <summary>Handle of a listener, and time limit. Gives the handle of the next connection, which has the same limit.</summary>
+    Accept,
+}
+
 public abstract record MirRvalue
 {
     private MirRvalue() { }
@@ -552,7 +565,13 @@ public abstract record MirRvalue
     public sealed record OpenFile(Place Path, bool IsNew) : MirRvalue;
 
     /// <summary>
-    /// Reads bytes from a file into a part of an array, or writes them. Gives their number, or the negated error code of the
+    /// Asks the system for something with numbers only. Gives an <c>Int64</c>, which is the negated error code of the system if it is
+    /// negative. Only the library uses it, see ADR-0037.
+    /// </summary>
+    public sealed record SystemCall(MirSystemFunction Function, ImmutableArray<MirOperand> Arguments) : MirRvalue;
+
+    /// <summary>
+    /// Reads bytes from a file or connection into a part of an array, or writes them. Gives their number, or the negated error code of the
     /// system. The program ends if the part is not inside the array.
     /// </summary>
     public sealed record Transfer(MirOperand Handle, Place Buffer, MirOperand Start, MirOperand Count, bool IsWrite) : MirRvalue;

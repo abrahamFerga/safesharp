@@ -36,6 +36,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0034](ADR-0034-interfaces.md) | Interfaces as constraints, with declared contracts |
 | [ADR-0035](ADR-0035-apis-and-benchmarks.md) | Programs that serve requests (files, sockets, threads, HTTP), and benchmarks against .NET, Native AOT and Rust; the order of the work after v0.1 (accepted, not implemented) |
 | [ADR-0036](ADR-0036-resources-and-files.md) | Resources that `using` closes, and files |
+| [ADR-0037](ADR-0037-sockets.md) | Sockets |
 | [ADR-0039](ADR-0039-patterns.md) | Patterns, `switch` expressions, and unions as implemented |
 | [ADR-0040](ADR-0040-output-buffer.md) | One system call for each `Console.Write` |
 
@@ -45,7 +46,6 @@ Planned ADRs have their numbers, so that sessions that work at the same time do 
 | Number | Subject | Work package in docs/DIRECTION.md |
 | --- | --- | --- |
 | ADR-0030 | Kinds of types: Copy, Share and Move; structs, tuples and unions with owners | after v0.1, in the other lane (ADR-0035) |
-| ADR-0037 | Sockets | WP-21 of ADR-0035 |
 | ADR-0038 | Threads, and what they can share | WP-23 of ADR-0035 |
 
 Numbers: the decisions on the library, on dictionaries and sets, on lifetimes and on arrays of objects were written on the branches `m7`, `m8` and `m7s3`, in parallel with ADR-0015 for Linux x64 on `main`, and both lines used the number 0015; the branches numbered the other three ADR-0016 to ADR-0018. On 2026-12-21 the local heads of those branches, on the owner's Windows computer, renumbered the four ADR-0023 to ADR-0026, after every number in use or proposed then. The older heads pushed to GitHub were merged into `main` first, on 2026-12-22, with the library decision as ADR-0023 and the other three still ADR-0016 to ADR-0018; the merge of the local heads the same day gave those ADR-0024 to ADR-0026. ADR-0016 to ADR-0018 are no longer used. Texts written before, such as commit messages and the records in `docs/reviews`, keep the old numbers.

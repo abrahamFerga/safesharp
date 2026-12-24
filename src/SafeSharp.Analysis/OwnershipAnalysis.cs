@@ -493,6 +493,13 @@ public static class OwnershipAnalysis
                 case MirRvalue.Unwrap unwrap:
                     Move(unwrap.Source, span);
                     break;
+                case MirRvalue.SystemCall call:
+                    foreach (var argument in call.Arguments)
+                    {
+                        Visit(argument, span);
+                    }
+
+                    break;
                 case MirRvalue.OpenFile open:
                     CheckUse(open.Path, span);
                     break;

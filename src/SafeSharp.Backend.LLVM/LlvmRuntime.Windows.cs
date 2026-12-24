@@ -37,6 +37,37 @@ internal sealed partial class LlvmRuntime
     private const string CWriteFile = "c_write_file";
     private const string CSystemError = "c_system_error";
     private const string CCreateFile = "c_create_file";
+    private const string CStartSockets = "c_start_sockets";
+    private const string CSocketError = "c_socket_error";
+    private const string CSetBlocking = "c_set_blocking";
+    private const string CReceive = "c_receive";
+    private const string CSend = "c_send";
+    private const string CCloseSocket = "c_close_socket";
+    private const string SetNonblocking = "set_nonblocking";
+
+    /// <summary><c>WSAPOLLFD</c>, which ends with four unused bytes, and <c>POLLRDNORM</c>.</summary>
+    internal const string SocketPollRequest = "{ i64, i16, i16 }";
+    internal const int PollReadable = 0x100;
+
+    /// <summary>Version 2.2, and the size of <c>WSADATA</c>.</summary>
+    internal const int SocketVersion = 0x0202;
+    internal const int SocketInformationSize = 408;
+
+    /// <summary><c>WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT</c>, as .NET.</summary>
+    internal const int PrivateSocket = 0x81;
+
+    /// <summary><c>FIONBIO</c>, <c>SOL_SOCKET</c>, <c>SO_RCVTIMEO</c>, <c>SO_SNDTIMEO</c>.</summary>
+    internal const int NonblockingCommand = unchecked((int)0x8004667E);
+    internal const int WindowsSocketLevel = 0xFFFF;
+    internal const int WindowsReceiveTimeLimit = 0x1006;
+    internal const int WindowsSendTimeLimit = 0x1005;
+
+    /// <summary><c>WSAEWOULDBLOCK</c>, <c>WSAECONNABORTED</c>, <c>WSAECONNRESET</c>, <c>WSAETIMEDOUT</c>, and one that says nothing, <c>WSAEINVAL</c>.</summary>
+    internal const int SocketWouldBlock = 10035;
+    internal const int SocketAborted = 10053;
+    internal const int SocketReset = 10054;
+    internal const int SocketTimedOut = 10060;
+    internal const int UnknownSocketError = 10022;
     private const string CReadFile = "c_read_file";
     private const string CCloseHandle = "c_close_handle";
     private const string CLastError = "c_last_error";
@@ -197,6 +228,182 @@ internal sealed partial class LlvmRuntime
             """),
 
         Message(CannotRead, "cannot read the input"),
+        new(CStartSockets, [], "declare i32 @WSAStartup(i16, ptr)"),
+        new(CSocketError, [], "declare i32 @WSAGetLastError()"),
+        new(CSocket, [], "declare i64 @WSASocketW(i32, i32, i32, ptr, i32, i32)"),
+        new(CSetOption, [], "declare i32 @setsockopt(i64, i32, i32, ptr, i32)"),
+        new(CBind, [], "declare i32 @bind(i64, ptr, i32)"),
+        new(CListen, [], "declare i32 @listen(i64, i32)"),
+        new(CSocketName, [], "declare i32 @getsockname(i64, ptr, ptr)"),
+        new(CAccept, [], "declare i64 @accept(i64, ptr, ptr)"),
+        new(CSetBlocking, [], "declare i32 @ioctlsocket(i64, i32, ptr)"),
+        new(CPoll, [], "declare i32 @WSAPoll(ptr, i32, i32)"),
+        new(CReceive, [], "declare i32 @recv(i64, ptr, i32, i32)"),
+        new(CSend, [], "declare i32 @send(i64, ptr, i32, i32)"),
+        new(CCloseSocket, [], "declare i32 @closesocket(i64)"),
+        new(SetOption, [CSetOption], """
+            define internal i32 @safesharp_set_option(i64 %socket, i32 %level, i32 %option, i32 %value) {
+            entry:
+              %number = alloca i32
+              store i32 %value, ptr %number
+              %result = call i32 @setsockopt(i64 %socket, i32 %level, i32 %option, ptr %number, i32 4)
+              ret i32 %result
+            }
+            """),
+        new(SetNonblocking, [CSetBlocking], $$"""
+            define internal i32 @safesharp_set_nonblocking(i64 %socket, i32 %value) {
+            entry:
+              %number = alloca i32
+              store i32 %value, ptr %number
+              %result = call i32 @ioctlsocket(i64 %socket, i32 {{NonblockingCommand}}, ptr %number)
+              ret i32 %result
+            }
+            """),
+
+        // ADR-0037. The lowest bit of a handle says that it is a socket. Windows never sets it, and this makes sure. The library of
+        // Windows counts how often it was started, so each listener can start it.
+        new(Listen, [LocalAddress, SetNonblocking, CStartSockets, CSocket, CBind, CListen, CCloseSocket, CSocketError], $$"""
+            define internal i64 @safesharp_listen(i32 %port, i32 %milliseconds) {
+            entry:
+              %address = alloca {{SocketAddress}}
+              %information = alloca [{{SocketInformationSize / 8}} x i64]
+              call void @safesharp_local_address(ptr %address, i32 %port)
+              %start_error = call i32 @WSAStartup(i16 {{SocketVersion}}, ptr %information)
+              %started = icmp eq i32 %start_error, 0
+              br i1 %started, label %create, label %failed
+            create:
+              %socket = call i64 @WSASocketW(i32 {{InternetFamily}}, i32 {{StreamSocket}}, i32 {{TcpProtocol}}, ptr null, i32 0, i32 {{PrivateSocket}})
+              %missing = icmp eq i64 %socket, -1
+              br i1 %missing, label %not_created, label %check
+            not_created:
+              %socket_error = call i32 @WSAGetLastError()
+              br label %failed
+            check:
+              %tag = and i64 %socket, 1
+              %has_free_bit = icmp eq i64 %tag, 0
+              br i1 %has_free_bit, label %set, label %unusable
+            unusable:
+              %closed_unusable = call i32 @closesocket(i64 %socket)
+              br label %failed
+            set:
+              %nonblocking = call i32 @safesharp_set_nonblocking(i64 %socket, i32 1)
+              %is_nonblocking = icmp eq i32 %nonblocking, 0
+              br i1 %is_nonblocking, label %bind, label %refused
+            bind:
+              %bound = call i32 @bind(i64 %socket, ptr %address, i32 16)
+              %is_bound = icmp eq i32 %bound, 0
+              br i1 %is_bound, label %listen, label %refused
+            listen:
+              %listening = call i32 @listen(i64 %socket, i32 {{int.MaxValue}})
+              %is_listening = icmp eq i32 %listening, 0
+              br i1 %is_listening, label %done, label %refused
+            refused:
+              %refusal = call i32 @WSAGetLastError()
+              %closed = call i32 @closesocket(i64 %socket)
+              br label %failed
+            failed:
+              %code = phi i32 [ %start_error, %entry ], [ %socket_error, %not_created ], [ {{UnknownSocketError}}, %unusable ], [ %refusal, %refused ]
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              %handle = add i64 %socket, 1
+              ret i64 %handle
+            }
+            """),
+        new(LocalPort, [SwapPort, CSocketName, CSocketError], $$"""
+            define internal i64 @safesharp_local_port(i64 %handle) {
+            entry:
+              %address = alloca {{SocketAddress}}
+              %size = alloca i32
+              store {{SocketAddress}} zeroinitializer, ptr %address
+              store i32 16, ptr %size
+              %socket = sub i64 %handle, 1
+              %named = call i32 @getsockname(i64 %socket, ptr %address, ptr %size)
+              %succeeded = icmp eq i32 %named, 0
+              br i1 %succeeded, label %done, label %failed
+            failed:
+              %code = call i32 @WSAGetLastError()
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              %port_address = getelementptr {{SocketAddress}}, ptr %address, i32 0, i32 1
+              %swapped = load i16, ptr %port_address
+              %port = call i16 @safesharp_swap_port(i16 %swapped)
+              %wide = zext i16 %port to i64
+              ret i64 %wide
+            }
+            """),
+
+        // Waits for a connection, and tries again if another thread has taken it or it has already ended. The connection inherits that
+        // the listener does not block.
+        new(Accept, [SetOption, SetNonblocking, CPoll, CAccept, CCloseSocket, CSocketError], $$"""
+            define internal i64 @safesharp_accept(i64 %handle, i32 %milliseconds) {
+            entry:
+              %request = alloca {{SocketPollRequest}}
+              %listener = sub i64 %handle, 1
+              br label %wait
+            wait:
+              store {{SocketPollRequest}} { i64 0, i16 {{PollReadable}}, i16 0 }, ptr %request
+              store i64 %listener, ptr %request
+              %ready = call i32 @WSAPoll(ptr %request, i32 1, i32 %milliseconds)
+              %has_result = icmp sgt i32 %ready, 0
+              br i1 %has_result, label %accept, label %no_result
+            no_result:
+              %timed_out = icmp eq i32 %ready, 0
+              br i1 %timed_out, label %failed, label %error
+            accept:
+              %socket = call i64 @accept(i64 %listener, ptr null, ptr null)
+              %missing = icmp eq i64 %socket, -1
+              br i1 %missing, label %not_accepted, label %check
+            not_accepted:
+              %accept_error = call i32 @WSAGetLastError()
+              switch i32 %accept_error, label %failed [
+                i32 {{SocketWouldBlock}}, label %wait
+                i32 {{SocketReset}}, label %wait
+                i32 {{SocketAborted}}, label %wait
+              ]
+            error:
+              %poll_error = call i32 @WSAGetLastError()
+              br label %failed
+            check:
+              %tag = and i64 %socket, 1
+              %has_free_bit = icmp eq i64 %tag, 0
+              br i1 %has_free_bit, label %block, label %unusable
+            unusable:
+              %closed_unusable = call i32 @closesocket(i64 %socket)
+              br label %failed
+            block:
+              %blocking = call i32 @safesharp_set_nonblocking(i64 %socket, i32 0)
+              %is_blocking = icmp eq i32 %blocking, 0
+              br i1 %is_blocking, label %send_at_once, label %refused
+            send_at_once:
+              %no_delay = call i32 @safesharp_set_option(i64 %socket, i32 {{TcpProtocol}}, i32 {{NoDelay}}, i32 1)
+              %no_delay_set = icmp eq i32 %no_delay, 0
+              br i1 %no_delay_set, label %receive_limit, label %refused
+            receive_limit:
+              %receiving = call i32 @safesharp_set_option(i64 %socket, i32 {{WindowsSocketLevel}}, i32 {{WindowsReceiveTimeLimit}}, i32 %milliseconds)
+              %receiving_set = icmp eq i32 %receiving, 0
+              br i1 %receiving_set, label %send_limit, label %refused
+            send_limit:
+              %sending = call i32 @safesharp_set_option(i64 %socket, i32 {{WindowsSocketLevel}}, i32 {{WindowsSendTimeLimit}}, i32 %milliseconds)
+              %sending_set = icmp eq i32 %sending, 0
+              br i1 %sending_set, label %done, label %refused
+            refused:
+              %refusal = call i32 @WSAGetLastError()
+              %closed = call i32 @closesocket(i64 %socket)
+              br label %failed
+            failed:
+              %code = phi i32 [ {{SocketTimedOut}}, %no_result ], [ %poll_error, %error ], [ %accept_error, %not_accepted ], [ {{UnknownSocketError}}, %unusable ], [ %refusal, %refused ]
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              %connection = add i64 %socket, 1
+              ret i64 %connection
+            }
+            """),
         new(CCreateFile, [], "declare ptr @CreateFileW(ptr, i32, i32, ptr, i32, i32, ptr)"),
         new(CReadFile, [], "declare i32 @ReadFile(ptr, ptr, i32, ptr, ptr)"),
         new(CCloseHandle, [], "declare i32 @CloseHandle(ptr)"),
@@ -225,7 +432,7 @@ internal sealed partial class LlvmRuntime
             """),
 
         // A pipe whose other end is closed is at its end, as on .NET.
-        new(ReadFile, [CheckSlice, CReadFile, CLastError], $$"""
+        new(ReadFile, [CheckSlice, CReadFile, CLastError, CReceive, CSocketError], $$"""
             define internal i32 @safesharp_read_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
             entry:
               %received = alloca i32
@@ -234,6 +441,21 @@ internal sealed partial class LlvmRuntime
               %length = extractvalue {{ArrayType}} %buffer, 1
               call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
               %target = getelementptr i8, ptr %bytes, i32 %start
+              %tag = and i64 %handle, 1
+              %is_socket = icmp eq i64 %tag, 1
+              br i1 %is_socket, label %receive, label %read
+            receive:
+              %socket = sub i64 %handle, 1
+              %size = call i32 @recv(i64 %socket, ptr %target, i32 %count, i32 0)
+              %has_received = icmp sge i32 %size, 0
+              br i1 %has_received, label %received_some, label %not_received
+            received_some:
+              ret i32 %size
+            not_received:
+              %socket_code = call i32 @WSAGetLastError()
+              %negated_socket_code = sub i32 0, %socket_code
+              ret i32 %negated_socket_code
+            read:
               %file = inttoptr i64 %handle to ptr
               %succeeded = call i32 @ReadFile(ptr %file, ptr %target, i32 %count, ptr %received, ptr null)
               %failed = icmp eq i32 %succeeded, 0
@@ -252,7 +474,7 @@ internal sealed partial class LlvmRuntime
               ret i32 %result
             }
             """),
-        new(WriteFile, [CheckSlice, CWriteFile, CLastError], $$"""
+        new(WriteFile, [CheckSlice, CWriteFile, CLastError, CSend, CSocketError], $$"""
             define internal i32 @safesharp_write_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
             entry:
               %written = alloca i32
@@ -261,6 +483,21 @@ internal sealed partial class LlvmRuntime
               %length = extractvalue {{ArrayType}} %buffer, 1
               call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
               %source = getelementptr i8, ptr %bytes, i32 %start
+              %tag = and i64 %handle, 1
+              %is_socket = icmp eq i64 %tag, 1
+              br i1 %is_socket, label %send, label %write
+            send:
+              %socket = sub i64 %handle, 1
+              %size = call i32 @send(i64 %socket, ptr %source, i32 %count, i32 0)
+              %has_sent = icmp sge i32 %size, 0
+              br i1 %has_sent, label %sent, label %not_sent
+            sent:
+              ret i32 %size
+            not_sent:
+              %socket_code = call i32 @WSAGetLastError()
+              %negated_socket_code = sub i32 0, %socket_code
+              ret i32 %negated_socket_code
+            write:
               %file = inttoptr i64 %handle to ptr
               %succeeded = call i32 @WriteFile(ptr %file, ptr %source, i32 %count, ptr %written, ptr null)
               %failed = icmp eq i32 %succeeded, 0
@@ -274,13 +511,21 @@ internal sealed partial class LlvmRuntime
               ret i32 %result
             }
             """),
-        new(CloseFile, [CCloseHandle], """
+        new(CloseFile, [CCloseHandle, CCloseSocket], """
             define internal void @safesharp_close_file(ptr %resource) {
             entry:
               %missing = icmp eq ptr %resource, null
               br i1 %missing, label %done, label %close
             close:
               %handle = load i64, ptr %resource
+              %tag = and i64 %handle, 1
+              %is_socket = icmp eq i64 %tag, 1
+              br i1 %is_socket, label %close_socket, label %close_file
+            close_socket:
+              %socket = sub i64 %handle, 1
+              %ignored_too = call i32 @closesocket(i64 %socket)
+              br label %done
+            close_file:
               %file = inttoptr i64 %handle to ptr
               %ignored = call i32 @CloseHandle(ptr %file)
               br label %done

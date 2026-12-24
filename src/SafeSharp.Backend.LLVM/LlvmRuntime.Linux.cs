@@ -28,6 +28,14 @@ internal sealed partial class LlvmRuntime
     private const string CClose = "c_close";
     private const string CLock = "c_lock";
     private const string CTruncate = "c_truncate";
+    private const string CSocket = "c_socket";
+    private const string CSetOption = "c_set_option";
+    private const string CBind = "c_bind";
+    private const string CListen = "c_listen";
+    private const string CSocketName = "c_socket_name";
+    private const string CAccept = "c_accept";
+    private const string SetOption = "set_option";
+    private const string SetTimeLimit = "set_time_limit";
 
     /// <summary><c>EINTR</c>: a signal interrupted the call before it did anything.</summary>
     internal const int Interrupted = 4;
@@ -59,6 +67,17 @@ internal sealed partial class LlvmRuntime
 
     /// <summary>The permissions of a new file, <c>0666</c>, from which the system takes those that the user does not want.</summary>
     internal const int NewFileMode = 438;
+
+    /// <summary><c>SOCK_CLOEXEC</c>, and with <c>SOCK_STREAM</c>.</summary>
+    internal const int CloseOnExecute = 0x80000;
+    internal const int ClosedSocketType = 0x80001;
+
+    /// <summary><c>SOL_SOCKET</c>, <c>SO_REUSEADDR</c>, <c>SO_RCVTIMEO</c>, <c>SO_SNDTIMEO</c>, <c>ECONNABORTED</c>.</summary>
+    internal const int SocketLevel = 1;
+    internal const int ReuseAddress = 2;
+    internal const int ReceiveTimeLimit = 20;
+    internal const int SendTimeLimit = 21;
+    internal const int ConnectionAborted = 103;
 
     /// <summary><c>LOCK_SH | LOCK_NB</c>.</summary>
     internal const int SharedLock = 5;
@@ -433,6 +452,155 @@ internal sealed partial class LlvmRuntime
               br label %done
             done:
               ret void
+            }
+            """),
+
+        new(CSocket, [], "declare i32 @socket(i32, i32, i32)"),
+        new(CSetOption, [], "declare i32 @setsockopt(i32, i32, i32, ptr, i32)"),
+        new(CBind, [], "declare i32 @bind(i32, ptr, i32)"),
+        new(CListen, [], "declare i32 @listen(i32, i32)"),
+        new(CSocketName, [], "declare i32 @getsockname(i32, ptr, ptr)"),
+        new(CAccept, [], "declare i32 @accept4(i32, ptr, ptr, i32)"),
+
+        // Sets a number, or a time limit in milliseconds as a struct timeval.
+        new(SetOption, [CSetOption], """
+            define internal i32 @safesharp_set_option(i32 %socket, i32 %level, i32 %option, i32 %value) {
+            entry:
+              %number = alloca i32
+              store i32 %value, ptr %number
+              %result = call i32 @setsockopt(i32 %socket, i32 %level, i32 %option, ptr %number, i32 4)
+              ret i32 %result
+            }
+            """),
+        new(SetTimeLimit, [CSetOption], $$"""
+            define internal i32 @safesharp_set_time_limit(i32 %socket, i32 %option, i32 %milliseconds) {
+            entry:
+              %limit = alloca { i64, i64 }
+              %seconds = udiv i32 %milliseconds, 1000
+              %rest = urem i32 %milliseconds, 1000
+              %microseconds = mul i32 %rest, 1000
+              %wide_seconds = zext i32 %seconds to i64
+              %wide_microseconds = zext i32 %microseconds to i64
+              store i64 %wide_seconds, ptr %limit
+              %second = getelementptr { i64, i64 }, ptr %limit, i32 0, i32 1
+              store i64 %wide_microseconds, ptr %second
+              %result = call i32 @setsockopt(i32 %socket, i32 {{SocketLevel}}, i32 %option, ptr %limit, i32 16)
+              ret i32 %result
+            }
+            """),
+
+        // ADR-0037. As .NET, the port can be one that connections used shortly before. The time limit for receiving is the one of
+        // accept, too.
+        new(Listen, [LocalAddress, SetOption, SetTimeLimit, CSocket, CBind, CListen, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+            define internal i64 @safesharp_listen(i32 %port, i32 %milliseconds) {
+            entry:
+              %address = alloca {{SocketAddress}}
+              call void @safesharp_local_address(ptr %address, i32 %port)
+              %socket = call i32 @socket(i32 {{InternetFamily}}, i32 {{ClosedSocketType}}, i32 {{TcpProtocol}})
+              %created = icmp sge i32 %socket, 0
+              br i1 %created, label %reuse, label %not_created
+            not_created:
+              %socket_error = call i32 @safesharp_error_number()
+              br label %failed
+            reuse:
+              %reused = call i32 @safesharp_set_option(i32 %socket, i32 {{SocketLevel}}, i32 {{ReuseAddress}}, i32 1)
+              %reuse_set = icmp eq i32 %reused, 0
+              br i1 %reuse_set, label %limit, label %refused
+            limit:
+              %limited = call i32 @safesharp_set_time_limit(i32 %socket, i32 {{ReceiveTimeLimit}}, i32 %milliseconds)
+              %limit_set = icmp eq i32 %limited, 0
+              br i1 %limit_set, label %bind, label %refused
+            bind:
+              %bound = call i32 @bind(i32 %socket, ptr %address, i32 16)
+              %is_bound = icmp eq i32 %bound, 0
+              br i1 %is_bound, label %listen, label %refused
+            listen:
+              %listening = call i32 @listen(i32 %socket, i32 {{int.MaxValue}})
+              %is_listening = icmp eq i32 %listening, 0
+              br i1 %is_listening, label %done, label %refused
+            refused:
+              %refusal = call i32 @safesharp_error_number()
+              %closed = call i32 @close(i32 %socket)
+              br label %failed
+            failed:
+              %code = phi i32 [ %socket_error, %not_created ], [ %refusal, %refused ]
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              %wide = sext i32 %socket to i64
+              %handle = add i64 %wide, 1
+              ret i64 %handle
+            }
+            """),
+        new(LocalPort, [SwapPort, CSocketName, ErrorNumber], $$"""
+            define internal i64 @safesharp_local_port(i64 %handle) {
+            entry:
+              %address = alloca {{SocketAddress}}
+              %size = alloca i32
+              store {{SocketAddress}} zeroinitializer, ptr %address
+              store i32 16, ptr %size
+              %position = sub i64 %handle, 1
+              %socket = trunc i64 %position to i32
+              %named = call i32 @getsockname(i32 %socket, ptr %address, ptr %size)
+              %succeeded = icmp eq i32 %named, 0
+              br i1 %succeeded, label %done, label %failed
+            failed:
+              %code = call i32 @safesharp_error_number()
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              %port_address = getelementptr {{SocketAddress}}, ptr %address, i32 0, i32 1
+              %swapped = load i16, ptr %port_address
+              %port = call i16 @safesharp_swap_port(i16 %swapped)
+              %wide = zext i16 %port to i64
+              ret i64 %wide
+            }
+            """),
+
+        // A connection that has already ended is not one, so this waits for the next.
+        new(Accept, [SetOption, SetTimeLimit, CAccept, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+            define internal i64 @safesharp_accept(i64 %handle, i32 %milliseconds) {
+            entry:
+              %position = sub i64 %handle, 1
+              %listener = trunc i64 %position to i32
+              br label %accept
+            accept:
+              %socket = call i32 @accept4(i32 %listener, ptr null, ptr null, i32 {{CloseOnExecute}})
+              %accepted = icmp sge i32 %socket, 0
+              br i1 %accepted, label %send_at_once, label %error
+            error:
+              %accept_error = call i32 @safesharp_error_number()
+              %interrupted = icmp eq i32 %accept_error, {{Interrupted}}
+              %aborted = icmp eq i32 %accept_error, {{ConnectionAborted}}
+              %again = or i1 %interrupted, %aborted
+              br i1 %again, label %accept, label %failed
+            send_at_once:
+              %no_delay = call i32 @safesharp_set_option(i32 %socket, i32 {{TcpProtocol}}, i32 {{NoDelay}}, i32 1)
+              %no_delay_set = icmp eq i32 %no_delay, 0
+              br i1 %no_delay_set, label %receive_limit, label %refused
+            receive_limit:
+              %receiving = call i32 @safesharp_set_time_limit(i32 %socket, i32 {{ReceiveTimeLimit}}, i32 %milliseconds)
+              %receiving_set = icmp eq i32 %receiving, 0
+              br i1 %receiving_set, label %send_limit, label %refused
+            send_limit:
+              %sending = call i32 @safesharp_set_time_limit(i32 %socket, i32 {{SendTimeLimit}}, i32 %milliseconds)
+              %sending_set = icmp eq i32 %sending, 0
+              br i1 %sending_set, label %done, label %refused
+            refused:
+              %refusal = call i32 @safesharp_error_number()
+              %closed = call i32 @close(i32 %socket)
+              br label %failed
+            failed:
+              %code = phi i32 [ %accept_error, %error ], [ %refusal, %refused ]
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              %wide = sext i32 %socket to i64
+              %connection = add i64 %wide, 1
+              ret i64 %connection
             }
             """),
 

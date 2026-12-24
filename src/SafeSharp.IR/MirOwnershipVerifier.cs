@@ -275,6 +275,13 @@ internal sealed class MirOwnershipVerifier
             case MirRvalue.Unwrap unwrap:
                 Consume(unwrap.Source, "move from");
                 break;
+            case MirRvalue.SystemCall call:
+                foreach (var argument in call.Arguments)
+                {
+                    Visit(argument);
+                }
+
+                break;
             case MirRvalue.OpenFile open:
                 Read(open.Path, "read of");
                 break;

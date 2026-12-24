@@ -222,6 +222,13 @@ CI run 51558677723 passed on both hosts. Linux: 1,443 unit tests passed; 2,503 i
 - Checks on Linux: 314 paths, 300 of them random, with the same output and the same files as on .NET at -O0 and -O3, and no error or open file under valgrind; `FileTests` with every way out of a block 6,000 times; 27 ways to misuse a resource; hand-written MIR for each rule. The tests ran as root, so a file without permission was not tested.
 - Not yet: the independent review. Windows only runs in CI.
 
+## WP-21: sockets (ADR-0037)
+- `Listener` and `Connection` are resources like files, so MIR needed only one more operation, for calls of the system that take and give numbers.
+- Everything has a time limit, and a listener only listens on 127.0.0.1.
+- .NET's `Listener` of WP-19 could block without a limit if another thread took the connection between `Poll` and `Accept`. It does not block any more.
+- `SocketTests`: one client against .NET and native programs at -O0 and -O3, with connections that end at once, stay silent, send one byte at a time, are reset, or do not read, and 5 MB in both directions. valgrind reports nothing for a program with most of these connections.
+- LLVM now verifies and compiles the whole runtime of both targets on each host. Sockets on Windows only run in CI.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

@@ -204,7 +204,7 @@ internal sealed class StandardLibrary
 
     /// <summary>What the compiler does instead of calling a method of the library itself, or null.</summary>
     public static PlatformMethod? FindIntrinsic(IMethodSymbol method) =>
-        Contains(method) && (method.ContainingType.Name is "Values" or "Input" or "Files" || method is { Name: "Seed", ContainingType.Name: "TextHash" })
+        Contains(method) && (method.ContainingType.Name is "Values" or "Input" or "Files" or "Network" || method is { Name: "Seed", ContainingType.Name: "TextHash" })
             ? Enum.Parse<PlatformMethod>(method.Name)
             : null;
 

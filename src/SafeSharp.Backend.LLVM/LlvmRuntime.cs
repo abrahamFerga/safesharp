@@ -57,6 +57,23 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
     public const string ReadFile = "read_file";
     public const string WriteFile = "write_file";
     public const string CloseFile = "close_file";
+    public const string Listen = "listen";
+    public const string LocalPort = "local_port";
+    public const string Accept = "accept";
+
+    /// <summary><c>struct sockaddr_in</c>: family, port and address in the byte order of the network, and eight bytes of zero.</summary>
+    internal const string SocketAddress = "{ i16, i16, i32, i64 }";
+
+    /// <summary><c>AF_INET</c>, <c>SOCK_STREAM</c>, <c>IPPROTO_TCP</c>, <c>TCP_NODELAY</c>: the same on both systems.</summary>
+    internal const int InternetFamily = 2;
+    internal const int StreamSocket = 1;
+    internal const int TcpProtocol = 6;
+    internal const int NoDelay = 1;
+
+    /// <summary>The bytes 127, 0, 0, 1 in memory.</summary>
+    internal const int ThisComputer = 0x0100007F;
+    private const string SwapPort = "swap_port";
+    private const string LocalAddress = "local_address";
     private const string CheckPath = "check_path";
     private const string InvalidPath = "invalid_path";
     private const string CRandom = "c_random";
@@ -132,6 +149,28 @@ internal sealed partial class LlvmRuntime(NativeTarget target)
         Message("no_result_error", "result has no error"),
         Message("no_option_value", "option has no value"),
         Message("unmatched_value", "unmatched value"),
+
+        // ADR-0037: the network has the high byte of a port first.
+        new(SwapPort, [], """
+            define internal i16 @safesharp_swap_port(i16 %port) {
+            entry:
+              %high = lshr i16 %port, 8
+              %low = shl i16 %port, 8
+              %swapped = or i16 %high, %low
+              ret i16 %swapped
+            }
+            """),
+        new(LocalAddress, [SwapPort], $$"""
+            define internal void @safesharp_local_address(ptr %address, i32 %port) {
+            entry:
+              store {{SocketAddress}} { i16 {{InternetFamily}}, i16 0, i32 {{ThisComputer}}, i64 0 }, ptr %address
+              %short = trunc i32 %port to i16
+              %swapped = call i16 @safesharp_swap_port(i16 %short)
+              %port_address = getelementptr {{SocketAddress}}, ptr %address, i32 0, i32 1
+              store i16 %swapped, ptr %port_address
+              ret void
+            }
+            """),
 
         // ADR-0036: the system reads a path up to its zero, so the library must have put one there. Two bytes, for a character
         // of Windows.

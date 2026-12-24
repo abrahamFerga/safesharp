@@ -1002,6 +1002,18 @@ public static class LlvmEmitter
                 case MirRvalue.Convert convert:
                     return EmitConversion(Load(convert.Operand), TypeOf(convert.Operand), convert.Type);
 
+                case MirRvalue.SystemCall call:
+                    return CallRuntime(
+                        "i64",
+                        call.Function switch
+                        {
+                            MirSystemFunction.Listen => LlvmRuntime.Listen,
+                            MirSystemFunction.LocalPort => LlvmRuntime.LocalPort,
+                            MirSystemFunction.Accept => LlvmRuntime.Accept,
+                            _ => throw new InvalidOperationException($"Unknown system function {call.Function}."),
+                        },
+                        string.Join(", ", call.Arguments.Select(a => $"{module.TypeName(TypeOf(a))} {Load(a)}")));
+
                 case MirRvalue.OpenFile open:
                     return CallRuntime("i64", LlvmRuntime.OpenFile, $"{LlvmRuntime.ArrayType} {Load(open.Path)}, i1 {(open.IsNew ? "true" : "false")}");
 

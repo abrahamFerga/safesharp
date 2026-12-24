@@ -709,6 +709,27 @@ public static class MirVerifier
                 case MirRvalue.RandomSeed:
                     return MirType.UInt64;
 
+                case MirRvalue.SystemCall call:
+                    MirType[]? expected = call.Function switch
+                    {
+                        MirSystemFunction.Listen => [MirType.Int32, MirType.Int32],
+                        MirSystemFunction.LocalPort => [MirType.Int64],
+                        MirSystemFunction.Accept => [MirType.Int64, MirType.Int32],
+                        _ => null,
+                    };
+                    if (expected is null || call.Arguments.IsDefault || call.Arguments.Length != expected.Length)
+                    {
+                        Errors.Add($"{where}: unknown system function {call.Function}, or a wrong number of arguments");
+                        return null;
+                    }
+
+                    for (int i = 0; i < expected.Length; i++)
+                    {
+                        Expect(where, $"argument {i + 1} of {call.Function}", expected[i], TypeOf(method, where, call.Arguments[i], Use.Read));
+                    }
+
+                    return MirType.Int64;
+
                 case MirRvalue.OpenFile open:
                     Expect(where, "path of a file", MirType.Array(MirType.Byte), TypeOf(method, where, open.Path));
                     return MirType.Int64;
@@ -1080,6 +1101,7 @@ public static class MirVerifier
                 MirRvalue.Take take => Read(take.Place),
                 MirRvalue.IsNull test => Read(test.Place),
                 MirRvalue.OpenFile open => Read(open.Path),
+                MirRvalue.SystemCall call => ReadAll(call.Arguments),
                 MirRvalue.Transfer transfer => ReadAll([transfer.Handle, transfer.Start, transfer.Count]).Concat(Read(transfer.Buffer)),
                 MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.LendNull => [],
                 _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),

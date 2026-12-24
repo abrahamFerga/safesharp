@@ -265,6 +265,13 @@ public static class BorrowAnalysis
                 case MirRvalue.Unwrap unwrap:
                     Move(new Place(unwrap.Source), span);
                     break;
+                case MirRvalue.SystemCall call:
+                    foreach (var argument in call.Arguments)
+                    {
+                        Read(argument, span);
+                    }
+
+                    break;
                 case MirRvalue.OpenFile open:
                     Read(open.Path, span);
                     break;

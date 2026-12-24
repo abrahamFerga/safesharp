@@ -56,6 +56,7 @@ internal static class MirFacts
         MirRvalue.Take take => [take.Place],
         MirRvalue.IsNull test => [test.Place],
         MirRvalue.OpenFile open => [open.Path],
+        MirRvalue.SystemCall call => PlacesOf(call.Arguments),
         MirRvalue.Transfer transfer => PlacesOf([transfer.Handle, transfer.Start, transfer.Count]).Append(transfer.Buffer),
         MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull => [],
         _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),

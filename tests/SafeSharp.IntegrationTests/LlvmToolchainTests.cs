@@ -62,6 +62,31 @@ public class LlvmToolchainTests
         Assert.Contains($"target datalayout = \"{target.DataLayout}\"", result.StandardOutput);
     }
 
+    /// <summary>All functions of the runtime of both targets, so that a host also finds what is wrong in the one of the other.</summary>
+    [Theory]
+    [InlineData(NativeTarget.WindowsX64)]
+    [InlineData(NativeTarget.LinuxX64)]
+    public void The_host_tools_verify_and_compile_the_whole_runtime_of_each_target(NativeTarget target)
+    {
+        var runtime = new LlvmRuntime(target);
+        foreach (string name in LlvmRuntime.Names(target))
+        {
+            runtime.Use(name);
+        }
+
+        var text = new System.Text.StringBuilder($"target datalayout = \"{target.DataLayout}\"\ntarget triple = \"{target.Triple}\"\n");
+        runtime.Emit(text);
+        using var directory = new TempDirectory();
+        string module = directory.Write("p.ll", text.ToString());
+
+        // The functions are internal and nobody calls them, but llc compiles them all the same.
+        foreach (string level in new[] { "-O0", "-O3" })
+        {
+            var result = Tool(Toolchain.Llc, level, "-filetype=obj", "-relocation-model=pic", module, "-o", directory.PathOf("p.o"));
+            Assert.True(result.Succeeded, result.AllOutput);
+        }
+    }
+
     /// <summary>
     /// The modules of both targets for examples/m1/Return42.cs pass the verifier of the host's opt, and its llc turns them
     /// into objects of the target: COFF for Windows, ELF for Linux. Linking needs the target's own system.

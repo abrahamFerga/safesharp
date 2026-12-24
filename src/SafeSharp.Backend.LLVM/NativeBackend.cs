@@ -93,6 +93,7 @@ public sealed class NativeBackend(NativeToolchain toolchain)
                     .. toolchain.LibraryDirectories.Select(d => $"/LIBPATH:{d}"),
                     objectFile,
                     toolchain.RuntimeLibrary!,
+                    "ws2_32.lib", // Sockets, see ADR-0037. Of the Windows SDK, in one of the directories above.
                 ]);
         }
 

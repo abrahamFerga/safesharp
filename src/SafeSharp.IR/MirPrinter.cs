@@ -104,6 +104,7 @@ public static class MirPrinter
         MirRvalue.LengthOf l => $"length {l.Place}",
         MirRvalue.Convert c => $"convert {Format(program, c.Operand)} to {TypeName(program.Classes, c.Type)}",
         MirRvalue.RandomSeed => "random seed",
+        MirRvalue.SystemCall c => $"system {c.Function}({string.Join(", ", c.Arguments.Select(a => Format(program, a)))})",
         MirRvalue.OpenFile o => $"open {(o.IsNew ? "new " : "")}file {o.Path}",
         MirRvalue.Transfer t => $"{(t.IsWrite ? "write" : "read")} {t.Buffer} at {Format(program, t.Start)} length {Format(program, t.Count)} with {Format(program, t.Handle)}",
         MirRvalue.ReadInput read => read.IsPeek ? "peek input" : "read input",

@@ -659,6 +659,12 @@ public class LinuxRuntimeTests
             ["declare i32 @close(i32)"] = "int (*const c_close)(int) = close;",
             ["declare i32 @flock(i32, i32)"] = "int (*const c_flock)(int, int) = flock;",
             ["declare i32 @ftruncate(i32, i64)"] = "int (*const c_ftruncate)(int, long) = ftruncate;",
+            ["declare i32 @socket(i32, i32, i32)"] = "int (*const c_socket)(int, int, int) = socket;",
+            ["declare i32 @setsockopt(i32, i32, i32, ptr, i32)"] = "int (*const c_setsockopt)(int, int, int, const void *, unsigned int) = setsockopt;",
+            ["declare i32 @bind(i32, ptr, i32)"] = "int (*const c_bind)(int, const struct sockaddr *, unsigned int) = bind;",
+            ["declare i32 @listen(i32, i32)"] = "int (*const c_listen)(int, int) = listen;",
+            ["declare i32 @getsockname(i32, ptr, ptr)"] = "int (*const c_getsockname)(int, struct sockaddr *restrict, unsigned int *restrict) = getsockname;",
+            ["declare i32 @accept4(i32, ptr, ptr, i32)"] = "int (*const c_accept4)(void) = check_accept4;",
             ["declare ptr @signal(i32, ptr)"] = "void (*(*const c_signal)(int, void (*)(int)))(int) = signal;",
             ["declare ptr @__errno_location()"] = "int *(*const c_errno_location)(void) = __errno_location;",
             ["declare i32 @poll(ptr, i64, i32)"] = "int (*const c_poll)(struct pollfd *, unsigned long, int) = poll;",
@@ -689,14 +695,19 @@ public class LinuxRuntimeTests
             #include <fcntl.h>
             #include <malloc.h>
             #include <poll.h>
+            #include <netinet/in.h>
+            #include <netinet/tcp.h>
             #include <pthread.h>
             #include <signal.h>
             #include <stddef.h>
             #include <stdlib.h>
             #include <sys/file.h>
             #include <sys/random.h>
+            #include <sys/socket.h>
+            #include <sys/time.h>
             #include <unistd.h>
 
+            int check_accept4(void);
             {{string.Join("\n", functions.Values.Select(f => "static " + f))}}
 
             _Static_assert(EINTR == {{LlvmRuntime.Interrupted}}, "EINTR");
@@ -706,6 +717,14 @@ public class LinuxRuntimeTests
             _Static_assert((O_WRONLY | O_CREAT | O_CLOEXEC) == {{LlvmRuntime.OpenNew}}, "O_WRONLY");
             _Static_assert(0666 == {{LlvmRuntime.NewFileMode}} && (LOCK_SH | LOCK_NB) == {{LlvmRuntime.SharedLock}}, "LOCK_SH");
             _Static_assert(ENOENT == 2 && ENOTDIR == 20 && EPERM == 1 && EBADF == 9 && EACCES == 13 && ECONNRESET == 104, "SafeSharp.Library.Paths");
+            _Static_assert(AF_INET == {{LlvmRuntime.InternetFamily}} && SOCK_STREAM == {{LlvmRuntime.StreamSocket}} && IPPROTO_TCP == {{LlvmRuntime.TcpProtocol}} && TCP_NODELAY == {{LlvmRuntime.NoDelay}}, "TCP");
+            _Static_assert(SOCK_CLOEXEC == {{LlvmRuntime.CloseOnExecute}} && (SOCK_STREAM | SOCK_CLOEXEC) == {{LlvmRuntime.ClosedSocketType}}, "SOCK_CLOEXEC");
+            _Static_assert(SOL_SOCKET == {{LlvmRuntime.SocketLevel}} && SO_REUSEADDR == {{LlvmRuntime.ReuseAddress}}, "SO_REUSEADDR");
+            _Static_assert(SO_RCVTIMEO == {{LlvmRuntime.ReceiveTimeLimit}} && SO_SNDTIMEO == {{LlvmRuntime.SendTimeLimit}}, "SO_RCVTIMEO");
+            _Static_assert(ECONNABORTED == {{LlvmRuntime.ConnectionAborted}} && EADDRINUSE == 98 && ETIMEDOUT == 110 && ENOTCONN == 107, "SafeSharp.Library.SocketErrors");
+            _Static_assert(sizeof(struct timeval) == 16 && offsetof(struct timeval, tv_usec) == 8, "struct timeval");
+            _Static_assert(sizeof(struct sockaddr_in) == 16 && offsetof(struct sockaddr_in, sin_port) == 2 && offsetof(struct sockaddr_in, sin_addr) == 4, "struct sockaddr_in");
+            _Static_assert(INADDR_LOOPBACK == 0x7F000001 && {{LlvmRuntime.ThisComputer}} == 0x0100007F, "INADDR_LOOPBACK");
             _Static_assert(POLLOUT == {{LlvmRuntime.PollOutput}}, "POLLOUT");
             _Static_assert(SIGPIPE == {{LlvmRuntime.BrokenPipeSignal}}, "SIGPIPE");
             _Static_assert(EPIPE == {{LlvmRuntime.BrokenPipe}}, "EPIPE");
@@ -725,11 +744,28 @@ public class LinuxRuntimeTests
                 (void)c_calloc; (void)c_free; (void)c_exit; (void)c_write; (void)c_read; (void)c_signal; (void)c_errno_location; (void)c_poll;
                 (void)c_mallopt; (void)c_getrandom; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
                 (void)c_open; (void)c_close; (void)c_flock; (void)c_ftruncate;
-                return SIG_IGN == (void (*)(int)){{LlvmRuntime.IgnoreSignal}} ? 0 : 1;
+                (void)c_socket; (void)c_setsockopt; (void)c_bind; (void)c_listen; (void)c_getsockname;
+                return c_accept4() == 0 && SIG_IGN == (void (*)(int)){{LlvmRuntime.IgnoreSignal}} ? 0 : 1;
             }
 
             """);
-        string program = Gcc(directory, ["-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", directory.PathOf("abi"), code]);
+
+        // Only declared for programs that ask for GNU extensions, which change the other headers.
+        string accept = directory.Write("accept.c", """
+            #define _GNU_SOURCE
+            #include <sys/socket.h>
+
+            _Static_assert(sizeof(__SOCKADDR_ARG) == sizeof(void *), "one pointer of several types");
+            int check_accept4(void);
+
+            int check_accept4(void)
+            {
+                int (*const c_accept4)(int, __SOCKADDR_ARG, unsigned int *restrict, int) = accept4;
+                return c_accept4 == 0;
+            }
+
+            """);
+        string program = Gcc(directory, ["-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", directory.PathOf("abi"), code, accept]);
 
         Assert.Equal((0, "", ""), RunNative(program));
     }

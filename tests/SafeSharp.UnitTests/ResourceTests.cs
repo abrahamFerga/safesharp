@@ -93,6 +93,13 @@ public class ResourceTests
         Check("number of bytes", [Bytes], Array(1), Assign(0, read with { Count = wide }), Drop(1));
         Check("buffer", [MirType.Array(MirType.SByte)], Assign(1, new MirRvalue.AllocateArray(MirType.SByte, one)), Assign(0, read), Drop(1));
 
+        Check(null, [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Accept, [wide, one])));
+        Check("argument 1 of Accept", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Accept, [one, one])));
+        Check("argument 2 of Listen", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Listen, [one, wide])));
+        Check("a wrong number of arguments", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.LocalPort, [wide, wide])));
+        Check("unknown system function", [MirType.Int64], Assign(1, new MirRvalue.SystemCall((MirSystemFunction)9, [wide])));
+        Check("assignment", [MirType.Int32], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.LocalPort, [wide])));
+
         var shared = MirType.Reference(Bytes, isExclusive: false);
         var exclusive = MirType.Reference(Bytes, isExclusive: true);
         Check(null, [Bytes, shared], Array(1), Borrow(2, 1, false), Assign(0, read with { IsWrite = true }), End(2), Drop(1));

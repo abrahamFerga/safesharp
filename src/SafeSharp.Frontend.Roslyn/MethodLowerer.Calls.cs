@@ -406,6 +406,11 @@ internal sealed partial class MethodLowerer
             case PlatformMethod.OpenFile when LowerValue(invocation.Arguments[1].Value) is MirOperand.ConstBool { Value: var isNew }:
                 return Evaluate(MirType.Int64, new MirRvalue.OpenFile(LowerElements(invocation.Arguments[0].Value), isNew));
 
+            case PlatformMethod.Listen or PlatformMethod.LocalPort or PlatformMethod.Accept:
+                return Evaluate(MirType.Int64, new MirRvalue.SystemCall(
+                    Enum.Parse<MirSystemFunction>($"{method}"),
+                    [.. invocation.Arguments.Select(a => LowerValue(a.Value))]));
+
             case PlatformMethod.ReadFile or PlatformMethod.WriteFile:
                 var handle = LowerValue(invocation.Arguments[0].Value);
                 var buffer = LowerElements(invocation.Arguments[1].Value);

@@ -19,13 +19,16 @@ public sealed class Listener : IDisposable
     public int Port => ((IPEndPoint)_socket.LocalEndPoint!).Port;
 
     /// <param name="port">0 for any that is free.</param>
-    /// <param name="timeout">How many milliseconds its connections, and it itself, wait for the other side.</param>
+    /// <param name="timeout">How many milliseconds its connections, and it itself, wait for the other side. At least 1.</param>
     public static Listener? Open(int port, int timeout, out IoError error)
     {
+        var address = new IPEndPoint(IPAddress.Loopback, port); // Checks the port.
+        ArgumentOutOfRangeException.ThrowIfLessThan(timeout, 1);
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         try
         {
-            socket.Bind(new IPEndPoint(IPAddress.Loopback, port));
+            socket.Blocking = false; // Another thread can take a connection between Poll and Accept.
+            socket.Bind(address);
             socket.Listen();
             error = IoError.None;
             return new Listener(socket, timeout);
@@ -43,13 +46,25 @@ public sealed class Listener : IDisposable
     {
         try
         {
-            if (!_socket.Poll(TimeSpan.FromMilliseconds(_timeout), SelectMode.SelectRead))
+            Socket? socket = null;
+            while (socket is null)
             {
-                error = IoError.TimedOut;
-                return null;
+                if (!_socket.Poll(TimeSpan.FromMilliseconds(_timeout), SelectMode.SelectRead))
+                {
+                    error = IoError.TimedOut;
+                    return null;
+                }
+
+                try
+                {
+                    socket = _socket.Accept();
+                }
+                catch (SocketException exception) when (exception.SocketErrorCode is SocketError.WouldBlock or SocketError.ConnectionReset or SocketError.ConnectionAborted)
+                {
+                }
             }
 
-            var socket = _socket.Accept();
+            socket.Blocking = true;
             socket.NoDelay = true;
             socket.ReceiveTimeout = _timeout;
             socket.SendTimeout = _timeout;
@@ -76,10 +91,11 @@ public sealed class Connection : IDisposable
     /// <summary>Waits for at least one byte. Returns how many there were, and 0 at the end or after an error.</summary>
     public int Read(ref byte[] buffer, int start, int count, out IoError error)
     {
+        var part = buffer.AsSpan(start, count);
         try
         {
             error = IoError.None;
-            return _socket.Receive(buffer.AsSpan(start, count));
+            return part.IsEmpty ? 0 : _socket.Receive(part);
         }
         catch (SocketException exception)
         {

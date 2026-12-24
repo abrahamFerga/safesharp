@@ -48,6 +48,15 @@ internal enum PlatformMethod
 
     /// <inheritdoc cref="OpenFile"/>
     WriteFile,
+
+    /// <summary>Only for the library itself, see <c>SafeSharp.Library.Network</c>.</summary>
+    Listen,
+
+    /// <inheritdoc cref="Listen"/>
+    LocalPort,
+
+    /// <inheritdoc cref="Listen"/>
+    Accept,
 }
 
 /// <summary>

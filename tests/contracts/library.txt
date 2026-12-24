@@ -1,3 +1,18 @@
+class SafeSharp.Connection
+
+  Connection(long handle)
+
+  int Read(ref byte[] buffer, int start, int count, out SafeSharp.IoError error)
+    does not change its object
+    borrows 'buffer' exclusively
+
+  bool Write(in byte[] buffer, int start, int count, out SafeSharp.IoError error)
+    does not change its object
+    borrows 'buffer' shared
+
+  void Dispose()
+    does not change its object
+
 class System.Console
 
   static string? ReadLine()
@@ -496,6 +511,23 @@ class System.Collections.Generic.List<T>
       changes its object
       can replace or take out: T?[]
 
+class SafeSharp.Listener
+
+  Listener(long handle, int timeout)
+
+  int Port { get; }
+    does not change its object
+
+  static SafeSharp.Listener? Open(int port, int timeout, out SafeSharp.IoError error)
+    gives its result away
+
+  SafeSharp.Connection? Accept(out SafeSharp.IoError error)
+    does not change its object
+    gives its result away
+
+  void Dispose()
+    does not change its object
+
 class System.Math
 
   static sbyte Abs(sbyte value)
@@ -589,6 +621,14 @@ class System.Math
   static double Ceiling(double a)
 
   static double Round(double a)
+
+class SafeSharp.Library.Network
+
+  static long Listen(int port, int timeout)
+
+  static long LocalPort(long listener)
+
+  static long Accept(long listener, int timeout)
 
 readonly struct SafeSharp.Ok<T> where T : unmanaged
 
@@ -720,6 +760,10 @@ class SafeSharp.Library.Slot
       can replace or take out: T
       gives its result away
     if T is a value: nothing
+
+class SafeSharp.Library.SocketErrors
+
+  static SafeSharp.IoError Of(long code)
 
 readonly struct SafeSharp.Some<T> where T : unmanaged
 
