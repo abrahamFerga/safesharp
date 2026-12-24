@@ -1,0 +1,395 @@
+diff --git JsonFormat/JsonError.cs JsonFormat/JsonError.cs
+index fb6e5c4..b20b108 100644
+--- JsonFormat/JsonError.cs
++++ JsonFormat/JsonError.cs
+@@ -46,23 +46,45 @@ internal readonly struct JsonError
+ 
+     public Position Position { get; }
+ 
+-    public string Message => Kind switch
++    public string Message
+     {
+-        JsonErrorKind.UnexpectedEnd => "the input ends too early",
+-        JsonErrorKind.UnexpectedCharacter => "this character can only be inside a string",
+-        JsonErrorKind.UnknownWord => "only true, false and null can be written without quotes",
+-        JsonErrorKind.UnterminatedString => "this string has no closing quote on its line",
+-        JsonErrorKind.ControlCharacter => "a control character in a string must be written as an escape sequence",
+-        JsonErrorKind.InvalidEscape => "this is not a valid escape sequence",
+-        JsonErrorKind.LeadingZero => "a number cannot start with an extra 0",
+-        JsonErrorKind.ExpectedDigit => "a digit is expected here",
+-        JsonErrorKind.ExpectedValue => "a value is expected here",
+-        JsonErrorKind.ExpectedName => "a name in double quotes is expected here",
+-        JsonErrorKind.ExpectedColon => "':' is expected here",
+-        JsonErrorKind.ExpectedCommaOrBracket => "',' or ']' is expected here",
+-        JsonErrorKind.ExpectedCommaOrBrace => "',' or '}' is expected here",
+-        JsonErrorKind.ExpectedEnd => "the input must end after the first value",
+-        JsonErrorKind.TooDeep => $"arrays and objects can be nested {Parser.MaxDepth} levels deep at most",
+-        _ => "no error",
+-    };
++        get
++        {
++            switch (Kind)
++            {
++                case JsonErrorKind.UnexpectedEnd:
++                    return "the input ends too early";
++                case JsonErrorKind.UnexpectedCharacter:
++                    return "this character can only be inside a string";
++                case JsonErrorKind.UnknownWord:
++                    return "only true, false and null can be written without quotes";
++                case JsonErrorKind.UnterminatedString:
++                    return "this string has no closing quote on its line";
++                case JsonErrorKind.ControlCharacter:
++                    return "a control character in a string must be written as an escape sequence";
++                case JsonErrorKind.InvalidEscape:
++                    return "this is not a valid escape sequence";
++                case JsonErrorKind.LeadingZero:
++                    return "a number cannot start with an extra 0";
++                case JsonErrorKind.ExpectedDigit:
++                    return "a digit is expected here";
++                case JsonErrorKind.ExpectedValue:
++                    return "a value is expected here";
++                case JsonErrorKind.ExpectedName:
++                    return "a name in double quotes is expected here";
++                case JsonErrorKind.ExpectedColon:
++                    return "':' is expected here";
++                case JsonErrorKind.ExpectedCommaOrBracket:
++                    return "',' or ']' is expected here";
++                case JsonErrorKind.ExpectedCommaOrBrace:
++                    return "',' or '}' is expected here";
++                case JsonErrorKind.ExpectedEnd:
++                    return "the input must end after the first value";
++                case JsonErrorKind.TooDeep:
++                    return "arrays and objects can be nested 512 levels deep at most";
++                default:
++                    return "no error";
++            }
++        }
++    }
+ }
+diff --git JsonFormat/JsonValue.cs JsonFormat/JsonValue.cs
+index 0df8a6d..0f6cfee 100644
+--- JsonFormat/JsonValue.cs
++++ JsonFormat/JsonValue.cs
+@@ -21,7 +21,7 @@ internal sealed class JsonValue
+     }
+ 
+     // A string with its quotes and escape sequences, a number, true, false or null.
+-    public string? Text { get; }
++    public string Text { get; } = "";
+ 
+     public List<JsonValue>? Items { get; }
+ 
+diff --git JsonFormat/Lexer.cs JsonFormat/Lexer.cs
+index f940638..7522924 100644
+--- JsonFormat/Lexer.cs
++++ JsonFormat/Lexer.cs
+@@ -42,10 +42,10 @@ internal sealed class Lexer
+ 
+     public Lexer()
+     {
+-        _line = Console.ReadLine() ?? "";
++        _line = Text.ReadLine(out bool _);
+         if (_line.Length > 0 && _line[0] == '\uFEFF')
+         {
+-            _line = _line.Substring(1); // The byte order mark that some editors write.
++            _line = Text.Cut(_line, 1, _line.Length - 1); // The byte order mark that some editors write.
+         }
+     }
+ 
+@@ -56,25 +56,27 @@ internal sealed class Lexer
+             return EndToken(TokenKind.End, _index);
+         }
+ 
+-        return _line[_index] switch
++        char c = _line[_index];
++        switch (c)
+         {
+-            '{' => EndToken(TokenKind.OpenBrace, _index + 1),
+-            '}' => EndToken(TokenKind.CloseBrace, _index + 1),
+-            '[' => EndToken(TokenKind.OpenBracket, _index + 1),
+-            ']' => EndToken(TokenKind.CloseBracket, _index + 1),
+-            ':' => EndToken(TokenKind.Colon, _index + 1),
+-            ',' => EndToken(TokenKind.Comma, _index + 1),
+-            '"' => ReadString(),
+-            '-' or >= '0' and <= '9' => ReadNumber(),
+-            >= 'a' and <= 'z' or >= 'A' and <= 'Z' => ReadWord(),
+-            _ => Fail(JsonErrorKind.UnexpectedCharacter, _index),
+-        };
++            case '{': return EndToken(TokenKind.OpenBrace, _index + 1);
++            case '}': return EndToken(TokenKind.CloseBrace, _index + 1);
++            case '[': return EndToken(TokenKind.OpenBracket, _index + 1);
++            case ']': return EndToken(TokenKind.CloseBracket, _index + 1);
++            case ':': return EndToken(TokenKind.Colon, _index + 1);
++            case ',': return EndToken(TokenKind.Comma, _index + 1);
++            case '"': return ReadString();
++        }
++
++        if (c == '-' || Text.Within(c, '0', '9')) return ReadNumber();
++        if (Text.Within(c, 'a', 'z') || Text.Within(c, 'A', 'Z')) return ReadWord();
++        return Fail(JsonErrorKind.UnexpectedCharacter, _index);
+     }
+ 
+     // The text of the token that Next returned last.
+     public string TextOf(Token token)
+     {
+-        return _line.Substring(token.Position.Column - 1, token.Length);
++        return Text.Cut(_line, token.Position.Column - 1, token.Length);
+     }
+ 
+     // Returns false at the end of the input. The position is then behind the last character of the last line.
+@@ -82,7 +84,7 @@ internal sealed class Lexer
+     {
+         while (true)
+         {
+-            while (_index < _line.Length && _line[_index] is ' ' or '\t')
++            while (_index < _line.Length && (_line[_index] == ' ' || _line[_index] == '\t'))
+             {
+                 _index++;
+             }
+@@ -92,8 +94,8 @@ internal sealed class Lexer
+                 return true;
+             }
+ 
+-            string? next = Console.ReadLine();
+-            if (next == null)
++            string next = Text.ReadLine(out bool hasLine);
++            if (!hasLine)
+             {
+                 return false;
+             }
+@@ -143,25 +145,25 @@ internal sealed class Lexer
+     private Option<int> EscapeLength(int start)
+     {
+         char c = At(start + 1);
+-        if (c is '"' or '\\' or '/' or 'b' or 'f' or 'n' or 'r' or 't')
++        if (c == '"' || c == '\\' || c == '/' || c == 'b' || c == 'f' || c == 'n' || c == 'r' || c == 't')
+         {
+-            return new Some<int>(2);
++            return Option<int>.Some(2);
+         }
+ 
+         if (c != 'u')
+         {
+-            return new None();
++            return Option<int>.None();
+         }
+ 
+         for (int i = start + 2; i < start + 6; i++)
+         {
+-            if (At(i) is not (>= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F'))
++            if (!Text.Within(At(i), '0', '9') && !Text.Within(At(i), 'a', 'f') && !Text.Within(At(i), 'A', 'F'))
+             {
+-                return new None();
++                return Option<int>.None();
+             }
+         }
+ 
+-        return new Some<int>(6);
++        return Option<int>.Some(6);
+     }
+ 
+     private Result<Token, JsonError> ReadNumber()
+@@ -188,9 +190,9 @@ internal sealed class Lexer
+             }
+         }
+ 
+-        if (At(end) is 'e' or 'E')
++        if (At(end) == 'e' || At(end) == 'E')
+         {
+-            start = At(end + 1) is '+' or '-' ? end + 2 : end + 1;
++            start = At(end + 1) == '+' || At(end + 1) == '-' ? end + 2 : end + 1;
+             end = SkipDigits(start);
+             if (end == start)
+             {
+@@ -204,19 +206,20 @@ internal sealed class Lexer
+     private Result<Token, JsonError> ReadWord()
+     {
+         int end = _index;
+-        while (At(end) is >= 'a' and <= 'z' or >= 'A' and <= 'Z')
++        while (Text.Within(At(end), 'a', 'z') || Text.Within(At(end), 'A', 'Z'))
+         {
+             end++;
+         }
+ 
+-        return _line.Substring(_index, end - _index) is "true" or "false" or "null"
++        string word = Text.Cut(_line, _index, end - _index);
++        return word == "true" || word == "false" || word == "null"
+             ? EndToken(TokenKind.Word, end)
+             : Fail(JsonErrorKind.UnknownWord, _index);
+     }
+ 
+     private int SkipDigits(int index)
+     {
+-        while (At(index) is >= '0' and <= '9')
++        while (Text.Within(At(index), '0', '9'))
+         {
+             index++;
+         }
+@@ -234,11 +237,11 @@ internal sealed class Lexer
+     {
+         var token = new Token(kind, new Position(_lineNumber, _index + 1), end - _index);
+         _index = end;
+-        return new Ok<Token>(token);
++        return Result<Token, JsonError>.Ok(token);
+     }
+ 
+     private Result<Token, JsonError> Fail(JsonErrorKind kind, int index)
+     {
+-        return new Err<JsonError>(new JsonError(kind, new Position(_lineNumber, index + 1)));
++        return Result<Token, JsonError>.Err(new JsonError(kind, new Position(_lineNumber, index + 1)));
+     }
+ }
+diff --git JsonFormat/Text.cs JsonFormat/Text.cs
+new file mode 100644
+index 0000000..3cb01b5
+--- /dev/null
++++ JsonFormat/Text.cs
+@@ -0,0 +1,57 @@
++using System;
++
++namespace JsonFormat;
++
++internal static class Text
++{
++    // Reads nothing: a string cannot be created at run time yet. The checks do not depend on the characters.
++    public static string ReadLine(out bool hasLine)
++    {
++        hasLine = Console.Read() >= 0;
++        return "";
++    }
++
++    public static string Cut(string text, int start, int length)
++    {
++        return start == 0 && length == text.Length ? text : "";
++    }
++
++    public static bool Within(char c, char first, char last)
++    {
++        return c >= first && c <= last;
++    }
++}
++
++internal sealed class TextBuffer
++{
++    public int Length { get; private set; }
++
++    public TextBuffer Append(string text)
++    {
++        Length += text.Length;
++        return this;
++    }
++
++    public TextBuffer Append(char c)
++    {
++        Length++;
++        return this;
++    }
++
++    public TextBuffer Append(char c, int count)
++    {
++        Length += count;
++        return this;
++    }
++
++    public TextBuffer AppendLine()
++    {
++        Length++;
++        return this;
++    }
++
++    public string ToText()
++    {
++        return "";
++    }
++}
+diff --git JsonFormat/Writer.cs JsonFormat/Writer.cs
+index 1b2a760..96f0e41 100644
+--- JsonFormat/Writer.cs
++++ JsonFormat/Writer.cs
+@@ -1,5 +1,4 @@
+ using System.Collections.Generic;
+-using System.Text;
+ 
+ namespace JsonFormat;
+ 
+@@ -10,11 +9,11 @@ internal sealed class Writer
+     private const int IndentWidth = 2;
+     private const int LineWidth = 80;
+ 
+-    private readonly StringBuilder _output = new();
++    private readonly TextBuffer _output = new();
+     private int _lineStart;
+     private int _depth;
+ 
+-    public string Text => _output.ToString();
++    public string Text => _output.ToText();
+ 
+     public void Write(in JsonValue value)
+     {
+@@ -86,8 +85,8 @@ internal sealed class Writer
+         int width = _output.Length - _lineStart + "[]".Length;
+         for (int i = 0; i < items.Count; i++)
+         {
+-            string? text = items[i].Text;
+-            if (text == null)
++            string text = items[i].Text;
++            if (text == "")
+             {
+                 return false;
+             }
+diff --git SafeSharp.Core/Results.cs SafeSharp.Core/Results.cs
+index 489d96a..3966148 100644
+--- SafeSharp.Core/Results.cs
++++ SafeSharp.Core/Results.cs
+@@ -1,31 +1,27 @@
+-using System;
+-
+ namespace SafeSharp;
+ 
+-// A stand-in for the types that WP-15 adds to SafeSharp.Core: the listing of ADR-0028, section 2, with the failures of
+-// its section 5 written as exceptions. The flagship uses nothing that is not in that listing. WP-15 replaces this project.
+-public readonly struct Ok<T> where T : unmanaged { public Ok(T value) { Value = value; } public T Value { get; } }
+-public readonly struct Err<E> where E : unmanaged { public Err(E error) { Error = error; } public E Error { get; } }
+-
+-public union Result<T, E>(Ok<T>, Err<E>)
+-    where T : unmanaged
+-    where E : unmanaged
++public readonly struct Result<T, E> where T : unmanaged where E : unmanaged
+ {
+-    public bool IsOk => this is Ok<T>;
+-    public bool IsErr => this is Err<E>;
+-
+-    public T Unwrap() => this is Ok<T> ok ? ok.Value : throw new InvalidOperationException("result has no value");
+-    public E UnwrapErr() => this is Err<E> err ? err.Error : throw new InvalidOperationException("result has no error");
++    private readonly bool _isOk;
++    private readonly T _value;
++    private readonly E _error;
++    private Result(bool isOk, T value, E error) { _isOk = isOk; _value = value; _error = error; }
++    public static Result<T, E> Ok(T value) => new Result<T, E>(true, value, default);
++    public static Result<T, E> Err(E error) => new Result<T, E>(false, default, error);
++    public bool IsOk => _isOk;
++    public bool IsErr => !_isOk;
++    public T Unwrap() => _value;
++    public E UnwrapErr() => _error;
+ }
+ 
+-public readonly struct Some<T> where T : unmanaged { public Some(T value) { Value = value; } public T Value { get; } }
+-public readonly struct None { }
+-
+-public union Option<T>(Some<T>, None)
+-    where T : unmanaged
++public readonly struct Option<T> where T : unmanaged
+ {
+-    public bool IsSome => this is Some<T>;
+-    public bool IsNone => this is None;
+-
+-    public T Unwrap() => this is Some<T> some ? some.Value : throw new InvalidOperationException("option has no value");
++    private readonly bool _isSome;
++    private readonly T _value;
++    private Option(bool isSome, T value) { _isSome = isSome; _value = value; }
++    public static Option<T> Some(T value) => new Option<T>(true, value);
++    public static Option<T> None() => new Option<T>(false, default);
++    public bool IsSome => _isSome;
++    public bool IsNone => !_isSome;
++    public T Unwrap() => _value;
+ }

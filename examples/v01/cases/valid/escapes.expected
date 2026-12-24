@@ -1,0 +1,11 @@
+{
+  "quote": "\"",
+  "backslash": "\\",
+  "slash": "\/ and /",
+  "controls": "\b\f\n\r\t",
+  "letter": "\u0041\u00e9",
+  "upper": "\u00E9",
+  "pair": "\uD83D\uDE00",
+  "half": "\ud800",
+  "\u0061": 1
+}

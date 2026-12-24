@@ -1,0 +1,2 @@
+# The bytes of the inputs matter: line ends, byte order marks.
+cases/** -text
