@@ -117,3 +117,6 @@ Answered on 2026-12-23 by [ADR-0029](ADR-0029-decisions-and-direction.md), 2.1 t
 - Whether CI becomes a required check of `main` (branch protection).
 - Whether the laptop should also take LLVM from NuGet, so that both use the same bytes.
 - The time limits, after more runs. On b0590d4 the Linux job took 29 of its 30 minutes, and the Windows job 37 of its 60. In that Linux job, 36 tests waited 60 seconds each for a program that did not end.
+
+## The limit of the Windows job, 2026-12-24
+Raised from 60 to 90 minutes. On f027d16 (run 51523650886) every test passed, and the job was stopped at 60 minutes while it uploaded the results. The runners differ in speed: the unit tests, about 1,400 each time, took 3.5, 5.4 and 7.2 minutes in three runs of that day, and the integration tests 36, 51 and 58 minutes. If the suite keeps growing, it should be split over two jobs instead.

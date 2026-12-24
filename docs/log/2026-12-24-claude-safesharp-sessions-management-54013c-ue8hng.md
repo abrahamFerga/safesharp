@@ -123,6 +123,10 @@ Done while the independent review and the injected faults of WP-12 ran.
 - Independent review of 5fccbf1: nothing serious. 600 random mixtures of `Read` and `ReadLine` on Linux and 500 with the runtime of Windows on a fake C runtime were the same as on .NET, at O0 and O3. Findings: input typed into a terminal can differ after Ctrl-D in the middle of a line (now a known limit); the ADR listed tests that did not exist (added: the pause in a pipe, the runtime text, the runtime of Windows); `Console.Title` and other properties are now SS206 in place of SS100, still rejected.
 - 1,398 of 1,399 unit tests passed; the other one wrote the new contracts of the library (two additions, no change). `TextTests` and the rules for fixtures: 47 passed.
 
+## Results on f027d16
+- Linux VM: 2,420 integration tests passed, 0 failed, 68 skipped.
+- CI, run 51523650886: Linux passed. On Windows 1,399 unit tests and 2,235 integration tests passed, 0 failed, 253 skipped, **but the job was cancelled** at its limit of 60 minutes while it uploaded the results, so the run is not green. The limit is now 90 minutes (ADR-0022).
+
 ## Merged into this branch
 - **WP-17a** (70dc7f9). Checked before the merge: `compare.sh` has 83 passed and 0 failed, `check-today.sh` prints 36 errors, and only new files changed. `DIAGNOSTICS.md` shows the compiler of 138b448, so its parts about WP-12 are out of date.
 - **WP-07** (5018038). Its changes to the inference were read before the merge: they expose results and move one rule, and change no verdict.

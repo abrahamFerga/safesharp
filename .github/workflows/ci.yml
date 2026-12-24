@@ -29,7 +29,7 @@ jobs:
     # image can still change; the job reports the MSVC and Windows SDK that the compiler finds.
     runs-on: windows-2025
     # About twice the 28 minutes of the first full runs (ADR-0022).
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: pwsh
