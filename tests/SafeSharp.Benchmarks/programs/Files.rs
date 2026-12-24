@@ -25,7 +25,7 @@ fn read(path: &str, buffer: &mut [u8]) -> std::io::Result<i64> {
     }
 }
 
-fn run() -> i32 {
+fn program() -> i32 {
     let mut kind = String::new();
     std::io::stdin().read_line(&mut kind).unwrap();
     let mut folder = String::new();
@@ -36,6 +36,6 @@ fn run() -> i32 {
     let mut sum = 0;
     for i in 0..files { write(&format!("{folder}{i}"), size, &mut buffer).unwrap(); }
     for i in 0..files { sum += read(&format!("{folder}{i}"), &mut buffer).unwrap(); }
-    println!("{sum}");
+    print!("{sum}{}", if cfg!(windows) { "\r\n" } else { "\n" });
     42
 }

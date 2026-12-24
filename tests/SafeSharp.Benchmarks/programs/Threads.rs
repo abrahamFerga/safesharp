@@ -14,7 +14,7 @@ impl Item {
     }
 }
 
-fn run() -> i32 {
+fn program() -> i32 {
     let mut kind = String::new();
     std::io::stdin().read_line(&mut kind).unwrap();
     let mut number = String::new();
@@ -69,6 +69,6 @@ fn run() -> i32 {
         let work = &work;
         std::thread::Builder::new().stack_size(16 * 1024 * 1024).spawn_scoped(scope, move || work(thread)).unwrap();
     });
-    println!("{}", total.lock().unwrap());
+    print!("{}{}", total.lock().unwrap(), if cfg!(windows) { "\r\n" } else { "\n" });
     42
 }
