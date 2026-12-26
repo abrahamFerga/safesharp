@@ -302,6 +302,9 @@ Measured with the compiler of 1740a15 on this shared VM, with nothing else runni
 ## CI on 6390d89
 Run 52014284723 passed on Windows and Linux.
 
+## Documents for v0.1 (WP-17)
+docs/known-limits.md is the list of known limits for users. The old list from docs/STATUS.md is in docs/log/2026-12-26-known-limits-until-v0.1.md, unchanged. The README says what Linux needs in four lines and links the list. Question 3 below described the message wrongly: `var x = o.P;` with a property `{ get; }` is an error (SS210), as with a `readonly` field.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

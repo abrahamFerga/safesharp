@@ -14,14 +14,14 @@ An experimental compiler that turns a strict subset of standard C# into native e
 - **Errors as values:** `Result<T, E>` and `Option<T>` for values, in `SafeSharp.Core` ([ADR-0028](docs/decisions/ADR-0028-error-handling.md)).
 - **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals. A loan ends at the last use of its reference, methods can return references, and methods, properties and indexers can lend an object without giving it away, such as `people[0]` ([ADR-0025](docs/decisions/ADR-0025-lifetimes.md)).
 - **Console:** reading characters and lines, and writing text, numbers and interpolated strings, as UTF-8 ([ADR-0031](docs/decisions/ADR-0031-environment-contract.md)).
-- **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for numbers and structs, the first four also for objects, arrays and other collections, such as `List<Person>` ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md)), and parts of `Math`, with the results and failures of .NET.
+- **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for numbers, strings and structs, the first four also for objects, arrays and other collections, such as `List<Person>` ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md)), and parts of `Math`, with the results and failures of .NET.
 - **Interfaces** of the program as constraints of generic code, without boxing ([ADR-0034](docs/decisions/ADR-0034-interfaces.md)).
 - **Files and sockets,** in `SafeSharp.Core`. The compiler rejects a program that forgets to close one ([ADR-0036](docs/decisions/ADR-0036-resources-and-files.md), [ADR-0037](docs/decisions/ADR-0037-sockets.md)).
 - **Threads** that share objects for reading, and change what is in a `Locked<T>`. The ownership rules also exclude data races ([ADR-0038](docs/decisions/ADR-0038-threads.md)).
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) has the complete list.
 
-Not supported yet: floating-point numbers as text, inheritance, interfaces except as constraints of generic code, exceptions, delegates, `async`, and most of the .NET library. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
+Not supported yet: floating-point numbers as text, inheritance, interfaces except as constraints of generic code, exceptions, delegates, `async`, and most of the .NET library. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.
@@ -92,7 +92,12 @@ On Windows x64:
 - Visual Studio or Build Tools with the C++ x64 tools, and a Windows 10/11 SDK
 - LLVM 19.1.0 `opt.exe` and `llc.exe` of the Mono cross-compiler pack 10.0.12. `pwsh tools/windows/bootstrap.ps1` gets that pack from NuGet, checks it against `docs/toolchain-lock.json` and copies the tools into `artifacts/`. A compiler that was built in this repository finds them there; for any other, set `SAFESHARP_LLVM_BIN` to the folder that the script prints. No other place is searched. See [ADR-0002](docs/decisions/ADR-0002-toolchain.md).
 
-Linux x64 is a second target ([ADR-0015](docs/decisions/ADR-0015-linux-x64-target.md)). With the runtime on glibc, it builds the same examples and fixtures as the Windows target. Programs run on a thread with a stack of 64 MiB, as on Windows. An error of reading or writing, other than a closed pipe, ends a program with a message and status 134, where .NET throws an exception ([ADR-0019](docs/decisions/ADR-0019-errors-of-reading-and-writing.md)). So do a `write` of 0 bytes and a `poll` that fails other than with `EINTR` on Linux, where .NET writes again, and a `_write` of fewer bytes than asked on Windows, where .NET goes on. On Windows, a program without a usable standard output drops it, and one without a standard input reads its end, as .NET does. On Linux, the checked heap of the tests uses `mmap`, so the tests that need it run there too. Exit statuses have 8 bits on Linux. It needs Debian or Ubuntu x64 with `gcc`, `libc6-dev`, `binutils` and `zlib1g` (for `libz.so.1`, which `opt` and `llc` load), and the .NET SDK. `tools/linux/bootstrap.sh` gets and checks LLVM 19.1.0 for Linux and prints the variables to export; `tools/linux/bootstrap.sh test` runs the tests with them, with a core file size limit of 1 byte that it sets through `prlimit` of util-linux, so that crashing tests leave no core dumps; it warns when `core_pattern` names a socket, for which the kernel ignores that limit. On a Claude Code cloud VM, the unit and integration tests passed on 2026-12-22 on b9574d1, the merge of M7 and M8 into `main`, apart from the 15 Windows-only tests, which were skipped ([docs/STATUS.md](docs/STATUS.md)). The merges made later that day on the owner's Windows computer, among them the hardening of ADR-0015 and the corrections of arrays of objects, had not run on Linux when this was written.
+On Linux x64 ([ADR-0015](docs/decisions/ADR-0015-linux-x64-target.md)):
+- Debian or Ubuntu with glibc 2.34 or later, `gcc`, `libc6-dev`, `binutils` and `zlib1g`
+- .NET SDK 11.0.101
+- LLVM 19.1.0: `tools/linux/bootstrap.sh` gets and checks it, and prints the variables to export. `tools/linux/bootstrap.sh test` runs the tests with them, without core dumps of the tests that crash on purpose.
+
+Both targets build the same programs, and CI tests both.
 
 ## Build and test
 ~~~powershell
@@ -126,6 +131,7 @@ The output directory must exist. [docs/contracts.md](docs/contracts.md) describe
 [docs/benchmarks.md](docs/benchmarks.md) has measurements against .NET, Native AOT and Rust, with their limits. To repeat them on an otherwise idle machine with Windows or Linux:
 
 ~~~powershell
+$env:DisableTransitiveFrameworkReferenceDownloads = "true"
 dotnet run --project tests/SafeSharp.Benchmarks -c Release -- artifacts/benchmarks.md
 ~~~
 
@@ -141,7 +147,7 @@ Roslyn parses and type-checks the source. Two allowlists, one over syntax and on
 | `SafeSharp.Cli` | Command line |
 
 ## Documentation
-[Status](docs/STATUS.md) · [Direction](docs/DIRECTION.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Contracts](docs/contracts.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
+[Status](docs/STATUS.md) · [Direction](docs/DIRECTION.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Contracts](docs/contracts.md) · [Known limits](docs/known-limits.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
 
 ## License
 [MIT](LICENSE). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
