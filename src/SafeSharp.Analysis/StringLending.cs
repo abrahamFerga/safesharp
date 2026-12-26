@@ -165,6 +165,12 @@ public static class StringLending
                 return null;
             }
 
+            // The string is in a variable that this block can change under another name, and the loan would keep it borrowed.
+            if (_locals[place.Root.Index] is { Type.IsReference: true, Kind: not MirLocalKind.Parameter })
+            {
+                return null;
+            }
+
             foreach (var local in place.Indexes.Append(place.Root))
             {
                 if (Changes(call, local) || statements.Skip(made + 1).Any(s => s is not null && Changes(s, local)))

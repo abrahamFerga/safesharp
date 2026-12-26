@@ -12,7 +12,7 @@ A string is counted (ADR-0027). To pass one to a method, the caller adds a share
 | As it was | 1,110 |
 | With counts that are not atomic, which is wrong with several threads | 410 |
 | With `in string` for the parameters of three methods in the source | 390 |
-| With this decision, source unchanged | 360 |
+| With this decision, source unchanged | 370 |
 
 A program should not need `in` for that: it is a detail of the implementation, and .NET has no such cost.
 
@@ -20,7 +20,7 @@ A program should not need `in` for that: it is a detail of the implementation, a
 ### 1. A pass after the analyses
 After all diagnostics, the compiler changes the program that goes to the backend:
 - **A parameter** of type `string` or `string?` that its method never assigns, moves, or borrows exclusively becomes `in`. The method reads through the reference, and no longer gives a share up.
-- **A call** then lends its argument. If the argument is a new share of a place that the same block makes only for this call, and neither a statement after it nor the call itself can change the place, the place itself is lent, without counting. Otherwise the caller keeps the value in a temporary, lends that, and drops it after the call. That counts as often as before.
+- **A call** then lends its argument. If the argument is a new share of a place that the same block makes only for this call, and neither a statement after it nor the call itself can change the place, the place itself is lent, without counting. A place behind a local reference does not count as such: its owner has another name, and the program can change that before the call or give it to the call, as in `var p = d[k]; d.Remove(p.Name);`. Otherwise the caller keeps the value in a temporary, lends that, and drops it after the call. That counts as often as before.
 - Methods that the runtime calls or that do trusted work (`Threads.Run`, `Locked<T>`) and the entry point keep their signatures.
 
 **Nothing new is trusted.** The result has only MIR that exists already. All analyses run on it, and the verifier checks it as every other program. If one of them objects, that is an internal error and no program is written. Diagnostics come from the program before the pass, so no message changes.
@@ -46,5 +46,5 @@ A lock lends its content, and `Threads.Run` its shared object, through addresses
 
 ## Test coverage
 - `StringLendingTests`: when a call counts, when the caller drops, and which parameters are lent, by the MIR.
-- The fixture `string_lent`: arguments whose place the call changes, elements with an index that changes, `string?`, recursion, `ref` to the same variable, with the results of .NET.
+- The fixtures `string_lent` and `string_lent_reference`: arguments whose place the call changes, elements with an index that changes, `string?`, recursion, `ref` to the same variable, with the results of .NET.
 - All other tests of strings, and the random programs of `MiddleEndTests`, go through the pass. `MiddleEndTests` compares part 2 with the port.

@@ -1,0 +1,9 @@
+{
+  "id": "string_lent_reference",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 10,
+  "expectedOutput": "True\r\n0\r\nanna7;anna7;\r\nbert7was bert7\r\nwas bert7taken\r\ntext7|x7x7\r\nx7replaced\r\n",
+  "expectedReason": "a string behind a local reference is not lent directly, because its owner has another name, see ADR-0042"
+}

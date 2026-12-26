@@ -28,6 +28,7 @@ public class StringLendingTests
     [InlineData("p.Rename(p.Name); return 0;", 1)] // The call can change the place.
     [InlineData("return ReadAndSet(s, ref s);", 1)]
     [InlineData("return ReadBoth(s, Set(ref s));", 1)] // Something before the call can change the place.
+    [InlineData("ref readonly string r = ref p.Name; return Read(r);", 1)] // The place has another name.
     [InlineData("string t = s; return Read(t);", 1)] // The variable has a share of its own.
     public void A_call_counts_a_string_only_if_it_must(string body, int shares)
     {
