@@ -276,18 +276,25 @@ public static class RoslynFrontend
         var ownership = OwnershipAnalysis.Run(program);
         var diagnostics = ownership.Diagnostics.AddRange(WithoutRepetition(BorrowAnalysis.Run(program)));
         Report(diagnostics.IsEmpty ? NullAnalysis.Run(program) : diagnostics, symbols, sink);
-        if (sink.HasErrors || ownership.Program is not { } elaborated)
+        if (sink.HasErrors || ownership.Program is null)
         {
             return null;
         }
 
         // The methods that were only checked come last, and nothing before them refers to them.
-        var native = elaborated with
+        var native = ReferenceLiveness.Run(StringLending.Run(lowered with
         {
-            Classes = elaborated.Classes[..symbols.Native.Classes],
-            Methods = elaborated.Methods[..symbols.Native.Methods],
-        };
-        if (!MirVerifier.TryVerify(native, out var verified, out var errors))
+            Classes = lowered.Classes[..symbols.Native.Classes],
+            Methods = lowered.Methods[..symbols.Native.Methods],
+        }));
+        var lent = OwnershipAnalysis.Run(native);
+        var found = lent.Diagnostics.AddRange(BorrowAnalysis.Run(native));
+        if (!found.IsEmpty || lent.Program is not { } elaborated)
+        {
+            throw new InvalidOperationException($"Lending strings produced an invalid program:\n{string.Join('\n', found)}");
+        }
+
+        if (!MirVerifier.TryVerify(elaborated, out var verified, out var errors))
         {
             throw new InvalidOperationException($"Ownership elaboration produced invalid MIR:\n{string.Join('\n', errors)}");
         }

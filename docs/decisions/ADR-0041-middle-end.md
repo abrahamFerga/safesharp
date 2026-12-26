@@ -1,6 +1,6 @@
 # ADR-0041: The middle end in SafeSharp
 
-Status: accepted on 2026-12-24 under the authority that the owner delegated on 2026-12-16. Step 1 is being implemented; the table under "Steps" says what is done.
+Status: accepted on 2026-12-24 under the authority that the owner delegated on 2026-12-16. Implemented; the table under "Steps" has the parts.
 
 ## Context
 Stage 2 of [ADR-0004](ADR-0004-self-hosting.md) is a middle end written in the subset: it reads MIR, checks it, and writes LLVM IR. It was planned after interfaces and the API, which exist now. ADR-0004 left three questions open until this stage starts: the format of the MIR file, who starts the LLVM tools, and how to check a checker that checks itself. The trial of 2026-12-23 ported one analysis and needed collections of objects and strings that are created at run time; the language has both since.
@@ -29,6 +29,19 @@ After the line `safesharp-mir 1`, one decimal number on each line. The number in
 - The two implementations are independent of each other at run time, and the .NET version decides. A difference is a failed test, never a silent choice.
 - A flaw that both have is not found by comparing them. That is what the other judges are for: rustc, the checked heap, and MIR written by hand.
 
+### The runtime is a table
+The port does not write the text of the runtime by hand. `RuntimeTable.cs` is generated from the runtime of the compiler with `SAFESHARP_UPDATE_RUNTIME=1`, and a test fails when the two differ. So the port checks the emitter, and not the runtime.
+
+### What the port does not have
+The pass of [ADR-0042](ADR-0042-lent-strings.md), which lends strings. The tests compare the port with the compiler without that pass.
+
+## What the language lacks
+Found by writing the port. None of it is planned; each needs its own ADR.
+- **Two objects cannot be swapped** in places that are never `null`, as `mem::swap` does in Rust. A set that is replaced by a new one has to be built in a variable and assigned.
+- **An object cannot give away a field that is never `null`,** also when nobody needs the object any more. The port keeps its program in a `Stack<Mir>` with one element and pops it.
+- **A property that returns `_field!`** cannot be passed on with `in` (SS212).
+- **A property that lends a part borrows all of `this`** (SS202). The caller has to take the part into a local first.
+
 ## Alternatives
 - **JSON,** which the language already reads in `examples/v01`: larger, slower to read, and strings need escapes. It gives nothing that numbers lack.
 - **A binary file:** needs its own way to read bytes from the standard input, which the language does not have.
@@ -44,10 +57,10 @@ Each step is compared with the .NET version for every fixture and example that g
 | Step | What | State |
 | --- | --- | --- |
 | 1 | The format: writer and reader on .NET; the reader in SafeSharp, which writes the same file again | done |
-| 2 | The MIR verifier and the ownership verifier | |
-| 3 | `ReferenceLiveness`, ownership, borrow and null analysis, with the same diagnostics and the same MIR after them | |
-| 4 | The LLVM emitter and the runtime: the same text, byte for byte | |
-| 5 | Random programs, damaged files, the checked heap, and the port compiling itself | |
+| 2 | The MIR verifier and the ownership verifier | done |
+| 3 | `ReferenceLiveness`, ownership, borrow and null analysis, with the same diagnostics and the same MIR after them | done |
+| 4 | The LLVM emitter and the runtime: the same text, byte for byte | done |
+| 5 | Random programs, damaged files, the checked heap, and the port compiling itself | done |
 
 ## Invariants
 - The .NET compiler gives the same results whether the port exists or not.
@@ -55,4 +68,9 @@ Each step is compared with the .NET version for every fixture and example that g
 - No damaged file makes a reader fail other than with "malformed".
 
 ## Test coverage
-Listed when each step is done.
+All in `MiddleEndTests`; each comparison is with the .NET version.
+- Every program of the fixtures and examples: `Every_program_is_written_again_as_it_was`, `The_verifiers_accept_what_the_compiler_accepts`, `The_analyses_give_the_same_result`, and `The_emitter_writes_the_same_module` for both targets.
+- Damaged files: `Damaged_files_are_malformed_for_both`. Damaged programs: `The_verifiers_report_the_same_errors_about_damaged_programs`, `The_analyses_give_the_same_result_for_damaged_programs`, `The_emitter_writes_the_same_module_for_damaged_programs`.
+- Random programs from 12 generators: `The_middle_end_gives_the_same_result_for_random_programs`.
+- The port compiled by itself, twice: `The_port_compiles_itself`. On the checked heap: `The_port_is_correct_on_the_checked_heap`.
+- The runtime: `The_table_of_the_runtime_is_up_to_date`.

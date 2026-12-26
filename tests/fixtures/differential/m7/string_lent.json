@@ -1,0 +1,9 @@
+{
+  "id": "string_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 6,
+  "expectedOutput": "text7|text7\r\nperson7person7!\r\nperson7!person7!person7!person7!\r\nperson7!88-13\r\ntext7|text7+text7|text7+text7|text7clearedtext7|text7\r\nr7321432\r\ntext7|text7|set7set7\r\nset7new\r\nzero7|one7o4\r\ntwo7|zero70\r\nzero7zero7|one7\r\nperson7!person7!\r\nliteral|new4y7|z\r\n7\r\n",
+  "expectedReason": "a string that a call only reads stays what it was when the argument was evaluated, see ADR-0042"
+}

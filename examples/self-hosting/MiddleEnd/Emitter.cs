@@ -251,8 +251,9 @@ internal sealed class Emitter
                 return TypeName(Code.ElementOf(type)); // Null is an address of zero.
             case TypeKind.Struct:
                 return ClassName(ClassOf(type));
-            case TypeKind.Owner:
             case TypeKind.SharedReference:
+                return IsLentText(type) ? StringType : "ptr";
+            case TypeKind.Owner:
             case TypeKind.ExclusiveReference:
             case TypeKind.Hold:
                 return "ptr";
@@ -260,6 +261,9 @@ internal sealed class Emitter
                 return $"i{Code.BitsOf(type)}";
         }
     }
+
+    // A shared reference to a string is the string itself, without a share (ADR-0042).
+    private bool IsLentText(int type) => Code.KindOf(type) == TypeKind.SharedReference && Code.IsText(Code.ElementOf(type));
 
     // The type of a value in memory and in a struct. A bool occupies a whole byte that is 0 or 1.
     private string StorageTypeName(int type) => type == Bool ? "i8" : TypeName(type);
@@ -784,8 +788,15 @@ internal sealed class Emitter
             string start = "@" + Quote($"thread {name}");
             string run = _runtime.Use("run_threads");
             string result = _runtime.IsWindows ? "i32" : "ptr";
+            string given = TypeName(TypeOf(3));
+            bool isText = given != "ptr";
+            if (isText)
+            {
+                _text.Append($"  %lent = alloca {given}\n  store {given} %arg3, ptr %lent\n");
+            }
+
             _text.Append("  %shared = alloca { ptr, ptr }\n  %second = getelementptr { ptr, ptr }, ptr %shared, i32 0, i32 1\n");
-            _text.Append("  store ptr %arg2, ptr %shared\n  store ptr %arg3, ptr %second\n");
+            _text.Append($"  store ptr %arg2, ptr %shared\n  store ptr {(isText ? "%lent" : "%arg3")}, ptr %second\n");
             _text.Append($"  call void {run}(i32 %arg1, ptr {start}, ptr %shared)\n  ret void\n}}\n");
             _text.Append($"\ndefine internal {result} {start}(ptr %start) {{\nentry:\n");
             if (_runtime.IsWindows)
@@ -798,7 +809,8 @@ internal sealed class Emitter
             _text.Append("  %shared = load ptr, ptr %start\n  %number = load i32, ptr %number_address\n");
             _text.Append("  %second = getelementptr { ptr, ptr }, ptr %shared, i32 0, i32 1\n  %work = load ptr, ptr %shared\n  %given = load ptr, ptr %second\n");
             string ending = _runtime.IsWindows ? "0" : "null";
-            _text.Append($"  call void {target}(ptr %work, i32 %number, ptr %given)\n  ret {result} {ending}\n}}\n");
+            _text.Append(isText ? $"  %value = load {given}, ptr %given\n" : "");
+            _text.Append($"  call void {target}(ptr %work, i32 %number, {given} {(isText ? "%value" : "%given")})\n  ret {result} {ending}\n}}\n");
             return;
         }
 
@@ -814,7 +826,11 @@ internal sealed class Emitter
         {
             string test = Symbol(_method.Test);
             string wait = _runtime.Use("wait_for_change");
-            _text.Append($"  br label %try\ntry:\n  %possible = call i1 {test}(ptr %arg2, ptr %content)\n");
+            var tester = Code.Methods[_method.Test];
+            string tested = TypeName(Code.Locals[tester.FirstLocal + 2].Type);
+            bool isText = tested != "ptr";
+            _text.Append("  br label %try\ntry:\n").Append(isText ? $"  %value = load {tested}, ptr %content\n" : "");
+            _text.Append($"  %possible = call i1 {test}(ptr %arg2, {tested} {(isText ? "%value" : "%content")})\n");
             _text.Append($"  br i1 %possible, label %change, label %wait\nwait:\n  call void {wait}(ptr %lock)\n  br label %try\nchange:\n");
         }
 
@@ -940,7 +956,7 @@ internal sealed class Emitter
             switch (projection.Kind)
             {
                 case ProjectionKind.Referent:
-                    address = Compute($"load ptr, ptr {address}");
+                    address = IsLentText(type) ? address : Compute($"load ptr, ptr {address}");
                     break;
 
                 case ProjectionKind.Field:
@@ -970,6 +986,19 @@ internal sealed class Emitter
         }
 
         return address;
+    }
+
+    // A reference to a place.
+    private string Lend(Place place, bool isExclusive)
+    {
+        string address = Locate(place, out int type);
+        if (isExclusive || !Code.IsText(type))
+        {
+            return address;
+        }
+
+        string typeName = TypeName(type);
+        return Compute($"load {typeName}, ptr {address}");
     }
 
     // The address of the object or of the elements of an array.
@@ -1083,8 +1112,10 @@ internal sealed class Emitter
                 break;
 
             case StatementKind.Rebind:
-                string part = Locate(statement.Place, out _);
-                _text.Append($"  store ptr {part}, ptr %local{statement.Local}\n");
+                int reference = TypeOf(statement.Local);
+                string part = Lend(statement.Place, Code.KindOf(reference) == TypeKind.ExclusiveReference);
+                string referenceName = TypeName(reference);
+                _text.Append($"  store {referenceName} {part}, ptr %local{statement.Local}\n");
                 break;
 
             case StatementKind.Write:
@@ -1288,10 +1319,17 @@ internal sealed class Emitter
                 return Compute($"extractvalue {ArrayType} {measured}, 1");
 
             case RvalueKind.Borrow:
+                return Lend(value.Place, value.Flag);
+
             case RvalueKind.Hold:
                 return Locate(value.Place, out _);
 
             case RvalueKind.LendNull:
+                if (!value.Flag && Code.IsText(value.Type))
+                {
+                    return "zeroinitializer";
+                }
+
                 _lendsNull = true;
                 return "@lent.null";
 

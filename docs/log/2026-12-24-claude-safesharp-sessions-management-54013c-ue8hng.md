@@ -275,10 +275,15 @@ Steps 1 to 5 are written: `examples/self-hosting/MiddleEnd` reads the lowered pr
 - The native port compiles itself. The program that LLVM makes of its output does the same again.
 - On the checked heap, it frees every object once.
 
-The runtime in the port is a table that `SAFESHARP_UPDATE_RUNTIME=1` writes from the one of the compiler; a test compares them. Not reviewed. **After the correction for Windows below, these tests were not run again:** the owner stopped that run.
+The runtime in the port is a table that `SAFESHARP_UPDATE_RUNTIME=1` writes from the one of the compiler; a test compares them. Not reviewed. The tests passed again on both hosts in CI on 45a5993.
 
 ## Windows on 7370dcd
-Run 51590033510: 1,479 unit tests passed; of 2,736 integration tests, 2,470 passed, 1 failed and 265 were skipped. `Files_behave_as_on_dotnet` failed: for `folder/`, .NET says `NotFound` and the native program said `AccessDenied`. .NET corrects "path not found" only for the root of a drive, the native program did for every folder that exists. It now compares the full path. LLVM accepts the Windows runtime with the correction; **it has not run on Windows.**
+Run 51590033510: 1,479 unit tests passed; of 2,736 integration tests, 2,470 passed, 1 failed and 265 were skipped. `Files_behave_as_on_dotnet` failed: for `folder/`, .NET says `NotFound` and the native program said `AccessDenied`. .NET corrects "path not found" only for the root of a drive, the native program did for every folder that exists. ddb4354 compared the full path instead. **That was wrong too:** the error of Windows depends on how the path is written. The session on the owner's computer corrected it, see its [log](2026-12-24-claude-windows-check-2026-12-24.md); this branch contains its commits up to 45a5993, and CI on that commit passed on both hosts.
+
+## `POST /format` and lent strings (ADR-0042, 2026-12-26)
+The API was the slowest of seven servers at `POST /format`. The profile (callgrind) showed no waste in input and output, but every call with a string counted it with two atomic operations, once for each character of the answer. Now a method that only reads a string gets it lent. One connection, 10 KB, three runs of 3,000 requests with a client in Python on this shared VM: 1,108 to 1,112 microseconds before, 360 to 364 after. That compares two versions of SafeSharp, and nothing with other servers; docs/benchmarks.md still has the measurements from before.
+
+Tests on Linux: 1,480 unit tests passed and 19 new ones. Of 2,751 integration tests, 2,668 passed, 71 were skipped, and 12 failed, all because the change to the port did not compile. After its correction, all 13 tests of `MiddleEndTests` passed; the other tests were not run again. Independent review: not finished.
 
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.

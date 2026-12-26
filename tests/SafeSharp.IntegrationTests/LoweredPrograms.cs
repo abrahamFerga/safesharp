@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis.Text;
+using SafeSharp.Analysis;
 using SafeSharp.Frontend.Roslyn;
 using SafeSharp.IR;
 
@@ -70,7 +71,7 @@ internal static class LoweredPrograms
             // The compiler itself must have analyzed the same methods. Those that it only checks are not in its result.
             Assert.Equal(
                 verified.Program.Methods.Select(CountEnds),
-                methods.Take(symbols.Native.Methods).Select(m => CountEnds(ReferenceLivenessPortTests.Analyze(m))));
+                StringLending.Run(new MirProgram([.. symbols.Classes], [.. methods.Take(symbols.Native.Methods)], verified.Program.EntryPoint)).Methods.Select(m => CountEnds(ReferenceLivenessPortTests.Analyze(m))));
         }
 
         return new MirProgram(

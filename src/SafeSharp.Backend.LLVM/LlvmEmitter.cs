@@ -134,6 +134,7 @@ public static class LlvmEmitter
             MirTypeKind.Array => LlvmRuntime.ArrayType,
             MirTypeKind.Nullable => TypeName(type.Element!), // Null is an address of zero.
             MirTypeKind.Struct => ClassName(ClassOf(type)),
+            MirTypeKind.SharedReference when IsLentText(type) => LlvmRuntime.StringType,
             MirTypeKind.Owner or MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference or MirTypeKind.Hold => "ptr",
             _ when type.IsInteger => $"i{type.Bits}",
             _ => throw new InvalidOperationException($"Unknown type {type}."),
@@ -144,6 +145,12 @@ public static class LlvmEmitter
         /// reference can refer to any of them.
         /// </summary>
         public string StorageTypeName(MirType type) => type == MirType.Bool ? "i8" : TypeName(type);
+
+        /// <summary>
+        /// Whether this is a shared reference to a string. It is the string itself without a share, and not the address of a variable,
+        /// because nothing can assign the variable during the loan, see ADR-0042.
+        /// </summary>
+        public static bool IsLentText(MirType type) => type.Kind == MirTypeKind.SharedReference && type.Element!.IsText;
 
         public IEnumerable<string> FieldTypeNames(MirClass type)
         {
@@ -599,11 +606,19 @@ public static class LlvmEmitter
             if (trusted is MirParallelCall)
             {
                 string start = "@" + Quote($"thread {method.Name}");
+                string given = module.TypeName(method.Locals[3].Type);
+                string address = "%arg3";
+                if (given != "ptr")
+                {
+                    address = "%lent";
+                    _text.Append($"  %lent = alloca {given}\n  store {given} %arg3, ptr %lent\n");
+                }
+
                 _text.Append($$"""
                       %shared = alloca { ptr, ptr }
                       %second = getelementptr { ptr, ptr }, ptr %shared, i32 0, i32 1
                       store ptr %arg2, ptr %shared
-                      store ptr %arg3, ptr %second
+                      store ptr {{address}}, ptr %second
                       call void {{module.Runtime.Use(LlvmRuntime.RunThreads)}}(i32 %arg1, ptr {{start}}, ptr %shared)
                       ret void
                     }
@@ -624,7 +639,7 @@ public static class LlvmEmitter
                       %second = getelementptr { ptr, ptr }, ptr %shared, i32 0, i32 1
                       %work = load ptr, ptr %shared
                       %given = load ptr, ptr %second
-                      call void {{Symbol(target)}}(ptr %work, i32 %number, ptr %given)
+                    {{(given == "ptr" ? "" : $"  %value = load {given}, ptr %given\n")}}  call void {{Symbol(target)}}(ptr %work, i32 %number, {{given}} {{(given == "ptr" ? "%given" : "%value")}})
                       ret {{LlvmRuntime.ThreadResult(module.Target)}} {{(module.Target == NativeTarget.WindowsX64 ? "0" : "null")}}
                     }
 
@@ -643,10 +658,12 @@ public static class LlvmEmitter
                 """.ReplaceLineEndings("\n"));
             if (trusted is MirLockedCall { Test: { } test })
             {
+                var testMethod = module.Program.Methods[test.Index];
+                string tested = module.TypeName(testMethod.Locals[2].Type);
                 _text.Append($$"""
                       br label %try
                     try:
-                      %possible = call i1 {{Symbol(module.Program.Methods[test.Index])}}(ptr %arg2, ptr %content)
+                    {{(tested == "ptr" ? "" : $"  %value = load {tested}, ptr %content\n")}}  %possible = call i1 {{Symbol(testMethod)}}(ptr %arg2, {{tested}} {{(tested == "ptr" ? "%content" : "%value")}})
                       br i1 %possible, label %change, label %wait
                     wait:
                       call void {{module.Runtime.Use(LlvmRuntime.WaitForChange)}}(ptr %lock)
@@ -769,6 +786,9 @@ public static class LlvmEmitter
             {
                 switch (projection)
                 {
+                    case MirProjection.Referent when Module.IsLentText(type):
+                        break; // The string is in the reference.
+
                     case MirProjection.Referent:
                         address = Compute($"load ptr, ptr {address}");
                         break;
@@ -801,6 +821,13 @@ public static class LlvmEmitter
             }
 
             return (address, type);
+        }
+
+        /// <summary>A reference to a place.</summary>
+        private string Lend(Place place, bool isExclusive)
+        {
+            var (address, type) = Locate(place);
+            return !isExclusive && type.IsText ? Compute($"load {module.TypeName(type)}, ptr {address}") : address;
         }
 
         /// <summary>The address of the object or of the elements of an array.</summary>
@@ -887,8 +914,8 @@ public static class LlvmEmitter
                     break;
 
                 case MirStatement.Rebind rebind:
-                    string part = Locate(rebind.Place).Address;
-                    _text.Append($"  store ptr {part}, ptr {Slot(rebind.Reference)}\n");
+                    string part = Lend(rebind.Place, TypeOf(rebind.Reference).Kind == MirTypeKind.ExclusiveReference);
+                    _text.Append($"  store {module.TypeName(TypeOf(rebind.Reference))} {part}, ptr {Slot(rebind.Reference)}\n");
                     break;
 
                 case MirStatement.Write write:
@@ -1070,7 +1097,10 @@ public static class LlvmEmitter
                     return Compute($"extractvalue {LlvmRuntime.ArrayType} {measured}, 1");
 
                 case MirRvalue.Borrow borrow:
-                    return Locate(borrow.Place).Address;
+                    return Lend(borrow.Place, borrow.IsExclusive);
+
+                case MirRvalue.LendNull { IsExclusive: false, Referent.IsText: true }:
+                    return "zeroinitializer";
 
                 case MirRvalue.LendNull:
                     module.LendsNull = true;
