@@ -34,7 +34,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0031](ADR-0031-environment-contract.md) | The environment contract: invariant globalization and UTF-8 |
 | [ADR-0033](ADR-0033-collections-of-strings.md) | `Console.ReadLine`; strings as type arguments, in collections and as keys |
 | [ADR-0034](ADR-0034-interfaces.md) | Interfaces as constraints, with declared contracts |
-| [ADR-0035](ADR-0035-apis-and-benchmarks.md) | Programs that serve requests (files, sockets, threads, HTTP), and benchmarks against .NET, Native AOT and Rust; the order of the work after v0.1 (accepted, not implemented) |
+| [ADR-0035](ADR-0035-apis-and-benchmarks.md) | Programs that serve requests (files, sockets, threads, HTTP), and benchmarks against .NET, Native AOT and Rust; the order of the work after v0.1 (accepted; WP-18 to WP-24 are implemented, the measurements on a quiet computer are open) |
 | [ADR-0036](ADR-0036-resources-and-files.md) | Resources that `using` closes, and files |
 | [ADR-0037](ADR-0037-sockets.md) | Sockets |
 | [ADR-0038](ADR-0038-threads.md) | Threads, locks, and what threads can share |

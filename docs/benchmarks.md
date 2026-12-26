@@ -435,10 +435,10 @@ The time from creating the process to the first answer, once, and the memory of 
 | POST /format, 10 KB | ASP.NET Core, workstation GC | 282.8 ms | 73,992 KB | 66,868 KB |
 | POST /format, 10 KB | ASP.NET Core, server GC | 226.7 ms | 66,548 KB | 62,220 KB |
 
-**Reading the API tables:** each number comes from one measurement, without rounds. At the higher rate the p99 and the maximum of several servers are 50 to 200 ms, for SafeSharp and .NET as well as for ASP.NET Core. Such pauses can come from the other programs, so these tables do not show which server has the better worst case. The first answer to `GET /health` includes loading each program for the first time.
+**These tables are from before ADR-0042,** which made `POST /format` about three times as fast on Linux. **Reading the API tables:** each number comes from one measurement, without rounds. At the higher rate the p99 and the maximum of several servers are 50 to 200 ms, for SafeSharp and .NET as well as for ASP.NET Core. Such pauses can come from the other programs, so these tables do not show which server has the better worst case. The first answer to `GET /health` includes loading each program for the first time.
 
-## Results on Linux, 2026-12-24
-Measured on af1884c, on a cloud VM on which nothing else ran (load average 1.1 to 1.5, of which the benchmark is 1). **The computer under the VM is shared,** so this is not the quiet computer that ADR-0035 asks for. The five medians of each program show how much it varied.
+## Results on Linux, 2026-12-26
+Measured with the compiler of 1740a15, on a cloud VM on which nothing else ran. **The computer under the VM is shared,** so this is not the quiet computer that ADR-0035 asks for. The five medians of each program show how much it varied. These results replace those of 2026-12-24 (af1884c), which had no files, threads or API and were from before ADR-0042.
 
 - Processor: Intel(R) Xeon(R) Processor, 4 logical processors, Ubuntu 24.04.5 LTS; all processes on logical processors 1 to 3, priority above normal
 - .NET: .NET 11.0.1, Release, default settings (tiered compilation with PGO, concurrent workstation GC), 200 warmup calls
@@ -453,10 +453,10 @@ Milliseconds per call.
 
 | Implementation | p50 | p95 | p99 | Minimum | Maximum | p50 of each round | Allocations per call |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| SafeSharp | 11.99 | 12.45 | 12.88 | 11.80 | 14.14 | 11.96, 12.29, 12.25, 11.84, 11.85 | 0 |
-| Rust | 12.23 | 12.65 | 12.85 | 11.97 | 13.08 | 12.24, 12.53, 12.35, 12.00, 12.03 | 0 |
-| .NET, same source | 35.90 | 37.23 | 45.41 | 34.93 | 46.24 | 35.75, 36.67, 35.99, 35.05, 35.81 | 0 bytes |
-| .NET, Native AOT | 37.75 | 38.90 | 39.26 | 36.75 | 41.24 | 38.58, 37.81, 36.97, 36.86, 38.04 | 0 bytes |
+| SafeSharp | 11.86 | 11.95 | 12.04 | 11.81 | 12.70 | 11.86, 11.86, 11.85, 11.86, 11.86 | 0 |
+| Rust | 12.03 | 12.17 | 12.69 | 11.98 | 12.87 | 12.03, 12.03, 12.03, 12.03, 12.01 | 0 |
+| .NET, same source | 34.92 | 35.42 | 35.74 | 34.71 | 37.38 | 34.93, 34.94, 35.02, 34.89, 34.89 | 0 bytes |
+| .NET, Native AOT | 36.91 | 37.18 | 37.75 | 36.80 | 39.71 | 36.93, 36.92, 36.90, 36.90, 36.92 | 0 bytes |
 
 ### Allocations
 
@@ -464,10 +464,10 @@ Milliseconds per call.
 
 | Implementation | p50 | p95 | p99 | Minimum | Maximum | p50 of each round | Allocations per call |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| SafeSharp | 7.54 | 7.88 | 9.59 | 7.33 | 10.87 | 7.61, 7.48, 7.50, 7.52, 7.59 | 200000 |
-| Rust | 7.82 | 8.04 | 9.91 | 7.57 | 12.47 | 7.79, 7.90, 7.78, 7.79, 7.84 | 400000 |
-| .NET, same source | 15.49 | 16.05 | 20.17 | 14.97 | 27.00 | 15.64, 15.37, 15.57, 15.45, 15.41 | 36,000,000 bytes |
-| .NET, Native AOT | 15.16 | 19.64 | 20.23 | 14.38 | 20.64 | 15.00, 15.00, 15.09, 15.37, 15.50 | 36,000,000 bytes |
+| SafeSharp | 7.38 | 7.80 | 8.29 | 7.33 | 8.88 | 7.40, 7.37, 7.37, 7.36, 7.41 | 200000 |
+| Rust | 7.64 | 7.86 | 8.34 | 7.46 | 8.66 | 7.61, 7.67, 7.64, 7.63, 7.68 | 400000 |
+| .NET, same source | 13.27 | 14.23 | 14.66 | 12.77 | 14.79 | 12.97, 13.21, 13.66, 13.31, 13.30 | 36,000,000 bytes |
+| .NET, Native AOT | 12.69 | 13.20 | 13.46 | 12.40 | 13.61 | 12.69, 12.59, 12.66, 12.88, 12.71 | 36,000,000 bytes |
 
 ### Primes
 
@@ -475,12 +475,12 @@ Milliseconds per call.
 
 | Implementation | p50 | p95 | p99 | Minimum | Maximum | p50 of each round | Allocations per call |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| SafeSharp | 3.41 | 3.60 | 3.93 | 3.26 | 7.20 | 3.40, 3.39, 3.43, 3.44, 3.39 | 1 |
-| Rust | 3.49 | 4.08 | 4.18 | 3.30 | 4.24 | 3.43, 3.65, 3.56, 3.45, 3.45 | 1 |
-| .NET, same source | 5.03 | 5.33 | 6.01 | 4.73 | 7.08 | 5.06, 5.07, 4.96, 5.20, 4.91 | 4,000,024 bytes |
-| .NET, Native AOT | 5.14 | 6.49 | 6.60 | 4.87 | 6.86 | 5.08, 6.33, 5.09, 5.13, 5.11 | 4,000,024 bytes |
-| .NET, idiomatic | 1.71 | 1.87 | 1.90 | 1.63 | 2.08 | 1.71, 1.72, 1.71, 1.71, 1.70 | 1,000,024 bytes |
-| .NET, Native AOT, idiomatic | 1.72 | 1.85 | 1.90 | 1.63 | 1.95 | 1.73, 1.73, 1.71, 1.71, 1.70 | 1,000,024 bytes |
+| SafeSharp | 3.38 | 3.59 | 3.82 | 3.24 | 4.25 | 3.33, 3.42, 3.31, 3.48, 3.31 | 1 |
+| Rust | 3.43 | 3.55 | 3.64 | 3.24 | 3.75 | 3.35, 3.51, 3.40, 3.47, 3.42 | 1 |
+| .NET, same source | 5.29 | 5.97 | 6.05 | 5.05 | 6.72 | 5.28, 5.32, 5.86, 5.17, 5.21 | 4,000,024 bytes |
+| .NET, Native AOT | 5.36 | 5.53 | 5.58 | 5.11 | 5.83 | 5.47, 5.33, 5.35, 5.37, 5.28 | 4,000,024 bytes |
+| .NET, idiomatic | 1.75 | 1.91 | 2.10 | 1.68 | 2.30 | 1.78, 1.75, 1.74, 1.74, 1.74 | 1,000,024 bytes |
+| .NET, Native AOT, idiomatic | 1.74 | 1.86 | 2.01 | 1.68 | 2.42 | 1.74, 1.74, 1.75, 1.73, 1.74 | 1,000,024 bytes |
 
 ### Entities
 
@@ -488,12 +488,12 @@ Milliseconds per call.
 
 | Implementation | p50 | p95 | p99 | Minimum | Maximum | p50 of each round | Allocations per call |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| SafeSharp | 5.89 | 6.11 | 7.11 | 5.73 | 7.19 | 5.84, 5.92, 5.92, 5.83, 5.87 | 2 |
-| Rust | 4.17 | 6.86 | 8.26 | 4.07 | 8.57 | 4.15, 5.66, 4.16, 4.12, 4.18 | 2 |
-| .NET, same source | 4.76 | 4.91 | 5.30 | 4.70 | 5.87 | 4.76, 4.84, 4.75, 4.75, 4.75 | 80,048 bytes |
-| .NET, Native AOT | 4.93 | 5.08 | 5.99 | 4.82 | 9.81 | 4.91, 5.00, 4.92, 4.90, 4.94 | 80,048 bytes |
-| .NET, idiomatic | 5.11 | 5.21 | 6.16 | 5.04 | 10.06 | 5.10, 5.17, 5.10, 5.11, 5.11 | 80,024 bytes |
-| .NET, Native AOT, idiomatic | 8.33 | 8.50 | 8.91 | 8.29 | 15.73 | 8.35, 8.33, 8.33, 8.32, 8.36 | 80,024 bytes |
+| SafeSharp | 5.77 | 5.82 | 5.88 | 5.73 | 6.01 | 5.77, 5.76, 5.76, 5.77, 5.77 | 2 |
+| Rust | 4.09 | 4.20 | 4.29 | 4.07 | 4.69 | 4.08, 4.09, 4.08, 4.10, 4.09 | 2 |
+| .NET, same source | 4.79 | 5.40 | 9.49 | 4.74 | 9.58 | 4.80, 4.79, 4.78, 4.79, 4.77 | 80,048 bytes |
+| .NET, Native AOT | 4.86 | 4.91 | 5.04 | 4.80 | 5.31 | 4.85, 4.86, 4.86, 4.86, 4.86 | 80,048 bytes |
+| .NET, idiomatic | 5.12 | 5.19 | 5.34 | 5.05 | 7.34 | 5.12, 5.12, 5.12, 5.13, 5.12 | 80,024 bytes |
+| .NET, Native AOT, idiomatic | 8.34 | 8.42 | 8.85 | 8.30 | 15.25 | 8.34, 8.33, 8.34, 8.34, 8.34 | 80,024 bytes |
 
 ### Collections
 
@@ -501,10 +501,10 @@ Milliseconds per call.
 
 | Implementation | p50 | p95 | p99 | Minimum | Maximum | p50 of each round | Allocations per call |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| SafeSharp | 34.06 | 35.90 | 39.10 | 30.91 | 64.07 | 33.37, 34.63, 34.20, 33.02, 34.56 | 313389 |
-| Rust | 26.66 | 27.80 | 28.91 | 25.44 | 44.04 | 26.32, 27.00, 26.69, 26.26, 26.91 | 273341 |
-| .NET, same source | 17.33 | 22.38 | 31.26 | 11.41 | 34.90 | 15.17, 15.95, 14.90, 17.43, 17.45 | 13,052,469 bytes |
-| .NET, Native AOT | 18.15 | 25.35 | 34.33 | 11.95 | 37.15 | 18.79, 17.95, 18.46, 16.18, 18.46 | 13,052,471 bytes |
+| SafeSharp | 30.28 | 32.06 | 32.89 | 29.13 | 34.89 | 30.35, 31.41, 30.57, 29.60, 29.91 | 313389 |
+| Rust | 25.39 | 26.38 | 26.85 | 24.26 | 28.80 | 24.97, 25.72, 25.32, 25.41, 25.78 | 273341 |
+| .NET, same source | 14.69 | 17.84 | 28.27 | 9.69 | 32.23 | 14.17, 13.70, 14.56, 14.89, 14.55 | 13,052,469 bytes |
+| .NET, Native AOT | 15.97 | 20.83 | 31.69 | 10.83 | 34.05 | 16.22, 16.02, 15.44, 15.14, 15.90 | 13,052,520 bytes |
 
 ### TextJoins
 
@@ -512,10 +512,10 @@ Milliseconds per call.
 
 | Implementation | p50 | p95 | p99 | Minimum | Maximum | p50 of each round | Allocations per call |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| SafeSharp | 123.98 | 125.59 | 127.56 | 122.53 | 139.62 | 123.56, 124.08, 124.26, 124.34, 123.62 | 3003001 |
-| Rust | 111.32 | 113.66 | 114.72 | 109.68 | 127.40 | 113.06, 111.40, 110.88, 111.37, 110.34 | 3003753 |
-| .NET, same source | 82.94 | 84.78 | 86.61 | 80.58 | 119.21 | 83.62, 82.79, 82.55, 83.37, 81.86 | 307,257,640 bytes |
-| .NET, Native AOT | 97.67 | 100.13 | 101.80 | 94.94 | 114.76 | 97.52, 97.91, 97.07, 97.89, 98.18 | 307,257,640 bytes |
+| SafeSharp | 121.65 | 122.20 | 122.89 | 121.17 | 128.47 | 121.77, 121.53, 121.69, 121.71, 121.56 | 3003001 |
+| Rust | 110.92 | 112.46 | 113.65 | 109.47 | 125.30 | 111.48, 111.04, 110.27, 110.55, 111.05 | 3003753 |
+| .NET, same source | 75.54 | 77.06 | 78.07 | 73.91 | 80.57 | 75.19, 75.49, 75.42, 75.39, 76.42 | 307,257,640 bytes |
+| .NET, Native AOT | 90.54 | 93.02 | 93.61 | 86.99 | 95.15 | 91.53, 92.12, 88.73, 89.25, 90.91 | 307,257,640 bytes |
 
 ### TextCopies
 
@@ -523,10 +523,10 @@ Milliseconds per call.
 
 | Implementation | p50 | p95 | p99 | Minimum | Maximum | p50 of each round | Allocations per call |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| SafeSharp | 127.27 | 133.07 | 191.11 | 121.23 | 195.89 | 128.24, 129.02, 126.29, 125.65, 127.70 | 2002 |
-| Rust | 76.10 | 78.07 | 82.30 | 74.69 | 118.97 | 76.68, 75.84, 76.14, 75.96, 75.64 | 8002 |
-| .NET, same source | 60.07 | 65.10 | 79.35 | 57.40 | 93.62 | 59.24, 59.52, 60.26, 63.23, 63.37 | 140,768 bytes |
-| .NET, Native AOT | 85.65 | 94.35 | 126.58 | 82.38 | 131.95 | 83.77, 88.63, 84.24, 87.62, 84.67 | 140,768 bytes |
+| SafeSharp | 74.44 | 75.15 | 78.57 | 73.80 | 132.76 | 74.21, 74.51, 74.24, 74.48, 74.68 | 2002 |
+| Rust | 76.41 | 80.00 | 80.46 | 74.95 | 81.24 | 76.55, 76.96, 79.74, 75.97, 75.50 | 8002 |
+| .NET, same source | 58.94 | 63.77 | 64.98 | 57.78 | 66.46 | 58.96, 58.72, 63.55, 58.97, 58.55 | 140,768 bytes |
+| .NET, Native AOT | 84.51 | 87.91 | 88.66 | 82.70 | 128.81 | 84.06, 87.17, 83.87, 83.60, 87.47 | 140,768 bytes |
 
 ### TextBuilder
 
@@ -534,10 +534,10 @@ Milliseconds per call.
 
 | Implementation | p50 | p95 | p99 | Minimum | Maximum | p50 of each round | Allocations per call |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| SafeSharp | 22.02 | 22.41 | 23.21 | 21.44 | 26.24 | 22.03, 22.07, 22.00, 22.03, 21.97 | 20008 |
-| Rust | 17.22 | 17.46 | 17.77 | 17.08 | 19.22 | 17.14, 17.30, 17.20, 17.14, 17.31 | 20007 |
-| .NET, same source | 19.11 | 19.78 | 20.33 | 18.72 | 26.04 | 19.23, 19.04, 18.88, 19.22, 19.11 | 36,024,024 bytes |
-| .NET, Native AOT | 29.95 | 31.35 | 32.86 | 29.11 | 37.68 | 29.75, 29.63, 29.78, 29.91, 30.89 | 36,024,024 bytes |
+| SafeSharp | 22.04 | 22.32 | 23.03 | 21.31 | 53.08 | 22.01, 22.07, 21.95, 22.10, 22.05 | 20008 |
+| Rust | 17.32 | 17.66 | 17.96 | 17.12 | 21.96 | 17.17, 17.55, 17.56, 17.27, 17.28 | 20007 |
+| .NET, same source | 18.35 | 18.82 | 19.08 | 17.97 | 19.82 | 18.57, 18.40, 18.22, 18.19, 18.34 | 36,024,024 bytes |
+| .NET, Native AOT | 29.00 | 30.39 | 30.68 | 28.49 | 31.39 | 28.85, 28.82, 28.79, 30.00, 28.91 | 36,024,024 bytes |
 
 ### Whole processes
 
@@ -545,26 +545,26 @@ Milliseconds from creating the process to its end, 100 runs each after one that 
 
 | Program | Implementation | p50 | p95 | p99 | Peak working set | File size |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Startup | SafeSharp | 0.95 | 1.05 | 1.23 | 1,868 KB | 16.0 KB |
-| Startup | Rust | 1.03 | 1.13 | 1.37 | 2,280 KB | 346.1 KB |
-| Startup | .NET | 13.62 | 14.29 | 15.59 | 21,388 KB | 2.0 KB |
-| Startup | .NET, Native AOT | 1.61 | 1.75 | 2.14 | 3,332 KB | 863.3 KB |
-| Allocations | SafeSharp | 8.60 | 9.96 | 12.05 | 1,812 KB | 16.1 KB |
-| Allocations | Rust | 8.85 | 11.35 | 13.04 | 2,280 KB | 346.9 KB |
-| Allocations | .NET | 38.74 | 40.76 | 42.99 | 57,008 KB | 2.5 KB |
-| Allocations | .NET, Native AOT | 21.57 | 23.47 | 26.28 | 38,564 KB | 863.3 KB |
-| Primes | SafeSharp | 4.98 | 5.68 | 6.00 | 5,532 KB | 16.1 KB |
-| Primes | Rust | 5.20 | 5.51 | 5.62 | 5,876 KB | 346.7 KB |
-| Primes | .NET | 21.18 | 23.43 | 25.23 | 25,496 KB | 2.5 KB |
-| Primes | .NET, Native AOT | 7.14 | 7.80 | 8.65 | 7,196 KB | 863.3 KB |
-| Entities | SafeSharp | 6.82 | 7.18 | 7.49 | 1,812 KB | 16.1 KB |
-| Entities | Rust | 5.20 | 5.39 | 6.19 | 2,280 KB | 347.0 KB |
-| Entities | .NET | 22.56 | 23.50 | 24.98 | 21,940 KB | 3.0 KB |
-| Entities | .NET, Native AOT | 6.55 | 9.15 | 9.92 | 3,368 KB | 863.3 KB |
-| Collections | SafeSharp | 28.10 | 31.93 | 36.30 | 12,384 KB | 20.2 KB |
-| Collections | Rust | 22.18 | 25.69 | 27.26 | 12,504 KB | 362.3 KB |
-| Collections | .NET | 43.27 | 45.88 | 46.46 | 36,808 KB | 3.0 KB |
-| Collections | .NET, Native AOT | 16.94 | 19.16 | 20.80 | 15,716 KB | 867.4 KB |
+| Startup | SafeSharp | 0.90 | 0.95 | 0.99 | 1,732 KB | 16.0 KB |
+| Startup | Rust | 0.98 | 1.03 | 1.06 | 2,248 KB | 346.1 KB |
+| Startup | .NET | 12.12 | 12.74 | 12.89 | 21,180 KB | 2.0 KB |
+| Startup | .NET, Native AOT | 1.46 | 1.53 | 1.53 | 3,344 KB | 863.3 KB |
+| Allocations | SafeSharp | 8.38 | 8.54 | 8.58 | 1,548 KB | 16.1 KB |
+| Allocations | Rust | 8.65 | 8.77 | 8.81 | 2,268 KB | 346.9 KB |
+| Allocations | .NET | 40.48 | 41.31 | 41.62 | 56,796 KB | 2.5 KB |
+| Allocations | .NET, Native AOT | 24.61 | 25.65 | 25.88 | 38,544 KB | 863.3 KB |
+| Primes | SafeSharp | 5.01 | 5.29 | 5.50 | 5,388 KB | 16.1 KB |
+| Primes | Rust | 5.37 | 5.68 | 5.78 | 5,864 KB | 346.7 KB |
+| Primes | .NET | 19.65 | 20.66 | 21.03 | 25,364 KB | 2.5 KB |
+| Primes | .NET, Native AOT | 7.09 | 7.53 | 8.03 | 7,184 KB | 863.3 KB |
+| Entities | SafeSharp | 6.77 | 6.87 | 6.97 | 1,548 KB | 16.1 KB |
+| Entities | Rust | 5.15 | 5.26 | 5.35 | 2,268 KB | 347.0 KB |
+| Entities | .NET | 21.46 | 22.11 | 22.77 | 21,768 KB | 3.0 KB |
+| Entities | .NET, Native AOT | 6.43 | 6.58 | 6.69 | 3,344 KB | 863.3 KB |
+| Collections | SafeSharp | 26.87 | 29.72 | 32.06 | 12,304 KB | 20.2 KB |
+| Collections | Rust | 22.30 | 24.24 | 25.70 | 12,380 KB | 362.3 KB |
+| Collections | .NET | 42.68 | 44.32 | 45.24 | 36,592 KB | 3.0 KB |
+| Collections | .NET, Native AOT | 17.62 | 18.79 | 19.18 | 15,760 KB | 867.4 KB |
 
 ### The JSON tool of `examples/v01`
 
@@ -572,23 +572,194 @@ Whole processes that read JSON from the standard input, build a tree and write i
 
 | Input | Implementation | p50 | p95 | p99 | Peak working set | File size |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 10 records, 1 KB | SafeSharp | 1.02 | 1.31 | 1.45 | 1,824 KB | 33.5 KB |
-| 10 records, 1 KB | Rust | 1.06 | 1.36 | 1.39 | 2,280 KB | 375.1 KB |
-| 10 records, 1 KB | .NET | 19.98 | 20.66 | 20.83 | 23,584 KB | 11.5 KB |
-| 10 records, 1 KB | .NET, Native AOT | 1.76 | 1.82 | 1.83 | 3,800 KB | 1,237.5 KB |
-| 50,000 records, 7,110 KB | SafeSharp | 352.63 | 362.00 | 362.12 | 146,992 KB | 33.5 KB |
-| 50,000 records, 7,110 KB | Rust | 124.68 | 134.98 | 140.26 | 90,608 KB | 375.1 KB |
-| 50,000 records, 7,110 KB | .NET | 479.31 | 508.24 | 523.54 | 252,944 KB | 11.5 KB |
-| 50,000 records, 7,110 KB | .NET, Native AOT | 214.66 | 242.99 | 297.94 | 230,020 KB | 1,237.5 KB |
+| 10 records, 1 KB | SafeSharp | 0.99 | 1.04 | 1.08 | 1,624 KB | 33.5 KB |
+| 10 records, 1 KB | Rust | 1.03 | 1.05 | 1.05 | 2,288 KB | 375.1 KB |
+| 10 records, 1 KB | .NET | 19.00 | 19.87 | 20.14 | 23,548 KB | 11.5 KB |
+| 10 records, 1 KB | .NET, Native AOT | 1.70 | 1.79 | 1.81 | 3,792 KB | 1,237.5 KB |
+| 50,000 records, 7,110 KB | SafeSharp | 348.68 | 357.35 | 368.31 | 146,844 KB | 33.5 KB |
+| 50,000 records, 7,110 KB | Rust | 129.90 | 134.00 | 136.23 | 90,564 KB | 375.1 KB |
+| 50,000 records, 7,110 KB | .NET | 502.07 | 527.95 | 575.03 | 252,704 KB | 11.5 KB |
+| 50,000 records, 7,110 KB | .NET, Native AOT | 232.74 | 241.28 | 242.13 | 229,968 KB | 1,237.5 KB |
+
+### Files
+
+Whole processes that write files in parts of at most 64 KB, and read them again. The system keeps the files in memory. 20 runs each after one that is not counted.
+
+| Files | Implementation | p50 | p95 | p99 | Peak working set | File size |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| one of 512 MB | SafeSharp | 323.49 | 873.76 | 879.31 | 1,556 KB | 20.9 KB |
+| one of 512 MB | Rust | 318.93 | 878.88 | 888.03 | 2,280 KB | 364.1 KB |
+| one of 512 MB | .NET | 345.31 | 884.63 | 887.26 | 28,500 KB | 3.5 KB |
+| one of 512 MB | .NET, Native AOT | 318.35 | 868.20 | 876.19 | 3,756 KB | 1,277.6 KB |
+| 5,000 of 4,000 bytes | SafeSharp | 569.30 | 572.56 | 576.56 | 1,556 KB | 20.9 KB |
+| 5,000 of 4,000 bytes | Rust | 564.47 | 569.35 | 574.62 | 2,280 KB | 364.1 KB |
+| 5,000 of 4,000 bytes | .NET | 578.52 | 584.31 | 602.79 | 33,144 KB | 3.5 KB |
+| 5,000 of 4,000 bytes | .NET, Native AOT | 562.08 | 566.45 | 630.25 | 6,908 KB | 1,277.6 KB |
+
+### Threads
+
+Whole processes on 3 logical processors. The amount of work does not depend on the number of threads. 20 runs each after one that is not counted.
+
+| Work, threads | Implementation | p50 | p95 | p99 | Peak working set | File size |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| a sum in parts, 1 | SafeSharp | 198.61 | 204.59 | 210.26 | 5,448 KB | 21.5 KB |
+| a sum in parts, 1 | Rust | 483.72 | 555.98 | 557.10 | 6,132 KB | 393.5 KB |
+| a sum in parts, 1 | .NET | 670.02 | 685.16 | 694.75 | 28,944 KB | 6.0 KB |
+| a sum in parts, 1 | .NET, Native AOT | 612.81 | 666.75 | 675.48 | 7,608 KB | 1,277.9 KB |
+| a sum in parts, 2 | SafeSharp | 97.61 | 98.24 | 98.48 | 5,448 KB | 21.5 KB |
+| a sum in parts, 2 | Rust | 192.15 | 196.63 | 198.40 | 6,080 KB | 393.5 KB |
+| a sum in parts, 2 | .NET | 332.13 | 372.18 | 373.41 | 28,956 KB | 6.0 KB |
+| a sum in parts, 2 | .NET, Native AOT | 288.19 | 292.70 | 296.69 | 7,596 KB | 1,277.9 KB |
+| a sum in parts, 4 | SafeSharp | 71.12 | 75.41 | 75.64 | 5,448 KB | 21.5 KB |
+| a sum in parts, 4 | Rust | 140.27 | 145.57 | 146.42 | 6,084 KB | 393.5 KB |
+| a sum in parts, 4 | .NET | 254.48 | 264.03 | 266.59 | 29,048 KB | 6.0 KB |
+| a sum in parts, 4 | .NET, Native AOT | 204.96 | 208.33 | 215.92 | 7,724 KB | 1,277.9 KB |
+| a sum in parts, 8 | SafeSharp | 64.27 | 68.14 | 68.47 | 5,708 KB | 21.5 KB |
+| a sum in parts, 8 | Rust | 126.86 | 134.56 | 134.91 | 6,328 KB | 393.5 KB |
+| a sum in parts, 8 | .NET | 224.46 | 233.56 | 237.41 | 29,068 KB | 6.0 KB |
+| a sum in parts, 8 | .NET, Native AOT | 188.74 | 193.04 | 193.04 | 7,740 KB | 1,277.9 KB |
+| a sum in parts, 16 | SafeSharp | 62.72 | 64.91 | 66.24 | 5,708 KB | 21.5 KB |
+| a sum in parts, 16 | Rust | 123.46 | 125.64 | 125.87 | 6,296 KB | 393.5 KB |
+| a sum in parts, 16 | .NET | 219.12 | 220.86 | 222.40 | 29,328 KB | 6.0 KB |
+| a sum in parts, 16 | .NET, Native AOT | 186.30 | 189.01 | 190.75 | 7,852 KB | 1,277.9 KB |
+| 20,000,000 objects and arrays, 1 | SafeSharp | 662.88 | 665.42 | 668.53 | 5,960 KB | 21.5 KB |
+| 20,000,000 objects and arrays, 1 | Rust | 640.87 | 645.11 | 646.58 | 6,468 KB | 393.5 KB |
+| 20,000,000 objects and arrays, 1 | .NET | 304.85 | 318.15 | 318.58 | 281,100 KB | 6.0 KB |
+| 20,000,000 objects and arrays, 1 | .NET, Native AOT | 318.38 | 326.36 | 326.46 | 259,304 KB | 1,277.9 KB |
+| 20,000,000 objects and arrays, 2 | SafeSharp | 344.54 | 345.99 | 346.80 | 6,344 KB | 21.5 KB |
+| 20,000,000 objects and arrays, 2 | Rust | 335.08 | 338.83 | 377.06 | 6,988 KB | 393.5 KB |
+| 20,000,000 objects and arrays, 2 | .NET | 249.59 | 289.60 | 303.09 | 281,496 KB | 6.0 KB |
+| 20,000,000 objects and arrays, 2 | .NET, Native AOT | 269.97 | 278.27 | 278.51 | 259,932 KB | 1,277.9 KB |
+| 20,000,000 objects and arrays, 4 | SafeSharp | 265.69 | 267.90 | 271.74 | 7,372 KB | 21.5 KB |
+| 20,000,000 objects and arrays, 4 | Rust | 257.99 | 261.28 | 261.57 | 7,924 KB | 393.5 KB |
+| 20,000,000 objects and arrays, 4 | .NET | 245.44 | 298.66 | 299.18 | 281,736 KB | 6.0 KB |
+| 20,000,000 objects and arrays, 4 | .NET, Native AOT | 263.05 | 272.07 | 283.07 | 260,136 KB | 1,277.9 KB |
+| 20,000,000 objects and arrays, 8 | SafeSharp | 243.22 | 250.09 | 251.34 | 9,312 KB | 21.5 KB |
+| 20,000,000 objects and arrays, 8 | Rust | 235.43 | 241.16 | 244.10 | 9,696 KB | 393.5 KB |
+| 20,000,000 objects and arrays, 8 | .NET | 356.38 | 371.44 | 383.60 | 283,332 KB | 6.0 KB |
+| 20,000,000 objects and arrays, 8 | .NET, Native AOT | 285.99 | 292.08 | 292.60 | 261,908 KB | 1,277.9 KB |
+| 20,000,000 objects and arrays, 16 | SafeSharp | 242.31 | 246.22 | 246.26 | 12,980 KB | 21.5 KB |
+| 20,000,000 objects and arrays, 16 | Rust | 234.38 | 238.14 | 239.09 | 13,104 KB | 393.5 KB |
+| 20,000,000 objects and arrays, 16 | .NET | 436.92 | 448.46 | 456.65 | 285,000 KB | 6.0 KB |
+| 20,000,000 objects and arrays, 16 | .NET, Native AOT | 452.53 | 473.70 | 473.93 | 266,936 KB | 1,277.9 KB |
+| 8,000,000 times one lock, 1 | SafeSharp | 115.73 | 116.15 | 117.23 | 5,448 KB | 21.5 KB |
+| 8,000,000 times one lock, 1 | Rust | 95.61 | 96.14 | 96.23 | 6,072 KB | 393.5 KB |
+| 8,000,000 times one lock, 1 | .NET | 277.52 | 280.33 | 280.39 | 30,184 KB | 6.0 KB |
+| 8,000,000 times one lock, 1 | .NET, Native AOT | 175.52 | 175.85 | 176.91 | 7,540 KB | 1,277.9 KB |
+| 8,000,000 times one lock, 2 | SafeSharp | 716.21 | 786.66 | 840.13 | 5,452 KB | 21.5 KB |
+| 8,000,000 times one lock, 2 | Rust | 765.92 | 919.13 | 978.33 | 6,184 KB | 393.5 KB |
+| 8,000,000 times one lock, 2 | .NET | 917.15 | 970.71 | 1001.23 | 31,300 KB | 6.0 KB |
+| 8,000,000 times one lock, 2 | .NET, Native AOT | 581.51 | 609.65 | 614.34 | 7,624 KB | 1,277.9 KB |
+| 8,000,000 times one lock, 4 | SafeSharp | 288.19 | 334.37 | 338.70 | 5,452 KB | 21.5 KB |
+| 8,000,000 times one lock, 4 | Rust | 870.32 | 924.89 | 943.18 | 6,200 KB | 393.5 KB |
+| 8,000,000 times one lock, 4 | .NET | 835.23 | 984.27 | 1013.87 | 31,552 KB | 6.0 KB |
+| 8,000,000 times one lock, 4 | .NET, Native AOT | 533.97 | 568.23 | 624.48 | 7,712 KB | 1,277.9 KB |
+| 8,000,000 times one lock, 8 | SafeSharp | 327.23 | 347.65 | 376.61 | 5,708 KB | 21.5 KB |
+| 8,000,000 times one lock, 8 | Rust | 933.99 | 1028.68 | 1029.76 | 6,320 KB | 393.5 KB |
+| 8,000,000 times one lock, 8 | .NET | 840.90 | 889.91 | 933.70 | 31,760 KB | 6.0 KB |
+| 8,000,000 times one lock, 8 | .NET, Native AOT | 527.68 | 561.58 | 565.18 | 7,904 KB | 1,277.9 KB |
+| 8,000,000 times one lock, 16 | SafeSharp | 403.42 | 431.82 | 436.54 | 5,708 KB | 21.5 KB |
+| 8,000,000 times one lock, 16 | Rust | 975.87 | 1040.35 | 1093.99 | 6,320 KB | 393.5 KB |
+| 8,000,000 times one lock, 16 | .NET | 861.91 | 967.51 | 1062.32 | 31,944 KB | 6.0 KB |
+| 8,000,000 times one lock, 16 | .NET, Native AOT | 552.15 | 680.99 | 700.52 | 7,980 KB | 1,277.9 KB |
+| 2,000,000 objects through a queue, 1 | SafeSharp | 177.16 | 180.27 | 182.35 | 5,448 KB | 21.5 KB |
+| 2,000,000 objects through a queue, 1 | Rust | 316.06 | 344.50 | 346.77 | 6,196 KB | 393.5 KB |
+| 2,000,000 objects through a queue, 1 | .NET | 247.85 | 253.80 | 260.30 | 171,920 KB | 6.0 KB |
+| 2,000,000 objects through a queue, 1 | .NET, Native AOT | 148.81 | 152.19 | 155.44 | 148,740 KB | 1,277.9 KB |
+| 2,000,000 objects through a queue, 2 | SafeSharp | 939.67 | 1038.75 | 1054.63 | 5,452 KB | 21.5 KB |
+| 2,000,000 objects through a queue, 2 | Rust | 1195.91 | 1334.32 | 1370.73 | 6,180 KB | 393.5 KB |
+| 2,000,000 objects through a queue, 2 | .NET | 665.59 | 704.26 | 721.97 | 173,056 KB | 6.0 KB |
+| 2,000,000 objects through a queue, 2 | .NET, Native AOT | 448.09 | 465.02 | 468.12 | 149,104 KB | 1,277.9 KB |
+| 2,000,000 objects through a queue, 4 | SafeSharp | 349.82 | 361.51 | 363.90 | 5,580 KB | 21.5 KB |
+| 2,000,000 objects through a queue, 4 | Rust | 944.28 | 1023.11 | 1084.62 | 6,192 KB | 393.5 KB |
+| 2,000,000 objects through a queue, 4 | .NET | 446.25 | 534.77 | 552.06 | 172,816 KB | 6.0 KB |
+| 2,000,000 objects through a queue, 4 | .NET, Native AOT | 227.31 | 302.97 | 305.67 | 149,024 KB | 1,277.9 KB |
+| 2,000,000 objects through a queue, 8 | SafeSharp | 421.85 | 428.56 | 433.65 | 5,832 KB | 21.5 KB |
+| 2,000,000 objects through a queue, 8 | Rust | 997.75 | 1046.27 | 1059.62 | 6,320 KB | 393.5 KB |
+| 2,000,000 objects through a queue, 8 | .NET | 342.61 | 419.02 | 449.85 | 172,356 KB | 6.0 KB |
+| 2,000,000 objects through a queue, 8 | .NET, Native AOT | 186.32 | 204.41 | 204.43 | 149,088 KB | 1,277.9 KB |
+| 2,000,000 objects through a queue, 16 | SafeSharp | 646.21 | 668.21 | 672.51 | 5,832 KB | 21.5 KB |
+| 2,000,000 objects through a queue, 16 | Rust | 1270.77 | 1361.75 | 1425.94 | 6,316 KB | 393.5 KB |
+| 2,000,000 objects through a queue, 16 | .NET | 335.90 | 401.24 | 405.46 | 172,612 KB | 6.0 KB |
+| 2,000,000 objects through a queue, 16 | .NET, Native AOT | 179.92 | 192.20 | 195.53 | 149,052 KB | 1,277.9 KB |
+| 200,000 handovers, 1 | SafeSharp | 5.05 | 5.17 | 5.38 | 5,448 KB | 21.5 KB |
+| 200,000 handovers, 1 | Rust | 23.85 | 24.59 | 26.85 | 6,132 KB | 393.5 KB |
+| 200,000 handovers, 1 | .NET | 31.49 | 32.29 | 32.79 | 30,264 KB | 6.0 KB |
+| 200,000 handovers, 1 | .NET, Native AOT | 7.51 | 7.63 | 7.84 | 7,616 KB | 1,277.9 KB |
+| 200,000 handovers, 2 | SafeSharp | 2192.04 | 2238.52 | 2241.17 | 5,452 KB | 21.5 KB |
+| 200,000 handovers, 2 | Rust | 2169.85 | 2200.39 | 2231.32 | 6,192 KB | 393.5 KB |
+| 200,000 handovers, 2 | .NET | 2467.17 | 2520.75 | 2534.21 | 31,376 KB | 6.0 KB |
+| 200,000 handovers, 2 | .NET, Native AOT | 2431.54 | 2473.94 | 2488.23 | 7,648 KB | 1,277.9 KB |
+| 200,000 handovers, 4 | SafeSharp | 3662.95 | 3731.01 | 3754.29 | 5,580 KB | 21.5 KB |
+| 200,000 handovers, 4 | Rust | 2643.15 | 2726.67 | 2727.79 | 6,200 KB | 393.5 KB |
+| 200,000 handovers, 4 | .NET | 3780.94 | 3820.71 | 3827.06 | 33,536 KB | 6.0 KB |
+| 200,000 handovers, 4 | .NET, Native AOT | 3824.64 | 3910.28 | 3913.76 | 7,776 KB | 1,277.9 KB |
+| 200,000 handovers, 8 | SafeSharp | 6998.03 | 7051.16 | 7159.04 | 5,708 KB | 21.5 KB |
+| 200,000 handovers, 8 | Rust | 3236.61 | 3285.10 | 3302.08 | 6,312 KB | 393.5 KB |
+| 200,000 handovers, 8 | .NET | 11097.62 | 11677.37 | 11821.78 | 34,484 KB | 6.0 KB |
+| 200,000 handovers, 8 | .NET, Native AOT | 12181.74 | 12868.22 | 13054.55 | 7,840 KB | 1,277.9 KB |
+| 200,000 handovers, 16 | SafeSharp | 13744.89 | 13986.68 | 14114.14 | 5,708 KB | 21.5 KB |
+| 200,000 handovers, 16 | Rust | 5234.08 | 5438.64 | 5602.51 | 6,312 KB | 393.5 KB |
+| 200,000 handovers, 16 | .NET | 29613.89 | 30645.04 | 30959.87 | 33,820 KB | 6.0 KB |
+| 200,000 handovers, 16 | .NET, Native AOT | 30433.88 | 31560.02 | 31863.88 | 7,968 KB | 1,277.9 KB |
+
+### The API of `examples/v02` on Linux
+Measured the same day on the same VM, with 5 seconds for each measurement. The most requests per second that each server answered, with every connection sending, and with 16 of them sending while the others send one request every 2 seconds. [All tables](benchmarks-api-linux.md) have the latencies, the memory and the time to the first answer.
+
+| Request | Server | 1 connection | 16 | 64 | 64, 16 active | 1,024 | 1,024, 16 active |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GET /health | SafeSharp | 57,043 | 366,309 | 369,634 | 292,034 | 310,610 | 176,314 |
+| GET /health | Rust, standard library | 58,868 | 327,969 | 340,209 | 271,350 | 342,357 | 175,484 |
+| GET /health | .NET, same source, workstation GC | 38,134 | 123,336 | 127,301 | 122,449 | 115,070 | 107,721 |
+| GET /health | .NET, same source, server GC | 35,240 | 125,133 | 128,263 | 125,123 | 113,258 | 100,437 |
+| GET /health | .NET, Native AOT, same source | 35,651 | 137,794 | 150,999 | 134,551 | 129,574 | 112,292 |
+| GET /health | ASP.NET Core, workstation GC | 36,923 | 140,090 | 152,444 | 136,413 | 197,085 | 131,883 |
+| GET /health | ASP.NET Core, server GC | 33,878 | 135,410 | 143,674 | 132,040 | 204,095 | 141,008 |
+| GET /items/7 | SafeSharp | 52,873 | 314,073 | 308,175 | 315,622 | 259,868 | 177,087 |
+| GET /items/7 | Rust, standard library | 54,363 | 343,653 | 350,881 | 279,526 | 311,091 | 174,138 |
+| GET /items/7 | .NET, same source, workstation GC | 34,542 | 122,207 | 128,878 | 118,701 | 95,871 | 99,309 |
+| GET /items/7 | .NET, same source, server GC | 34,014 | 118,281 | 121,734 | 116,141 | 89,287 | 96,153 |
+| GET /items/7 | .NET, Native AOT, same source | 35,938 | 135,920 | 139,650 | 125,366 | 107,914 | 109,356 |
+| GET /items/7 | ASP.NET Core, workstation GC | 34,387 | 143,957 | 147,378 | 129,553 | 180,803 | 121,402 |
+| GET /items/7 | ASP.NET Core, server GC | 32,710 | 132,649 | 147,191 | 122,776 | 157,623 | 118,993 |
+| PUT /items/8 | SafeSharp | 40,362 | 132,952 | 144,713 | 142,202 | 129,245 | 175,396 |
+| PUT /items/8 | Rust, standard library | 46,065 | 263,497 | 272,419 | 282,360 | 210,671 | 181,726 |
+| PUT /items/8 | .NET, same source, workstation GC | 31,887 | 110,770 | 92,365 | 106,755 | 87,235 | 79,821 |
+| PUT /items/8 | .NET, same source, server GC | 27,934 | 100,571 | 101,768 | 97,684 | 79,694 | 68,690 |
+| PUT /items/8 | .NET, Native AOT, same source | 29,492 | 114,884 | 118,857 | 114,459 | 91,031 | 88,535 |
+| PUT /items/8 | ASP.NET Core, workstation GC | 27,884 | 84,931 | 92,164 | 79,281 | 84,547 | 81,775 |
+| PUT /items/8 | ASP.NET Core, server GC | 28,911 | 78,307 | 77,572 | 79,897 | 109,151 | 79,593 |
+| POST /format, 10 KB | SafeSharp | 3,006 | 6,258 | 6,062 | 6,206 | 5,438 | 5,276 |
+| POST /format, 10 KB | Rust, standard library | 6,494 | 14,431 | 13,911 | 13,166 | 11,592 | 13,203 |
+| POST /format, 10 KB | .NET, same source, workstation GC | 4,930 | 8,097 | 5,271 | 7,360 | 3,250 | 4,614 |
+| POST /format, 10 KB | .NET, same source, server GC | 5,350 | 6,534 | 5,445 | 6,853 | 2,459 | 5,850 |
+| POST /format, 10 KB | .NET, Native AOT, same source | 3,513 | 6,727 | 6,003 | 6,666 | 2,911 | 4,427 |
+| POST /format, 10 KB | ASP.NET Core, workstation GC | 6,559 | 8,495 | 3,774 | 7,672 | 12,096 | 9,664 |
+| POST /format, 10 KB | ASP.NET Core, server GC | 6,530 | 6,410 | 3,406 | 6,996 | 12,415 | 10,866 |
+
+The memory of a server that answers for ten minutes as fast as it can:
+
+| Server | Requests | Minutes | Working set after a million | At the end | Largest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SafeSharp | 80,822,388 | 10 | 2,156 KB | 3,108 KB | 3,108 KB |
+| Rust, standard library | 79,222,189 | 10 | 2,616 KB | 3,248 KB | 3,248 KB |
+| .NET, same source, workstation GC | 33,008,069 | 10 | 279,796 KB | 289,136 KB | 289,136 KB |
 
 ## Reading the results on Linux
 - **Arithmetic and Allocations:** LLVM decides. SafeSharp and Rust use a conditional move where .NET keeps an unpredictable branch, and LLVM removes the 200,000 small objects from the SafeSharp program. Rust keeps them.
 - **Primes:** the idiomatic C# with `bool[]` needs half of the time of the others. SafeSharp could use `bool[]` as well; the program is from the time when it could not.
-- **Entities:** SafeSharp is the slowest of the same source, by a fifth to two fifths. On the laptop of 2026-12-16 it was as fast as Rust. Not investigated.
+- **Entities:** SafeSharp is the slowest of the same source: 1.2 times the time of .NET and 1.4 times that of Rust. On the laptop of 2026-12-16 it was as fast as Rust. Not investigated.
 - **Collections:** .NET and Native AOT need about half of the time. They allocate by moving a pointer, and the collector rarely has to run in so short a program; SafeSharp and Rust call `calloc` or `malloc` and `free` for each object. The hash tables differ as well: that of Rust uses SipHash, the others take the number itself.
-- **Strings:** SafeSharp is the slowest in the two programs that mostly create and copy strings: 1.5 to 2.1 times the time of .NET. Every copy counts the places that hold a string, and each new string is a call of the allocator. .NET pays for this with 307 MB of allocations in `TextJoins`.
-- **JSON tool:** on a file of 7 MB, Native AOT is 1.6 times and Rust 2.8 times as fast as SafeSharp, which is 1.4 times as fast as CoreCLR with its start. For the small file only the start counts.
-- **Start, memory and size:** the SafeSharp programs start as fast as Rust, use the least memory in most rows, and are 16 to 34 KB large.
+- **Strings:** SafeSharp is the slowest in `TextJoins`, with 1.6 times the time of .NET. Each new string is a call of the allocator; .NET pays with 307 MB of allocations. In `TextBuilder` it is behind Rust and .NET, and ahead of Native AOT. `TextCopies` took 127 ms on 2026-12-24 and takes 74 now, about as long as Rust.
+- **JSON tool:** on a file of 7 MB, Native AOT is 1.5 times and Rust 2.7 times as fast as SafeSharp, which is 1.4 times as fast as CoreCLR with its start. For the small file only the start counts.
+- **Files:** no difference that counts. The system does the work.
+- **Threads:** the sum in parts needs about half of Rust's time or less, although both use LLVM; not investigated. Objects and arrays: as Rust, and slower than .NET with one or two threads. One lock and the queue: in every version, several threads are slower than one, because they only wait for each other. SafeSharp takes a third to a half of Rust's time with four threads and more, and Native AOT is the fastest with the queue. The implementations of the locks differ; not investigated.
+- **Threads that take turns:** with 16 threads SafeSharp needs 2.6 times the time of Rust, and .NET twice that of SafeSharp. Every change wakes all that wait. Waking them after the lock is free, instead of before, was tried: 30% faster with 16 threads, 10% slower with 4, and slower for one lock. So it stayed as it is.
+- **API, `GET`:** as Rust (0.83 to 1.13 times its rate), and 1.5 to 3 times the rate of the same source on .NET.
+- **API, `PUT`:** 0.9 times the rate of Rust with one connection, and half of it with many. It is not the lock: with a lock that spins before it sleeps, the rate was the same. `PUT` also reads and writes JSON, and SafeSharp needs about 1.8 times the processor time of Rust for that outside the system.
+- **API, `POST /format`:** less than half of the rate of Rust, and with one connection the slowest of all seven. ASP.NET Core is faster with 1 and with 1,024 connections. This is the same work as the JSON tool.
+- **API, latency:** at the lower rate the p99 of SafeSharp is below 1 ms except for `GET /health` with 64 connections (3.1 ms) and `POST /format` with 64 and 1,024. Each number comes from one measurement of 5 seconds on a shared computer.
+- **Start, memory and size:** the SafeSharp programs start as fast as Rust, use the least memory in most rows, and are 16 to 34 KB large. The API kept its 3 MB over 80 million requests.
 
 ## Limits
 - One computer for each table, one run. Other processors can change the order.
@@ -607,7 +778,7 @@ dotnet run --project tests/SafeSharp.Benchmarks -c Release -- artifacts/benchmar
 dotnet run --project tests/SafeSharp.Benchmarks -c Release -- api artifacts/benchmarks-api.md
 ~~~
 
-It needs `rustc` on the path, and the first run downloads the compiler of Native AOT from NuGet. Without the variable, NuGet also downloads the runtime packages of ASP.NET Core and Windows Desktop, which nothing here uses. On the laptop, with other programs open, the first command took 58 minutes and the second 34.
+It needs `rustc` on the path, and the first run downloads the compiler of Native AOT from NuGet. Without the variable, NuGet also downloads the runtime packages of ASP.NET Core and Windows Desktop, which nothing here uses. On the laptop, with other programs open, the first command took 58 minutes and the second 34. On the Linux VM the first took 80 minutes. `api <report> 5 1,16,64,1024` measures more connections, and `api-long <report> 10` the memory over ten minutes for each server.
 
 ## Older results on Windows, 2026-12-16
 **Outdated:** measured with the compiler of milestone M4 and .NET 10, on the laptop of the owner. The laptop measured again on 2026-12-24, see above, but with other programs open. These results vary less, so they stay until a measurement on the quiet laptop replaces both.

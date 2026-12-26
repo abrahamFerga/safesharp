@@ -290,6 +290,18 @@ Tests on Linux: 1,480 unit tests passed and 19 new ones. Of 2,751 integration te
 ## CI on 1740a15
 Run 51999045654: Linux passed. On Windows, 1,500 of 1,500 unit tests passed; of 2,753 integration tests, 2,487 passed, 265 were skipped and 1 failed: `The_verifiers_report_the_same_errors_about_damaged_programs`. The two new fixtures changed the random choices, and in one damaged program the name of a method got a letter outside ASCII. The test ran the managed side with the code page of the console, which the harness allows only for ASCII, so the harness could not read its answer. The compilers did not differ. The test now uses the host with a UTF-8 console, like the other tests. On Linux, all 13 tests of `MiddleEndTests` pass; Windows runs in CI.
 
+## Benchmarks on Linux (2026-12-26)
+Measured with the compiler of 1740a15 on this shared VM, with nothing else running: the main benchmark (80 minutes, now with files and threads in Rust), the API with 1 to 1,024 connections, and ten minutes of load for the memory. The results are in docs/benchmarks.md and docs/benchmarks-api-linux.md. A first main run was lost when the container restarted.
+
+- `GET` is as fast as Rust and 1.5 to 3 times as fast as the same source on .NET. After 80,822,388 requests in ten minutes the server had 3,108 KB.
+- `POST /format` is still less than half as fast as Rust, and `PUT` half as fast with many connections.
+- **Tried and not adopted,** each through a library loaded before glibc, without a change to the compiler. A lock that spins before it sleeps: `PUT` with 16 connections 134,830 to 136,943 per second instead of 133,415 to 138,693. Waking the waiting threads after the lock is free: 30% faster when 16 threads take turns, 10% slower with 4, and 3 to 12% slower for most cases of one lock and the queue.
+- With this, WP-22 and WP-24 have their measurements, on Linux but not on the quiet computer that ADR-0035 asks for. On Windows, only one connection has been measured, before ADR-0042.
+- The NuGet cache of this VM holds `microsoft.aspnetcore.app.runtime` for both systems, which ADR-0035 does not approve. An earlier Native AOT build must have fetched it; the runs of today set the variable that prevents it.
+
+## CI on 6390d89
+Run 52014284723 passed on Windows and Linux.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
