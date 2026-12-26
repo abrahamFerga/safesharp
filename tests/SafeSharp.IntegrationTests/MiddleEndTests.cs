@@ -508,7 +508,7 @@ public class MiddleEndTests
         Assert.True(compilation.Succeeded, compilation.AllOutput);
         return
         [
-            ("dotnet", input => ManagedOracle.Execute(assembly, input)),
+            ("dotnet", input => ManagedOracle.ExecuteInHost(assembly, input)), // The names in errors can have letters outside ASCII.
             .. new[] { 0, 3 }.Select(level =>
             {
                 string executable = SafeSharpCli.Build(Source, directory.PathOf(HostTarget.Executable($"native{level}")), level);
