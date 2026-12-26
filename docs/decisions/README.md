@@ -30,6 +30,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0027](ADR-0027-runtime-strings.md) | Strings that are created at run time, `string?` and `StringBuilder` |
 | [ADR-0028](ADR-0028-error-handling.md) | Errors that a caller can handle: `Result<T, E>` as a C# 15 union (accepted with option A by ADR-0029, not implemented) |
 | [ADR-0029](ADR-0029-decisions-and-direction.md) | The decisions of 2026-12-23, and the direction after M8 |
+| [ADR-0030](ADR-0030-kinds.md) | Kinds of types: Copy, Share and Move; structs and unions with strings and objects (proposed, not implemented) |
 | [ADR-0032](ADR-0032-several-files.md) | Programs of more than one file: which files a folder stands for, diagnostics, outputs |
 | [ADR-0031](ADR-0031-environment-contract.md) | The environment contract: invariant globalization and UTF-8 |
 | [ADR-0033](ADR-0033-collections-of-strings.md) | `Console.ReadLine`; strings as type arguments, in collections and as keys |
@@ -46,8 +47,6 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 ## Reserved numbers
 Planned ADRs have their numbers, so that sessions that work at the same time do not take the same one ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 9). An ADR that is not planned here takes the next free number after the reserved ones and adds its row to the table above in the same commit. If two branches took one number, the second to be merged takes a new one.
 
-| Number | Subject | Work package in docs/DIRECTION.md |
-| --- | --- | --- |
-| ADR-0030 | Kinds of types: Copy, Share and Move; structs, tuples and unions with owners | after v0.1, in the other lane (ADR-0035) |
+None is reserved at the moment.
 
 Numbers: the decisions on the library, on dictionaries and sets, on lifetimes and on arrays of objects were written on the branches `m7`, `m8` and `m7s3`, in parallel with ADR-0015 for Linux x64 on `main`, and both lines used the number 0015; the branches numbered the other three ADR-0016 to ADR-0018. On 2026-12-21 the local heads of those branches, on the owner's Windows computer, renumbered the four ADR-0023 to ADR-0026, after every number in use or proposed then. The older heads pushed to GitHub were merged into `main` first, on 2026-12-22, with the library decision as ADR-0023 and the other three still ADR-0016 to ADR-0018; the merge of the local heads the same day gave those ADR-0024 to ADR-0026. ADR-0016 to ADR-0018 are no longer used. Texts written before, such as commit messages and the records in `docs/reviews`, keep the old numbers.
