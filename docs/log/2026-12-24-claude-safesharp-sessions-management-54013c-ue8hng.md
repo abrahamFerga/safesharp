@@ -331,6 +331,21 @@ CI passed on b158ce7 on both hosts. **30c6950 is the candidate for v0.1** once C
 
 ADR-0029 puts structs and unions with objects after v0.1. They start now, under the goal of 2026-12-24 to finish all milestones, as the API, files, sockets and threads did before. The owner can reverse this by not merging what comes after the candidate.
 
+## Structs with objects (ADR-0030, step 2)
+CI passed on 30c6950 on both hosts (run 52035257222), so it is the candidate for v0.1. It has no structs with objects.
+
+The step was built in parallel by one agent each for the verifier, the analyses, the emitter, the frontend, the tests and the port, against section 7 of ADR-0030. A review of the rules before that found four programs that would have differed from .NET without a message, and a struct whose kind depended on the order of the declarations. Rules 9 to 12 come from it.
+
+Two independent reviews of the result, one for differences from .NET and one for memory safety, found no accepted program that is wrong. They ran about 4,000 and 2,600 random programs and methods, and about 40,000 damaged versions of one program in MIR. Corrected after them:
+
+1. Messages that named a way out that C# does not allow, or gave no reason.
+2. A property that returns `ref readonly` counted as one that changes its object, so it could not be used behind `in`.
+3. A class that contains itself through 508 nested structs gave invalid LLVM IR (SS300), and groups of such classes gave far too much of it: 21.7 MB for 2.9 KB of source, now 91 KB. A third review of this correction found no error. It measured that `--opt 3` takes about 35% longer than before for 400 classes that contain each other. The size still grows with the square of the number of such classes, as before; not changed, because no example comes near it.
+
+Results on Linux: 1,787 of 1,787 unit tests. Integration tests before the corrections: 2,894 passed, 71 skipped, 1 failed, all without the 19 of the port, which passed. The one failure was in the test itself: `ContractMirTests` did not know structs that move. After it was corrected, it passed with all fixtures.
+
+CI on fe739dc, with the verifier, the analyses and the emitter only, passed on Linux and failed on Windows. The build of the port in a test did not finish in two minutes while the unit tests ran at the same time. Builds in tests now have six minutes.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

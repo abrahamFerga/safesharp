@@ -32,7 +32,7 @@ A variable or a second method helps in most cases.
 
 ## Compiler
 - **Targets:** Windows x64, and Linux x64 with glibc 2.34 or later. Other hosts are refused (SS300).
-- **Time and memory:** `build --opt 3` takes minutes for a method that creates more than about a thousand strings, and ends with SS300 for several thousand. Many early returns while many owners live make large code ([ADR-0005](decisions/ADR-0005-ownership.md)). Types that grow without end can use up the memory of the compiler ([ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md)). A method that lends is compiled twice.
+- **Time and memory:** `build --opt 3` takes minutes for a method that creates more than about a thousand strings, and ends with SS300 for several thousand. Many early returns while many owners live make large code ([ADR-0005](decisions/ADR-0005-ownership.md)). Types that grow without end can use up the memory of the compiler ([ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md)). A method that lends is compiled twice. Hundreds of classes that can all contain each other make code that grows with the square of their number ([ADR-0014](decisions/ADR-0014-nullable-owners.md)), and `--opt 3` ends with SS300 at about 800.
 - **The output path** (`-o`) must be a regular file or not exist. The compiler trusts the person who runs it: a path that someone else changes at the same moment is not detected, some special files of Windows are not recognized, and a link to a file is replaced by the output.
 - **Input:** a FIFO whose name ends in `.cs` makes the compiler wait.
 - Failure messages do not name the file and line.
