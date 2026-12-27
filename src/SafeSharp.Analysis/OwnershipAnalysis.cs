@@ -698,7 +698,7 @@ public static class OwnershipAnalysis
             string move = $"moved at line {at.StartLine}, column {at.StartColumn}"
                 + (owner.Kind == MirTypeKind.Owner && program.Classes[owner.Class.Index].TypeParameter is { } parameter
                     ? $"; '{parameter}' can stand for a class, so its values are moved; to copy them, declare 'where {parameter} : unmanaged'"
-                    : isStruct ? "; a struct with an object or array is moved, not copied" : "");
+                    : isStruct ? "; a value with an object or array is moved, not copied" : "");
             if (isPartial)
             {
                 Report(DiagnosticCodes.MaybeMoved, $"{name} may not {(isStruct ? "have a value" : "own an object")} here; it can be {move}", span, at);

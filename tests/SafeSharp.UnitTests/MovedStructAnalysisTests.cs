@@ -287,13 +287,13 @@ public partial class MovedStructAnalysisTests
     [Theory]
 
     // The whole struct.
-    [InlineData("_5 = move _1; _7 = copy _1.1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_5 = move _1; _8 = share _1.2", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_5 = move _1; _4 = take _1.0", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_5 = move _1; _5 = move _1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_5 = move _1; replace _1.0 = null Node?", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_5 = move _1; _1.1 = const 1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_6 = zero Link; _5 = new Parsed(null Node?, const 1, null str?, move _6); _7 = copy _6.1", "SS200 3: 'link' no longer has a value; it was moved at line 2, column 1; a struct with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; _7 = copy _1.1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; _8 = share _1.2", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; _4 = take _1.0", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; _5 = move _1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; replace _1.0 = null Node?", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; _1.1 = const 1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_6 = zero Link; _5 = new Parsed(null Node?, const 1, null str?, move _6); _7 = copy _6.1", "SS200 3: 'link' no longer has a value; it was moved at line 2, column 1; a value with an object or array is moved, not copied")]
 
     // A part, and whatever contains it.
     [InlineData("_4 = take _1.0; _3 = is_null _1.0", "SS200 2: 'parsed.Root' no longer owns an object; it was moved at line 1, column 1")]
@@ -309,9 +309,9 @@ public partial class MovedStructAnalysisTests
     [InlineData("_4 = take _1.0!!.2.0; _4 = take _1.0", "SS200 2: the object is incomplete here; 'parsed.Root.Down.To' was moved at line 1, column 1 and must be assigned again before")]
 
     // Every part of a struct that was taken, because C# still has the values there.
-    [InlineData("_6 = take _1.3; _7 = copy _1.3.1", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_6 = take _1.3; _1.3.1 = const 1", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_6 = take _1.3; replace _1.3.0 = null Node?", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
+    [InlineData("_6 = take _1.3; _7 = copy _1.3.1", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_6 = take _1.3; _1.3.1 = const 1", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_6 = take _1.3; replace _1.3.0 = null Node?", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
     [InlineData("_6 = take _1.3; _17 = borrow shared _1; _7 = copy *_17.1", "SS200 2: the struct is incomplete here; 'parsed.Inner' was moved at line 1, column 1 and must be assigned again before")]
 
     // Assigning another part, or one of two, is not enough.
@@ -334,7 +334,7 @@ public partial class MovedStructAnalysisTests
 
     /// <param name="moved">What happens on one of two paths before <paramref name="used"/>.</param>
     [Theory]
-    [InlineData("_5 = move _1", "_7 = copy _1.1", "SS204 'parsed' may not have a value here; it can be moved at line 2, column 1; a struct with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1", "_7 = copy _1.1", "SS204 'parsed' may not have a value here; it can be moved at line 2, column 1; a value with an object or array is moved, not copied")]
     [InlineData("_4 = take _1.0", "_3 = is_null _1.0", "SS204 'parsed.Root' may not own an object here; it can be moved at line 2, column 1")]
     [InlineData("_4 = take _1.3.0", "_5 = move _1", "SS204 the struct can be incomplete here; 'parsed.Inner.To' was moved at line 2, column 1 and must be assigned again before")]
     [InlineData("_4 = take _1.3.0", "_1 = zero Parsed", null)]

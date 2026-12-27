@@ -162,7 +162,7 @@ public sealed class MiddleEndMovedStructTests(MiddleEndMovedStructTests.Port por
             return ($"program {i}", MirFile.Write(program), AnalysisOf(program));
         }).ToArray();
         string all = string.Concat(programs.Where(p => p.Item3.StartsWith("SS", StringComparison.Ordinal)).Select(p => p.Item3));
-        Assert.All(["SS200", "SS201", "SS202", "SS204", "SS208", "SS210", "a struct with an object or array is moved", "the struct is incomplete"], code => Assert.Contains(code, all, StringComparison.Ordinal));
+        Assert.All(["SS200", "SS201", "SS202", "SS204", "SS208", "SS210", "a value with an object or array is moved", "the struct is incomplete"], code => Assert.Contains(code, all, StringComparison.Ordinal));
         Compare(Analyze, programs);
     }
 

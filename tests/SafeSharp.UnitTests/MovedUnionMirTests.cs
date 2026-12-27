@@ -219,7 +219,7 @@ public class MovedUnionMirTests
         foreach (string matched in new[] { OwnGood, OwnNode })
         {
             int line = 4 + matched.Split("; ").Length;
-            string moved = "moved at line 4, column 1; a struct with an object or array is moved, not copied";
+            string moved = "moved at line 4, column 1; a value with an object or array is moved, not copied";
             Assert.Equal([$"SS204 {line + 2}: 'r' may not have a value here; it can be {moved}"], Diagnose(Pattern(matched, after)));
             Assert.Empty(Diagnose(Pattern(matched, $"_1 = zero R; {after}")));
             if (!isCall)
