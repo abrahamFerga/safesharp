@@ -1,6 +1,6 @@
 # ADR-0012: Structs, classes and their members
 
-Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M5.
+Status: accepted on 2026-12-17, under the authority that the owner delegated on 2026-12-16. Implements M5. [ADR-0027](ADR-0027-runtime-strings.md) allowed strings in structs, and [ADR-0030](ADR-0030-kinds.md) objects, arrays and collections that can be `null`; a struct with one of these moves.
 
 ## Context
 Classes were only containers of `int` and `bool` fields. Realistic C# uses constructors, methods, properties and value types.

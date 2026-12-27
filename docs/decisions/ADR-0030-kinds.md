@@ -1,6 +1,6 @@
 # ADR-0030: Kinds of types, and structs and unions with strings and objects
 
-Status: proposed on 2026-12-26, under the authority that the owner delegated on 2026-12-16 and confirmed in [ADR-0029](ADR-0029-decisions-and-direction.md), direction 3. Step 1 is implemented since 2026-12-26, without the changes to `SharedValues` that only objects need. Replaces section 5 of [ADR-0020](ADR-0020-csharp-15-unions.md). Extends [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0027](ADR-0027-runtime-strings.md), [ADR-0028](ADR-0028-error-handling.md) and [ADR-0039](ADR-0039-patterns.md).
+Status: proposed on 2026-12-26, under the authority that the owner delegated on 2026-12-16 and confirmed in [ADR-0029](ADR-0029-decisions-and-direction.md), direction 3. Step 1 is implemented since 2026-12-26, without the changes to `SharedValues` that only objects need. Step 2 is implemented since 2026-12-27. Replaces section 5 of [ADR-0020](ADR-0020-csharp-15-unions.md). Extends [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0027](ADR-0027-runtime-strings.md), [ADR-0028](ADR-0028-error-handling.md) and [ADR-0039](ADR-0039-patterns.md).
 
 ## Context
 A struct can contain values and strings, a union only values. So a method cannot return "an object or an error": the parser of `examples/v01` returns `JsonValue?` and keeps the error in a property, and an error cannot carry a text. Both are the first thing that a C# programmer tries with `Result<T, E>`.
@@ -73,7 +73,7 @@ The rules were attacked before anything was built, by a reviewer who measured ea
 ## Order of work
 Each step has its own gate and is useful without the next one.
 1. **Strings in unions** (done): case structs that are Share; `Result<int, string>` and `Option<string>`. The union is Share, so nothing moves. The library's `Ok<T>`, `Err<E>` and `Some<T>` can have a `string` without `?`, as `KeyValuePair` can (ADR-0033), and for the same reason no program can make an empty one. `unmanaged` went away in their declarations, so SafeSharp itself now rejects objects there (SS100).
-2. **Structs with objects** (section 2).
+2. **Structs with objects** (done; sections 2 and 7).
 3. **Unions with objects** (sections 3 and 4).
 4. **`Result<Node, E>`** (section 5), and an example whose parser returns `Result<JsonValue, JsonError>`. The flagship stays as it is.
 
@@ -86,7 +86,9 @@ ADR-0029 puts steps 2 to 4 after v0.1. They are built after its candidate, 30c69
 - **An attribute that says which.** Annotations are for bodies that the compiler cannot see (ADR-0029, direction 4).
 
 ## Test coverage
-Planned: differential fixtures and random programs for each step, against .NET at -O0 and -O3; the checked heap for each new way to drop; MIR by hand in which a Move struct is copied, shared or dropped twice, which the verifier must reject; negative fixtures with the codes above; the same programs with `enum`, `Box` and `match` in Rust for steps 2 to 4. An independent review of each step.
+Step 2: the fixtures `moved_struct_*`, differential and negative, many with a Rust program that `rustc` judges alike; `MovedStructTests` (random programs against .NET on the checked heap, and lists of a million nodes); `MovedStructDropTests` (how such structs are freed); `MovedStructVerifierTests` and `MovedStructAnalysisTests` (MIR by hand, and random MIR that runs in a model of the heap); `MovedStructFrontendTests`.
+
+Planned for all steps: differential fixtures and random programs for each step, against .NET at -O0 and -O3; the checked heap for each new way to drop; MIR by hand in which a Move struct is copied, shared or dropped twice, which the verifier must reject; negative fixtures with the codes above; the same programs with `enum`, `Box` and `match` in Rust for steps 2 to 4. An independent review of each step.
 
 ## Open questions
 - Whether SS200 for a union that a pattern moved is clear enough, or needs a code of its own. Decided with the first examples.
