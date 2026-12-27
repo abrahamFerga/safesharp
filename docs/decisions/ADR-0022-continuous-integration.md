@@ -122,3 +122,5 @@ Answered on 2026-12-23 by [ADR-0029](ADR-0029-decisions-and-direction.md), 2.1 t
 
 ## The limit of the Windows job, 2026-12-24
 Raised from 60 to 90 minutes. On f027d16 (run 51523650886) every test passed, and the job was stopped at 60 minutes while it uploaded the results. The runners differ in speed: the unit tests, about 1,400 each time, took 3.5, 5.4 and 7.2 minutes in three runs of that day, and the integration tests 36, 51 and 58 minutes. If the suite keeps growing, it should be split over two jobs instead.
+
+Raised from 90 to 150 minutes on 2026-12-27. The job took 84 minutes on 40c17ee (run 52092076718) and was stopped at 90 on e7891c9 (run 52105405629), with the same code.

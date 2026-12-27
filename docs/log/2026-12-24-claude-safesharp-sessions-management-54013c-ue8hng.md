@@ -380,6 +380,9 @@ Decisions of this step that the owner can reverse: `UnwrapErr()` only reads if t
 
 Results on Linux at e2d0298: 2,399 of 2,399 unit tests; 3,450 integration tests passed, 71 skipped, 0 failed. CI passed on both hosts for 40c17ee (run 52092076718; Windows: 2,399 unit tests and 3,255 integration tests, 266 skipped; Linux: 2,399 and 3,442, 79 skipped).
 
+## The merge into `main` (2026-12-27)
+The owner asked for it ("merge to main"). `main` moved from 138b448 to 40c17ee, a fast-forward to the last commit on which CI had passed on both hosts. The commits after it change documents, and the time limit of the Windows job from 90 to 150 minutes: that job took 84 minutes on 40c17ee and was cancelled at 90 on e7891c9 (run 52105405629), where only documents had changed.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
@@ -395,5 +398,5 @@ From WP-07:
 
 ## Next
 - `main` moves only when the owner asks.
-- ADR-0030 is finished. What is left of the work packages needs the owner: the release of v0.1, the merge into `main`, and the measurements on a quiet computer.
+- ADR-0030 is finished. What is left of the work packages needs the owner: the release of v0.1 and the measurements on a quiet computer.
 - The evidence and the documents for v0.1 (WP-17).
