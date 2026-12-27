@@ -398,6 +398,10 @@ The first candidate, 555d0b9, had one failed test on Linux: `Diagnostics_show_th
 
 **The candidate is c70c50b.** CI passed on both hosts (run 52170177083; Windows: 2,472 unit tests and 3,263 integration tests, 266 skipped, job 57 minutes; Linux: 2,472 and 3,450, 79 skipped, 45 minutes), and so did "Native AOT" on both (run 52170175575). On the Linux VM: 2,472 and 3,458, 71 skipped. The commit after it only records this.
 
+**`main` moved to c70c50b,** a fast-forward, at the owner's request ("Move main to c70c50b").
+
+CI failed on Windows for c3ea715, whose code is that of c70c50b: one test of 3,263, `Every_request_gets_the_expected_answer_natively` with one thread at O0. The log shows only that `api.exe` could not be deleted. The 71 seconds of the test fit a server that did not write its first line within 60 seconds: the test then gave up without stopping it, and the running program kept its file. That is a conclusion from the times, not something that the log says. 10,000 starts of the server on Linux, 32 at a time, took at most 0.03 seconds each. The likely cause is in the test, which read the line through the thread pool, while other tests keep more of its threads waiting since they use every processor. The test now reads on threads of its own, stops the server, and says what it did. If the failure comes back, its message shows whether the server or the test is the reason.
+
 Decisions that the owner can reverse: the candidate is the state of this branch with version 0.1.0, not 30c6950, whose version is 0.1.0-m7 and which lacks what was finished since; the Windows job may take 150 minutes.
 
 What only the owner can do: publish (the tag `v0.1.0` and the release), check that the name is free, turn on private vulnerability reporting, which `SECURITY.md` refers to, protect `main`, and measure on a quiet computer.

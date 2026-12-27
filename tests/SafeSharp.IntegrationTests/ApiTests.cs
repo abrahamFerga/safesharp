@@ -187,14 +187,26 @@ public class ApiTests
         {
             var start = new ProcessStartInfo(program, arguments) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
             _process = Process.Start(start)!;
-            _errors = _process.StandardError.ReadToEndAsync();
+            _errors = OnOwnThread(_process.StandardError.ReadToEnd);
             _process.StandardInput.Write($"0\n{threads}\n");
             _process.StandardInput.Close();
-            var line = _process.StandardOutput.ReadLineAsync();
-            Assert.True(line.Wait(Limit), "the server does not start");
-            Assert.StartsWith("listening on 127.0.0.1:", line.Result, StringComparison.Ordinal);
+            var line = OnOwnThread(_process.StandardOutput.ReadLine);
+            if (!line.Wait(Limit) || line.Result?.StartsWith("listening on 127.0.0.1:", StringComparison.Ordinal) != true)
+            {
+                // Nobody disposes an object whose constructor fails. A server that still runs would also keep its file from being
+                // deleted, and that error would hide this one.
+                string state = _process.HasExited ? $"it ended with status {_process.ExitCode}" : "it still runs";
+                string output = line.IsCompleted ? $"'{line.Result}'" : "nothing";
+                Dispose();
+                Assert.Fail($"The server does not start: {state} and wrote {output}. Errors: {(_errors.Wait(Limit) ? _errors.Result : "unknown")}");
+            }
+
             _port = int.Parse(line.Result!.Split(':')[1]);
         }
+
+        /// <summary>Other tests can keep every thread of the pool waiting for longer than the time limit.</summary>
+        private static Task<T> OnOwnThread<T>(Func<T> read) =>
+            Task.Factory.StartNew(read, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
         public string Send(string request) => Send([Encoding.UTF8.GetBytes(request)]);
 
