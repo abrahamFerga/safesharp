@@ -383,6 +383,19 @@ Results on Linux at e2d0298: 2,399 of 2,399 unit tests; 3,450 integration tests 
 ## The merge into `main` (2026-12-27)
 The owner asked for it ("merge to main"). `main` moved from 138b448 to 40c17ee, a fast-forward to the last commit on which CI had passed on both hosts. The commits after it change documents, and the time limit of the Windows job from 90 to 150 minutes: that job took 84 minutes on 40c17ee and was cancelled at 90 on e7891c9 (run 52105405629), where only documents had changed.
 
+## Preparing v0.1 (2026-12-27)
+The owner asked for the release text and for the open gaps of the milestone. After 40c17ee, `main` moved to 3a423d0, a fast-forward to a commit on which CI had passed on both hosts (run 52139653791; the Windows job took 107 minutes). The workflow "Native AOT" passed on both hosts for 40c17ee (run 52139593412).
+
+What the language accepts did not change. Agents that had not written the parts checked them:
+1. **Two trials by newcomers** who knew only the README. The first found that the documents did not say how to write a program outside of this repository or what the library has. After the corrections, the second wrote ten programs: three worked at once, five after one correction, two after two. All are the same on .NET and at O0 and O3.
+2. **A check of the facts** in the release text. Several claims were wrong or too kind: what the tests compare, how much was reviewed, the speed of the server, the size, and data races. Documents that were behind the code were corrected too.
+3. **An audit** of licenses, secrets and downloads. No secret in the files or the history; a fresh clone builds without warnings. The notices were behind the pins, and the README unpacked the SDK without checking its hash. `SECURITY.md` and `CONTRIBUTING.md` are new.
+4. **A review of the self-hosted port**, which had none: [ADR-0041](../decisions/ADR-0041-middle-end.md), "Review". The two corrections in the compiler, one condition each in the MIR verifier and the reader of MIR files, have tests but no review of their own.
+
+Decisions that the owner can reverse: the candidate is the state of this branch with version 0.1.0, not 30c6950, whose version is 0.1.0-m7 and which lacks what was finished since; the Windows job may take 150 minutes.
+
+What only the owner can do: publish (the tag `v0.1.0` and the release), check that the name is free, turn on private vulnerability reporting, which `SECURITY.md` refers to, protect `main`, and measure on a quiet computer.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
