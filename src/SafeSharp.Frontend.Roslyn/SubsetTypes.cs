@@ -70,7 +70,7 @@ internal static class SubsetTypes
     {
         ITypeParameterSymbol => IsLibraryParameter(type),
         INamedTypeSymbol { TypeKind: TypeKind.Struct, IsUnion: var isUnion } => isUnion ? IsUnion(type) : !IsCase(type) && IsStruct(type),
-        _ => IsOwner(type) && type!.NullableAnnotation != NullableAnnotation.None && !IsResource(type)
+        _ => IsOwner(type) && !IsResource(type)
             && !(StandardLibrary.FindClass(type) is { } found && StandardLibrary.IsLock(found)),
     };
 
@@ -347,11 +347,12 @@ internal static class SubsetTypes
         parameters.Zip(arguments).FirstOrDefault(p => !p.First.ConstraintTypes.IsEmpty && CanBeNull(p.Second)).Second;
 
     /// <summary>
-    /// What a type parameter can stand for: a value, an object, an array, or another type parameter, see ADR-0021. For an
-    /// object or array, the type argument must say whether it can be null.
+    /// What a type parameter can stand for: a value, an object, an array, or another type parameter, see ADR-0021. Where C#
+    /// infers an object or array without saying whether it can be null, it is one that cannot. A value that can be null does
+    /// not fit then (SS212).
     /// </summary>
     public static bool IsTypeArgument(ITypeSymbol? type) =>
-        HasDefault(type) || IsOwnerParameter(type) || ((IsOwner(type) || IsString(type)) && type!.NullableAnnotation != NullableAnnotation.None && !IsResource(type));
+        HasDefault(type) || IsOwnerParameter(type) || ((IsOwner(type) || IsString(type)) && !IsResource(type));
 
     /// <summary>
     /// The first type argument that a type cannot have, or null. A struct has values only, like a type parameter with the constraint for

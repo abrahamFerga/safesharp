@@ -32,6 +32,28 @@ public class ResultObjectTests
 
     // Types
 
+    /// <summary>C# does not always say whether an inferred type argument can be null.</summary>
+    [Theory]
+    [InlineData("var b = Wrap(new Node(1)); if (b.All() is Some<List<Node>> z) z.Value.Clear();", null)]
+    [InlineData("if (Wrap(new Node(1)).All() is Some<List<Node>> z) z.Value.Clear();", null)]
+    [InlineData("Node? n = null; if (Wrap(n).All() is Some<List<Node?>> z) z.Value.Clear();", null)]
+    [InlineData("Node? n = null; if (Wrap(n).All() is Some<List<Node>> z) z.Value.Clear();", "the '?' of a type argument cannot change")]
+    [InlineData("string? n = null; if (Wrap(n).All() is Some<List<string>> z) z.Value.Clear();", "the '?' of a type argument cannot change")]
+    [InlineData("var b = Wrap<Node>(null!);", "null is used where an object is needed")]
+    public void An_inferred_type_argument_can_be_an_object(string body, string? message)
+    {
+        string source = "sealed class Bag<T> { public T Item; public Bag(T item) { Item = item; } public Option<List<T>> All() { return new Some<List<T>>(new List<T>()); } } "
+            + InProgram("static Bag<T> Wrap<T>(T item) { return new Bag<T>(item); }", body);
+        if (message is null)
+        {
+            Verify(source);
+        }
+        else
+        {
+            AssertError(source, "SS212", message);
+        }
+    }
+
     /// <summary>The C# compiler only warns about these.</summary>
     [Theory]
     [InlineData("static void O(out Option<Node?> o) { o = new None(); }", "O(out Option<Node> a);")]
