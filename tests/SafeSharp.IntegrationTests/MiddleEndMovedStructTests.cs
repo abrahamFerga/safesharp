@@ -225,7 +225,7 @@ public sealed class MiddleEndMovedStructTests(MiddleEndMovedStructTests.Port por
         }
 
         string all = string.Concat(programs.Select(p => p.Item3));
-        Assert.Contains("%address0.0.0.0", all, StringComparison.Ordinal); // A struct in a struct leads back.
+        Assert.Matches("define internal void @\"pass on C\\d\"[^}]*  call void @\"pass on C", all); // A struct in a struct leads back.
         Compare(Emit, programs);
     }
 

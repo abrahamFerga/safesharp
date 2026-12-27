@@ -140,8 +140,11 @@ internal sealed class ClassGroups
 
     public int Next(int type) => _nexts[type];
 
-    // Whether a field is a struct that leads back to the group with this first class, so that the group must release the fields of
-    // the struct itself. From any other struct, no way leads to the group.
+    // The first class of the group that a struct stands between, or -1 if no way through the struct leads back to where it came from.
+    public int FirstAround(int type) => _between[type];
+
+    // Whether a field is a struct that leads back to the group with this first class, so that the objects of the group in it must go
+    // to its lists. From any other struct, no way leads to the group.
     public bool LeadsBack(in Mir mir, int field, int first) => mir.KindOf(field) == TypeKind.Struct && _between[mir.Types[field].Class] == first;
 
     private static int Part(in Mir mir, int type) => mir.KindOf(type) == TypeKind.Struct ? mir.Types[type].Class : OwnedClass(in mir, type);

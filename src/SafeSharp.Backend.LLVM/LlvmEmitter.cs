@@ -231,6 +231,11 @@ public static class LlvmEmitter
                         EmitStructFunction(type, DropFunction(type), EmitDrop);
                     }
 
+                    if (_groups.GroupAround(type) is { } around)
+                    {
+                        EmitPassOnFunction(type, around);
+                    }
+
                     continue;
                 }
 
@@ -311,17 +316,25 @@ public static class LlvmEmitter
         /// object in a list owns it, or it is freed. Taking an object out of its list, passing each of its owners on and freeing
         /// it keeps this true. An owner of a class of the group goes to a list, wherever it is in the object: in a field, in an
         /// array, or in a struct that is a part of the object (ADR-0030). Everything else has a drop function of its own, and
-        /// none of these leads back to this one, or its class would be in the group. So nested calls only go from a group to
-        /// others after it, and their depth depends on the types of the program and not on its objects.
+        /// none of these leads back to this one, or its class would be in the group. A struct that leads back has a function that
+        /// passes on what is in it, and that calls only the functions of the structs in it and of what comes after the group. So
+        /// nested calls only go from a group to its structs, from a struct to its parts, and to groups after this one. Their depth
+        /// depends on the types of the program and not on its objects.
         /// </para>
         /// </summary>
         private void EmitDropFunction(ImmutableArray<MirClass> group)
         {
             string parameters = string.Join(", ", group.Select((_, i) => $"ptr %object{i}"));
             Functions.Append($"\ndefine internal void {DropFunction(group[0])}({parameters}) {{\nentry:\n");
+            bool hasStructs = group.Any(c => c.Fields.Any(f => _groups.LeadsBack(f.Type, group)));
+            if (hasStructs)
+            {
+                Functions.Append($"  %pending = alloca [{group.Length} x ptr]\n"); // So that one address is enough for all lists.
+            }
+
             for (int i = 0; i < group.Length; i++)
             {
-                Functions.Append($"  %pending{i} = alloca ptr\n  store ptr %object{i}, ptr %pending{i}\n");
+                Functions.Append($"  %pending{i} = {(hasStructs ? $"getelementptr ptr, ptr %pending, i32 {i}" : "alloca ptr")}\n  store ptr %object{i}, ptr %pending{i}\n");
             }
 
             Functions.Append("  br label %next0\n");
@@ -339,7 +352,7 @@ public static class LlvmEmitter
                       store ptr %rest{{i}}, ptr %pending{{i}}
 
                     """.ReplaceLineEndings("\n"));
-                EmitPassOn(type, $"%current{i}", group, $"{i}");
+                EmitPassOn(type, $"%current{i}", group, prefix: $"{i}.", isPart: false);
                 Functions.Append($"  call void {Runtime.Use(LlvmRuntime.Free)}(ptr %current{i})\n  br label %next0\n");
             }
 
@@ -347,15 +360,27 @@ public static class LlvmEmitter
         }
 
         /// <summary>
+        /// A function for a struct that leads back to the group, with the address of the struct in its object and that of the lists
+        /// of the group. One function for each struct, and not its fields in each place that has it, keeps the module small.
+        /// </summary>
+        private void EmitPassOnFunction(MirClass type, ImmutableArray<MirClass> group)
+        {
+            Functions.Append($"\ndefine internal void {PassOnFunction(type)}(ptr %part, ptr %pending) {{\nentry:\n");
+            EmitPassOn(type, "%part", group, prefix: "", isPart: true);
+            Functions.Append("  ret void\n}\n");
+        }
+
+        /// <summary>
         /// Adds each object of the group that a part of an object owns to its list, and releases everything else in the part. A
         /// struct that leads back to the group must not be dropped as a whole: its drop function would call that of the group
-        /// again, once for each object of a chain. So this does the same with its fields. They stay in the object, which is freed
-        /// only after that.
+        /// again, once for each object of a chain. So a function of its own does the same with its fields. They stay in the
+        /// object, which is freed only after that.
         /// </summary>
         /// <param name="type">The class of the object, or the struct in it.</param>
         /// <param name="container">The address of the object or struct.</param>
         /// <param name="prefix">Makes the names of the registers unique in the function.</param>
-        private void EmitPassOn(MirClass type, string container, ImmutableArray<MirClass> group, string prefix)
+        /// <param name="isPart">Whether this is the function of a struct, which has only the address of all lists.</param>
+        private void EmitPassOn(MirClass type, string container, ImmutableArray<MirClass> group, string prefix, bool isPart)
         {
             for (int f = 0; f < type.Fields.Length; f++)
             {
@@ -365,11 +390,11 @@ public static class LlvmEmitter
                     continue;
                 }
 
-                string id = $"{prefix}.{f}";
+                string id = $"{prefix}{f}";
                 if (_groups.LeadsBack(field, group))
                 {
                     Functions.Append($"  %address{id} = getelementptr {ClassName(type)}, ptr {container}, i32 0, i32 {f}\n");
-                    EmitPassOn(ClassOf(field), $"%address{id}", group, id);
+                    Functions.Append($"  call void {PassOnFunction(ClassOf(field))}(ptr %address{id}, ptr %pending)\n");
                     continue;
                 }
 
@@ -381,9 +406,16 @@ public static class LlvmEmitter
                     continue;
                 }
 
+                string list = $"%pending{member}";
+                if (isPart)
+                {
+                    list = $"%list{id}";
+                    Functions.Append($"  {list} = getelementptr ptr, ptr %pending, i32 {member}\n");
+                }
+
                 if (field.IsNullable ? field.Element!.Kind == MirTypeKind.Array : field.Kind == MirTypeKind.Array)
                 {
-                    EmitAddElements((field.IsNullable ? field.Element! : field).Element!.Element!, group[member], member, owner, id);
+                    EmitAddElements((field.IsNullable ? field.Element! : field).Element!.Element!, group[member], list, owner, id);
                     continue;
                 }
 
@@ -391,10 +423,10 @@ public static class LlvmEmitter
                       %missing{{id}} = icmp eq ptr {{owner}}, null
                       br i1 %missing{{id}}, label %added{{id}}, label %add{{id}}
                     add{{id}}:
-                      %first{{id}} = load ptr, ptr %pending{{member}}
+                      %first{{id}} = load ptr, ptr {{list}}
                       %link{{id}} = getelementptr {{ClassName(group[member])}}, ptr {{owner}}, i32 0, i32 {{group[member].Fields.Length}}
                       store ptr %first{{id}}, ptr %link{{id}}
-                      store ptr {{owner}}, ptr %pending{{member}}
+                      store ptr {{owner}}, ptr {{list}}
                       br label %added{{id}}
                     added{{id}}:
 
@@ -409,7 +441,8 @@ public static class LlvmEmitter
         /// </summary>
         /// <param name="element">The type of the elements that are not null: the class, or an array that leads to it.</param>
         /// <param name="type">The class of the group.</param>
-        private void EmitAddElements(MirType element, MirClass type, int member, string array, string id)
+        /// <param name="list">The address of the list of the class.</param>
+        private void EmitAddElements(MirType element, MirClass type, string list, string array, string id)
         {
             bool isArray = element.Kind == MirTypeKind.Array;
             string address = isArray ? $"%inner{id}" : $"%item{id}";
@@ -442,15 +475,15 @@ public static class LlvmEmitter
                 """.ReplaceLineEndings("\n"));
             if (isArray)
             {
-                EmitAddElements(element.Element!.Element!, type, member, $"%item{id}", $"{id}.e");
+                EmitAddElements(element.Element!.Element!, type, list, $"%item{id}", $"{id}.e");
             }
             else
             {
                 Functions.Append($$"""
-                      %first{{id}} = load ptr, ptr %pending{{member}}
+                      %first{{id}} = load ptr, ptr {{list}}
                       %link{{id}} = getelementptr {{ClassName(type)}}, ptr %item{{id}}, i32 0, i32 {{type.Fields.Length}}
                       store ptr %first{{id}}, ptr %link{{id}}
-                      store ptr %item{{id}}, ptr %pending{{member}}
+                      store ptr %item{{id}}, ptr {{list}}
 
                     """.ReplaceLineEndings("\n"));
             }
@@ -623,6 +656,8 @@ public static class LlvmEmitter
 
         /// <summary>No method name contains a space before its first '('.</summary>
         private static string DropFunction(MirClass type) => "@" + Quote($"drop {type.Name}");
+
+        private static string PassOnFunction(MirClass type) => "@" + Quote($"pass on {type.Name}");
 
         private static string ShareFunction(MirClass type) => "@" + Quote($"share {type.Name}");
 

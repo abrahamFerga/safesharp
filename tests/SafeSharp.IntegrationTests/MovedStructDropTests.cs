@@ -312,7 +312,57 @@ public class MovedStructDropTests
     {
         string module = Emit(ListProgram(Chains["two structs"], 1));
 
-        Assert.Equal(["drop U"], Regex.Matches(Function(module, "drop Node"), "call void @\"(.*?)\"").Select(m => m.Groups[1].Value));
+        Assert.Equal(["pass on S"], Calls("drop Node"));
+        Assert.Equal(["pass on T"], Calls("pass on S"));
+        Assert.Equal(["drop U"], Calls("pass on T"));
+
+        IEnumerable<string> Calls(string function) => Regex.Matches(Function(module, function), "call void @\"(.*?)\"").Select(m => m.Groups[1].Value);
+    }
+
+    /// <summary>class Node { D999 Next; int V; } struct D0 { Node? Value; } struct D1 { D0 Part; } and so on.</summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void A_list_through_a_thousand_nested_structs_is_freed(OptimizationLevel level)
+    {
+        const int Depth = 1_000;
+        MirType Nested(int depth) => MirType.Struct(new ClassId(depth + 2));
+        var chain = new Chain(
+            Classes([
+                ("Leaf", false, [MirType.Int32]), ("Node", false, [Nested(Depth - 1), MirType.Int32]), ("D0", true, [Maybe(Class(1))]),
+                .. Enumerable.Range(1, Depth - 1).Select(i => ($"D{i}", true, new[] { Nested(i - 1) })),
+            ]),
+            Class(1), 1, (b, list) =>
+            {
+                for (int i = 0; i < Depth; i++)
+                {
+                    list = b.Construct(Nested(i), Move(list));
+                }
+
+                return b.Wrap(b.Construct(Class(1), Move(list), Number(1)));
+            });
+
+        Expect(2, 2 * 300, level, ListProgram(chain, 300));
+    }
+
+    /// <summary>
+    /// Each struct contains the one before it twice, so the first one is in the last one 2^(structs - 1) times. Every class has the
+    /// last one.
+    /// </summary>
+    [Fact]
+    public void The_size_of_the_module_grows_with_the_source_and_not_with_the_values()
+    {
+        int Size(int structs, int classes) => Emit(new MirProgram(
+            Classes([
+                ("D0", true, [Maybe(Class(structs)), Maybe(Class(structs))]),
+                .. Enumerable.Range(1, structs - 1).Select(i => ($"D{i}", true, Enumerable.Repeat(MirType.Struct(new ClassId(i - 1)), 2).ToArray())),
+                .. Enumerable.Range(0, classes).Select(i => ($"C{i}", false, new[] { MirType.Struct(new ClassId(structs - 1)), Maybe(Class(structs + ((i + 1) % classes))) })),
+            ]),
+            [new Body("Main()", MirType.Int32).Method(0)],
+            new MethodId(0))).Length;
+
+        Assert.InRange(Size(20, 10) - Size(16, 10), 1, (Size(16, 10) - Size(12, 10)) * 1.1);
+        Assert.InRange(Size(10, 90) - Size(10, 50), 1, (Size(10, 50) - Size(10, 10)) * 1.1);
+        Assert.InRange(Size(9, 50), 1, 100_000);
     }
 
     /// <summary>So the depth of the calls depends on the number of types only.</summary>
@@ -321,8 +371,8 @@ public class MovedStructDropTests
     {
         foreach (var program in Chains.Values.Select(c => ListProgram(c, 1)).Concat(Enumerable.Range(0, 100).Select(s => new RandomMovedStructs(s).Program)))
         {
-            var calls = Regex.Matches(Emit(program), "define internal void @\"(drop .*?)\"\\(.*?\n}\n", RegexOptions.Singleline)
-                .ToDictionary(f => f.Groups[1].Value, f => Regex.Matches(f.Value, "call void @\"(drop .*?)\"").Select(c => c.Groups[1].Value).ToHashSet());
+            var calls = Regex.Matches(Emit(program), "define internal void @\"((?:drop|pass on) .*?)\"\\(.*?\n}\n", RegexOptions.Singleline)
+                .ToDictionary(f => f.Groups[1].Value, f => Regex.Matches(f.Value, "call void @\"((?:drop|pass on) .*?)\"").Select(c => c.Groups[1].Value).ToHashSet());
             Assert.True(calls.Count > 1);
             while (calls.Where(c => !c.Value.Overlaps(calls.Keys)).Select(c => c.Key).ToArray() is { Length: > 0 } last)
             {
@@ -356,7 +406,7 @@ public class MovedStructDropTests
         Assert.True(all.Sum(r => r.Allocated) > 2_000);
         Assert.True(all.SelectMany(r => r.Uses).GroupBy(u => u).All(g => g.Count() > 40), string.Join(", ", all.SelectMany(r => r.Uses).CountBy(u => u)));
         Assert.Equal(7, all.SelectMany(r => r.Uses).Distinct().Count());
-        Assert.True(all.Count(r => Regex.IsMatch(Emit(r.Program), @"%address\d+\.\d+\.\d+ = ")) > 10, "groups that look through structs");
+        Assert.True(all.Count(r => Regex.IsMatch(Emit(r.Program), "call void @\"pass on ")) > 10, "groups with structs");
     }
 
     private static void Expect(int status, long objects, OptimizationLevel level, MirProgram program)

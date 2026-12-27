@@ -328,6 +328,8 @@ internal sealed class Emitter
     // No method name contains a space before its first '('.
     private string DropFunction(int type) => "@" + Quote($"drop {Code.Strings[Code.Classes[type].Name]}");
 
+    private string PassOnFunction(int type) => "@" + Quote($"pass on {Code.Strings[Code.Classes[type].Name]}");
+
     private string ShareFunction(int type) => "@" + Quote($"share {Code.Strings[Code.Classes[type].Name]}");
 
     private string ArrayDropFunction(int element) => "@" + Quote($"drop {NameOf(element)}[]");
@@ -367,6 +369,11 @@ internal sealed class Emitter
                 if (Code.IsReleased(value))
                 {
                     EmitStructFunction(type, false);
+                }
+
+                if (_groups.FirstAround(type) >= 0)
+                {
+                    EmitPassOnFunction(type);
                 }
             }
             else if (!_groups.IsRecursive(type))
@@ -443,10 +450,15 @@ internal sealed class Emitter
     private void EmitGroupDropFunction(int first)
     {
         string name = DropFunction(first);
-        var members = new List<int>();
-        for (int type = first; type >= 0; type = _groups.Next(type))
+        var members = MembersOf(first);
+        bool hasStructs = false;
+        var program = _program.Peek();
+        foreach (int type in members)
         {
-            members.Add(type);
+            for (int f = 0; f < program.Classes[type].FieldCount; f++)
+            {
+                hasStructs = hasStructs || _groups.LeadsBack(in program, FieldType(type, f), first);
+            }
         }
 
         _text.Append($"\ndefine internal void {name}(");
@@ -456,9 +468,15 @@ internal sealed class Emitter
         }
 
         _text.Append(") {\nentry:\n");
+        if (hasStructs)
+        {
+            _text.Append($"  %pending = alloca [{members.Count} x ptr]\n"); // So that one address is enough for all lists.
+        }
+
         for (int i = 0; i < members.Count; i++)
         {
-            _text.Append($"  %pending{i} = alloca ptr\n  store ptr %object{i}, ptr %pending{i}\n");
+            string list = hasStructs ? $"getelementptr ptr, ptr %pending, i32 {i}" : "alloca ptr";
+            _text.Append($"  %pending{i} = {list}\n  store ptr %object{i}, ptr %pending{i}\n");
         }
 
         _text.Append("  br label %next0\n");
@@ -471,7 +489,7 @@ internal sealed class Emitter
             _text.Append($"  br i1 %empty{i}, label %next{i + 1}, label %free{i}\nfree{i}:\n");
             _text.Append($"  %link{i} = getelementptr {typeName}, ptr %current{i}, i32 0, i32 {fields}\n");
             _text.Append($"  %rest{i} = load ptr, ptr %link{i}\n  store ptr %rest{i}, ptr %pending{i}\n");
-            EmitPassOn(type, $"%current{i}", $"{i}", in members);
+            EmitPassOn(type, $"%current{i}", $"{i}.", false, in members);
             string free = _runtime.Use("free");
             _text.Append($"  call void {free}(ptr %current{i})\n  br label %next0\n");
         }
@@ -479,10 +497,34 @@ internal sealed class Emitter
         _text.Append($"next{members.Count}:\n  ret void\n}}\n");
     }
 
+    // The classes of a group.
+    private List<int> MembersOf(int first)
+    {
+        var members = new List<int>();
+        for (int type = first; type >= 0; type = _groups.Next(type))
+        {
+            members.Add(type);
+        }
+
+        return members;
+    }
+
+    // A function for a struct that leads back to its group, with the address of the struct in its object and that of the lists of the
+    // group. One function for each struct, and not its fields in each place that has it, keeps the module small.
+    private void EmitPassOnFunction(int type)
+    {
+        string name = PassOnFunction(type);
+        var members = MembersOf(_groups.FirstAround(type));
+        _text.Append($"\ndefine internal void {name}(ptr %part, ptr %pending) {{\nentry:\n");
+        EmitPassOn(type, "%part", "", true, in members);
+        _text.Append("  ret void\n}\n");
+    }
+
     // Adds each object of the group that a part of an object owns to its list, and releases everything else in the part. The part is
     // the object itself, or a struct in it that leads back to the group. Dropping such a struct as a whole would call the
-    // function of the group again, once for each object of a chain. The prefix makes the names of the registers unique.
-    private void EmitPassOn(int type, string container, string prefix, in List<int> members)
+    // function of the group again, once for each object of a chain, so it has a function that does the same with its fields. The
+    // prefix makes the names of the registers unique.
+    private void EmitPassOn(int type, string container, string prefix, bool isPart, in List<int> members)
     {
         string typeName = ClassName(type);
         for (int f = 0; f < Code.Classes[type].FieldCount; f++)
@@ -493,22 +535,23 @@ internal sealed class Emitter
                 continue;
             }
 
-            string id = $"{prefix}.{f}";
+            string id = $"{prefix}{f}";
             var program = _program.Peek();
             if (_groups.LeadsBack(in program, field, members[0]))
             {
+                string function = PassOnFunction(ClassOf(field));
                 _text.Append($"  %address{id} = getelementptr {typeName}, ptr {container}, i32 0, i32 {f}\n");
-                EmitPassOn(ClassOf(field), $"%address{id}", id, in members);
+                _text.Append($"  call void {function}(ptr %address{id}, ptr %pending)\n");
                 continue;
             }
 
             string owner = EmitLoadOwner(type, container, f, id);
-            EmitFreeLater(field, owner, id, in members);
+            EmitFreeLater(field, owner, id, isPart, in members);
         }
     }
 
     // Frees what an owner has, or adds it to a list if it is of the group.
-    private void EmitFreeLater(int field, string owner, string id, in List<int> members)
+    private void EmitFreeLater(int field, string owner, string id, bool isPart, in List<int> members)
     {
         var program = _program.Peek();
         int part = ClassGroups.OwnedClass(in program, field);
@@ -519,23 +562,30 @@ internal sealed class Emitter
             return;
         }
 
+        string list = $"%pending{member}";
+        if (isPart)
+        {
+            list = $"%list{id}";
+            _text.Append($"  {list} = getelementptr ptr, ptr %pending, i32 {member}\n");
+        }
+
         int whole = Code.IsNullable(field) ? Code.ElementOf(field) : field;
         if (Code.KindOf(whole) == TypeKind.Array)
         {
-            EmitAddElements(Code.ElementOf(Code.ElementOf(whole)), part, member, owner, id);
+            EmitAddElements(Code.ElementOf(Code.ElementOf(whole)), part, list, owner, id);
             return;
         }
 
         string typeName = ClassName(part);
         _text.Append($"  %missing{id} = icmp eq ptr {owner}, null\n  br i1 %missing{id}, label %added{id}, label %add{id}\nadd{id}:\n");
-        _text.Append($"  %first{id} = load ptr, ptr %pending{member}\n");
+        _text.Append($"  %first{id} = load ptr, ptr {list}\n");
         _text.Append($"  %link{id} = getelementptr {typeName}, ptr {owner}, i32 0, i32 {Code.Classes[part].FieldCount}\n");
-        _text.Append($"  store ptr %first{id}, ptr %link{id}\n  store ptr {owner}, ptr %pending{member}\n  br label %added{id}\nadded{id}:\n");
+        _text.Append($"  store ptr %first{id}, ptr %link{id}\n  store ptr {owner}, ptr {list}\n  br label %added{id}\nadded{id}:\n");
     }
 
     // Adds the elements of an array of objects of the group to the list of objects that are still to be freed, and frees the array.
     // If the elements are arrays themselves, it does the same with each of them.
-    private void EmitAddElements(int element, int type, int member, string array, string id)
+    private void EmitAddElements(int element, int type, string list, string array, string id)
     {
         bool isArray = Code.KindOf(element) == TypeKind.Array;
         string address = isArray ? $"%inner{id}" : $"%item{id}";
@@ -553,14 +603,14 @@ internal sealed class Emitter
         _text.Append($"  %missing{id} = icmp eq ptr {address}, null\n  br i1 %missing{id}, label %step{id}, label %add{id}\nadd{id}:\n");
         if (isArray)
         {
-            EmitAddElements(Code.ElementOf(Code.ElementOf(element)), type, member, $"%item{id}", $"{id}.e");
+            EmitAddElements(Code.ElementOf(Code.ElementOf(element)), type, list, $"%item{id}", $"{id}.e");
         }
         else
         {
             string typeName = ClassName(type);
-            _text.Append($"  %first{id} = load ptr, ptr %pending{member}\n");
+            _text.Append($"  %first{id} = load ptr, ptr {list}\n");
             _text.Append($"  %link{id} = getelementptr {typeName}, ptr %item{id}, i32 0, i32 {Code.Classes[type].FieldCount}\n");
-            _text.Append($"  store ptr %first{id}, ptr %link{id}\n  store ptr %item{id}, ptr %pending{member}\n");
+            _text.Append($"  store ptr %first{id}, ptr %link{id}\n  store ptr %item{id}, ptr {list}\n");
         }
 
         string free = _runtime.Use("free");
