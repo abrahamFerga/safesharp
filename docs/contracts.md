@@ -75,7 +75,7 @@ class Box<T>
 - If every possible combination was inferred and all have the same contract, it is printed once, without `if`.
 - A type parameter with `where T : unmanaged` only stands for values and is not in the condition.
 - `if T is a value: nothing`: no line applies.
-- `if T is an object: no program can use it`: only in the library, for members such as `List<T>.Sort` that are rejected for objects.
+- `if T is an object: no program can use it`: only in the library, for members such as `List<T>.Sort` that are rejected for objects, and for `Unwrap` of a result or an option: for an object, the compiler calls a method of `Contents` instead, which takes the whole result.
 
 The command prints the methods of the program. The library is the same for every program; its contracts are in [tests/contracts/library.txt](../tests/contracts/library.txt).
 

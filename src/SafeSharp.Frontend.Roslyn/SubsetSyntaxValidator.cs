@@ -690,22 +690,37 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
-        if (SubsetTypes.IsOwner(type) || SubsetTypes.IsCopy(type))
+        if (SubsetTypes.IsValue(type))
         {
             return true;
         }
 
         if (IsSupportedInside(name.TypeArgumentList) && !SubsetTypes.HasUnsupportedParameter(type))
         {
-            string reason = SubsetTypes.ReasonOf(type) is { Length: > 0 } moved ? moved
+            string reason = implementation.TypeKind == TypeKind.Struct && implementation.ContainingNamespace.Name == "SafeSharp" ? ReasonOfContent(implementation)
+                : SubsetTypes.ReasonOf(type) is { Length: > 0 } moved ? moved
                 : "; " + (!SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums, strings or structs of these"
-                : implementation.TypeKind == TypeKind.Struct && implementation.ContainingNamespace.Name == "SafeSharp" ? "the value and the error of a result or an option must be numbers, bools, chars, enums, strings or structs of the program"
                 : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
                 : "the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these");
             Unsupported($"type '{name}'{reason}", name.GetLocation());
         }
 
         return false;
+
+        // The first type argument that a result, an option or a case of one cannot have.
+        static string ReasonOfContent(INamedTypeSymbol type)
+        {
+            var content = type.TypeArguments.FirstOrDefault(a => !SubsetTypes.CanBeContent(a));
+            return content switch
+            {
+                ITypeParameterSymbol { Name: var name } => $" for a type parameter that can be an object; give '{name}' the constraint 'unmanaged', or write the method for one type",
+                _ when SubsetTypes.ReasonOf(content) is { Length: > 0 } moved => moved,
+                _ when SubsetTypes.IsLibraryStructWithText(content) => $"; '{ProgramSymbols.NameOf(content!)}' has no value to start with, so it cannot be the value or the error of a result or an option",
+                _ when content?.TypeKind == TypeKind.Interface || SubsetTypes.IsResource(content) || (StandardLibrary.FindClass(content) is { } found && StandardLibrary.IsLock(found)) =>
+                    "; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface",
+                _ => "; the value and the error of a result or an option must be numbers, bools, chars, enums, strings, arrays, collections or structs, unions or sealed classes of the program",
+            };
+        }
     }
 
     /// <summary>A reference is bound by its declaration, by a statement of its own, or by a return, see ADR-0025.</summary>

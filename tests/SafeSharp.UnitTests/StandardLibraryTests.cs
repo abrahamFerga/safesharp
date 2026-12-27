@@ -72,9 +72,32 @@ public class StandardLibraryTests
     [InlineData("string")]
     [InlineData("string?")]
     [InlineData("S")]
+    [InlineData("int[]")]
     public void Every_method_of_the_library_is_valid_for(string element)
     {
-        var tree = CSharpProgram.Parse(SourceText.From($"static class Program {{ static void Main() {{ }} static {element} Element() => throw null!; }} sealed class C {{ }} struct S {{ public string? Text; public int Number; }}"), "p.cs");
+        string[] methods = Lower(element, isOnlyForResults: false);
+        Assert.Contains("RemoveRange", methods);
+        Assert.True(methods.Length > (element == "int" ? 110 : 70), $"{methods.Length}");
+    }
+
+    /// <summary>What a result or an option can have, but not a collection, see ADR-0030, section 9.</summary>
+    [Theory]
+    [InlineData("M")]
+    [InlineData("U")]
+    [InlineData("V")]
+    [InlineData("SafeSharp.Option<C>")]
+    [InlineData("SafeSharp.Result<string, int>")]
+    public void Every_method_of_a_result_is_valid_for(string element)
+    {
+        string[] methods = Lower(element, isOnlyForResults: true);
+        Assert.Contains(element is "V" or "SafeSharp.Result<string, int>" ? "Unwrap" : "UnwrapOfResult", methods);
+        Assert.Equal(element is "V" or "SafeSharp.Result<string, int>", methods.Contains("get_Value"));
+    }
+
+    /// <summary>Verifies the methods and returns their names.</summary>
+    private static string[] Lower(string element, bool isOnlyForResults)
+    {
+        var tree = CSharpProgram.Parse(SourceText.From($"static class Program {{ static void Main() {{ }} static {element} Element() => throw null!; }} sealed class C {{ }} struct S {{ public string? Text; public int Number; }} struct M {{ public C? Object; }} union U(C, S); union V(S, int);"), "p.cs");
         var compilation = CSharpProgram.Create(tree);
         var program = compilation.GetTypeByMetadataName("Program")!;
         var argument = program.GetMembers("Element").OfType<IMethodSymbol>().Single().ReturnType;
@@ -85,12 +108,14 @@ public class StandardLibraryTests
         [
             .. StandardLibrary.Instance.Bodies.Select(b => b.Symbol)
                 .Where(m => !PlatformMethods.IsVerified(m) && !StandardLibrary.IsForThreads(m)) // The runtime implements them; ThreadTests has programs.
+                .Where(m => !isOnlyForResults || SubsetTypes.IsCase(m.ContainingType) || m.ContainingType is { IsUnion: true } or { Name: "Contents" })
                 .Select(m => WithElement(m, argument, key))
+                .Where(m => !SubsetTypes.IsMovedStruct(argument) || m is not { AssociatedSymbol: IPropertySymbol property } || !SubsetTypes.IsContentOfCase(property)) // A use of it is the place itself.
+                .Select(m => StandardLibrary.FindTaking(m) ?? m)
+                .Distinct<IMethodSymbol>(SymbolEqualityComparer.Default)
                 .Where(m => StandardLibrary.RejectElements(m.ContainingType, m) is null && (m.ContainingType is not { IsValueType: true, IsGenericType: true } type || SubsetTypes.IsStruct(type)
-                        || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsUnion(type))),
+                        || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsCase(type))),
         ];
-        Assert.Contains("RemoveRange", methods.Select(m => m.Name));
-        Assert.True(methods.Length > (element == "int" ? 110 : 70), $"{methods.Length}");
         foreach (var method in methods)
         {
             symbols.GetMethod(method);
@@ -100,6 +125,7 @@ public class StandardLibraryTests
 
         Assert.Empty(sink.ToSorted());
         Assert.True(result!.Program.Methods.Length > methods.Length, "Main is missing.");
+        return [.. methods.Select(m => m.AssociatedSymbol is null ? m.Name : m.MetadataName)];
     }
 
     /// <summary>The method of the type with these type arguments.</summary>

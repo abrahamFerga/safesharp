@@ -205,6 +205,11 @@ internal sealed partial class MethodLowerer
             case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) is { } platform:
                 return LowerPlatformCall(platform, invocation);
 
+            case IInvocationOperation { Instance: { } taken } invocation when StandardLibrary.FindTaking(_arguments.Apply(invocation.TargetMethod)) is { } taking:
+                int mark = _open.Count;
+                var whole = IsPlace(taken) ? ReadPlace(LowerPlace(taken), taken, mark, StandardLibrary.ReasonToTake(invocation.TargetMethod)) : LowerValue(taken);
+                return Call(invocation, taking, [whole]);
+
             case IInvocationOperation invocation:
                 return LowerCall(invocation, invocation.TargetMethod, invocation.Instance, invocation.Arguments);
 
@@ -336,7 +341,8 @@ internal sealed partial class MethodLowerer
             return Read(NewTemporary(type), type);
         }
 
-        if ((isStruct || type is { IsOwner: true, IsNullable: true }) && !place.IsLocal)
+        bool isContent = type is { IsOwner: true, IsNullable: false } && operation is IPropertyReferenceOperation { Property: var property } && SubsetTypes.IsContentOfCase(property);
+        if ((isStruct || isContent || type is { IsOwner: true, IsNullable: true }) && !place.IsLocal)
         {
             if (_method.IsReadOnly && IsPartOfThis(operation))
             {
@@ -352,6 +358,13 @@ internal sealed partial class MethodLowerer
             }
 
             read = new MirRvalue.Take(place);
+            if (isContent)
+            {
+                // Its field can be null, so that it can be left without an object.
+                var content = NewTemporary(MirType.Nullable(type));
+                Assign(content, new MirRvalue.Take(place.WithoutNonNull()), SpanOf(operation));
+                read = new MirRvalue.Unwrap(content.Root, IsTrusted: true);
+            }
         }
         else if (_symbols.IsShared(type))
         {

@@ -275,7 +275,6 @@ public class MovedStructFrontendTests
     [InlineData("var a = new System.Collections.Generic.Dictionary<S, int>(); return 0;")]
     [InlineData("var a = new System.Collections.Generic.KeyValuePair<int, S>(1, default); return 0;")]
     [InlineData("var a = new SafeSharp.Locked<S>(default); return 0;")]
-    [InlineData("SafeSharp.Result<S, int> a = new SafeSharp.Ok<S>(default); return 0;")]
     [InlineData("return Any<S>(default);")]
     [InlineData("var a = new Box<S>(); return 0;")]
     [InlineData("SafeSharp.Threads.Run(2, new Work(), 1); return 0;", "'Work' is a struct with an object")]
