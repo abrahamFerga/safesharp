@@ -373,13 +373,48 @@ public class MovedUnionPatternTests
 
     [Theory]
     [InlineData("if (u is Good g) Eat(g.Value); W(u.Code());", "SS204",
-        "; a union with an object is moved, not copied; the pattern 'Good g' takes the value out of 'u', because 'g.Value' is given away at line 3")]
+        "; a value with an object or array is moved, not copied; the pattern 'Good g' takes the value out of 'u', because 'g.Value' is given away at line 3")]
     [InlineData("if (u is Good g) g.Count++; W(u.Code());", "SS204", "; the pattern 'Good g' takes the value out of 'u', because 'g' is changed at line 3")]
     [InlineData("if (u is Good g) { bool b = g.Value == null; g.Direct(); W(u.Code()); }", "SS200", "; the pattern 'Good g' takes the value out of 'u', because 'g' is changed at line 3")]
     [InlineData("Holder h = new Holder(Make(), Make()); if (h.F is Good g) { h.F = new Bad(1); W(g.Count); Eat(h.F); W(h.F.Code()); }", "SS200", "'h.F' no longer has a value")]
     [InlineData("for (int i = 0; i < 2; i++) { if (u is Good g) { if (i == 5) u = new Bad(1); W(g.Count); } }", "SS204",
         "because 'u' is assigned at line 3 while 'g' is still used")]
     public void Says_why_a_pattern_takes(string body, string code, string message) => AssertError(InProgram($"static void M(U u) {{\n {body} }}", isFirst: true), code, message);
+
+    /// <summary>The addition comes from the place of the move, so each message of the analysis about one needs a test.</summary>
+    [Theory]
+    [InlineData("static void M(ref U u) { if (u is Good g) g.Count++; }", "SS210", "'u' is moved here, so it must be assigned again before the method returns, on every path; the pattern 'Good g' takes the value out of 'u', because 'g' is changed at line 1")]
+    [InlineData("static void M(in U u) { if (u is Good g) g.Count++; }", "SS209", "use 'ref' instead of 'in' or 'ref readonly'; the pattern 'Good g' takes the value out of 'u', because 'g' is changed at line 1")]
+    [InlineData("static void M(Holder?[] a) { if (a[0]!.F is Good g) g.Count++; }", "SS210", "puts another union in its place; the pattern 'Good g' takes the value out of 'a[0]!.F', because 'g' is changed at line 1")]
+    [InlineData("static void M(Holder h) { if (h.Self().F is Good g) g.Count++; }", "SS210", "; the pattern 'Good g' takes the value out of 'h.Self().F', because 'g' is changed at line 1")]
+    [InlineData("static void M(ref Holder h) { if (h.F is Good g) { g.Count++; W(h.F.Code()); h.F = new Bad(1); } }", "SS200", "; the pattern 'Good g' takes the value out of 'h.F', because 'g' is changed at line 1")]
+    public void Says_why_a_pattern_takes_in_every_message(string member, string code, string message) => AssertError(InProgram(member), code, message);
+
+    [Theory]
+    [InlineData("if (u is Good g) { u.Reset(); W(g.Count); }", "SS202", "the shared loan of 'u.Good' from line 1")]
+    [InlineData("if (h.F is Node n) { h.Reset(); W(n.N); }", "SS202", "the shared loan of 'h.F.Node' from line 1")]
+    public void Names_a_case_by_its_type(string body, string code, string message) => AssertError(InProgram($"static void M(U u, Holder h) {{ {body} }}"), code, message);
+
+    /// <summary>MIR lets one statement bind a reference, so each condition must become code only once.</summary>
+    [Theory]
+    [InlineData("do { W(1); } while (u is Node n && n.N > 5);")]
+    [InlineData("int c = 0; do { c++; if (c == 2) continue; } while (u is Node n && c < n.N);")]
+    [InlineData("for (int i = 0; u is Node n && i < n.N; i++) { if (i == 1) continue; W(i); }")]
+    [InlineData("int c = 0; while (b ? u is Node n && c < n.N : false) { c++; if (c == 1) continue; if (c == 2) break; }")]
+    [InlineData("if ((u is Node n || u is Good) && (u is Node k || b)) W(1);")]
+    [InlineData("if (!(u is Node n && n.N > 1) || b) W(1);")]
+    [InlineData("if ((b ? u is Node n : u is Node m) || b) W(1);")]
+    [InlineData("if ((u is Node n) == (u is Node m)) W(1);")]
+    [InlineData("if (u is not (not Node n)) W(n.N);")]
+    [InlineData("switch (u) { case Node n: case Good g: W(1); break; default: W(2); break; }")]
+    [InlineData("switch (u) { default: W(2); break; case (Node n): W(n.N); break; }")]
+    [InlineData("b &= u is Node n && n.N > 1;")]
+    public void Binds_a_variable_once(string body) => Verify(InProgram($"static void M(U u, bool b) {{ {body} }}"));
+
+    /// <summary>It is not part of a method in the source, but of each constructor.</summary>
+    [Fact]
+    public void A_pattern_can_be_in_an_initializer() => Verify(
+        "sealed class K { public bool B = Program.Make() is Node n && n.N > 0; public K() { } public K(int x) { } } " + InProgram("static void M() { }"));
 
     [Fact]
     public void Does_not_name_a_pattern_that_only_lends()
@@ -418,7 +453,7 @@ public class MovedUnionPatternTests
 
             public static void Add(ref int x) { x++; } public static void UpOf<T>(ref T x) where T : unmanaged, ICounter { x.Up(); }
             static int PureOf<T>(in T x) where T : unmanaged, IPure => x.Get(); static int Look(in Good g) => g.Count;
-            static void W(int x) { } static void Eat(Node? n) { } static void Eat(U u) { } static U Make() => new Node(1);
+            static void W(int x) { } static void Eat(Node? n) { } static void Eat(U u) { } public static U Make() => new Node(1);
             static int ResetOf(ref U u) { u = new Bad(1); return 1; }
             static int Main() => 0;
         }

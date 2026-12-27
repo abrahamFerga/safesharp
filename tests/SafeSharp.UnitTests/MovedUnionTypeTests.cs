@@ -60,9 +60,9 @@ public class MovedUnionTypeTests
     {
         var symbols = Prepare(InMain(""), out _);
 
-        Assert.Equal(["i32 tag", "Val<Good> case1", "Val<Bad> case2", "Own<Node>? case3"], FieldsOf(symbols, "U"));
-        Assert.Equal(["i32 tag", "Val<Bad> case1", "i32 case2"], FieldsOf(symbols, "Copied"));
-        Assert.Equal(["i32 tag", "Val<Named> case1", "i32 case2"], FieldsOf(symbols, "Shared"));
+        Assert.Equal(["i32 tag", "Val<Good> Good", "Val<Bad> Bad", "Own<Node>? Node"], FieldsOf(symbols, "U"));
+        Assert.Equal(["i32 tag", "Val<Bad> Bad", "i32 int"], FieldsOf(symbols, "Copied"));
+        Assert.Equal(["i32 tag", "Val<Named> Named", "i32 int"], FieldsOf(symbols, "Shared"));
         Assert.Equal(["Good", "U"], Moved(symbols));
     }
 
@@ -315,7 +315,7 @@ public class MovedUnionTypeTests
 
                 Assert.Empty(sink.ToSorted());
                 Assert.Equal(["A", "B", "Pair", "Part"], Moved(symbols));
-                Assert.Equal(["i32 tag", "Val<Leaf> case1", "Own<Tree>? case2"], FieldsOf(symbols, "A"));
+                Assert.Equal(["i32 tag", "Val<Leaf> Leaf", "Own<Tree>? Tree"], FieldsOf(symbols, "A"));
             }
 
             Assert.Empty(Errors(Source([0, 1, 2, 3]), withTypes: false));
@@ -336,7 +336,7 @@ public class MovedUnionTypeTests
 
         Assert.Empty(sink.ToSorted());
         Assert.Equal(["Good", "U", "W<bool>", "W<int>"], Moved(symbols).Where(n => !n.Contains("unmanaged", StringComparison.Ordinal)));
-        Assert.Equal(["i32 tag", "Own<Box<int>>? case1", "Val<Some<int>> case2"], FieldsOf(symbols, "W<int>"));
+        Assert.Equal(["i32 tag", "Own<Box<int>>? Box<int>", "Val<Some<int>> Some<int>"], FieldsOf(symbols, "W<int>"));
         Verify(source);
         AssertError(Generic + InMain("W<int> a = new Box<int>(); W<int> b = a; W<int> c = a;"), "SS200", "'a'");
     }

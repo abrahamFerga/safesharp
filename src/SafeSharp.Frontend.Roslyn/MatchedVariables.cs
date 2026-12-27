@@ -52,12 +52,11 @@ internal sealed partial class MethodEffects
     }
 
     /// <summary>
-    /// The message of the analysis about a value that was moved, with what only the source tells: whether it is a union, and which use made
-    /// a pattern move it.
+    /// The message of the analysis about a value that was moved, with what only the source tells: which use made a pattern move it.
     /// </summary>
     public string Explain(string message, SourceSpan movedAt, Func<IOperation, SourceSpan?> spanOf) =>
         _operations.FirstOrDefault(o => o is not IConversionOperation && SubsetTypes.IsUnion(o.Type) && spanOf(o) == movedAt) is { } moved
-            ? message.Replace("a struct with an object or array is moved", "a union with an object is moved", StringComparison.Ordinal) + ReasonToTake(moved, spanOf)
+            ? message + ReasonToTake(moved, spanOf)
             : message;
 
     private const string Assigned = "is assigned";
