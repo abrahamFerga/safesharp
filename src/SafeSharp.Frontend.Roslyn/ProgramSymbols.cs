@@ -57,6 +57,9 @@ internal sealed class ProgramSymbols
 
     /// <summary>The structs with a string in a field, at any depth.</summary>
     private readonly HashSet<ClassId> _sharedStructs = [];
+
+    /// <summary>The structs with an object or array in a field, at any depth. None of them is in <see cref="_sharedStructs"/>.</summary>
+    private readonly HashSet<ClassId> _movedStructs = [];
     private readonly List<INamedTypeSymbol> _largeTypes = [];
     private readonly Dictionary<IMethodSymbol, MethodId> _methodIds = new(InstanceComparer.Instance);
     private readonly Dictionary<IMethodSymbol, MethodId> _exclusiveIds = new(InstanceComparer.Instance);
@@ -107,10 +110,13 @@ internal sealed class ProgramSymbols
     public bool IsShared(MirType type) => type.IsText || (type.Kind == MirTypeKind.Struct && _sharedStructs.Contains(type.Class));
 
     /// <inheritdoc cref="SharedValues.IsReleased"/>
-    public bool IsReleased(MirType type) => type.IsOwner || IsShared(type);
+    public bool IsReleased(MirType type) => type.IsOwner || IsShared(type) || IsMovedStruct(type);
+
+    /// <inheritdoc cref="SharedValues.IsMovedStruct"/>
+    public bool IsMovedStruct(MirType type) => type.Kind == MirTypeKind.Struct && _movedStructs.Contains(type.Class);
 
     /// <inheritdoc cref="SharedValues.IsCopied"/>
-    public bool IsCopied(MirType type) => type.IsCopy && !IsShared(type);
+    public bool IsCopied(MirType type) => type.IsCopy && !IsReleased(type);
 
     /// <summary>The method of the program that is only checked and is being lowered, or null.</summary>
     public IMethodSymbol? CheckedMethod { get; private set; }
@@ -461,7 +467,11 @@ internal sealed class ProgramSymbols
             ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select((c, i) => new MirField($"case{i + 1}", ToMirType(c)))] // See ADR-0039.
             : [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];
         _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
-        if (isStruct && fields.Any(f => IsShared(f.Type)))
+        if (isStruct && fields.Any(f => f.Type.IsOwner || IsMovedStruct(f.Type)))
+        {
+            _movedStructs.Add(id);
+        }
+        else if (isStruct && fields.Any(f => IsShared(f.Type)))
         {
             _sharedStructs.Add(id);
         }

@@ -51,6 +51,18 @@ The kind is computed from the fields, at any depth. `SharedValues` in `SafeSharp
 ### 6. Tuples
 Not now. No example needs them, and a struct with a name says more. They get the rules of a struct when one does.
 
+### 7. The rules for structs with objects in MIR (step 2)
+A struct is **moved** if a field is an owner or a moved struct (`SharedValues.IsMovedStruct`). A value of it is released or passed on exactly once, like an owner.
+1. **Fields** of structs can also be `Nullable` of an object, array or collection, and moved structs. Never an owner without `?`, a resource or a type parameter of a checked generic method. A moved struct can be a local, a parameter, a result, and a field of a class or struct; not the element of an array, and not the content of a lock, a collection or a type argument.
+2. **Zero** (`ConstZero`) is a value of it. Every owner in it is null, and dropping it does nothing.
+3. **A local** is moved with `MirOperand.Move`, in assignments, arguments, results and `Construct`. `Copy` and `Share` of a moved struct are invalid. Its parts are ordinary places: `Copy` of a number, `Share` of a string, `Borrow`, `Hold`, `IsNull` and `Check` of an owner.
+4. **`Take`** also takes a moved struct out of a place that is not a local, and leaves zero there. The conditions are those of `Take` for an owner that can be null: the place can be written, is no lent object, and has no loan. No index is on the way, except inside the library.
+5. **`Take` of an owner** in a struct in a local (`_1.0`) is valid if the local is live. The local stays live, and dropping it releases what is left.
+6. **`Replace`** stores into a place that is not a local, `Assign` into a local that is not live, as for owners.
+7. **Dropping** a moved struct releases each of its fields. A class can contain itself through a struct (`class Node { S Next; }`, `struct S { Node? Value; }`), so the groups of recursive classes look through structs, and no drop may need stack in proportion to the length of a list.
+8. **The analysis of moves** treats a part of a moved struct as a part of an object (ADR-0014): using the part, or anything that contains it, after it was moved is SS200, because C# would still see the object there. Dropping the rest is not a use.
+9. **C# semantics that no rule above gives:** a call that changes the struct of a `readonly` field, behind `in`, or on a temporary changes a hidden copy, so it is SS100 for a moved struct. A `readonly` method or property gets the place itself, not a copy.
+
 ## Order of work
 Each step has its own gate and is useful without the next one.
 1. **Strings in unions** (done): case structs that are Share; `Result<int, string>` and `Option<string>`. The union is Share, so nothing moves. The library's `Ok<T>`, `Err<E>` and `Some<T>` can have a `string` without `?`, as `KeyValuePair` can (ADR-0033), and for the same reason no program can make an empty one. `unmanaged` went away in their declarations, so SafeSharp itself now rejects objects there (SS100).
