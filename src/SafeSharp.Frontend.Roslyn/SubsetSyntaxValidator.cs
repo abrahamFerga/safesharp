@@ -614,7 +614,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         if (IsSupportedInside(type.ElementType) && (symbol is ITypeParameterSymbol || !SubsetTypes.HasUnsupportedParameter(symbol)))
         {
-            Unsupported($"type '{type}'; only a class, a string, an array or a type parameter without a constraint can be nullable{SubsetTypes.ReasonOf((symbol as IArrayTypeSymbol)?.ElementType)}", type.GetLocation());
+            Unsupported($"type '{type}'; only a class, a string, an array or a type parameter without a constraint can be nullable{SubsetTypes.ReasonOf(symbol)}", type.GetLocation());
         }
 
         return false;

@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 15,
-  "diagnosticConstruct": "local 'slots' of type 'Slot[]?' in this form",
+  "diagnosticConstruct": "local 'slots' of type 'Slot[]?', because 'Slot' is a struct with an object or array; it can only be a variable, a parameter, a result or a field, so use a class here",
   "expectedReason": "not in the first step"
 }

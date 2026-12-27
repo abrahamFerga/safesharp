@@ -228,6 +228,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
             IIsPatternOperation => false,
+            IReturnOperation => _method.RefKind == RefKind.None, // A reference to the place, which stays as it is.
             _ => true,
         };
 

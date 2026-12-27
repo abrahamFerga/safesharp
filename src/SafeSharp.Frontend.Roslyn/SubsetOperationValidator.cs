@@ -297,7 +297,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return reason;
         }
 
-        if (SubsetTypes.BackingField(property) is null && property is { RefKind: RefKind.None, SetMethod: not null } && SubsetTypes.IsMovedStruct(property.Type))
+        if (SubsetTypes.BackingField(property) is null && property is { RefKind: RefKind.None, GetMethod: not null, SetMethod: not null } && SubsetTypes.IsMovedStruct(property.Type))
         {
             return $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' with a body and a set accessor, because reading it would copy an object; use two methods, or a property without a body";
         }
@@ -744,7 +744,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         };
         if (loop.IsAsynchronous || elements.Length == 0)
         {
-            return "foreach over anything other than the elements of an array or collection or the characters of a string";
+            return $"foreach over anything other than the elements of an array or collection or the characters of a string{SubsetTypes.ReasonOf(collection.Type)}";
         }
 
         if (elements.Length != variables.Length || variables.Any(v => v?.RefKind is not (null or RefKind.None)))
@@ -897,7 +897,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             && (local.IsConst
                 ? SubsetTypes.IsCopy(local.Type)
                 : IsVariable(local.Type, local.RefKind, local.ScopedKind));
-        return supported ? null : $"local '{local.Name}' of type '{local.Type.ToDisplayString()}' in this form";
+        return supported ? null : $"local '{local.Name}' of type '{local.Type.ToDisplayString()}'{(SubsetTypes.ReasonOf(local.Type) is { Length: > 0 } reason ? reason : " in this form")}";
     }
 
     private static bool IsVariable(ITypeSymbol type, RefKind kind, ScopedKind scope) => kind switch

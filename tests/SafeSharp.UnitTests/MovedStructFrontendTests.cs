@@ -317,6 +317,35 @@ public class MovedStructFrontendTests
         Assert.Matches(@"_0 = new R\(move _\d+, move _\d+, copy _\d+\)", mir);
     }
 
+    /// <summary>The way out that a message names must be one that C# allows at this place.</summary>
+    [Theory]
+    [InlineData("struct D { Node? _n; S _s; public D Add() => this; }", "SS210", "the caller use its own variable")]
+    [InlineData("struct D { Node? _n; S _s; public S Part => _s; }", "SS210", "the caller use its own variable")]
+    [InlineData("static class D { static S G(in S s) => s; }", "SS210", "; return a reference with 'ref readonly'")]
+    [InlineData("sealed class D { S P { get; } S G() => P; }", "SS210", "make it a field and return a reference with 'ref readonly'")]
+    [InlineData("sealed class D { S P { get; set; } S G() => P; }", "SS210", "copy the object in the struct; move the struct into a variable")]
+    [InlineData("sealed class D { S _s; S G() => _s; }", "SS210", "return a reference with 'ref readonly', or move the struct into a variable")]
+    [InlineData("sealed class D { S _s; ref readonly S R => ref _s; int G() { S x = R; return x.Count; } }", "SS209", "use the value in place")]
+    [InlineData("static class D { static void G(int[] a) { S[] z = new S[2]; } }", "SS100", "local 'z'", "'S' is a struct with an object")]
+    [InlineData("static class D { static void G() { S? z = null; } }", "SS100", "can be nullable, because 'S' is a struct with an object")]
+    public void Messages_name_a_way_out_that_exists(string type, string code, params string[] messages) =>
+        AssertError(type + InMain("return 0;"), code, messages);
+
+    [Fact]
+    public void A_property_that_is_only_set_is_not_said_to_copy() => AssertError(
+        "sealed class K { S _s; public S P { set { _s = value; } } } " + InMain("return 0;"), "SS100", "property 'P' of type 'S' in this form");
+
+    /// <summary>A method that returns a reference takes nothing away. So 'ref readonly' works where only 'in' is given.</summary>
+    [Theory]
+    [InlineData("S", "k.R.Count")]
+    [InlineData("Node?", "k.R == null ? 1 : 0")]
+    public void Returning_a_shared_reference_changes_nothing(string type, string read)
+    {
+        string mir = Lower($"sealed class K {{ {type} _v; public ref readonly {type} R => ref _v; }} static class D {{ public static int F(in K k) => {read}; }} " + InMain("var k = new K(); return D.F(in k);"));
+
+        Assert.DoesNotContain("take", mir[mir.IndexOf("fn K.get_R", StringComparison.Ordinal)..].Split("\nfn ")[0]);
+    }
+
     private static IEnumerable<int[]> Permutations(int count) => count == 0 ? [[]]
         : Permutations(count - 1).SelectMany(p => Enumerable.Range(0, count).Select(i => (int[])[.. p[..i], count - 1, .. p[i..]]));
 

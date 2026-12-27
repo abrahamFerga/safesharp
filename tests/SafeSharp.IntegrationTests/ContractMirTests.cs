@@ -27,11 +27,12 @@ public class ContractMirTests
         Load.ForEach(sources, source =>
         {
             byte[] text = File.ReadAllBytes(source);
-            if (RoslynFrontend.Compile(source, text).Program is null)
+            if (RoslynFrontend.Compile(source, text).Program is not { } program)
             {
                 return;
             }
 
+            var shares = new SharedValues(program.Classes);
             var tree = CSharpProgram.Parse(SourceText.From(text, text.Length), source);
             var compilation = CSharpProgram.Create(tree);
             var sink = new DiagnosticSink(source);
@@ -45,7 +46,7 @@ public class ContractMirTests
                     .. ProgramContracts.Describe(instance.Method.OriginalDefinition, symbols.Effects.Of(instance.Method))
                         .Where(l => !l.StartsWith("can replace", StringComparison.Ordinal)),
                 ];
-                string[] expected = [.. FromMir(instance, mir, isBoth: printed.Any(l => l.EndsWith(Both, StringComparison.Ordinal)))];
+                string[] expected = [.. FromMir(instance, mir, shares, isBoth: printed.Any(l => l.EndsWith(Both, StringComparison.Ordinal)))];
                 Assert.True(expected.SequenceEqual(printed), $"{source}, {mir.Name}:\nMIR: {string.Join("; ", expected)}\ncontract: {string.Join("; ", printed)}");
                 Interlocked.Increment(ref methods);
                 Interlocked.Add(ref lending, mir.ReturnType.IsLent ? 1 : 0);
@@ -59,8 +60,9 @@ public class ContractMirTests
     }
 
     /// <param name="isBoth">Whether MIR has one method for each way to lend. The exclusive one then also borrows its object exclusively.</param>
-    private static IEnumerable<string> FromMir(MethodInstance instance, MirMethod mir, bool isBoth)
+    private static IEnumerable<string> FromMir(MethodInstance instance, MirMethod mir, SharedValues shares, bool isBoth)
     {
+        bool Moves(MirType type) => type.IsOwner || shares.IsMovedStruct(type);
         var parameters = mir.Locals.Skip(1).Take(mir.ParameterCount).ToArray();
         bool hasThis = parameters.Length > instance.Method.Parameters.Length;
         if (hasThis)
@@ -77,11 +79,11 @@ public class ContractMirTests
 
         foreach (var (parameter, symbol) in parameters.Skip(hasThis ? 1 : 0).Zip(instance.Method.Parameters))
         {
-            if (parameter.Type.IsOwner)
+            if (Moves(parameter.Type))
             {
                 yield return $"takes '{parameter.Name}'";
             }
-            else if (parameter.Type is { IsReference: true, Referent.IsOwner: true })
+            else if (parameter.Type.IsReference && Moves(parameter.Type.Referent))
             {
                 yield return symbol.RefKind == RefKind.Out ? $"hands out '{parameter.Name}'"
                     : $"borrows '{parameter.Name}' {(parameter.Type.Kind == MirTypeKind.ExclusiveReference ? "exclusively" : "shared")}";
@@ -105,7 +107,7 @@ public class ContractMirTests
         {
             yield return $"returns {(returnsExclusive ? "an exclusive" : "a shared")} reference{sources}";
         }
-        else if (mir.ReturnType.IsOwner)
+        else if (Moves(mir.ReturnType))
         {
             yield return "gives its result away";
         }

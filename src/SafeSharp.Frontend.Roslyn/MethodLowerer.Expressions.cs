@@ -298,10 +298,19 @@ internal sealed partial class MethodLowerer
 
         if (isStruct && place.IsReferent && operation.Parent is IReturnOperation)
         {
-            // The analysis would find it as well, but it cannot say what to do.
+            // The analysis would find it as well, but it cannot say what to do. C# allows a reference to neither a part of a struct's
+            // 'this' nor a property.
+            bool isShared = _locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference;
+            string advice = operation is IPropertyReferenceOperation { Property: { SetMethod: null, RefKind: RefKind.None } }
+                    ? "use it in place, or make it a field and return a reference with 'ref readonly'"
+                : IsPartOfThis(operation) ? "return the parts that the caller needs, or let the method return nothing and the caller use its own variable"
+                : operation is IPropertyReferenceOperation { Property.RefKind: RefKind.None }
+                    ? "move the struct into a variable and assign another one before you return it"
+                : isShared ? "return a reference with 'ref readonly'"
+                : "return a reference with 'ref readonly', or move the struct into a variable and assign another one before you return it";
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,
-                $"'{operation.Syntax}' cannot be given away, because C# would copy the object in the struct; return a reference with 'ref readonly', or move the struct into a variable and assign another one before you return it",
+                $"'{operation.Syntax}' cannot be given away, because C# would copy the object in the struct; {advice}",
                 operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
