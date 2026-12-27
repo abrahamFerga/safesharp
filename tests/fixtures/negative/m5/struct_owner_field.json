@@ -3,8 +3,7 @@
   "stage": "M5",
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
-  "diagnostic": "SS100",
+  "diagnostic": "SS212",
   "diagnosticLine": 3,
-  "diagnosticConstruct": "field 'Inner' of type 'Box' in this form",
-  "expectedReason": "a struct with an owner could not be copied"
+  "expectedReason": "a struct can start as zero, so an owner in it needs '?' (ADR-0030)"
 }

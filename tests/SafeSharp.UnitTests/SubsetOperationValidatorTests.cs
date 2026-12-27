@@ -120,8 +120,6 @@ public class SubsetOperationValidatorTests
     [InlineData("ManagedStruct", "this form of type 'ManagedStruct'")]
     [InlineData("RefStruct", "this form of type 'RefStruct'")]
     [InlineData("RecordStruct", "this form of type 'RecordStruct'")]
-    [InlineData("WithOwner",
-        "field 'Box' of type 'Box' in this form", "field 'Items' of type 'int[]' in this form")]
     [InlineData("Fields", "field 'Static' of type 'int' in this form", "field 'Volatile' of type 'int' in this form")]
     public void Rejects_classes(string name, params string[] expected)
     {
@@ -133,6 +131,14 @@ public class SubsetOperationValidatorTests
             Assert.Equal(expected.Length, messages.Length);
         }
     }
+
+    [Fact]
+    public void Rejects_owners_in_structs_that_cannot_be_null() => Assert.Equal(
+        [
+            "a struct can be created without a constructor, and then 'Box' is null; declare it as 'Box?'",
+            "a struct can be created without a constructor, and then 'Items' is null; declare it as 'int[]?'",
+        ],
+        ValidateClass("WithOwner", DiagnosticCodes.MayBeNull).Order(StringComparer.Ordinal));
 
     [Fact]
     public void Accepts_supported_classes_and_owner_operations()
@@ -285,7 +291,7 @@ public class SubsetOperationValidatorTests
         });
     }
 
-    private static string[] ValidateClass(string name) =>
+    private static string[] ValidateClass(string name, string code = DiagnosticCodes.UnsupportedFeature) =>
         Validate<TypeDeclarationSyntax>("return 0;", "", c => c.Identifier.ValueText == name, (validator, model, type) =>
         {
             var symbol = model.GetDeclaredSymbol(type)!;
@@ -294,10 +300,11 @@ public class SubsetOperationValidatorTests
             {
                 validator.Validate(method);
             }
-        });
+        }, code);
 
     private static string[] Validate<TSyntax>(
-        string body, string member, Func<TSyntax, bool> isUnderTest, Action<SubsetOperationValidator, SemanticModel, TSyntax> validate)
+        string body, string member, Func<TSyntax, bool> isUnderTest, Action<SubsetOperationValidator, SemanticModel, TSyntax> validate,
+        string code = DiagnosticCodes.UnsupportedFeature)
         where TSyntax : SyntaxNode
     {
         string source = $$"""
@@ -395,7 +402,7 @@ public class SubsetOperationValidatorTests
         }
 
         var diagnostics = sink.ToSorted();
-        Assert.All(diagnostics, d => Assert.Equal(DiagnosticCodes.UnsupportedFeature, d.Code));
+        Assert.All(diagnostics, d => Assert.Equal(code, d.Code));
         return [.. diagnostics.Select(d => d.Message)];
     }
 }
