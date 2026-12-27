@@ -1,0 +1,10 @@
+{
+  "id": "result_object_field_read_after_unwrap",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 32,
+  "rustExpected": "reject",
+  "expectedReason": "the field has no result until it gets a new one"
+}

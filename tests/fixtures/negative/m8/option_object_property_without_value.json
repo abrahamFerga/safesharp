@@ -1,0 +1,9 @@
+{
+  "id": "option_object_property_without_value",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS211",
+  "diagnosticLine": 10,
+  "expectedReason": "an empty union in a new object"
+}

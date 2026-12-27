@@ -1,0 +1,10 @@
+{
+  "id": "result_object_looked_at",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-3 False err -1 False True\r\n-3 0 False\r\n2 False ok 1 True False\r\n2\r\n2 1 True\r\n4 False ok 3 True False\r\n4\r\n4 3 True\r\n6 True ok 5 True False\r\n6\r\n6 5 True\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a pattern whose variable only looks leaves the result as it is"
+}

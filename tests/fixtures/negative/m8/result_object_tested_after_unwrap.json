@@ -1,0 +1,10 @@
+{
+  "id": "result_object_tested_after_unwrap",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "on .NET the object is in the result and in the variable"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "result_object_used_after_unwrap_on_one_path",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 28,
+  "rustExpected": "reject",
+  "expectedReason": "on one way the result has no value any more"
+}

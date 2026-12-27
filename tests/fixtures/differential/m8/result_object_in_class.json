@@ -1,0 +1,10 @@
+{
+  "id": "result_object_in_class",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "False the slot is empty True\r\nTrue\r\nTrue 14\r\n14\r\n5 False\r\n6 False 0\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a field or property with a result can be looked at, taken from and assigned again"
+}

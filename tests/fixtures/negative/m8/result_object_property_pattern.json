@@ -1,0 +1,10 @@
+{
+  "id": "result_object_property_pattern",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "C# syntax 'RecursivePattern'",
+  "expectedReason": "as for every union"
+}

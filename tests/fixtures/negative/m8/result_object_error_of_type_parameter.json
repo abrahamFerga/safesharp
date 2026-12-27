@@ -1,0 +1,10 @@
+{
+  "id": "result_object_error_of_type_parameter",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "type 'Result<Node, E>' for a type parameter that can be an object; give 'E' the constraint 'unmanaged', or write the method for one type",
+  "expectedReason": "nothing says that E is a value"
+}

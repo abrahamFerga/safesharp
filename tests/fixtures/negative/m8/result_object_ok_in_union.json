@@ -1,0 +1,10 @@
+{
+  "id": "result_object_ok_in_union",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "case type 'Ok<Node>' of a union; it must be a number, bool, char, enum, struct or a sealed class of the program without '?'",
+  "expectedReason": "not needed"
+}

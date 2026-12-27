@@ -1,0 +1,10 @@
+{
+  "id": "result_object_err_default",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "the default value of type 'SafeSharp.Err<Node>'; give it a value",
+  "expectedReason": "an object that is null"
+}

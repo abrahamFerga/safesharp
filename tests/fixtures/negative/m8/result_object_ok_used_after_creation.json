@@ -1,0 +1,10 @@
+{
+  "id": "result_object_ok_used_after_creation",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 16,
+  "rustExpected": "reject",
+  "expectedReason": "the result owns the object now"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "option_object_unwrap_none",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "option has no value",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "the output before the failure is kept"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "result_object_ok_of_nullable",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 17,
+  "expectedReason": "C# only warns"
+}

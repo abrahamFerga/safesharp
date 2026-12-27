@@ -1,0 +1,10 @@
+{
+  "id": "option_object_of_lock",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "type 'Option<Locked<int>>'; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface",
+  "expectedReason": "a lock is shared between threads"
+}

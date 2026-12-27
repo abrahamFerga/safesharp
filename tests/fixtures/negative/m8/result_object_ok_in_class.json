@@ -1,0 +1,10 @@
+{
+  "id": "result_object_ok_in_class",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "field 'Content' of type 'SafeSharp.Ok<Node>' in this form",
+  "expectedReason": "an object that is null in a new object"
+}

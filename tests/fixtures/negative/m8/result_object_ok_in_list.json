@@ -1,0 +1,10 @@
+{
+  "id": "result_object_ok_in_list",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "type 'List<Ok<Node>>', because 'Ok' is a struct with an object or array; it can only be a variable, a parameter, a result or a field, so use a class here",
+  "expectedReason": "a list has empty places behind its elements"
+}

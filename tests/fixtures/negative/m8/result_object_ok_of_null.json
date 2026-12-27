@@ -1,0 +1,9 @@
+{
+  "id": "result_object_ok_of_null",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 14,
+  "expectedReason": "null would be the value of a result without a question mark"
+}

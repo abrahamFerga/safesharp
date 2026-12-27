@@ -1,0 +1,9 @@
+{
+  "id": "result_object_content_lent_and_owned",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 21,
+  "expectedReason": "the caller could not know whether it owns the object"
+}

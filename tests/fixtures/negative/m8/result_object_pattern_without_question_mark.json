@@ -1,0 +1,9 @@
+{
+  "id": "result_object_pattern_without_question_mark",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 15,
+  "expectedReason": "the value can be null, and the variable would hide it"
+}

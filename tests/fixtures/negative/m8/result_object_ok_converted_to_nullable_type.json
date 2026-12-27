@@ -1,0 +1,9 @@
+{
+  "id": "result_object_ok_converted_to_nullable_type",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 14,
+  "expectedReason": "the two types do not convert into each other"
+}

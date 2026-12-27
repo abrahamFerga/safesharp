@@ -1,0 +1,10 @@
+{
+  "id": "result_object_used_after_content_stored_in_list",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 25,
+  "rustExpected": "reject",
+  "expectedReason": "the list owns the object now"
+}

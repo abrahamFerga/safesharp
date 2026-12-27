@@ -1,0 +1,10 @@
+{
+  "id": "result_object_field_read_by_argument_after_unwrap",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 37,
+  "rustExpected": "reject",
+  "expectedReason": "the receiver is moved before the next argument"
+}

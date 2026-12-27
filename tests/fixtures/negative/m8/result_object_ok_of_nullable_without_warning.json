@@ -1,0 +1,9 @@
+{
+  "id": "result_object_ok_of_nullable_without_warning",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 16,
+  "expectedReason": "a test is needed, and not a promise"
+}

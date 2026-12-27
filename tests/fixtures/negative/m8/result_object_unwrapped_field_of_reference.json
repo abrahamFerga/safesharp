@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrapped_field_of_reference",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 26,
+  "rustExpected": "reject",
+  "expectedReason": "the object behind the reference would have a field without a result"
+}

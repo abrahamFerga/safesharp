@@ -1,0 +1,10 @@
+{
+  "id": "result_object_index_out_of_content",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "0\r\n",
+  "expectedReason": "the array in the result is shorter"
+}

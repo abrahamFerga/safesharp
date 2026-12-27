@@ -1,0 +1,9 @@
+{
+  "id": "result_object_of_nullable_type_assigned",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 15,
+  "expectedReason": "the value can be null in one of the two types"
+}

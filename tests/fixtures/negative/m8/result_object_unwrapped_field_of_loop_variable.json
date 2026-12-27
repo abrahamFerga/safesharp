@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrapped_field_of_loop_variable",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 31,
+  "rustExpected": "reject",
+  "expectedReason": "the object in the list would have a field without a result"
+}

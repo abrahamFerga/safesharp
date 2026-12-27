@@ -1,0 +1,10 @@
+{
+  "id": "result_object_content_taken_through_in",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "a move changes the result, which is lent for reading only"
+}

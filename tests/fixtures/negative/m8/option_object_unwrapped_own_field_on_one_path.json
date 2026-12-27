@@ -1,0 +1,10 @@
+{
+  "id": "option_object_unwrapped_own_field_on_one_path",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 17,
+  "rustExpected": "reject",
+  "expectedReason": "on one way the object would have a field without an option"
+}

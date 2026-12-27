@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrap",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "15\r\n5 14 4 -1\r\n13\r\nTrue False True -1 is negative\r\nTrue False False True\r\n1 2 14\r\nTrue\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "Unwrap() gives the object to the caller, and the tests before it only read the case"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrap_error",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "result has no value",
+  "expectedOutput": "make 1, make -1, ",
+  "expectedReason": "the result has an error and no object"
+}

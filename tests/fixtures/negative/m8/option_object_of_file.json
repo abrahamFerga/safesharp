@@ -1,0 +1,10 @@
+{
+  "id": "option_object_of_file",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "type 'Option<FileReader>'; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface",
+  "expectedReason": "a resource has one owner that closes it"
+}

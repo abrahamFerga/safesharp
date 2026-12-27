@@ -1,0 +1,10 @@
+{
+  "id": "result_object_replaced_by_assigned_value",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 23,
+  "rustExpected": "reject",
+  "expectedReason": "C# stores into the old object, which would be freed"
+}

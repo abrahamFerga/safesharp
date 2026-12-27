@@ -1,0 +1,10 @@
+{
+  "id": "result_object_content_taken",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 1 2 3\r\n4\r\nerror -4\r\n-1\r\n6 1 800 1 0\r\n33\r\n9\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a use that needs an owner takes the content out of the result"
+}

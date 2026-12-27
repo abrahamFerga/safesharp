@@ -1,0 +1,9 @@
+{
+  "id": "result_object_conversions",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 2 3\r\n4 5\r\n6 7\r\n8 -1\r\n9\r\n4\r\n10 11\r\nFalse\r\n",
+  "expectedReason": "each way from a case to the result moves the object"
+}

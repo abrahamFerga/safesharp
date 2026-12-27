@@ -1,0 +1,10 @@
+{
+  "id": "result_object_used_after_unwrap_in_condition",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "the second condition takes the result"
+}

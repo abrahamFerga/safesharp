@@ -1,0 +1,10 @@
+{
+  "id": "option_object_default_expression",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "the default value of type 'SafeSharp.Option<Node>'",
+  "expectedReason": "an empty union"
+}

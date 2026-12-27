@@ -1,0 +1,10 @@
+{
+  "id": "result_object_union_content",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "7\r\n6\r\na digit is missing\r\nwrong '-'\r\nwrong 'x'\r\na digit is missing\r\n50\r\n55\r\n6\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a union can be the value and another one the error"
+}

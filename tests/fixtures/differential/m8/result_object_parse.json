@@ -1,0 +1,10 @@
+{
+  "id": "result_object_parse",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 6,
+  "expectedOutput": "(1 . .): sum 1, depth 1\r\n(1 (2 . .) (3 (4 . .) .)): sum 10, depth 3\r\n: '(' expected at 0\r\n(: a number expected at 1\r\n(1 (2 . x) .): '(' expected at 8\r\n(1 . .: ')' expected at 6\r\n(1 . .) .: the end expected at 8\r\n(7 (x . .) .): a number expected at 4\r\n211\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "the everyday use: a parser gives a tree or an error, and passes on the errors of its parts"
+}

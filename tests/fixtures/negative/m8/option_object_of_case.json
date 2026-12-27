@@ -1,0 +1,10 @@
+{
+  "id": "option_object_of_case",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "type 'Option<Ok<Node>>', because 'Ok' is a struct with an object or array; it can only be a variable, a parameter, a result or a field, so use a class here",
+  "expectedReason": "a case of the library is no content of its own"
+}

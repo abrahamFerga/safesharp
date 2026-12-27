@@ -1,0 +1,10 @@
+{
+  "id": "result_object_error_unwrapped_through_in",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 12,
+  "rustExpected": "reject",
+  "expectedReason": "UnwrapErr() moves the result if the error is an object"
+}

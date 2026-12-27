@@ -1,0 +1,10 @@
+{
+  "id": "result_object_replaced_while_lent",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 25,
+  "rustExpected": "reject",
+  "expectedReason": "the object of the variable would be freed"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "result_object_error_unwrapped_twice",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "an error that is an object is moved as well"
+}

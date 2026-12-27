@@ -1,0 +1,9 @@
+{
+  "id": "option_object_some_of_null_literal",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 14,
+  "expectedReason": "C# only warns"
+}

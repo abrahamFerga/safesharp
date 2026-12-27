@@ -1,0 +1,10 @@
+{
+  "id": "result_object_given_by_switch_expression",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "a 'switch' expression that gives a value of type 'SafeSharp.Result<Node, int>'; use 'if' or a 'switch' statement",
+  "expectedReason": "as for everything that moves"
+}

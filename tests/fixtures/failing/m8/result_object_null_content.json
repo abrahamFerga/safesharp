@@ -1,0 +1,10 @@
+{
+  "id": "result_object_null_content",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "True\r\n",
+  "expectedReason": "Ok says that all went well, and the value is null"
+}

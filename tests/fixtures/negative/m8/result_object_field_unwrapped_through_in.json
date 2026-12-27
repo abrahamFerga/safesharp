@@ -1,0 +1,10 @@
+{
+  "id": "result_object_field_unwrapped_through_in",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 26,
+  "rustExpected": "reject",
+  "expectedReason": "the object is lent for reading only"
+}

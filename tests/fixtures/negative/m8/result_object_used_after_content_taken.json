@@ -1,0 +1,10 @@
+{
+  "id": "result_object_used_after_content_taken",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 27,
+  "rustExpected": "reject",
+  "expectedReason": "C# would have the object twice"
+}

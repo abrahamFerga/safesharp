@@ -1,0 +1,10 @@
+{
+  "id": "result_object_passed_on",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6 -3 no node of -3\r\n9 -4 no node of -4\r\n12 -5 no node of -5\r\n15 -6 no node of -6\r\n24\r\nno node of -1\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "an error goes to the caller as it is, or with another type or more details"
+}

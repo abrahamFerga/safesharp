@@ -1,0 +1,9 @@
+{
+  "id": "option_object_equals",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 16,
+  "expectedReason": "it needs an object without a type"
+}

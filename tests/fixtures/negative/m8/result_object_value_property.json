@@ -1,0 +1,10 @@
+{
+  "id": "result_object_value_property",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "type 'object'",
+  "expectedReason": "it gives an object without a type"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "result_object_nullable_content",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "negative\r\nnothing\r\n2\r\nTrue 5\r\nTrue True\r\n2\r\n",
+  "expectedReason": "with a question mark the value can be null, and Ok still says that all went well"
+}

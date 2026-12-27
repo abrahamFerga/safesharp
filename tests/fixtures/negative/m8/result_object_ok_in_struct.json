@@ -1,0 +1,10 @@
+{
+  "id": "result_object_ok_in_struct",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "'Content' of type 'SafeSharp.Ok<Node>' in a struct; use a class for 'Cell'",
+  "expectedReason": "an object that is null in a new struct"
+}

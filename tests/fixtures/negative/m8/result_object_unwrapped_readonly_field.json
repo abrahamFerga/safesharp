@@ -1,0 +1,9 @@
+{
+  "id": "result_object_unwrapped_readonly_field",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 14,
+  "expectedReason": "no new result can be assigned"
+}

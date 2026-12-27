@@ -1,0 +1,9 @@
+{
+  "id": "result_object_err_of_null",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 14,
+  "expectedReason": "the error has the same rules as the value"
+}

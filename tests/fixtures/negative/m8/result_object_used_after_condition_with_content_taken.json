@@ -1,0 +1,10 @@
+{
+  "id": "result_object_used_after_condition_with_content_taken",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 24,
+  "rustExpected": "reject",
+  "expectedReason": "the pattern takes the result before the second condition is looked at"
+}
