@@ -346,6 +346,22 @@ Results on Linux: 1,787 of 1,787 unit tests. Integration tests before the correc
 
 CI on fe739dc, with the verifier, the analyses and the emitter only, passed on Linux and failed on Windows. The build of the port in a test did not finish in two minutes while the unit tests ran at the same time. Builds in tests now have six minutes.
 
+## Unions with objects (ADR-0030, step 3)
+CI passed on both hosts for ca887a0, the finished step 2 (run 52059835779; Windows: 1,799 unit tests and 2,724 integration tests, 266 skipped; Linux: 1,799 and 2,911, 79 skipped).
+
+Step 3 was built by one agent each for the types, the patterns, the tests of the middle end, and the fixtures and random programs, against section 8 of ADR-0030. The middle end and the self-hosted port needed no new rules, only another text of SS200.
+
+Two independent reviews found no accepted program that is wrong. The first ran about 800 accepted random programs with 6,300 patterns against .NET; with two lines of a rule switched off, its generator found 3 wrong programs in 112. The second ran about 7,000 accepted random methods and chains of 1,000,000 links under valgrind, and about 240,000 damaged programs in MIR went through the verifier (those that it accepted were run for the first 20,000). Corrected after them and after the random tests:
+
+1. Patterns in the initial value of a field always took the union, so valid programs were rejected.
+2. In a `switch`, a section that assigns a new union counted as an assignment for the patterns of all later sections.
+3. `readonly` methods and fields of a struct counted as places that change, although C# changes a copy there.
+4. Messages that gave a wrong reason, or a way out that C# does not allow.
+
+The corrections accept more programs, so the first reviewer attacked them again, together with the corrections of step 2 that had no second review: about 1,050 more accepted programs, no difference. Three messages came from that; their corrections had no review of their own.
+
+Results on Linux at 604f403: 2,184 of 2,184 unit tests; 3,216 integration tests passed, 71 skipped, 0 failed.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
