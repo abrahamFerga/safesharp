@@ -78,7 +78,8 @@ internal sealed class ProgramEffects
     public MethodEffects? Find(IMethodSymbol method, MethodEffects? caller = null)
     {
         // The library never calls the program, so its effects are the same for every program.
-        var implementation = StandardLibrary.Contains(method) ? method : PlatformMethods.IsVerified(method) ? null : StandardLibrary.FindMethod(method);
+        var implementation = StandardLibrary.FindTaking(method)
+            ?? (StandardLibrary.Contains(method) ? method : PlatformMethods.IsVerified(method) ? null : StandardLibrary.FindMethod(method));
         return implementation is null ? FindOwn(method, caller) : StandardLibrary.Instance.Effects.FindOwn(implementation, caller);
     }
 
@@ -107,12 +108,12 @@ internal sealed class ProgramEffects
         return effects;
     }
 
-    /// <summary>One character for each type parameter of the type and then of the method: '1' if it stands for an owner.</summary>
+    /// <summary>One character for each type parameter of the type and then of the method: '1' if it stands for something that moves.</summary>
     private static string OwnersOf(IMethodSymbol method, MethodEffects? caller) =>
         method.ContainingType.TypeArguments.IsEmpty && method.TypeArguments.IsEmpty
             ? ""
             : string.Concat(method.ContainingType.TypeArguments.Concat(method.TypeArguments)
-                .Select(a => (caller is null ? SubsetTypes.IsOwner(a) : caller.IsOwner(a)) ? '1' : '0'));
+                .Select(a => (caller is null ? SubsetTypes.IsMoved(a) : caller.IsMoved(a)) ? '1' : '0'));
 
     /// <summary>
     /// Whether generic code can call the method through an interface. Then no operation names the type with its type arguments, so all

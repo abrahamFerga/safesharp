@@ -82,7 +82,26 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     public bool IsOwner(ITypeSymbol? type) => type is ITypeParameterSymbol parameter ? StandsForOwner(parameter) : SubsetTypes.IsOwner(type);
 
     /// <summary>Whether a value of a type in the code of the method moves: an object, an array, or a struct with one.</summary>
-    public bool IsMoved(ITypeSymbol? type) => IsOwner(type) || SubsetTypes.IsMovedStruct(type);
+    public bool IsMoved(ITypeSymbol? type) => IsOwner(type) || IsMovedStruct(type);
+
+    /// <summary>In the code of the library, it depends on the type parameters whether a result, an option or a case of one moves.</summary>
+    private bool IsMovedStruct(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Struct, TypeArguments: { IsEmpty: false } arguments } && StandardLibrary.IsDeclaredIn(type)
+            ? (((INamedTypeSymbol)type).IsUnion || SubsetTypes.IsCase(type)) && arguments.Any(IsMoved)
+            : SubsetTypes.IsMovedStruct(type);
+
+    /// <summary>
+    /// The field that a use of a property reads or writes, or null if it calls an accessor. Also the one in which a case of a result has an
+    /// object: calling its getter would lend the object from a copy of the case, see ADR-0030, section 9.
+    /// </summary>
+    public IFieldSymbol? FieldOf(IPropertySymbol property) => ContentField(property) ?? SubsetTypes.BackingField(property.OriginalDefinition);
+
+    private IFieldSymbol? ContentField(IPropertySymbol property) =>
+        SubsetTypes.IsContentOfCase(property) && IsMoved(property.Type) ? SubsetTypes.FieldOfContent(property) : null;
+
+    /// <summary>Whether a call takes the whole result or option that it is made on.</summary>
+    private static bool IsTaken(IInvocationOperation call, IOperation instance) =>
+        call.Instance == instance && StandardLibrary.FindTaking(call.TargetMethod) is not null;
 
     /// <summary>
     /// Whether an expression can store another object or array in an existing place, so that an object of some type is no
@@ -217,7 +236,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         && operation.Parent switch
         {
             IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
-            IInvocationOperation invocation => invocation.Instance != operation,
+            IInvocationOperation invocation => invocation.Instance != operation || IsTaken(invocation, operation),
             IArgumentOperation argument when PlatformMethods.ReadsElements(argument) => false,
             IArgumentOperation { Parameter.RefKind: not RefKind.None } or IDeclarationExpressionOperation => false,
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
@@ -233,10 +252,10 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         };
 
     /// <summary>Also <c>this</c>, which is a place in a method of a struct. A property with a body gives a new value.</summary>
-    private static bool IsPlaceOfMovedStruct(IOperation operation) =>
+    private bool IsPlaceOfMovedStruct(IOperation operation) =>
         (operation is IFieldReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation
-            || operation is IPropertyReferenceOperation { Property: var property } && SubsetTypes.BackingField(property.OriginalDefinition) is not null)
-        && SubsetTypes.IsMovedStruct(operation.Type);
+            || operation is IPropertyReferenceOperation { Property: var property } && FieldOf(property) is not null)
+        && IsMovedStruct(operation.Type);
 
     /// <summary>
     /// Whether C# only loads the value and drops it, as in <c>_ = c ? x : y;</c>. A discard does not move an owner, see
@@ -261,8 +280,8 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         _ => null,
     };
 
-    private static IMethodSymbol? Setter(IOperation place) =>
-        place is IPropertyReferenceOperation { Property: { SetMethod: { } setter } property } && SubsetTypes.BackingField(property.OriginalDefinition) is null
+    private IMethodSymbol? Setter(IOperation place) =>
+        place is IPropertyReferenceOperation { Property: { SetMethod: { } setter } property } && FieldOf(property) is null
             ? setter
             : null;
 
@@ -283,7 +302,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             case IUnaryOperation { OperatorMethod: { } @operator }:
                 yield return (@operator, null);
                 break;
-            case IPropertyReferenceOperation { Property.GetMethod: { } getter } reference:
+            case IPropertyReferenceOperation { Property.GetMethod: { } getter } reference when ContentField(reference.Property) is null:
                 yield return (getter, reference.Instance);
                 break;
             default:
@@ -302,14 +321,14 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     }
 
     /// <summary>A new object is not visible to the caller, so its constructor can store owners in it.</summary>
-    private static bool IsVisibleToCaller(IOperation place, bool isConstructor) => place switch
+    private bool IsVisibleToCaller(IOperation place, bool isConstructor) => place switch
     {
         ILocalReferenceOperation { Local.RefKind: RefKind.None } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None } => false,
         IFieldReferenceOperation { Instance: IInstanceReferenceOperation } or IPropertyReferenceOperation { Instance: IInstanceReferenceOperation } => !isConstructor,
 
         // A part of a struct is where the struct is.
         IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsVisibleToCaller(container, isConstructor),
-        IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container, Property: var property } when SubsetTypes.BackingField(property.OriginalDefinition) is not null =>
+        IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container, Property: var property } when FieldOf(property) is not null =>
             IsVisibleToCaller(container, isConstructor),
         _ => true,
     };

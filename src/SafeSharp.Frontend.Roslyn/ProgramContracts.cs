@@ -141,10 +141,20 @@ public sealed class ProgramContracts
     /// Whether validation rejects every use of a method of the library with these type arguments, although its effects are
     /// inferred for all of them.
     /// </summary>
-    private static bool IsOnlyForValues(IMethodSymbol method, string owners) => StandardLibrary.Contains(method)
-        && owners[..method.ContainingType.TypeParameters.Length] is { Length: > 0 } ofType
-        && ((method.ContainingType.IsValueType && ofType.Contains('1'))
-            || (ofType[^1] == '1' && StandardLibrary.RejectElements(method.ContainingType, method) is not null));
+    private static bool IsOnlyForValues(IMethodSymbol method, string owners)
+    {
+        var type = method.ContainingType;
+        if (!StandardLibrary.Contains(method) || !type.IsGenericType)
+        {
+            return false;
+        }
+
+        // A method of Contents replaces Unwrap for something that moves.
+        return StandardLibrary.ContentOf(method) is ITypeParameterSymbol content ? owners[content.Ordinal] == '1'
+            : !type.IsUnion && !SubsetTypes.IsCase(type)
+                && ((type.IsValueType && owners[..type.TypeParameters.Length].Contains('1'))
+                    || (owners[type.TypeParameters.Length - 1] == '1' && StandardLibrary.RejectElements(type, method) is not null));
+    }
 
     internal static IEnumerable<string> Describe(IMethodSymbol method, MethodEffects effects)
     {

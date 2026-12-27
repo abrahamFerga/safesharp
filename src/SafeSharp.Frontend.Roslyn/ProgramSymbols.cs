@@ -337,7 +337,7 @@ internal sealed class ProgramSymbols
             if (visited.Add(next))
             {
                 ITypeSymbol[] parts = next is IArrayTypeSymbol array ? [array.ElementType]
-                    : [.. SubsetTypes.PartsOf(StandardLibrary.FindClass(next) ?? (INamedTypeSymbol)next)];
+                    : [.. SubsetTypes.PartsOf(StandardLibrary.FindClass(next) ?? StandardLibrary.FindStruct(next) ?? (INamedTypeSymbol)next)];
                 foreach (var part in parts.Where(SubsetTypes.IsMoved))
                 {
                     pending.Push(part);
@@ -427,8 +427,8 @@ internal sealed class ProgramSymbols
     public static string NameOf(ITypeSymbol type) => string.Concat(type.WithNullableAnnotation(NullableAnnotation.None).ToDisplayParts()
         .Select(p => p.Symbol is ITypeSymbol part && StandardLibrary.IsAnyValue(part) ? "unmanaged" : p.ToString()));
 
-    /// <summary>The method itself, or what the library has for a method of .NET.</summary>
-    public static IMethodSymbol Implementation(IMethodSymbol method) => StandardLibrary.FindMethod(method) ?? method;
+    /// <summary>The method itself, or what the library has for a method of .NET or SafeSharp.Core.</summary>
+    public static IMethodSymbol Implementation(IMethodSymbol method) => StandardLibrary.FindTaking(method) ?? StandardLibrary.FindMethod(method) ?? method;
 
     private MethodBody? FindBody(IMethodSymbol method) => StandardLibrary.Contains(method)
         ? StandardLibrary.Instance.Bodies.FirstOrDefault(b => SymbolEqualityComparer.Default.Equals(b.Symbol, method.OriginalDefinition))
@@ -472,8 +472,12 @@ internal sealed class ProgramSymbols
         _incomplete++;
         MirField[] fields = type.IsUnion
             ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select(c => new MirField(c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), ToCaseType(c)))] // See ADR-0039. Two can have one name, which is only for messages.
-            : [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];
+            : [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(NameOfField(f), ToMirType(f.Type)))];
         _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
+
+        // The property of a case with an object stands for its field, so messages call it like the property.
+        string NameOfField(IFieldSymbol field) => field.AssociatedSymbol?.Name
+            ?? (SubsetTypes.IsCaseWithObject(type) ? type.GetMembers().OfType<IPropertySymbol>().Single().Name : field.Name);
 
         // Not from the fields: a struct in one of them may not be complete yet, if a class has this struct in a field.
         if (SubsetTypes.IsMovedStruct(type))

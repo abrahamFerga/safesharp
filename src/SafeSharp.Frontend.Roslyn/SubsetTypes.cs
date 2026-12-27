@@ -48,39 +48,77 @@ internal static class SubsetTypes
     /// A struct is zero before it has a value, and a union has no value to start with. It is not a part of an array or collection, and no
     /// type argument.
     /// </summary>
-    public static bool IsMovedStruct(ITypeSymbol? type) => (IsStruct(type) || IsUnion(type)) && HasObjects((INamedTypeSymbol)type!);
+    public static bool IsMovedStruct(ITypeSymbol? type) => IsCaseWithObject(type) || ((IsStruct(type) || IsUnion(type)) && HasObjects((INamedTypeSymbol)type!));
+
+    /// <summary>
+    /// A case of a result or an option with something that moves, see ADR-0030, section 9. It moves as well, but like one with a string it
+    /// has no value to start with. So it can only be a variable, a parameter or a result.
+    /// </summary>
+    public static bool IsCaseWithObject(ITypeSymbol? type) =>
+        IsCase(type) && type is INamedTypeSymbol { TypeArguments: [var content] } && IsContent(content) && ContainsObject(content);
+
+    /// <summary><c>Ok</c>, <c>Err</c> or <c>Some</c> of the library, with any type argument.</summary>
+    public static bool IsCase(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Struct, Name: "Ok" or "Err" or "Some" } && IsOfLibrary(type);
+
+    private static bool IsOfLibrary(ITypeSymbol type) => StandardLibrary.IsDeclaredIn(type) || StandardLibrary.FindStruct(type) is not null;
+
+    /// <summary>
+    /// What a result or an option can have besides values with a default and strings: an object, an array, a collection, a struct with an
+    /// object, or a union. Results can be nested deeply, so this asks only once about each type inside.
+    /// </summary>
+    private static bool IsContent(ITypeSymbol? type) => type switch
+    {
+        ITypeParameterSymbol => IsLibraryParameter(type),
+        INamedTypeSymbol { TypeKind: TypeKind.Struct, IsUnion: var isUnion } => isUnion ? IsUnion(type) : !IsCase(type) && IsStruct(type),
+        _ => IsOwner(type) && type!.NullableAnnotation != NullableAnnotation.None && !IsResource(type)
+            && !(StandardLibrary.FindClass(type) is { } found && StandardLibrary.IsLock(found)),
+    };
+
+    /// <summary>What a result or an option can have. Not what a case of one can have, which would be a type argument of a struct.</summary>
+    public static bool CanBeContent(ITypeSymbol? type) => HasDefault(type) || IsString(type) || IsContent(type);
+
+    /// <summary>Whether a value of a type is or has an object. Everything that is not known to be a value counts as one.</summary>
+    private static bool ContainsObject(ITypeSymbol type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Struct } inner && !IsScalar(type) ? HasObjects(inner) : !IsScalar(type) && !IsString(type) && !IsValueParameter(type);
 
     /// <summary>What <see cref="HasObjects"/> found, by the definition of the struct or union.</summary>
     private static readonly ConditionalWeakTable<INamedTypeSymbol, object> StructsWithObjects = [];
 
     /// <summary>
-    /// Type arguments make no difference: no type argument of a struct has an object. Everything that is not known to be a value counts as an
-    /// object, so an unsupported field never makes a struct one that is copied.
+    /// Type arguments only make a difference for results, options and their cases: no type argument of another struct has an object.
+    /// Everything that is not known to be a value counts as an object, so an unsupported field never makes a struct one that is copied.
     /// </summary>
     private static bool HasObjects(INamedTypeSymbol type)
     {
-        var definition = (StandardLibrary.FindStruct(type) ?? type).OriginalDefinition;
-        return (bool)StructsWithObjects.GetValue(definition, static d => Search(d));
+        return IsCaseOrUnionOfLibrary(type) ? Search(type) : (bool)StructsWithObjects.GetValue(DefinitionOf(type), static d => Search(d));
 
-        static bool Search(INamedTypeSymbol definition)
+        static INamedTypeSymbol DefinitionOf(INamedTypeSymbol type) => (StandardLibrary.FindStruct(type) ?? type).OriginalDefinition;
+
+        static bool IsCaseOrUnionOfLibrary(INamedTypeSymbol type) => type.IsUnion ? IsOfLibrary(type) : IsCase(type);
+
+        // Not recursive: for C#, a union can contain a result with the same union.
+        static bool Search(INamedTypeSymbol type)
         {
-            var pending = new Stack<INamedTypeSymbol>([definition]);
+            var pending = new Stack<INamedTypeSymbol>([type]);
             var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
             while (pending.TryPop(out var next))
             {
-                if (!visited.Add(next))
+                bool isOfLibrary = IsCaseOrUnionOfLibrary(next);
+                if (!visited.Add(isOfLibrary ? next : next = DefinitionOf(next)))
                 {
                     continue;
                 }
 
-                foreach (var part in PartsOf(next).Where(t => !IsScalar(t) && !IsString(t) && t is not ITypeParameterSymbol))
+                foreach (var part in isOfLibrary ? next.TypeArguments : PartsOf(next))
                 {
-                    if (part is not INamedTypeSymbol { TypeKind: TypeKind.Struct } inner)
+                    if (part is INamedTypeSymbol { TypeKind: TypeKind.Struct } inner && !IsScalar(part))
+                    {
+                        pending.Push(inner);
+                    }
+                    else if (part is ITypeParameterSymbol ? isOfLibrary && !IsValueParameter(part) : !IsScalar(part) && !IsString(part))
                     {
                         return true;
                     }
-
-                    pending.Push((StandardLibrary.FindStruct(inner) ?? inner).OriginalDefinition);
                 }
             }
 
@@ -103,6 +141,11 @@ internal static class SubsetTypes
         var pending = new Stack<ITypeSymbol?>([type]);
         for (int i = 0; i < ProgramSymbols.MaxTypeSize && pending.TryPop(out var next); i++)
         {
+            if (IsCaseWithObject(next))
+            {
+                return $", because '{next!.Name}' has an object or array here; it can only be a variable, a parameter or a result, so use the type of its value, or a class with a field for the whole result or option";
+            }
+
             if (IsMovedStruct(next))
             {
                 return $", because '{next!.Name}' is a {(IsUnion(next) ? "union" : "struct")} with an object or array; it can only be a variable, a parameter, a result or a field{(IsUnion(next) ? $" of a class, so use a class with a field of type '{next.Name}' here" : ", so use a class here")}";
@@ -124,7 +167,7 @@ internal static class SubsetTypes
     /// </summary>
     public static bool IsLibraryStructWithText(ITypeSymbol? type) =>
         type is INamedTypeSymbol { Name: "KeyValuePair" or "Ok" or "Err" or "Some" } pair && StandardLibrary.FindStruct(type) is not null && !IsStruct(type)
-            && pair.TypeArguments.All(a => IsString(a) || HasDefault(a));
+            && pair.TypeArguments.All(a => IsString(a) || HasDefault(a) || (IsCase(type) && IsUnion(a) && !HasObjects((INamedTypeSymbol)a)));
 
     /// <summary>
     /// A union of the program or the library, see ADR-0020. It is copied or moved like a struct, see <see cref="IsMovedStruct"/>, but it has
@@ -311,11 +354,11 @@ internal static class SubsetTypes
         HasDefault(type) || IsOwnerParameter(type) || ((IsOwner(type) || IsString(type)) && type!.NullableAnnotation != NullableAnnotation.None && !IsResource(type));
 
     /// <summary>
-    /// The first type argument that a class or struct of the program cannot have, or null. A struct has values only, like
-    /// a type parameter with the constraint for them.
+    /// The first type argument that a type cannot have, or null. A struct has values only, like a type parameter with the constraint for
+    /// them. Only results and options can have more.
     /// </summary>
     public static ITypeSymbol? FindUnsupportedArgument(INamedTypeSymbol type) => type.TypeParameters.Zip(type.TypeArguments)
-        .FirstOrDefault(p => type.Name == "IWork" && StandardLibrary.IsInterfaceForThreads(type) ? !CanBeShared(p.Second) : !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) || (type.IsUnion && IsString(p.Second) && IsOwnerParameter(p.First)) : IsTypeArgument(p.Second)))
+        .FirstOrDefault(p => type.Name == "IWork" && StandardLibrary.IsInterfaceForThreads(type) ? !CanBeShared(p.Second) : !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) || (type.IsUnion && IsOwnerParameter(p.First) && CanBeContent(p.Second)) : IsTypeArgument(p.Second)))
         .Second ?? FindNullableArgument(type.TypeParameters, type.TypeArguments);
 
     /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026, or of strings, see ADR-0027.</summary>
@@ -443,6 +486,14 @@ internal static class SubsetTypes
     public static IFieldSymbol? BackingField(IPropertySymbol property) => property.ContainingType.GetMembers()
         .OfType<IFieldSymbol>()
         .FirstOrDefault(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, property));
+
+    /// <summary><c>Value</c> or <c>Error</c> of a case of a result or an option, see ADR-0030, section 9.</summary>
+    public static bool IsContentOfCase(IPropertySymbol property) => property.Name is "Value" or "Error" && IsCase(property.ContainingType);
+
+    /// <summary>The field of the library in which a case has its value. Other than its property, it can be null.</summary>
+    /// <param name="property">One for which <see cref="IsContentOfCase"/> is true.</param>
+    public static IFieldSymbol FieldOfContent(IPropertySymbol property) =>
+        InstanceFields((StandardLibrary.FindStruct(property.ContainingType) ?? property.ContainingType).OriginalDefinition).Single();
 
     /// <summary>
     /// The fields of an object in declaration order, with those behind properties. For a union none, because the one that C# generates

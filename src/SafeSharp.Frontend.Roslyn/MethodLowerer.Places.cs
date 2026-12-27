@@ -23,8 +23,8 @@ internal sealed partial class MethodLowerer
     /// Whether accessing the property calls a get or set accessor of the program. Other properties are fields, or return
     /// a reference to a place.
     /// </summary>
-    private static bool IsComputed(IPropertySymbol property) => property.ContainingType.SpecialType != SpecialType.System_String
-        && SubsetTypes.BackingField(property.OriginalDefinition) is null
+    private bool IsComputed(IPropertySymbol property) => property.ContainingType.SpecialType != SpecialType.System_String
+        && _effects.FieldOf(property) is null
         && property.RefKind == RefKind.None;
 
     /// <summary>Whether the expression calls a method, property or indexer that returns a reference, see ADR-0025.</summary>
@@ -51,10 +51,10 @@ internal sealed partial class MethodLowerer
         IsPlace(operation) || operation is IPropertyReferenceOperation { Instance: not null, Property: var property } && !IsComputed(property);
 
     /// <summary>Whether evaluating an expression changes nothing, so that a string which was loaded before is still in its place.</summary>
-    private static bool ChangesNothing(IOperation value) => value.DescendantsAndSelf().All(o => o is
+    private bool ChangesNothing(IOperation value) => value.DescendantsAndSelf().All(o => o is
         ILiteralOperation or ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IFieldReferenceOperation
         or IConversionOperation { OperatorMethod: null } or IUnaryOperation { OperatorMethod: null } or IBinaryOperation { OperatorMethod: null }
-        || o is IPropertyReferenceOperation { Property: var property } && (IsLength(property) || SubsetTypes.BackingField(property.OriginalDefinition) is not null));
+        || o is IPropertyReferenceOperation { Property: var property } && (IsLength(property) || _effects.FieldOf(property) is not null));
 
     /// <summary>
     /// Evaluates everything that is needed to access a place, but not the access itself. A value that is not in a
@@ -87,8 +87,11 @@ internal sealed partial class MethodLowerer
                 return LowerReturnedPlace(operation);
 
             case IPropertyReferenceOperation { Instance: { } container, Property: { IsIndexer: false } property }
-                when !IsLength(property) && SubsetTypes.BackingField(property.OriginalDefinition) is { } field:
-                return LowerField(container, field);
+                when !IsLength(property) && _effects.FieldOf(property) is { } field:
+                var stored = LowerField(container, field);
+
+                // Null never gets into a case of which the value has no '?', see ADR-0030, section 9. It is still checked.
+                return SubsetTypes.IsContentOfCase(property) && TypeOf(stored) is { IsNullable: true } && !TypeOf(operation).IsNullable ? stored.NonNull(isTrusted: true) : stored;
 
             case IArrayElementReferenceOperation { ArrayReference: var array, Indices: [var index] }:
                 return LowerElement(LowerObject(array), array, index);
@@ -260,16 +263,16 @@ internal sealed partial class MethodLowerer
 
         EndTemporaries(mark);
 
-        static bool IsPartOf(IOperation value, ILocalSymbol local) => value switch
+        bool IsPartOf(IOperation value, ILocalSymbol local) => value switch
         {
             IConversionOperation { IsImplicit: true, Operand: var operand } => IsPartOf(operand, local),
             IFieldReferenceOperation { Instance: { } container } => IsItselfOrPart(container, local),
             IPropertyReferenceOperation { Instance: { } container, Property: var property }
-                when SubsetTypes.BackingField(property.OriginalDefinition) is not null => IsItselfOrPart(container, local),
+                when _effects.FieldOf(property) is not null => IsItselfOrPart(container, local),
             _ => false,
         };
 
-        static bool IsItselfOrPart(IOperation value, ILocalSymbol local) =>
+        bool IsItselfOrPart(IOperation value, ILocalSymbol local) =>
             value is ILocalReferenceOperation { Local: var variable } && SymbolEqualityComparer.Default.Equals(variable, local) || IsPartOf(value, local);
     }
 

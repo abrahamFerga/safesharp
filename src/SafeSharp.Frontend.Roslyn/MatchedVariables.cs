@@ -52,11 +52,12 @@ internal sealed partial class MethodEffects
     }
 
     /// <summary>
-    /// The message of the analysis about a value that was moved, with what only the source tells: which use made a pattern move it.
+    /// The message of the analysis about a value that was moved, with what only the source tells: that <c>Unwrap</c> takes the whole result,
+    /// or which use made a pattern move it.
     /// </summary>
     public string Explain(string message, SourceSpan movedAt, Func<IOperation, SourceSpan?> spanOf) =>
         _operations.FirstOrDefault(o => o is not IConversionOperation && SubsetTypes.IsUnion(o.Type) && spanOf(o) == movedAt) is { } moved
-            ? message + ReasonToTake(moved, spanOf)
+            ? message + (moved.Parent is IInvocationOperation call && IsTaken(call, moved) ? StandardLibrary.ReasonToTake(call.TargetMethod) : ReasonToTake(moved, spanOf))
             : message;
 
     private const string Assigned = "is assigned";
@@ -103,7 +104,7 @@ internal sealed partial class MethodEffects
         : Changed(operation);
 
     /// <summary>Whether a place is <c>this</c> of a struct or a part of it that is in no object.</summary>
-    private static bool IsInStruct(IOperation place) => place switch
+    private bool IsInStruct(IOperation place) => place switch
     {
         IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.IsValueType: true } => true,
         IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsInStruct(container),
@@ -112,8 +113,8 @@ internal sealed partial class MethodEffects
         _ => false,
     };
 
-    private static bool IsPlaceOfField(IOperation part) => part is IFieldReferenceOperation
-        || part is IPropertyReferenceOperation { Property: var property } && SubsetTypes.BackingField(property.OriginalDefinition) is not null;
+    private bool IsPlaceOfField(IOperation part) => part is IFieldReferenceOperation
+        || part is IPropertyReferenceOperation { Property: var property } && FieldOf(property) is not null;
 
     /// <summary>Finds the variables, and what the uses of each say about it.</summary>
     private void FindMatched()
@@ -178,7 +179,7 @@ internal sealed partial class MethodEffects
             };
         }
 
-        static IOperation RootOf(IOperation place)
+        IOperation RootOf(IOperation place)
         {
             while (IsPlaceOfField(place) && place.ChildOperations.FirstOrDefault() is { } container)
             {
@@ -254,7 +255,7 @@ internal sealed partial class MethodEffects
         .Select(a => (Taking?)new Taking(a.Target, Assigned))
         .FirstOrDefault();
 
-    private static bool AreSamePlace(IOperation? a, IOperation? b) => (a, b) switch
+    private bool AreSamePlace(IOperation? a, IOperation? b) => (a, b) switch
     {
         (ILocalReferenceOperation x, ILocalReferenceOperation y) => SymbolEqualityComparer.Default.Equals(x.Local, y.Local),
         (IParameterReferenceOperation x, IParameterReferenceOperation y) => SymbolEqualityComparer.Default.Equals(x.Parameter, y.Parameter),
