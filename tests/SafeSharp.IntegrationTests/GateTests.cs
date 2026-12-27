@@ -99,14 +99,14 @@ public class GateTests
     /// <summary>
     /// What a Linux executable may import: the functions of the runtime of ADR-0015 and __errno_location, through which
     /// the runtime reads errno; the C library's fmod and fmodf, which LLVM calls for the remainder of floating-point
-    /// numbers; its memset, which LLVM calls at O3 instead of a loop that gives every element of an array the same bytes; and what
-    /// glibc's and GCC's start files bring. memcpy and memmove are not on the list: none of the examples imports them (ADR-0015).
+    /// numbers; its memset and memcpy, which LLVM calls at O3 instead of a loop that gives every element of an array the same bytes, or
+    /// that copies text; and what glibc's and GCC's start files bring. memmove is not on the list: none of the examples imports it (ADR-0015).
     /// </summary>
     internal static readonly HashSet<string> LinuxImports =
     [
         "calloc", "free", "mallopt", "write", "read", "_exit", "signal", "poll", "getrandom", "__errno_location",
         "pthread_attr_init", "pthread_attr_setstacksize", "pthread_attr_setguardsize", "pthread_create", "pthread_join",
-        "fmod", "fmodf", "memset",
+        "fmod", "fmodf", "memset", "memcpy",
         "__libc_start_main", "__cxa_finalize", "__gmon_start__", "_ITM_registerTMCloneTable", "_ITM_deregisterTMCloneTable",
     ];
 
