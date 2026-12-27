@@ -56,7 +56,7 @@ internal sealed partial class MethodEffects
     /// a pattern move it.
     /// </summary>
     public string Explain(string message, SourceSpan movedAt, Func<IOperation, SourceSpan?> spanOf) =>
-        _operations.FirstOrDefault(o => SubsetTypes.IsUnion(o.Type) && spanOf(o) == movedAt) is { } moved
+        _operations.FirstOrDefault(o => o is not IConversionOperation && SubsetTypes.IsUnion(o.Type) && spanOf(o) == movedAt) is { } moved
             ? message.Replace("a struct with an object or array is moved", "a union with an object is moved", StringComparison.Ordinal) + ReasonToTake(moved, spanOf)
             : message;
 
