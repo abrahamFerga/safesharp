@@ -101,27 +101,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             {
                 Unsupported(reason, member.Locations[0]);
             }
-            else if (StartsEmpty(member))
-            {
-                sink.Error(DiagnosticCodes.UnassignedField, $"the field '{member.Name}' has not been assigned yet", syntax.Identifier.GetLocation());
-            }
         }
     }
-
-    /// <summary>
-    /// Whether a member is a union with an object that never gets a value, because its class has no constructor that the ownership
-    /// analysis could look at.
-    /// </summary>
-    private static bool StartsEmpty(ISymbol member) =>
-        member switch
-        {
-            IFieldSymbol { AssociatedSymbol: null, IsStatic: false } field => field.Type,
-            IPropertySymbol property when SubsetTypes.BackingField(property) is not null => property.Type,
-            _ => null,
-        } is { } type
-        && SubsetTypes.IsUnion(type) && SubsetTypes.IsMovedStruct(type)
-        && SubsetTypes.InitializerOf(member) is null
-        && member.ContainingType.InstanceConstructors.All(c => c.IsImplicitlyDeclared);
 
     /// <summary>A case is a value with a default, a struct with an object, or an object, and not a union itself, see ADR-0020 and ADR-0030.</summary>
     private void ValidateCases(UnionDeclarationSyntax syntax, INamedTypeSymbol type)
