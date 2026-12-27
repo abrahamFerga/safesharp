@@ -77,7 +77,7 @@ internal sealed partial class MethodLowerer
 
         Report(
             DiagnosticCodes.MayBeNull,
-            $"{what ?? $"'{operation.Syntax}'"} is a '{Name(Itself(from))}', but this needs a '{Name(Itself(to))}'; the '?' of a type argument cannot change, because null could then be used as an object; give the value the type that is needed where it is created",
+            $"{what ?? $"'{operation.Syntax}'"} is a '{Name(Itself(from))}', but this needs a '{Name(Itself(to))}'; the '?' of a type argument cannot change, because null could then be used as an object; write the type with the same '?' in both places",
             operation);
         return false;
 

@@ -215,6 +215,8 @@ Known limits of step 4:
 - An error that is an object can be unwrapped once, one that is a string, a number or a struct without objects any number of times.
 - A struct error with a `string` property needs `string?` for it, because a struct has a default. The example shows this (`UnexpectedEnd.Expected`).
 
+- A call on a property with a setter counts as a change of the struct that has it, although C# calls it on a copy: `s.Q.Next()` makes `s` own. Without a setter it lends. A method that changes only such a copy also counts as one that changes its struct, so `ok.Value.A()` is SS100. Way out: copy the property into a variable first.
+
 A prototype, 103 programs and 640 random methods tested these rules before anything was built.
 
 ## Order of work
