@@ -54,7 +54,7 @@ internal sealed partial class MethodLowerer
     private static bool ChangesNothing(IOperation value) => value.DescendantsAndSelf().All(o => o is
         ILiteralOperation or ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IFieldReferenceOperation
         or IConversionOperation { OperatorMethod: null } or IUnaryOperation { OperatorMethod: null } or IBinaryOperation { OperatorMethod: null }
-        || o is IPropertyReferenceOperation { Property: var property } && IsLength(property));
+        || o is IPropertyReferenceOperation { Property: var property } && (IsLength(property) || SubsetTypes.BackingField(property.OriginalDefinition) is not null));
 
     /// <summary>
     /// Evaluates everything that is needed to access a place, but not the access itself. A value that is not in a

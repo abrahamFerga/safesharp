@@ -127,6 +127,30 @@ public class MovedStructFrontendTests
     public void A_hidden_copy_of_this_is_rejected() => AssertError(
         "struct R { public Node? N; public readonly int A() => B(); public int B() { N = null; return 1; } } " + InMain("return 0;"), "SS100", "'B' on 'this'");
 
+    /// <summary>
+    /// The same for a struct without objects inside one of them. If an argument can change something, C# has a copy of what is around it.
+    /// </summary>
+    [Theory]
+    [InlineData("o.Auto.At.Get(Clear(ref o))", "copy _1.0.1", true)]
+    [InlineData("o.Auto.At.Look(Clear(ref o))", "copy _1.0.1", true)]
+    [InlineData("o.Auto.At.Look(o.Auto.Number)", "copy _1.0.1", false)]
+    [InlineData("o.Fixed.Get(Clear(ref o))", "copy _1.1", true)]
+    [InlineData("o.Fixed.Look(Clear(ref o))", "copy _1.1", false)]
+    public void A_struct_in_a_hidden_copy_is_copied_before_the_arguments(string call, string copy, bool isCopied)
+    {
+        string mir = Lower($$"""
+            struct Pt { public int X; public int Get(int y) => X + y; public readonly int Look(int y) => X + y; }
+            struct Part { public Node? N; public Pt At; public int Number; }
+            struct All { public Part Auto { get; set; } public readonly Pt Fixed; }
+            static class Program { static int Clear(ref All o) { o = default; return 1; } static int Main() { All o = default; return {{call}}; } }
+            """);
+
+        string main = mir[mir.IndexOf("fn Program.Main()", StringComparison.Ordinal)..];
+        int found = main.IndexOf(copy + "\n", StringComparison.Ordinal);
+        Assert.Equal(isCopied, found >= 0);
+        Assert.True(found < main.IndexOf("call Program.Clear", StringComparison.Ordinal) || !isCopied);
+    }
+
     [Theory]
     [InlineData("var h = new Holder(); h.F.Bump(); return h.F.Plus(h.Reset());", "borrow exclusive _1.0\n", "borrow shared _1.0\n")]
     [InlineData("var h = new Holder(); return h.P.Plus(h.F.Count + 1) + h.R.Plus(1) + h.R.Sum();", "borrow shared _1.2\n", "borrow shared _1.1\n")]

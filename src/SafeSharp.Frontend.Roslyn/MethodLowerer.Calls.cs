@@ -186,10 +186,11 @@ internal sealed partial class MethodLowerer
             return LowerMovedReceiver(instance, method, following);
         }
 
-        if (type.IsCopy && (!IsPlace(instance) || (_symbols.Effects.IsExclusive(method) && IsReadOnly(instance))))
+        if (type.IsCopy && (!IsPlace(instance) || (IsReadOnly(instance)
+            && (_symbols.Effects.IsExclusive(method) || ((IsOfProperty(instance) || !method.IsReadOnly) && !ChangeNothing(following))))))
         {
-            // C# also copies a struct in a read-only variable, unless the method promises that it does not change it.
-            // For a method that does not, the copy makes no difference.
+            // C# also copies a struct in a read-only variable, unless the method promises that it does not change it, and the value of a
+            // property. The copy only makes a difference if the method or its arguments change something.
             return LowerCopy(instance);
         }
 
@@ -211,7 +212,7 @@ internal sealed partial class MethodLowerer
     {
         bool isCopied = IsPlace(instance) && IsReadOnly(instance);
         bool isOfProperty = isCopied && IsOfProperty(instance);
-        bool changesArguments = isCopied && !following.All(f => ChangesNothing(f is IArgumentOperation argument ? argument.Value : f));
+        bool changesArguments = isCopied && !ChangeNothing(following);
         var place = LowerObject(instance);
         string? reason = isCopied && _symbols.Effects.IsExclusive(method) && !method.IsReadOnly
                 ? $"it changes the struct or an object in it, and C# calls it on a hidden copy, because {(isOfProperty ? "a property gives a copy; use a field instead, or a property that returns with 'ref'" : "the struct is read-only here")}"
@@ -239,10 +240,14 @@ internal sealed partial class MethodLowerer
 
         Guard(place, instance, isItself: false, following);
         return place;
-
-        static bool IsOfProperty(IOperation place) => place is IPropertyReferenceOperation { Property.RefKind: RefKind.None }
-            || (place is IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } && IsOfProperty(container));
     }
+
+    private static bool ChangeNothing(IEnumerable<IOperation> arguments) =>
+        arguments.All(a => ChangesNothing(a is IArgumentOperation argument ? argument.Value : a));
+
+    /// <summary>Whether a place is a property that returns its value, or a part of a struct in one. For C#, that is a copy.</summary>
+    private static bool IsOfProperty(IOperation place) => place is IPropertyReferenceOperation { Property.RefKind: RefKind.None }
+        || (place is IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } && IsOfProperty(container));
 
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
     /// <param name="type">For a method of an interface: the type of the object or struct.</param>
