@@ -1972,6 +1972,7 @@ internal static partial class MirText
 
     private static MirType Type(string text, Dictionary<string, MirType> known) => text switch
     {
+        ['l', 'e', 'n', 't', ' ', .. var reference] => Type(reference, known) with { IsLent = true },
         ['r', 'e', 'f', ' ', .. var referent] => MirType.Reference(Type(referent, known), isExclusive: true),
         ['i', 'n', ' ', .. var referent] => MirType.Reference(Type(referent, known), isExclusive: false),
         [.. var element, '?'] => MirType.Nullable(Type(element, known)),
@@ -2073,6 +2074,7 @@ internal static partial class MirText
             return words[0] switch
             {
                 "storage_dead" => new MirStatement.StorageDead(Local(words[1])),
+                "drop" => new MirStatement.Drop(Local(words[1])),
                 "check" => new MirStatement.Check(Place(words[1]), Span),
                 "replace" => new MirStatement.Replace(Place(sides[0].Split(' ')[1]), Operand(sides[1]), Span),
                 "rebind" => new MirStatement.Rebind(Local(sides[0].Split(' ')[1]), Place(sides[1]), Span),
@@ -2090,7 +2092,9 @@ internal static partial class MirText
                 "hold" => new MirRvalue.Hold(Place(words[1])),
                 "is_null" => new MirRvalue.IsNull(Place(words[1])),
                 "wrap" => new MirRvalue.Wrap(Local(words[1])),
-                "unwrap" => new MirRvalue.Unwrap(Local(words[1])),
+                "unwrap" => new MirRvalue.Unwrap(Local(words[^1]), IsTrusted: words[1] == "trusted"),
+                "lend" => new MirRvalue.Borrow(Place(words[2]), IsExclusive: words[1] == "exclusive", IsLent: true),
+                ['E', 'q', 'u', 'a', 'l', '(', ..] when Operands(text["Equal(".Length..^1]) is [var left, var right] => new MirRvalue.Binary(MirBinaryOperator.Equal, left, right),
                 "borrow" => new MirRvalue.Borrow(Place(words[2]), IsExclusive: words[1] == "exclusive", IsWidened: words is [.., "as", "nullable"]),
                 "new" => NewPattern().Match(text) is { Success: true } created
                     ? new MirRvalue.Construct(classes.Single(c => c.Name == created.Groups[1].Value).Id, Operands(created.Groups[2].Value))
@@ -2130,7 +2134,7 @@ internal static partial class MirText
             var place = new Place(new LocalId(int.Parse(match.Groups["root"].Value, CultureInfo.InvariantCulture)));
             place = match.Groups["referent"].Success ? place.Referent() : place;
             return match.Groups["step"].Captures.Aggregate(place, (p, step) => step.Value[0] == '!'
-                ? p.NonNull(isAsserted: step.Value == "!!")
+                ? p.NonNull(isAsserted: step.Value == "!!", isTrusted: step.Value == "!trusted")
                 : p.Field(new FieldId(int.Parse(step.Value[1..], CultureInfo.InvariantCulture))));
         }
     }
@@ -2141,7 +2145,7 @@ internal static partial class MirText
     [GeneratedRegex(@"^(?<name>\w+)\((?<parameters>.*)\) -> (?<result>.+)$")]
     private static partial Regex SignaturePattern();
 
-    [GeneratedRegex(@"^_(?<id>\d+): (?<type>((ref|in) )?\w+\??)( (?<name>\w+))?$")]
+    [GeneratedRegex(@"^_(?<id>\d+): (?<type>((lent )?(ref|in) )?\w+\??)( (?<name>\w+))?$")]
     private static partial Regex LocalPattern();
 
     [GeneratedRegex(@"^goto bb(\d+)$")]
@@ -2156,6 +2160,6 @@ internal static partial class MirText
     [GeneratedRegex(@"^new (\w+)\((.*)\)$")]
     private static partial Regex NewPattern();
 
-    [GeneratedRegex(@"^(?<referent>\*)?_(?<root>\d+)(?<step>\.\d+|!!|!)*$")]
+    [GeneratedRegex(@"^(?<referent>\*)?_(?<root>\d+)(?<step>\.\d+|!!|!trusted|!)*$")]
     private static partial Regex PlacePattern();
 }

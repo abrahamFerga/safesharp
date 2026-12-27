@@ -43,7 +43,7 @@ public class MovedStructDropTests
     }
 
     /// <summary>A method takes its parameter and returns it.</summary>
-    private static MirMethod Pass(int id, MirType type)
+    internal static MirMethod Pass(int id, MirType type)
     {
         var b = new Body($"Pass{id}({type})", type, type);
         b.Assign(LocalId.Return, Use(Move(new LocalId(1))));
@@ -51,7 +51,7 @@ public class MovedStructDropTests
     }
 
     /// <summary>A method stores a new value behind a reference and returns the old one.</summary>
-    private static MirMethod Exchange(int id, MirType type)
+    internal static MirMethod Exchange(int id, MirType type)
     {
         var b = new Body($"Exchange{id}({type})", type, MirType.Reference(type, isExclusive: true), type);
         var place = new Place(new LocalId(1)).Referent();
@@ -359,14 +359,14 @@ public class MovedStructDropTests
         Assert.True(all.Count(r => Regex.IsMatch(Emit(r.Program), @"%address\d+\.\d+\.\d+ = ")) > 10, "groups that look through structs");
     }
 
-    private static void Expect(int status, long objects, OptimizationLevel level, MirProgram program)
+    internal static void Expect(int status, long objects, OptimizationLevel level, MirProgram program)
     {
         var run = CheckedHeap.RunModule(Emit(program), level);
 
         Assert.Equal((status, "", objects, objects), (run.Process.ExitCode, run.Process.StandardError, run.Allocated ?? -1, run.Freed ?? -1));
     }
 
-    private static string Emit(MirProgram program)
+    internal static string Emit(MirProgram program)
     {
         Assert.True(MirVerifier.TryVerify(program, out var verified, out var errors), string.Join('\n', errors));
         return LlvmEmitter.Emit(verified!, "p.cs", HostTarget.Target);
@@ -380,17 +380,17 @@ public class MovedStructDropTests
         return LlvmEmitter.Emit(verified, "p.cs", HostTarget.Target);
     }
 
-    private static string Function(string module, string name) =>
+    internal static string Function(string module, string name) =>
         Assert.Single(Regex.Matches(module, $"define internal void @\"{name}\"\\(.*?\n}}\n", RegexOptions.Singleline)).Value;
 
-    private static ImmutableArray<MirClass> Classes(params (string Name, bool IsStruct, MirType[] Fields)[] types) =>
+    internal static ImmutableArray<MirClass> Classes(params (string Name, bool IsStruct, MirType[] Fields)[] types) =>
         [.. types.Select((t, i) => new MirClass(new ClassId(i), t.Name, [.. t.Fields.Select((f, n) => new MirField($"F{n}", f))], t.IsStruct))];
 
-    private static MirProgram Program(ImmutableArray<MirClass> classes, Body main, params MirMethod[] methods) => new(classes, [main.Method(0), .. methods], new MethodId(0));
+    internal static MirProgram Program(ImmutableArray<MirClass> classes, Body main, params MirMethod[] methods) => new(classes, [main.Method(0), .. methods], new MethodId(0));
 
-    private static MirType Class(int id) => MirType.Owner(new ClassId(id));
+    internal static MirType Class(int id) => MirType.Owner(new ClassId(id));
 
-    private static MirType Maybe(MirType type) => MirType.Nullable(type);
+    internal static MirType Maybe(MirType type) => MirType.Nullable(type);
 
     /// <summary>An array of these, each of which can be null, or null.</summary>
     private static MirType Many(MirType element) => Maybe(MirType.Array(Maybe(element)));
@@ -398,16 +398,16 @@ public class MovedStructDropTests
     private static LocalId ArrayOf(Body b, MirType element, params MirOperand[] elements) =>
         b.Wrap(b.Set(MirType.Array(Maybe(element)), new MirRvalue.NewArray(Maybe(element), [.. elements])));
 
-    private static MirOperand Move(LocalId local) => new MirOperand.Move(local);
+    internal static MirOperand Move(LocalId local) => new MirOperand.Move(local);
 
-    private static MirOperand Number(int value) => MirOperand.ConstInt32(value);
+    internal static MirOperand Number(int value) => MirOperand.ConstInt32(value);
 
-    private static MirRvalue Use(MirOperand operand) => new MirRvalue.Use(operand);
+    internal static MirRvalue Use(MirOperand operand) => new MirRvalue.Use(operand);
 
-    private static Place At(LocalId local, params int[] fields) => fields.Aggregate(new Place(local), (p, f) => p.Field(new FieldId(f)));
+    internal static Place At(LocalId local, params int[] fields) => fields.Aggregate(new Place(local), (p, f) => p.Field(new FieldId(f)));
 
     /// <summary>Writes the code of a method. The program ends with the sum of all that <see cref="Add(Place)"/> read.</summary>
-    private sealed class Body
+    internal sealed class Body
     {
         private readonly string _name;
         private readonly int _parameters;
@@ -441,7 +441,9 @@ public class MovedStructDropTests
             return _locals[^1].Id;
         }
 
-        public void Assign(LocalId local, MirRvalue value) => _statements.Add(new MirStatement.Assign(new Place(local), value));
+        public void Assign(LocalId local, MirRvalue value) => Assign(new Place(local), value);
+
+        public void Assign(Place place, MirRvalue value) => _statements.Add(new MirStatement.Assign(place, value));
 
         public LocalId Set(MirType type, MirRvalue value)
         {
@@ -492,6 +494,23 @@ public class MovedStructDropTests
             Assign(index, new MirRvalue.Binary(MirBinaryOperator.Add, new MirOperand.Copy(new Place(index)), Number(1)));
             End(new MirTerminator.Goto(test));
             _blocks[branch] = new MirBlock([], new MirTerminator.CondBranch(new MirOperand.Copy(new Place(more)), new BlockId(branch + 1), new BlockId(_blocks.Count)));
+        }
+
+        /// <summary>Two ways, which come together again.</summary>
+        public void If(LocalId condition, Action matched, Action? other = null)
+        {
+            int branch = _blocks.Count;
+            End(new MirTerminator.Return()); // The branch, as soon as its targets are known.
+            matched();
+            int end = _blocks.Count;
+            End(new MirTerminator.Return());
+            other?.Invoke();
+            End(new MirTerminator.Goto(new BlockId(_blocks.Count + 1)));
+            _blocks[branch] = _blocks[branch] with
+            {
+                Terminator = new MirTerminator.CondBranch(new MirOperand.Copy(new Place(condition)), new BlockId(branch + 1), new BlockId(end + 1)),
+            };
+            _blocks[end] = _blocks[end] with { Terminator = new MirTerminator.Goto(new BlockId(_blocks.Count)) };
         }
 
         private void End(MirTerminator terminator)

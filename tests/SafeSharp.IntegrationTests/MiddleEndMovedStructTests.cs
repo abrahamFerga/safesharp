@@ -13,10 +13,10 @@ namespace SafeSharp.IntegrationTests;
 public sealed class MiddleEndMovedStructTests(MiddleEndMovedStructTests.Port port) : IClassFixture<MiddleEndMovedStructTests.Port>
 {
     /// <summary>The commands of the port, by their numbers.</summary>
-    private const int VerifyLowered = 1;
-    private const int VerifyElaborated = 2;
-    private const int Analyze = 3;
-    private const int Emit = 4;
+    internal const int VerifyLowered = 1;
+    internal const int VerifyElaborated = 2;
+    internal const int Analyze = 3;
+    internal const int Emit = 4;
 
     private const int Batch = 40;
 
@@ -230,19 +230,19 @@ public sealed class MiddleEndMovedStructTests(MiddleEndMovedStructTests.Port por
     }
 
     /// <summary>What the port reads to emit a program, and the module of the compiler.</summary>
-    private static (string Name, string File, string Expected) Module(string name, VerifiedMirProgram program, NativeTarget target)
+    internal static (string Name, string File, string Expected) Module(string name, VerifiedMirProgram program, NativeTarget target)
     {
         string header = $"{(target == NativeTarget.WindowsX64 ? 1 : 0)}\n{name.Length}\n{string.Concat(name.Select(c => $"{(int)c}\n"))}";
         return (name, header + MirFile.Write(program.Program), LlvmEmitter.Emit(program, name, target));
     }
 
-    private static MirProgram? Elaborate(MirProgram program)
+    internal static MirProgram? Elaborate(MirProgram program)
     {
         var result = OwnershipAnalysis.Run(ReferenceLiveness.Run(program));
         return result.Diagnostics.IsEmpty ? result.Program : null;
     }
 
-    private static string AnalysisOf(MirProgram lowered)
+    internal static string AnalysisOf(MirProgram lowered)
     {
         var program = ReferenceLiveness.Run(lowered);
         var ownership = OwnershipAnalysis.Run(program);
@@ -255,7 +255,7 @@ public sealed class MiddleEndMovedStructTests(MiddleEndMovedStructTests.Port por
     }
 
     /// <summary>Changes one or two numbers to ones that stand nearby, or that are close, until the file is one of a program.</summary>
-    private static MirProgram? Damage(string file, Random random)
+    internal static MirProgram? Damage(string file, Random random)
     {
         string[] lines = file.Split('\n');
         for (int attempt = 0; attempt < 50; attempt++)
@@ -282,7 +282,7 @@ public sealed class MiddleEndMovedStructTests(MiddleEndMovedStructTests.Port por
     }
 
     /// <summary>Compares what both verifiers say, and returns all of it.</summary>
-    private string CompareErrors(int command, List<(string Name, MirProgram Program)> cases)
+    internal string CompareErrors(int command, List<(string Name, MirProgram Program)> cases)
     {
         var programs = cases.ConvertAll(c =>
         {
@@ -298,7 +298,7 @@ public sealed class MiddleEndMovedStructTests(MiddleEndMovedStructTests.Port por
         return string.Concat(programs.Select(p => p.Item3));
     }
 
-    private void Compare(int command, IReadOnlyCollection<(string Name, string File, string Expected)> programs) =>
+    internal void Compare(int command, IReadOnlyCollection<(string Name, string File, string Expected)> programs) =>
         Load.ForEach(programs.Chunk(Batch).SelectMany(c => port.Sides.Select(s => (c, s))), work =>
         {
             var (batch, side) = work;
