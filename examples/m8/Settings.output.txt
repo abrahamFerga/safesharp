@@ -1,0 +1,17 @@
+line 1: 4 values, {"host": "example.org", "port": 80, "paths": ["/a", "/b"]}
+line 2: 5 values, {"port": 8080, "log": {"level": "info", "keep": [1, 2, 3]}}
+line 3: 4 values, [1, [], {}, true, -2.5, "a \"quoted\" word"]
+line 4: error, the line ends, but ',' or '}' is missing
+line 5: error, "port" is there twice
+line 6: error, 'high' in column 10 needs quotes
+line 7: error, column 9 has '9' instead of ':'
+line 8: error, column 2 has 'p' instead of a name in quotes
+line 9: error, column 7 has ',' instead of a value
+line 10: error, column 4 has '2' instead of ',' or ']'
+line 11: error, the line ends, but a quote is missing
+line 12: error, there are more than 20 levels
+line 13: error, column 23 has 'a' instead of the end of the line
+line 14: error, the line ends, but a value is missing
+host = "example.org"
+port = 8080
+user is not set

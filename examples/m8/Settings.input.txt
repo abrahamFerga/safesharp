@@ -1,0 +1,14 @@
+{"host": "example.org", "port": 80, "paths": ["/a", "/b"]}
+{"port": 8080, "log": {"level": "info", "keep": [1, 2, 3]}}
+[1, [], {}, true, -2.5, "a \"quoted\" word"]
+{"port": 9090
+{"port": 9090, "port": 9091}
+{"port": high}
+{"port" 9090}
+{port: 9090}
+[1, 2,, 3]
+[1 2]
+"no end
+[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]
+{"host": "localhost"} and more
+

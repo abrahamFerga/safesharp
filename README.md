@@ -10,8 +10,8 @@ An experimental compiler that turns a strict subset of standard C# into native e
 - **Lists and trees:** fields, variables and results that can be `null`, such as `Node?`. SafeSharp proves that there is an object before every use.
 - **Members:** constructors, methods, properties, indexers, operators, and generic classes and methods for any type, and generic structs for types without references (`where T : unmanaged`).
 - **Control flow:** every loop, `switch` as a statement and as an expression, patterns such as `c is >= '0' and <= '9'`, recursion and all operators.
-- **Unions** of C# 15 with values and strings: `union Pet(Cat, Dog);` ([ADR-0039](docs/decisions/ADR-0039-patterns.md)).
-- **Errors as values:** `Result<T, E>` and `Option<T>` for values and strings, such as `Result<int, string>`, in `SafeSharp.Core` ([ADR-0028](docs/decisions/ADR-0028-error-handling.md)).
+- **Unions** of C# 15 with values, strings, structs and classes: `union Pet(Cat, Dog);` ([ADR-0039](docs/decisions/ADR-0039-patterns.md)).
+- **Errors as values:** `Result<T, E>` and `Option<T>` in `SafeSharp.Core`, for values, strings, objects and collections, such as `Result<JsonValue, JsonError>` in [examples/m8/Settings.cs](examples/m8/Settings.cs) ([ADR-0028](docs/decisions/ADR-0028-error-handling.md), [ADR-0030](docs/decisions/ADR-0030-kinds.md)).
 - **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals. A loan ends at the last use of its reference, methods can return references, and methods, properties and indexers can lend an object without giving it away, such as `people[0]` ([ADR-0025](docs/decisions/ADR-0025-lifetimes.md)).
 - **Console:** reading characters and lines, and writing text, numbers and interpolated strings, as UTF-8 ([ADR-0031](docs/decisions/ADR-0031-environment-contract.md)).
 - **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for numbers, strings and structs, the first four also for objects, arrays and other collections, such as `List<Person>` ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md)), and parts of `Math`, with the results and failures of .NET.
@@ -81,6 +81,24 @@ static Node? TakeFirst(ref Node? list)
     return first;
 }
 ~~~
+
+### Errors
+A method that can fail returns a `Result<T, E>`. The value and the error can be objects. Looking at a result leaves it as it is, and `Unwrap()` moves the object out of it.
+
+~~~csharp
+static Result<Node, string> Parse(string text)
+{
+    if (text.Length == 0) return new Err<string>("nothing there");
+    return new Ok<Node>(new Node { Value = text.Length });
+}
+
+var parsed = Parse(text);
+if (parsed is Ok<Node> ok) Console.WriteLine(ok.Value.Value);   // only looks
+if (parsed.IsErr) return new Err<string>(parsed.UnwrapErr());   // passes the error on
+Node node = parsed.Unwrap();                                    // parsed.IsOk after this: error SS200
+~~~
+
+[examples/m8/Settings.cs](examples/m8/Settings.cs) is a whole program that handles errors like this.
 
 ### Failures
 Every index, division and array length is checked, and so is every `!`. Where .NET would throw an exception, the native program writes a message such as `safesharp: index out of range` and ends with exit status 134.
