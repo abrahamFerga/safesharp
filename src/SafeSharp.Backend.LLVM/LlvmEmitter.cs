@@ -220,9 +220,14 @@ public static class LlvmEmitter
             {
                 if (type.IsStruct)
                 {
-                    if (_shares.IsShared(MirType.Struct(type.Id)))
+                    var value = MirType.Struct(type.Id);
+                    if (_shares.IsShared(value))
                     {
-                        EmitStructFunction(type, ShareFunction(type), (field, value, _) => EmitShare(field, value));
+                        EmitStructFunction(type, ShareFunction(type), (field, part, _) => EmitShare(field, part));
+                    }
+
+                    if (_shares.IsReleased(value))
+                    {
                         EmitStructFunction(type, DropFunction(type), EmitDrop);
                     }
 
@@ -240,14 +245,14 @@ public static class LlvmEmitter
             }
         }
 
-        /// <summary>A function that shares or releases every string of a struct.</summary>
+        /// <summary>A function that shares every string of a struct, or releases everything in it that must be released.</summary>
         /// <param name="emit">For a field, a value and a free register name.</param>
         private void EmitStructFunction(MirClass type, string name, Action<MirType, string, string> emit)
         {
             Functions.Append($"\ndefine internal void {name}({ClassName(type)} %value) {{\nentry:\n");
             for (int i = 0; i < type.Fields.Length; i++)
             {
-                if (_shares.IsShared(type.Fields[i].Type))
+                if (_shares.IsReleased(type.Fields[i].Type))
                 {
                     Functions.Append($"  %field{i} = extractvalue {ClassName(type)} %value, {i}\n");
                     emit(type.Fields[i].Type, $"%field{i}", $"%elements{i}");
@@ -258,9 +263,17 @@ public static class LlvmEmitter
         }
 
         /// <summary>Counts another share of a string, or of every string in a struct.</summary>
-        public void EmitShare(MirType type, string value) => Functions.Append(type.Kind == MirTypeKind.Struct
-            ? $"  call void {ShareFunction(ClassOf(type))}({TypeName(type)} {value})\n"
-            : $"  call void {Runtime.Use(LlvmRuntime.ShareText)}({LlvmRuntime.StringType} {value})\n");
+        public void EmitShare(MirType type, string value)
+        {
+            if (!_shares.IsShared(type))
+            {
+                throw new InvalidOperationException($"{type} cannot be shared."); // It would get a second owner.
+            }
+
+            Functions.Append(type.Kind == MirTypeKind.Struct
+                ? $"  call void {ShareFunction(ClassOf(type))}({TypeName(type)} {value})\n"
+                : $"  call void {Runtime.Use(LlvmRuntime.ShareText)}({LlvmRuntime.StringType} {value})\n");
+        }
 
         private void EmitDropFunction(MirClass type)
         {
@@ -293,6 +306,14 @@ public static class LlvmEmitter
         /// <summary>
         /// One function for a group of recursive classes, with one object of each as parameter. It keeps a list of the
         /// objects that it still has to free for each class, so it needs neither recursion nor memory.
+        /// <para>
+        /// The invariant: each object that the parameters own, directly or not, is in exactly one place. It is in one list, or an
+        /// object in a list owns it, or it is freed. Taking an object out of its list, passing each of its owners on and freeing
+        /// it keeps this true. An owner of a class of the group goes to a list, wherever it is in the object: in a field, in an
+        /// array, or in a struct that is a part of the object (ADR-0030). Everything else has a drop function of its own, and
+        /// none of these leads back to this one, or its class would be in the group. So nested calls only go from a group to
+        /// others after it, and their depth depends on the types of the program and not on its objects.
+        /// </para>
         /// </summary>
         private void EmitDropFunction(ImmutableArray<MirClass> group)
         {
@@ -318,47 +339,67 @@ public static class LlvmEmitter
                       store ptr %rest{{i}}, ptr %pending{{i}}
 
                     """.ReplaceLineEndings("\n"));
-                for (int f = 0; f < type.Fields.Length; f++)
-                {
-                    var field = type.Fields[f].Type;
-                    if (!_shares.IsReleased(field))
-                    {
-                        continue;
-                    }
-
-                    string id = $"{i}.{f}";
-                    string owner = EmitLoadOwner(type, $"%current{i}", f, id);
-                    int member = ClassGroups.OwnedClass(field) is { } part ? group.IndexOf(program.Classes[part.Index]) : -1;
-                    if (member < 0)
-                    {
-                        EmitDrop(field, owner, $"%elements{id}");
-                        continue;
-                    }
-
-                    if (field.IsNullable ? field.Element!.Kind == MirTypeKind.Array : field.Kind == MirTypeKind.Array)
-                    {
-                        EmitAddElements((field.IsNullable ? field.Element! : field).Element!.Element!, group[member], member, owner, id);
-                        continue;
-                    }
-
-                    Functions.Append($$"""
-                          %missing{{id}} = icmp eq ptr {{owner}}, null
-                          br i1 %missing{{id}}, label %added{{id}}, label %add{{id}}
-                        add{{id}}:
-                          %first{{id}} = load ptr, ptr %pending{{member}}
-                          %link{{id}} = getelementptr {{ClassName(group[member])}}, ptr {{owner}}, i32 0, i32 {{group[member].Fields.Length}}
-                          store ptr %first{{id}}, ptr %link{{id}}
-                          store ptr {{owner}}, ptr %pending{{member}}
-                          br label %added{{id}}
-                        added{{id}}:
-
-                        """.ReplaceLineEndings("\n"));
-                }
-
+                EmitPassOn(type, $"%current{i}", group, $"{i}");
                 Functions.Append($"  call void {Runtime.Use(LlvmRuntime.Free)}(ptr %current{i})\n  br label %next0\n");
             }
 
             Functions.Append($"next{group.Length}:\n  ret void\n}}\n");
+        }
+
+        /// <summary>
+        /// Adds each object of the group that a part of an object owns to its list, and releases everything else in the part. A
+        /// struct that leads back to the group must not be dropped as a whole: its drop function would call that of the group
+        /// again, once for each object of a chain. So this does the same with its fields. They stay in the object, which is freed
+        /// only after that.
+        /// </summary>
+        /// <param name="type">The class of the object, or the struct in it.</param>
+        /// <param name="container">The address of the object or struct.</param>
+        /// <param name="prefix">Makes the names of the registers unique in the function.</param>
+        private void EmitPassOn(MirClass type, string container, ImmutableArray<MirClass> group, string prefix)
+        {
+            for (int f = 0; f < type.Fields.Length; f++)
+            {
+                var field = type.Fields[f].Type;
+                if (!_shares.IsReleased(field))
+                {
+                    continue;
+                }
+
+                string id = $"{prefix}.{f}";
+                if (_groups.LeadsBack(field, group))
+                {
+                    Functions.Append($"  %address{id} = getelementptr {ClassName(type)}, ptr {container}, i32 0, i32 {f}\n");
+                    EmitPassOn(ClassOf(field), $"%address{id}", group, id);
+                    continue;
+                }
+
+                string owner = EmitLoadOwner(type, container, f, id);
+                int member = ClassGroups.OwnedClass(field) is { } part ? group.IndexOf(program.Classes[part.Index]) : -1;
+                if (member < 0)
+                {
+                    EmitDrop(field, owner, $"%elements{id}");
+                    continue;
+                }
+
+                if (field.IsNullable ? field.Element!.Kind == MirTypeKind.Array : field.Kind == MirTypeKind.Array)
+                {
+                    EmitAddElements((field.IsNullable ? field.Element! : field).Element!.Element!, group[member], member, owner, id);
+                    continue;
+                }
+
+                Functions.Append($$"""
+                      %missing{{id}} = icmp eq ptr {{owner}}, null
+                      br i1 %missing{{id}}, label %added{{id}}, label %add{{id}}
+                    add{{id}}:
+                      %first{{id}} = load ptr, ptr %pending{{member}}
+                      %link{{id}} = getelementptr {{ClassName(group[member])}}, ptr {{owner}}, i32 0, i32 {{group[member].Fields.Length}}
+                      store ptr %first{{id}}, ptr %link{{id}}
+                      store ptr {{owner}}, ptr %pending{{member}}
+                      br label %added{{id}}
+                    added{{id}}:
+
+                    """.ReplaceLineEndings("\n"));
+            }
         }
 
         /// <summary>
@@ -496,6 +537,12 @@ public static class LlvmEmitter
 
             if (type is { Kind: MirTypeKind.Array, Element: { } released } && _shares.IsReleased(released))
             {
+                if (_shares.IsMovedStruct(released))
+                {
+                    // The groups of classes do not look through such an array, so this could need a nested call for each object.
+                    throw new InvalidOperationException($"{type} has elements that move.");
+                }
+
                 // An array of objects, arrays or strings frees its elements first.
                 var element = released.IsNullable ? released.Element! : released;
                 _arrayDrops.Add(element);
