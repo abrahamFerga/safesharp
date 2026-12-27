@@ -14,6 +14,10 @@ public sealed record OwnershipResult(MirProgram? Program, ImmutableArray<Compile
 /// Moving an owner out of a part of an object leaves null there, see ADR-0014, so nothing more has to be freed. But C#
 /// leaves the reference, so the analysis also reports every use that could see the difference.
 /// </para>
+/// <para>
+/// A struct with an object moves as the object does, see ADR-0030. A part can leave it, also a part that is such a struct. The
+/// rest of it stays live and is dropped as a whole, because what left is null or zero.
+/// </para>
 /// </summary>
 public static class OwnershipAnalysis
 {
@@ -31,7 +35,7 @@ public static class OwnershipAnalysis
     }
 
     /// <summary>What is known about one owner or string. The default value means that it never had a value on any path.</summary>
-    /// <param name="Live">Owns an object, or has a share of a string, on every path.</param>
+    /// <param name="Live">Owns an object, has a share of a string, or is a struct with these, on every path.</param>
     /// <param name="Partial">Not live, but live on some path into an earlier join.</param>
     /// <param name="MovedAt">The first move in source order that can reach this point.</param>
     /// <param name="Opened">For a resource that is live on some path: the first assignment that can have stored it.</param>
@@ -50,20 +54,20 @@ public static class OwnershipAnalysis
     {
         if (!root.IsReference)
         {
-            return "a part of a new object";
+            return $"a part of a new {(root.IsOwner ? "object" : "struct")}";
         }
 
-        string whole = root.IsLent ? "a lent object" : "the object that the call returns by reference";
+        string whole = root.IsLent ? "a lent object" : $"the {(root.Referent.IsOwner ? "object" : "struct")} that the call returns by reference";
         return place.Path.Any(p => p is MirProjection.Field or MirProjection.Index) ? $"a part of {whole}" : whole;
     }
 
-    /// <summary>A part of an object from which the owner was moved, and which has not been assigned since.</summary>
+    /// <summary>A part of an object or struct from which the owner or struct was moved, and which has not been assigned since.</summary>
     /// <param name="Name">How messages name the part: as C# writes it, in quotes, or a description.</param>
     /// <param name="Type">The type of the value that was moved.</param>
     /// <param name="Partial">Whether this is only so on some path.</param>
     /// <param name="Holder">
     /// The local that has the moved value now, if there is only one. If it turns out to be null, then C# also has null in
-    /// the part.
+    /// the part. Null for a struct, which never is.
     /// </param>
     private sealed record MovedPart(string Name, MirType Type, SourceSpan MovedAt, bool Partial = false, LocalId? Holder = null)
     {
@@ -389,8 +393,9 @@ public static class OwnershipAnalysis
             if (assign is { Value: MirRvalue.Take take, Span: { } span })
             {
                 string name = MirFacts.Describe(program, method, take.Place) is { } described ? $"'{described}'" : Unnamed(method.Locals[take.Place.Root.Index].Type, take.Place);
+                var type = method.Locals[assign.Destination.Root.Index].Type;
                 ForgetParts(take.Place);
-                Record(take.Place, new MovedPart(name, method.Locals[assign.Destination.Root.Index].Type, span, Holder: assign.Destination.Root));
+                Record(take.Place, new MovedPart(name, type, span, Holder: type.IsNullable ? assign.Destination.Root : null));
             }
         }
 
@@ -640,9 +645,10 @@ public static class OwnershipAnalysis
             CheckUse(place, span);
             if (_output is not null && PartsOf(place.Root).FirstOrDefault(p => p.Key != place && p.Key.IsWithin(place)).Value is { } part)
             {
+                string whole = MirFacts.TypeOf(program, method, place).Kind == MirTypeKind.Struct ? "struct" : "object";
                 Report(
                     part.Partial ? DiagnosticCodes.MaybeMoved : DiagnosticCodes.UseAfterMove,
-                    $"the object {(part.Partial ? "can be" : "is")} incomplete here; {part.Name} was moved at line {part.MovedAt.StartLine}, column {part.MovedAt.StartColumn} and must be assigned again before",
+                    $"the {whole} {(part.Partial ? "can be" : "is")} incomplete here; {part.Name} was moved at line {part.MovedAt.StartLine}, column {part.MovedAt.StartColumn} and must be assigned again before",
                     span);
             }
         }
@@ -686,17 +692,18 @@ public static class OwnershipAnalysis
         private void ReportMoved(string name, MirType type, SourceSpan at, bool isPartial, SourceSpan? span)
         {
             var owner = type.IsNullable ? type.Element! : type;
+            bool isStruct = shares.IsMovedStruct(type);
             string move = $"moved at line {at.StartLine}, column {at.StartColumn}"
                 + (owner.Kind == MirTypeKind.Owner && program.Classes[owner.Class.Index].TypeParameter is { } parameter
                     ? $"; '{parameter}' can stand for a class, so its values are moved; to copy them, declare 'where {parameter} : unmanaged'"
-                    : "");
+                    : isStruct ? "; a struct with an object or array is moved, not copied" : "");
             if (isPartial)
             {
-                Report(DiagnosticCodes.MaybeMoved, $"{name} may not own an object here; it can be {move}", span);
+                Report(DiagnosticCodes.MaybeMoved, $"{name} may not {(isStruct ? "have a value" : "own an object")} here; it can be {move}", span);
             }
             else
             {
-                Report(DiagnosticCodes.UseAfterMove, $"{name} no longer owns an object; it was {move}", span);
+                Report(DiagnosticCodes.UseAfterMove, $"{name} no longer {(isStruct ? "has a value" : "owns an object")}; it was {move}", span);
             }
         }
 
