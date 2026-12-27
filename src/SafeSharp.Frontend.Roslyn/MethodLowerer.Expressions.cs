@@ -309,7 +309,19 @@ internal sealed partial class MethodLowerer
 
         if ((isStruct || type is { IsOwner: true, IsNullable: true }) && !place.IsLocal)
         {
-            RequireWritable(place, operation, "moved from");
+            if (_method.IsReadOnly && IsPartOfThis(operation))
+            {
+                // MIR does not know this, because a method that changes the object of a field also borrows its struct exclusively.
+                Report(
+                    DiagnosticCodes.SharedMutation,
+                    $"'{operation.Syntax}' cannot be moved from here, because a 'readonly' method only reads its struct; use the object here, return it to lend it, or remove 'readonly'",
+                    operation);
+            }
+            else
+            {
+                RequireWritable(place, operation, "moved from");
+            }
+
             read = new MirRvalue.Take(place);
         }
         else if (_symbols.IsShared(type))
@@ -333,6 +345,15 @@ internal sealed partial class MethodLowerer
         EndTemporaries(mark);
         return value;
     }
+
+    /// <summary>Whether a place is in the struct of the method itself, and not in an object that this refers to.</summary>
+    private static bool IsPartOfThis(IOperation place) => place switch
+    {
+        IInstanceReferenceOperation => true,
+        IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsPartOfThis(container),
+        IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container } => IsPartOfThis(container),
+        _ => false,
+    };
 
     /// <summary>
     /// Whether an owner is null. The comparison is the last statement, so that analyses can see what a branch on it says

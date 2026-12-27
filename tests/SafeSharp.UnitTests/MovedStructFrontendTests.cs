@@ -99,6 +99,13 @@ public class MovedStructFrontendTests
         Assert.DoesNotContain("take", main);
     }
 
+    [Theory]
+    [InlineData("public readonly int A() { var x = N; return 1; }", "'N' cannot be moved from here")]
+    [InlineData("public readonly int A() { var x = Part; return 1; }", "'Part' cannot be moved from here")]
+    [InlineData("public readonly int A() { var x = Part.Value; return 1; }", "'Part.Value' cannot be moved from here")]
+    public void A_readonly_method_cannot_give_a_part_away(string method, string message) => AssertError(
+        $"struct R {{ public Node? N; public S Part; {method} }} " + InMain("return 0;"), "SS209", message);
+
     // Properties and methods
 
     [Fact]
