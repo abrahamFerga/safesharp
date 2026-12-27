@@ -57,6 +57,7 @@ public class MovedStructDropTests
         var place = new Place(new LocalId(1)).Referent();
         b.Assign(LocalId.Return, new MirRvalue.Take(place));
         b.Replace(place, Move(new LocalId(2)));
+        b.End(new LocalId(1));
         return b.Method(id);
     }
 
@@ -100,17 +101,18 @@ public class MovedStructDropTests
 
     /// <summary>
     /// class Leaf { int V; }  struct Ok { string Value; int N; }  struct Outer { Ok Ok; Leaf? Leaf; }  class Box { Outer Content; }
+    /// In C#, the string of <c>Ok&lt;string&gt;</c> of the library is never null. In MIR, every such field can be.
     /// </summary>
     private static readonly ImmutableArray<MirClass> WithShared = Classes(
         ("Leaf", false, [MirType.Int32]),
-        ("Ok", true, [MirType.String, MirType.Int32]),
+        ("Ok", true, [Text, MirType.Int32]),
         ("Outer", true, [MirType.Struct(new ClassId(1)), Maybe(Leaf)]),
         ("Box", false, [Outer]));
 
     private static LocalId MakeWithShared(Body b)
     {
         var text = b.Set(MirType.String, new MirRvalue.Join([new MirPiece.Value(Number(7))]));
-        var ok = b.Construct(MirType.Struct(new ClassId(1)), Move(text), Number(4));
+        var ok = b.Construct(MirType.Struct(new ClassId(1)), Move(b.Wrap(text)), Number(4));
         return b.Construct(Outer, Move(ok), b.NewLeaf());
     }
 
@@ -123,7 +125,7 @@ public class MovedStructDropTests
         var whole = MakeWithShared(b);
         var shared = b.Set(MirType.Struct(new ClassId(1)), new MirRvalue.Share(At(whole, 0)));
         b.Drop(whole);
-        var read = b.Set(MirType.Int32, new MirRvalue.LengthOf(At(shared, 0)));
+        var read = b.Set(MirType.Int32, new MirRvalue.LengthOf(At(shared, 0).NonNull(isAsserted: true)));
         b.Add(read);
         b.Add(shared, 1);
         b.Drop(shared);
@@ -133,10 +135,10 @@ public class MovedStructDropTests
         Assert.Equal(["Ok"], Regex.Matches(Emit(program), "define internal void @\"share (\\w+)\"").Select(m => m.Groups[1].Value));
     }
 
-    /// <summary>What <c>Take</c> leaves is zero, also in a string whose type has no null. It is only dropped, never read.</summary>
+    /// <summary>What <c>Take</c> leaves is zero, also in a string that is never null in C#. It is only dropped, never read.</summary>
     [Theory]
     [MemberData(nameof(Levels))]
-    public void Zero_in_a_string_that_is_never_null_is_dropped(OptimizationLevel level)
+    public void Zero_in_a_string_that_cannot_be_null_in_csharp_is_dropped(OptimizationLevel level)
     {
         var b = new Body("Main()", MirType.Int32);
         var box = b.Construct(Box, Move(MakeWithShared(b)));
@@ -364,7 +366,7 @@ public class MovedStructDropTests
         Assert.Equal((status, "", objects, objects), (run.Process.ExitCode, run.Process.StandardError, run.Allocated ?? -1, run.Freed ?? -1));
     }
 
-    /// <summary>Without the verifier, which would refuse some of what these tests are about.</summary>
+    /// <summary>Without the verifier, which refuses some of what <see cref="The_emitter_refuses_what_no_drop_function_covers"/> is about.</summary>
     private static string Emit(MirProgram program)
     {
         var verified = (VerifiedMirProgram)Activator.CreateInstance(
@@ -453,6 +455,8 @@ public class MovedStructDropTests
             Move(Wrap(Set(MirType.String, new MirRvalue.Join([new MirPiece.Value(Number(7)), new MirPiece.Value(Number(8))]))));
 
         public void Replace(Place place, MirOperand value) => _statements.Add(new MirStatement.Replace(place, value));
+
+        public void End(LocalId reference) => _statements.Add(new MirStatement.StorageDead(reference));
 
         public void Drop(LocalId local) => _statements.Add(new MirStatement.Drop(local));
 
