@@ -326,6 +326,11 @@ The reviewer checked the corrections and found nothing new: every program that h
 
 Results on Linux with these corrections: 1,500 of 1,500 unit tests; 2,694 integration tests passed, none failed, 71 skipped, most of them for Windows only.
 
+## The candidate for v0.1, and step 2 of ADR-0030
+CI passed on b158ce7 on both hosts. **30c6950 is the candidate for v0.1** once CI has passed on it: what follows changes the rules of ownership, and the release does not need it. The owner releases, from that commit or an older one.
+
+ADR-0029 puts structs and unions with objects after v0.1. They start now, under the goal of 2026-12-24 to finish all milestones, as the API, files, sockets and threads did before. The owner can reverse this by not merging what comes after the candidate.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
