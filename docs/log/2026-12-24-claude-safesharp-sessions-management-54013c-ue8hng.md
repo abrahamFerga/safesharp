@@ -362,6 +362,24 @@ The corrections accept more programs, so the first reviewer attacked them again,
 
 Results on Linux at 604f403: 2,184 of 2,184 unit tests; 3,216 integration tests passed, 71 skipped, 0 failed.
 
+## Results and options with objects (ADR-0030, step 4)
+CI passed on both hosts for f46e32d, the finished step 3 (run 52077880973; Windows: 2,184 unit tests and 3,021 integration tests, 266 skipped; Linux: 2,184 and 3,208, 79 skipped).
+
+Step 4 is the last step of the ADR: `Result<Node, E>`, `Option<Node>` and `Unwrap()` for them. One agent built the frontend, one the fixtures, the random programs and the example `examples/m8/Settings.cs`, against section 9 of ADR-0030.
+
+Two independent reviews found no accepted program that is wrong. The first compared about 575 random programs and 550 written by hand with .NET. The second ran 6,219 random methods and chains of about 1,000,000 links under valgrind, and the at least 825 damaged programs in MIR that the verifier accepted; it found no memory error. Corrected after them and after the fixtures:
+
+1. An `out` argument whose type differs from the parameter only in the `?` of a type argument ended with an internal error (SS900). For options of strings that was so before step 4. It is SS212 now.
+2. A property without a setter counted as a place that changes, although C# changes a copy there, so valid programs were rejected.
+3. A pattern was SS100 where C# infers a type argument without saying whether it can be null. It is accepted now; where null could be inside, SS212 still rejects it.
+4. Messages that gave a wrong reason or no way out.
+
+The first reviewer attacked corrections 1 and 2 again: about 560 programs by hand and 670 random ones, no difference. Two kinds of valid programs that are still rejected are limits in ADR-0030. Correction 3 and the last text of SS212 had no independent review; for correction 3, 19 programs by hand gave the results of .NET or the right rejection.
+
+Decisions of this step that the owner can reverse: `UnwrapErr()` only reads if the error does not move; no `Result<T, E>` with an unconstrained `T` of the program's own generic code; results with objects in arrays, collections and structs stay SS100; `memcpy` is on the list of what a Linux executable may import, because LLVM uses it at O3 in the new example.
+
+Results on Linux at e2d0298: 2,399 of 2,399 unit tests; 3,450 integration tests passed, 71 skipped, 0 failed. CI passed on both hosts for 40c17ee (run 52092076718; Windows: 2,399 unit tests and 3,255 integration tests, 266 skipped; Linux: 2,399 and 3,442, 79 skipped).
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
@@ -377,4 +395,5 @@ From WP-07:
 
 ## Next
 - `main` moves only when the owner asks.
+- ADR-0030 is finished. What is left of the work packages needs the owner: the release of v0.1, the merge into `main`, and the measurements on a quiet computer.
 - The evidence and the documents for v0.1 (WP-17).
