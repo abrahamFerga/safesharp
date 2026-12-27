@@ -1,0 +1,10 @@
+{
+  "id": "result_object_given_with_part_of_content",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 23,
+  "rustExpected": "reject",
+  "expectedReason": "the method would write into an object that it has freed"
+}
