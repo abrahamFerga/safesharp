@@ -104,7 +104,7 @@ internal sealed partial class MethodLowerer
         {
             int mark = _open.Count;
             var borrowed = value!;
-            if (symbol.RefKind != RefKind.None && borrowed is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent))
+            if (symbol.RefKind != RefKind.None && borrowed is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent) && SubsetTypes.IsOwner(lent.Type))
             {
                 ReportLentVariable(lent, "no reference to the variable itself can be declared", borrowed);
             }
@@ -491,6 +491,18 @@ internal sealed partial class MethodLowerer
                 when MatchBoolConstant(comparison) is { } match:
                 bool sameSense = match.Constant == (comparison.OperatorKind == BinaryOperatorKind.Equals);
                 LowerCondition(match.Other, sameSense ? whenTrue : whenFalse, sameSense ? whenFalse : whenTrue);
+                break;
+
+            // C# knows on which ways a pattern in it matched, so MIR has to know them as well.
+            case IConditionalOperation { IsRef: false, WhenFalse: { } otherwise } choice
+                when choice.Descendants().Any(o => o is IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol local } && _effects.IsMatched(local)):
+                var first = NewBlock();
+                var second = NewBlock();
+                LowerCondition(choice.Condition, first.Id, second.Id);
+                _current = first;
+                LowerCondition(choice.WhenTrue, whenTrue, whenFalse);
+                _current = second;
+                LowerCondition(otherwise, whenTrue, whenFalse);
                 break;
 
             case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) == PlatformMethod.IsNullOrEmpty:

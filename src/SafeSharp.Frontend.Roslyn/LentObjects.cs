@@ -55,12 +55,12 @@ internal sealed partial class MethodEffects
 
     /// <summary>
     /// Whether a variable is declared with an object that something else owns. It borrows the object, and can only move on
-    /// to a part of it.
+    /// to a part of it. Also whether the variable of a pattern refers to what is in a union, which can be a struct.
     /// </summary>
     public bool IsLentLocal(ILocalSymbol local) => _lentLocals.Contains(local);
 
     /// <summary>Whether a variable with a lent object borrows it from an array of objects, see ADR-0026.</summary>
-    public bool BorrowsFromArray(ILocalSymbol local) => _initializers.GetValueOrDefault(local) is { } value
+    public bool BorrowsFromArray(ILocalSymbol local) => SourceOf(local) is { } value
         && (IsInObjectArray(value) || (value.Type is IArrayTypeSymbol { ElementType: var element } && IsObjectElement(element)));
 
     /// <summary>
@@ -72,7 +72,7 @@ internal sealed partial class MethodEffects
     {
         var owner = WithoutConversions(lent) switch
         {
-            ILocalReferenceOperation { Local: var local } when _initializers.GetValueOrDefault(local) is { } value =>
+            ILocalReferenceOperation { Local: var local } when SourceOf(local) is { } value =>
                 StandardLibrary.FindClass(value.Type) is not null && !IsLentValue(value) ? value.Type : CollectionOf(value),
             IInvocationOperation { TargetMethod: var method } => method.ContainingType,
             IPropertyReferenceOperation { Property: var property } => property.ContainingType,
@@ -88,6 +88,10 @@ internal sealed partial class MethodEffects
     /// <c>&amp;</c> and one with <c>&amp;mut</c>.
     /// </summary>
     public bool IsWalker(ILocalSymbol local) => _walkers.Contains(local);
+
+    /// <summary>What a variable with a lent object gets first, or the union that has it.</summary>
+    private IOperation? SourceOf(ILocalSymbol local) =>
+        _matched.TryGetValue(local, out var matched) ? matched.Tested : _initializers.GetValueOrDefault(local);
 
     /// <summary>What a returned expression does with the object, according to what is known so far.</summary>
     public Handover Classify(IOperation value)
@@ -108,7 +112,7 @@ internal sealed partial class MethodEffects
             // A ref variable only moves on to parts of what it was bound to, so that decides. An 'in' parameter only shares.
             ILocalReferenceOperation { Local: { RefKind: not RefKind.None } local } =>
                 _bindings.GetValueOrDefault(local) is { } bound && Classify(bound) == Handover.LendsShared ? Handover.LendsShared : Handover.Lends,
-            ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && _initializers.GetValueOrDefault(local) is { } initializer => Classify(initializer),
+            ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && SourceOf(local) is { } source => Classify(source),
             IParameterReferenceOperation { Parameter.RefKind: RefKind.In or RefKind.RefReadOnlyParameter } => Handover.LendsShared,
             IParameterReferenceOperation { Parameter.RefKind: not RefKind.None } => Handover.Lends,
             IFieldReferenceOperation { Instance: { } container } => Behind(container),
@@ -212,6 +216,10 @@ internal sealed partial class MethodEffects
                 case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }:
                     return true;
 
+                // The variables of the patterns refer to parts of the union.
+                case var pattern when IsPattern(pattern):
+                    return VariablesOf(current).Any(v => IsLentLocal(v) && isExclusive(v));
+
                 case IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol: var local } } when IsLentLocal(local):
                     return isExclusive(local);
 
@@ -276,6 +284,12 @@ internal sealed partial class MethodEffects
             method.FindInitialValues();
         }
 
+        FindChangedStructs(methods);
+        foreach (var method in methods)
+        {
+            method.FindMatched();
+        }
+
         var returns = methods.Where(m => m.CanLend).Select(m => (Method: m, Values: m.ReturnedValues())).ToArray();
         bool isChanged;
         do
@@ -286,6 +300,11 @@ internal sealed partial class MethodEffects
                 foreach (var (local, value) in method._initializers)
                 {
                     isChanged |= !method.IsLentLocal((ILocalSymbol)local) && method.IsLentValue(value) && method._lentLocals.Add(local);
+                }
+
+                foreach (var (local, (_, tested)) in method._matched)
+                {
+                    isChanged |= !method.IsLentLocal(local) && method.IsLentMatch(local, tested) && method._lentLocals.Add(local);
                 }
             }
 

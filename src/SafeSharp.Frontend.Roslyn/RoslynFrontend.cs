@@ -361,7 +361,7 @@ public static class RoslynFrontend
     {
         var known = new HashSet<(string, SourceSpan?)>();
         var invalid = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        foreach (var group in diagnostics.GroupBy(d => symbols.StandsForItself(MethodOf(d))).OrderByDescending(g => g.Key))
+        foreach (var group in diagnostics.Select(Explain).GroupBy(d => symbols.StandsForItself(MethodOf(d))).OrderByDescending(g => g.Key))
         {
             foreach (var diagnostic in group)
             {
@@ -379,6 +379,11 @@ public static class RoslynFrontend
                 }
             }
         }
+
+        // An analysis of MIR does not know which use made a pattern take its union apart.
+        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => diagnostic.MovedAt is { } movedAt && symbols.Effects.Find(MethodOf(diagnostic)) is { } effects
+            ? diagnostic with { Message = effects.Explain(diagnostic.Message, movedAt, o => sink.ToSpan(o.Syntax.GetLocation())), MovedAt = null }
+            : diagnostic;
 
         IMethodSymbol MethodOf(CompilerDiagnostic diagnostic) =>
             symbols.Methods[(diagnostic.Method ?? throw new InvalidOperationException($"No method for {diagnostic}.")).Index].Method;

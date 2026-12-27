@@ -227,7 +227,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             ITupleOperation => false, // The variables of a loop over a dictionary, which borrow.
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
-            IIsPatternOperation => false,
+            IIsPatternOperation or IIsTypeOperation or ISwitchOperation or ISwitchExpressionOperation => VariablesOf(operation).Any(v => !IsLentLocal(v)),
             IReturnOperation => _method.RefKind == RefKind.None, // A reference to the place, which stays as it is.
             _ => true,
         };
@@ -325,7 +325,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             (invocation.Instance is { } receiver && IsPartOfThis(receiver))
             || invocation.Arguments.Any(a => a.Parameter?.RefKind is RefKind.Ref or RefKind.In && IsPartOfThis(a.Value)),
         IConversionOperation { Operand: var operand } => IsPartOfThis(operand),
-        ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && _initializers.GetValueOrDefault(local) is { } initializer => IsPartOfThis(initializer),
+        ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && SourceOf(local) is { } source => IsPartOfThis(source),
         _ => false,
     };
 

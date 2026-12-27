@@ -121,6 +121,7 @@ internal sealed partial class MethodLowerer
             return NewTemporary(TypeOf(operation));
         }
 
+        AddUseOfMatched(variable, operation);
         return Variable(local);
     }
 
@@ -309,8 +310,9 @@ internal sealed partial class MethodLowerer
     /// C# protects a variable that <c>in</c> or <c>ref readonly</c> refers to, but not the object or array that this
     /// refers to in turn. SafeSharp protects them as well, see ADR-0009.
     /// </summary>
+    /// <param name="note">What to add to the message.</param>
     /// <returns>Whether the place can be changed. If not, an error is reported, here or before.</returns>
-    private bool RequireWritable(Place place, IOperation operation, string change = "changed")
+    private bool RequireWritable(Place place, IOperation operation, string change = "changed", string note = "")
     {
         var root = _locals[place.Root.Index];
         if (!place.IsReferent || root.Type.Kind != MirTypeKind.SharedReference)
@@ -332,7 +334,7 @@ internal sealed partial class MethodLowerer
             (_, { } call) => $"'{call.Syntax}' lends its object here only for reading",
             _ => "it is reached through a shared reference",
         };
-        Report(DiagnosticCodes.SharedMutation, $"'{operation.Syntax}' cannot be {change} here, because {reason}", operation);
+        Report(DiagnosticCodes.SharedMutation, $"'{operation.Syntax}' cannot be {change} here, because {reason}{note}", operation);
         return false;
 
         // C# does not let a method return a reference that allows changes to what it can only read.
