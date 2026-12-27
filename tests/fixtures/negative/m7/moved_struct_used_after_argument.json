@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_used_after_argument",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 28,
+  "rustExpected": "reject",
+  "expectedReason": "the method took the struct"
+}

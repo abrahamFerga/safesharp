@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_method_changes_while_part_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 28,
+  "rustExpected": "reject",
+  "expectedReason": "the method replaces the object of the reference"
+}

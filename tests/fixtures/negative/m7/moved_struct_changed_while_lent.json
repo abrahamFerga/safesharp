@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_changed_while_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 28,
+  "rustExpected": "reject",
+  "expectedReason": "the method changes the struct that another reference reads"
+}

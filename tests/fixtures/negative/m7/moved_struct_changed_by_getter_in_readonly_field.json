@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_changed_by_getter_in_readonly_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "'Next' on '_slot'; it changes the struct or an object in it, and C# calls it on a hidden copy, because the struct is read-only here",
+  "expectedReason": "a getter can change a hidden copy, too"
+}

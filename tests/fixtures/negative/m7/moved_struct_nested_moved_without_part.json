@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_nested_moved_without_part",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 30,
+  "rustExpected": "reject",
+  "expectedReason": "the outer struct lacks an object two levels below"
+}

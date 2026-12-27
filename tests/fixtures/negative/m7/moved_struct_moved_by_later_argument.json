@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_moved_by_later_argument",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 29,
+  "rustExpected": "reject",
+  "expectedReason": "the first argument lends the struct until the call returns"
+}

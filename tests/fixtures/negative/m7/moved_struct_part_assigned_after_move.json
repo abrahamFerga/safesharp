@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_part_assigned_after_move",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 28,
+  "rustExpected": "reject",
+  "expectedReason": "a new object does not bring back the number, which C# still has"
+}

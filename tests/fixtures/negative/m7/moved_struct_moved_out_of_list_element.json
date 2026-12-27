@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_moved_out_of_list_element",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 31,
+  "rustExpected": "reject",
+  "expectedReason": "the object in the list would lose its struct"
+}

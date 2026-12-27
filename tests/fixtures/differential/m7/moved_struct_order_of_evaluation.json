@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_order_of_evaluation",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 51,
+  "expectedOutput": "new1 say2 new2 say3 432\r\nsay4 new5 1042\r\nnew6 use6 18\r\nnext1 next2 4\r\n1 20 say3 33\r\nsay7 new7 next3 new8 next8 22 17\r\nsay2 22 28\r\nnext15 use16 use9 ",
+  "expectedReason": "arguments, initializers and assignments happen in the order of C#"
+}

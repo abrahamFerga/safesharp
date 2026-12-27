@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_part_compared_after_move",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 28,
+  "rustExpected": "reject",
+  "expectedReason": "the comparison would show that the field is null now"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_as_thread_work",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 17,
+  "diagnosticConstruct": "type argument 'Work', because 'Work' is a struct with an object or array; it can only be a variable, a parameter, a result or a field, so use a class here",
+  "expectedReason": "not in the first step"
+}

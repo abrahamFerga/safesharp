@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_walked_by_reference",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0/1 1/2 2/3 3/4 4/5 5/6 176\r\n0/2 2/3 4/4 6/5 8/6 10/6 332\r\n9/10 0/2 2/3 4/4 6/5 8/6 10/6 100\r\n",
+  "expectedReason": "a reference moves along a list whose links are structs"
+}

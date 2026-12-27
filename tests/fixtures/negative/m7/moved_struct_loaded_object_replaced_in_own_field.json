@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_loaded_object_replaced_in_own_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 23,
+  "expectedReason": "C# assigns to the object that the method of the same object replaced"
+}

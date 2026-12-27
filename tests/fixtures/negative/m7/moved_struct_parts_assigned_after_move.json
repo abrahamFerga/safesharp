@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_parts_assigned_after_move",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 28,
+  "expectedReason": "only an assignment of the whole struct makes it usable again"
+}

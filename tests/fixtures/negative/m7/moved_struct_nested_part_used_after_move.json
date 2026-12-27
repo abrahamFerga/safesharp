@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_nested_part_used_after_move",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 30,
+  "rustExpected": "reject",
+  "expectedReason": "the object moved together with the struct around it"
+}

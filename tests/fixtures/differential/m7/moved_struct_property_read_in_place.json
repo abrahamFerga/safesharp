@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_property_read_in_place",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 s1 1 False\r\n3 3 s4 4\r\n1 s1 1 False\r\n3 3 s4 4\r\n104 904 1303 401\r\n5005 60\r\n5005 60\r\n0 none True 1\r\n",
+  "expectedReason": "parts of a struct in an automatic property are read without moving it; a field as receiver is no copy"
+}

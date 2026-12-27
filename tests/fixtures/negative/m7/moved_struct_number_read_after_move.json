@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_number_read_after_move",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 28,
+  "rustExpected": "reject",
+  "expectedReason": "also a number in the struct is gone, although C# still has it"
+}
