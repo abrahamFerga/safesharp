@@ -5,17 +5,22 @@ namespace SafeSharp.Backend.LLVM;
 
 /// <summary>
 /// The recursive classes of a program, in groups. Objects of one group can own each other in chains of any length, so
-/// freeing them must not need one nested call for each object, see ADR-0014.
+/// freeing them must not need one nested call for each object, see ADR-0014. A class can also own itself through structs
+/// (ADR-0030), so these are nodes of the graph as well. But they are never the members of a group, because a struct is a part
+/// of its container and nothing frees it by itself.
 /// </summary>
 internal sealed class ClassGroups
 {
     private readonly Dictionary<ClassId, ImmutableArray<MirClass>> _groups = [];
 
+    /// <summary>For each struct on a way from a class of a group to a class of the same group: that group.</summary>
+    private readonly Dictionary<ClassId, ImmutableArray<MirClass>> _between = [];
+
     /// <summary>The strongly connected components of the graph of owner fields (Kosaraju), without recursion.</summary>
     public ClassGroups(MirProgram program)
     {
         var classes = program.Classes;
-        int[][] owned = [.. classes.Select(c => c.Fields.Select(f => OwnedClass(f.Type)).OfType<ClassId>().Select(id => id.Index).Distinct().ToArray())];
+        int[][] owned = [.. classes.Select(c => c.Fields.Select(f => Part(f.Type)).OfType<ClassId>().Select(id => id.Index).Distinct().ToArray())];
         var owners = classes.Select(_ => new List<int>()).ToArray();
         for (int i = 0; i < owned.Length; i++)
         {
@@ -39,10 +44,10 @@ internal sealed class ClassGroups
             Visit(start, n => owners[n], visited, members);
             if (members.Count > 1 || (members is [var only] && owned[only].Contains(only)))
             {
-                ImmutableArray<MirClass> group = [.. members.Order().Select(m => classes[m])];
-                foreach (var type in group)
+                ImmutableArray<MirClass> group = [.. members.Order().Select(m => classes[m]).Where(c => !c.IsStruct)];
+                foreach (var type in members.Select(m => classes[m]))
                 {
-                    _groups.Add(type.Id, group);
+                    (type.IsStruct ? _between : _groups).Add(type.Id, group);
                 }
             }
         }
@@ -52,6 +57,15 @@ internal sealed class ClassGroups
 
     /// <summary>The group of a recursive class, always in the same order.</summary>
     public ImmutableArray<MirClass> GroupOf(MirClass type) => _groups[type.Id];
+
+    /// <summary>
+    /// Whether a field is a struct that leads back to this group, so that the group must release the fields of the struct
+    /// itself. From any other struct, no way leads to the group.
+    /// </summary>
+    public bool LeadsBack(MirType field, ImmutableArray<MirClass> group) =>
+        field.Kind == MirTypeKind.Struct && _between.TryGetValue(field.Class, out var own) && own[0] == group[0];
+
+    private static ClassId? Part(MirType type) => type.Kind == MirTypeKind.Struct ? type.Class : OwnedClass(type);
 
     /// <summary>The class of the objects that a field of this type can own, also as the elements of an array.</summary>
     public static ClassId? OwnedClass(MirType type) => type switch
