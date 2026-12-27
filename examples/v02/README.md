@@ -1,6 +1,6 @@
-# The API of v0.2
+# A small API
 
-The goal after v0.1 ([ADR-0035](../../docs/decisions/ADR-0035-apis-and-benchmarks.md)): a small server for HTTP/1.1, as ordinary C#. It is a test of the language. It is not ready for the internet: it has no TLS, no accounts and no protection against many slow clients, and it only listens on the own computer.
+The second large example ([ADR-0035](../../docs/decisions/ADR-0035-apis-and-benchmarks.md)): a small server for HTTP/1.1, as ordinary C#. It is a test of the language. It is not ready for the internet: it has no TLS, no accounts and no protection against many slow clients, and it only listens on the own computer.
 
 | Request | Answer |
 | --- | --- |

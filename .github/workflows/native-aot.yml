@@ -43,7 +43,8 @@ jobs:
           "$sdk/dotnet" --version
           echo "$sdk" >> "$GITHUB_PATH"
           echo "DOTNET_ROOT=$sdk" >> "$GITHUB_ENV"
-      - run: dotnet test tests/SafeSharp.IntegrationTests -c Release --filter "FullyQualifiedName~NativeAotTests" --logger "console;verbosity=normal"
+      - run: dotnet restore tests/SafeSharp.IntegrationTests --locked-mode
+      - run: dotnet test tests/SafeSharp.IntegrationTests -c Release --no-restore --filter "FullyQualifiedName~NativeAotTests" --logger "console;verbosity=normal"
 
   windows:
     name: Windows x64
@@ -62,4 +63,5 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $sdk
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "DOTNET_ROOT=$sdk"
-      - run: dotnet test tests/SafeSharp.IntegrationTests -c Release --filter "FullyQualifiedName~NativeAotTests" --logger "console;verbosity=normal"
+      - run: dotnet restore tests/SafeSharp.IntegrationTests --locked-mode
+      - run: dotnet test tests/SafeSharp.IntegrationTests -c Release --no-restore --filter "FullyQualifiedName~NativeAotTests" --logger "console;verbosity=normal"

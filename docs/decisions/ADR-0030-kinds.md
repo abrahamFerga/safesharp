@@ -227,7 +227,7 @@ Each step has its own gate and is useful without the next one.
 3. **Unions with objects** (done; section 8).
 4. **`Result<Node, E>`** (done; section 9), and an example whose parser returns `Result<JsonValue, JsonError>`. The flagship stays as it is.
 
-ADR-0029 puts steps 2 to 4 after v0.1. They are built after its candidate, 30c6950, which does not contain them. Step 1 changes nothing about ownership.
+ADR-0029 puts steps 2 to 4 after v0.1. They are built after its first candidate, 30c6950, and are in v0.1 since 2026-12-27, when the candidate changed (docs/DIRECTION.md). Step 1 changes nothing about ownership.
 
 ## Alternatives
 - **A union as a type of its own in MIR, with a drop that asks for the tag.** Smaller values, but the tag becomes part of memory safety: the verifier would have to prove it for each read and drop. Fields that are always valid cost some bytes instead.

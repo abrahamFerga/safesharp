@@ -44,7 +44,9 @@ jobs:
           ./tools/windows/bootstrap.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: |
-          dotnet build tests/SafeSharp.IntegrationTests -c Release
+          dotnet restore tests/SafeSharp.IntegrationTests --locked-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build tests/SafeSharp.IntegrationTests -c Release --no-restore
           exit $LASTEXITCODE
       - name: Run StackTests.Unlimited_recursion_ends_the_program 50 times
         run: |

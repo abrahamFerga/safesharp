@@ -1,6 +1,6 @@
 # SafeSharp
 
-An experimental compiler that turns a strict subset of standard C# into native executables without a CLR or garbage collector. Every accepted source file is also an ordinary C# program with the same behavior under .NET.
+An experimental compiler that turns a strict subset of standard C# into native executables without a CLR or garbage collector. Every accepted source file is also an ordinary C# program and is meant to behave the same under .NET.
 
 > **Experimental.** It can compile realistic programs, such as the JSON formatter in [examples/v01](examples/v01), the small HTTP server in [examples/v02](examples/v02) and those in [examples/m5](examples/m5), [examples/m6](examples/m6), [examples/m7](examples/m7) and [examples/m8](examples/m8). Nothing here is a claim of production readiness, memory safety or performance.
 
@@ -17,11 +17,11 @@ An experimental compiler that turns a strict subset of standard C# into native e
 - **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for values and strings, the first four also for objects, arrays and other collections, such as `List<Person>` ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md)), `StringBuilder` and parts of `Math`, with the results and failures of .NET. Keys and elements of a set cannot be `float` or `double`. [The library](docs/library.md) lists every member.
 - **Interfaces** of the program as constraints of generic code, without boxing ([ADR-0034](docs/decisions/ADR-0034-interfaces.md)).
 - **Files and sockets,** in `SafeSharp.Core`. The compiler rejects a program that forgets to close one ([ADR-0036](docs/decisions/ADR-0036-resources-and-files.md), [ADR-0037](docs/decisions/ADR-0037-sockets.md)).
-- **Threads** that share objects for reading, and change what is in a `Locked<T>`. The ownership rules also exclude data races ([ADR-0038](docs/decisions/ADR-0038-threads.md)).
+- **Threads** that share objects for reading, and change what is in a `Locked<T>`. The ownership rules are designed to exclude data races; the locks themselves are trusted code ([ADR-0038](docs/decisions/ADR-0038-threads.md)).
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) says what the language has, and [the library](docs/library.md) which members of .NET.
 
-Not supported yet: top-level statements, inheritance, interfaces except as constraints of generic code, exceptions, delegates, lambdas, local functions, LINQ, `async`, tuples, records, `int?`, `?.`, extension methods, static fields that change, collection expressions, enums and floating-point numbers as text, and most of the .NET library, such as `int.Parse`, `string.Split`, `Array.Sort`, `Random` and `DateTime`. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
+Not supported yet: top-level statements, inheritance, interfaces except as constraints of generic code, exceptions, delegates, lambdas, local functions, LINQ, `async`, tuples, records, `int?`, `?.`, extension methods, static fields and properties (`const` works), arrays with several dimensions, collection expressions, enums and floating-point numbers as text, and most of the .NET library, such as `int.Parse`, `string.Split`, `Array.Sort`, `Random` and `DateTime`. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.
@@ -64,7 +64,7 @@ Move(ref account.Savings, ref account.Checking, 10);    // fine: different field
 Move(ref x, ref x, 10);                                 // error SS202: both references would reach x
 ~~~
 
-Two patterns that you will need early:
+Three patterns that you will need early:
 
 ~~~csharp
 int last = items.Length - 1;                            // before the call: 'items' is borrowed during it (SS208)
@@ -72,6 +72,13 @@ Sort(ref items, 0, last);
 
 ref readonly Node? node = ref _first;                   // walks a list without taking it apart; 'var node = _first' would move it (SS210)
 while (node != null) node = ref node.Next;
+
+static Person? Take(ref Person? place)                  // takes an object out of an array: 'Take(ref people[i])' leaves null there
+{
+    var person = place;
+    place = null;
+    return person;
+}
 ~~~
 
 ### Null
@@ -116,16 +123,21 @@ Every index, division and array length is checked, and so is every `!`. Where .N
 ## Requirements
 On Windows x64:
 - PowerShell 7
-- .NET SDK 11.0.101 (`global.json`; ADR-0020). `pwsh tools/windows/bootstrap.ps1 sdk` downloads it into `artifacts/`, checks it and prints the folder to put in front of `PATH` and into `DOTNET_ROOT`.
+- .NET SDK 11.0.101 (`global.json`; ADR-0020). `pwsh tools/windows/bootstrap.ps1 sdk` downloads it into `artifacts/`, checks it and prints its folder. Each new window needs the variables again, also for programs outside of this repository:
+  ~~~powershell
+  $sdk = pwsh tools/windows/bootstrap.ps1 sdk
+  $env:DOTNET_ROOT = $sdk; $env:PATH = "$sdk;$env:PATH"
+  ~~~
 - Visual Studio or Build Tools with the C++ x64 tools, and a Windows 10/11 SDK
 - LLVM 19.1.0 `opt.exe` and `llc.exe` of the Mono cross-compiler pack 10.0.12. `pwsh tools/windows/bootstrap.ps1` gets that pack from NuGet, checks it against `docs/toolchain-lock.json` and copies the tools into `artifacts/`. A compiler that was built in this repository finds them there; for any other, set `SAFESHARP_LLVM_BIN` to the folder that the script prints. No other place is searched. See [ADR-0002](docs/decisions/ADR-0002-toolchain.md).
 
 On Linux x64 ([ADR-0015](docs/decisions/ADR-0015-linux-x64-target.md)):
-- Debian or Ubuntu with glibc 2.34 or later, `gcc`, `libc6-dev`, `binutils` and `zlib1g`
-- .NET SDK 11.0.101. The address and the hash are in [docs/toolchain-lock.json](docs/toolchain-lock.json) under `dotnetSdkCloud`; put the folder in front of `PATH` and into `DOTNET_ROOT`:
+- Debian or Ubuntu with glibc 2.34 or later, `gcc`, `libc6-dev`, `binutils`, `zlib1g` and ICU, which .NET needs (`libicu74` on Ubuntu 24.04)
+- .NET SDK 11.0.101. From the root of this repository, this downloads it, compares it with the hash in [docs/toolchain-lock.json](docs/toolchain-lock.json) and unpacks it. Each new shell needs the last line again:
   ~~~bash
-  curl -LO https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz
-  mkdir -p ~/dotnet-11.0.101 && tar -xzf dotnet-sdk-11.0.101-linux-x64.tar.gz -C ~/dotnet-11.0.101
+  curl -fLO https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz
+  echo "$(sed -n '/"dotnetSdkCloud"/s/.*"sha512": "\([0-9a-f]*\)".*/\1/p' docs/toolchain-lock.json)  dotnet-sdk-11.0.101-linux-x64.tar.gz" | sha512sum --check &&
+    mkdir -p ~/dotnet-11.0.101 && tar -xzf dotnet-sdk-11.0.101-linux-x64.tar.gz -C ~/dotnet-11.0.101
   export DOTNET_ROOT=~/dotnet-11.0.101 PATH=~/dotnet-11.0.101:$PATH
   ~~~
 - LLVM 19.1.0: `tools/linux/bootstrap.sh` gets and checks it. The variables that it prints are only needed for a compiler that was not built in this repository. `tools/linux/bootstrap.sh test` runs the tests with them, without core dumps of the tests that crash on purpose.
@@ -133,10 +145,14 @@ On Linux x64 ([ADR-0015](docs/decisions/ADR-0015-linux-x64-target.md)):
 Both targets build the same programs, and CI tests both.
 
 ## Build and test
+With the .NET SDK of "Requirements" in `PATH`:
+
 ~~~powershell
+git clone https://github.com/abrahamFerga/safesharp
+cd safesharp
 pwsh tools/windows/bootstrap.ps1   # once; on Linux tools/linux/bootstrap.sh
 dotnet build SafeSharp.slnx
-dotnet test SafeSharp.slnx
+dotnet test SafeSharp.slnx         # optional; takes about an hour
 ~~~
 
 The tests also need `rustc` 1.92.0 on the path, as an independent judge of ownership and borrowing, and so do the benchmarks. The compiler itself does not use it.
@@ -178,7 +194,9 @@ dotnet <repo>/src/SafeSharp.Cli/bin/Debug/net11.0/safesharp.dll build hello -o h
 echo you | ./hello.out
 ~~~
 
-The compiler takes the `.cs` files of the folder and does not read the project file. On Windows, give the output the name `hello.exe`.
+If the compiler rejects your program, [What to write instead](docs/diagnostics.md#what-to-write-instead) has the usual ways out.
+
+The compiler takes the `.cs` files of the folder and does not read the project file. If you built with `-c Release`, the path has `Release` instead of `Debug`. In PowerShell, give the output the name `hello.exe` and run `echo you | .\hello.exe`.
 
 ## Use
 In PowerShell. In bash, write `safesharp=src/SafeSharp.Cli/bin/Debug/net11.0/safesharp`, then `$safesharp check ...`, and `echo $?` for the exit code.
