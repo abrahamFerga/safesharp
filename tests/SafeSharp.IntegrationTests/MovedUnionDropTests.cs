@@ -398,7 +398,7 @@ public class MovedUnionDropTests
         var text = SafeSharpCli.RunIn(directory.Root, "check", "p.cs");
         var json = SafeSharpCli.RunIn(directory.Root, "check", "p.cs", "--diagnostics-format", "json");
 
-        const string Message = "'node' no longer owns an object; it was moved at line 9, column 13";
+        const string Message = "'node' no longer owns an object; it was moved at line 9, column 13; to keep it, let the method take it with 'in' or 'ref'";
         Assert.Contains($"p.cs(10,13): error SS200: {Message}", text.StandardError, StringComparison.Ordinal);
         using var document = JsonDocument.Parse(json.StandardOutput);
         var diagnostic = Assert.Single(document.RootElement.GetProperty("diagnostics").EnumerateArray());
