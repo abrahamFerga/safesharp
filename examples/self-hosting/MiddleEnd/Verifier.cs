@@ -196,6 +196,10 @@ internal sealed class Verifier
             {
                 Error($"{name}: a lock without exactly one field, its content");
             }
+            else if (type.IsLock && Code.IsMovedStruct(Code.Fields[type.FirstField].Type))
+            {
+                Error($"{name}: a lock with a struct that moves");
+            }
 
             for (int n = 0; n < type.FieldCount; n++)
             {
@@ -208,6 +212,10 @@ internal sealed class Verifier
                 {
                     Error($"{name}: field {Code.Strings[field.Name]} is a resource");
                 }
+                else if (type.IsResource && Code.IsMovedStruct(field.Type))
+                {
+                    Error($"{name}: field {Code.Strings[field.Name]} is a struct that moves");
+                }
             }
         }
 
@@ -217,7 +225,7 @@ internal sealed class Verifier
         }
     }
 
-    // Finishes structs that contain only finished ones until there is none left.
+    // Finishes structs that contain only finished ones until there is none left. An owner that can be null ends the way.
     private void VerifyStructsAreFinite()
     {
         var isFinished = new bool[Code.Classes.Count];
@@ -292,9 +300,12 @@ internal sealed class Verifier
 
     private bool IsElement(int type) => (StartsAsZero(type) && !Code.IsResource(type)) || type == String;
 
-    private bool StartsAsZero(int type) => IsField(type) || (type >= 0 && Code.IsNullable(type) && IsValue(type));
+    private bool StartsAsZero(int type) => type >= 0 && Code.HasDefault(type) && IsValue(type) && !Code.IsMovedStruct(type);
 
-    private bool IsField(int type) => type >= 0 && Code.HasDefault(type) && !Code.IsOwner(type) && IsValue(type);
+    // A type of struct fields. An owner in them can be null, and is never an object of an unknown class.
+    private bool IsField(int type) => type >= 0 && Code.HasDefault(type) && IsValue(type) && !CanBeUnknown(Code.ElementOf(type));
+
+    private bool CanBeUnknown(int type) => type >= 0 && Code.KindOf(type) == TypeKind.Owner && Code.Classes[Code.Types[type].Class].TypeParameter >= 0;
 
     private bool CanGetNull(int type) => type >= 0 && ((Code.IsOwner(type) && !Code.IsNullable(type)) || type == String);
 
@@ -386,11 +397,25 @@ internal sealed class Verifier
             && Code.Blocks[_method.FirstBlock].Kind == TerminatorKind.Fail
             && _method.ReturnType == Void
             && target.ReturnType == Void
+            && !HasReferenceToMovedStruct()
             && (_method.Trusted == TrustedKind.Parallel ? IsParallelCall(target) : IsLockedCall(target));
         if (!isValid)
         {
             Error($"{MethodName()}: its signature does not fit what it does with {Code.Strings[target.Name]}");
         }
+    }
+
+    private bool HasReferenceToMovedStruct()
+    {
+        for (int i = 0; i < _method.ParameterCount; i++)
+        {
+            if (Code.IsReference(ParameterType(_method, i)) && Code.IsMovedStruct(ReferentOf(_method, i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private int ParameterType(MethodInfo method, int position) => Code.Locals[method.FirstLocal + 1 + position].Type;
@@ -1016,8 +1041,9 @@ internal sealed class Verifier
 
             case RvalueKind.Take:
                 int taken = TypeOf(value.Place);
+                bool canBeTaken = taken >= 0 && ((Code.IsNullable(taken) && !Code.IsText(taken)) || Code.IsMovedStruct(taken));
                 if (taken >= 0
-                    && (!Code.IsNullable(taken) || Code.IsText(taken) || value.Place.Count == 0 || !IsMutable(value.Place) || IsLentObject(value.Place) || HasIndex(value.Place)))
+                    && (!canBeTaken || value.Place.Count == 0 || !IsMutable(value.Place) || IsLentObject(value.Place) || HasIndex(value.Place)))
                 {
                     Report($"takes {PlaceText(value.Place)} of type {TypeText(taken)}");
                 }

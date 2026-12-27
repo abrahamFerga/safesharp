@@ -25,7 +25,8 @@ internal sealed class Mir
     public int EntryPoint;
 
     private readonly Dictionary<TypeInfo, int> _typeIds = new();
-    private readonly HashSet<int> _sharedStructs = new();
+    private readonly HashSet<int> _structsWithText = new();
+    private readonly HashSet<int> _structsWithOwner = new();
     private readonly HashSet<int> _resources = new();
 
     public Mir()
@@ -104,10 +105,11 @@ internal sealed class Mir
         _ => 64,
     };
 
-    // What IsShared and IsResource need. SharedValues.cs of the compiler has the reasons.
+    // What IsMovedStruct, IsShared and IsResource need. SharedValues.cs of the compiler has the reasons.
     public void FindSharedValues()
     {
-        _sharedStructs.Clear();
+        _structsWithText.Clear();
+        _structsWithOwner.Clear();
         _resources.Clear();
         foreach (var type in Classes)
         {
@@ -123,20 +125,27 @@ internal sealed class Mir
             hasChanged = false;
             foreach (var type in Classes)
             {
-                if (type.IsStruct && !_sharedStructs.Contains(type.Id) && HasSharedField(type))
+                if (type.IsStruct && !_structsWithText.Contains(type.Id) && HasFieldWithText(type))
                 {
-                    _sharedStructs.Add(type.Id);
+                    _structsWithText.Add(type.Id);
+                    hasChanged = true;
+                }
+
+                if (type.IsStruct && !_structsWithOwner.Contains(type.Id) && HasFieldWithOwner(type))
+                {
+                    _structsWithOwner.Add(type.Id);
                     hasChanged = true;
                 }
             }
         }
     }
 
-    private bool HasSharedField(ClassInfo type)
+    private bool HasFieldWithText(ClassInfo type)
     {
         for (int i = 0; i < type.FieldCount; i++)
         {
-            if (IsShared(Fields[type.FirstField + i].Type))
+            int field = Fields[type.FirstField + i].Type;
+            if (IsText(field) || (KindOf(field) == TypeKind.Struct && _structsWithText.Contains(Types[field].Class)))
             {
                 return true;
             }
@@ -145,9 +154,27 @@ internal sealed class Mir
         return false;
     }
 
-    public bool IsShared(int type) => IsText(type) || (KindOf(type) == TypeKind.Struct && _sharedStructs.Contains(Types[type].Class));
+    private bool HasFieldWithOwner(ClassInfo type)
+    {
+        for (int i = 0; i < type.FieldCount; i++)
+        {
+            int field = Fields[type.FirstField + i].Type;
+            if (IsOwner(field) || IsMovedStruct(field))
+            {
+                return true;
+            }
+        }
 
-    public bool IsReleased(int type) => IsOwner(type) || IsShared(type);
+        return false;
+    }
+
+    // Whether a value is a struct with an object or array, at any depth. It moves as an object does.
+    public bool IsMovedStruct(int type) => KindOf(type) == TypeKind.Struct && _structsWithOwner.Contains(Types[type].Class);
+
+    public bool IsShared(int type) =>
+        IsText(type) || (KindOf(type) == TypeKind.Struct && _structsWithText.Contains(Types[type].Class) && !IsMovedStruct(type));
+
+    public bool IsReleased(int type) => IsOwner(type) || IsShared(type) || IsMovedStruct(type);
 
     public bool IsResource(int type)
     {
@@ -155,7 +182,7 @@ internal sealed class Mir
         return inner >= 0 && KindOf(inner) == TypeKind.Owner && _resources.Contains(Types[inner].Class);
     }
 
-    public bool IsCopied(int type) => (IsScalar(type) || KindOf(type) == TypeKind.Struct) && !IsShared(type);
+    public bool IsCopied(int type) => (IsScalar(type) || KindOf(type) == TypeKind.Struct) && !IsReleased(type);
 
     public static int SuccessorCount(Block block) => block.Kind switch
     {
