@@ -223,7 +223,7 @@ internal sealed partial class MethodLowerer
                 return Nothing();
 
             case var _ when returned is IConditionalOperation or ICoalesceOperation:
-                _sink.Unsupported("a conditional expression that lends an object", returned.Syntax.GetLocation());
+                _sink.Unsupported("a conditional expression that lends an object; use 'if' with two 'return' statements", returned.Syntax.GetLocation());
                 return Nothing();
 
             default:

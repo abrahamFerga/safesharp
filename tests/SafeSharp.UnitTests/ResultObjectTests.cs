@@ -21,7 +21,7 @@ public class ResultObjectTests
         union Fault(Plain, Late);
         sealed class Holder
         {
-            public Result<Node, int> R; public Option<Node> P { get; set; } public readonly Result<Node, int> K; public Option<Pair> S;
+            public Result<Node, int> R; public Option<Node> P { get; set; } public readonly Result<Node, int> K; public Option<Pair> S; public Option<Node> P2 = new None();
             public Holder(int v) { R = new Ok<Node>(new Node(v)); P = new None(); K = new Err<int>(v); S = new None(); }
             public Holder Self() => this;
             public void Reset() { R = new Err<int>(0); }
@@ -31,6 +31,21 @@ public class ResultObjectTests
         """;
 
     // Types
+
+    /// <summary>The C# compiler only warns about these.</summary>
+    [Theory]
+    [InlineData("static void O(out Option<Node?> o) { o = new None(); }", "O(out Option<Node> a);")]
+    [InlineData("static void O(out Option<Node> o) { o = new None(); }", "O(out Option<Node?> a);")]
+    [InlineData("static void O(out Option<Node?> o) { o = new None(); }", "Option<Node> a; O(out a);")]
+    [InlineData("static void O(out Option<Node?> o) { o = new None(); } static void F(out Option<Node> o) { O(out o); }", "")]
+    [InlineData("static void O(out Option<Node?> o) { o = new None(); }", "var h = new Holder(1); O(out h.P2);")]
+    [InlineData("static void O(out Ok<Node?> o) { o = new Ok<Node?>(null); }", "O(out Ok<Node> a);")]
+    [InlineData("static void O(out Result<List<Node?>, int> o) { o = new Err<int>(1); }", "O(out Result<List<Node>, int> a);")]
+    [InlineData("static bool O<T>(T t, out Option<List<T>> o) { o = new None(); return true; }", "Node? n = null; O(n, out Option<List<Node>> a);")]
+    [InlineData("static void O(out Option<string?> o) { o = new None(); }", "O(out Option<string> a);")]
+    [InlineData("static void O(out Option<string?> o) { o = new None(); }", "Option<string> a; O(out a);")]
+    public void An_out_argument_keeps_its_type_arguments(string method, string body) => AssertError(
+        InProgram(method, body), "SS212", "the '?' of a type argument cannot change");
 
     [Theory]
     [InlineData("Result<Node, int> x = new Ok<Node>(new Node(1));")]
@@ -132,7 +147,8 @@ public class ResultObjectTests
     [InlineData("Ok<Node> o = new();", "this form of creating 'SafeSharp.Ok<Node>'; give it a value")]
     [InlineData("Ok<Pair> o = default;", "the default value of type 'SafeSharp.Ok<Pair>'; give it a value")]
     [InlineData("var o = new Ok<Shape>();", "'SafeSharp.Ok<Shape>'")]
-    [InlineData("Result<Node, int> r = default;", "the default value of type")]
+    [InlineData("Result<Node, int> r = default;", "the default value of type 'SafeSharp.Result<Node, int>'; give it a value of one of its case types")]
+    [InlineData("Result<Node, int> q = new Err<int>(1); var r = (Result<Node, int>)q;", "a cast to the type that the value already has; remove it")]
     [InlineData("var r = new Result<Node, int>();", "an empty union")]
     [InlineData("Late();", "the default value of")]
     public void Zero_is_never_visible(string body, string message) =>
