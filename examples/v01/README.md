@@ -49,7 +49,7 @@ Text outside ASCII passes through unchanged. The input and the output are UTF-8 
 
 ## Choices
 - **`Result<Token, JsonError>` and `Option<int>` are used** where the lexer can fail, because WP-15 wants the flagship to use them and WP-17 wants it unchanged. They are in `src/SafeSharp.Core`. The program uses `IsErr`, `IsNone`, `Unwrap`, `UnwrapErr` and the conversions from `Ok`, `Err`, `Some` and `None`.
-- **The parser returns `JsonValue?`** and keeps the error in a property, because a result cannot hold an object in v0.1 (ADR-0028, section 8).
+- **The parser returns `JsonValue?`** and keeps the error in a property, because a result could not hold an object when this was written. It can now: [Settings.cs](../m8/Settings.cs) does it that way.
 - **`in` for parameters** with objects that a method only reads: without it, the call would take the object.
 
 ## Members of .NET that it uses

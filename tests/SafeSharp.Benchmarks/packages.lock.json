@@ -18,13 +18,13 @@
       "safesharp.analysis": {
         "type": "Project",
         "dependencies": {
-          "SafeSharp.IR": "[0.1.0-m7, )"
+          "SafeSharp.IR": "[0.1.0, )"
         }
       },
       "safesharp.backend.llvm": {
         "type": "Project",
         "dependencies": {
-          "SafeSharp.IR": "[0.1.0-m7, )"
+          "SafeSharp.IR": "[0.1.0, )"
         }
       },
       "safesharp.core": {
@@ -34,9 +34,9 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.CodeAnalysis.CSharp": "[5.12.0, 5.12.0]",
-          "SafeSharp.Analysis": "[0.1.0-m7, )",
-          "SafeSharp.Core": "[0.1.0-m7, )",
-          "SafeSharp.IR": "[0.1.0-m7, )"
+          "SafeSharp.Analysis": "[0.1.0, )",
+          "SafeSharp.Core": "[0.1.0, )",
+          "SafeSharp.IR": "[0.1.0, )"
         }
       },
       "safesharp.ir": {

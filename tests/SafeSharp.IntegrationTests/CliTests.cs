@@ -14,7 +14,7 @@ public class CliTests
     [Fact]
     public void Prints_version_and_help()
     {
-        Assert.Equal((0, "0.1.0-m7"), (SafeSharpCli.Run("--version").ExitCode, SafeSharpCli.Run("--version").AllOutput));
+        Assert.Equal((0, "0.1.0"), (SafeSharpCli.Run("--version").ExitCode, SafeSharpCli.Run("--version").AllOutput));
         Assert.Equal(0, SafeSharpCli.Run("--help").ExitCode);
         Assert.Equal(2, SafeSharpCli.Run().ExitCode);
     }

@@ -28,7 +28,7 @@
       "safesharp.analysis": {
         "type": "Project",
         "dependencies": {
-          "SafeSharp.IR": "[0.1.0-m7, )"
+          "SafeSharp.IR": "[0.1.0, )"
         }
       },
       "safesharp.core": {

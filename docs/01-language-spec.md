@@ -69,7 +69,7 @@ Types:
 | --- | --- | --- |
 | Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters with the constraint `unmanaged` | copies |
 | Text | `string`; in M5 only from literals, since M7 also created at run time | copies |
-| Structs with an owner | structs with an object, array or collection in a field, also in the field of a struct inside (after v0.1) | moves |
+| Structs with an owner | structs with an object, array or collection in a field, also in the field of a struct inside | moves |
 | Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements; since M7 collections, arrays of arrays and collections, and type parameters without a constraint | moves |
 
 - Struct fields are values, and strings, objects, arrays and collections that can be `null`. So are the arguments of a type parameter with `unmanaged`. Elements of arrays are values, or objects, arrays and collections that can be null (M7). Fields of classes can have any of these types.
@@ -128,7 +128,7 @@ Freeing a structure of any size and shape needs no stack.
 - A loop over a dictionary or set has the order of the pinned .NET (the same on .NET 10 and 11): a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
 - `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
 
-### After v0.1: structs, unions and results with objects
+### Structs, unions and results with objects
 [ADR-0030](decisions/ADR-0030-kinds.md), sections 7 to 9, has the rules and the reasons.
 
 - A field of a struct can be a `C?`, `T[]?` or collection with `?`. Without `?` it is SS212, because a struct can exist without its constructor having run.
@@ -147,7 +147,7 @@ Freeing a structure of any size and shape needs no stack.
 
 - `is`, `case` and the arms of a `switch` expression take constants, `<` `<=` `>` `>=`, `not`, `and`, `or` and `_` for integers, `char`, `bool` and enums; constants, `null`, `not`, `and` and `or` for strings; and case types, also with a new variable (`Cat c`), for unions. A variable can only be declared by a whole pattern, or a whole pattern after `not`. Other patterns, and `when`, are rejected (SS100).
 - The arms of a `switch` expression give values that are copied, and must cover every value (SS213). C# only warns there. An enum always needs `_`.
-- `union Pet(Cat, Dog);`, generic or not, with methods, properties with bodies, indexers and operators. The case types are numbers, `bool`, `char`, enums structs, and [classes](#after-v01-structs-unions-and-results-with-objects). A string needs a struct around it ([ADR-0030](decisions/ADR-0030-kinds.md)).
+- `union Pet(Cat, Dog);`, generic or not, with methods, properties with bodies, indexers and operators. The case types are numbers, `bool`, `char`, enums structs, and [classes](#structs-unions-and-results-with-objects). A string needs a struct around it ([ADR-0030](decisions/ADR-0030-kinds.md)).
 - A union is a value. It can be a variable, a parameter, a result, or a field or automatic property of a class with an initializer. It cannot be in a struct, an array or a collection, or be a type argument.
 - No union is empty: `default` and `new Pet()` are rejected. For `Result<T, E>` and `Option<T>`, C# only warns about a variable or an `out` parameter without a value (CS8880 to CS8887, from warning level 5); here these are errors.
 - `Value`, `ToString` and `Equals` of a union are rejected, because they show an `object`.
