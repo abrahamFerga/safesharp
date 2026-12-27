@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_long_list",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "499\r\n0\r\n124750\r\n1872503\r\n7\r\n499 499\r\n499\r\n9 499\r\n499\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "lists through unions are built, consumed and freed as a whole, wherever they are"
+}

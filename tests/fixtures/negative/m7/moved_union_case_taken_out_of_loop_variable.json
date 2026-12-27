@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_case_taken_out_of_loop_variable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 54,
+  "rustExpected": "reject",
+  "expectedReason": "the loop only lends the objects of the list"
+}

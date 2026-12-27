@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 1,
-  "diagnosticConstruct": "case type 'string' of a union; it must be a number, bool, char, enum or struct",
+  "diagnosticConstruct": "case type 'string' of a union; it must be a number, bool, char, enum, struct or a sealed class of the program without '?'; put it into a struct, in a field with '?'",
   "expectedReason": "strings in unions"
 }

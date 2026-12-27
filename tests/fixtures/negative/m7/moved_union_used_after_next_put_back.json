@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_used_after_next_put_back",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 50,
+  "rustExpected": "reject",
+  "expectedReason": "stricter than needed: the object is complete again, but the variable owns it"
+}

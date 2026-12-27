@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_conditions",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0: 0 0 0 0 1 0 0 0 0 0\r\n0 0\r\n2 2\r\n1: 1 1 -1 1 1 1 0 0 2 1\r\nnone 0\r\n102 102\r\n2: 2 2 2 2 1 2 2 2 4 20\r\nnone 301\r\n204 206\r\n3: 3 3 -3 33 1 3 0 0 3 300\r\n3 0\r\n302 302\r\n4: 4 4 -4 4 1 4 0 0 8 4\r\nnone 0\r\n402 402\r\n5: 5 5 5 5 7 6 5 2 10 50\r\nnone 601\r\n507 512\r\n6: 600 6000 -6 66 1 6 0 0 1006 600\r\n6 0\r\n602 602\r\n7: 7 7 -7 7 1 7 0 0 14 7\r\nnone 0\r\n702 702\r\n8: 8 8 8 8 1 9 8 2 16 80\r\nnone 901\r\n810 818\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "conditions with patterns lend or take the case exactly where the pattern matched"
+}

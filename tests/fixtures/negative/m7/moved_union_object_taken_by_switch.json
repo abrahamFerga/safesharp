@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_object_taken_by_switch",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 60,
+  "rustExpected": "reject",
+  "expectedReason": "one section of the switch takes the object"
+}

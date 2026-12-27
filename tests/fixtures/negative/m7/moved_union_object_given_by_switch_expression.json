@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_object_given_by_switch_expression",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "a 'switch' expression that gives a value of type 'Node?'; use 'if' or a 'switch' statement",
+  "expectedReason": "only values that are copied"
+}

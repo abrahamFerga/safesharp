@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_used_after_variable_assigned_to_other",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 50,
+  "rustExpected": "reject",
+  "expectedReason": "an assignment moves, also if the other variable is only read"
+}

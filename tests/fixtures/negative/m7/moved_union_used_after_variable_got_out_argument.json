@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_used_after_variable_got_out_argument",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 52,
+  "expectedReason": "C# assigns to the variable, so the union keeps its struct"
+}

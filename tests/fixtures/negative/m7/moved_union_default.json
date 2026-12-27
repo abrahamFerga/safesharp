@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_default",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "the default value of type 'Content'",
+  "expectedReason": "an empty union"
+}

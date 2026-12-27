@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_looked_at",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "square 100 0 4\r\n-1 True\r\ncircle 5 31015 15 0\r\n151505\r\n15 False\r\nnode 11 7 0\r\n7 8 7\r\n7 False\r\ncircle 2 1015 2 0\r\n20202\r\n2 False\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a pattern that only looks at a case lends it, and a test alone reads the tag"
+}

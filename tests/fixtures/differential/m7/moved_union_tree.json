@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_tree",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "(4 + --10) = 14\r\n(10 + 4) = 14\r\n(-(-(1 + 2) + -(3 + 4)) + -(-(5 + 6) + -(7 + 8))) = 36\r\n-(-(10 + 12) + -(14 + 16))\r\n(-(-(10 + 12) + -(14 + 16)) + 1) = 53\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a tree of a union of classes is read, changed in place, taken apart and built again"
+}

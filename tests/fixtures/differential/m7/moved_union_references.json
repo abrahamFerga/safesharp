@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_references",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "503 12\r\n633 2\r\n933\r\n863\r\n803\r\n19\r\n1\r\n100\r\n21\r\n300\r\n61\r\n604\r\n614\r\n69 69 614 2\r\n12\r\n",
+  "expectedReason": "ref, in and out, references to unions, and unions in the objects of a union"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_used_after_variable_struct_assigned",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 50,
+  "rustExpected": "reject",
+  "expectedReason": "C# assigns to a copy, so the union keeps its struct"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_value_without_name",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "make 3; 3 3\r\nmake 4; make 4; 4\r\nmake 5; make 5; make 5; True\r\nmake 4; 40\r\nmake 6; 7 6\r\nmake 7; 8\r\nmake 9; 19\r\n11 0\r\n77\r\n11\r\nTrue\r\n120\r\ngood\r\nmake 13; 13\r\nmake 15; 15\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "the variable owns the case of a union that nobody can see after the test"
+}

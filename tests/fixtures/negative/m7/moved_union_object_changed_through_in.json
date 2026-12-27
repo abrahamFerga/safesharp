@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_object_changed_through_in",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 48,
+  "rustExpected": "reject",
+  "expectedReason": "the object belongs to a union that is lent for reading only"
+}

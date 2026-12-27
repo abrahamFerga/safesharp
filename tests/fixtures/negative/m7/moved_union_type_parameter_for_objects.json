@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_type_parameter_for_objects",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "type parameter 'T' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program",
+  "expectedReason": "a type parameter of a union of the program stands for values only"
+}

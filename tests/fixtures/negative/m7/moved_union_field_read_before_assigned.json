@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_field_read_before_assigned",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS211",
+  "diagnosticLine": 45,
+  "expectedReason": "the union is empty at this point"
+}

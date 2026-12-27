@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_object_taken_if_not",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 50,
+  "rustExpected": "reject",
+  "expectedReason": "after the test, the pattern has always taken the object"
+}

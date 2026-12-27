@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_case_taken_through_in",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 48,
+  "rustExpected": "reject",
+  "expectedReason": "a move changes the union, which is lent for reading only"
+}

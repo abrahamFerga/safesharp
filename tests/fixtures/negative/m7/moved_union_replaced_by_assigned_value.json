@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_replaced_by_assigned_value",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 51,
+  "rustExpected": "reject",
+  "expectedReason": "C# stores into the old object"
+}

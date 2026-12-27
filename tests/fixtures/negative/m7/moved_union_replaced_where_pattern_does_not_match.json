@@ -1,0 +1,11 @@
+{
+  "id": "moved_union_replaced_where_pattern_does_not_match",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 51,
+  "rustExpected": "accept",
+  "conservative": true,
+  "expectedReason": "stricter than needed: the order in the source decides, not the ways through the program"
+}

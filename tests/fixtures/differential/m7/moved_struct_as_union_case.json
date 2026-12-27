@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_as_union_case",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "expectedOutput": "",
+  "expectedReason": "a struct with an object is a case"
+}

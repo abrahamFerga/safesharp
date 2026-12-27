@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_moved_while_case_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 51,
+  "rustExpected": "reject",
+  "expectedReason": "the variable is a part of the union that moves away"
+}

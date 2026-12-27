@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_chosen_by_condition_only_tested",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 51,
+  "rustExpected": "reject",
+  "expectedReason": "stricter than needed: the test only looks, but the condition moves the union that it chooses"
+}

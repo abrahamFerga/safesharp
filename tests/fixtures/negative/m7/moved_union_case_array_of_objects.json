@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_case_array_of_objects",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "case type 'Node?[]' of a union; it must be a number, bool, char, enum, struct or a sealed class of the program without '?'; put it into a struct, in a field with '?'",
+  "expectedReason": "arrays are no cases"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_objects_changed",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5\r\n522\r\n1622\r\n727\r\n30\r\n55 5\r\n59\r\n60\r\n3\r\n5\r\n423 30 445\r\n61\r\n5\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "an object that is changed through the variable is the one in the union"
+}

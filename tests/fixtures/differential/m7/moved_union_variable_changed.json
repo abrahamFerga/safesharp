@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_variable_changed",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 1204\r\n1 504\r\n2 804\r\n3 404\r\n4 50504\r\n5 11204\r\n6 7706\r\n7 804\r\n8 4400\r\n9 9\r\n10 602204\r\n11 20002404\r\n12 2605\r\n13 9104\r\n14 3004\r\n-1\r\n9 4 42\r\n62 3\r\n",
+  "expectedReason": "a change of the variable is not seen in the union in C#, so the variable takes the case"
+}

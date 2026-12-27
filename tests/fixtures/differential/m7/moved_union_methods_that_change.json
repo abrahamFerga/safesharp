@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_methods_that_change",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "20 610\r\n28 614\r\n0 6\r\n3\r\n5\r\n7\r\n18\r\n11\r\n12\r\n14\r\n504 2\r\n",
+  "expectedReason": "what the methods of a struct do decides whether a pattern lends or takes, also through other methods"
+}

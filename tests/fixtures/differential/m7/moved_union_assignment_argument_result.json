@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_assignment_argument_result",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "210\r\n201 210\r\n210\r\n7\r\n30 300 4 50 606\r\n101020\r\n10\r\n200\r\n3\r\n404\r\n50\r\n808\r\n100\r\n90\r\n11\r\n300\r\n901 4\r\n1313\r\n",
+  "expectedReason": "assignments, arguments, results and conversions move a union with an object"
+}

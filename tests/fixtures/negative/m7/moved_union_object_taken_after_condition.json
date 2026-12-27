@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_object_taken_after_condition",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 50,
+  "rustExpected": "reject",
+  "expectedReason": "the pattern takes the struct before the second condition is looked at"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_made_of_null_without_warning",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 52,
+  "expectedReason": "nothing checks that the value is not null"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_used_after_replaced_on_one_path",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 56,
+  "rustExpected": "reject",
+  "expectedReason": "the variable takes the union because it is used after the assignment; the other path assigns nothing"
+}

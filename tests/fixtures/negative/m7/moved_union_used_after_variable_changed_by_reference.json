@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_used_after_variable_changed_by_reference",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 52,
+  "rustExpected": "reject",
+  "expectedReason": "a reference could change the copy that C# makes"
+}

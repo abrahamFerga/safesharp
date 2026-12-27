@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_in_class",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "30 202 30 40 510 812\r\n784\r\n30\r\n404\r\n11\r\n0 707\r\n510 3 952\r\n202 10\r\n202 10\r\n",
+  "expectedReason": "fields and properties of such a union without an initializer, assigned by the constructor"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_case_taken_out_of_own_field_on_one_path",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 45,
+  "expectedReason": "one path assigns no new state"
+}

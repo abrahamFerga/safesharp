@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_object_taken_twice_in_sequence",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 51,
+  "rustExpected": "reject",
+  "expectedReason": "C# gives the same object twice"
+}

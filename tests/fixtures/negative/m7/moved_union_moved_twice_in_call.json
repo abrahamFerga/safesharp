@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_moved_twice_in_call",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 51,
+  "rustExpected": "reject",
+  "expectedReason": "two parameters would own the object"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_variable_changed_in_own_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 45,
+  "expectedReason": "the pattern takes the struct because its number changes, and the field gets nothing back"
+}
