@@ -123,19 +123,23 @@ internal static class MirFacts
 
         foreach (var projection in place.Path)
         {
-            if (projection is MirProjection.Field { Id: var id })
+            text += projection switch
             {
-                var field = program.Classes[type.Class.Index].Fields[id.Index];
-                text = $"{text}.{field.Name}";
-                type = field.Type;
-            }
-            else
-            {
-                text += projection is MirProjection.Index ? "[...]" : "";
-                type = type.Element ?? MirType.Char;
-            }
+                MirProjection.Field { Id: var id } => $".{program.Classes[type.Class.Index].Fields[id.Index].Name}",
+                MirProjection.Index => "[...]",
+                _ => "",
+            };
+            type = Step(program, type, projection);
         }
 
         return text;
     }
+
+    public static MirType TypeOf(MirProgram program, MirMethod method, Place place) =>
+        place.Path.Aggregate(method.Locals[place.Root.Index].Type, (type, projection) => Step(program, type, projection));
+
+    /// <summary>The type of a part of a value.</summary>
+    private static MirType Step(MirProgram program, MirType type, MirProjection projection) => projection is MirProjection.Field { Id: var id }
+        ? program.Classes[type.Class.Index].Fields[id.Index].Type
+        : type.Element ?? MirType.Char; // Of a string, only a character.
 }
