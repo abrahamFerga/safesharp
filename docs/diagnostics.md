@@ -26,15 +26,17 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS300 | The native toolchain is missing, has the wrong version or failed, or the output cannot be written, also the standard output with `-o -`. Also: the output path names the source, on Linux, or an existing file that is not a regular file, such as a device, a named pipe, a FIFO, a socket or a folder, or the output path cannot be checked ([ADR-0015](decisions/ADR-0015-linux-x64-target.md)). Also: the program needs a runtime function that the host's target does not have ([ADR-0015](decisions/ADR-0015-linux-x64-target.md)); since step 4, every function that a program can use exists on both targets. | 3 |
 | SS900 | Internal compiler error. Always a SafeSharp bug. | 3 |
 
-What to write instead, for the errors that are most common at first:
+## What to write instead
+For the errors that are most common at first:
 
 | Code | Instead |
 | --- | --- |
-| SS200 | Pass an object with `in` to a method that only reads it, and with `ref` to one that changes it. Without them, the call takes it. |
+| SS200, SS204 | Pass an object with `in` to a method that only reads it, and with `ref` to one that changes it. Without them, the call takes it. |
 | SS208 | Read what you need from a variable before the call that borrows it: `int n = a.Length; Sort(ref a, n);`. |
 | SS210 | Use `o.Part` in place, or `ref readonly Node? n = ref o.Part;`. To take it, put something back at once: `var n = o.Part; o.Part = null;`. |
 | SS212 | `if (x != null)` before the use, with a variable. For a field of an object that other methods can change, copy a string into a variable first, or write `x!.Member`. |
 
+## Failures of a program
 A native program that fails at run time writes `safesharp: ` and the reason to standard error and ends with exit status 134. See [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
 
 | Message | Cause |

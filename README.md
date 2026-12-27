@@ -21,7 +21,7 @@ An experimental compiler that turns a strict subset of standard C# into native e
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) says what the language has, and [the library](docs/library.md) which members of .NET.
 
-Not supported yet: top-level statements, inheritance, interfaces except as constraints of generic code, exceptions, delegates, lambdas, local functions, LINQ, `async`, tuples, records, `int?`, `?.`, extension methods, static fields that change, collection expressions, enums and floating-point numbers as text, and most of the .NET library, such as `int.Parse`, `string.Split`, `Array.Sort`, `Random` and `DateTime`. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
+Not supported yet: top-level statements, inheritance, interfaces except as constraints of generic code, exceptions, delegates, lambdas, local functions, LINQ, `async`, tuples, records, `int?`, `?.`, extension methods, static fields and properties (`const` works), arrays with several dimensions, collection expressions, enums and floating-point numbers as text, and most of the .NET library, such as `int.Parse`, `string.Split`, `Array.Sort`, `Random` and `DateTime`. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.
@@ -64,7 +64,7 @@ Move(ref account.Savings, ref account.Checking, 10);    // fine: different field
 Move(ref x, ref x, 10);                                 // error SS202: both references would reach x
 ~~~
 
-Two patterns that you will need early:
+Three patterns that you will need early:
 
 ~~~csharp
 int last = items.Length - 1;                            // before the call: 'items' is borrowed during it (SS208)
@@ -72,6 +72,13 @@ Sort(ref items, 0, last);
 
 ref readonly Node? node = ref _first;                   // walks a list without taking it apart; 'var node = _first' would move it (SS210)
 while (node != null) node = ref node.Next;
+
+static Person? Take(ref Person? place)                  // takes an object out of an array: 'Take(ref people[i])' leaves null there
+{
+    var person = place;
+    place = null;
+    return person;
+}
 ~~~
 
 ### Null
@@ -186,6 +193,8 @@ echo you | dotnet run --project hello
 dotnet <repo>/src/SafeSharp.Cli/bin/Debug/net11.0/safesharp.dll build hello -o hello.out --opt 3
 echo you | ./hello.out
 ~~~
+
+If the compiler rejects your program, [What to write instead](docs/diagnostics.md#what-to-write-instead) has the usual ways out.
 
 The compiler takes the `.cs` files of the folder and does not read the project file. If you built with `-c Release`, the path has `Release` instead of `Debug`. In PowerShell, give the output the name `hello.exe` and run `echo you | .\hello.exe`.
 
