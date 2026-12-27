@@ -517,7 +517,8 @@ public static class MirFile
         {
             int end = text.IndexOf('\n', position);
             var digits = end < 0 ? throw Malformed() : text.AsSpan(position, end - position);
-            bool isCanonical = digits is "0" or [>= '1' and <= '9', ..] or ['-', >= '1' and <= '9', ..];
+            // 'TryParse' ignores characters with the number 0 at the end.
+            bool isCanonical = !digits.Contains('\0') && (digits is "0" or [>= '1' and <= '9', ..] or ['-', >= '1' and <= '9', ..]);
             if (!isCanonical || !long.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long value))
             {
                 throw Malformed();

@@ -1,0 +1,9 @@
+{
+  "id": "files_in_a_missing_folder",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "not opened: 1\r\nnot copied\r\nnot created: 1\r\n",
+  "expectedReason": "files that cannot be opened or created are null, and their code is compared between the two middle ends"
+}

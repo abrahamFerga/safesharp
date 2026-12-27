@@ -529,9 +529,9 @@ internal sealed class BorrowAnalysis
             {
                 bool isLent = Code.Types[LocalOf(0).Type].IsLent;
                 string reason = $"it is in a temporary {(Code.IsOwner(root.Type) ? "object" : "value")} that belongs to the method and ends with it";
-                if (root.Name >= 0)
+                if (root.Name >= 0 || isScoped)
                 {
-                    string name = Code.Strings[root.Name];
+                    string name = root.Name >= 0 ? Code.Strings[root.Name] : "";
                     reason = isScoped ? $"the caller lends '{name}' only for the call: the parameter is scoped" : $"'{name}' belongs to the method and ends with it";
                 }
 

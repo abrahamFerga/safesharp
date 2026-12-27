@@ -11,6 +11,7 @@ internal static class Program
     {
         var input = new Input();
         int programs = input.ReadBelow(int.MaxValue);
+        bool isComplete = programs > 0 || input.IsAtEnd();
         for (int i = 0; i < programs; i++)
         {
             var command = (Command)input.ReadBelow(6);
@@ -25,7 +26,10 @@ internal static class Program
             var reader = new MirReader(input);
             reader.Read();
             input = reader.Rest;
-            if (input.HasFailed)
+
+            // What follows the last program makes the whole input wrong, so it has to be known before the result.
+            isComplete = !input.HasFailed && (i < programs - 1 || input.IsAtEnd());
+            if (!isComplete)
             {
                 break;
             }
@@ -34,7 +38,7 @@ internal static class Program
             Console.Write("end\n");
         }
 
-        if (!input.IsAtEnd())
+        if (!isComplete)
         {
             Console.Write("malformed\n");
             return 2;

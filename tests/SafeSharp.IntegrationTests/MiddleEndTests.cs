@@ -49,9 +49,9 @@ public class MiddleEndTests
     public void Damaged_files_are_malformed_for_both()
     {
         string[] lines = MirFile.Write(LoweredPrograms.All.Value.Lowered.First(p => p.Name.EndsWith("/m7/Route.cs", StringComparison.Ordinal)).Program).Split('\n');
-        string[] replacements = ["", "x", "-", "-0", "01", "+1", " 1", "1 ", "0", "1", "2", "-1", "4", "99", "2147483647", "2147483648", "9223372036854775807", "-9223372036854775808", "9223372036854775808"];
+        string[] replacements = ["", "x", "-", "-0", "01", "+1", " 1", "1 ", "0", "1", "2", "-1", "4", "99", "2147483647", "2147483648", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "0\0", "1\0\0"];
         var random = new Random(41);
-        var files = new List<string> { "", "safesharp-mir 1", "safesharp-mir 1\n", "safesharp-mir 2\n0\n0\n0\n", "safesharp-mir 1\n0\n0\n0\n", "safesharp-mir 1\n0\n0\n0", "safesharp-mir 1\r\n0\n0\n0\n", "safesharp-mir 1\n0\n0\n0\n0\n" };
+        var files = new List<string> { "", "safesharp-mir 1", "safesharp-mir 1\n", "safesharp-mir 2\n0\n0\n0\n", "safesharp-mir 1\n0\n0\n0\n", "safesharp-mir 1\n0\n0\n0", "safesharp-mir 1\r\n0\n0\n0\n", "safesharp-mir 1\n0\n0\n0\n0\n", "safesharp-mir 1\n0\n0\n0\0\n" };
         for (int i = 0; i < 300; i++)
         {
             int line = random.Next(lines.Length - 1);
@@ -86,9 +86,10 @@ public class MiddleEndTests
             string expected = read is null ? "malformed\n" : $"{file}end\n";
             Assert.All(programs, program =>
             {
+                // Nothing is written before the whole input is known to be right.
                 var result = program.Run($"1\n{(int)Command.Copy}\n{file}");
                 Assert.Equal((read is null ? 2 : 0, ""), (result.ExitCode, result.StandardError));
-                Assert.EndsWith(expected, result.StandardOutput, StringComparison.Ordinal);
+                Assert.Equal(expected, result.StandardOutput);
             });
         });
         Assert.InRange(malformed, 150, files.Count - 10);
@@ -171,7 +172,7 @@ public class MiddleEndTests
         {
             var (name, program) = programs[random.Next(programs.Length)];
             bool isElaborated = random.Next(3) > 0;
-            if ((isElaborated ? Elaborate(program) : program) is not { } original || Damage(MirFile.Write(original), random) is not { } damaged)
+            if ((isElaborated ? Elaborate(program) : program) is not { } original || Damage(MirFile.Write(original), random, alsoClasses: random.Next(4) == 0) is not { } damaged)
             {
                 continue;
             }
@@ -187,7 +188,7 @@ public class MiddleEndTests
     }
 
     /// <summary>Changes one or two numbers to ones that stand nearby, or that are close, until the file is one of a program.</summary>
-    private static MirProgram? Damage(string file, Random random)
+    private static MirProgram? Damage(string file, Random random, bool alsoClasses = false)
     {
         string[] lines = file.Split('\n');
         for (int attempt = 0; attempt < 50; attempt++)
@@ -195,7 +196,7 @@ public class MiddleEndTests
             string[] damaged = [.. lines];
             for (int i = random.Next(2); i >= 0; i--)
             {
-                int line = random.Next(lines.Length / 4, lines.Length - 1); // Classes come first, and every error in them ends the check.
+                int line = random.Next(alsoClasses ? 1 : lines.Length / 4, lines.Length - 1); // Classes come first, and every error in them ends the check.
                 damaged[line] = random.Next(3) switch
                 {
                     0 => lines[Math.Clamp(line + random.Next(-200, 200), 1, lines.Length - 2)],

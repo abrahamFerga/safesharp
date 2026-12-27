@@ -818,7 +818,7 @@ public static class MirVerifier
                     Expect(where, "buffer", MirType.Array(MirType.Byte), TypeOf(method, where, transfer.Buffer));
                     Expect(where, "start", MirType.Int32, TypeOf(method, where, transfer.Start, Use.Read));
                     Expect(where, "number of bytes", MirType.Int32, TypeOf(method, where, transfer.Count, Use.Read));
-                    if (!transfer.IsWrite && !IsMutable(method, transfer.Buffer))
+                    if (!transfer.IsWrite && IsLocal(method, transfer.Buffer.Root) && !IsMutable(method, transfer.Buffer))
                     {
                         Errors.Add($"{where}: reads into {transfer.Buffer}, which cannot be changed");
                     }

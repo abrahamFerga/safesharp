@@ -847,6 +847,21 @@ public class MirVerifierExtensionTests
             new MethodId(0));
     }
 
+    /// <summary>A review of 2026-12-27 found that such a buffer ended the verifier with an exception.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_transfer_needs_a_buffer_that_exists(bool isElement)
+    {
+        var buffer = new Place(new LocalId(99));
+        Check("unknown local _99", [MirType.Int32], Assign(1, new MirRvalue.Transfer(
+            MirOperand.ConstInt32(0),
+            isElement ? new Place(new LocalId(99), [new MirProjection.Index(new LocalId(1))]) : buffer.Referent(),
+            MirOperand.ConstInt32(0),
+            MirOperand.ConstInt32(0),
+            IsWrite: false)));
+    }
+
     private static void Expect(string? error, MirProgram program)
     {
         bool isValid = MirVerifier.TryVerify(program, out _, out var errors);
