@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_order_of_declarations",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 a2 3 a3 3\r\n2 b2 3 b3 3\r\n2 c2 3 c3 3\r\n2 d2 3 d3 3\r\n2 True\r\n",
+  "expectedReason": "whether a struct moves does not depend on the order of the declarations"
+}

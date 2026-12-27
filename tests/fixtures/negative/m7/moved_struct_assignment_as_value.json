@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_assignment_as_value",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 27,
+  "diagnosticConstruct": "the assignment of a 'Pair' as a value, because C# would copy the object in it; use a statement for each assignment",
+  "expectedReason": "the value would be a second struct with the same objects"
+}

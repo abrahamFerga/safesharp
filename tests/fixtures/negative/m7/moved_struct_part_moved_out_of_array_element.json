@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_part_moved_out_of_array_element",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 29,
+  "rustExpected": "reject",
+  "expectedReason": "the index can change before the object is put back"
+}

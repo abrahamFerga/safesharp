@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_moved_by_operator",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 31,
+  "rustExpected": "reject",
+  "expectedReason": "an operator takes its operands like every method"
+}

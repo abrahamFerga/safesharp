@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_conditional_moves",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 0 6 0\r\n1 1 7 -1\r\n2 4 10 0\r\n3 6 6 703\r\n4 8 14 704\r\n5 10 11 705\r\n6 12 12 706\r\nitem 3 item 4\r\n2 1\r\nitem 50 item 5\r\n3 3\r\n-6 True False\r\n-6 False False\r\n12 False True\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "each path frees what it did not move"
+}

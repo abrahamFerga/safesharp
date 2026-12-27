@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_with_resource",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "'File' as a part of an object, because a resource can only be in a variable of the method that closes it",
+  "expectedReason": "a resource can only be in a variable of the method that closes it"
+}

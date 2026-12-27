@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_constructors",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "- - - 5\r\n7 - - 0 6 - text 6 - - text 0\r\n- - - 0 - - - 0\r\n- 3 made 3\r\n11 3 made 3\r\n- - made 3\r\n- - - 0\r\n9 - - 10\r\n9 - - 10\r\n9 - - 10 | - - - 0 | 4\r\n- - - 8 | 3 - x 3 | 5\r\n- - - 0 | - - - 0 | 0\r\n",
+  "expectedReason": "fields that a constructor leaves out, object initializers, default, and assignment of one field after the other"
+}

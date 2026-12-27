@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_methods_that_lend",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 3 3 2 False\r\n305\r\n6\r\n3\r\n51\r\n3 3 51 305\r\nTrue True 2\r\n2\r\n",
+  "expectedReason": "a method or property of a struct that returns its object lends it"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_loops",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "15 l2345 5\r\n9 9\r\n115\r\n55\r\n69 6 l3456\r\n5 5\r\n7 6\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "moves in loops with break and continue"
+}

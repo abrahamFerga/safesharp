@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_readonly_methods",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "in c8x8True16888\r\ntemporary c5x0614\r\n808\r\nc8x9 24 9 3 fc1x0 sc2x0\r\nFalse 801\r\nopen c9x0 True 18 0 810\r\nown in c2x0True4022\r\n",
+  "expectedReason": "a readonly method or property uses the struct in its place"
+}

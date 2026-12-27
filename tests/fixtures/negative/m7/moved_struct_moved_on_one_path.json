@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_moved_on_one_path",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 28,
+  "rustExpected": "reject",
+  "expectedReason": "only one path leaves the struct in the variable"
+}

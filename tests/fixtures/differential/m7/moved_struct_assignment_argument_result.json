@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_assignment_argument_result",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 80,
+  "expectedOutput": "False -100 error 0\r\nFalse -100 mark 0\r\nTrue 11 \r\nFalse 11 mark 1\r\nTrue 22 \r\nFalse 22 mark 2\r\nFalse -97 error 3\r\nFalse -97 mark 3\r\nTrue 44 \r\nFalse 44 mark 4\r\n13244\r\n88 77\r\n88\r\n96 none\r\n80\r\n1 7 4\r\n7\r\n4 5000000000 True 0\r\n",
+  "expectedReason": "assignment, arguments and results move a struct with an object; also an operator, a readonly struct and a generic one"
+}

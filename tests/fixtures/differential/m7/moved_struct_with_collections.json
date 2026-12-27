@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_with_collections",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "a 1007 a0 a1 a2 a3\r\nb 1001 b0 b1 b2\r\na 1285 a0 a1 a2 more a3!\r\n4 2 -1 2\r\n3 True\r\na 1181 a0 a1 a2 more a3!\r\n5 a\r\nb 1001 b2\r\nc 0 a0 a1 a2 more a\r\nc 7\r\ncbc\r\n",
+  "expectedReason": "arrays, collections and strings in a struct move with it; strings are shared"
+}

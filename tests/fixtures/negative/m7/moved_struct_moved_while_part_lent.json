@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_moved_while_part_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 28,
+  "rustExpected": "reject",
+  "expectedReason": "the reference would refer to a struct that moved away"
+}

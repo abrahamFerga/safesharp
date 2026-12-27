@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_compound_assignment_as_value",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 28,
+  "diagnosticConstruct": "compound assignment 'Add' in this form; use 'a = a + b', which moves the struct",
+  "expectedReason": "the value would be a second struct with the same objects"
+}

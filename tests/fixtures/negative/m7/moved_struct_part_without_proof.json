@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_part_without_proof",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 27,
+  "expectedReason": "the object can be missing"
+}

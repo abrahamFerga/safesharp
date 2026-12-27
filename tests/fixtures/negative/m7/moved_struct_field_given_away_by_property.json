@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_field_given_away_by_property",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 14,
+  "expectedReason": "C# would copy the struct, and two structs would have the object; ref readonly lends it"
+}

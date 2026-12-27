@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_part_put_back_on_one_path",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 26,
+  "expectedReason": "the caller could see the missing part"
+}

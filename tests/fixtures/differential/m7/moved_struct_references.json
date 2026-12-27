@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_references",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2/b/1 1/a/1\r\n8/bxx/1 3/c/1\r\n3/c/1 none/-/101\r\n9/-/102\r\n9/-/102 8/bxx/1\r\n9/-/102 40/x/2\r\n9/-/102102\r\n78/-/102 40/x/2\r\n78/-/102 40/x/2\r\nFalse none/-/0\r\nTrue 0/made/1\r\nTrue 1/made/1\r\n1/made/1\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "ref, in and out, references to structs and to their parts, and exchanging two structs through references"
+}

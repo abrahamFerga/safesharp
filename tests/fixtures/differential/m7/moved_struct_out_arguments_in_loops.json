@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_out_arguments_in_loops",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "11 1\r\n33 3\r\ni0 0\r\ni1 1\r\ni2 2\r\ni3 i2\r\n22\r\n55\r\ni6 66\r\nnone True 0\r\n0\r\n22\r\n",
+  "expectedReason": "an out argument gives a moved struct its value again, in each round"
+}

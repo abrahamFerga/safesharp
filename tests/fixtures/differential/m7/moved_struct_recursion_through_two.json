@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_recursion_through_two",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "8078 13\r\nd5:1(d4:2(d3:3(d2:4(d1:5(.) d1:6(.))) d3:7(d2:8(d1:9(.) d1:10(.)))))\r\n8078 d5t:1(d4t:2(d3t:7(d2t:8(d1t:10(.) d1t:9(.))) d3t:3(d2t:4(d1t:6(.) d1t:5(.)))))\r\n6041 2037\r\n4 d5t:1(d3t:3(d2t:4(d1t:6(.) d1t:5(.))))\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "classes that contain themselves through two structs and a list"
+}
