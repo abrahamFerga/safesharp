@@ -58,9 +58,12 @@ internal sealed class ClassGroups
     /// <summary>The group of a recursive class, always in the same order.</summary>
     public ImmutableArray<MirClass> GroupOf(MirClass type) => _groups[type.Id];
 
+    /// <summary>The group that a struct stands between, or null if no way through the struct leads back to where it came from.</summary>
+    public ImmutableArray<MirClass>? GroupAround(MirClass type) => _between.TryGetValue(type.Id, out var group) ? group : null;
+
     /// <summary>
-    /// Whether a field is a struct that leads back to this group, so that the group must release the fields of the struct
-    /// itself. From any other struct, no way leads to the group.
+    /// Whether a field is a struct that leads back to this group, so that the objects of the group in it must go to its lists.
+    /// From any other struct, no way leads to the group.
     /// </summary>
     public bool LeadsBack(MirType field, ImmutableArray<MirClass> group) =>
         field.Kind == MirTypeKind.Struct && _between.TryGetValue(field.Class, out var own) && own[0] == group[0];
