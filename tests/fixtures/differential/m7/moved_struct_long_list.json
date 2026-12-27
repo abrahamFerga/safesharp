@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
-  "expectedOutput": "99999 99999\r\n9999933333\r\nTrue\r\n99999 99999 right\r\n99999\r\n",
+  "expectedOutput": "499 499\r\n249666\r\nTrue\r\n499 499 right\r\n499\r\n",
   "rustExpected": "accept",
-  "expectedReason": "a list through a struct with 100,000 nodes is built, consumed and freed without a deep stack"
+  "expectedReason": "lists through structs are built, consumed and freed as a whole, wherever they are"
 }

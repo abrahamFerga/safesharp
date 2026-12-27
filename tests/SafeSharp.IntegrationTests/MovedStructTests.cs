@@ -60,6 +60,24 @@ public class MovedStructTests
             : $"{managed.AllOutput}\nbut with cleared places {cleared.AllOutput}\n{clearing}";
     });
 
+    /// <summary>
+    /// The class contains itself only through a struct. Neither moving nor freeing a list may need stack in proportion to its length;
+    /// there is room for about 60 bytes per node here.
+    /// </summary>
+    [Fact]
+    public void Long_lists_through_structs_need_no_stack()
+    {
+        string program = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "differential", "m7", "moved_struct_long_list.cs"));
+        string longer = program.Replace("Count = 500;", "Count = 1000000;", StringComparison.Ordinal);
+        Assert.NotEqual(program, longer);
+        using var directory = new TempDirectory();
+
+        var result = DifferentialResult.Run(directory.Write("p.cs", longer));
+
+        Assert.StartsWith("exit 0, output '999999 999999", result.Managed, StringComparison.Ordinal);
+        Assert.Equal(new DifferentialResult(result.Managed, result.Managed, result.Managed), result);
+    }
+
     private static ProcessResult? Managed(TempDirectory directory, string source, out string? failure)
     {
         string assembly = directory.PathOf("managed.dll");

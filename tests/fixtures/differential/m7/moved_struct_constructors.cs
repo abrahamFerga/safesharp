@@ -17,7 +17,7 @@ struct Data
     // C# gives the other fields their default values.
     public Data(int number) { Number = number; }
 
-    public Data(Node? node) { Node = node; if (node == null) { Text = "none"; } }
+    public Data(Node? node) { Node = node; if (Node == null) { Text = "none"; } }
 
     public Data(string text, bool full)
     {

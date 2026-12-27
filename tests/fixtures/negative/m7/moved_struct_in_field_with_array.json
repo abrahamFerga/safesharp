@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 11,
-  "diagnosticConstruct": "type 'Slot[]?'; only a class, a string, an array or a type parameter without a constraint can be nullable",
+  "diagnosticConstruct": "type 'Slot[]?'; only a class, a string, an array or a type parameter without a constraint can be nullable, because 'Slot' is a struct with an object or array; it can only be a variable, a parameter, a result or a field, so use a class here",
   "expectedReason": "not in the first step"
 }

@@ -1,6 +1,6 @@
 using System;
 
-// A class that contains itself only through a struct. Neither building nor freeing the list may need a deep stack.
+// MovedStructTests runs this program with much longer lists, too. A class that contains itself only through a struct. Neither building nor freeing the list may need a deep stack.
 struct Link
 {
     public Node? Node;
@@ -55,7 +55,7 @@ static class Program
 
     static int Main()
     {
-        const int Count = 100000;
+        const int Count = 500;
         var list = Build(Count);
         Console.WriteLine($"{list.Weight} {list.Node!.Value}");
         Console.WriteLine(Consume(list));

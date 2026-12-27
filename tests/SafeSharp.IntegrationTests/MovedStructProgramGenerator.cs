@@ -283,6 +283,11 @@ internal sealed class MovedStructProgramGenerator(int seed, bool clearsMovedPlac
         Block(28, 3, []);
         _hasShelf = false;
         ShowAll();
+        foreach (string path in _moved.Where(m => IsPart(m, "shelf")).ToArray())
+        {
+            Line($"{path} = {New(AllPlaces().First(p => p.Path == path).Type)};");
+        }
+
         Line("Console.WriteLine($\"{n % 1000} {shelf.Fixed()}\");");
         _code.Append("        return 0;\n    }\n");
         Reset();
@@ -456,7 +461,8 @@ internal sealed class MovedStructProgramGenerator(int seed, bool clearsMovedPlac
                 continue;
             }
 
-            var place = modifier == "in " ? FindPlace(t => t == type, _variables.Concat(_readOnly.Where(r => !r.Path.Contains("Property", StringComparison.Ordinal)))) : FindPlace(t => t == type, modifier == "out " ? _variables.Where(v => v.Path[0] == 'v') : _variables);
+            // An out argument is a whole variable.
+            var place = modifier == "in " ? FindPlace(t => t == type, _variables.Concat(_readOnly.Where(r => !r.Path.Contains("Property", StringComparison.Ordinal)))) : modifier == "ref " ? FindPlace(t => t == type) : FindVariable(type);
             if (place is not { } found)
             {
                 _lent.RemoveRange(lent, _lent.Count - lent);
@@ -732,14 +738,14 @@ internal sealed class MovedStructProgramGenerator(int seed, bool clearsMovedPlac
                 case 3 when IsStruct(type):
                     var parts = _fields[type[1] - '0'].Where(f => (IsStruct(f.Type) || Owners.Contains(f.Type)) && _random.Next(2) == 0).ToArray();
                     return $"new {type} {{ {string.Concat(parts.Select(f => $"{f.Name} = {Value(f.Type)}, "))}Number = {Number()} }}";
-                case 4 when FindPlace(t => t == type) is { } first:
-                    // Each of the two is moved on one path.
+                case 4 when FindPlace(t => t == type, Owned()) is { } first:
+                    // Each of the two is moved on one path. Behind a reference, only a statement can do that.
                     string condition = Condition();
                     var before = _moved.ToHashSet();
                     Move(first.Path);
                     var after = _moved;
                     _moved = before;
-                    string other = FindPlace(t => t == type) is { } second ? second.Path : "";
+                    string other = FindPlace(t => t == type, Owned()) is { } second ? second.Path : "";
                     if (other != "")
                     {
                         Move(other);
@@ -794,12 +800,21 @@ internal sealed class MovedStructProgramGenerator(int seed, bool clearsMovedPlac
         return places.Length == 0 ? null : Pick(places);
     }
 
+    private (string Type, string Path)? FindVariable(string type)
+    {
+        var variables = _variables.Where(v => v.Type == type && v.Path[0] == 'v' && IsUsable(v.Path) && !_lent.Any(l => Overlap(l, v.Path))).ToArray();
+        return variables.Length == 0 ? null : Pick(variables);
+    }
+
     private IEnumerable<(string Type, string Path)> AllPlaces() => Places(_variables);
 
     private IEnumerable<(string Type, string Path)> Places(IEnumerable<(string Type, string Path)> roots) =>
         roots.SelectMany(r => IsStruct(r.Type) ? Places(_fields[r.Type[1] - '0'].Select(f => (f.Type, $"{r.Path}.{f.Name}"))).Prepend(r) : [r]);
 
     private bool IsUsable(string path) => !_moved.Any(m => Overlap(m, path));
+
+    /// <summary>Variables that belong to the method: not a field of <c>this</c>, and no reference.</summary>
+    private IEnumerable<(string Type, string Path)> Owned() => _variables.Where(v => v.Path[0] is 'v' or 's' || (v.Path[0] == 'p' && !_references.Contains(v.Path)));
 
     private static bool Overlap(string a, string b) => IsPart(a, b) || IsPart(b, a);
 
