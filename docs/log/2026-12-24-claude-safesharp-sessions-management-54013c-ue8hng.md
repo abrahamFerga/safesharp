@@ -322,6 +322,8 @@ An independent review found no leak, double free or null in a `string`, but:
 2. Since WP-15, a variable of type `Option<T>` or `Result<T, E>` could be read before it had a value. C# only warns, from warning level 5, and in a loop .NET keeps the value of the last round while the native program had none, so the results differed. Corrected: CS8880 to CS8887 are errors, also under `#pragma warning disable`. Other warnings of level 5 are now shown as well.
 3. The message for `union U(Ok<string>, int);` now says what is missing. The one for `IWork<Ok<string>>` still names the interface instead of its type argument.
 
+The reviewer checked the corrections and found nothing new: every program that had crashed is SS212, and no way was found to read an option or a result without a value. For 1,060 of 1,392 fixtures, warning level 5 adds nothing but the intended errors; the time limit ended that comparison.
+
 Results on Linux with these corrections: 1,500 of 1,500 unit tests; 2,694 integration tests passed, none failed, 71 skipped, most of them for Windows only.
 
 ## Questions for the owner
