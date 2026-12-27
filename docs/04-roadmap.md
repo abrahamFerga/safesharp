@@ -82,8 +82,8 @@ Steps:
 3. After M8: collections of objects and strings, and `StringBuilder`. This also needs arrays of owners and strings that are created at run time. M8 decides how `people[0]` gives access to an object without moving it. Four parts, each with an ADR first:
    1. Arrays of objects, `Node?[]`: implemented and reviewed; the findings of the review, and of a second review of the corrections, are corrected, see docs/STATUS.md. [ADR-0026](decisions/ADR-0026-arrays-of-owners.md) has the rules.
    2. Owners as type arguments, for `List<T>` and the other collections of objects: the library for any `T`, reading an element lends it, and `T?`; also `out` for objects, and collections and arrays as elements. Implemented and reviewed (WP-11 in docs/DIRECTION.md), see docs/log/2026-12-23-claude-amazing-thompson-g1kxn9.md. [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules and the members.
-   3. Strings that are created at run time, and `StringBuilder`. Designed and accepted (ADR-0029), not implemented: [ADR-0027](decisions/ADR-0027-runtime-strings.md) has the rules, the tests and the order of implementation, and what the next part needs from them. WP-12 in docs/DIRECTION.md.
-   4. Collections of strings. ADR-0033 first; WP-13 in docs/DIRECTION.md.
+   3. Strings that are created at run time, and `StringBuilder`. Implemented and reviewed: [ADR-0027](decisions/ADR-0027-runtime-strings.md) has the rules, the tests and the order of implementation, and what the next part needs from them. WP-12 in docs/DIRECTION.md.
+   4. Collections of strings: implemented and reviewed, [ADR-0033](decisions/ADR-0033-collections-of-strings.md).
 
 Gate: an ADR before the implementation. Every supported member has differential tests, and random sequences of operations give the same output on .NET, at O0, at O3 and with the checked heap. Programs that use unsupported members are rejected for that reason.
 

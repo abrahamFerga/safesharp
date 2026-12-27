@@ -27,12 +27,12 @@ A variable or a second method helps in most cases.
 - Changing a collection inside its own loop is always rejected; .NET throws only for some changes.
 - Each `Console.Write` is one system call, as on .NET. A program that writes much should build its text first.
 - Servers listen only on 127.0.0.1, and a program cannot connect to others ([ADR-0037](decisions/ADR-0037-sockets.md)).
-- Threads can wait for each other for ever. The compiler excludes data races and a `Change` that waits for itself, not deadlocks ([ADR-0038](decisions/ADR-0038-threads.md)).
+- Threads can wait for each other for ever. The rules of the compiler are designed to exclude data races and a `Change` that waits for itself, not deadlocks; the locks are trusted code ([ADR-0038](decisions/ADR-0038-threads.md)).
 - Results and options with objects cannot be in structs, arrays or collections, and generic code cannot have a `Result<T, E>` whose `T` can be an object ([ADR-0030](decisions/ADR-0030-kinds.md), section 9). Unions hold objects of classes and structs with objects, but no arrays, collections or other unions as such. `if (u is Good g && g.K > 3) return g.Value;` takes the union also if the second test fails: test with one pattern and take with a second one inside ([ADR-0030](decisions/ADR-0030-kinds.md), section 8).
 - Checking a `switch` over a union with 200 cases takes up to a minute. The C# compiler alone takes a third of that.
 
 ## Compiler
-- **Targets:** Windows x64, and Linux x64 with glibc 2.34 or later. Other hosts are refused (SS300).
+- **Targets:** Windows x64, and Debian or Ubuntu on x64 with glibc 2.34 or later. Other hosts are refused (SS300).
 - **Time and memory:** `build --opt 3` takes minutes for a method that creates more than about a thousand strings, and ends with SS300 for several thousand. Many early returns while many owners live make large code ([ADR-0005](decisions/ADR-0005-ownership.md)). Types that grow without end can use up the memory of the compiler ([ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md)). A method that lends is compiled twice. Hundreds of classes that can all contain each other make code that grows with the square of their number ([ADR-0014](decisions/ADR-0014-nullable-owners.md)), and `--opt 3` ends with SS300 at about 800.
 - **The output path** (`-o`) must be a regular file or not exist. The compiler trusts the person who runs it: a path that someone else changes at the same moment is not detected, some special files of Windows are not recognized, and a link to a file is replaced by the output.
 - **Input:** a FIFO whose name ends in `.cs` makes the compiler wait.

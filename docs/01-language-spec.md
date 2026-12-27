@@ -1,4 +1,4 @@
-# 01 — Language specification (draft 0.2)
+# 01 — Language specification (for v0.1)
 
 ## 1. Product vision and contract
 SafeSharp is a systems programming language written using valid C# syntax, not a replacement for .NET. A developer can use ordinary C# IDEs, build/run/test identical accepted sources on .NET, and compile them independently to native machine code. Native runtime has no CLR, JIT, tracing GC, managed object system or dynamic assembly loader. Compiler itself runs on .NET and is written in C#.
@@ -148,10 +148,10 @@ Freeing a structure of any size and shape needs no stack.
 - `is`, `case` and the arms of a `switch` expression take constants, `<` `<=` `>` `>=`, `not`, `and`, `or` and `_` for integers, `char`, `bool` and enums; constants, `null`, `not`, `and` and `or` for strings; and case types, also with a new variable (`Cat c`), for unions. A variable can only be declared by a whole pattern, or a whole pattern after `not`. Other patterns, and `when`, are rejected (SS100).
 - The arms of a `switch` expression give values that are copied, and must cover every value (SS213). C# only warns there. An enum always needs `_`.
 - `union Pet(Cat, Dog);`, generic or not, with methods, properties with bodies, indexers and operators. The case types are numbers, `bool`, `char`, enums structs, and [classes](#structs-unions-and-results-with-objects). A string needs a struct around it ([ADR-0030](decisions/ADR-0030-kinds.md)).
-- A union is a value. It can be a variable, a parameter, a result, or a field or automatic property of a class with an initializer. It cannot be in a struct, an array or a collection, or be a type argument.
+- A union of values is a value; one with objects [moves](#structs-unions-and-results-with-objects). It can be a variable, a parameter, a result, or a field or automatic property of a class with an initializer. It cannot be in a struct, an array or a collection, or be a type argument.
 - No union is empty: `default` and `new Pet()` are rejected. For `Result<T, E>` and `Option<T>`, C# only warns about a variable or an `out` parameter without a value (CS8880 to CS8887, from warning level 5); here these are errors.
 - `Value`, `ToString` and `Equals` of a union are rejected, because they show an `object`.
-- `using SafeSharp;` gives `Result<T, E>` with the cases `Ok<T>` and `Err<E>`, and `Option<T>` with `Some<T>` and `None`, for values and strings, such as `Result<int, string>` ([ADR-0028](decisions/ADR-0028-error-handling.md)). They have `IsOk`, `IsErr`, `Unwrap()` and `UnwrapErr()`, and `IsSome`, `IsNone` and `Unwrap()`. On .NET, the program references `SafeSharp.Core.dll`.
+- `using SafeSharp;` gives `Result<T, E>` with the cases `Ok<T>` and `Err<E>`, and `Option<T>` with `Some<T>` and `None`, for values, strings and [objects](#structs-unions-and-results-with-objects), such as `Result<int, string>` ([ADR-0028](decisions/ADR-0028-error-handling.md)). They have `IsOk`, `IsErr`, `Unwrap()` and `UnwrapErr()`, and `IsSome`, `IsNone` and `Unwrap()`. On .NET, the program references `SafeSharp.Core.dll`.
 
 ### Interfaces as constraints
 [ADR-0034](decisions/ADR-0034-interfaces.md) has the rules and the reasons.
@@ -399,6 +399,6 @@ Memory safety requires bounds, null/proven initialization, arithmetic/allocation
 ## 6. Deferred features and rationale
 Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values, destructors, patterns other than those of ADR-0039 and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): other generic constraints, unions with owners, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, resources that programs declare, static interface methods, FFI through verified/trusted boundary, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): other generic constraints, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, resources that programs declare, static interface methods, FFI through verified/trusted boundary, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.

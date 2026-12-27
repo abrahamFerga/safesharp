@@ -53,13 +53,13 @@ Text outside ASCII passes through unchanged. The input and the output are UTF-8 
 - **`in` for parameters** with objects that a method only reads: without it, the call would take the object.
 
 ## Members of .NET that it uses
-| Member | Where it is planned |
+| Member | Where it was decided |
 | --- | --- |
 | `Console.WriteLine(string)`, also with an interpolated string | exists (ADR-0011) |
 | `List<T>` of objects: constructor, `Add`, `Count`, indexer | exists (ADR-0021, ADR-0023) |
 | `string.Length`, indexer | exists |
-| `string.Substring(int)`, `string.Substring(int, int)` | ADR-0027, WP-12 |
-| `StringBuilder()`, `Length` (read), `Append(string?)`, `Append(char)`, `Append(char, int)`, `AppendLine()`, `ToString()` | ADR-0027, WP-12 |
-| `Console.ReadLine()` | WP-13 (ADR-0033, section 1; accepted since 2026-12-24) |
+| `string.Substring(int)`, `string.Substring(int, int)` | ADR-0027 |
+| `StringBuilder()`, `Length` (read), `Append(string?)`, `Append(char)`, `Append(char, int)`, `AppendLine()`, `ToString()` | ADR-0027 |
+| `Console.ReadLine()` | ADR-0033, section 1 |
 
 `Console.ReadLine` is the only member that this program adds to what accepted ADRs already list. It needs no further member of `string`.
