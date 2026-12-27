@@ -44,12 +44,13 @@ internal static class SubsetTypes
         } && HasSupportedInterfaces(type) && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
 
     /// <summary>
-    /// A struct with an object or array in a field, at any depth, see ADR-0030. It moves as an object does, and it is zero before it has a
-    /// value. It is not a part of an array or collection, and no type argument.
+    /// A struct with an object or array in a field, at any depth, or a union with one in a case, see ADR-0030. It moves as an object does.
+    /// A struct is zero before it has a value, and a union has no value to start with. It is not a part of an array or collection, and no
+    /// type argument.
     /// </summary>
-    public static bool IsMovedStruct(ITypeSymbol? type) => IsStruct(type) && HasObjects((INamedTypeSymbol)type!);
+    public static bool IsMovedStruct(ITypeSymbol? type) => (IsStruct(type) || IsUnion(type)) && HasObjects((INamedTypeSymbol)type!);
 
-    /// <summary>What <see cref="HasObjects"/> found, by the definition of the struct.</summary>
+    /// <summary>What <see cref="HasObjects"/> found, by the definition of the struct or union.</summary>
     private static readonly ConditionalWeakTable<INamedTypeSymbol, object> StructsWithObjects = [];
 
     /// <summary>
@@ -72,9 +73,9 @@ internal static class SubsetTypes
                     continue;
                 }
 
-                foreach (var field in InstanceFields(next).Select(f => f.Type).Where(t => !IsScalar(t) && !IsString(t) && t is not ITypeParameterSymbol))
+                foreach (var part in PartsOf(next).Where(t => !IsScalar(t) && !IsString(t) && t is not ITypeParameterSymbol))
                 {
-                    if (field is not INamedTypeSymbol { TypeKind: TypeKind.Struct } inner)
+                    if (part is not INamedTypeSymbol { TypeKind: TypeKind.Struct } inner)
                     {
                         return true;
                     }
@@ -87,7 +88,16 @@ internal static class SubsetTypes
         }
     }
 
-    /// <summary>What to add to a message about a type that is not supported because of a moved struct in it, or nothing.</summary>
+    /// <summary>The types of everything that a struct, a union or an object directly contains.</summary>
+    public static IEnumerable<ITypeSymbol> PartsOf(INamedTypeSymbol type) => type.IsUnion ? CasesOf(type) : InstanceFields(type).Select(f => f.Type);
+
+    /// <summary>
+    /// Whether an object of a type can be the value of a union. Of a case with <c>?</c>, Roslyn gives the type without it, so the
+    /// declaration must be checked as well.
+    /// </summary>
+    public static bool IsObjectCase(ITypeSymbol? type) => IsClassOfProgram(type) && type!.NullableAnnotation != NullableAnnotation.Annotated;
+
+    /// <summary>What to add to a message about a type that is not supported because of a moved struct or union in it, or nothing.</summary>
     public static string ReasonOf(ITypeSymbol? type)
     {
         var pending = new Stack<ITypeSymbol?>([type]);
@@ -95,7 +105,7 @@ internal static class SubsetTypes
         {
             if (IsMovedStruct(next))
             {
-                return $", because '{next!.Name}' is a struct with an object or array; it can only be a variable, a parameter, a result or a field, so use a class here";
+                return $", because '{next!.Name}' is a {(IsUnion(next) ? "union" : "struct")} with an object or array; it can only be a variable, a parameter, a result or a field{(IsUnion(next) ? $" of a class, so use a class with a field of type '{next.Name}' here" : ", so use a class here")}";
             }
 
             foreach (var part in next is IArrayTypeSymbol array ? [array.ElementType] : (next as INamedTypeSymbol)?.TypeArguments ?? [])
@@ -117,8 +127,8 @@ internal static class SubsetTypes
             && pair.TypeArguments.All(a => IsString(a) || HasDefault(a));
 
     /// <summary>
-    /// A union of the program or the library, see ADR-0020. It is copied like a struct, but it has no value to start with. So it can be neither a
-    /// type argument nor a part of an array or struct.
+    /// A union of the program or the library, see ADR-0020. It is copied or moved like a struct, see <see cref="IsMovedStruct"/>, but it has
+    /// no value to start with. So it can be neither a type argument nor a part of an array or struct.
     /// </summary>
     public static bool IsUnion(ITypeSymbol? type) =>
         type is INamedTypeSymbol { IsUnion: true, IsRecord: false, IsRefLikeType: false, IsFileLocal: false, ContainingType: null, AllInterfaces: [{ Name: "IUnion" }] } union
@@ -421,12 +431,12 @@ internal static class SubsetTypes
     public static bool IsLibraryParameter(ITypeSymbol? type) => IsOwnerParameter(type) && StandardLibrary.IsDeclaredIn(type!);
 
     /// <summary>Whether an assignment copies a value or shares its strings, and leaves the original as it is.</summary>
-    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type) || IsUnion(type) || IsLibraryStructWithText(type);
+    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type) || (IsUnion(type) && !IsMovedStruct(type)) || IsLibraryStructWithText(type);
 
     /// <summary>A type of by-value variables, return values and expressions.</summary>
     public static bool IsValue(ITypeSymbol? type) => IsCopy(type) || IsMoved(type);
 
-    /// <summary>Whether an assignment moves a value: an object, an array, or a struct with one.</summary>
+    /// <summary>Whether an assignment moves a value: an object, an array, or a struct or union with one.</summary>
     public static bool IsMoved(ITypeSymbol? type) => IsOwner(type) || IsMovedStruct(type);
 
     /// <summary>The field behind a property without accessor bodies, or null.</summary>

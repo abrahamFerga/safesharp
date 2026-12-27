@@ -282,10 +282,6 @@ public class MovedStructFrontendTests
     public void Cannot_be_a_part_of_an_array_or_a_type_argument(string body, string message = "'S' is a struct with an object or array") =>
         AssertError("sealed class Box<T> { public int X; } struct Work : SafeSharp.IWork<int> { public Node? N; public void Run(int thread, in int shared) { } } " + InMain(body), "SS100", message, "use a class here");
 
-    [Fact]
-    public void Cannot_be_a_case_of_a_union() => AssertError(
-        "union U(S, int); " + InMain("return 0;"), "SS100", "without an object or array");
-
     [Theory]
     [InlineData("S s = default; string t = $\"{s}\"; return 0;", "SS100", "use its fields")]
     [InlineData("S s = default; string t = \"\" + s; return 0;", "SS100", "use its fields")]

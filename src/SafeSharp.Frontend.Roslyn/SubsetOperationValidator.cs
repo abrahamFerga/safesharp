@@ -104,24 +104,34 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         }
     }
 
-    /// <summary>A value of a case type is copied, and it is not a union itself, see ADR-0020.</summary>
+    /// <summary>A case is a value with a default, a struct with an object, or an object, and not a union itself, see ADR-0020 and ADR-0030.</summary>
     private void ValidateCases(UnionDeclarationSyntax syntax, INamedTypeSymbol type)
     {
         var cases = type.UnionCaseTypes;
         for (int i = 0; i < cases.Length; i++)
         {
-            if (!SubsetTypes.HasDefault(cases[i]))
+            var parameter = syntax.ParameterList!.Parameters[i];
+            bool isSupported = SubsetTypes.HasDefault(cases[i])
+                || (SubsetTypes.IsMovedStruct(cases[i]) && !SubsetTypes.IsUnion(cases[i]))
+                || (SubsetTypes.IsObjectCase(cases[i]) && parameter.Type is not NullableTypeSyntax);
+            if (!isSupported && !SubsetTypes.HasUnsupportedParameter(cases[i]))
             {
-                if (!SubsetTypes.HasUnsupportedParameter(cases[i]))
-                {
-                    Unsupported(
-                        $"case type '{cases[i].ToDisplayString()}' of a union; it must be a number, bool, char, enum or struct{(SubsetTypes.IsLibraryStructWithText(cases[i]) ? " that has a value to start with" : SubsetTypes.IsMovedStruct(cases[i]) ? " without an object or array; use a class or struct with both parts instead of the union" : "")}",
-                        syntax.ParameterList!.Parameters[i].GetLocation());
-                }
+                Unsupported(
+                    $"case type '{parameter.Type}' of a union; it must be a number, bool, char, enum, struct or a sealed class of the program without '?'{WayOut(cases[i])}",
+                    parameter.GetLocation());
             }
         }
 
         CheckLimit($"union '{type.Name}'", cases.Length + 1, MaxFields, "case types", syntax.Identifier);
+
+        // Each of them works only for the types that it is for.
+        static string WayOut(ITypeSymbol type) =>
+            SubsetTypes.IsLibraryStructWithText(type) ? "; this struct has no value to start with"
+            : SubsetTypes.IsString(type) || SubsetTypes.IsArray(type) || SubsetTypes.LacksQuestionMark(type) || IsCollection(type) ? "; put it into a struct, in a field with '?'"
+            : SubsetTypes.IsObjectCase(type) ? "; null would make an empty union, so add a case of its own for 'nothing'"
+            : "";
+
+        static bool IsCollection(ITypeSymbol type) => SubsetTypes.IsOwnerClass(type) && !SubsetTypes.IsClassOfProgram(type) && !IsForbiddenInStruct(type);
     }
 
     /// <summary>Checks a method, constructor or accessor, except for its body.</summary>
@@ -332,8 +342,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             ? $"'{member.Name}' of type '{type.ToDisplayString()}' in a struct; use a class for '{member.ContainingType.Name}'"
             : null;
 
-    /// <summary>A union has no value to start with. An initializer comes before all code that could read the field.</summary>
-    private static string? RejectUnion(ISymbol member, ITypeSymbol type) => SubsetTypes.IsUnion(type) && SubsetTypes.InitializerOf(member) is null
+    /// <summary>
+    /// A union has no value to start with. An initializer comes before all code that could read the field. Only a union with an object needs
+    /// none, because the analysis of what is moved finds a constructor that reads or leaves the field without a value.
+    /// </summary>
+    private static string? RejectUnion(ISymbol member, ITypeSymbol type) => SubsetTypes.IsUnion(type) && !SubsetTypes.IsMovedStruct(type) && SubsetTypes.InitializerOf(member) is null
         ? $"'{member.Name}' without an initializer; it would start as an empty union, so give it a value in its declaration"
         : null;
 
@@ -440,7 +453,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return null;
 
             case IDefaultValueOperation:
-                return SubsetTypes.HasDefault(operation.Type) || SubsetTypes.IsMovedStruct(operation.Type) || SubsetTypes.IsOwnerParameter(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
+                return SubsetTypes.HasDefault(operation.Type) || (SubsetTypes.IsMovedStruct(operation.Type) && !SubsetTypes.IsUnion(operation.Type)) || SubsetTypes.IsOwnerParameter(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
 
             case IObjectCreationOperation creation when SubsetTypes.IsUnion(creation.Type):
                 return creation is { Arguments: [_], Initializer: null } ? null : "an empty union; give it a value of one of its case types";
@@ -488,7 +501,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case ICompoundAssignmentOperation or IBinaryOperation when TextOperands.Find(operation) is { } operands:
                 return operands.FirstOrDefault(o => !IsText(o)) is { } other
-                    ? $"a value of type '{other.Type?.ToDisplayString() ?? "null"}' as an operand of '+' for strings{(SubsetTypes.IsMovedStruct(other.Type) ? "; use its fields" : "")}"
+                    ? $"a value of type '{other.Type?.ToDisplayString() ?? "null"}' as an operand of '+' for strings{UseOfFields(other.Type)}"
                     : null;
 
             case ICompoundAssignmentOperation assignment:
@@ -499,7 +512,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                         ? SubsetTypes.IsOperator(method) && SubsetTypes.IsCopy(assignment.Target.Type)
                         : AreOperands(assignment.OperatorKind, assignment.Target.Type, assignment.Value.Type, isCompound: true))
                         ? null
-                        : $"compound assignment '{assignment.OperatorKind}' in this form{(SubsetTypes.IsMovedStruct(assignment.Target.Type) ? "; use 'a = a + b', which moves the struct" : "")}";
+                        : $"compound assignment '{assignment.OperatorKind}' in this form{(SubsetTypes.IsMovedStruct(assignment.Target.Type) ? $"; use 'a = a + b', which moves the {(SubsetTypes.IsUnion(assignment.Target.Type) ? "union" : "struct")}" : "")}";
 
             case IIncrementOrDecrementOperation increment:
                 return increment is { IsChecked: false, IsLifted: false, OperatorMethod: null } && SubsetTypes.IsNumeric(increment.Target.Type)
@@ -580,7 +593,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IInterpolationOperation interpolation:
                 return interpolation is { Alignment: null, FormatString: null } && IsText(interpolation.Expression)
                     ? null
-                    : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string{(SubsetTypes.IsMovedStruct(interpolation.Expression.Type) ? "; use its fields" : "")}";
+                    : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string{UseOfFields(interpolation.Expression.Type)}";
 
             case IExpressionStatementOperation { Operation: IDeconstructionAssignmentOperation }:
                 return "deconstruction into several variables";
@@ -660,6 +673,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
         return null;
     }
+
+    private static string UseOfFields(ITypeSymbol? type) => SubsetTypes.IsMovedStruct(type) && !SubsetTypes.IsUnion(type) ? "; use its fields" : "";
 
     /// <summary>Null is an empty text there, whatever its type is.</summary>
     private static bool IsText(IOperation operand) => PlatformMethods.CanBeText(operand.Type) || NullTest.IsNull(operand);
