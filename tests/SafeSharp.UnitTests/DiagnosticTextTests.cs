@@ -12,6 +12,7 @@ public class DiagnosticTextTests
         sealed class L {
         private Node? _head; private Ends _ends; public Node? Head { get; set; } public Ends Both { get; set; }
         static int Eat(Node? n) => 0;
+        public Node? Lend() => _head;
         public int F() { BODY }
         }
         static class Program { static int Main() => new L().F(); }
@@ -32,7 +33,8 @@ public class DiagnosticTextTests
     [InlineData("var n = Head; return n == null ? 0 : n.V;", $"'this.Head' {Moved}")]
     [InlineData("var n = _head; while (n != null) { n = n.Back; } return 0;", $"'this._head' {Moved}")]
     [InlineData("var n = _head; n = new Node(); return n.V;", $"'this._head' {Moved}")]
-    [InlineData("return Eat(_head);", $"'this._head' {Moved}")]
+    [InlineData("return Eat(_head);", $"'this._head' {Moved}; if 'Eat' only reads it, let it take it with 'in'")]
+    [InlineData("return Eat(Head);", $"'this.Head' {Moved}; if 'Eat' only reads it, let it take it with 'in' and make 'Head' a field, because C# has no 'in' for a property")]
     public void Suggests_a_reference_for_a_field_that_is_only_read(string body, string expected) =>
         Assert.Equal([$"SS210 {expected}"], Errors(List.Replace("BODY", body, StringComparison.Ordinal)));
 
@@ -41,6 +43,8 @@ public class DiagnosticTextTests
     [InlineData("ref readonly Node? n = ref this._head; return n == null ? 0 : n.V;")]
     [InlineData("ref readonly Node? n = ref _head!.Next; return n == null ? 0 : n.V;")]
     [InlineData("ref readonly Node? n = ref Head!.Next; return n == null ? 0 : n.V;")]
+    [InlineData("var c = new L(); ref L l = ref c; ref readonly Node? n = ref l._head; return n == null ? 0 : n.V;")]
+    [InlineData("ref readonly Node? n = ref Lend()!.Next; return n == null ? 0 : n.V;")]
     [InlineData("ref readonly Node? n = ref _ends.First; return n == null ? 0 : n.V;")]
     public void The_suggested_reference_is_accepted(string body) =>
         Assert.Empty(Errors(List.Replace("BODY", body, StringComparison.Ordinal)));
@@ -105,15 +109,15 @@ public class DiagnosticTextTests
     [InlineData("e = 1 + e;", "binary operator 'Add' in this form")]
     [InlineData("int d = e - E.A;", "binary operator 'Subtract' in this form")]
     public void Says_what_to_do_instead_of_adding_to_an_enum(string body, string expected) =>
-        Assert.Equal([$"SS100 not supported: {expected}{OfEnum}"], Errors(Main(body)));
+        Assert.Equal([$"SS100 not supported: {expected}{OfEnum}"], Errors(InMain(body)));
 
     [Theory]
     [InlineData("e |= E.B; e = e & E.B; bool b = e < E.B; e = (E)((byte)e + 1);")]
-    public void The_operations_named_for_enums_are_accepted(string body) => Assert.Empty(Errors(Main(body)));
+    public void The_operations_named_for_enums_are_accepted(string body) => Assert.Empty(Errors(InMain(body)));
 
-    private const string Raw = "a raw string literal; write \"...\" with escape sequences, or @\"...\"";
+    private const string Raw = "a raw string literal; write \"...\" or @\"...\"";
 
-    private const string RawParts = "a raw interpolated string; write $\"...\" with escape sequences, or $@\"...\"";
+    private const string RawParts = "a raw interpolated string; write $\"...\" or $@\"...\"";
 
     private const string Delegates = "; there are no delegates, so write a method or a loop";
 
@@ -131,12 +135,66 @@ public class DiagnosticTextTests
     [InlineData("Func<int> f = () => 1;", "a lambda expression" + Delegates)]
     [InlineData("Func<int> f = delegate { return 1; };", "an anonymous method" + Delegates)]
     public void Names_what_is_not_supported(string body, params string[] expected) =>
-        Assert.Equal(expected.Select(e => $"SS100 not supported: {e}"), Errors(Main(body)));
+        Assert.Equal(expected.Select(e => $"SS100 not supported: {e}"), Errors(InMain(body)));
 
     [Fact]
     public void Names_LINQ_for_a_method_that_is_called_on_its_class() => Assert.Equal(
         ["SS206 'System.Linq.Enumerable.Range(int, int)' is not one of the members of the .NET library that SafeSharp supports; LINQ is not supported, so write a loop"],
-        Errors(Main("var v = Enumerable.Range(1, 2);")));
+        Errors(InMain("var v = Enumerable.Range(1, 2);")));
+
+    private const string ToKeep = "; to keep it, let the method take it with 'in' or 'ref'";
+
+    [Theory]
+    [InlineData("P.Eat(n); return n.V;", "SS200", ToKeep)]
+    [InlineData("if (n.V > 0) { P.Eat(n); } return n.V;", "SS204", ToKeep)]
+    // Nobody can change how these take their argument.
+    [InlineData("l.Add(n); return n.V;", "SS200", "")]
+    [InlineData("var c = new Box(n); return n.V;", "SS200", "")]
+    [InlineData("var m = n; return n.V;", "SS200", "")]
+    public void Suggests_to_lend_what_a_method_of_the_program_takes(string body, string code, string advice)
+    {
+        string error = Assert.Single(Errors(Passing(body)));
+
+        Assert.StartsWith(code, error, StringComparison.Ordinal);
+        Assert.Matches($@"moved at line \d+, column \d+{System.Text.RegularExpressions.Regex.Escape(advice)}$", error);
+    }
+
+    private const string FromList = "cannot be given away, because its object stays in the List; use it here, or keep the objects in an array such as 'Node?[]', a Stack or Queue to take them out";
+
+    [Theory]
+    [InlineData("return P.Eat(b.Field);", "'b.Field' cannot be moved, because the place that owns the object would be left without one; if 'Eat' only reads it, let it take it with 'in', or declare the place as nullable")]
+    [InlineData("return P.Eat(b.Get);", "'b.Get' cannot be moved, because the place that owns the object would be left without one; if 'Eat' only reads it, let it take it with 'in' and make 'Get' a field, because C# has no 'in' for a property")]
+    [InlineData("return P.Eat(b.Lent);", "'b.Lent' cannot be given away, because its object is only lent to this method; use it here, or put it into a variable and pass that on with 'in'")]
+    [InlineData("return P.Eat(l[0]);", $"'l[0]' {FromList}; if 'Eat' only reads it, let it take it with 'in', and put it into a variable to pass it")]
+    [InlineData("l[0] = l[1]; return 0;", $"'l[1]' {FromList}")]
+    public void Names_the_way_out_for_an_object_that_stays(string body, string expected) =>
+        Assert.Equal([$"SS210 {expected}"], Errors(Passing(body)));
+
+    [Theory]
+    [InlineData("P.Look(in n); return n.V;")]
+    [InlineData("return P.Look(in b.Field);")]
+    [InlineData("var x = b.Lent; return P.Look(in x);")]
+    [InlineData("var x = l[0]; return P.Look(in x);")]
+    public void The_suggested_loan_is_accepted(string body) => Assert.Empty(Errors(Passing(body)));
+
+    [Fact]
+    public void Names_the_constraint_to_write_instead_of_struct() => Assert.Equal(
+        ["SS100 not supported: C# syntax 'StructConstraint'; write 'where T : unmanaged'"],
+        Errors("static class Program { static int F<T>(T x) where T : struct => 0; static int Main() => 0; }"));
+
+    private static string Passing(string body) => $$"""
+        using System.Collections.Generic;
+        sealed class Node { public int V = 1; }
+        sealed class Box {
+        public Node Field; public Node Get { get; } = new Node(); public Node Lent => Field;
+        public Box(Node n) { Field = n; }
+        }
+        static class P { public static int Eat(Node n) => n.V; public static int Look(in Node n) => n.V; }
+        static class Program {
+        static int F(Node n, ref Box b, ref List<Node> l) { {{body}} }
+        static int Main() { var b = new Box(new Node()); var l = new List<Node>(); return F(new Node(), ref b, ref l); }
+        }
+        """;
 
     /// <summary>What uses the type parameter would only repeat the error. Everything else is still checked.</summary>
     [Fact]
@@ -163,7 +221,7 @@ public class DiagnosticTextTests
             }
             """));
 
-    private static string Main(string body) => $$"""
+    private static string InMain(string body) => $$"""
         using System;
         using System.Collections.Generic;
         using System.Linq;

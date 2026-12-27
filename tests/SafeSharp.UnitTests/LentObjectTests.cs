@@ -217,10 +217,10 @@ public class LentObjectTests
         "not supported: a conditional expression that lends an object")]
     [InlineData(
         "var y = c.First()!.Next; return 0;",
-        "a part of a lent object is moved here, so it must be assigned again through the same lent object, on every path; store that object in a variable first")]
+        "a part of a lent object is moved here, so it must be assigned again through the same lent object, on every path; store that object in a variable first; to only read the object, let the variable refer to it: 'ref readonly Node? y = ref c.First()!.Next;'")]
     [InlineData(
         "var y = c[0]!.Next; return 0;",
-        "a part of a lent object is moved here, so it must be assigned again through the same lent object, on every path; store that object in a variable first")]
+        "a part of a lent object is moved here, so it must be assigned again through the same lent object, on every path; store that object in a variable first; to only read the object, let the variable refer to it: 'ref readonly Node? y = ref c[0]!.Next;'")]
     public void Explains_errors(string body, string expected) =>
         Assert.Equal(expected, Assert.Single(Errors(body)).Message);
 

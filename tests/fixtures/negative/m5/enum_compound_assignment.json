@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticLine": 11,
+  "diagnosticLine": 12,
   "diagnosticConstruct": "compound assignment 'Add' in this form for the enum 'Color'; enums can be compared and combined with '&', '|' and '^', but not added to or subtracted from, so cast to the number and back: '(Color)((int)value + 1)'",
   "expectedReason": "the subset has no arithmetic on enums"
 }

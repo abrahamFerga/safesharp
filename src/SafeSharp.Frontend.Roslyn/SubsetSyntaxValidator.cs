@@ -348,9 +348,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     private static string NameOf(SyntaxToken token) => token.Kind() switch
     {
         SyntaxKind.SingleLineRawStringLiteralToken or SyntaxKind.MultiLineRawStringLiteralToken =>
-            "a raw string literal; write \"...\" with escape sequences, or @\"...\"",
+            "a raw string literal; write \"...\" or @\"...\"",
         SyntaxKind.InterpolatedSingleLineRawStringStartToken or SyntaxKind.InterpolatedMultiLineRawStringStartToken or SyntaxKind.InterpolatedRawStringEndToken =>
-            "a raw interpolated string; write $\"...\" with escape sequences, or $@\"...\"",
+            "a raw interpolated string; write $\"...\" or $@\"...\"",
         _ => $"token '{token.ValueText}'",
     };
 
@@ -402,6 +402,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                     LambdaExpressionSyntax => "a lambda expression; there are no delegates, so write a method or a loop",
                     AnonymousMethodExpressionSyntax => "an anonymous method; there are no delegates, so write a method or a loop",
                     QueryExpressionSyntax => "a LINQ query; write a loop",
+                    ClassOrStructConstraintSyntax { RawKind: (int)SyntaxKind.StructConstraint, Parent: TypeParameterConstraintClauseSyntax { Name: var parameter } } =>
+                        $"C# syntax 'StructConstraint'; write 'where {parameter} : unmanaged'",
                     _ => $"C# syntax '{node.Kind()}'",
                 },
                 node.GetLocation());

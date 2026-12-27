@@ -110,29 +110,31 @@ public class OwnershipAnalysisTests
             Blocks("Box a; while (c) { a = new Box(); c = a.Flag; } return 0;"),
             ignoreLineEndingDifferences: true);
 
+    private const string Borrow = "; to keep it, let the method take it with 'in' or 'ref'";
+
     [Theory]
     // Straight-line code.
-    [InlineData("Take(p); return p.Value;", "SS200 1:17 'p' no longer owns an object; it was moved at line 1, column 6")]
-    [InlineData("Take(p); p.Value = 1; return 0;", "SS200 1:10 'p' no longer owns an object; it was moved at line 1, column 6")]
-    [InlineData("Take(p); return Take(p);", "SS200 1:22 'p' no longer owns an object; it was moved at line 1, column 6")]
+    [InlineData("Take(p); return p.Value;", "SS200 1:17 'p' no longer owns an object; it was moved at line 1, column 6" + Borrow)]
+    [InlineData("Take(p); p.Value = 1; return 0;", "SS200 1:10 'p' no longer owns an object; it was moved at line 1, column 6" + Borrow)]
+    [InlineData("Take(p); return Take(p);", "SS200 1:22 'p' no longer owns an object; it was moved at line 1, column 6" + Borrow)]
     [InlineData("Box a = p; return p.Value;", "SS200 1:19 'p' no longer owns an object; it was moved at line 1, column 9")]
-    [InlineData("return Take(p) + p.Value;", "SS200 1:18 'p' no longer owns an object; it was moved at line 1, column 13")]
+    [InlineData("return Take(p) + p.Value;", "SS200 1:18 'p' no longer owns an object; it was moved at line 1, column 13" + Borrow)]
     // Joins.
-    [InlineData("if (c) Take(p); return p.Value;", "SS204 1:24 'p' may not own an object here; it can be moved at line 1, column 13")]
-    [InlineData("if (c) Take(p); else Take(p); return p.Value;", "SS200 1:38 'p' no longer owns an object; it was moved at line 1, column 13")]
-    [InlineData("if (c && Take(p) > 0) return 1; return p.Value;", "SS204 1:40 'p' may not own an object here; it can be moved at line 1, column 15")]
+    [InlineData("if (c) Take(p); return p.Value;", "SS204 1:24 'p' may not own an object here; it can be moved at line 1, column 13" + Borrow)]
+    [InlineData("if (c) Take(p); else Take(p); return p.Value;", "SS200 1:38 'p' no longer owns an object; it was moved at line 1, column 13" + Borrow)]
+    [InlineData("if (c && Take(p) > 0) return 1; return p.Value;", "SS204 1:40 'p' may not own an object here; it can be moved at line 1, column 15" + Borrow)]
     [InlineData("if (c) Take(p); Take(q); if (c) return p.Value; return q.Value;",
-        "SS204 1:40 'p' may not own an object here; it can be moved at line 1, column 13",
-        "SS200 1:56 'q' no longer owns an object; it was moved at line 1, column 22")]
+        "SS204 1:40 'p' may not own an object here; it can be moved at line 1, column 13" + Borrow,
+        "SS200 1:56 'q' no longer owns an object; it was moved at line 1, column 22" + Borrow)]
     // Loops: the first iteration moves, the second one finds nothing.
-    [InlineData("while (c) Take(p); return 0;", "SS204 1:16 'p' may not own an object here; it can be moved at line 1, column 16")]
+    [InlineData("while (c) Take(p); return 0;", "SS204 1:16 'p' may not own an object here; it can be moved at line 1, column 16" + Borrow)]
     [InlineData("while (p.Flag) Take(p); return 0;",
-        "SS204 1:8 'p' may not own an object here; it can be moved at line 1, column 21",
-        "SS204 1:21 'p' may not own an object here; it can be moved at line 1, column 21")]
+        "SS204 1:8 'p' may not own an object here; it can be moved at line 1, column 21" + Borrow,
+        "SS204 1:21 'p' may not own an object here; it can be moved at line 1, column 21" + Borrow)]
     // The location is the first move in source order, not the last one found.
-    [InlineData("Take(p); while (c) { p = new Box(); Take(p); } return p.Value;", "SS200 1:55 'p' no longer owns an object; it was moved at line 1, column 6")]
-    [InlineData("Take(p); p = (p); return 0;", "SS200 1:15 'p' no longer owns an object; it was moved at line 1, column 6")]
-    [InlineData("if (c) Take(p); p = p; return 0;", "SS204 1:21 'p' may not own an object here; it can be moved at line 1, column 13")]
+    [InlineData("Take(p); while (c) { p = new Box(); Take(p); } return p.Value;", "SS200 1:55 'p' no longer owns an object; it was moved at line 1, column 6" + Borrow)]
+    [InlineData("Take(p); p = (p); return 0;", "SS200 1:15 'p' no longer owns an object; it was moved at line 1, column 6" + Borrow)]
+    [InlineData("if (c) Take(p); p = p; return 0;", "SS204 1:21 'p' may not own an object here; it can be moved at line 1, column 13" + Borrow)]
     public void Rejects(string body, params string[] expected)
     {
         var result = Compile(body);

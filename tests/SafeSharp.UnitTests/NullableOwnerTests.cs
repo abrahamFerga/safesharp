@@ -54,10 +54,10 @@ public class NullableOwnerTests
     [InlineData("var x = a.L; return Use(a);",
         "SS200 1:25 the object is incomplete here; 'a.L' was moved at line 1, column 9 and must be assigned again before")]
     [InlineData("if (c) { Eat(a.L); } return Use(a);",
-        "SS204 1:33 the object can be incomplete here; 'a.L' was moved at line 1, column 14 and must be assigned again before")]
+        "SS204 1:33 the object can be incomplete here; 'a.L' was moved at line 1, column 14 and must be assigned again before; to keep it, let the method take it with 'in' or 'ref'")]
     [InlineData("var x = a.L; return Look(in a.L);", "SS200 1:29 'a.L' no longer owns an object; it was moved at line 1, column 9")]
     [InlineData("ref N r = ref a; var x = r.L; return 0;",
-        "SS210 1:26 'r.L' is moved here, so it must be assigned again while 'r' refers to it, on every path")]
+        "SS210 1:26 'r.L' is moved here, so it must be assigned again while 'r' refers to it, on every path; to only read the object, let the variable refer to it: 'ref readonly N? x = ref r.L;'")]
     public void Explains_what_is_missing(string body, params string[] expected) =>
         Assert.Equal(expected, Errors(body).Select(d => $"{d.Code} {d.Span!.StartLine - FirstLine + 1}:{d.Span.StartColumn} {Relative(d.Message)}"));
 

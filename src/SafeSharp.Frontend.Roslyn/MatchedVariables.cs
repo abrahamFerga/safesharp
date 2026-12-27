@@ -56,14 +56,41 @@ internal sealed partial class MethodEffects
 
     /// <summary>
     /// The message of the analysis about a value that was moved, with what only the source tells: that <c>Unwrap</c> takes the whole result,
-    /// or which use made a pattern move it, or that a variable could refer to the place.
+    /// or which use made a pattern move it, or how a method or a variable could borrow it instead.
     /// </summary>
-    public string Explain(string code, string message, SourceSpan movedAt, Func<IOperation, SourceSpan?> spanOf) =>
-        _operations.FirstOrDefault(o => o is not IConversionOperation && SubsetTypes.IsUnion(o.Type) && spanOf(o) == movedAt) is { } moved
-            ? message + (moved.Parent is IInvocationOperation call && IsTaken(call, moved) ? StandardLibrary.ReasonToTake(call.TargetMethod) : ReasonToTake(moved, spanOf))
-            : code == DiagnosticCodes.MoveOutOfBorrow && _operations.OfType<IFieldReferenceOperation>().FirstOrDefault(o => spanOf(o) == movedAt) is { } field
-                ? message + ReferenceInstead(field)
-                : message;
+    public string Explain(string code, string message, SourceSpan movedAt, Func<IOperation, SourceSpan?> spanOf)
+    {
+        IOperation[] at = [.. _operations.Where(o => spanOf(o) == movedAt)];
+        if (at.FirstOrDefault(o => o is not IConversionOperation && SubsetTypes.IsUnion(o.Type)) is { } moved)
+        {
+            message += moved.Parent is IInvocationOperation call && IsTaken(call, moved) ? StandardLibrary.ReasonToTake(call.TargetMethod) : ReasonToTake(moved, spanOf);
+        }
+
+        if (at.FirstOrDefault(o => TakerOf(o) is not null) is { } passed)
+        {
+            return message + (code == DiagnosticCodes.MoveOutOfBorrow ? $"; {LendingInstead(passed)}" : "; to keep it, let the method take it with 'in' or 'ref'");
+        }
+
+        return code == DiagnosticCodes.MoveOutOfBorrow && at.OfType<IFieldReferenceOperation>().FirstOrDefault() is { } field ? message + ReferenceInstead(field) : message;
+    }
+
+    /// <summary>The method of the program that takes a value as an argument, or null. Only its author can let it borrow instead.</summary>
+    private static IMethodSymbol? TakerOf(IOperation value) =>
+        value.Parent is IArgumentOperation { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation { TargetMethod: { MethodKind: MethodKind.Ordinary } method } }
+            && SubsetTypes.IsDeclaredHere(method)
+                ? method
+                : null;
+
+    /// <summary>How a method of the program can borrow what it takes now, or null if no such method takes it.</summary>
+    public static string? LendingInstead(IOperation value) => TakerOf(value) is not { } method ? null
+        : $"if '{method.Name}' only reads it, let it take it with 'in'" + value switch
+        {
+            // C# allows no reference to a value of a property or method. A variable can only have it if it is lent.
+            IPropertyReferenceOperation { Property: { RefKind: RefKind.None } property } when SubsetTypes.BackingField(property.OriginalDefinition) is not null =>
+                $" and make '{property.Name}' a field, because C# has no 'in' for a property",
+            IPropertyReferenceOperation { Property.RefKind: RefKind.None } or IInvocationOperation { TargetMethod.RefKind: RefKind.None } => ", and put it into a variable to pass it",
+            _ => "",
+        };
 
     /// <summary>
     /// How a variable can refer to a field instead of taking its object, if nothing but walking on assigns the variable. Can be empty. C#
