@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_in_queue",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "type 'Queue<Content>', because 'Content' is a union with an object or array; it can only be a variable, a parameter, a result or a field of a class, so use a class with a field of type 'Content' here",
+  "expectedReason": "not in this step"
+}

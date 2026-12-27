@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_loops",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "20508\r\n542 1053\r\n7\r\n7\r\n14 112\r\n19\r\n201\r\n1000\r\n1 1 4 4 4\r\n",
+  "expectedReason": "patterns in loops with break and continue, in conditions of loops and over collections"
+}

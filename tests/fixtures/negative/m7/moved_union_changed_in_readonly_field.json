@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_changed_in_readonly_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 55,
+  "diagnosticConstruct": "'Clear' on 'shelf.Fixed'; it changes the struct or an object in it, and C# calls it on a hidden copy, because the struct is read-only here",
+  "expectedReason": "C# changes a hidden copy of the union"
+}

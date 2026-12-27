@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_case_taken_out_of_own_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 45,
+  "rustExpected": "reject",
+  "expectedReason": "the object would have a field without a union"
+}

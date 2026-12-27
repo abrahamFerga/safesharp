@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_walked",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5\r\n6\r\n6123458\r\n9\r\n1804\r\n1\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a loop takes each node out of the union and assigns the next one"
+}

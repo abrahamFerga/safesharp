@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_switches",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1001 1 1 2 1\r\n1 1 0\r\n200 200 200 200 3\r\n20000 200 0\r\n3 40000 3 9 2\r\n40000 100 3\r\n1004 4 4 8 1\r\n4 500 0\r\n500 500 500 500 3\r\n50000 60000 0\r\n6 70000 6 18 2\r\n70000 7 7\r\n",
+  "expectedReason": "each section and arm decides for itself whether it takes the case"
+}

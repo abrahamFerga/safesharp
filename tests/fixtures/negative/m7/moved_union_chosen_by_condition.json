@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_chosen_by_condition",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 52,
+  "rustExpected": "reject",
+  "expectedReason": "the condition chooses a value without a name, so the pattern takes one of the two unions"
+}

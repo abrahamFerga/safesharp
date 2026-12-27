@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_property_changed_while_case_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 58,
+  "expectedReason": "C# still sees the old case, because the variable is a copy"
+}

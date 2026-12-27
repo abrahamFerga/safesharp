@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_with_collections",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 1406\r\n5 1456\r\n5\r\n2 25\r\n6 5\r\n3\r\n3 1\r\n4 3710\r\n",
+  "expectedReason": "cases with arrays and collections, and objects that go between unions and collections"
+}

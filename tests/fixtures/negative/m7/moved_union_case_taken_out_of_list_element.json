@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_case_taken_out_of_list_element",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 51,
+  "rustExpected": "reject",
+  "expectedReason": "the object in the list would lose its union"
+}

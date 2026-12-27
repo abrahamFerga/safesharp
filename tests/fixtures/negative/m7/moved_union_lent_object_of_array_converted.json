@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_lent_object_of_array_converted",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 52,
+  "rustExpected": "reject",
+  "expectedReason": "the array keeps its object, so a union cannot have it"
+}

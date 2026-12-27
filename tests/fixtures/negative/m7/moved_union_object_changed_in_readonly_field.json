@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_object_changed_in_readonly_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 55,
+  "diagnosticConstruct": "'Raise' on 'shelf.Fixed'; it changes the struct or an object in it, and C# calls it on a hidden copy, because the struct is read-only here",
+  "expectedReason": "stricter than needed: the object is the same in the hidden copy, but the method is not readonly"
+}

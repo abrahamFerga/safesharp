@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_tested_after_assignment",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 50,
+  "rustExpected": "reject",
+  "expectedReason": "C# still finds the case there, but the native union is zero"
+}

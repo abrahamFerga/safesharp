@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_used_after_variable_number_increased",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 50,
+  "rustExpected": "reject",
+  "expectedReason": "C# changes a copy, so the union keeps its number"
+}

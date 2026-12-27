@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_generic",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 33 False\r\n3 321\r\n2\r\nTrue True\r\n2 b\r\n",
+  "expectedReason": "a generic union of generic classes, whose type argument is a value"
+}

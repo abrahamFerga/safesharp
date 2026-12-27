@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_made_of_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 49,
+  "expectedReason": "the type includes null, so the union could be empty"
+}

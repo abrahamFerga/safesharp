@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_replaced_while_used",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 4 good 4 3\r\n7 1\r\n7\r\n10707 0 1\r\ngood 885 none 5\r\n13 12 -1\r\ngood 9 none 10\r\n10 33\r\n2\r\n",
+  "expectedReason": "the variable keeps the old case when the union is assigned before its last use"
+}

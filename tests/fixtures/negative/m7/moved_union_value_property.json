@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_value_property",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "type 'object'",
+  "expectedReason": "the value of any case"
+}

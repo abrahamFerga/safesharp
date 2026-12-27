@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_used_in_branch_after_case_taken",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 52,
+  "rustExpected": "reject",
+  "expectedReason": "in this branch the pattern has always taken the object"
+}

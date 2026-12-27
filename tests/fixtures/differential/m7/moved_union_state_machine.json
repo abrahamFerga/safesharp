@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_state_machine",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-1 1\r\n0 1\r\n-1 2\r\n-12 3\r\n-123 0\r\n123 0\r\n50 3 -1 True\r\n-100\r\n-101\r\n-103\r\n-106\r\n-110\r\n110\r\n-1\r\n-1000\r\n1000\r\n1000\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "each step takes the job out of a field, a reference or this, and assigns the next state on every path"
+}

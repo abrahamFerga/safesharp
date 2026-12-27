@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_field_without_constructor",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS211",
+  "diagnosticLine": 39,
+  "expectedReason": "nothing gives the field a union"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_union_changes_object_while_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 51,
+  "rustExpected": "reject",
+  "expectedReason": "the method changes the object through a pattern of its own"
+}

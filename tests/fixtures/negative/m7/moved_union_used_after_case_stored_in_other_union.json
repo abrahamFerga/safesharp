@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_used_after_case_stored_in_other_union",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 51,
+  "rustExpected": "reject",
+  "expectedReason": "the other union has the object now"
+}

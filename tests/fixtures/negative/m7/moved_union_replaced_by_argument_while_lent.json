@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_replaced_by_argument_while_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 49,
+  "rustExpected": "reject",
+  "expectedReason": "C# adds the number of the old case"
+}

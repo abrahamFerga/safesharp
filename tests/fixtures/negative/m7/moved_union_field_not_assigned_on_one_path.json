@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_field_not_assigned_on_one_path",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS211",
+  "diagnosticLine": 43,
+  "expectedReason": "one path leaves the union empty"
+}

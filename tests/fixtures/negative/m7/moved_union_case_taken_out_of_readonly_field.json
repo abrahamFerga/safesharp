@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_case_taken_out_of_readonly_field",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 46,
+  "expectedReason": "nothing can give a readonly field a new union"
+}

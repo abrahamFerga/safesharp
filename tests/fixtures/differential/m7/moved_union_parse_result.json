@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_parse_result",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "321.\r\nerror at 2: 'x' is no digit\r\n.\r\nerror at 0: nothing there\r\n.\r\nTrue 54. fine\r\nFalse . 'y' is no digit\r\n321.\r\nerror at 1: 'a' is no digit\r\n.\r\nerror at 0: 'b' is no digit\r\n.\r\n3\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "the caller of a parser takes the result out of the union, or the text of an error"
+}

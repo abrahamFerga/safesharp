@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_order_of_evaluation",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[1](1)[2]2\r\n[3](3)(7)10\r\n[4]node 4\r\n(clear)6005\r\n(3)(clear)8\r\n(1)(2)(30)10230\r\n<1>(40)<2>(5)5\r\n(1)9\r\n(0)False 9\r\n",
+  "expectedReason": "the tested value is read once; arguments and assigned values happen in the order of C#"
+}

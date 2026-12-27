@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_case_lock",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "case type 'Locked<int>' of a union; it must be a number, bool, char, enum, struct or a sealed class of the program without '?'",
+  "expectedReason": "locks are no cases"
+}

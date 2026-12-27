@@ -1,0 +1,10 @@
+{
+  "id": "moved_union_object_changed_while_object_lent",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 51,
+  "rustExpected": "reject",
+  "expectedReason": "the call would free the object of the variable"
+}
