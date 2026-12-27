@@ -132,7 +132,8 @@ public class ResultObjectTests
     [InlineData("Ok<Node> o = new();", "this form of creating 'SafeSharp.Ok<Node>'; give it a value")]
     [InlineData("Ok<Pair> o = default;", "the default value of type 'SafeSharp.Ok<Pair>'; give it a value")]
     [InlineData("var o = new Ok<Shape>();", "'SafeSharp.Ok<Shape>'")]
-    [InlineData("Result<Node, int> r = default;", "the default value of type")]
+    [InlineData("Result<Node, int> r = default;", "the default value of type 'SafeSharp.Result<Node, int>'; give it a value of one of its case types")]
+    [InlineData("Result<Node, int> q = new Err<int>(1); var r = (Result<Node, int>)q;", "a cast to the type that the value already has; remove it")]
     [InlineData("var r = new Result<Node, int>();", "an empty union")]
     [InlineData("Late();", "the default value of")]
     public void Zero_is_never_visible(string body, string message) =>

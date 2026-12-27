@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 18,
-  "diagnosticConstruct": "conversion from 'int[]' to 'int[]'",
+  "diagnosticConstruct": "a cast to the type that the value already has; remove it",
   "expectedReason": "conversion"
 }

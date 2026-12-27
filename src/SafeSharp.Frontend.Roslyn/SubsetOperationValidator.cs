@@ -463,7 +463,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case IDefaultValueOperation:
                 return SubsetTypes.IsCaseWithObject(operation.Type) ? $"the default value of type '{operation.Type!.ToDisplayString()}'; give it a value"
-                    : SubsetTypes.HasDefault(operation.Type) || (SubsetTypes.IsMovedStruct(operation.Type) && !SubsetTypes.IsUnion(operation.Type)) || SubsetTypes.IsOwnerParameter(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
+                    : SubsetTypes.HasDefault(operation.Type) || (SubsetTypes.IsMovedStruct(operation.Type) && !SubsetTypes.IsUnion(operation.Type)) || SubsetTypes.IsOwnerParameter(operation.Type) ? null
+                    : $"the default value of type '{operation.Type?.ToDisplayString()}'{(SubsetTypes.IsUnion(operation.Type) ? "; give it a value of one of its case types" : "")}";
 
             case IObjectCreationOperation creation when SubsetTypes.IsUnion(creation.Type):
                 return creation is { Arguments: [_], Initializer: null } ? null : "an empty union; give it a value of one of its case types";
@@ -583,6 +584,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return conversion is { IsTryCast: false, IsChecked: false } && IsNumeric(conversion.GetConversion())
                     && IsConvertible(conversion.Operand.Type) && IsConvertible(conversion.Type)
                         ? null
+                    : !conversion.IsImplicit && conversion.OperatorMethod is null && SymbolEqualityComparer.Default.Equals(conversion.Operand.Type, conversion.Type)
+                        ? "a cast to the type that the value already has; remove it"
                         : $"conversion from '{conversion.Operand.Type?.ToDisplayString() ?? "null"}' to '{conversion.Type?.ToDisplayString()}'";
 
             case IInvocationOperation invocation:

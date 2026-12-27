@@ -1,0 +1,9 @@
+{
+  "id": "result_object_copies_of_parts",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 2 2 1\r\n1 1 5 True\r\n2 2 4 1\r\n1 1 1\r\n",
+  "expectedReason": "a call on a property without a setter changes only a copy, so the pattern can lend"
+}
