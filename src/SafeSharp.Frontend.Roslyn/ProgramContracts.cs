@@ -154,7 +154,7 @@ public sealed class ProgramContracts
             yield return $"{(effects.IsExclusive ? "changes" : "does not change")} its {(method.ContainingType.IsValueType ? "struct" : "object")}";
         }
 
-        foreach (var parameter in method.Parameters.Where(p => effects.IsOwner(p.Type)))
+        foreach (var parameter in method.Parameters.Where(p => effects.IsMoved(p.Type)))
         {
             yield return parameter.RefKind switch
             {
@@ -182,16 +182,16 @@ public sealed class ProgramContracts
 
         if (method.RefKind != RefKind.None)
         {
-            yield return $"returns {(method.RefKind == RefKind.Ref ? "an exclusive" : "a shared")} reference{SourcesOf(method)}";
+            yield return $"returns {(method.RefKind == RefKind.Ref ? "an exclusive" : "a shared")} reference{SourcesOf(method, lends: false)}";
         }
         else if (effects.Lends)
         {
             string access = effects.LendsExclusively(isAsked: false) ? "exclusively"
                 : effects.LendsExclusively(isAsked: true) ? "exclusively if the caller changes it, otherwise shared"
                 : "shared";
-            yield return $"lends its result{SourcesOf(method)}: {access}";
+            yield return $"lends its result{SourcesOf(method, lends: true)}: {access}";
         }
-        else if (effects.IsOwner(method.ReturnType))
+        else if (effects.IsMoved(method.ReturnType))
         {
             yield return "gives its result away";
         }
@@ -201,11 +201,11 @@ public sealed class ProgramContracts
     /// What the caller cannot use freely while it uses the result: everything that the signature allows, whatever the body
     /// returns. This is the rule of the borrow analysis for the parameters that are not scoped in MIR, see ADR-0025.
     /// </summary>
-    private static string SourcesOf(IMethodSymbol method)
+    private static string SourcesOf(IMethodSymbol method, bool lends)
     {
         string[] sources =
         [
-            .. !method.IsStatic && !method.ContainingType.IsValueType ? ["this"] : Array.Empty<string>(),
+            .. !method.IsStatic && (lends || !method.ContainingType.IsValueType) ? ["this"] : Array.Empty<string>(),
             .. method.Parameters.Where(p => p.RefKind is RefKind.Ref or RefKind.In && p.ScopedKind == ScopedKind.None).Select(p => $"'{p.Name}'"),
         ];
         return sources.Length == 0 ? "" : $" from {string.Join(", ", sources[..^1])}{(sources.Length > 1 ? " or " : "")}{sources[^1]}";

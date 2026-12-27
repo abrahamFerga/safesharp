@@ -180,7 +180,13 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private Place LowerReceiver(IOperation instance, IMethodSymbol method, IEnumerable<IOperation> following)
     {
-        if (TypeOf(instance).IsCopy && (!IsPlace(instance) || (_symbols.Effects.IsExclusive(method) && IsReadOnly(instance))))
+        var type = TypeOf(instance);
+        if (_symbols.IsMovedStruct(type))
+        {
+            return LowerMovedReceiver(instance, method, following);
+        }
+
+        if (type.IsCopy && (!IsPlace(instance) || (_symbols.Effects.IsExclusive(method) && IsReadOnly(instance))))
         {
             // C# also copies a struct in a read-only variable, unless the method promises that it does not change it.
             // For a method that does not, the copy makes no difference.
@@ -195,6 +201,46 @@ internal sealed partial class MethodLowerer
 
         Guard(place, instance, isItself: true, following);
         return place;
+    }
+
+    /// <summary>
+    /// Nothing can copy a struct with an object. Where C# calls the method on a copy of a place, this uses the place itself, and rejects
+    /// what would show the difference, see ADR-0030. The result of a method is in a temporary, which is not a copy of anything.
+    /// </summary>
+    private Place LowerMovedReceiver(IOperation instance, IMethodSymbol method, IEnumerable<IOperation> following)
+    {
+        bool isCopied = IsPlace(instance) && IsReadOnly(instance);
+        bool isOfProperty = isCopied && IsOfProperty(instance);
+        bool changesArguments = isCopied && !following.All(f => ChangesNothing(f is IArgumentOperation argument ? argument.Value : f));
+        var place = LowerObject(instance);
+        string? reason = isCopied && _symbols.Effects.IsExclusive(method) && !method.IsReadOnly
+                ? $"it changes the struct or an object in it, and C# calls it on a hidden copy, because {(isOfProperty ? "a property gives a copy; use a field instead, or a property that returns with 'ref'" : "the struct is read-only here")}"
+            : isOfProperty && changesArguments
+                ? "C# copies the value of the property before it evaluates the arguments; evaluate them before, into variables"
+            : null;
+        if (reason is not null)
+        {
+            _sink.Unsupported($"'{(method.AssociatedSymbol ?? method).Name}' on '{instance.Syntax}'; {reason}", instance.Syntax.GetLocation());
+            return NewTemporary(TypeOf(instance));
+        }
+
+        if (changesArguments)
+        {
+            // C# has its copy before it evaluates the arguments. A loan ensures that they do not change the struct.
+            var reference = MirType.Reference(TypeOf(instance), isExclusive: false);
+            return new Place(ToLocal(Evaluate(reference, new MirRvalue.Borrow(place, IsExclusive: false), SpanOf(instance)), reference)).Referent();
+        }
+
+        if (following.Any())
+        {
+            Check(place, instance);
+        }
+
+        Guard(place, instance, isItself: false, following);
+        return place;
+
+        static bool IsOfProperty(IOperation place) => place is IPropertyReferenceOperation { Property.RefKind: RefKind.None }
+            || (place is IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } && IsOfProperty(container));
     }
 
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
@@ -221,6 +267,9 @@ internal sealed partial class MethodLowerer
         IParameterReferenceOperation { Parameter: var parameter } => parameter.RefKind == RefKind.In,
         IInvocationOperation { TargetMethod.RefKind: var kind } => kind == RefKind.RefReadOnly,
         IPropertyReferenceOperation { Property.RefKind: RefKind.RefReadOnly } => true,
+
+        // Only matters for a struct with an object, which is used in its place. For C# it is a copy, as the value of every property.
+        IPropertyReferenceOperation { Property.RefKind: RefKind.None } => true,
         IInstanceReferenceOperation => _method is { IsReadOnly: true, ContainingType.TypeKind: TypeKind.Struct },
         IFieldReferenceOperation { Instance: { } container, Field: var field } =>
             (field.IsReadOnly && !(_method is { MethodKind: MethodKind.Constructor } or { IsInitOnly: true } && container is IInstanceReferenceOperation))
@@ -283,6 +332,11 @@ internal sealed partial class MethodLowerer
                     // variable then. So it gets its first value at the start of the method, and has one until its end. C# does
                     // not let anything read it.
                     _blocks[0].Statements.Insert(0, new MirStatement.Assign(variable, new MirRvalue.Use(InitialValue(declared)), SpanOf(value)));
+                    if (_symbols.IsMovedStruct(declared))
+                    {
+                        break; // It can have been moved since then.
+                    }
+
                     if (declared.IsText && declared != type.Referent)
                     {
                         if (!CanTakeNull(declared, local.Name))
@@ -318,6 +372,17 @@ internal sealed partial class MethodLowerer
                 variable = LowerPlace(value);
                 RequireWritable(variable, value);
                 break;
+
+            case var _ when _symbols.IsMovedStruct(type.Referent):
+                variable = LowerPlace(value);
+                if (variable.IsLocal)
+                {
+                    break;
+                }
+
+                // The method assigns every field before it returns, so what is there now can stay until then.
+                RequireWritable(variable, value);
+                return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
 
             case var _ when !type.Referent.IsOwner || value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent):
                 return LowerArgument(value, type);

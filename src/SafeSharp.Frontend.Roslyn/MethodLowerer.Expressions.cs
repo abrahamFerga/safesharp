@@ -234,7 +234,7 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void LowerUnused(IOperation operation)
     {
-        if (operation is IConditionalOperation { IsRef: false, WhenFalse: { } whenFalse } conditional && TypeOf(conditional).IsOwner)
+        if (operation is IConditionalOperation { IsRef: false, WhenFalse: { } whenFalse } conditional && IsMoved(TypeOf(conditional)))
         {
             // Only the chosen value is loaded, and it stays where it is.
             var whenTrueBlock = NewBlock();
@@ -249,7 +249,7 @@ internal sealed partial class MethodLowerer
             GoTo(join);
             _current = join;
         }
-        else if (TypeOf(operation).IsOwner && IsPlace(operation))
+        else if (IsMoved(TypeOf(operation)) && IsPlace(operation))
         {
             int mark = _open.Count;
             var place = LowerPlace(operation); // Can end the block, with a call.
@@ -261,6 +261,9 @@ internal sealed partial class MethodLowerer
             End(unused.Source);
         }
     }
+
+    /// <summary>Whether reading a value moves it: an owner, or a struct with one, see ADR-0030.</summary>
+    private bool IsMoved(MirType type) => type.IsOwner || _symbols.IsMovedStruct(type);
 
     private MirOperand LowerRead(IOperation operation)
     {
@@ -281,18 +284,30 @@ internal sealed partial class MethodLowerer
             return Read(NewTemporary(type), type);
         }
 
-        if (type.IsOwner && place.Path.Any(p => p is MirProjection.Index))
+        bool isStruct = _symbols.IsMovedStruct(type);
+        if (IsMoved(type) && place.Path.Any(p => p is MirProjection.Index))
         {
             // The compiler cannot follow which index has a gap, see ADR-0026.
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,
-                $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts null in its place",
+                $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts {(isStruct ? "'default'" : "null")} in its place",
                 operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
         }
 
-        if (type is { IsOwner: true, IsNullable: true } && !place.IsLocal)
+        if (isStruct && place.IsReferent && operation.Parent is IReturnOperation)
+        {
+            // The analysis would find it as well, but it cannot say what to do.
+            Report(
+                DiagnosticCodes.MoveOutOfBorrow,
+                $"'{operation.Syntax}' cannot be given away, because C# would copy the object in the struct; return a reference with 'ref readonly', or move the struct into a variable and assign another one before you return it",
+                operation);
+            EndTemporaries(mark);
+            return Read(NewTemporary(type), type);
+        }
+
+        if ((isStruct || type is { IsOwner: true, IsNullable: true }) && !place.IsLocal)
         {
             RequireWritable(place, operation, "moved from");
             read = new MirRvalue.Take(place);
@@ -311,7 +326,7 @@ internal sealed partial class MethodLowerer
                     operation);
             }
 
-            read = new MirRvalue.Use(type.IsCopy ? new MirOperand.Copy(place) : new MirOperand.Move(place.Root));
+            read = new MirRvalue.Use(_symbols.IsCopied(type) ? new MirOperand.Copy(place) : new MirOperand.Move(place.Root));
         }
 
         var value = Evaluate(type, read, SpanOf(operation));
@@ -431,7 +446,7 @@ internal sealed partial class MethodLowerer
         var result = ResultOf(assignment, value);
         Store(target, value, SpanOf(assignment.Target));
         EndTemporaries(mark);
-        return type.IsOwner ? null : result;
+        return IsMoved(type) ? null : result;
     }
 
     /// <summary>Assigns a value to a place that already has one.</summary>

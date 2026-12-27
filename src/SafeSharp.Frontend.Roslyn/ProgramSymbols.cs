@@ -55,6 +55,12 @@ internal sealed class ProgramSymbols
     private readonly List<ITypeSymbol> _classTypes = [];
     private readonly Dictionary<ClassId, int> _sizes = [];
 
+    /// <summary>The types whose fields are known but not counted. A struct can be a part of one that is not complete yet.</summary>
+    private readonly List<ClassId> _uncounted = [];
+
+    /// <summary>How many types are not complete, because their fields are being looked at.</summary>
+    private int _incomplete;
+
     /// <summary>The structs with a string in a field, at any depth.</summary>
     private readonly HashSet<ClassId> _sharedStructs = [];
 
@@ -332,7 +338,7 @@ internal sealed class ProgramSymbols
             {
                 ITypeSymbol[] parts = next is IArrayTypeSymbol array ? [array.ElementType]
                     : [.. SubsetTypes.InstanceFields(StandardLibrary.FindClass(next) ?? (INamedTypeSymbol)next).Select(f => f.Type)];
-                foreach (var part in parts.Where(SubsetTypes.IsOwner))
+                foreach (var part in parts.Where(SubsetTypes.IsMoved))
                 {
                     pending.Push(part);
                 }
@@ -463,11 +469,14 @@ internal sealed class ProgramSymbols
         _classTypes.Add(type);
         bool isStruct = type.TypeKind == TypeKind.Struct;
         _classes.Add(new MirClass(id, NameOf(type), [], isStruct, IsResource: SubsetTypes.IsResource(type), IsLock: StandardLibrary.IsLock(type), CanBeShared: SubsetTypes.IsShareableResource(type)));
+        _incomplete++;
         MirField[] fields = type.IsUnion
             ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select((c, i) => new MirField($"case{i + 1}", ToMirType(c)))] // See ADR-0039.
             : [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];
         _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
-        if (isStruct && fields.Any(f => f.Type.IsOwner || IsMovedStruct(f.Type)))
+
+        // Not from the fields: a struct in one of them may not be complete yet, if a class has this struct in a field.
+        if (SubsetTypes.IsMovedStruct(type))
         {
             _movedStructs.Add(id);
         }
@@ -476,16 +485,36 @@ internal sealed class ProgramSymbols
             _sharedStructs.Add(id);
         }
 
-        long size = fields.Sum(f => f.Type.Kind == MirTypeKind.Struct ? (long)_sizes.GetValueOrDefault(f.Type.Class, 1) : 1);
-
-        // A struct without fields counts as one, because nesting it can still give types of any size.
-        _sizes[id] = (int)Math.Clamp(size, 1, SubsetOperationValidator.MaxFields + 1);
-        if (size > SubsetOperationValidator.MaxFields)
+        _uncounted.Add(id);
+        if (--_incomplete == 0)
         {
-            _largeTypes.Add(type);
+            foreach (var complete in _uncounted)
+            {
+                if (SizeOf(complete) > SubsetOperationValidator.MaxFields)
+                {
+                    _largeTypes.Add((INamedTypeSymbol)_classTypes[complete.Index]);
+                }
+            }
+
+            _uncounted.Clear();
         }
 
         return id;
+    }
+
+    /// <summary>
+    /// How many fields a type has, counting those of the structs inside. One without fields counts as one, because nesting it can still
+    /// give types of any size.
+    /// </summary>
+    private int SizeOf(ClassId id)
+    {
+        if (!_sizes.TryGetValue(id, out int size))
+        {
+            long sum = _classes[id.Index].Fields.Sum(f => f.Type.Kind == MirTypeKind.Struct ? (long)SizeOf(f.Type.Class) : 1);
+            size = _sizes[id] = (int)Math.Clamp(sum, 1, SubsetOperationValidator.MaxFields + 1);
+        }
+
+        return size;
     }
 
     /// <summary>For a new generic type or method.</summary>

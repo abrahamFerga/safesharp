@@ -81,6 +81,9 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>Whether a type in the code of the method is that of an object or array.</summary>
     public bool IsOwner(ITypeSymbol? type) => type is ITypeParameterSymbol parameter ? StandsForOwner(parameter) : SubsetTypes.IsOwner(type);
 
+    /// <summary>Whether a value of a type in the code of the method moves: an object, an array, or a struct with one.</summary>
+    public bool IsMoved(ITypeSymbol? type) => IsOwner(type) || SubsetTypes.IsMovedStruct(type);
+
     /// <summary>
     /// Whether an expression can store another object or array in an existing place, so that an object of some type is no
     /// longer where it was. Outside of calls, only a whole statement can. An expression can also move an object out of a
@@ -168,7 +171,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                     exclusive.Add(this);
                 }
 
-                if ((isMoved || operation is ISimpleAssignmentOperation) && IsOwner(place.Type) && IsVisibleToCaller(place, isConstructor))
+                if ((isMoved || operation is ISimpleAssignmentOperation) && IsMoved(place.Type) && IsVisibleToCaller(place, isConstructor))
                 {
                     replacing.Add(this, place.Type!);
                 }
@@ -208,8 +211,8 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// Everything that is not known to do something else with an owner moves it. A lent object is borrowed instead.
     /// </summary>
     private bool IsMoved(IOperation operation) =>
-        operation is IFieldReferenceOperation or IPropertyReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation
-        && IsOwner(operation.Type)
+        (operation is IFieldReferenceOperation or IPropertyReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation && IsOwner(operation.Type)
+            || IsPlaceOfMovedStruct(operation))
         && !IsLentContext(operation)
         && operation.Parent switch
         {
@@ -227,6 +230,12 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IIsPatternOperation => false,
             _ => true,
         };
+
+    /// <summary>Also <c>this</c>, which is a place in a method of a struct. A property with a body gives a new value.</summary>
+    private static bool IsPlaceOfMovedStruct(IOperation operation) =>
+        (operation is IFieldReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation
+            || operation is IPropertyReferenceOperation { Property: var property } && SubsetTypes.BackingField(property.OriginalDefinition) is not null)
+        && SubsetTypes.IsMovedStruct(operation.Type);
 
     /// <summary>
     /// Whether C# only loads the value and drops it, as in <c>_ = c ? x : y;</c>. A discard does not move an owner, see
@@ -296,6 +305,11 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     {
         ILocalReferenceOperation { Local.RefKind: RefKind.None } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None } => false,
         IFieldReferenceOperation { Instance: IInstanceReferenceOperation } or IPropertyReferenceOperation { Instance: IInstanceReferenceOperation } => !isConstructor,
+
+        // A part of a struct is where the struct is.
+        IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsVisibleToCaller(container, isConstructor),
+        IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container, Property: var property } when SubsetTypes.BackingField(property.OriginalDefinition) is not null =>
+            IsVisibleToCaller(container, isConstructor),
         _ => true,
     };
 
