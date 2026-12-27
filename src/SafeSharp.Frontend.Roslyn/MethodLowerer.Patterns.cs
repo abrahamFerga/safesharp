@@ -402,9 +402,26 @@ internal sealed partial class MethodLowerer
         int tag = TestedValue.TagOf(SubsetTypes.CasesOf(union), _arguments.Apply(constructor.Parameters[0].Type));
         var type = _symbols.ToMirType(union);
         var fields = _symbols.Classes[type.Class.Index].Fields;
-        var content = LowerValue(value, fields[tag].Type);
+        var content = LowerCase(value, fields[tag].Type);
         return Evaluate(type, new MirRvalue.Construct(
             type.Class,
             [MirOperand.ConstInt32(tag), .. fields.Skip(1).Select((f, i) => i + 1 == tag ? content : MirOperand.DefaultOf(f.Type))]));
+    }
+
+    /// <summary>The value for the field of a case. Null is a value of the field, but would make the union empty in C#.</summary>
+    private MirOperand LowerCase(IOperation value, MirType field)
+    {
+        if (field is not { IsOwner: true, Element: { } type })
+        {
+            return LowerValue(value, field);
+        }
+
+        if (NullTest.IsNull(value))
+        {
+            Report(DiagnosticCodes.MayBeNull, "a union is never empty, so null cannot be its value; compare with null before, or add a case for 'nothing'", value);
+            return MirOperand.DefaultOf(field);
+        }
+
+        return Evaluate(field, new MirRvalue.Wrap(ToLocal(LowerValue(value, type), type)), SpanOf(value));
     }
 }

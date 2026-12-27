@@ -146,7 +146,10 @@ internal sealed partial class MethodLowerer
     private static MirOperand InitialValue(MirType type) =>
         type == MirType.String ? new MirOperand.ConstString("") : MirOperand.DefaultOf(type);
 
-    /// <summary>Evaluates the values of the fields, which C# does before the body of a constructor.</summary>
+    /// <summary>
+    /// Evaluates the values of the fields, which C# does before the body of a constructor. A union with an object gets no zero: it would
+    /// be an empty union, and the analysis would not find a constructor that reads or leaves it, see ADR-0030.
+    /// </summary>
     private void LowerInitializers(MethodBody constructor, Dictionary<ISymbol, LocalId> fields)
     {
         foreach (var field in SubsetTypes.InstanceFields(constructor.Symbol.ContainingType))
@@ -154,7 +157,7 @@ internal sealed partial class MethodLowerer
             var type = ToMirType(field.Type);
             var local = NewVariable(type, MirLocalKind.User, field.AssociatedSymbol?.Name ?? field.Name);
             fields.Add(field, local);
-            if (type.HasDefault)
+            if (type.HasDefault && !(SubsetTypes.IsUnion(field.Type) && _symbols.IsMovedStruct(type)))
             {
                 Assign(new Place(local), new MirRvalue.Use(MirOperand.DefaultOf(type)));
             }

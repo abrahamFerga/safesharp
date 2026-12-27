@@ -64,7 +64,7 @@ internal sealed class ProgramSymbols
     /// <summary>The structs with a string in a field, at any depth.</summary>
     private readonly HashSet<ClassId> _sharedStructs = [];
 
-    /// <summary>The structs with an object or array in a field, at any depth. None of them is in <see cref="_sharedStructs"/>.</summary>
+    /// <summary>The structs and unions with an object or array, at any depth. None of them is in <see cref="_sharedStructs"/>.</summary>
     private readonly HashSet<ClassId> _movedStructs = [];
     private readonly List<INamedTypeSymbol> _largeTypes = [];
     private readonly Dictionary<IMethodSymbol, MethodId> _methodIds = new(InstanceComparer.Instance);
@@ -337,7 +337,7 @@ internal sealed class ProgramSymbols
             if (visited.Add(next))
             {
                 ITypeSymbol[] parts = next is IArrayTypeSymbol array ? [array.ElementType]
-                    : [.. SubsetTypes.InstanceFields(StandardLibrary.FindClass(next) ?? (INamedTypeSymbol)next).Select(f => f.Type)];
+                    : [.. SubsetTypes.PartsOf(StandardLibrary.FindClass(next) ?? (INamedTypeSymbol)next)];
                 foreach (var part in parts.Where(SubsetTypes.IsMoved))
                 {
                     pending.Push(part);
@@ -471,7 +471,7 @@ internal sealed class ProgramSymbols
         _classes.Add(new MirClass(id, NameOf(type), [], isStruct, IsResource: SubsetTypes.IsResource(type), IsLock: StandardLibrary.IsLock(type), CanBeShared: SubsetTypes.IsShareableResource(type)));
         _incomplete++;
         MirField[] fields = type.IsUnion
-            ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select((c, i) => new MirField($"case{i + 1}", ToMirType(c)))] // See ADR-0039.
+            ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select((c, i) => new MirField($"case{i + 1}", ToCaseType(c)))] // See ADR-0039.
             : [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(f.AssociatedSymbol?.Name ?? f.Name, ToMirType(f.Type)))];
         _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
 
@@ -500,6 +500,13 @@ internal sealed class ProgramSymbols
         }
 
         return id;
+    }
+
+    /// <summary>The field for an object is null while the union has another case, see ADR-0030.</summary>
+    private MirType ToCaseType(ITypeSymbol type)
+    {
+        var content = ToMirType(type);
+        return content is { IsOwner: true, IsNullable: false } ? MirType.Nullable(content) : content;
     }
 
     /// <summary>
