@@ -1,0 +1,10 @@
+{
+  "id": "result_object_field_reset_while_lent",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 29,
+  "rustExpected": "reject",
+  "expectedReason": "the method replaces the result"
+}

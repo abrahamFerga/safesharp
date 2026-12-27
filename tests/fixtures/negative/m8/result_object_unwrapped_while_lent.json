@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrapped_while_lent",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 23,
+  "rustExpected": "reject",
+  "expectedReason": "the variable still looks at the object"
+}

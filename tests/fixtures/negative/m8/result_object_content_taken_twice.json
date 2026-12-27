@@ -1,0 +1,10 @@
+{
+  "id": "result_object_content_taken_twice",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 25,
+  "rustExpected": "reject",
+  "expectedReason": "C# would have the object twice"
+}

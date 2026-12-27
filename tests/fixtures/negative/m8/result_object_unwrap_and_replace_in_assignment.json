@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrap_and_replace_in_assignment",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 23,
+  "rustExpected": "reject",
+  "expectedReason": "C# changes the old object, and the result is moved before the right side"
+}

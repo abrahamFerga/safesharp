@@ -1,0 +1,10 @@
+{
+  "id": "result_object_ok_in_struct",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "'Content' of type 'SafeSharp.Ok<Node>' as a field, because 'Ok' has an object or array here; it can only be a variable, a parameter or a result, so use the type of its value, or a class with a field for the whole result or option",
+  "expectedReason": "an object that is null in a new struct"
+}

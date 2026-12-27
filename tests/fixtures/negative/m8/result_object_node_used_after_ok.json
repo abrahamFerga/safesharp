@@ -1,0 +1,10 @@
+{
+  "id": "result_object_node_used_after_ok",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 16,
+  "rustExpected": "reject",
+  "expectedReason": "C# would change the object in the result through the other variable"
+}

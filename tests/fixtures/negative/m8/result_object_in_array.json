@@ -1,0 +1,10 @@
+{
+  "id": "result_object_in_array",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "local 'array' of type 'SafeSharp.Result<Node, int>[]?', because 'Result' is a union with an object or array; it can only be a variable, a parameter, a result or a field of a class, so use a class with a field of type 'Result' here",
+  "expectedReason": "empty unions in a new array"
+}

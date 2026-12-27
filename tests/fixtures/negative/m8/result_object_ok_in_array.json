@@ -1,0 +1,10 @@
+{
+  "id": "result_object_ok_in_array",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "local 'array' of type 'SafeSharp.Ok<Node>[]?', because 'Ok' has an object or array here; it can only be a variable, a parameter or a result, so use the type of its value, or a class with a field for the whole result or option",
+  "expectedReason": "objects that are null in a new array"
+}

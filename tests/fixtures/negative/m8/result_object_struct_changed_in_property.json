@@ -1,0 +1,10 @@
+{
+  "id": "result_object_struct_changed_in_property",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 25,
+  "diagnosticConstruct": "'Bump' on 'ok.Value'; it changes the struct or an object in it, and C# calls it on a hidden copy, because a property gives a copy; use a field instead, or a property that returns with 'ref'",
+  "expectedReason": "C# changes a copy"
+}

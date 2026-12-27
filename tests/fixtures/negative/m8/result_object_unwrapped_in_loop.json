@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrapped_in_loop",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "the second round has no result"
+}

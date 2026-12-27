@@ -1,0 +1,10 @@
+{
+  "id": "result_object_changed_inside",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "32 7\r\n40\r\n33\r\n7 2 3 3\r\n4\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "a change of the object through the content is a change of the object in the result"
+}

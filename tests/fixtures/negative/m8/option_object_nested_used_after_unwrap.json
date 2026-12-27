@@ -1,0 +1,10 @@
+{
+  "id": "option_object_nested_used_after_unwrap",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 16,
+  "rustExpected": "reject",
+  "expectedReason": "the option in the option is moved as well"
+}

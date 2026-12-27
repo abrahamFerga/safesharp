@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrap_struct_of_error",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "result has no value",
+  "expectedOutput": "2\r\n",
+  "expectedReason": "a struct with an object is not there"
+}

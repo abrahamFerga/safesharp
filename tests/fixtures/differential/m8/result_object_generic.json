@@ -1,0 +1,9 @@
+{
+  "id": "result_object_generic",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 4 -1 nothing in stock\r\n6 6 -1\r\n1 2 c\r\n",
+  "expectedReason": "a type that has the type parameter inside can be the content"
+}

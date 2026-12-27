@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrapped_through_in",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 18,
+  "rustExpected": "reject",
+  "expectedReason": "Unwrap() moves the result, which is lent for reading only"
+}

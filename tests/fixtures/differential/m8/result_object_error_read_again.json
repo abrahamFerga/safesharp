@@ -1,0 +1,9 @@
+{
+  "id": "result_object_error_read_again",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-3 is negative 14 -3 is negative True\r\n-3 is negative 0 4\r\nlog: -5 is negative\r\n10 -5 is negative\r\n",
+  "expectedReason": "an error that is a text or a number can be read any number of times, also through in"
+}

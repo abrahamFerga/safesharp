@@ -1,0 +1,10 @@
+{
+  "id": "result_object_field_reset_by_method_after_unwrap",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "a method gets no object with an empty field, even if it assigns the field first"
+}

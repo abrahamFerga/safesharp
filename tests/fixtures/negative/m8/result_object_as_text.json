@@ -1,0 +1,10 @@
+{
+  "id": "result_object_as_text",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 22,
+  "diagnosticConstruct": "a value of type 'SafeSharp.Result<Node, int>' in an interpolated string",
+  "expectedReason": "a result has no text; C# writes the name of the type"
+}

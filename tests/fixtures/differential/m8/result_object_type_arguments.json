@@ -1,0 +1,9 @@
+{
+  "id": "result_object_type_arguments",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "16 negative\r\n9 1 4 3\r\n4 9 2 7 \r\n'x' 'y' \r\n3 False\r\n2 True\r\nTrue 4\r\n6\r\n6\r\nabc\r\n",
+  "expectedReason": "arrays, collections and generic classes can be the value or the error"
+}

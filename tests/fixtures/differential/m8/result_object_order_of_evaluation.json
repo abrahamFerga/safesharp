@@ -1,0 +1,9 @@
+{
+  "id": "result_object_order_of_evaluation",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "log 1, make 2, log 3, 123\r\nmake 4, log 5, make -6, -26\r\nmake 1, log 2, make 2, \r\nlog 8, 789\r\nmake -7, -7\r\nmake 3, log 8, 12\r\nlog 1, make 2, 3\r\nlog 1, make 4, 4\r\n",
+  "expectedReason": "the receiver is moved where C# evaluates it"
+}

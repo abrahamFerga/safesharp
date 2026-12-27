@@ -1,0 +1,10 @@
+{
+  "id": "result_object_long_list",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "499\r\n93625\r\nTrue\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "results in a list of nodes need no stack in proportion to its length"
+}

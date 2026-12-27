@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrap_before_next_argument",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "result has no value",
+  "expectedOutput": "make 1, make 2, 12\r\nmake -1, ",
+  "expectedReason": "the receiver fails before the next argument is computed"
+}

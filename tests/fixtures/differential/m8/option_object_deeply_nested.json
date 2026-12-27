@@ -1,0 +1,9 @@
+{
+  "id": "option_object_deeply_nested",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "False\r\n3\r\n",
+  "expectedReason": "the compiler checks each level once"
+}

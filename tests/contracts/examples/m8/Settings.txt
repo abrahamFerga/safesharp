@@ -1,0 +1,150 @@
+class Settings.Program
+
+  static int Main()
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], char[], int[], string?[]
+
+  static string Describe(in SafeSharp.Result<Settings.JsonValue, Settings.JsonError> parsed)
+    borrows 'parsed' shared
+    can replace or take out: char[]
+
+  static void Show(string name, SafeSharp.Option<string> setting)
+
+class Settings.Documents
+
+  void Add(Settings.JsonValue document)
+    changes its object
+    takes 'document'
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[]
+
+  SafeSharp.Option<string> Find(string name)
+    does not change its object
+    can replace or take out: char[]
+
+  Documents()
+    is not in the source: gives the fields their values
+
+readonly struct Settings.UnexpectedEnd
+
+  UnexpectedEnd(string expected)
+
+  string? Expected { get; }
+    is a field
+
+readonly struct Settings.UnexpectedCharacter
+
+  UnexpectedCharacter(int column, char found, string expected)
+
+  int Column { get; }
+    is a field
+
+  char Found { get; }
+    is a field
+
+  string? Expected { get; }
+    is a field
+
+readonly struct Settings.UnknownWord
+
+  UnknownWord(int column, string word)
+
+  int Column { get; }
+    is a field
+
+  string? Word { get; }
+    is a field
+
+readonly struct Settings.RepeatedName
+
+  RepeatedName(string name)
+
+  string? Name { get; }
+    is a field
+
+union Settings.JsonError
+
+  readonly string Message()
+    does not change its struct
+
+class Settings.Member
+
+  Member(string name, Settings.JsonValue value)
+    takes 'value'
+
+class Settings.JsonValue
+
+  JsonValue(string text)
+
+  JsonValue(System.Collections.Generic.List<Settings.JsonValue> items)
+    takes 'items'
+
+  JsonValue(System.Collections.Generic.List<Settings.Member> members)
+    takes 'members'
+
+  int Count()
+    does not change its object
+
+  Settings.JsonValue? Find(string name)
+    does not change its object
+    lends its result from this: exclusively if the caller changes it, otherwise shared
+
+  string ToText()
+    does not change its object
+    can replace or take out: char[]
+
+  void Write(ref System.Text.StringBuilder text)
+    does not change its object
+    borrows 'text' exclusively
+    can replace or take out: char[]
+
+class Settings.Parser
+
+  Parser(string line)
+
+  SafeSharp.Result<Settings.JsonValue, Settings.JsonError> Parse()
+    changes its object
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[]
+    gives its result away
+
+  SafeSharp.Result<Settings.JsonValue, Settings.JsonError> ParseValue(int depth)
+    changes its object
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[]
+    gives its result away
+
+  SafeSharp.Result<Settings.JsonValue, Settings.JsonError> ParseText()
+    changes its object
+    gives its result away
+
+  SafeSharp.Result<Settings.JsonValue, Settings.JsonError> ParseArray(int depth)
+    changes its object
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[]
+    gives its result away
+
+  SafeSharp.Result<Settings.JsonValue, Settings.JsonError> ParseObject(int depth)
+    changes its object
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[]
+    gives its result away
+
+  SafeSharp.Result<string, Settings.JsonError> ParseString()
+    changes its object
+
+  SafeSharp.Result<Settings.JsonValue, Settings.JsonError> ParseWord()
+    changes its object
+    gives its result away
+
+  static bool IsPartOfWord(char c)
+
+  SafeSharp.Result<Settings.JsonValue, Settings.JsonError> Unexpected(string expected)
+    does not change its object
+    gives its result away
+
+  Settings.JsonError ErrorHere(string expected)
+    does not change its object
+
+  char Current()
+    does not change its object
+
+  bool Skip(char expected)
+    changes its object
+
+  void SkipSpace()
+    changes its object

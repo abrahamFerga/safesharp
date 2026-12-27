@@ -1,0 +1,9 @@
+{
+  "id": "option_object_search",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True\r\nread 9 2\r\nread 9\r\ncook 5\r\nwash 2\r\n0\r\n",
+  "expectedReason": "a search gives an owner, or says that there is nothing"
+}

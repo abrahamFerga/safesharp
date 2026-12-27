@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrapped_reference",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 18,
+  "rustExpected": "reject",
+  "expectedReason": "the caller would have a variable without a result"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "result_object_error_is_object",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 4 True\r\n7\r\n9\r\nok 2\r\nerr 12\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "the error can be an object, alone or together with the value"
+}

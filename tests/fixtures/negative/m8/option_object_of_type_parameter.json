@@ -1,0 +1,10 @@
+{
+  "id": "option_object_of_type_parameter",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "type 'Option<T>' for a type parameter that can be an object; give 'T' the constraint 'unmanaged', or write the method for one type",
+  "expectedReason": "nothing says that T is a value, also if it is one here"
+}

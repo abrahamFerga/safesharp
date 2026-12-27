@@ -1,0 +1,10 @@
+{
+  "id": "option_object_of_interface",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "type 'Option<INamed>'; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface",
+  "expectedReason": "an interface is only a constraint"
+}

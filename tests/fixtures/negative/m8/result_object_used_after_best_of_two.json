@@ -1,0 +1,10 @@
+{
+  "id": "result_object_used_after_best_of_two",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 26,
+  "rustExpected": "reject",
+  "expectedReason": "the first pattern takes its result also if the second one does not match"
+}

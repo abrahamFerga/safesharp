@@ -1,0 +1,10 @@
+{
+  "id": "option_object_list_replaced_by_argument",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 11,
+  "rustExpected": "reject",
+  "expectedReason": "C# adds to the old list, which would be freed"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "result_object_used_after_assignment",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "a result with an object is moved and not copied"
+}

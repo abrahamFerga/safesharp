@@ -1,0 +1,10 @@
+{
+  "id": "option_object_unwrapped_twice",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 17,
+  "rustExpected": "reject",
+  "expectedReason": "on .NET both give the same object"
+}

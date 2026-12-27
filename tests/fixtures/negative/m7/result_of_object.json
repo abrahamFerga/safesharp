@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticLine": 7,
-  "diagnosticConstruct": "type 'Result<Node, int>'; the value and the error of a result or an option must be numbers, bools, chars, enums, strings or structs of the program",
-  "expectedReason": "results with objects are ADR-0030, step 4"
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "type 'Result<FileReader, int>'; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface",
+  "expectedReason": "a result can have an object since ADR-0030, step 4, but no resource"
 }

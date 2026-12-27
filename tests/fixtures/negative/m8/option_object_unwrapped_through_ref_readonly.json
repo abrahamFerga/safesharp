@@ -1,0 +1,10 @@
+{
+  "id": "option_object_unwrapped_through_ref_readonly",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 18,
+  "rustExpected": "reject",
+  "expectedReason": "Unwrap() moves the option, which is lent for reading only"
+}

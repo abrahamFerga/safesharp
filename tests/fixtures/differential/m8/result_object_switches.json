@@ -1,0 +1,10 @@
+{
+  "id": "result_object_switches",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "error bad\r\nerror worse\r\nnode 0\r\nnode 1\r\n5 0 5 -1\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "switch statements and expressions over results and options"
+}

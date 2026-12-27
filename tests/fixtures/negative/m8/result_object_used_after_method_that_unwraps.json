@@ -1,0 +1,10 @@
+{
+  "id": "result_object_used_after_method_that_unwraps",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 23,
+  "rustExpected": "reject",
+  "expectedReason": "a parameter by value belongs to the method"
+}

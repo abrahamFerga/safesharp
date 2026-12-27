@@ -1,0 +1,10 @@
+{
+  "id": "option_object_unwrap_field",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "option has no value",
+  "expectedOutput": "0\r\n1\r\n",
+  "expectedReason": "the field is empty, and the objects of the program are alive"
+}

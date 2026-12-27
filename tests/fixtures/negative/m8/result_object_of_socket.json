@@ -1,0 +1,10 @@
+{
+  "id": "result_object_of_socket",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "type 'Result<Connection, int>'; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface",
+  "expectedReason": "a resource has one owner that closes it"
+}

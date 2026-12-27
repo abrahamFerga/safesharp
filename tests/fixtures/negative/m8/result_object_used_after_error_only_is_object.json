@@ -1,0 +1,10 @@
+{
+  "id": "result_object_used_after_error_only_is_object",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 16,
+  "rustExpected": "reject",
+  "expectedReason": "the result moves also if only the error is an object"
+}

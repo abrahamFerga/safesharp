@@ -1,0 +1,9 @@
+{
+  "id": "result_object_struct_content",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 3 p3 7\r\n4 5 p4 9\r\n5\r\nTrue -7\r\n12\r\n1\r\n2 1\r\n",
+  "expectedReason": "a struct with an object can be the value or the error"
+}

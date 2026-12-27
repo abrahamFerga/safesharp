@@ -1,0 +1,10 @@
+{
+  "id": "result_object_unwrap_error_of_value",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "result has no error",
+  "expectedOutput": "make 3, ",
+  "expectedReason": "the result has an object that is not the error"
+}

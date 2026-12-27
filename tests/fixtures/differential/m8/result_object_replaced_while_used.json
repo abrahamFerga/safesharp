@@ -1,0 +1,9 @@
+{
+  "id": "result_object_replaced_while_used",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 1\r\n5\r\n50\r\n",
+  "expectedReason": "where the result is replaced before the last use of the variable, the variable takes the old case"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "result_object_by_reference",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "False -2\r\n5\r\n61\r\n78 61\r\nFalse True 78 False 0\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "results by ref, out and in"
+}

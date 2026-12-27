@@ -1,0 +1,9 @@
+{
+  "id": "result_object_nested",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "error -1\r\nouter\r\nnode 2\r\n6\r\nFalse False True 3\r\n-9\r\n4 True\r\n",
+  "expectedReason": "results and options in results and options"
+}
