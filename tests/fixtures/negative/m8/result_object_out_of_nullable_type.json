@@ -1,0 +1,9 @@
+{
+  "id": "result_object_out_of_nullable_type",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 19,
+  "expectedReason": "the caller would get a result with null as its value"
+}

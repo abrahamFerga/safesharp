@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 14,
-  "diagnosticConstruct": "the default value of type 'SafeSharp.Result<Node, int>'",
+  "diagnosticConstruct": "the default value of type 'SafeSharp.Result<Node, int>'; give it a value of one of its case types",
   "expectedReason": "an empty union"
 }
