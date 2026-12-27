@@ -265,6 +265,16 @@ internal sealed partial class MethodLowerer
     /// <summary>Whether reading a value moves it: an owner, or a struct with one, see ADR-0030.</summary>
     private bool IsMoved(MirType type) => type.IsOwner || _symbols.IsMovedStruct(type);
 
+    /// <summary>Whether a message can advise to assign something else to a place, as far as its fields and properties say.</summary>
+    private static bool CanAssign(IOperation place) => place switch
+    {
+        ILocalReferenceOperation { Local.RefKind: not RefKind.RefReadOnly } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None or RefKind.Ref or RefKind.Out }
+            or IInstanceReferenceOperation => true,
+        IFieldReferenceOperation { Field.IsReadOnly: false, Instance: var container } => container is not { Type.IsValueType: true } || CanAssign(container),
+        IPropertyReferenceOperation { Property.SetMethod: not null, Instance: var container } => container is not { Type.IsValueType: true } || CanAssign(container),
+        _ => false,
+    };
+
     private MirOperand LowerRead(IOperation operation)
     {
         int mark = _open.Count;
@@ -310,13 +320,13 @@ internal sealed partial class MethodLowerer
             bool isShared = _locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference;
             string advice = _effects.TestedFor(operation) is { } tested
                     ? "return the parts that the caller needs"
-                        + (tested is ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IPropertyReferenceOperation ? $", or assign another union to '{tested.Syntax}' before you return it" : "")
+                        + (CanAssign(tested) ? $", or assign another union to '{tested.Syntax}' before you return it" : "")
                 : operation is IPropertyReferenceOperation { Property: { SetMethod: null, RefKind: RefKind.None } }
                     ? "use it in place, or make it a field and return a reference with 'ref readonly'"
                 : IsPartOfThis(operation) ? "return the parts that the caller needs, or let the method return nothing and the caller use its own variable"
                 : operation is IPropertyReferenceOperation { Property.RefKind: RefKind.None }
                     ? "move the struct into a variable and assign another one before you return it"
-                : isShared ? "return a reference with 'ref readonly'"
+                : isShared || !CanAssign(operation) ? "return a reference with 'ref readonly'"
                 : "return a reference with 'ref readonly', or move the struct into a variable and assign another one before you return it";
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,

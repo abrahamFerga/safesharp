@@ -441,6 +441,7 @@ public class MovedUnionPatternTests
     [InlineData("static Node? M(ref U u) => u is Node n ? n : null;", "SS100", "a conditional expression that lends an object")]
     [InlineData("static Node? M(in Holder h) => h.F is Good g ? g.Value : null;", "SS100", "a conditional expression that lends an object")]
     [InlineData("static Good M(ref U u) { if (u is Good g) return g; return new Good(null); }", "SS210", "return the parts that the caller needs, or assign another union to 'u' before you return it")]
+    [InlineData("static Good M(ref U u) => u is Good g ? g : new Good(null);", "SS210", "the pattern 'Good g' takes the value out of 'u', because 'g' is given away")]
     public void Says_how_to_return_what_a_pattern_lends(string member, string code, string message) => AssertError(InProgram(member), code, message);
 
     [Fact]

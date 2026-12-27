@@ -312,6 +312,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' with a body and a set accessor, because reading it would copy an object; use two methods, or a property without a body";
         }
 
+        if (property is { IsAbstract: false, GetMethod: null } && SubsetTypes.IsMovedStruct(property.Type))
+        {
+            return $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' without a get accessor; use a method";
+        }
+
         bool isSupported = property is
         {
             IsStatic: false,

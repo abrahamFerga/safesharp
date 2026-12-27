@@ -219,7 +219,7 @@ internal sealed partial class MethodEffects
 
             if (IsMoved(current))
             {
-                return IsReturnedBy(user) ? (null, current) : (new Taking(current, "is given away"), null);
+                return user is IReturnOperation || (IsOwner(current.Type) && IsReturnedBy(user)) ? (null, current) : (new Taking(current, "is given away"), null);
             }
 
             if (isStored && IsBorrowedForChanges(user) == value)
@@ -251,7 +251,7 @@ internal sealed partial class MethodEffects
         }
     }
 
-    /// <summary>Also where <c>c ? a : b</c> is returned, so that the message about that is the same as without a pattern.</summary>
+    /// <summary>Also where <c>c ? a : b</c> is returned, so that the message about an object there is the same as without a pattern.</summary>
     private static bool IsReturnedBy(IOperation user)
     {
         while (user is IConditionalOperation or IConversionOperation { OperatorMethod: null } or IParenthesizedOperation && user.Parent is { } parent)
