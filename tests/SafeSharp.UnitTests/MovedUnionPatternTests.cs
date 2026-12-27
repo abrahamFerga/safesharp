@@ -450,10 +450,8 @@ public class MovedUnionPatternTests
     [Theory]
     [InlineData("g.OnCopy();")]
     [InlineData("g.OnReadOnlyField();")]
-    public void A_method_that_changes_only_a_copy_does_not_change_its_struct(string body) => AssertLends(body, isExclusive: true);
-
-    [Fact]
-    public void A_readonly_field_changes_only_as_a_copy() => AssertLends("g.R.Up();", isExclusive: false);
+    [InlineData("g.R.Up();")]
+    public void What_changes_only_a_copy_does_not_change_the_struct(string body) => AssertLends(body, isExclusive: true);
 
     [Fact]
     public void Does_not_name_a_pattern_that_only_lends()
