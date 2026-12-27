@@ -396,6 +396,8 @@ What the language accepts did not change. Agents that had not written the parts 
 
 The first candidate, 555d0b9, had one failed test on Linux: `Diagnostics_show_the_place_of_a_move_only_in_the_message` still expected the text of a message without its new advice.
 
+**The candidate is c70c50b.** CI passed on both hosts (run 52170177083; Windows: 2,472 unit tests and 3,263 integration tests, 266 skipped, job 57 minutes; Linux: 2,472 and 3,450, 79 skipped, 45 minutes), and so did "Native AOT" on both (run 52170175575). On the Linux VM: 2,472 and 3,458, 71 skipped. The commit after it only records this.
+
 Decisions that the owner can reverse: the candidate is the state of this branch with version 0.1.0, not 30c6950, whose version is 0.1.0-m7 and which lacks what was finished since; the Windows job may take 150 minutes.
 
 What only the owner can do: publish (the tag `v0.1.0` and the release), check that the name is free, turn on private vulnerability reporting, which `SECURITY.md` refers to, protect `main`, and measure on a quiet computer.
