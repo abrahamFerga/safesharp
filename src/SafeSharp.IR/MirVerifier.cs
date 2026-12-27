@@ -160,6 +160,10 @@ public static class MirVerifier
                 {
                     Errors.Add($"{type.Name}: a lock without exactly one field, its content");
                 }
+                else if (type.IsLock && _shares.IsMovedStruct(type.Fields[0].Type))
+                {
+                    Errors.Add($"{type.Name}: a lock with a struct that moves");
+                }
 
                 foreach (var field in type.Fields)
                 {
@@ -171,6 +175,10 @@ public static class MirVerifier
                     {
                         Errors.Add($"{type.Name}: field {field.Name} is a resource");
                     }
+                    else if (type.IsResource && _shares.IsMovedStruct(field.Type))
+                    {
+                        Errors.Add($"{type.Name}: field {field.Name} is a struct that moves");
+                    }
                 }
             }
 
@@ -180,7 +188,7 @@ public static class MirVerifier
             }
         }
 
-        /// <summary>Removes structs that contain only finished ones until none is left.</summary>
+        /// <summary>Removes structs that contain only finished ones until none is left. An owner that can be null ends the way.</summary>
         private void VerifyStructsAreFinite()
         {
             var structs = program.Classes.Where(c => c.IsStruct).ToList();
@@ -221,15 +229,17 @@ public static class MirVerifier
 
         /// <summary>
         /// A type of the elements of an array that is created without values. They start as zero, so they are values that can be
-        /// copied and have such a value, or objects, arrays or strings that can be null, see ADR-0026 and ADR-0027.
+        /// copied and have such a value, or objects, arrays or strings that can be null, see ADR-0026 and ADR-0027. A struct that
+        /// moves is not one of them, see ADR-0030.
         /// </summary>
-        private bool StartsAsZero(MirType? type) => IsField(type) || (type is { IsNullable: true } && IsValue(type));
+        private bool StartsAsZero(MirType? type) => type is { HasDefault: true } && IsValue(type) && !_shares.IsMovedStruct(type);
 
         /// <summary>
-        /// A type of struct fields. They start as zero and are copied or shared, so they can contain neither owners nor a type
-        /// without such a value.
+        /// A type of struct fields. They start as zero, so an owner in them can be null, see ADR-0030. The object is never one of an
+        /// unknown class.
         /// </summary>
-        private bool IsField(MirType? type) => type is { HasDefault: true, IsOwner: false } && IsValue(type);
+        private bool IsField(MirType? type) => type is { HasDefault: true } && IsValue(type)
+            && !(type is { Element: { Kind: MirTypeKind.Owner, Class: var id } } && program.Classes[id.Index].TypeParameter is not null);
 
         /// <summary>An owner that always has an object or array.</summary>
         private static bool IsObject(MirType? type) => type is { IsOwner: true, IsNullable: false };
@@ -322,6 +332,7 @@ public static class MirVerifier
             MirType[] called = Parameters(target);
             bool isValid = method.Blocks is [{ Statements.IsEmpty: true, Terminator: MirTerminator.Fail }]
                 && method.ReturnType == MirType.Void
+                && !own.Any(t => t.IsReference && _shares.IsMovedStruct(t.Element!))
                 && trusted switch
                 {
                     MirParallelCall => own is [{ Kind: MirTypeKind.Int32 }, { Kind: MirTypeKind.SharedReference } work, { Kind: MirTypeKind.SharedReference } shared]
@@ -854,8 +865,8 @@ public static class MirVerifier
 
                 case MirRvalue.Take take:
                     var taken = TypeOf(method, where, take.Place);
-                    // Nothing can leave a gap in an array, see ADR-0026.
-                    if (taken is not null && (!taken.IsNullable || taken.IsText || take.Place.IsLocal || !IsMutable(method, take.Place) || IsLentObject(method, take.Place)
+                    // What stays there is null or zero, so its owner can still drop it. Nothing can leave a gap in an array, see ADR-0026.
+                    if (taken is not null && (!((taken.IsNullable && !taken.IsText) || _shares.IsMovedStruct(taken)) || take.Place.IsLocal || !IsMutable(method, take.Place) || IsLentObject(method, take.Place)
                         || take.Place.Path.Any(p => p is MirProjection.Index)))
                     {
                         Errors.Add($"{where}: takes {take.Place} of type {taken}");
