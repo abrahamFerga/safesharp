@@ -350,7 +350,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.SingleLineRawStringLiteralToken or SyntaxKind.MultiLineRawStringLiteralToken =>
             "a raw string literal; write \"...\" or @\"...\"",
         SyntaxKind.InterpolatedSingleLineRawStringStartToken or SyntaxKind.InterpolatedMultiLineRawStringStartToken or SyntaxKind.InterpolatedRawStringEndToken =>
-            "a raw interpolated string; write $\"...\" or $@\"...\"",
+            "a raw interpolated string; write $\"...\"",
         _ => $"token '{token.ValueText}'",
     };
 
@@ -828,7 +828,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             Unsupported(model.GetSymbolInfo(invocation).Symbol switch
             {
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method when DiagnosticSink.IsOfLinq(method) => $"the LINQ method '{method.Name}'; write a loop",
-                IMethodSymbol { MethodKind: MethodKind.ReducedExtension, Name: "GetValueOrDefault" } => "the extension method 'GetValueOrDefault'; use 'TryGetValue'",
+                IMethodSymbol { MethodKind: MethodKind.ReducedExtension, Name: "GetValueOrDefault", ContainingType.DeclaringSyntaxReferences.IsEmpty: true } => "the extension method 'GetValueOrDefault'; use 'TryGetValue'",
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method => $"the extension method '{method.Name}'",
                 IMethodSymbol { MethodKind: MethodKind.LocalFunction } method => $"the local function '{method.Name}'; write a method",
                 IMethodSymbol { MethodKind: MethodKind.DelegateInvoke } => "a call of a delegate",

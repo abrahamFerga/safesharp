@@ -117,7 +117,7 @@ public class DiagnosticTextTests
 
     private const string Raw = "a raw string literal; write \"...\" or @\"...\"";
 
-    private const string RawParts = "a raw interpolated string; write $\"...\" or $@\"...\"";
+    private const string RawParts = "a raw interpolated string; write $\"...\"";
 
     private const string Delegates = "; there are no delegates, so write a method or a loop";
 
@@ -141,6 +141,40 @@ public class DiagnosticTextTests
     public void Names_LINQ_for_a_method_that_is_called_on_its_class() => Assert.Equal(
         ["SS206 'System.Linq.Enumerable.Range(int, int)' is not one of the members of the .NET library that SafeSharp supports; LINQ is not supported, so write a loop"],
         Errors(InMain("var v = Enumerable.Range(1, 2);")));
+
+    /// <summary>A review of 2026-12-27 found advice in these cases that C# refuses.</summary>
+    [Theory]
+    [InlineData("P.Eat(o.H); return P.Eat(o.H);", "; to keep it, let the method take it with 'in' or 'ref' and make 'H' a field, because C# has no 'in' for a property")]
+    [InlineData("P.Eat(o.S.F); return P.Eat(o.S.F);", "; to keep it, let the method take it with 'in' or 'ref' and make 'S' a field, because C# has no 'in' for a property")]
+    [InlineData("var n = new N(); P.EatUnion(n); return n.V;", "")]
+    public void Advises_only_what_CSharp_allows(string body, string ending)
+    {
+        string error = Assert.Single(Errors($$"""
+            sealed class N { public int V; }
+            struct Pair { public N? F; }
+            union U(N, int);
+            sealed class B { public N? H { get; set; } public Pair S { get; set; } }
+            static class P { public static int Eat(N? n) => 0; public static int EatUnion(U u) => 0; }
+            static class Program { static int Main() { var o = new B(); {{body}} } }
+            """));
+        Assert.StartsWith("SS200 ", error);
+        Assert.Matches("; it was moved at line [0-9]+, column [0-9]+" + System.Text.RegularExpressions.Regex.Escape(ending) + "$", error);
+    }
+
+    [Fact]
+    public void Names_the_type_of_another_namespace_in_full() => Assert.Contains(
+        "'ref readonly A.N? n = ref h.Head;'",
+        Assert.Single(Errors("""
+            namespace A { sealed class N { public int V = 1; } sealed class H { public N? Head; } }
+            namespace B
+            {
+                static class Program
+                {
+                    static int First(ref A.H h) { var n = h.Head; return n == null ? 0 : n.V; }
+                    static int Main() { var h = new A.H(); return First(ref h); }
+                }
+            }
+            """)));
 
     private const string ToKeep = "; to keep it, let the method take it with 'in' or 'ref'";
 

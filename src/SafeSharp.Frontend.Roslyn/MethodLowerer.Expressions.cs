@@ -276,7 +276,7 @@ internal sealed partial class MethodLowerer
         ILocalReferenceOperation { Local.RefKind: not RefKind.RefReadOnly } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None or RefKind.Ref or RefKind.Out }
             or IInstanceReferenceOperation => true,
         IFieldReferenceOperation { Field.IsReadOnly: false, Instance: var container } => container is not { Type.IsValueType: true } || CanAssign(container),
-        IPropertyReferenceOperation { Property.SetMethod: not null, Instance: var container } => container is not { Type.IsValueType: true } || CanAssign(container),
+        IPropertyReferenceOperation { Property.SetMethod.IsInitOnly: false, Instance: var container } => container is not { Type.IsValueType: true } || CanAssign(container),
         _ => false,
     };
 
@@ -327,7 +327,7 @@ internal sealed partial class MethodLowerer
             string advice = _effects.TestedFor(operation) is { } tested
                     ? "return the parts that the caller needs"
                         + (CanAssign(tested) ? $", or assign another union to '{tested.Syntax}' before you return it" : "")
-                : operation is IPropertyReferenceOperation { Property: { SetMethod: null, RefKind: RefKind.None } }
+                : operation is IPropertyReferenceOperation { Property: { SetMethod: null or { IsInitOnly: true }, RefKind: RefKind.None } }
                     ? "use it in place, or make it a field and return a reference with 'ref readonly'"
                 : IsPartOfThis(operation) ? "return the parts that the caller needs, or let the method return nothing and the caller use its own variable"
                 : operation is IPropertyReferenceOperation { Property.RefKind: RefKind.None }

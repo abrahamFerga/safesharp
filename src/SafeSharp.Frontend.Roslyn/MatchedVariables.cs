@@ -16,6 +16,9 @@ internal sealed partial class MethodEffects
     /// <summary>Those that own what they get because of some use, whatever the methods of the program lend.</summary>
     private readonly Dictionary<ILocalSymbol, Taking> _taking = new(SymbolEqualityComparer.Default);
 
+    /// <summary>The operations at each place of the source. Only made for a program with errors.</summary>
+    private ILookup<SourceSpan?, IOperation>? _spans;
+
     /// <summary>Those of which the method returns the value or a part.</summary>
     private readonly Dictionary<ILocalSymbol, IOperation> _returned = new(SymbolEqualityComparer.Default);
 
@@ -60,7 +63,8 @@ internal sealed partial class MethodEffects
     /// </summary>
     public string Explain(string code, string message, SourceSpan movedAt, Func<IOperation, SourceSpan?> spanOf)
     {
-        IOperation[] at = [.. _operations.Where(o => spanOf(o) == movedAt)];
+        _spans ??= _operations.ToLookup(spanOf);
+        IOperation[] at = [.. _spans[movedAt]];
         if (at.FirstOrDefault(o => o is not IConversionOperation && SubsetTypes.IsUnion(o.Type)) is { } moved)
         {
             message += moved.Parent is IInvocationOperation call && IsTaken(call, moved) ? StandardLibrary.ReasonToTake(call.TargetMethod) : ReasonToTake(moved, spanOf);
@@ -68,15 +72,16 @@ internal sealed partial class MethodEffects
 
         if (at.FirstOrDefault(o => TakerOf(o) is not null) is { } passed)
         {
-            return message + (code == DiagnosticCodes.MoveOutOfBorrow ? $"; {LendingInstead(passed)}" : "; to keep it, let the method take it with 'in' or 'ref'");
+            return message + (code == DiagnosticCodes.MoveOutOfBorrow ? $"; {LendingInstead(passed)}" : $"; to keep it, let the method take it with 'in' or 'ref'{InsteadOfProperty(passed)}");
         }
 
         return code == DiagnosticCodes.MoveOutOfBorrow && at.OfType<IFieldReferenceOperation>().FirstOrDefault() is { } field ? message + ReferenceInstead(field) : message;
     }
 
     /// <summary>The method of the program that takes a value as an argument, or null. Only its author can let it borrow instead.</summary>
+    /// <remarks>Not if the value is converted for it, such as to a union, because C# has no reference to a converted value.</remarks>
     private static IMethodSymbol? TakerOf(IOperation value) =>
-        value.Parent is IArgumentOperation { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation { TargetMethod: { MethodKind: MethodKind.Ordinary } method } }
+        value is not IConversionOperation && value.Parent is IArgumentOperation { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation { TargetMethod: { MethodKind: MethodKind.Ordinary } method } }
             && SubsetTypes.IsDeclaredHere(method)
                 ? method
                 : null;
@@ -86,11 +91,19 @@ internal sealed partial class MethodEffects
         : $"if '{method.Name}' only reads it, let it take it with 'in'" + value switch
         {
             // C# allows no reference to a value of a property or method. A variable can only have it if it is lent.
-            IPropertyReferenceOperation { Property: { RefKind: RefKind.None } property } when SubsetTypes.BackingField(property.OriginalDefinition) is not null =>
-                $" and make '{property.Name}' a field, because C# has no 'in' for a property",
+            _ when InsteadOfProperty(value) is { Length: > 0 } field => field,
             IPropertyReferenceOperation { Property.RefKind: RefKind.None } or IInvocationOperation { TargetMethod.RefKind: RefKind.None } => ", and put it into a variable to pass it",
             _ => "",
         };
+
+    /// <summary>What else has to change to pass a reference to a place that is an automatic property, or inside a struct in one. Can be empty.</summary>
+    private static string InsteadOfProperty(IOperation place) => place switch
+    {
+        IPropertyReferenceOperation { Property: { RefKind: RefKind.None } property } when SubsetTypes.BackingField(property.OriginalDefinition) is not null =>
+            $" and make '{property.Name}' a field, because C# has no 'in' for a property",
+        IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => InsteadOfProperty(container),
+        _ => "",
+    };
 
     /// <summary>
     /// How a variable can refer to a field instead of taking its object, if nothing but walking on assigns the variable. Can be empty. C#
@@ -116,7 +129,10 @@ internal sealed partial class MethodEffects
             return "";
         }
 
-        string type = field.Field.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier));
+        string type = field.Field.Type.ToMinimalDisplayString(
+            field.SemanticModel!,
+            field.Syntax.SpanStart,
+            SymbolDisplayFormat.MinimallyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier));
         return $"; to only read the object, let the variable refer to it: 'ref readonly {type} {local.Name} = ref {field.Syntax};'"
             + (assigned is [var next, ..] ? $", and later '{local.Name} = ref {next.Syntax};'" : "");
 
