@@ -488,7 +488,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case ICompoundAssignmentOperation or IBinaryOperation when TextOperands.Find(operation) is { } operands:
                 return operands.FirstOrDefault(o => !IsText(o)) is { } other
-                    ? $"a value of type '{other.Type?.ToDisplayString() ?? "null"}' as an operand of '+' for strings"
+                    ? $"a value of type '{other.Type?.ToDisplayString() ?? "null"}' as an operand of '+' for strings{(SubsetTypes.IsMovedStruct(other.Type) ? "; use its fields" : "")}"
                     : null;
 
             case ICompoundAssignmentOperation assignment:

@@ -220,7 +220,8 @@ internal sealed partial class MethodLowerer
             : null;
         if (reason is not null)
         {
-            _sink.Unsupported($"'{(method.AssociatedSymbol ?? method).Name}' on '{instance.Syntax}'; {reason}", instance.Syntax.GetLocation());
+            string name = instance is IInstanceReferenceOperation ? "this" : instance.Syntax.ToString();
+            _sink.Unsupported($"'{(method.AssociatedSymbol ?? method).Name}' on '{name}'; {reason}", instance.Syntax.GetLocation());
             return NewTemporary(TypeOf(instance));
         }
 

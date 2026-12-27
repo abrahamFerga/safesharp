@@ -614,7 +614,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         if (IsSupportedInside(type.ElementType) && (symbol is ITypeParameterSymbol || !SubsetTypes.HasUnsupportedParameter(symbol)))
         {
-            Unsupported($"type '{type}'; only a class, a string, an array or a type parameter without a constraint can be nullable", type.GetLocation());
+            Unsupported($"type '{type}'; only a class, a string, an array or a type parameter without a constraint can be nullable{SubsetTypes.ReasonOf((symbol as IArrayTypeSymbol)?.ElementType)}", type.GetLocation());
         }
 
         return false;
@@ -695,7 +695,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         if (IsSupportedInside(name.TypeArgumentList) && !SubsetTypes.HasUnsupportedParameter(type))
         {
-            string reason = SubsetTypes.ReasonOf(type) is { Length: > 0 } moved ? moved[", ".Length..]
+            string reason = SubsetTypes.ReasonOf(type) is { Length: > 0 } moved ? moved[", because ".Length..]
                 : !SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums, strings or structs of these"
                 : implementation.TypeKind == TypeKind.Struct && implementation.ContainingNamespace.Name == "SafeSharp" ? "the value and the error of a result or an option must be numbers, bools, chars, enums, strings or structs of the program"
                 : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
