@@ -3,7 +3,8 @@ using System.Collections.Generic;
 namespace SafeSharp.MiddleEnd;
 
 // The recursive classes of a program, in groups. Objects of one group can own each other in chains of any length, so freeing
-// them must not need one nested call for each object. These are the strongly connected components of the graph of owner fields
+// them must not need one nested call for each object. A class can also own itself through structs, so these are nodes of the graph
+// as well, but never members of a group. The groups are the strongly connected components of the graph of owner fields
 // (Kosaraju), without recursion, as in ClassGroups.cs of the compiler.
 internal sealed class ClassGroups
 {
@@ -11,17 +12,22 @@ internal sealed class ClassGroups
     private readonly int[] _firsts;
     private readonly int[] _nexts;
 
+    // For each struct on a way from a class of a group to a class of the same group: the first class of that group. Otherwise -1.
+    private readonly int[] _between;
+
     public ClassGroups(in Mir mir)
     {
         int count = mir.Classes.Count;
         _firsts = new int[count];
         _nexts = new int[count];
+        _between = new int[count];
         var owned = new List<List<int>>();
         var owners = new List<List<int>>();
         for (int i = 0; i < count; i++)
         {
             _firsts[i] = -1;
             _nexts[i] = -1;
+            _between[i] = -1;
             owned.Add(new List<int>());
             owners.Add(new List<int>());
         }
@@ -31,7 +37,7 @@ internal sealed class ClassGroups
             var type = mir.Classes[i];
             for (int f = 0; f < type.FieldCount; f++)
             {
-                int part = OwnedClass(in mir, mir.Fields[type.FirstField + f].Type);
+                int part = Part(in mir, mir.Fields[type.FirstField + f].Type);
                 if (part >= 0 && !owned[i].Contains(part))
                 {
                     owned[i].Add(part);
@@ -55,11 +61,40 @@ internal sealed class ClassGroups
             if (members.Count > 1 || (members.Count == 1 && owned[members[0]].Contains(members[0])))
             {
                 members.Sort();
-                for (int m = 0; m < members.Count; m++)
-                {
-                    _firsts[members[m]] = members[0];
-                    _nexts[members[m]] = m + 1 < members.Count ? members[m + 1] : -1;
-                }
+                AddGroup(in members, in mir, ref _firsts, ref _nexts, ref _between);
+            }
+        }
+    }
+
+    private static void AddGroup(in List<int> members, in Mir mir, ref int[] firsts, ref int[] nexts, ref int[] between)
+    {
+        int first = -1;
+        int last = -1;
+        foreach (int member in members)
+        {
+            if (mir.Classes[member].IsStruct)
+            {
+                continue;
+            }
+
+            if (first < 0)
+            {
+                first = member;
+            }
+            else
+            {
+                nexts[last] = member;
+            }
+
+            firsts[member] = first;
+            last = member;
+        }
+
+        foreach (int member in members)
+        {
+            if (mir.Classes[member].IsStruct)
+            {
+                between[member] = first;
             }
         }
     }
@@ -104,6 +139,12 @@ internal sealed class ClassGroups
     public int First(int type) => _firsts[type];
 
     public int Next(int type) => _nexts[type];
+
+    // Whether a field is a struct that leads back to the group with this first class, so that the group must release the fields of
+    // the struct itself. From any other struct, no way leads to the group.
+    public bool LeadsBack(in Mir mir, int field, int first) => mir.KindOf(field) == TypeKind.Struct && _between[mir.Types[field].Class] == first;
+
+    private static int Part(in Mir mir, int type) => mir.KindOf(type) == TypeKind.Struct ? mir.Types[type].Class : OwnedClass(in mir, type);
 
     // The class of the objects that a field of this type can own, also as the elements of an array, or -1.
     public static int OwnedClass(in Mir mir, int type)

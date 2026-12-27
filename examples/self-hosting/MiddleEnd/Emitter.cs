@@ -362,6 +362,10 @@ internal sealed class Emitter
                 if (Code.IsShared(value))
                 {
                     EmitStructFunction(type, true);
+                }
+
+                if (Code.IsReleased(value))
+                {
                     EmitStructFunction(type, false);
                 }
             }
@@ -376,7 +380,7 @@ internal sealed class Emitter
         }
     }
 
-    // A function that shares or releases every string of a struct.
+    // A function that shares every string of a struct, or releases everything in it that must be released.
     private void EmitStructFunction(int type, bool isShare)
     {
         string name = isShare ? ShareFunction(type) : DropFunction(type);
@@ -385,7 +389,7 @@ internal sealed class Emitter
         for (int i = 0; i < Code.Classes[type].FieldCount; i++)
         {
             int field = FieldType(type, i);
-            if (Code.IsShared(field))
+            if (Code.IsReleased(field))
             {
                 _text.Append($"  %field{i} = extractvalue {typeName} %value, {i}\n");
                 if (isShare)
@@ -467,21 +471,40 @@ internal sealed class Emitter
             _text.Append($"  br i1 %empty{i}, label %next{i + 1}, label %free{i}\nfree{i}:\n");
             _text.Append($"  %link{i} = getelementptr {typeName}, ptr %current{i}, i32 0, i32 {fields}\n");
             _text.Append($"  %rest{i} = load ptr, ptr %link{i}\n  store ptr %rest{i}, ptr %pending{i}\n");
-            for (int f = 0; f < fields; f++)
-            {
-                int field = FieldType(type, f);
-                if (Code.IsReleased(field))
-                {
-                    string owner = EmitLoadOwner(type, $"%current{i}", f, $"{i}.{f}");
-                    EmitFreeLater(field, owner, $"{i}.{f}", in members);
-                }
-            }
-
+            EmitPassOn(type, $"%current{i}", $"{i}", in members);
             string free = _runtime.Use("free");
             _text.Append($"  call void {free}(ptr %current{i})\n  br label %next0\n");
         }
 
         _text.Append($"next{members.Count}:\n  ret void\n}}\n");
+    }
+
+    // Adds each object of the group that a part of an object owns to its list, and releases everything else in the part. The part is
+    // the object itself, or a struct in it that leads back to the group. Dropping such a struct as a whole would call the
+    // function of the group again, once for each object of a chain. The prefix makes the names of the registers unique.
+    private void EmitPassOn(int type, string container, string prefix, in List<int> members)
+    {
+        string typeName = ClassName(type);
+        for (int f = 0; f < Code.Classes[type].FieldCount; f++)
+        {
+            int field = FieldType(type, f);
+            if (!Code.IsReleased(field))
+            {
+                continue;
+            }
+
+            string id = $"{prefix}.{f}";
+            var program = _program.Peek();
+            if (_groups.LeadsBack(in program, field, members[0]))
+            {
+                _text.Append($"  %address{id} = getelementptr {typeName}, ptr {container}, i32 0, i32 {f}\n");
+                EmitPassOn(ClassOf(field), $"%address{id}", id, in members);
+                continue;
+            }
+
+            string owner = EmitLoadOwner(type, container, f, id);
+            EmitFreeLater(field, owner, id, in members);
+        }
     }
 
     // Frees what an owner has, or adds it to a list if it is of the group.
