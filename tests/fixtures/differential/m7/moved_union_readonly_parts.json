@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_readonly_parts",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 5 5 4 22 11 11 10 10\r\n4 4 10 10 4\r\n",
+  "expectedReason": "a readonly field of a struct changes only as a copy, so the pattern can lend"
+}

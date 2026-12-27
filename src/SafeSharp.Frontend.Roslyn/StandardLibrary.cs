@@ -200,6 +200,31 @@ internal sealed class StandardLibrary
     public static bool GivesElementIfTrue(IMethodSymbol method) => (FindClass(method.ContainingType)?.Name, method.Name, method.Parameters.Length) is
         ("Stack", "TryPop" or "TryPeek", 1) or ("Queue", "TryDequeue" or "TryPeek", 1) or ("Dictionary", "Remove" or "TryGetValue", 2);
 
+    /// <summary>
+    /// What a call of <c>Unwrap</c> or <c>UnwrapErr</c> calls instead if it gives something away that moves: a method that takes the whole
+    /// result or option by value, see ADR-0030, section 9. Null for every other method.
+    /// </summary>
+    /// <param name="method">With type arguments. Of SafeSharp.Core or of the library.</param>
+    public static IMethodSymbol? FindTaking(IMethodSymbol method) => ContentOf(method) is { } content && SubsetTypes.IsMoved(content)
+        ? ProgramSymbols.Construct(
+            Instance.Types.Single(t => t.Name == "Contents").GetMembers($"{method.Name}Of{method.ContainingType.Name}").OfType<IMethodSymbol>().Single(),
+            method.ContainingType.TypeArguments)
+        : null;
+
+    /// <summary>The type of what <c>Unwrap</c> or <c>UnwrapErr</c> of a result or an option returns, or null for every other method.</summary>
+    public static ITypeSymbol? ContentOf(IMethodSymbol method) => method is { Name: "Unwrap" or "UnwrapErr", ContainingType: { IsUnion: true } type }
+        && (IsDeclaredIn(type) || FindStruct(type) is not null)
+            ? type.TypeArguments[method.Name == "Unwrap" ? 0 : 1]
+            : null;
+
+    /// <summary>What to add to a message about a result or option that <see cref="FindTaking"/> moves, because only a type tells that it does.</summary>
+    public static string ReasonToTake(IMethodSymbol method)
+    {
+        var type = method.ContainingType;
+        var looking = SubsetTypes.CasesOf(type)[method.Name == "Unwrap" ? 0 : 1];
+        return $"; '{method.Name}()' takes the whole {(type.Name == "Option" ? "option" : "result")}, 'is {looking.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} x' only looks at it";
+    }
+
     /// <summary>How a method of the library itself ends the program, or null.</summary>
     public static MirFailure? FindFailure(IMethodSymbol method) =>
         Contains(method) && Instance._failures.TryGetValue(method, out var failure) ? failure : null;

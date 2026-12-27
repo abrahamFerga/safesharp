@@ -205,6 +205,11 @@ internal sealed partial class MethodLowerer
             case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) is { } platform:
                 return LowerPlatformCall(platform, invocation);
 
+            case IInvocationOperation { Instance: { } taken } invocation when StandardLibrary.FindTaking(_arguments.Apply(invocation.TargetMethod)) is { } taking:
+                int mark = _open.Count;
+                var whole = IsPlace(taken) ? ReadPlace(LowerPlace(taken), taken, mark, StandardLibrary.ReasonToTake(invocation.TargetMethod)) : LowerValue(taken);
+                return Call(invocation, taking, [whole]);
+
             case IInvocationOperation invocation:
                 return LowerCall(invocation, invocation.TargetMethod, invocation.Instance, invocation.Arguments);
 
@@ -265,6 +270,16 @@ internal sealed partial class MethodLowerer
     /// <summary>Whether reading a value moves it: an owner, or a struct with one, see ADR-0030.</summary>
     private bool IsMoved(MirType type) => type.IsOwner || _symbols.IsMovedStruct(type);
 
+    /// <summary>Whether a message can advise to assign something else to a place, as far as its fields and properties say.</summary>
+    private static bool CanAssign(IOperation place) => place switch
+    {
+        ILocalReferenceOperation { Local.RefKind: not RefKind.RefReadOnly } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None or RefKind.Ref or RefKind.Out }
+            or IInstanceReferenceOperation => true,
+        IFieldReferenceOperation { Field.IsReadOnly: false, Instance: var container } => container is not { Type.IsValueType: true } || CanAssign(container),
+        IPropertyReferenceOperation { Property.SetMethod: not null, Instance: var container } => container is not { Type.IsValueType: true } || CanAssign(container),
+        _ => false,
+    };
+
     private MirOperand LowerRead(IOperation operation)
     {
         int mark = _open.Count;
@@ -308,12 +323,15 @@ internal sealed partial class MethodLowerer
             // The analysis would find it as well, but it cannot say what to do. C# allows a reference to neither a part of a struct's
             // 'this' nor a property.
             bool isShared = _locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference;
-            string advice = operation is IPropertyReferenceOperation { Property: { SetMethod: null, RefKind: RefKind.None } }
+            string advice = _effects.TestedFor(operation) is { } tested
+                    ? "return the parts that the caller needs"
+                        + (CanAssign(tested) ? $", or assign another union to '{tested.Syntax}' before you return it" : "")
+                : operation is IPropertyReferenceOperation { Property: { SetMethod: null, RefKind: RefKind.None } }
                     ? "use it in place, or make it a field and return a reference with 'ref readonly'"
                 : IsPartOfThis(operation) ? "return the parts that the caller needs, or let the method return nothing and the caller use its own variable"
                 : operation is IPropertyReferenceOperation { Property.RefKind: RefKind.None }
                     ? "move the struct into a variable and assign another one before you return it"
-                : isShared ? "return a reference with 'ref readonly'"
+                : isShared || !CanAssign(operation) ? "return a reference with 'ref readonly'"
                 : "return a reference with 'ref readonly', or move the struct into a variable and assign another one before you return it";
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,
@@ -323,7 +341,8 @@ internal sealed partial class MethodLowerer
             return Read(NewTemporary(type), type);
         }
 
-        if ((isStruct || type is { IsOwner: true, IsNullable: true }) && !place.IsLocal)
+        bool isContent = type is { IsOwner: true, IsNullable: false } && operation is IPropertyReferenceOperation { Property: var property } && SubsetTypes.IsContentOfCase(property);
+        if ((isStruct || isContent || type is { IsOwner: true, IsNullable: true }) && !place.IsLocal)
         {
             if (_method.IsReadOnly && IsPartOfThis(operation))
             {
@@ -339,6 +358,13 @@ internal sealed partial class MethodLowerer
             }
 
             read = new MirRvalue.Take(place);
+            if (isContent)
+            {
+                // Its field can be null, so that it can be left without an object.
+                var content = NewTemporary(MirType.Nullable(type));
+                Assign(content, new MirRvalue.Take(place.WithoutNonNull()), SpanOf(operation));
+                read = new MirRvalue.Unwrap(content.Root, IsTrusted: true);
+            }
         }
         else if (_symbols.IsShared(type))
         {

@@ -18,6 +18,36 @@ class System.Console
   static string? ReadLine()
     can replace or take out: char[]
 
+class SafeSharp.Library.Contents
+
+  static T UnwrapOfResult<T, E>(SafeSharp.Result<T, E> result)
+    if T is an object and E is an object:
+      takes 'result'
+      gives its result away
+    if T is an object and E is a value:
+      takes 'result'
+      gives its result away
+    if T is a value and E is an object:
+      takes 'result'
+    if T is a value and E is a value: nothing
+
+  static E UnwrapErrOfResult<T, E>(SafeSharp.Result<T, E> result)
+    if T is an object and E is an object:
+      takes 'result'
+      gives its result away
+    if T is an object and E is a value:
+      takes 'result'
+    if T is a value and E is an object:
+      takes 'result'
+      gives its result away
+    if T is a value and E is a value: nothing
+
+  static T UnwrapOfOption<T>(SafeSharp.Option<T> option)
+    if T is an object:
+      takes 'option'
+      gives its result away
+    if T is a value: nothing
+
 class System.Collections.Generic.Dictionary<TKey, TValue>
 
   Dictionary()
@@ -220,11 +250,14 @@ class System.Collections.Generic.Dictionary<TKey, TValue>
 readonly struct SafeSharp.Err<E>
 
   Err(E error)
-    if E is an object: no program can use it
+    if E is an object:
+      takes 'error'
     if E is a value: nothing
 
   E Error { get; }
-    if E is an object: no program can use it
+    if E is an object:
+      does not change its struct
+      lends its result from this: exclusively if the caller changes it, otherwise shared
     if E is a value:
       does not change its struct
 
@@ -680,25 +713,24 @@ class SafeSharp.Library.Network
 readonly struct SafeSharp.Ok<T>
 
   Ok(T value)
-    if T is an object: no program can use it
+    if T is an object:
+      takes 'value'
     if T is a value: nothing
 
   T Value { get; }
-    if T is an object: no program can use it
+    if T is an object:
+      does not change its struct
+      lends its result from this: exclusively if the caller changes it, otherwise shared
     if T is a value:
       does not change its struct
 
 union SafeSharp.Option<T>
 
   readonly bool IsSome { get; }
-    if T is an object: no program can use it
-    if T is a value:
-      does not change its struct
+    does not change its struct
 
   readonly bool IsNone { get; }
-    if T is an object: no program can use it
-    if T is a value:
-      does not change its struct
+    does not change its struct
 
   readonly T Unwrap()
     if T is an object: no program can use it
@@ -798,29 +830,23 @@ class System.Collections.Generic.Queue<T>
 union SafeSharp.Result<T, E>
 
   readonly bool IsOk { get; }
-    if T is an object and E is an object: no program can use it
-    if T is an object and E is a value: no program can use it
-    if T is a value and E is an object: no program can use it
-    if T is a value and E is a value:
-      does not change its struct
+    does not change its struct
 
   readonly bool IsErr { get; }
-    if T is an object and E is an object: no program can use it
-    if T is an object and E is a value: no program can use it
-    if T is a value and E is an object: no program can use it
-    if T is a value and E is a value:
-      does not change its struct
+    does not change its struct
 
   readonly T Unwrap()
     if T is an object and E is an object: no program can use it
     if T is an object and E is a value: no program can use it
-    if T is a value and E is an object: no program can use it
+    if T is a value and E is an object:
+      does not change its struct
     if T is a value and E is a value:
       does not change its struct
 
   readonly E UnwrapErr()
     if T is an object and E is an object: no program can use it
-    if T is an object and E is a value: no program can use it
+    if T is an object and E is a value:
+      does not change its struct
     if T is a value and E is an object: no program can use it
     if T is a value and E is a value:
       does not change its struct
@@ -841,11 +867,14 @@ class SafeSharp.Library.SocketErrors
 readonly struct SafeSharp.Some<T>
 
   Some(T value)
-    if T is an object: no program can use it
+    if T is an object:
+      takes 'value'
     if T is a value: nothing
 
   T Value { get; }
-    if T is an object: no program can use it
+    if T is an object:
+      does not change its struct
+      lends its result from this: exclusively if the caller changes it, otherwise shared
     if T is a value:
       does not change its struct
 

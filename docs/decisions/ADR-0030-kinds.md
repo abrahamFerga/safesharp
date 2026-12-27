@@ -1,6 +1,6 @@
 # ADR-0030: Kinds of types, and structs and unions with strings and objects
 
-Status: proposed on 2026-12-26, under the authority that the owner delegated on 2026-12-16 and confirmed in [ADR-0029](ADR-0029-decisions-and-direction.md), direction 3. Step 1 is implemented since 2026-12-26, without the changes to `SharedValues` that only objects need. Step 2 is implemented since 2026-12-27. Replaces section 5 of [ADR-0020](ADR-0020-csharp-15-unions.md). Extends [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0027](ADR-0027-runtime-strings.md), [ADR-0028](ADR-0028-error-handling.md) and [ADR-0039](ADR-0039-patterns.md).
+Status: proposed on 2026-12-26, under the authority that the owner delegated on 2026-12-16 and confirmed in [ADR-0029](ADR-0029-decisions-and-direction.md), direction 3. Step 1 is implemented since 2026-12-26, without the changes to `SharedValues` that only objects need. Steps 2 to 4 are implemented since 2026-12-27. Replaces section 5 of [ADR-0020](ADR-0020-csharp-15-unions.md). Extends [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0027](ADR-0027-runtime-strings.md), [ADR-0028](ADR-0028-error-handling.md) and [ADR-0039](ADR-0039-patterns.md).
 
 ## Context
 A struct can contain values and strings, a union only values. So a method cannot return "an object or an error": the parser of `examples/v01` returns `JsonValue?` and keeps the error in a property, and an error cannot carry a text. Both are the first thing that a C# programmer tries with `Result<T, E>`.
@@ -96,14 +96,14 @@ Names: *union* here means a union that moves. *Tested value* is what stands befo
    - a. The tested value has no name: the result of a method or of a computed property, `new`, a conditional expression, or a part of such a value. Nobody can see the union afterwards.
    - b. Some use moves the variable or a part of it, at any depth: `Node m = n;`, `list.Add(n)`, `Node? x = g.Value;`, `x = n.Next;`, `r = new U(n)`.
    - c. Some use changes the variable itself: `g = …`, `g.Count++`, `g.Value = …`, `ref g`, `out g`, a call that changes the struct (rule 10). In C# this changes a copy. An object behind it is not the variable: `g.Value!.N = 1` and `n.V = 1` lend.
-   - d. The source assigns the tested place between the pattern and a use of the variable: `if (_s is Waiting w) { _s = new Done(); return w.Job; }`. "The same place" means the same local, parameter or `this` with the same fields.
-   - e. The variable or a part of it is returned, and the union belongs to the method: a local variable or a parameter by value. Otherwise the method lends the object, like `return _field;` (rule 12 of section 7).
-10. **Which methods change a struct must be known before rule 9 is applied.** `MethodEffects.IsExclusive` is not: it depends on rule 9. So there is a smallest set of its own: a method of a struct is in it if it assigns, moves out of (except by `return`), or passes with `ref` or `out` a place inside `this` that no object is in between of, or calls a method of the set on such a place. Without this, `if (r is Good g) g.Bump();` changed the union natively (3) and not on .NET (2). `readonly` is not the criterion, because many programs forget it.
+   - d. The source assigns the tested place between the pattern and a use of the variable (not before the pattern, as an earlier section of a `switch` can): `if (_s is Waiting w) { _s = new Done(); return w.Job; }`. "The same place" means the same local, parameter or `this` with the same fields.
+   - e. The variable or a part of it is returned, and the union belongs to the method: a local variable or a parameter by value. Also with `r is Node n ? n : null`. Otherwise the method lends the object, like `return _field;` (rule 12 of section 7).
+10. **Which methods change a struct must be known before rule 9 is applied.** `MethodEffects.IsExclusive` is not: it depends on rule 9. So there is a smallest set of its own: a method of a struct is in it if it assigns, moves out of (except by `return`), or passes with `ref` or `out` a place inside `this` that no object is in between of, or calls a method of the set on such a place. Without this, `if (r is Good g) g.Bump();` changed the union natively (3) and not on .NET (2). A missing `readonly` says nothing, because many programs forget it. A `readonly` method is never in the set, and a `readonly` field is not such a place outside of a constructor: C# changes only a copy there.
 11. **To lend** is a reference to the field of the case: `borrow` of `u.tag_field`, for a class `borrow lent` of `u.tag_field!trusted`. It is exclusive if something is changed through the variable, by the existing `ExclusiveLentLocals`, otherwise shared. The loan lasts until the last use of the variable. The union can be read during a shared loan; replacing, moving or changing it is SS202, SS208 or SS201.
 12. **To own** is, on the way out where the pattern matches and nowhere else: take the **whole** union out of its place into a temporary, take the case out of that, end the temporary. So the union is moved as a whole, and afterwards also its tag and numbers cannot be read (SS200, or SS204 where only some ways matched). Taking only the case and leaving the tag would be wrong: `r is Good` would still be true and the next `g` would be null, while .NET has the object twice.
 13. **From where it can be taken** is what `S t = place;` allows for a moved struct, with the same codes: locals and parameters by value; a field, `ref` or `this` only if a new union is assigned on every way before the reference ends (SS210); never through `in`, `ref readonly` or in a `readonly` method (SS209), nor from an element of an array or an object in one (SS210).
 14. **Where the pattern does not match** the union stays as it was. With `not`, the other way out is the one that lends or takes. In `r is Good g && g.K > 3`, the union is taken before `g.K > 3` is looked at, so it is gone also if that is false.
-15. **A value on every way.** A reference and an object without `?` have no zero, so such a variable starts without a value. MIR must then know every way on which C# knows that the pattern matched. For that, a condition `c ? a : b` branches like `&&` (new in `LowerCondition`), so `(r is Node n ? true : false) && n.V == 1` works. If some use can still be reached without the pattern, it is SS100 and never SS900. No program is known that needs this. An owning variable for a struct starts as zero, like other pattern variables.
+15. **A value on every way.** A reference and an object without `?` have no zero, so such a variable starts without a value. MIR must then know every way on which C# knows that the pattern matched. For that, a condition `c ? a : b` branches like `&&` (new in `LowerCondition`), so `(r is Node n ? true : false) && n.V == 1` works. If some use can still be reached without the pattern, it is SS100 and never SS900. `if ((r is Node n) is true)` is such a program. An owning variable for a struct starts as zero, like other pattern variables.
 16. **Scope.** A struct variable that owns lives until the method returns, as today. The other two belong to the current scope. In a loop, each round assigns again, which drops what the round before left.
 17. **Temporaries of the tested value** (such as `MakeH().Self()!.F is Node n`): on the way on which a variable lends, those that own something live until the end of the scope and not only until the test is done. Guards always end at once.
 
@@ -138,6 +138,7 @@ Known limits of step 3:
 - `n.Next` taken out and assigned again: `n` owns, so the union is gone. Moving the variable back, `r = n;`, works.
 - 9d looks at the order in the source, not at the ways through the program. In a loop this can choose the wrong side, which only rejects more.
 - `Node m = n;` always takes, also if `m` is only read.
+- A conditional expression cannot lend, as without a pattern: `return _f is Node n ? n : null;` is SS100. Way out: `if (_f is Node n) return n; return null;`.
 - `(b ? r : s) is Good` moves the chosen union, although it only looks.
 - An object of a class case cannot be changed through `in`, as everywhere (ADR-0009).
 - An owning struct variable is dropped when the method returns, not at the end of its block. Not visible in output.
@@ -220,8 +221,8 @@ A prototype, 103 programs and 640 random methods tested these rules before anyth
 Each step has its own gate and is useful without the next one.
 1. **Strings in unions** (done): case structs that are Share; `Result<int, string>` and `Option<string>`. The union is Share, so nothing moves. The library's `Ok<T>`, `Err<E>` and `Some<T>` can have a `string` without `?`, as `KeyValuePair` can (ADR-0033), and for the same reason no program can make an empty one. `unmanaged` went away in their declarations, so SafeSharp itself now rejects objects there (SS100).
 2. **Structs with objects** (done; sections 2 and 7).
-3. **Unions with objects** (section 8).
-4. **`Result<Node, E>`** (section 9), and an example whose parser returns `Result<JsonValue, JsonError>`. The flagship stays as it is.
+3. **Unions with objects** (done; section 8).
+4. **`Result<Node, E>`** (done; section 9), and an example whose parser returns `Result<JsonValue, JsonError>`. The flagship stays as it is.
 
 ADR-0029 puts steps 2 to 4 after v0.1. They are built after its candidate, 30c6950, which does not contain them. Step 1 changes nothing about ownership.
 
@@ -233,6 +234,10 @@ ADR-0029 puts steps 2 to 4 after v0.1. They are built after its candidate, 30c69
 
 ## Test coverage
 Step 2: the fixtures `moved_struct_*`, differential and negative, many with a Rust program that `rustc` judges alike; `MovedStructTests` (random programs against .NET on the checked heap, and lists of a million nodes); `MovedStructDropTests` (how such structs are freed); `MovedStructVerifierTests` and `MovedStructAnalysisTests` (MIR by hand, and random MIR that runs in a model of the heap); `MovedStructFrontendTests`.
+
+Step 3: the fixtures `moved_union_*`, in the same way; `MovedUnionTests` (random programs against .NET on the checked heap, programs that use a union after a pattern as if the variable were a copy, and lists of a million nodes); `MovedUnionPatternTests` and `MovedUnionTypeTests` (each rule in the frontend); `MovedUnionMirTests` and `MovedUnionDropTests` (MIR by hand, also with a wrong tag); `MiddleEndMovedUnionTests` (the self-hosted port).
+
+Step 4: the fixtures `result_object_*` and `option_object_*`; `ResultObjectProgramTests` (random programs); `ResultObjectTests` (each rule in the frontend); `StandardLibraryTests` (every method of the library with objects, structs and unions); the example `examples/m8/Settings.cs`.
 
 Planned for all steps: differential fixtures and random programs for each step, against .NET at -O0 and -O3; the checked heap for each new way to drop; MIR by hand in which a Move struct is copied, shared or dropped twice, which the verifier must reject; negative fixtures with the codes above; the same programs with `enum`, `Box` and `match` in Rust for steps 2 to 4. An independent review of each step.
 

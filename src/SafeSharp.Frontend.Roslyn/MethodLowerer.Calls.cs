@@ -242,7 +242,7 @@ internal sealed partial class MethodLowerer
         return place;
     }
 
-    private static bool ChangeNothing(IEnumerable<IOperation> arguments) =>
+    private bool ChangeNothing(IEnumerable<IOperation> arguments) =>
         arguments.All(a => ChangesNothing(a is IArgumentOperation argument ? argument.Value : a));
 
     /// <summary>Whether a place is a property that returns its value, or a part of a struct in one. For C#, that is a copy.</summary>

@@ -112,7 +112,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         {
             var parameter = syntax.ParameterList!.Parameters[i];
             bool isSupported = SubsetTypes.HasDefault(cases[i])
-                || (SubsetTypes.IsMovedStruct(cases[i]) && !SubsetTypes.IsUnion(cases[i]))
+                || (SubsetTypes.IsMovedStruct(cases[i]) && !SubsetTypes.IsUnion(cases[i]) && (!SubsetTypes.IsCaseWithObject(cases[i]) || StandardLibrary.IsDeclaredIn(type)))
                 || (SubsetTypes.IsObjectCase(cases[i]) && parameter.Type is not NullableTypeSyntax);
             if (!isSupported && !SubsetTypes.HasUnsupportedParameter(cases[i]))
             {
@@ -126,7 +126,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
         // Each of them works only for the types that it is for.
         static string WayOut(ITypeSymbol type) =>
-            SubsetTypes.IsLibraryStructWithText(type) ? "; this struct has no value to start with"
+            SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsCaseWithObject(type) ? "; this struct has no value to start with"
             : SubsetTypes.IsString(type) || SubsetTypes.IsArray(type) || SubsetTypes.LacksQuestionMark(type) || IsCollection(type) ? "; put it into a struct, in a field with '?'"
             : SubsetTypes.IsObjectCase(type) ? "; null would make an empty union, so add a case of its own for 'nothing'"
             : "";
@@ -279,7 +279,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return PartOf(field);
         }
 
-        if (RejectPartOfStruct(field, field.Type) is { } reason)
+        if ((RejectCase(field, field.Type) ?? RejectPartOfStruct(field, field.Type)) is { } reason)
         {
             return reason;
         }
@@ -302,7 +302,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return PartOf(property);
         }
 
-        if (SubsetTypes.BackingField(property) is not null && RejectPartOfStruct(property, property.Type) is { } reason)
+        if (SubsetTypes.BackingField(property) is not null && (RejectCase(property, property.Type) ?? RejectPartOfStruct(property, property.Type)) is { } reason)
         {
             return reason;
         }
@@ -310,6 +310,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         if (SubsetTypes.BackingField(property) is null && property is { RefKind: RefKind.None, GetMethod: not null, SetMethod: not null } && SubsetTypes.IsMovedStruct(property.Type))
         {
             return $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' with a body and a set accessor, because reading it would copy an object; use two methods, or a property without a body";
+        }
+
+        if (property is { IsAbstract: false, GetMethod: null } && SubsetTypes.IsMovedStruct(property.Type))
+        {
+            return $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' without a get accessor; use a method";
         }
 
         bool isSupported = property is
@@ -336,6 +341,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>What a class can contain but no struct, see ADR-0030.</summary>
     private static bool IsForbiddenInStruct(ITypeSymbol? type) => SubsetTypes.IsResource(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsLibraryStructWithText(type)
         || (StandardLibrary.FindClass(type) is { } found && StandardLibrary.IsLock(found));
+
+    /// <summary>No analysis checks that such a field has a value, as for a struct of the library with a string.</summary>
+    private static string? RejectCase(ISymbol member, ITypeSymbol type) =>
+        SubsetTypes.IsCaseWithObject(type) ? $"'{member.Name}' of type '{type.ToDisplayString()}' as a field{SubsetTypes.ReasonOf(type)}" : null;
 
     private static string? RejectPartOfStruct(ISymbol member, ITypeSymbol type) =>
         member.ContainingType.TypeKind == TypeKind.Struct && !member.IsStatic && IsForbiddenInStruct(type)
@@ -453,10 +462,14 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return null;
 
             case IDefaultValueOperation:
-                return SubsetTypes.HasDefault(operation.Type) || (SubsetTypes.IsMovedStruct(operation.Type) && !SubsetTypes.IsUnion(operation.Type)) || SubsetTypes.IsOwnerParameter(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
+                return SubsetTypes.IsCaseWithObject(operation.Type) ? $"the default value of type '{operation.Type!.ToDisplayString()}'; give it a value"
+                    : SubsetTypes.HasDefault(operation.Type) || (SubsetTypes.IsMovedStruct(operation.Type) && !SubsetTypes.IsUnion(operation.Type)) || SubsetTypes.IsOwnerParameter(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
 
             case IObjectCreationOperation creation when SubsetTypes.IsUnion(creation.Type):
                 return creation is { Arguments: [_], Initializer: null } ? null : "an empty union; give it a value of one of its case types";
+
+            case IObjectCreationOperation creation when SubsetTypes.IsCaseWithObject(creation.Type):
+                return !creation.Arguments.IsEmpty ? null : $"this form of creating '{creation.Type!.ToDisplayString()}'; give it a value";
 
             case IObjectCreationOperation creation:
                 return creation.Constructor is { } constructor

@@ -198,7 +198,6 @@ public class MovedUnionTypeTests
     [InlineData("var a = new System.Collections.Generic.Dictionary<int, U>();")]
     [InlineData("var a = new System.Collections.Generic.Dictionary<U, int>();")]
     [InlineData("var a = new SafeSharp.Locked<U>(new Bad(1));")]
-    [InlineData("SafeSharp.Option<U> a = new SafeSharp.None();")]
     [InlineData("Any<U>(new Bad(1));")]
     [InlineData("var a = new Box<U>();")]
     [InlineData("U? a = null;")]

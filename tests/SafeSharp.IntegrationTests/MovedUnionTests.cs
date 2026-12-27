@@ -9,6 +9,8 @@ public class MovedUnionTests
     private static readonly int FirstSeed = RandomProgramTests.Setting("SAFESHARP_FUZZ_SEED", 1);
     private static readonly int Count = RandomProgramTests.Setting("SAFESHARP_FUZZ_COUNT", 40);
 
+    private static readonly string[] OwnershipCodes = ["SS200", "SS201", "SS202", "SS204", "SS208", "SS209", "SS210"];
+
     /// <summary>Each union, and everything in it, is freed exactly once, whatever lent it, moved it or took a case out of it, and wherever.</summary>
     [Fact]
     public void Random_unions_with_objects_behave_as_on_dotnet() => ForEachSeed((seed, directory) =>
@@ -21,25 +23,36 @@ public class MovedUnionTests
             return $"{check.AllOutput}\n{source}";
         }
 
-        if (Managed(directory, source, out string? failure) is not { } managed)
-        {
-            return failure;
-        }
-
-        string module = CheckedHeap.EmitModule(path);
-        foreach (var level in new[] { OptimizationLevel.O0, OptimizationLevel.O3 })
-        {
-            var native = CheckedHeap.RunModule(module, level);
-            if ((managed.ExitCode, managed.StandardOutput, managed.StandardError) != (native.Process.ExitCode, native.Process.StandardOutput, native.Process.StandardError)
-                || native.Allocated != native.Freed
-                || native.Allocated == 0)
-            {
-                return $"{level}: {native.Process.AllOutput}\n{native.Allocated} allocated, {native.Freed} freed\ninstead of {managed.AllOutput}\n{source}";
-            }
-        }
-
-        return null;
+        return Difference(directory, path, source);
     });
+
+    /// <summary>
+    /// Programs that use one union after a pattern as if its variable were a copy, as it is in C#. Whether that is right depends on what
+    /// the compiler makes of the pattern. It must reject the program, or the native program must do what C# does: silently, a union could
+    /// otherwise see changes of the variable, or have lost its case.
+    /// </summary>
+    [Fact]
+    public void Random_programs_that_forget_what_a_pattern_does_are_rejected_or_behave_as_on_dotnet()
+    {
+        int rejected = 0, accepted = 0;
+        ForEachSeed((seed, directory) =>
+        {
+            string source = new MovedUnionProgramGenerator(seed, forgetsPattern: true).Generate();
+            string path = directory.Write("Program.cs", source);
+            var check = SafeSharpCli.RunInProcess("check", path, "--diagnostics-format", "json");
+            if (check.Succeeded)
+            {
+                Interlocked.Increment(ref accepted);
+                return Difference(directory, path, source);
+            }
+
+            Interlocked.Increment(ref rejected);
+            string[] codes = [.. JsonReport.Parse(check.StandardOutput).Diagnostics.Where(d => d.Severity == "error").Select(d => d.Code).Distinct()];
+            return codes.Length > 0 && codes.All(OwnershipCodes.Contains) ? null : $"{string.Join(", ", codes)}\n{check.AllOutput}\n{source}";
+        });
+
+        Assert.True(rejected > 0 && accepted > 0, $"{rejected} rejected, {accepted} accepted");
+    }
 
     /// <summary>
     /// Checks the generator with .NET alone: if every move, also by a pattern, clears the place that it moves from, the programs do the same. So none
@@ -76,6 +89,29 @@ public class MovedUnionTests
 
         Assert.StartsWith("exit 0, output '999999", result.Managed, StringComparison.Ordinal);
         Assert.Equal(new DifferentialResult(result.Managed, result.Managed, result.Managed), result);
+    }
+
+    /// <summary>What the native program does differently from .NET, on the checked heap. Null if nothing.</summary>
+    private static string? Difference(TempDirectory directory, string path, string source)
+    {
+        if (Managed(directory, source, out string? failure) is not { } managed)
+        {
+            return failure;
+        }
+
+        string module = CheckedHeap.EmitModule(path);
+        foreach (var level in new[] { OptimizationLevel.O0, OptimizationLevel.O3 })
+        {
+            var native = CheckedHeap.RunModule(module, level);
+            if ((managed.ExitCode, managed.StandardOutput, managed.StandardError) != (native.Process.ExitCode, native.Process.StandardOutput, native.Process.StandardError)
+                || native.Allocated != native.Freed
+                || native.Allocated == 0)
+            {
+                return $"{level}: {native.Process.AllOutput}\n{native.Allocated} allocated, {native.Freed} freed\ninstead of {managed.AllOutput}\n{source}";
+            }
+        }
+
+        return null;
     }
 
     private static ProcessResult? Managed(TempDirectory directory, string source, out string? failure)

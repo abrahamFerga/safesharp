@@ -275,7 +275,6 @@ public class MovedStructFrontendTests
     [InlineData("var a = new System.Collections.Generic.Dictionary<S, int>(); return 0;")]
     [InlineData("var a = new System.Collections.Generic.KeyValuePair<int, S>(1, default); return 0;")]
     [InlineData("var a = new SafeSharp.Locked<S>(default); return 0;")]
-    [InlineData("SafeSharp.Result<S, int> a = new SafeSharp.Ok<S>(default); return 0;")]
     [InlineData("return Any<S>(default);")]
     [InlineData("var a = new Box<S>(); return 0;")]
     [InlineData("SafeSharp.Threads.Run(2, new Work(), 1); return 0;", "'Work' is a struct with an object")]
@@ -321,6 +320,7 @@ public class MovedStructFrontendTests
     [InlineData("sealed class D { S P { get; } S G() => P; }", "SS210", "make it a field and return a reference with 'ref readonly'")]
     [InlineData("sealed class D { S P { get; set; } S G() => P; }", "SS210", "copy the object in the struct; move the struct into a variable")]
     [InlineData("sealed class D { S _s; S G() => _s; }", "SS210", "return a reference with 'ref readonly', or move the struct into a variable")]
+    [InlineData("sealed class D { readonly S _s; S G() => _s; }", "SS210", "copy the object in the struct; return a reference with 'ref readonly'")]
     [InlineData("sealed class D { S _s; ref readonly S R => ref _s; int G() { S x = R; return x.Count; } }", "SS209", "use the value in place")]
     [InlineData("static class D { static void G(int[] a) { S[] z = new S[2]; } }", "SS100", "local 'z'", "'S' is a struct with an object")]
     [InlineData("static class D { static void G() { S? z = null; } }", "SS100", "can be nullable, because 'S' is a struct with an object")]
@@ -329,7 +329,7 @@ public class MovedStructFrontendTests
 
     [Fact]
     public void A_property_that_is_only_set_is_not_said_to_copy() => AssertError(
-        "sealed class K { S _s; public S P { set { _s = value; } } } " + InMain("return 0;"), "SS100", "property 'P' of type 'S' in this form");
+        "sealed class K { S _s; public S P { set { _s = value; } } } " + InMain("return 0;"), "SS100", "property 'P' of type 'S' without a get accessor; use a method");
 
     /// <summary>A method that returns a reference takes nothing away. So 'ref readonly' works where only 'in' is given.</summary>
     [Theory]

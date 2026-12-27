@@ -49,7 +49,8 @@ internal sealed partial class MethodEffects
     public bool IsLending(IOperation operation) => operation switch
     {
         IInvocationOperation { TargetMethod: var method } => method.RefKind == RefKind.None && Find(method) is { Lends: true },
-        IPropertyReferenceOperation { Property.GetMethod: { RefKind: RefKind.None } getter } reference => Find(getter) is { Lends: true } && !IsAssigned(reference),
+        IPropertyReferenceOperation { Property.GetMethod: { RefKind: RefKind.None } getter } reference =>
+            ContentField(reference.Property) is null && Find(getter) is { Lends: true } && !IsAssigned(reference),
         _ => false,
     };
 
@@ -107,7 +108,7 @@ internal sealed partial class MethodEffects
             IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.TypeKind: TypeKind.Class } => Handover.Lends,
 
             // Only the struct as a whole cannot be lent, because no method lends a struct.
-            IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: var type } when SubsetTypes.IsMovedStruct(type) => Handover.Lends,
+            IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: var type } when IsMovedStruct(type) => Handover.Lends,
             ILocalReferenceOperation { Local.RefKind: RefKind.RefReadOnly } => Handover.LendsShared,
             // A ref variable only moves on to parts of what it was bound to, so that decides. An 'in' parameter only shares.
             ILocalReferenceOperation { Local: { RefKind: not RefKind.None } local } =>
@@ -117,7 +118,7 @@ internal sealed partial class MethodEffects
             IParameterReferenceOperation { Parameter.RefKind: not RefKind.None } => Handover.Lends,
             IFieldReferenceOperation { Instance: { } container } => Behind(container),
             IPropertyReferenceOperation { Instance: { } container, Property: var property }
-                when SubsetTypes.BackingField(property.OriginalDefinition) is not null => Behind(container),
+                when FieldOf(property) is not null => Behind(container),
             IArrayElementReferenceOperation { ArrayReference: var array } => Behind(array),
             IInvocationOperation { TargetMethod: var method } invocation when IsLending(invocation) => LentBy(method, invocation.Instance),
             IPropertyReferenceOperation { Property.GetMethod: { } getter } reference when IsLending(reference) => LentBy(getter, reference.Instance),
@@ -168,7 +169,7 @@ internal sealed partial class MethodEffects
                 case IFieldReferenceOperation field when field.Instance == current:
                 case IArrayElementReferenceOperation element when element.ArrayReference == current:
                 case IPropertyReferenceOperation { Property: var property } part
-                    when part.Instance == current && SubsetTypes.BackingField(property.OriginalDefinition) is not null:
+                    when part.Instance == current && FieldOf(property) is not null:
                     var place = current.Parent;
                     if ((place.Parent is { } user && Changed(user) == place)
                         || (place.Parent is IReturnOperation && _method.RefKind == RefKind.Ref)
@@ -385,7 +386,7 @@ internal sealed partial class MethodEffects
             }
         }
 
-        static bool IsReturned(IOperation reference)
+        bool IsReturned(IOperation reference)
         {
             var current = reference;
             while (true)
@@ -396,7 +397,7 @@ internal sealed partial class MethodEffects
                     case IConversionOperation { IsImplicit: true } or IParenthesizedOperation:
                     case IFieldReferenceOperation field when field.Instance == current:
                     case IPropertyReferenceOperation { Property: var property } part
-                        when part.Instance == current && SubsetTypes.BackingField(property.OriginalDefinition) is not null:
+                        when part.Instance == current && FieldOf(property) is not null:
                         current = parent;
                         continue;
                     case IReturnOperation:
@@ -426,7 +427,7 @@ internal sealed partial class MethodEffects
                     continue;
 
                 case IPropertyReferenceOperation { Property: var property } part
-                    when part.Instance == current && SubsetTypes.BackingField(property.OriginalDefinition) is not null:
+                    when part.Instance == current && FieldOf(property) is not null:
                     current = part;
                     continue;
 
@@ -465,15 +466,15 @@ internal sealed partial class MethodEffects
             }
         }
 
-        static bool IsPartOf(IOperation value, ILocalSymbol local) => WithoutConversions(value) switch
+        bool IsPartOf(IOperation value, ILocalSymbol local) => WithoutConversions(value) switch
         {
             IFieldReferenceOperation { Instance: { } container } => IsItselfOrPart(container, local),
             IPropertyReferenceOperation { Instance: { } container, Property: var property }
-                when SubsetTypes.BackingField(property.OriginalDefinition) is not null => IsItselfOrPart(container, local),
+                when FieldOf(property) is not null => IsItselfOrPart(container, local),
             _ => false,
         };
 
-        static bool IsItselfOrPart(IOperation value, ILocalSymbol local) =>
+        bool IsItselfOrPart(IOperation value, ILocalSymbol local) =>
             WithoutConversions(value) is ILocalReferenceOperation { Local: var variable } && SymbolEqualityComparer.Default.Equals(variable, local)
             || IsPartOf(value, local);
     }
@@ -495,7 +496,7 @@ internal sealed partial class MethodEffects
         IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsObjectElement(array.ElementType),
         IFieldReferenceOperation { Instance: { } container } => IsInObjectArray(container),
         IPropertyReferenceOperation { Instance: { } container, Property: var property } =>
-            SubsetTypes.BackingField(property.OriginalDefinition) is not null && IsInObjectArray(container),
+            FieldOf(property) is not null && IsInObjectArray(container),
         IConversionOperation { IsImplicit: true, Operand: var operand } => IsInObjectArray(operand),
         IParenthesizedOperation { Operand: var operand } => IsInObjectArray(operand),
         _ => false,

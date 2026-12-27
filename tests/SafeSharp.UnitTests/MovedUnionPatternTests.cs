@@ -31,6 +31,8 @@ public class MovedUnionPatternTests
             public void Direct() { Count++; }
             public void Indirect() { Direct(); }
             public void Inside() { C.Up(); }
+            public readonly void OnCopy() { C.Up(); }
+            public readonly Counter R; public void OnReadOnlyField() { R.Up(); }
             public void ByReference() { ref int x = ref Count; x = 5; }
             public void ByReferenceOfPart() { ref Counter c = ref C; c.N = 5; }
             public void ByArgument() { Program.Add(ref Count); }
@@ -415,6 +417,42 @@ public class MovedUnionPatternTests
     [Fact]
     public void A_pattern_can_be_in_an_initializer() => Verify(
         "sealed class K { public bool B = Program.Make() is Node n && n.N > 0; public K() { } public K(int x) { } } " + InProgram("static void M() { }"));
+
+    [Theory]
+    [InlineData("int A = new Holder(Program.Make(), Program.Make()).Self().F is Node n ? n.N : 0;")]
+    [InlineData("int A = new Holder(Program.Make(), Program.Make()).Self().F switch { Node n => n.N, Good g => g.Count, Bad => 0 };")]
+    [InlineData("int A = Program.Out(out U u) && u is Node m && u is Node ? 1 : 0;")]
+    [InlineData("int A = Program.Out(out U u) && (u is Node m ? true : false) && m.N > 1 ? 1 : 0;")]
+    [InlineData("int A { get; } = Program.Out(out U u) && u is Node m && m.N > u.Code() ? 1 : 0;")]
+    public void A_pattern_in_an_initializer_can_lend(string member) => Verify(
+        $"sealed class K {{ public {member} }} " + InProgram("public static bool Out(out U u) { u = new Bad(1); return true; }"));
+
+    /// <summary>Only an assignment between a pattern and a use of its variable matters, not one in an earlier section.</summary>
+    [Theory]
+    [InlineData("static void M(ref U u) { switch (u) { case Node n: u = new Bad(n.N); break; case Good g: W(g.Count); break; } }")]
+    [InlineData("static void M(ref U u) { switch (u) { case Good g: W(g.Count); break; case Node n: u = new Bad(n.N); break; } }")]
+    public void An_assignment_in_an_earlier_section_does_not_matter(string member)
+    {
+        Assert.DoesNotContain("= take ", LowerMember(member));
+        Verify(InProgram(member));
+    }
+
+    [Theory]
+    [InlineData("static Node? M(ref U u) => u is Node n ? n : null;", "SS100", "a conditional expression that lends an object")]
+    [InlineData("static Node? M(in Holder h) => h.F is Good g ? g.Value : null;", "SS100", "a conditional expression that lends an object")]
+    [InlineData("static Good M(ref U u) { if (u is Good g) return g; return new Good(null); }", "SS210", "return the parts that the caller needs, or assign another union to 'u' before you return it")]
+    [InlineData("static Good M(ref U u) => u is Good g ? g : new Good(null);", "SS210", "the pattern 'Good g' takes the value out of 'u', because 'g' is given away")]
+    public void Says_how_to_return_what_a_pattern_lends(string member, string code, string message) => AssertError(InProgram(member), code, message);
+
+    [Fact]
+    public void The_owner_of_a_union_can_return_a_part_conditionally() => Verify(InProgram("static Node? M(U u) => u is Node n ? n : null;"));
+
+    /// <summary>In C#, each changes a copy of the field.</summary>
+    [Theory]
+    [InlineData("g.OnCopy();")]
+    [InlineData("g.OnReadOnlyField();")]
+    [InlineData("g.R.Up();")]
+    public void What_changes_only_a_copy_does_not_change_the_struct(string body) => AssertLends(body, isExclusive: true);
 
     [Fact]
     public void Does_not_name_a_pattern_that_only_lends()
