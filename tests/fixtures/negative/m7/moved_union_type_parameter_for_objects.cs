@@ -6,7 +6,7 @@ static class Program
 {
     static int Main()
     {
-        Maybe<Node> maybe = true;
+        Maybe<int> maybe = true;
         return maybe is bool ? 1 : 0;
     }
 }
