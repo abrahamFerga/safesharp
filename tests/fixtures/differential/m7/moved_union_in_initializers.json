@@ -1,0 +1,9 @@
+{
+  "id": "moved_union_in_initializers",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 5 107 6 16 8 6\r\n9\r\n",
+  "expectedReason": "a pattern in the initial value of a field lends or takes as in a method"
+}

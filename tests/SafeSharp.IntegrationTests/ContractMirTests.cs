@@ -27,18 +27,18 @@ public class ContractMirTests
         Load.ForEach(sources, source =>
         {
             byte[] text = File.ReadAllBytes(source);
-            if (RoslynFrontend.Compile(source, text).Program is not { } program)
+            if (RoslynFrontend.Compile(source, text).Program is null)
             {
                 return;
             }
 
-            var shares = new SharedValues(program.Program.Classes);
             var tree = CSharpProgram.Parse(SourceText.From(text, text.Length), source);
             var compilation = CSharpProgram.Create(tree);
             var sink = new DiagnosticSink(source);
             var valid = SubsetValidation.Run(compilation, [tree], sink)!;
             var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
             var lowered = RoslynFrontend.LowerMethods(symbols, sink);
+            var shares = new SharedValues(symbols.Classes); // Also those of generic code.
             foreach (var (instance, mir) in symbols.Methods.Zip(lowered))
             {
                 string[] printed =

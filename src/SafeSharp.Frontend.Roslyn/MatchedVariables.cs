@@ -105,11 +105,14 @@ internal sealed partial class MethodEffects
         : operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref ? returned
         : Changed(operation);
 
-    /// <summary>Whether a place is <c>this</c> of a struct or a part of it that is in no object.</summary>
+    /// <summary>
+    /// Whether a place is <c>this</c> of a struct or a part of it that is in no object. Outside of a constructor, which has a new struct,
+    /// C# changes only a copy of a <c>readonly</c> field.
+    /// </summary>
     private static bool IsInStruct(IOperation place) => place switch
     {
         IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.IsValueType: true } => true,
-        IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsInStruct(container),
+        IFieldReferenceOperation { Field.IsReadOnly: false, Instance: { Type.IsValueType: true } container } => IsInStruct(container),
         IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container } when IsPlaceOfField(place) => IsInStruct(container),
         IConversionOperation { IsImplicit: true, OperatorMethod: null, Operand: var operand } => IsInStruct(operand),
         _ => false,
@@ -228,7 +231,7 @@ internal sealed partial class MethodEffects
             switch (user)
             {
                 case IFieldReferenceOperation or IPropertyReferenceOperation when IsPlaceOfField(user) && user.ChildOperations.First() == value:
-                    isStored = isInStruct;
+                    isStored = isInStruct && user is not IFieldReferenceOperation { Field.IsReadOnly: true };
                     current = user;
                     continue;
 
