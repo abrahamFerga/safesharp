@@ -55,13 +55,20 @@ Not now. No example needs them, and a struct with a name says more. They get the
 A struct is **moved** if a field is an owner or a moved struct (`SharedValues.IsMovedStruct`). A value of it is released or passed on exactly once, like an owner.
 1. **Fields** of structs can also be `Nullable` of an object, array or collection, and moved structs. Never an owner without `?`, a resource or a type parameter of a checked generic method. A moved struct can be a local, a parameter, a result, and a field of a class or struct; not the element of an array, and not the content of a lock, a collection or a type argument.
 2. **Zero** (`ConstZero`) is a value of it. Every owner in it is null, and dropping it does nothing.
-3. **A local** is moved with `MirOperand.Move`, in assignments, arguments, results and `Construct`. `Copy` and `Share` of a moved struct are invalid. Its parts are ordinary places: `Copy` of a number, `Share` of a string, `Borrow`, `Hold`, `IsNull` and `Check` of an owner.
+3. **A local** is moved with `MirOperand.Move`, in assignments, arguments, results and `Construct`. `Copy` and `Share` of a moved struct are invalid. Its parts are ordinary places: `Copy` of a number, `Share` of a string or a struct with strings, `Borrow`, `Hold`, `IsNull` and `Check` of an owner.
 4. **`Take`** also takes a moved struct out of a place that is not a local, and leaves zero there. The conditions are those of `Take` for an owner that can be null: the place can be written, is no lent object, and has no loan. No index is on the way, except inside the library.
 5. **`Take` of an owner** in a struct in a local (`_1.0`) is valid if the local is live. The local stays live, and dropping it releases what is left.
 6. **`Replace`** stores into a place that is not a local, `Assign` into a local that is not live, as for owners.
 7. **Dropping** a moved struct releases each of its fields. A class can contain itself through a struct (`class Node { S Next; }`, `struct S { Node? Value; }`), so the groups of recursive classes look through structs, and no drop may need stack in proportion to the length of a list.
-8. **The analysis of moves** treats a part of a moved struct as a part of an object (ADR-0014): using the part, or anything that contains it, after it was moved is SS200, because C# would still see the object there. Dropping the rest is not a use.
-9. **C# semantics that no rule above gives:** a call that changes the struct of a `readonly` field, behind `in`, or on a temporary changes a hidden copy, so it is SS100 for a moved struct. A `readonly` method or property gets the place itself, not a copy.
+8. **The analysis of moves** treats a part of a moved struct as a part of an object (ADR-0014): using the part, or anything that contains it, after it was moved is SS200, because C# would still see the object there. Dropping the rest is not a use. A moved struct that was taken as a whole is usable again only after an assignment of the whole: C# still has its numbers and strings there, not only the object, so neither assigning a part nor finding `null` in one is enough.
+9. **Hidden copies of C#:** a call that changes the struct is SS100 on a `readonly` field, behind `in`, and on the result of a property without `ref`, also on a field of a struct behind one of these. A temporary, such as the result of a method, is no copy of anything, so it can be changed. A method that changes nothing gets the place itself; on a property only if no argument can change anything, because C# copies the property before it evaluates the arguments.
+10. **Order of evaluation:** `s.Value!.N = Replace(ref s);` stores into the old object in C#. A moved struct counts as an owner for the check that rejects this (SS202), and an assignment of one is no value of an expression (SS100).
+11. **`out`:** the variable gets zero before each call, which releases what it had.
+12. **Members that return an object of the struct** lend it, as those of a class do.
+
+Known limits of step 2: `readonly S _s; _s.Inc();` is SS100 also if `Inc` only changes the object. `public S Current => _s;` is SS210, and `ref readonly` is the way out. An operator takes both operands by value, so `a == b` moves them. A struct of the program with a type parameter for objects is not possible; only the library has them.
+
+The rules were attacked before anything was built, by a reviewer who measured each case on .NET. That gave rules 9 to 12 and the last sentence of rule 8.
 
 ## Order of work
 Each step has its own gate and is useful without the next one.
