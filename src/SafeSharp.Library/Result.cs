@@ -4,8 +4,6 @@ namespace SafeSharp;
 
 /// <summary>The value of an operation, or why there is none, see ADR-0028.</summary>
 public union Result<T, E>(Ok<T>, Err<E>)
-    where T : unmanaged
-    where E : unmanaged
 {
     public readonly bool IsOk => this is Ok<T>;
 
@@ -20,7 +18,8 @@ public union Result<T, E>(Ok<T>, Err<E>)
         }
 
         Failure.NoResultValue();
-        return default;
+        T? none = default;
+        return none!;
     }
 
     /// <summary>The error. Without one, the program fails.</summary>
@@ -32,6 +31,7 @@ public union Result<T, E>(Ok<T>, Err<E>)
         }
 
         Failure.NoResultError();
-        return default;
+        E? none = default;
+        return none!;
     }
 }

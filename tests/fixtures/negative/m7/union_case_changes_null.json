@@ -1,0 +1,9 @@
+{
+  "id": "union_case_changes_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 7,
+  "expectedReason": "null would become a string through the case type"
+}

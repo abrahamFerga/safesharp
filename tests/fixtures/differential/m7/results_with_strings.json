@@ -1,0 +1,9 @@
+{
+  "id": "results_with_strings",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 5,
+  "expectedOutput": "ok 12\r\nname0name0\r\nnot a digit: x!\r\nnot a digit: x\r\nname1name1\r\nok 12\r\nbad2\r\nxTrue\r\nTrue\r\n",
+  "expectedReason": "a result can have a string as its value or its error"
+}

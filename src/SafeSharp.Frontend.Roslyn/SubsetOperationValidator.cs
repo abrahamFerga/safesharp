@@ -110,12 +110,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         var cases = type.UnionCaseTypes;
         for (int i = 0; i < cases.Length; i++)
         {
-            if (!SubsetTypes.HasDefault(cases[i]) || SubsetTypes.ContainsText(cases[i]))
+            if (!SubsetTypes.HasDefault(cases[i]))
             {
                 if (!SubsetTypes.HasUnsupportedParameter(cases[i]))
                 {
                     Unsupported(
-                        $"case type '{cases[i].ToDisplayString()}' of a union; it must be a number, bool, char, enum, or a struct without strings",
+                        $"case type '{cases[i].ToDisplayString()}' of a union; it must be a number, bool, char, enum or struct{(SubsetTypes.IsLibraryStructWithText(cases[i]) ? " that has a value to start with" : "")}",
                         syntax.ParameterList!.Parameters[i].GetLocation());
                 }
             }
@@ -323,7 +323,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// null as its string, and no analysis checks that, see ADR-0033.
     /// </summary>
     private static bool IsFieldType(INamedTypeSymbol container, ITypeSymbol type) =>
-        SubsetTypes.HasDefault(type) || (SubsetTypes.IsString(type) && SubsetTypes.CanBeNull(type)) || SubsetTypes.IsLibraryParameter(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type) && !SubsetTypes.IsPairWithText(type));
+        SubsetTypes.HasDefault(type) || (SubsetTypes.IsString(type) && SubsetTypes.CanBeNull(type)) || SubsetTypes.IsLibraryParameter(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type) && !SubsetTypes.IsLibraryStructWithText(type));
 
     /// <summary>The children to validate. Skips conversions that only exist in the operation tree.</summary>
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
@@ -424,7 +424,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IObjectCreationOperation creation:
                 return creation.Constructor is { } constructor
                     && (SubsetTypes.IsDeclaredHere(constructor.ContainingType) || StandardLibrary.FindMethod(constructor) is not null)
-                    && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsStruct(creation.Type) || (SubsetTypes.IsPairWithText(creation.Type) && creation.Arguments.Length == 2))
+                    && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsStruct(creation.Type) || (SubsetTypes.IsLibraryStructWithText(creation.Type) && !creation.Arguments.IsEmpty))
                     || PlatformMethods.IsVerified(creation.Constructor!)
                         ? null
                         : $"this form of creating '{creation.Type?.ToDisplayString()}'";

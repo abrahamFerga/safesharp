@@ -82,7 +82,12 @@ internal sealed partial class MethodLowerer
             if (declaration is { DeclaredSymbol: { } symbol, MatchedType: { } type })
             {
                 var content = union!.Value.Field(new FieldId(tested.TagOf(type)));
-                Assign(new Place(DeclarePatternVariable(symbol, ToMirType(type))), new MirRvalue.Use(new MirOperand.Copy(content)), SpanOf(value));
+                var contentType = ToMirType(type);
+                var variable = new Place(DeclarePatternVariable(symbol, contentType));
+                if (KeepsTypeArguments(TypeOf(content), contentType, declaration, "the value in the union"))
+                {
+                    Assign(variable, _symbols.IsShared(contentType) ? new MirRvalue.Share(content) : new MirRvalue.Use(new MirOperand.Copy(content)), SpanOf(value));
+                }
             }
 
             Array.ForEach(temporaries, End);
@@ -249,7 +254,7 @@ internal sealed partial class MethodLowerer
         int tag = TestedValue.TagOf(SubsetTypes.CasesOf(union), _arguments.Apply(constructor.Parameters[0].Type));
         var type = _symbols.ToMirType(union);
         var fields = _symbols.Classes[type.Class.Index].Fields;
-        var content = LowerValue(value);
+        var content = LowerValue(value, fields[tag].Type);
         return Evaluate(type, new MirRvalue.Construct(
             type.Class,
             [MirOperand.ConstInt32(tag), .. fields.Skip(1).Select((f, i) => i + 1 == tag ? content : MirOperand.DefaultOf(f.Type))]));

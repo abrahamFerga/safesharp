@@ -1,6 +1,6 @@
 # ADR-0030: Kinds of types, and structs and unions with strings and objects
 
-Status: proposed on 2026-12-26, under the authority that the owner delegated on 2026-12-16 and confirmed in [ADR-0029](ADR-0029-decisions-and-direction.md), direction 3. Nothing is implemented. Replaces section 5 of [ADR-0020](ADR-0020-csharp-15-unions.md). Extends [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0027](ADR-0027-runtime-strings.md), [ADR-0028](ADR-0028-error-handling.md) and [ADR-0039](ADR-0039-patterns.md).
+Status: proposed on 2026-12-26, under the authority that the owner delegated on 2026-12-16 and confirmed in [ADR-0029](ADR-0029-decisions-and-direction.md), direction 3. Step 1 is implemented since 2026-12-26, without the changes to `SharedValues` that only objects need. Replaces section 5 of [ADR-0020](ADR-0020-csharp-15-unions.md). Extends [ADR-0012](ADR-0012-structs-and-classes.md), [ADR-0027](ADR-0027-runtime-strings.md), [ADR-0028](ADR-0028-error-handling.md) and [ADR-0039](ADR-0039-patterns.md).
 
 ## Context
 A struct can contain values and strings, a union only values. So a method cannot return "an object or an error": the parser of `examples/v01` returns `JsonValue?` and keeps the error in a property, and an error cannot carry a text. Both are the first thing that a C# programmer tries with `Result<T, E>`.
@@ -44,7 +44,7 @@ The kind is computed from the fields, at any depth. `SharedValues` in `SafeSharp
 - The compiler decides from the source of the method alone, before the analyses, and `safesharp check` names the use that moves in the message of SS200. Rust does the same with `match r` and `match &r`, but the programmer writes which one.
 
 ### 5. `Result<T, E>` and `Option<T>`
-- `where T : unmanaged` goes away. `Unwrap()` and `UnwrapErr()` of a result that is Move take the whole result: `parse().Unwrap()`. Only the library can declare such a method, because C# has no way to write it, so the compiler knows these two by name, as it knows `Values.IsOwner`. On a place that cannot be moved, they are SS210.
+- `Unwrap()` and `UnwrapErr()` of a result that is Move take the whole result: `parse().Unwrap()`. Only the library can declare such a method, because C# has no way to write it, so the compiler knows these two by name, as it knows `Values.IsOwner`. On a place that cannot be moved, they are SS210.
 - `IsOk` and `IsErr` only read.
 - `Option<Node>` is possible, but `Node?` is the usual way.
 
@@ -53,7 +53,7 @@ Not now. No example needs them, and a struct with a name says more. They get the
 
 ## Order of work
 Each step has its own gate and is useful without the next one.
-1. **Strings in unions:** the kind function; case structs that are Share; `Result<int, string>`. The union is Share, so nothing moves.
+1. **Strings in unions** (done): case structs that are Share; `Result<int, string>` and `Option<string>`. The union is Share, so nothing moves. The library's `Ok<T>`, `Err<E>` and `Some<T>` can have a `string` without `?`, as `KeyValuePair` can (ADR-0033), and for the same reason no program can make an empty one. `unmanaged` went away in their declarations, so SafeSharp itself now rejects objects there (SS100).
 2. **Structs with objects** (section 2).
 3. **Unions with objects** (sections 3 and 4).
 4. **`Result<Node, E>`** (section 5), and an example whose parser returns `Result<JsonValue, JsonError>`. The flagship stays as it is.

@@ -305,6 +305,25 @@ Run 52014284723 passed on Windows and Linux.
 ## Documents for v0.1 (WP-17)
 docs/known-limits.md is the list of known limits for users. The old list from docs/STATUS.md is in docs/log/2026-12-26-known-limits-until-v0.1.md, unchanged. The README says what Linux needs in four lines and links the list. Question 3 below described the message wrongly: `var x = o.P;` with a property `{ get; }` is an error (SS210), as with a `readonly` field.
 
+## Review of the parts that had none (2026-12-26)
+An independent review covered WP-07, WP-08, the changes of ADR-0041 under `src/`, the corrections of WP-21 and WP-23, and 1740a15. It ran 1,150 new random programs and found no memory error, race or leak, and no valid program with SS900. It did not cover Windows or the port in `examples/self-hosting`. Two findings, both reproduced there:
+
+1. On Linux, `Connection.Write` of more than 2,147,479,552 bytes gave `TimedOut` and left the rest unsent, because one `write` takes no more and the runtime took the short count for an expired limit. Corrected; `More_than_one_write_of_linux_takes_is_sent` failed before.
+2. The verifier accepts MIR in which threads read the input without its lock. No source leads to it. Not changed: ADR-0038 now names these instructions as trusted.
+
+Not decided: with the standard input closed, `/dev/stdin` opened as a file may give `AccessDenied` instead of `NotFound`. .NET does not start then, so nothing says which is right.
+
+## Strings in unions (ADR-0030, step 1)
+Case structs can have strings, and `Result<int, string>`, `Result<string, E>` and `Option<string>` work. A copy of a union counts its strings, as a copy of a struct does; only the variable of a pattern needed new code for that. Two differential fixtures, four negative ones, and the random patterns now have strings in unions and results (60 programs on the checked heap). `union_case_struct_with_string` was rejected before and is gone, because it is valid now. `generic_union_of_string` is still rejected, now for its declaration: a type parameter of a union of the program needs `unmanaged`.
+
+An independent review found no leak, double free or null in a `string`, but:
+
+1. SS900 for `Option<string?> o = new Some<string>("a");` and `r is Ok<string> x` on a `Result<string?, int>`. The verifier had stopped a null there. Corrected: SS212, as for any other type argument whose `?` changes.
+2. Since WP-15, a variable of type `Option<T>` or `Result<T, E>` could be read before it had a value. C# only warns, from warning level 5, and in a loop .NET keeps the value of the last round while the native program had none, so the results differed. Corrected: CS8880 to CS8887 are errors, also under `#pragma warning disable`. Other warnings of level 5 are now shown as well.
+3. The message for `union U(Ok<string>, int);` now says what is missing. The one for `IWork<Ok<string>>` still names the interface instead of its type argument.
+
+Results on Linux with these corrections: 1,500 of 1,500 unit tests; 2,694 integration tests passed, none failed, 71 skipped, most of them for Windows only.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

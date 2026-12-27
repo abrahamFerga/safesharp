@@ -217,12 +217,16 @@ class System.Collections.Generic.Dictionary<TKey, TValue>
       changes its object
       can replace or take out: TKey?[], TValue?[], int[]
 
-readonly struct SafeSharp.Err<E> where E : unmanaged
+readonly struct SafeSharp.Err<E>
 
   Err(E error)
+    if E is an object: no program can use it
+    if E is a value: nothing
 
   E Error { get; }
-    does not change its struct
+    if E is an object: no program can use it
+    if E is a value:
+      does not change its struct
 
 class SafeSharp.Library.Failure
 
@@ -673,23 +677,33 @@ class SafeSharp.Library.Network
 
   static long Accept(long listener, int timeout)
 
-readonly struct SafeSharp.Ok<T> where T : unmanaged
+readonly struct SafeSharp.Ok<T>
 
   Ok(T value)
+    if T is an object: no program can use it
+    if T is a value: nothing
 
   T Value { get; }
-    does not change its struct
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its struct
 
-union SafeSharp.Option<T> where T : unmanaged
+union SafeSharp.Option<T>
 
   readonly bool IsSome { get; }
-    does not change its struct
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its struct
 
   readonly bool IsNone { get; }
-    does not change its struct
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its struct
 
   readonly T Unwrap()
-    does not change its struct
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its struct
 
 class SafeSharp.Library.Paths
 
@@ -781,19 +795,35 @@ class System.Collections.Generic.Queue<T>
   int IndexOf(int position)
     does not change its object
 
-union SafeSharp.Result<T, E> where T : unmanaged where E : unmanaged
+union SafeSharp.Result<T, E>
 
   readonly bool IsOk { get; }
-    does not change its struct
+    if T is an object and E is an object: no program can use it
+    if T is an object and E is a value: no program can use it
+    if T is a value and E is an object: no program can use it
+    if T is a value and E is a value:
+      does not change its struct
 
   readonly bool IsErr { get; }
-    does not change its struct
+    if T is an object and E is an object: no program can use it
+    if T is an object and E is a value: no program can use it
+    if T is a value and E is an object: no program can use it
+    if T is a value and E is a value:
+      does not change its struct
 
   readonly T Unwrap()
-    does not change its struct
+    if T is an object and E is an object: no program can use it
+    if T is an object and E is a value: no program can use it
+    if T is a value and E is an object: no program can use it
+    if T is a value and E is a value:
+      does not change its struct
 
   readonly E UnwrapErr()
-    does not change its struct
+    if T is an object and E is an object: no program can use it
+    if T is an object and E is a value: no program can use it
+    if T is a value and E is an object: no program can use it
+    if T is a value and E is a value:
+      does not change its struct
 
 class SafeSharp.Library.Slot
 
@@ -808,12 +838,16 @@ class SafeSharp.Library.SocketErrors
 
   static SafeSharp.IoError Of(long code)
 
-readonly struct SafeSharp.Some<T> where T : unmanaged
+readonly struct SafeSharp.Some<T>
 
   Some(T value)
+    if T is an object: no program can use it
+    if T is a value: nothing
 
   T Value { get; }
-    does not change its struct
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its struct
 
 class System.Collections.Generic.Stack<T>
 

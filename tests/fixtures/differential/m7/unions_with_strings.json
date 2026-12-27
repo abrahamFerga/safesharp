@@ -1,0 +1,9 @@
+{
+  "id": "unions_with_strings",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "expectedOutput": "named n0 0, named n0!? 1, named n0!? 1\r\ncode 1, code 1, code 1\r\npair a2 b2, pair a2 b2, pair a2 b2\r\nno, no, no\r\nnamed n4 4, named n4!? 5, named n4!? 5\r\ncode 5, code 5, code 5\r\npair a6 b6, pair a6 b6, pair a6 b6\r\nyes, yes, yes\r\nn0 named n0 0 no\r\nother code 1\r\nother pair a2 b2\r\nother no\r\nn4 named n4 4 no\r\nother code 5\r\nn0n0n0\r\nm1m1\r\nnamed  0. 1 0\r\n",
+  "expectedReason": "each copy of a union counts the strings in it"
+}

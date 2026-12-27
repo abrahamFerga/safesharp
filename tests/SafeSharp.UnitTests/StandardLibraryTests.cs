@@ -87,7 +87,7 @@ public class StandardLibraryTests
                 .Where(m => !PlatformMethods.IsVerified(m) && !StandardLibrary.IsForThreads(m)) // The runtime implements them; ThreadTests has programs.
                 .Select(m => WithElement(m, argument, key))
                 .Where(m => StandardLibrary.RejectElements(m.ContainingType, m) is null && (m.ContainingType is not { IsValueType: true, IsGenericType: true } type || SubsetTypes.IsStruct(type)
-                        || SubsetTypes.IsPairWithText(type) || SubsetTypes.IsUnion(type))),
+                        || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsUnion(type))),
         ];
         Assert.Contains("RemoveRange", methods.Select(m => m.Name));
         Assert.True(methods.Length > (element == "int" ? 110 : 70), $"{methods.Length}");

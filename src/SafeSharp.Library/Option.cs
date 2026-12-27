@@ -4,7 +4,6 @@ namespace SafeSharp;
 
 /// <summary>A value that can be absent, see ADR-0028. For an object, <c>C?</c> says the same.</summary>
 public union Option<T>(Some<T>, None)
-    where T : unmanaged
 {
     public readonly bool IsSome => this is Some<T>;
 
@@ -19,6 +18,7 @@ public union Option<T>(Some<T>, None)
         }
 
         Failure.NoOptionValue();
-        return default;
+        T? none = default;
+        return none!;
     }
 }

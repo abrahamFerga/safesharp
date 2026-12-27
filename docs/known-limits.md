@@ -27,7 +27,7 @@ A variable or a second method helps in most cases.
 - Each `Console.Write` is one system call, as on .NET. A program that writes much should build its text first.
 - Servers listen only on 127.0.0.1, and a program cannot connect to others ([ADR-0037](decisions/ADR-0037-sockets.md)).
 - Threads can wait for each other for ever. The compiler excludes data races and a `Change` that waits for itself, not deadlocks ([ADR-0038](decisions/ADR-0038-threads.md)).
-- Results, options and unions hold values without strings, not objects ([ADR-0028](decisions/ADR-0028-error-handling.md)).
+- Results, options and unions hold values and strings, not objects ([ADR-0028](decisions/ADR-0028-error-handling.md)).
 
 ## Compiler
 - **Targets:** Windows x64, and Linux x64 with glibc 2.34 or later. Other hosts are refused (SS300).

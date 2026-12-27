@@ -30,7 +30,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0027](ADR-0027-runtime-strings.md) | Strings that are created at run time, `string?` and `StringBuilder` |
 | [ADR-0028](ADR-0028-error-handling.md) | Errors that a caller can handle: `Result<T, E>` as a C# 15 union (accepted with option A by ADR-0029, not implemented) |
 | [ADR-0029](ADR-0029-decisions-and-direction.md) | The decisions of 2026-12-23, and the direction after M8 |
-| [ADR-0030](ADR-0030-kinds.md) | Kinds of types: Copy, Share and Move; structs and unions with strings and objects (proposed, not implemented) |
+| [ADR-0030](ADR-0030-kinds.md) | Kinds of types: Copy, Share and Move; structs and unions with strings and objects (proposed; step 1, strings in unions, is implemented) |
 | [ADR-0032](ADR-0032-several-files.md) | Programs of more than one file: which files a folder stands for, diagnostics, outputs |
 | [ADR-0031](ADR-0031-environment-contract.md) | The environment contract: invariant globalization and UTF-8 |
 | [ADR-0033](ADR-0033-collections-of-strings.md) | `Console.ReadLine`; strings as type arguments, in collections and as keys |

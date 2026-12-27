@@ -1,0 +1,10 @@
+{
+  "id": "result_of_object",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "type 'Result<Node, int>'; the value and the error of a result or an option must be numbers, bools, chars, enums, strings or structs of the program",
+  "expectedReason": "results with objects are ADR-0030, step 4"
+}

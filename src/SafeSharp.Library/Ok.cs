@@ -2,14 +2,13 @@ namespace SafeSharp;
 
 /// <summary>What a <see cref="Result{T, E}"/> has if an operation succeeded.</summary>
 public readonly struct Ok<T>
-    where T : unmanaged
 {
-    private readonly T _value;
+    private readonly T? _value; // As in KeyValuePair.
 
     public Ok(T value)
     {
         _value = value;
     }
 
-    public T Value => _value;
+    public T Value => _value!;
 }

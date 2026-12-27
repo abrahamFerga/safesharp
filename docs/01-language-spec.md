@@ -132,11 +132,11 @@ Freeing a structure of any size and shape needs no stack.
 
 - `is`, `case` and the arms of a `switch` expression take constants, `<` `<=` `>` `>=`, `not`, `and`, `or` and `_` for integers, `char`, `bool` and enums; constants, `null`, `not`, `and` and `or` for strings; and case types, also with a new variable (`Cat c`), for unions. A variable can only be declared by a whole pattern, or a whole pattern after `not`. Other patterns, and `when`, are rejected (SS100).
 - The arms of a `switch` expression give values that are copied, and must cover every value (SS213). C# only warns there. An enum always needs `_`.
-- `union Pet(Cat, Dog);`, generic or not, with methods, properties with bodies, indexers and operators. The case types are numbers, `bool`, `char`, enums, and structs without strings.
+- `union Pet(Cat, Dog);`, generic or not, with methods, properties with bodies, indexers and operators. The case types are numbers, `bool`, `char`, enums and structs. A string needs a struct around it ([ADR-0030](decisions/ADR-0030-kinds.md)).
 - A union is a value. It can be a variable, a parameter, a result, or a field or automatic property of a class with an initializer. It cannot be in a struct, an array or a collection, or be a type argument.
-- No union is empty: `default` and `new Pet()` are rejected.
+- No union is empty: `default` and `new Pet()` are rejected. For `Result<T, E>` and `Option<T>`, C# only warns about a variable or an `out` parameter without a value (CS8880 to CS8887, from warning level 5); here these are errors.
 - `Value`, `ToString` and `Equals` of a union are rejected, because they show an `object`.
-- `using SafeSharp;` gives `Result<T, E>` with the cases `Ok<T>` and `Err<E>`, and `Option<T>` with `Some<T>` and `None`, for values ([ADR-0028](decisions/ADR-0028-error-handling.md)). They have `IsOk`, `IsErr`, `Unwrap()` and `UnwrapErr()`, and `IsSome`, `IsNone` and `Unwrap()`. On .NET, the program references `SafeSharp.Core.dll`.
+- `using SafeSharp;` gives `Result<T, E>` with the cases `Ok<T>` and `Err<E>`, and `Option<T>` with `Some<T>` and `None`, for values and strings, such as `Result<int, string>` ([ADR-0028](decisions/ADR-0028-error-handling.md)). They have `IsOk`, `IsErr`, `Unwrap()` and `UnwrapErr()`, and `IsSome`, `IsNone` and `Unwrap()`. On .NET, the program references `SafeSharp.Core.dll`.
 
 ### Interfaces as constraints
 [ADR-0034](decisions/ADR-0034-interfaces.md) has the rules and the reasons.

@@ -11,10 +11,11 @@ internal sealed class PatternProgramGenerator(int seed)
 {
     private const string Prelude = """
         using System;
+        using SafeSharp;
 
         enum Shade : short { Low = -5, None = 0, Mid = 3, High = 300 }
         readonly struct Point { public Point(int x, long y) { X = x; Y = y; } public int X { get; } public long Y { get; } }
-        struct Mark { public char Letter; public bool IsOn; public Shade Shade; }
+        struct Mark { public char Letter; public bool IsOn; public Shade Shade; public string? Note; }
         readonly struct Nothing { }
         readonly struct Full<T> where T : unmanaged { public Full(T value) { Value = value; } public T Value { get; } }
 
@@ -45,9 +46,12 @@ internal sealed class PatternProgramGenerator(int seed)
             static Either<T> Left<T>(T value) where T : unmanaged => value;
             static int Side<T>(Either<T> e) where T : unmanaged => e switch { T => 1, long => 2 };
             static Thing Same(in Thing t) => t;
+            static string Text(int i) => "t" + i;
+            static Result<int, string> Number(Thing t) => t is int i ? new Ok<int>(i) : new Err<string>(Shown(t) + "?");
+            static Result<string, Mark> Note(Thing t) => t is not Mark m ? new Ok<string>(Shown(t)) : new Err<Mark>(m);
             static void Give(Thing t, out Thing result) { result = t; }
             static void Exchange(ref Thing a, ref Thing b) { var c = a; a = b; b = c; }
-            static string Shown(Thing t) => t switch { int i => $"i{i}", Point p => $"p{p.X},{p.Y}", Mark m => $"m{m.Letter}{m.IsOn}{(int)m.Shade}", Shade s => $"s{(int)s}", _ => "n" };
+            static string Shown(Thing t) => t switch { int i => $"i{i}", Point p => $"p{p.X},{p.Y}", Mark m => $"m{m.Letter}{m.IsOn}{(int)m.Shade}{m.Note}", Shade s => $"s{(int)s}", _ => "n" };
 
         """;
 
@@ -226,7 +230,7 @@ internal sealed class PatternProgramGenerator(int seed)
         _main.Append($"        Thing a = {ThingOf(Pick(Cases))}; Thing b = {ThingOf(Pick(Cases))}; var c = new Cell(); var held = Hold(a.Sum(), true); int n = 0;\n");
         for (int i = 0; i < 25; i++)
         {
-            _main.Append("        ").Append(_random.Next(11) switch
+            _main.Append("        ").Append(_random.Next(14) switch
             {
                 0 => $"{Place()} = {ThingOf(Pick(Cases))};",
                 1 => $"{Place()} = {Value()};",
@@ -238,6 +242,9 @@ internal sealed class PatternProgramGenerator(int seed)
                 7 => $"if ({Value()} is not Point q{i}) {{ n--; }} else {{ n += q{i}.X; }}",
                 8 => $"held = Hold({Value()}.Sum(), {Value()}.IsNumber); n += (int)held.Or(n) % 1000;",
                 9 => $"n += Side(Left(n)) + Side(Left((long)n)) + Side(Left({Pick("'x'", "new Point(1, 2)", "Shade.Mid")}));",
+                10 => $"n += Number({Value()}) switch {{ Ok<int> ok => ok.Value, Err<string> error => error.Error.Length }};",
+                11 => $"var note{i} = Note({Value()}); var same{i} = note{i}; if (n > 3) {{ note{i} = Note(a); }} Console.Write(note{i}.IsOk ? note{i}.Unwrap() : same{i}.IsErr ? same{i}.UnwrapErr().Note ?? \"none\" : \"ok\");",
+                12 => $"while ({Value()} is Mark r{i} && n < {i}) {{ n++; r{i}.Note += n; {Pick("a", "b")} = r{i}; }}",
                 _ => $"{Place()} = {Value()} switch {{ int k => new Point(k, n), Point p => p.X, Mark m => m.Shade, Shade s => new Mark {{ Letter = 'z', Shade = s }}, Nothing => n }};",
             }).Append(" Console.WriteLine($\"{Shown(a)} {Shown(b)} {Shown(c.First)} {Shown(c.Second)} {n}\");\n");
         }
@@ -250,7 +257,7 @@ internal sealed class PatternProgramGenerator(int seed)
     {
         "int" => _random.Next(-50, 50).ToString(null, null),
         "Point" => $"new Point({_random.Next(9)}, {_random.NextInt64(long.MaxValue)})",
-        "Mark" => $"new Mark {{ Letter = '{(char)_random.Next('a', 'z')}', IsOn = {(_random.Next(2) == 0 ? "true" : "false")}, Shade = Shade.High }}",
+        "Mark" => $"new Mark {{ Letter = '{(char)_random.Next('a', 'z')}', IsOn = {(_random.Next(2) == 0 ? "true" : "false")}, Shade = Shade.High, Note = {Pick("Text(4)", "null", "\"fixed\"", "Text(5) + Text(6)")} }}",
         "Shade" => "Shade." + Pick("Low", "None", "Mid", "High"),
         _ => "new Nothing()",
     };

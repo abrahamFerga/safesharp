@@ -53,7 +53,7 @@ internal sealed class DiagnosticSink(params string[] files)
     public void Add(Diagnostic diagnostic)
     {
         bool isError = diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error;
-        if (!isError && diagnostic.Severity != Microsoft.CodeAnalysis.DiagnosticSeverity.Warning)
+        if (!isError && (diagnostic.IsSuppressed || diagnostic.Severity != Microsoft.CodeAnalysis.DiagnosticSeverity.Warning))
         {
             return;
         }

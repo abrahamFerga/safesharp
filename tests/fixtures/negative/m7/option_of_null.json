@@ -1,0 +1,9 @@
+{
+  "id": "option_of_null",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 5,
+  "expectedReason": "the string can be null"
+}

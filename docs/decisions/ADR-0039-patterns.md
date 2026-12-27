@@ -1,6 +1,6 @@
 # ADR-0039: Patterns, `switch` expressions, and unions as implemented
 
-Status: accepted on 2026-12-24 by the session that implements WP-14, under the authority of [ADR-0029](ADR-0029-decisions-and-direction.md). The owner was asked the same day whether the constant and relational patterns belong to WP-14 (recommended) or whether the flagship should change, and then asked for all milestones to be finished; the recommendation is taken, and the owner can reverse it. Extends section 2 of [ADR-0020](ADR-0020-csharp-15-unions.md) and replaces its section 3. Numbers 0036 to 0038 are reserved by ADR-0035.
+Status: accepted on 2026-12-24 by the session that implements WP-14, under the authority of [ADR-0029](ADR-0029-decisions-and-direction.md). The owner was asked the same day whether the constant and relational patterns belong to WP-14 (recommended) or whether the flagship should change, and then asked for all milestones to be finished; the recommendation is taken, and the owner can reverse it. Since 2026-12-26, a case struct can have strings ([ADR-0030](ADR-0030-kinds.md), step 1). Extends section 2 of [ADR-0020](ADR-0020-csharp-15-unions.md) and replaces its section 3. Numbers 0036 to 0038 are reserved by ADR-0035.
 
 ## Context
 The flagship (`examples/v01`) uses `c is >= '0' and <= '9'`, `c is 'e' or 'E'`, `word is "true" or "false"` and `switch` expressions over a `char` and an enum. ADR-0020 rejects them in phase 1, and no package had them. A union is read with the same syntax. So both are built together, on one representation.

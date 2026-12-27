@@ -40,11 +40,12 @@ internal static class SubsetTypes
         } && HasSupportedInterfaces(type) && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
 
     /// <summary>
-    /// A KeyValuePair with a string as its key or value, see ADR-0033. It is copied like a struct. It has no value to start with, because
-    /// a string would be null, so it can be neither a type argument nor a field nor a part of an array.
+    /// A KeyValuePair with a string as its key or value, see ADR-0033, or a case of a result or an option with one, see ADR-0030. It is
+    /// copied like a struct. It has no value to start with, because a string would be null, so it can be neither a type argument nor a
+    /// field nor a part of an array.
     /// </summary>
-    public static bool IsPairWithText(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { Name: "KeyValuePair" } pair && StandardLibrary.FindStruct(type) is not null && !IsStruct(type)
+    public static bool IsLibraryStructWithText(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { Name: "KeyValuePair" or "Ok" or "Err" or "Some" } pair && StandardLibrary.FindStruct(type) is not null && !IsStruct(type)
             && pair.TypeArguments.All(a => IsString(a) || HasDefault(a));
 
     /// <summary>
@@ -86,9 +87,6 @@ internal static class SubsetTypes
     /// define anything else in the subset.
     /// </summary>
     public static bool CanBeCompared(ITypeSymbol? type) => ConsistsOf(type, t => IsScalar(t) || IsString(t)) ?? true;
-
-    /// <summary>Whether a value is a string or a struct with one, at any depth. A union cannot have one, see ADR-0020.</summary>
-    public static bool ContainsText(ITypeSymbol? type) => ConsistsOf(type, t => !IsString(t) && !IsStruct(t)) == false;
 
     /// <summary>As in Rust, floating-point numbers cannot be keys: zero has two representations, and NaN has many.</summary>
     public static bool CanBeKey(ITypeSymbol? type) => !CanBeNull(type) && (ConsistsOf(type, IsPartOfKey) ?? true);
@@ -236,10 +234,10 @@ internal static class SubsetTypes
 
     /// <summary>
     /// The first type argument that a class or struct of the program cannot have, or null. A struct has values only, like
-    /// a type parameter with the constraint for them. A union cannot contain strings, see ADR-0020.
+    /// a type parameter with the constraint for them.
     /// </summary>
     public static ITypeSymbol? FindUnsupportedArgument(INamedTypeSymbol type) => type.TypeParameters.Zip(type.TypeArguments)
-        .FirstOrDefault(p => type.Name == "IWork" && StandardLibrary.IsInterfaceForThreads(type) ? !CanBeShared(p.Second) : (type.IsUnion && ContainsText(p.Second)) || !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) : IsTypeArgument(p.Second)))
+        .FirstOrDefault(p => type.Name == "IWork" && StandardLibrary.IsInterfaceForThreads(type) ? !CanBeShared(p.Second) : !(type.IsValueType || IsValueParameter(p.First) ? HasDefault(p.Second) || IsLibraryParameter(p.Second) || (type.IsUnion && IsString(p.Second) && IsOwnerParameter(p.First)) : IsTypeArgument(p.Second)))
         .Second ?? FindNullableArgument(type.TypeParameters, type.TypeArguments);
 
     /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026, or of strings, see ADR-0027.</summary>
@@ -354,7 +352,7 @@ internal static class SubsetTypes
     /// </summary>
     public static bool IsLibraryParameter(ITypeSymbol? type) => IsOwnerParameter(type) && StandardLibrary.IsDeclaredIn(type!);
 
-    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type) || IsUnion(type) || IsPairWithText(type);
+    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type) || IsUnion(type) || IsLibraryStructWithText(type);
 
     /// <summary>A type of by-value variables, return values and expressions.</summary>
     public static bool IsValue(ITypeSymbol? type) => IsCopy(type) || IsOwner(type);

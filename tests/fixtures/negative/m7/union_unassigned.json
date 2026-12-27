@@ -1,0 +1,9 @@
+{
+  "id": "union_unassigned",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS8887",
+  "diagnosticLine": 16,
+  "expectedReason": "C# only warns, from level 5, and .NET keeps the value of the last round"
+}
