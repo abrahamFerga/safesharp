@@ -10,7 +10,7 @@ namespace SafeSharp.Frontend.Roslyn;
 /// <summary>
 /// Lowers one validated method body to MIR. Every read of a variable is copied to a fresh temporary at the point where
 /// C# evaluates it, so later side effects in the same expression cannot change an operand that was already evaluated.
-/// Owners are moved to the temporary instead, and strings are shared. The end of the scope of every owner and string is marked; ownership analysis decides
+/// Owners and structs with owners are moved to the temporary instead, and strings are shared. The end of the scope of every owner and string is marked; ownership analysis decides
 /// later whether there is an object to free. If it reports an error, the resulting MIR is not valid. The ends of local
 /// references are left to <see cref="ReferenceLiveness"/>.
 /// </summary>
@@ -91,9 +91,10 @@ internal sealed partial class MethodLowerer
         }
         else if (!method.IsStatic)
         {
-            // C# does not let a struct return a reference to itself, so its methods only borrow it for the call.
+            // C# does not let a struct return a reference to itself, so its methods only borrow it for the call. It can return an object in
+            // itself, which a method then lends.
             var type = TypeOfThis(symbols, receiver ?? method.ContainingType, symbols.Effects.IsExclusive(method) || _lendsExclusively);
-            _this = new Place(NewVariable(type, MirLocalKind.Parameter, "this", isScoped: (receiver ?? method.ContainingType).IsValueType)).Referent();
+            _this = new Place(NewVariable(type, MirLocalKind.Parameter, "this", isScoped: (receiver ?? method.ContainingType).IsValueType && !symbols.Effects.Lends(method))).Referent();
         }
     }
 

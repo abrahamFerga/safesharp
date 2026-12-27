@@ -101,6 +101,9 @@ internal sealed partial class MethodEffects
         return value switch
         {
             IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.TypeKind: TypeKind.Class } => Handover.Lends,
+
+            // Only the struct as a whole cannot be lent, because no method lends a struct.
+            IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: var type } when SubsetTypes.IsMovedStruct(type) => Handover.Lends,
             ILocalReferenceOperation { Local.RefKind: RefKind.RefReadOnly } => Handover.LendsShared,
             // A ref variable only moves on to parts of what it was bound to, so that decides. An 'in' parameter only shares.
             ILocalReferenceOperation { Local: { RefKind: not RefKind.None } local } =>

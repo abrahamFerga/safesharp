@@ -234,7 +234,7 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void LowerUnused(IOperation operation)
     {
-        if (operation is IConditionalOperation { IsRef: false, WhenFalse: { } whenFalse } conditional && TypeOf(conditional).IsOwner)
+        if (operation is IConditionalOperation { IsRef: false, WhenFalse: { } whenFalse } conditional && IsMoved(TypeOf(conditional)))
         {
             // Only the chosen value is loaded, and it stays where it is.
             var whenTrueBlock = NewBlock();
@@ -249,7 +249,7 @@ internal sealed partial class MethodLowerer
             GoTo(join);
             _current = join;
         }
-        else if (TypeOf(operation).IsOwner && IsPlace(operation))
+        else if (IsMoved(TypeOf(operation)) && IsPlace(operation))
         {
             int mark = _open.Count;
             var place = LowerPlace(operation); // Can end the block, with a call.
@@ -261,6 +261,9 @@ internal sealed partial class MethodLowerer
             End(unused.Source);
         }
     }
+
+    /// <summary>Whether reading a value moves it: an owner, or a struct with one, see ADR-0030.</summary>
+    private bool IsMoved(MirType type) => type.IsOwner || _symbols.IsMovedStruct(type);
 
     private MirOperand LowerRead(IOperation operation)
     {
@@ -281,20 +284,44 @@ internal sealed partial class MethodLowerer
             return Read(NewTemporary(type), type);
         }
 
-        if (type.IsOwner && place.Path.Any(p => p is MirProjection.Index))
+        bool isStruct = _symbols.IsMovedStruct(type);
+        if (IsMoved(type) && place.Path.Any(p => p is MirProjection.Index))
         {
             // The compiler cannot follow which index has a gap, see ADR-0026.
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,
-                $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts null in its place",
+                $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts {(isStruct ? "'default'" : "null")} in its place",
                 operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
         }
 
-        if (type is { IsOwner: true, IsNullable: true } && !place.IsLocal)
+        if (isStruct && place.IsReferent && operation.Parent is IReturnOperation)
         {
-            RequireWritable(place, operation, "moved from");
+            // The analysis would find it as well, but it cannot say what to do.
+            Report(
+                DiagnosticCodes.MoveOutOfBorrow,
+                $"'{operation.Syntax}' cannot be given away, because C# would copy the object in the struct; return a reference with 'ref readonly', or move the struct into a variable and assign another one before you return it",
+                operation);
+            EndTemporaries(mark);
+            return Read(NewTemporary(type), type);
+        }
+
+        if ((isStruct || type is { IsOwner: true, IsNullable: true }) && !place.IsLocal)
+        {
+            if (_method.IsReadOnly && IsPartOfThis(operation))
+            {
+                // MIR does not know this, because a method that changes the object of a field also borrows its struct exclusively.
+                Report(
+                    DiagnosticCodes.SharedMutation,
+                    $"'{operation.Syntax}' cannot be moved from here, because a 'readonly' method only reads its struct; use the object here, return it to lend it, or remove 'readonly'",
+                    operation);
+            }
+            else
+            {
+                RequireWritable(place, operation, "moved from");
+            }
+
             read = new MirRvalue.Take(place);
         }
         else if (_symbols.IsShared(type))
@@ -311,13 +338,22 @@ internal sealed partial class MethodLowerer
                     operation);
             }
 
-            read = new MirRvalue.Use(type.IsCopy ? new MirOperand.Copy(place) : new MirOperand.Move(place.Root));
+            read = new MirRvalue.Use(_symbols.IsCopied(type) ? new MirOperand.Copy(place) : new MirOperand.Move(place.Root));
         }
 
         var value = Evaluate(type, read, SpanOf(operation));
         EndTemporaries(mark);
         return value;
     }
+
+    /// <summary>Whether a place is in the struct of the method itself, and not in an object that this refers to.</summary>
+    private static bool IsPartOfThis(IOperation place) => place switch
+    {
+        IInstanceReferenceOperation => true,
+        IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsPartOfThis(container),
+        IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container } => IsPartOfThis(container),
+        _ => false,
+    };
 
     /// <summary>
     /// Whether an owner is null. The comparison is the last statement, so that analyses can see what a branch on it says
@@ -431,7 +467,7 @@ internal sealed partial class MethodLowerer
         var result = ResultOf(assignment, value);
         Store(target, value, SpanOf(assignment.Target));
         EndTemporaries(mark);
-        return type.IsOwner ? null : result;
+        return IsMoved(type) ? null : result;
     }
 
     /// <summary>Assigns a value to a place that already has one.</summary>
@@ -456,12 +492,14 @@ internal sealed partial class MethodLowerer
 
     /// <summary>
     /// What C# loads of an assigned place before it evaluates the value: the object of a field and the array of an element,
-    /// but nothing in them. For a field of a struct, this is the place itself.
+    /// but nothing in them. For a field of a struct, this is the place itself. Without an object there, only the way to it is loaded: the
+    /// assignment is what fills it again.
     /// </summary>
-    private static Place LoadedBeforeValue(Place target) => target.Path switch
+    private Place LoadedBeforeValue(Place target) => target.Path switch
     {
         [.., MirProjection.NonNull, _] => target.Prefix(target.Path.Length - 2),
         [.., MirProjection.Index] => target.Prefix(target.Path.Length - 1),
+        var path when TypeOf(target) is { } type && IsMoved(type) => target.Prefix(path.Length - path.Reverse().TakeWhile(p => p is not (MirProjection.NonNull or MirProjection.Index)).Count()),
         _ => target,
     };
 
