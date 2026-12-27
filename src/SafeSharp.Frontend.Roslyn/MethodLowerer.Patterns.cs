@@ -23,6 +23,11 @@ internal sealed partial class MethodLowerer
         if (SubsetTypes.IsUnion(value.Type))
         {
             union = LowerPlace(value);
+            if (_symbols.IsMovedStruct(TypeOf(union.Value)!))
+            {
+                EndGuards(mark); // Nothing comes between the evaluation of the place and the patterns, and they can change it.
+            }
+
             number = Evaluate(MirType.Int32, new MirRvalue.Use(new MirOperand.Copy(union.Value.Field(new FieldId(0)))), SpanOf(value));
         }
         else
@@ -30,7 +35,7 @@ internal sealed partial class MethodLowerer
             number = LowerForReading(value, isReadNext: true);
         }
 
-        var temporaries = _open.Skip(mark).Select(o => o.Local).Reverse().ToArray(); // Every way out ends them.
+        var temporaries = _open.Skip(mark).Select(o => o.Local).Reverse().ToArray(); // Every way out ends them, or keeps them for a variable.
         _open.RemoveRange(mark, temporaries.Length);
 
         var start = _current;
@@ -83,6 +88,22 @@ internal sealed partial class MethodLowerer
             {
                 var content = union!.Value.Field(new FieldId(tested.TagOf(type)));
                 var contentType = ToMirType(type);
+                if (IsMoved(contentType))
+                {
+                    LowerMatched((ILocalSymbol)symbol, declaration, value, union.Value, content, contentType);
+                    if (_effects.IsLentLocal((ILocalSymbol)symbol))
+                    {
+                        // The variable can refer to a part of them.
+                        _scopes[^1].AddRange(temporaries.AsEnumerable().Reverse().Except(_scopes[^1]).ToArray());
+                        Terminate(new MirTerminator.Goto(target));
+                        continue;
+                    }
+
+                    Array.ForEach(temporaries, End);
+                    Terminate(new MirTerminator.Goto(target));
+                    continue;
+                }
+
                 var variable = new Place(DeclarePatternVariable(symbol, contentType));
                 if (KeepsTypeArguments(TypeOf(content), contentType, declaration, "the value in the union"))
                 {
@@ -96,6 +117,133 @@ internal sealed partial class MethodLowerer
 
         static IDeclarationPatternOperation? VariableOf(IOperation pattern, bool ifMatch) =>
             TestedValue.VariableOf(pattern) is var (declaration, isDeclaredIfMatch) && isDeclaredIfMatch == ifMatch ? declaration : null;
+    }
+
+    /// <summary>
+    /// Lends an object, or a struct with one, out of a union, or takes the whole union and then the value out of that, see ADR-0030. Taking
+    /// only the value would leave a union that C# does not have.
+    /// </summary>
+    /// <param name="value">What the pattern looks at.</param>
+    /// <param name="content">The field of the union for the case.</param>
+    private void LowerMatched(ILocalSymbol symbol, IDeclarationPatternOperation pattern, IOperation value, Place union, Place content, MirType type)
+    {
+        var span = SpanOf(value);
+        bool isKept = KeepsTypeArguments(TypeOf(content), type, pattern, "the value in the union");
+        if (_effects.IsLentLocal(symbol))
+        {
+            var place = !isKept ? NewTemporary(type) : type.IsOwner ? content.NonNull(isReferenced: true, isTrusted: true) : content;
+            bool isExclusive = _exclusiveLentLocals.Contains(symbol);
+            if (isExclusive && isKept && !RequireWritable(place, value, $"changed through '{symbol.Name}'"))
+            {
+                // Reported once. The variable then only shares.
+                isExclusive = false;
+                _reportedAsShared.Add(symbol);
+            }
+
+            var reference = DeclareVariable(symbol, MirType.Reference(type, isExclusive, isLent: type.IsOwner), MirLocalKind.User);
+            Assign(new Place(reference), new MirRvalue.Borrow(place, isExclusive, IsLent: type.IsOwner), span);
+            _matched.Add(symbol, reference);
+            return;
+        }
+
+        var whole = ToLocal(ReadPlace(union, value, _open.Count, _effects.ReasonToTake(value, SpanOf)), TypeOf(union)!);
+        var part = new Place(whole, content.Path[^1..]);
+        if (!type.IsOwner)
+        {
+            var variable = new Place(DeclarePatternVariable(symbol, type));
+            if (isKept)
+            {
+                Assign(variable, new MirRvalue.Take(part), span);
+            }
+        }
+        else
+        {
+            var variable = DeclareVariable(symbol, type, MirLocalKind.User);
+            _matched.Add(symbol, variable);
+            if (isKept)
+            {
+                var taken = NewTemporary(TypeOf(part)!);
+                Assign(taken, new MirRvalue.Take(part), span);
+                Assign(new Place(variable), new MirRvalue.Unwrap(taken.Root, IsTrusted: true), span);
+            }
+        }
+
+        End(whole);
+    }
+
+    /// <summary>The variables of patterns that have no value from the start of the method, because an object and a reference have no zero.</summary>
+    private readonly Dictionary<ISymbol, LocalId> _matched = new(SymbolEqualityComparer.Default);
+
+    /// <summary>
+    /// The uses of these variables: the block, and the last statement before the use. Not the assignment of a new value to the whole
+    /// variable.
+    /// </summary>
+    private readonly List<(ISymbol Variable, BlockBuilder Block, MirStatement? Before)> _usesOfMatched = [];
+
+    private void AddUseOfMatched(ISymbol variable, IOperation use)
+    {
+        if (_matched.ContainsKey(variable)
+            && !(use.Parent is ISimpleAssignmentOperation assignment && assignment.Target == use)
+            && use.Parent is not IArgumentOperation { Parameter.RefKind: RefKind.Out })
+        {
+            _usesOfMatched.Add((variable, _current, _current.Statements.LastOrDefault()));
+        }
+    }
+
+    /// <summary>
+    /// C# knows from more conditions than MIR that a pattern matched. A variable that MIR would read without a value on some way is
+    /// reported here, instead of guessing what the official compiler knows.
+    /// </summary>
+    private void CheckMatched(bool[] reachable)
+    {
+        foreach (var uses in _usesOfMatched.GroupBy(u => u.Variable, SymbolEqualityComparer.Default))
+        {
+            var variable = uses.Key!;
+            if (CanBeUnset(_matched[variable], [.. uses.Select(u => (u.Block, u.Before))]))
+            {
+                _sink.Unsupported($"the way in which '{variable.Name}' gets its value here; declare it in the condition of an 'if' of its own", variable.Locations[0]);
+            }
+        }
+
+        bool CanBeUnset(LocalId local, (BlockBuilder Block, MirStatement? Before)[] uses)
+        {
+            var visited = new HashSet<int> { 0 };
+            var pending = new Stack<(int Block, int Statement)>([(0, 0)]);
+            foreach (var (i, _) in reachable.Index().Where(b => b.Item))
+            {
+                // The end of its scope in a loop.
+                foreach (var (index, statement) in _blocks[i].Statements.Index())
+                {
+                    if (statement is MirStatement.StorageDead { Local: var ended } && ended == local)
+                    {
+                        pending.Push((i, index + 1));
+                    }
+                }
+            }
+
+            while (pending.TryPop(out var start))
+            {
+                var block = _blocks[start.Block];
+                int set = block.Statements.FindIndex(start.Statement, s => s is MirStatement.Assign { Destination: { IsLocal: true, Root: var root } } && root == local);
+                int end = set < 0 ? int.MaxValue : set;
+                if (uses.Any(u => u.Block == block && PositionOf(block, u.Before) is var position && position >= start.Statement && position <= end))
+                {
+                    return true;
+                }
+
+                if (set < 0)
+                {
+                    foreach (var successor in block.Terminator!.Successors.Where(s => visited.Add(s.Index)))
+                    {
+                        pending.Push((successor.Index, 0));
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        static int PositionOf(BlockBuilder block, MirStatement? before) => before is null ? 0 : block.Statements.FindIndex(s => ReferenceEquals(s, before)) + 1;
     }
 
     /// <summary>

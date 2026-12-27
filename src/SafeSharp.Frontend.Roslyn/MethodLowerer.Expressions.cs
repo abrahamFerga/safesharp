@@ -268,18 +268,25 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerRead(IOperation operation)
     {
         int mark = _open.Count;
+        return ReadPlace(LowerPlace(operation), operation, mark);
+    }
+
+    /// <param name="place">Where the operation finds its value.</param>
+    /// <param name="mark">The temporaries from there on end after this.</param>
+    /// <param name="reason">Why this moves the value, for a message, if the operation does not show it.</param>
+    private MirOperand ReadPlace(Place place, IOperation operation, int mark, string reason = "")
+    {
         var type = TypeOf(operation);
-        var place = LowerPlace(operation);
         MirRvalue read;
         if (IsLentObject(place))
         {
-            string reason = operation is ILocalReferenceOperation { Local: var borrower } && _effects.BorrowsFromArray(borrower)
+            string borrowed = operation is ILocalReferenceOperation { Local: var borrower } && _effects.BorrowsFromArray(borrower)
                 ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
                 : operation is IInstanceReferenceOperation ? "a method only borrows its object, which stays with its owner; use it here"
                 : _effects.CollectionOf(operation) is not { } collection ? "its object is only lent to this method; use it here, or pass it on with 'in'"
                 : $"its object stays in the {StandardLibrary.FindClass(collection)!.Name}; use it here"
                     + (StandardLibrary.FindTaker(collection) is { } taker ? $", or take it out with '{taker}'" : ", or keep the objects in a Stack, Queue or array to take them out");
-            Report(DiagnosticCodes.MoveOutOfBorrow, $"'{operation.Syntax}' cannot be given away, because {reason}", operation);
+            Report(DiagnosticCodes.MoveOutOfBorrow, $"'{operation.Syntax}' cannot be given away, because {borrowed}", operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
         }
@@ -290,7 +297,7 @@ internal sealed partial class MethodLowerer
             // The compiler cannot follow which index has a gap, see ADR-0026.
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,
-                $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts {(isStruct ? "'default'" : "null")} in its place",
+                $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts {(SubsetTypes.IsUnion(operation.Type) ? "another union" : isStruct ? "'default'" : "null")} in its place{reason}",
                 operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
@@ -323,12 +330,12 @@ internal sealed partial class MethodLowerer
                 // MIR does not know this, because a method that changes the object of a field also borrows its struct exclusively.
                 Report(
                     DiagnosticCodes.SharedMutation,
-                    $"'{operation.Syntax}' cannot be moved from here, because a 'readonly' method only reads its struct; use the object here, return it to lend it, or remove 'readonly'",
+                    $"'{operation.Syntax}' cannot be moved from here, because a 'readonly' method only reads its struct; use the object here, return it to lend it, or remove 'readonly'{reason}",
                     operation);
             }
             else
             {
-                RequireWritable(place, operation, "moved from");
+                RequireWritable(place, operation, "moved from", reason);
             }
 
             read = new MirRvalue.Take(place);

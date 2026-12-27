@@ -453,6 +453,11 @@ internal sealed partial class MethodLowerer
             }
         }
 
+        if (_usesOfMatched.Count > 0 && !_sink.HasErrors)
+        {
+            CheckMatched(reachable);
+        }
+
         foreach (var block in _blocks.Where(b => b.Terminator is MirTerminator.Return))
         {
             block.Statements.AddRange(_untilReturn.AsEnumerable().Reverse().Select(l => new MirStatement.StorageDead(l)));

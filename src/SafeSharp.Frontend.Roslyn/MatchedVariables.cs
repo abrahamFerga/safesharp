@@ -1,0 +1,284 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+using SafeSharp.IR;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+/// <summary>
+/// The variables of patterns that get an object, or a struct with one, out of a union, see ADR-0030, section 8. Each lends what is in
+/// the union or takes the whole union apart. In C# it is a copy, so it can only lend where no use could tell the difference.
+/// </summary>
+internal sealed partial class MethodEffects
+{
+    /// <summary>These variables and the values that their patterns look at.</summary>
+    private readonly Dictionary<ILocalSymbol, (IDeclarationPatternOperation Pattern, IOperation Tested)> _matched = new(SymbolEqualityComparer.Default);
+
+    /// <summary>Those that own what they get because of some use, whatever the methods of the program lend.</summary>
+    private readonly Dictionary<ILocalSymbol, Taking> _taking = new(SymbolEqualityComparer.Default);
+
+    /// <summary>Those of which the method returns the value or a part.</summary>
+    private readonly Dictionary<ILocalSymbol, IOperation> _returned = new(SymbolEqualityComparer.Default);
+
+    /// <summary>
+    /// Whether a method of a struct changes the struct itself, and not only an object in it. Known before all other effects, because they
+    /// depend on which patterns take their union apart. A <c>readonly</c> that is missing makes no difference.
+    /// </summary>
+    private bool _changesStruct;
+
+    /// <summary>Why a variable owns its value.</summary>
+    /// <param name="Place">A part of the variable, or the tested union if that is assigned.</param>
+    private readonly record struct Taking(IOperation Place, string What);
+
+    /// <summary>Whether a pattern gives a variable an object, or a struct with one.</summary>
+    public bool IsMatched(ILocalSymbol local) => _matched.ContainsKey(local);
+
+    /// <summary>What to add to a message about a value that was moved, because a pattern looked at it. Can be empty.</summary>
+    /// <param name="tested">The value that the pattern looks at.</param>
+    public string ReasonToTake(IOperation tested, Func<IOperation, SourceSpan?> spanOf)
+    {
+        foreach (var (local, (pattern, _)) in _matched.Where(m => m.Value.Tested == tested && !IsLentLocal(m.Key)).OrderBy(m => m.Value.Pattern.Syntax.SpanStart))
+        {
+            Taking? reason = _taking.TryGetValue(local, out var taking) ? taking
+                : _returned.TryGetValue(local, out var returned) ? new Taking(returned, "is given away")
+                : null;
+            if (reason is var (place, what))
+            {
+                return $"; the pattern '{pattern.Syntax}' takes the value out of '{tested.Syntax}', because '{place.Syntax}' {what} at line {spanOf(place)?.StartLine}"
+                    + (what == Assigned ? $" while '{local.Name}' is still used" : "");
+            }
+        }
+
+        return "";
+    }
+
+    /// <summary>
+    /// The message of the analysis about a value that was moved, with what only the source tells: whether it is a union, and which use made
+    /// a pattern move it.
+    /// </summary>
+    public string Explain(string message, SourceSpan movedAt, Func<IOperation, SourceSpan?> spanOf) =>
+        _operations.FirstOrDefault(o => SubsetTypes.IsUnion(o.Type) && spanOf(o) == movedAt) is { } moved
+            ? message.Replace("a struct with an object or array is moved", "a union with an object is moved", StringComparison.Ordinal) + ReasonToTake(moved, spanOf)
+            : message;
+
+    private const string Assigned = "is assigned";
+
+    /// <summary>The variables in the patterns that look at a value.</summary>
+    private IEnumerable<ILocalSymbol> VariablesOf(IOperation tested) => _matched.Where(m => m.Value.Tested == tested).Select(m => m.Key);
+
+    private static bool IsPattern(IOperation? operation) => operation is IIsPatternOperation or ISwitchOperation or ISwitchExpressionOperation;
+
+    /// <summary>Finds the smallest set: a method that changes a part of its struct, or calls a method on one that does.</summary>
+    private static void FindChangedStructs(IReadOnlyCollection<MethodEffects> methods)
+    {
+        foreach (var method in methods)
+        {
+            // Nobody knows what an implementation does with its struct, except that a pure one changes nothing.
+            method._changesStruct = IsDeclaration(method._method)
+                && !StandardLibrary.IsPureForThreads(method._method) && !method._method.GetAttributes().Any(a => IsPure(a.AttributeClass));
+        }
+
+        MethodEffects[] ofStructs = [.. methods.Where(m => m._method is { IsStatic: false, ContainingType.IsValueType: true })];
+        bool isChanged;
+        do
+        {
+            isChanged = false;
+            foreach (var method in ofStructs.Where(m => !m._changesStruct && m._operations.Any(m.ChangesStruct)))
+            {
+                method._changesStruct = isChanged = true;
+            }
+        }
+        while (isChanged);
+    }
+
+    private bool ChangesStruct(IOperation operation) =>
+        (IsBorrowedForChanges(operation) is { } changed && IsInStruct(changed))
+        || (IsMoved(operation) && operation.Parent is not IReturnOperation && IsInStruct(operation))
+        || Called(operation).Any(c => c.Receiver is { } receiver && IsInStruct(receiver) && ChangesStruct(c.Callee));
+
+    private bool ChangesStruct(IMethodSymbol callee) => Find(callee) is { _changesStruct: true };
+
+    /// <summary>Also the place that a reference which allows changes moves on to.</summary>
+    private IOperation? IsBorrowedForChanges(IOperation operation) =>
+        operation is ISimpleAssignmentOperation { IsRef: true, Target: ILocalReferenceOperation { Local.RefKind: RefKind.Ref } } rebind ? rebind.Value
+        : operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref ? returned
+        : Changed(operation);
+
+    /// <summary>Whether a place is <c>this</c> of a struct or a part of it that is in no object.</summary>
+    private static bool IsInStruct(IOperation place) => place switch
+    {
+        IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.IsValueType: true } => true,
+        IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsInStruct(container),
+        IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container } when IsPlaceOfField(place) => IsInStruct(container),
+        IConversionOperation { IsImplicit: true, OperatorMethod: null, Operand: var operand } => IsInStruct(operand),
+        _ => false,
+    };
+
+    private static bool IsPlaceOfField(IOperation part) => part is IFieldReferenceOperation
+        || part is IPropertyReferenceOperation { Property: var property } && SubsetTypes.BackingField(property.OriginalDefinition) is not null;
+
+    /// <summary>Finds the variables, and what the uses of each say about it.</summary>
+    private void FindMatched()
+    {
+        foreach (var pattern in _operations.OfType<IDeclarationPatternOperation>())
+        {
+            if (pattern.DeclaredSymbol is ILocalSymbol local && IsMoved(local.Type) && TestedBy(pattern) is { } tested && SubsetTypes.IsUnion(tested.Type))
+            {
+                _matched.Add(local, (pattern, tested));
+            }
+        }
+
+        if (_matched.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var use in _operations.OfType<ILocalReferenceOperation>().Where(u => IsMatched(u.Local)).OrderBy(u => u.Syntax.SpanStart))
+        {
+            var (taking, returned) = Follow(use);
+            if ((taking ?? FindReplacement(use, _matched[use.Local].Tested)) is { } reason)
+            {
+                _taking.TryAdd(use.Local, reason);
+            }
+
+            if (returned is not null)
+            {
+                _returned.TryAdd(use.Local, returned);
+            }
+        }
+
+        // What takes a part of an object, or returns it, does the same with the variable that has this object: Node n and n.Union is Node m.
+        bool isChanged;
+        do
+        {
+            isChanged = false;
+            foreach (var (inner, (_, tested)) in _matched)
+            {
+                if (RootOf(tested) is ILocalReferenceOperation { Local: var outer } && IsMatched(outer))
+                {
+                    isChanged |= _taking.ContainsKey(inner) && _taking.TryAdd(outer, new Taking(tested, "is given away"));
+                    isChanged |= _returned.TryGetValue(inner, out var returned) && _returned.TryAdd(outer, returned);
+                }
+            }
+        }
+        while (isChanged);
+
+        static IOperation? TestedBy(IOperation pattern)
+        {
+            var current = pattern;
+            while (current is not null && !IsPattern(current))
+            {
+                current = current.Parent;
+            }
+
+            return current switch
+            {
+                IIsPatternOperation @is => @is.Value,
+                ISwitchOperation @switch => @switch.Value,
+                ISwitchExpressionOperation @switch => @switch.Value,
+                _ => null,
+            };
+        }
+
+        static IOperation RootOf(IOperation place)
+        {
+            while (IsPlaceOfField(place) && place.ChildOperations.FirstOrDefault() is { } container)
+            {
+                place = container;
+            }
+
+            return place;
+        }
+    }
+
+    /// <summary>
+    /// Whether a use of a variable gives a part of it away, or changes the variable itself and not only an object in it. Otherwise, the part
+    /// that the method returns, if any: then the owner of the union decides.
+    /// </summary>
+    private (Taking? Taking, IOperation? Returned) Follow(ILocalReferenceOperation use)
+    {
+        IOperation current = use;
+        bool isStored = true; // In the variable itself, and not in an object.
+        while (true)
+        {
+            var value = current;
+            while (value.Parent is IConversionOperation { IsImplicit: true, OperatorMethod: null } or IParenthesizedOperation)
+            {
+                value = value.Parent;
+            }
+
+            var user = value.Parent!;
+            if (IsPattern(user))
+            {
+                return default; // See above, in FindMatched.
+            }
+
+            if (IsMoved(current))
+            {
+                return user is IReturnOperation ? (null, current) : (new Taking(current, "is given away"), null);
+            }
+
+            if (isStored && IsBorrowedForChanges(user) == value)
+            {
+                return (new Taking(use, "is changed"), null);
+            }
+
+            bool isInStruct = isStored && current.Type!.IsValueType;
+            switch (user)
+            {
+                case IFieldReferenceOperation or IPropertyReferenceOperation when IsPlaceOfField(user) && user.ChildOperations.First() == value:
+                    isStored = isInStruct;
+                    current = user;
+                    continue;
+
+                case IInvocationOperation { TargetMethod: var called } invocation when invocation.Instance == value:
+                    return isInStruct && ChangesStruct(called) ? (new Taking(use, "is changed"), null) : default;
+
+                case IPropertyReferenceOperation { Property: var property } computed when computed.Instance == value:
+                    return isInStruct
+                        && ((property.GetMethod is { } getter && ChangesStruct(getter))
+                            || (IsAssigned(computed) && property.SetMethod is { } setter && ChangesStruct(setter)))
+                                ? (new Taking(use, "is changed"), null)
+                                : default;
+
+                default:
+                    return default;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The assignment that gives the tested place another union between the pattern and a use of its variable, in the order of the source.
+    /// C# still has its copy then.
+    /// </summary>
+    private Taking? FindReplacement(ILocalReferenceOperation use, IOperation tested) => _operations.OfType<ISimpleAssignmentOperation>()
+        .Where(a => !a.IsRef && a.Syntax.SpanStart > tested.Syntax.SpanStart && a.Syntax.Span.End <= use.Syntax.SpanStart && AreSamePlace(a.Target, tested))
+        .Select(a => (Taking?)new Taking(a.Target, Assigned))
+        .FirstOrDefault();
+
+    private static bool AreSamePlace(IOperation? a, IOperation? b) => (a, b) switch
+    {
+        (ILocalReferenceOperation x, ILocalReferenceOperation y) => SymbolEqualityComparer.Default.Equals(x.Local, y.Local),
+        (IParameterReferenceOperation x, IParameterReferenceOperation y) => SymbolEqualityComparer.Default.Equals(x.Parameter, y.Parameter),
+        (IInstanceReferenceOperation x, IInstanceReferenceOperation y) => x.ReferenceKind == y.ReferenceKind,
+        (IFieldReferenceOperation x, IFieldReferenceOperation y) => SymbolEqualityComparer.Default.Equals(x.Field, y.Field) && AreSamePlace(x.Instance, y.Instance),
+        (IPropertyReferenceOperation x, IPropertyReferenceOperation y) =>
+            IsPlaceOfField(x) && SymbolEqualityComparer.Default.Equals(x.Property, y.Property) && AreSamePlace(x.Instance, y.Instance),
+        _ => false,
+    };
+
+    /// <summary>Whether a variable lends, according to what is known so far. More methods that lend never make this false again.</summary>
+    private bool IsLentMatch(ILocalSymbol local, IOperation tested) =>
+        !_taking.ContainsKey(local) && !IsNew(tested) && (!_returned.ContainsKey(local) || Classify(tested) is not Handover.Gives);
+
+    /// <summary>Whether a value has no name, so that nothing can use it after the pattern.</summary>
+    private bool IsNew(IOperation value) => WithoutConversions(value) switch
+    {
+        ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation => false,
+        IInvocationOperation { TargetMethod.RefKind: not RefKind.None } or IPropertyReferenceOperation { Property.RefKind: not RefKind.None } => false,
+        var lent when IsLending(lent) => false,
+        IFieldReferenceOperation { Instance: { } container } => IsNew(container),
+        IPropertyReferenceOperation { Instance: { } container } part when IsPlaceOfField(part) => IsNew(container),
+        IArrayElementReferenceOperation { ArrayReference: var array } => IsNew(array),
+        _ => true,
+    };
+}
