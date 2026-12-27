@@ -86,13 +86,20 @@ internal static class SafeSharpCli
     private static ProcessResult Run(
         string? workingDirectory,
         Action<IDictionary<string, string?>>? configureEnvironment,
-        string[] arguments) =>
+        string[] arguments,
+        TimeSpan? timeLimit = null) =>
         ProcessRunner.Run(
-            Executable, arguments, TimeSpan.FromMinutes(2), workingDirectory, configureEnvironment, new UTF8Encoding(false));
+            Executable, arguments, timeLimit ?? TimeSpan.FromMinutes(2), workingDirectory, configureEnvironment, new UTF8Encoding(false));
 
+    /// <summary>
+    /// Builds a program that must be valid. The middle end in SafeSharp takes 20 seconds on a free computer, but it took more than two
+    /// minutes on a runner of GitHub that ran the unit tests at the same time.
+    /// </summary>
     public static string Build(string source, string output, int optimization)
     {
-        var result = Run("build", source, "-o", output, "--opt", $"{optimization}");
+        var limit = TimeSpan.FromMinutes(6);
+        var result = Run(null, null, ["build", source, "-o", output, "--opt", $"{optimization}"], limit);
+        Assert.False(result.TimedOut, $"the build of {source} did not finish within {limit.TotalMinutes} minutes");
         Assert.True(result.Succeeded, $"build failed ({result.ExitCode}): {result.AllOutput}");
         return output;
     }
