@@ -382,7 +382,7 @@ public static class RoslynFrontend
 
         // An analysis of MIR does not know which use made a pattern take its union apart.
         CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => diagnostic.MovedAt is { } movedAt && symbols.Effects.Find(MethodOf(diagnostic)) is { } effects
-            ? diagnostic with { Message = effects.Explain(diagnostic.Message, movedAt, o => sink.ToSpan(o.Syntax.GetLocation())), MovedAt = null }
+            ? diagnostic with { Message = effects.Explain(diagnostic.Code, diagnostic.Message, movedAt, o => sink.ToSpan(o.Syntax.GetLocation())), MovedAt = null }
             : diagnostic;
 
         IMethodSymbol MethodOf(CompilerDiagnostic diagnostic) =>

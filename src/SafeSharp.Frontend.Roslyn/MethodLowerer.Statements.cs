@@ -327,7 +327,10 @@ internal sealed partial class MethodLowerer
             KeepTemporaries(mark);
             // The loop changes an array of objects if it changes an object through its variable, see ADR-0026.
             changes = variables.Any(v => v is not null && _exclusiveLentLocals.Contains(v));
-            if (changes && !RequireWritable(place, collection, "changed through the variable of the loop"))
+            var called = !changes ? null : loop.Body.Descendants().OfType<IInvocationOperation>()
+                .FirstOrDefault(i => MethodEffects.LacksPure(i.TargetMethod) && i.Instance is ILocalReferenceOperation { Local: var used } && variables.Contains(used, SymbolEqualityComparer.Default))
+                ?.TargetMethod;
+            if (changes && !RequireWritable(place, collection, "changed through the variable of the loop", called: called))
             {
                 // Reported once, here or where the array was lent. The variable then only shares.
                 changes = false;

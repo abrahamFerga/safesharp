@@ -56,12 +56,50 @@ internal sealed partial class MethodEffects
 
     /// <summary>
     /// The message of the analysis about a value that was moved, with what only the source tells: that <c>Unwrap</c> takes the whole result,
-    /// or which use made a pattern move it.
+    /// or which use made a pattern move it, or that a variable could refer to the place.
     /// </summary>
-    public string Explain(string message, SourceSpan movedAt, Func<IOperation, SourceSpan?> spanOf) =>
+    public string Explain(string code, string message, SourceSpan movedAt, Func<IOperation, SourceSpan?> spanOf) =>
         _operations.FirstOrDefault(o => o is not IConversionOperation && SubsetTypes.IsUnion(o.Type) && spanOf(o) == movedAt) is { } moved
             ? message + (moved.Parent is IInvocationOperation call && IsTaken(call, moved) ? StandardLibrary.ReasonToTake(call.TargetMethod) : ReasonToTake(moved, spanOf))
-            : message;
+            : code == DiagnosticCodes.MoveOutOfBorrow && _operations.OfType<IFieldReferenceOperation>().FirstOrDefault(o => spanOf(o) == movedAt) is { } field
+                ? message + ReferenceInstead(field)
+                : message;
+
+    /// <summary>
+    /// How a variable can refer to a field instead of taking its object, if nothing but walking on assigns the variable. Can be empty. C#
+    /// allows no reference to a property, and the analysis of MIR does not know which fields belong to one.
+    /// </summary>
+    private string ReferenceInstead(IFieldReferenceOperation field)
+    {
+        if (field.Parent is not IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol: { RefKind: RefKind.None } local } }
+            || !SubsetTypes.IsNullableOwner(field.Field.Type)
+            || !CanBeReferredTo(field))
+        {
+            return "";
+        }
+
+        IOperation[] assigned =
+        [
+            .. _operations.OfType<ISimpleAssignmentOperation>()
+                .Where(a => a.Target is ILocalReferenceOperation target && SymbolEqualityComparer.Default.Equals(target.Local, local))
+                .Select(a => a.Value),
+        ];
+        if (!assigned.All(v => v is IFieldReferenceOperation && CanBeReferredTo(v) && RootOf(v) is ILocalReferenceOperation root && SymbolEqualityComparer.Default.Equals(root.Local, local)))
+        {
+            return "";
+        }
+
+        string type = field.Field.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier));
+        return $"; to only read the object, let the variable refer to it: 'ref readonly {type} {local.Name} = ref {field.Syntax};'"
+            + (assigned is [var next, ..] ? $", and later '{local.Name} = ref {next.Syntax};'" : "");
+
+        static bool CanBeReferredTo(IOperation place) => place switch
+        {
+            IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => CanBeReferredTo(container),
+            IFieldReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation => true,
+            _ => false,
+        };
+    }
 
     private const string Assigned = "is assigned";
 
@@ -76,8 +114,7 @@ internal sealed partial class MethodEffects
         foreach (var method in methods)
         {
             // Nobody knows what an implementation does with its struct, except that a pure one changes nothing.
-            method._changesStruct = IsDeclaration(method._method)
-                && !StandardLibrary.IsPureForThreads(method._method) && !method._method.GetAttributes().Any(a => IsPure(a.AttributeClass));
+            method._changesStruct = LacksPure(method._method);
         }
 
         MethodEffects[] ofStructs = [.. methods.Where(m => m._method is { IsStatic: false, IsReadOnly: false, ContainingType.IsValueType: true })];

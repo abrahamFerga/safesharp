@@ -33,9 +33,12 @@ internal sealed class DiagnosticSink(params string[] files)
     public void UnverifiedCall(ISymbol member, Location location) => Error(
         DiagnosticCodes.UnverifiedCall,
         $"'{member.ToDisplayString()}' is not one of the members of the .NET library that SafeSharp supports"
+            + (IsOfLinq(member) ? "; LINQ is not supported, so write a loop" : "")
             + (PlatformMethods.DependsOnCulture(member) ? "; its result depends on the culture of the machine" : "")
             + (member.Name == nameof(IDisposable.Dispose) && SubsetTypes.IsResource(member.ContainingType) ? "; only 'using' closes a resource, so that nothing can use it afterwards" : ""),
         location);
+
+    public static bool IsOfLinq(ISymbol member) => member.ContainingNamespace?.ToDisplayString() == "System.Linq";
 
     /// <inheritdoc cref="SubsetTypes.FindOtherConstraint"/>
     public void OtherConstraint((ITypeSymbol Argument, ITypeSymbol Constraint) found, Location location) => Error(

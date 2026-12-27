@@ -1,0 +1,10 @@
+{
+  "id": "dictionary_get_value_or_default",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "the extension method 'GetValueOrDefault'; use 'TryGetValue'",
+  "expectedReason": "it is a method of another class of .NET"
+}

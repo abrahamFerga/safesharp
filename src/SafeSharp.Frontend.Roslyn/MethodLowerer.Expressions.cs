@@ -374,9 +374,13 @@ internal sealed partial class MethodLowerer
         {
             if (!type.IsCopy && !place.IsLocal)
             {
+                // C# allows no reference to a property.
+                string advice = operation is not IPropertyReferenceOperation ? "borrow it, or declare the place as nullable"
+                    : CanAssign(operation) ? "make it a field, which can be borrowed, or declare the property as nullable"
+                    : "or make it a field, which can be borrowed";
                 Report(
                     DiagnosticCodes.MoveOutOfBorrow,
-                    $"'{operation.Syntax}' cannot be moved, because the place that owns the object would be left without one; use it in place without a variable, borrow it, or declare the place as nullable",
+                    $"'{operation.Syntax}' cannot be moved, because the place that owns the object would be left without one; use it in place without a variable, {advice}",
                     operation);
             }
 

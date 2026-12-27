@@ -336,7 +336,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         {
             if (!AllowedTokens.Contains(token.Kind()) && !IsOverrideOfLibrary(token))
             {
-                Unsupported($"token '{token.ValueText}'", token.GetLocation());
+                Unsupported(NameOf(token), token.GetLocation());
             }
             else if (HasEscapeE(token))
             {
@@ -344,6 +344,15 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             }
         }
     }
+
+    private static string NameOf(SyntaxToken token) => token.Kind() switch
+    {
+        SyntaxKind.SingleLineRawStringLiteralToken or SyntaxKind.MultiLineRawStringLiteralToken =>
+            "a raw string literal; write \"...\" with escape sequences, or @\"...\"",
+        SyntaxKind.InterpolatedSingleLineRawStringStartToken or SyntaxKind.InterpolatedMultiLineRawStringStartToken or SyntaxKind.InterpolatedRawStringEndToken =>
+            "a raw interpolated string; write $\"...\" with escape sequences, or $@\"...\"",
+        _ => $"token '{token.ValueText}'",
+    };
 
     /// <summary>
     /// The escape sequence \e of C# 13 (ADR-0020). It only spells the character U+001B, which \u001b and \x1b also give,
@@ -387,7 +396,15 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     {
         if (!AllowedKinds.Contains(node.Kind()))
         {
-            Unsupported($"C# syntax '{node.Kind()}'", node.GetLocation());
+            Unsupported(
+                node switch
+                {
+                    LambdaExpressionSyntax => "a lambda expression; there are no delegates, so write a method or a loop",
+                    AnonymousMethodExpressionSyntax => "an anonymous method; there are no delegates, so write a method or a loop",
+                    QueryExpressionSyntax => "a LINQ query; write a loop",
+                    _ => $"C# syntax '{node.Kind()}'",
+                },
+                node.GetLocation());
             return;
         }
 
@@ -616,10 +633,24 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         if (IsSupportedInside(type.ElementType) && (symbol is ITypeParameterSymbol || !SubsetTypes.HasUnsupportedParameter(symbol)))
         {
-            Unsupported($"type '{type}'; only a class, a string, an array or a type parameter without a constraint can be nullable{SubsetTypes.ReasonOf(symbol)}", type.GetLocation());
+            Unsupported($"type '{type}'{ReasonOfNullable(symbol)}", type.GetLocation());
         }
 
         return false;
+    }
+
+    /// <summary>Why a type with '?' is not supported. A class or an array could be nullable, so then something else is wrong.</summary>
+    private static string ReasonOfNullable(ITypeSymbol? type)
+    {
+        string reason = SubsetTypes.ReasonOf(type);
+        return type switch
+        {
+            IArrayTypeSymbol { IsSZArray: false } => "; an array can only have one dimension",
+            IArrayTypeSymbol array => reason.Length > 0 ? reason : $", because '{array.ElementType.ToDisplayString()}' is not supported as the type of its elements",
+            INamedTypeSymbol { TypeKind: TypeKind.Class } named when !named.DeclaringSyntaxReferences.IsEmpty => $", because the class '{named.Name}' is not supported in the form in which it is declared; see the error there",
+            INamedTypeSymbol { TypeKind: TypeKind.Class } named when StandardLibrary.FindClass(named) is null => $", because the class '{named.Name}' is not one of the .NET library that SafeSharp supports",
+            _ => $"; only a class, a string, an array or a type parameter without a constraint can be nullable{reason}",
+        };
     }
 
     /// <summary>A new array has null in every element, so an array of objects needs '?' on its element type, see ADR-0026.</summary>
@@ -794,9 +825,12 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         {
             Unsupported(model.GetSymbolInfo(invocation).Symbol switch
             {
+                IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method when DiagnosticSink.IsOfLinq(method) => $"the LINQ method '{method.Name}'; write a loop",
+                IMethodSymbol { MethodKind: MethodKind.ReducedExtension, Name: "GetValueOrDefault" } => "the extension method 'GetValueOrDefault'; use 'TryGetValue'",
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method => $"the extension method '{method.Name}'",
                 IMethodSymbol { MethodKind: MethodKind.LocalFunction } method => $"the local function '{method.Name}'; write a method",
                 IMethodSymbol { MethodKind: MethodKind.DelegateInvoke } => "a call of a delegate",
+                null when invocation.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" } => "'nameof'; write the name as a string",
                 _ => "invocation of anything other than an ordinary method",
             }, invocation.GetLocation());
             return false;

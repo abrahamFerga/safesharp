@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 9,
-  "diagnosticConstruct": "invocation of anything other than an ordinary method",
+  "diagnosticConstruct": "'nameof'; write the name as a string",
   "expectedReason": "nameof of an unbound generic type (C# 14) is valid C# 15 but outside the subset, like every nameof (ADR-0020)"
 }

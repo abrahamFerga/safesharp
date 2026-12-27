@@ -256,7 +256,7 @@ internal sealed partial class MethodLowerer
         bool isExclusive = _symbols.Effects.IsExclusive(method) || _symbols.LendsExclusively(method, lendsExclusively);
         if (isExclusive)
         {
-            RequireWritable(receiver, instance);
+            RequireWritable(receiver, instance, called: method);
         }
 
         var reference = TypeOfThis(_symbols, MethodEffects.IsDeclaration(method) ? type! : method.ContainingType, isExclusive);

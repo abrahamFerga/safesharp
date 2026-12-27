@@ -35,7 +35,11 @@ internal sealed record SubsetValidation(ImmutableArray<INamedTypeSymbol> Types, 
         var bodies = new MemberReader(models).Read(types);
         foreach (var (method, body, initializers) in bodies)
         {
-            operations.Validate(method);
+            if (!operations.Validate(method))
+            {
+                continue;
+            }
+
             foreach (var code in initializers.Select(i => i.Value).Append(body).OfType<IOperation>())
             {
                 operations.Validate(code);
