@@ -324,7 +324,7 @@ public static class OwnershipAnalysis
                         if (_state.GetValueOrDefault(close.Owner.Index) is { Live: false, MovedAt: { } moved } && _output is not null && _reportedMoves.Add(moved))
                         {
                             string name = method.Locals[close.Owner.Index].Name ?? $"{close.Owner}";
-                            Report(DiagnosticCodes.UseAfterMove, $"'{name}' gives its object away, but 'using' closes it at the end of the block; declare the variable without 'using' to give it away", moved);
+                            Report(DiagnosticCodes.UseAfterMove, $"'{name}' gives its object away, but 'using' closes it at the end of the block; declare the variable without 'using' to give it away", moved, moved);
                         }
                         else
                         {
@@ -632,6 +632,7 @@ public static class OwnershipAnalysis
                     Report(
                         DiagnosticCodes.MoveOutOfBorrow,
                         $"{part.Name} is moved here, so it must be assigned again {end}",
+                        part.MovedAt,
                         part.MovedAt);
                 }
             }
@@ -649,7 +650,8 @@ public static class OwnershipAnalysis
                 Report(
                     part.Partial ? DiagnosticCodes.MaybeMoved : DiagnosticCodes.UseAfterMove,
                     $"the {whole} {(part.Partial ? "can be" : "is")} incomplete here; {part.Name} was moved at line {part.MovedAt.StartLine}, column {part.MovedAt.StartColumn} and must be assigned again before",
-                    span);
+                    span,
+                    part.MovedAt);
             }
         }
 
@@ -699,25 +701,25 @@ public static class OwnershipAnalysis
                     : isStruct ? "; a struct with an object or array is moved, not copied" : "");
             if (isPartial)
             {
-                Report(DiagnosticCodes.MaybeMoved, $"{name} may not {(isStruct ? "have a value" : "own an object")} here; it can be {move}", span);
+                Report(DiagnosticCodes.MaybeMoved, $"{name} may not {(isStruct ? "have a value" : "own an object")} here; it can be {move}", span, at);
             }
             else
             {
-                Report(DiagnosticCodes.UseAfterMove, $"{name} no longer {(isStruct ? "has a value" : "owns an object")}; it was {move}", span);
+                Report(DiagnosticCodes.UseAfterMove, $"{name} no longer {(isStruct ? "has a value" : "owns an object")}; it was {move}", span, at);
             }
         }
 
         private bool IsVariable(LocalId local) =>
             method.Locals[local.Index].Kind is MirLocalKind.Parameter or MirLocalKind.User;
 
-        private void Report(string code, string message, SourceSpan? span)
+        private void Report(string code, string message, SourceSpan? span, SourceSpan? movedAt = null)
         {
             if (span is null)
             {
                 throw new InvalidOperationException($"{method.Name}: {code} without a source location: {message}");
             }
 
-            diagnostics.Add(new CompilerDiagnostic(code, DiagnosticSeverity.Error, message, span) { Method = method.Id });
+            diagnostics.Add(new CompilerDiagnostic(code, DiagnosticSeverity.Error, message, span) { Method = method.Id, MovedAt = movedAt });
         }
     }
 }
