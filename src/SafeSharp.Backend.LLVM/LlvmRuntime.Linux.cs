@@ -80,6 +80,9 @@ internal sealed partial class LlvmRuntime
     /// <summary><c>O_PATH | O_CLOEXEC</c>: only the name, without access to what is there.</summary>
     internal const int OpenNothing = 0x280000;
 
+    /// <summary>The most bytes that one <c>write</c> takes, <c>MAX_RW_COUNT</c>.</summary>
+    internal const int MostWritten = 0x7ffff000;
+
     /// <summary><c>MSG_DONTWAIT</c>, <c>ENOTSOCK</c>.</summary>
     internal const int DoNotWait = 0x40;
     internal const int NoSocket = 88;
@@ -454,7 +457,8 @@ internal sealed partial class LlvmRuntime
             """),
 
         // A connection writes less than asked when its time limit has passed, or when the other side has ended it meanwhile.
-        // Sending nothing tells the two apart. For a file it fails with ENOTSOCK, and the caller writes the rest.
+        // Sending nothing tells the two apart. For a file it fails with ENOTSOCK, and the caller writes the rest, as it does after
+        // the most that one call takes.
         new(CSend, [], "declare i64 @send(i32, ptr, i64, i32)"),
         new(WriteFile, [CheckSlice, CWrite, CSend, ErrorNumber], $$"""
             define internal i32 @safesharp_write_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
@@ -463,7 +467,9 @@ internal sealed partial class LlvmRuntime
               %length = extractvalue {{ArrayType}} %buffer, 1
               call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
               %source = getelementptr i8, ptr %bytes, i32 %start
-              %size = zext i32 %count to i64
+              %is_large = icmp ugt i32 %count, {{MostWritten}}
+              %most = select i1 %is_large, i32 {{MostWritten}}, i32 %count
+              %size = zext i32 %most to i64
               %position = sub i64 %handle, 1
               %descriptor = trunc i64 %position to i32
               br label %write

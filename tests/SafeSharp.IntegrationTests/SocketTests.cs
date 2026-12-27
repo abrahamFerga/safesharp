@@ -165,10 +165,72 @@ public class SocketTests
             again: True 0
 
             """;
-        Assert.Equal(expected, Run(ManagedOracle.DotNet, "exec", assembly));
+        Assert.Equal(expected, Run(ManagedOracle.DotNet, Talk, "exec", assembly));
         foreach (int level in new[] { 0, 3 })
         {
-            Assert.Equal(expected, Run(SafeSharpCli.Build(file, directory.PathOf(HostTarget.Executable($"program{level}")), level)));
+            Assert.Equal(expected, Run(SafeSharpCli.Build(file, directory.PathOf(HostTarget.Executable($"program{level}")), level), Talk));
+        }
+    }
+
+    /// <summary>
+    /// One <c>write</c> of Linux takes at most 0x7ffff000 bytes. That is no expired time limit. The array is never written to, so it
+    /// takes no memory. Windows has no such limit, and there one call would have to keep all of it.
+    /// </summary>
+    [Fact]
+    public void More_than_one_write_of_linux_takes_is_sent()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("a limit of Linux");
+        }
+
+        using var directory = new TempDirectory();
+        string file = directory.Write("Program.cs", """
+            using System;
+            using SafeSharp;
+
+            static class Program
+            {
+                static int Main()
+                {
+                    using var listener = Listener.Open(0, 60000, out _);
+                    if (listener == null)
+                    {
+                        return 1;
+                    }
+
+                    Console.WriteLine($"port {listener.Port}");
+                    using var connection = listener.Accept(out _);
+                    if (connection == null)
+                    {
+                        return 2;
+                    }
+
+                    var bytes = new byte[2147479553];
+                    Console.WriteLine($"{connection.Write(in bytes, 0, bytes.Length, out var error)} {(int)error}");
+                    return 0;
+                }
+            }
+            """);
+        string assembly = directory.PathOf("program.dll");
+        Assert.Equal("", ManagedOracle.Compile(file, assembly).AllOutput);
+        Assert.Equal("port\nTrue 0\n", Run(ManagedOracle.DotNet, ReceiveAll, "exec", assembly));
+        Assert.Equal("port\nTrue 0\n", Run(SafeSharpCli.Build(file, directory.PathOf("program"), 3), ReceiveAll));
+
+        static void ReceiveAll(int port)
+        {
+            using var client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            client.Connect(IPAddress.Loopback, port);
+            byte[] buffer = new byte[1 << 20];
+            long total = 0;
+            int received = client.Receive(buffer);
+            while (received > 0)
+            {
+                total += received;
+                received = client.Receive(buffer);
+            }
+
+            Assert.Equal(2147479553, total);
         }
     }
 
@@ -199,7 +261,7 @@ public class SocketTests
         Assert.Equal((134, "argument out of range"), (actual.ExitCode, actual.StandardError.Trim().Split(": ")[^1]));
     }
 
-    private static string Run(string program, params string[] arguments)
+    private static string Run(string program, Action<int> talk, params string[] arguments)
     {
         var start = new ProcessStartInfo(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         using var process = Process.Start(start)!;
@@ -214,7 +276,7 @@ public class SocketTests
         }
 
         Assert.NotNull(line);
-        Talk(int.Parse(line["port ".Length..], System.Globalization.CultureInfo.InvariantCulture));
+        talk(int.Parse(line["port ".Length..], System.Globalization.CultureInfo.InvariantCulture));
         string rest = process.StandardOutput.ReadToEnd().ReplaceLineEndings("\n");
         process.WaitForExit();
         Assert.Equal((0, ""), (process.ExitCode, error.Result));

@@ -72,6 +72,8 @@ What the runtime shares between threads, all of it:
 | The seed of the hashes | Set once by compare-and-exchange; whoever loses takes the value of the winner |
 | Whether a thread already ends the program | An atomic exchange |
 
+The verifier does not check the input lock. MIR in which a thread reads the input without it would be accepted, and the threads would race. Only the lowering of `Read()` and the library's `ReadLine()` write these instructions, always with the lock, so they are trusted here.
+
 The two console locks are never taken together, and no code of a program runs while one of them is taken. All other state of the runtime is on the stack of its thread, or belongs to the C library, which allows calls from several threads.
 
 ### 6. On .NET
