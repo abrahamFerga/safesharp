@@ -5,5 +5,5 @@
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
   "expectedOutput": "113\r\n115\r\n17\r\n",
-  "expectedReason": "ref, in and out, references to structs and to their parts, and exchanging two structs through references"
+  "expectedReason": "a method that returns a shared reference to a field changes nothing, so it works behind 'in'"
 }

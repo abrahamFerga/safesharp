@@ -32,7 +32,7 @@ public class ContractMirTests
                 return;
             }
 
-            var shares = new SharedValues(program.Classes);
+            var shares = new SharedValues(program.Program.Classes);
             var tree = CSharpProgram.Parse(SourceText.From(text, text.Length), source);
             var compilation = CSharpProgram.Create(tree);
             var sink = new DiagnosticSink(source);
