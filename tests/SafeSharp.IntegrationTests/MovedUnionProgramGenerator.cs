@@ -14,7 +14,11 @@ namespace SafeSharp.IntegrationTests;
 /// Whether each move, also the one by a pattern that owns, writes the default value into its place, as the native program does. On .NET
 /// the output must be the same as without it. If it is not, the program uses something that it has moved, and the generator is wrong.
 /// </param>
-internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlaces = false)
+/// <param name="forgetsPattern">
+/// Whether the generator forgets what one pattern in <c>Main</c> does with its union. The program then uses the union as if the variable
+/// were a copy, as it is in C#. So it need not be valid.
+/// </param>
+internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlaces = false, bool forgetsPattern = false)
 {
     private const int Unions = 3;
 
@@ -99,6 +103,9 @@ internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlace
     private List<string> _references = [];
     private string? _result;
     private bool _isMain;
+
+    /// <summary>Whether what the next pattern does with its union is not noted.</summary>
+    private bool _forgets;
     private bool _isStep;
     private int _indent;
     private int _names;
@@ -351,8 +358,13 @@ internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlace
         }
 
         _isMain = true;
-        Block(26, 3, null, () =>
+        Block(forgetsPattern ? 10 : 26, 3, null, () =>
         {
+            if (forgetsPattern)
+            {
+                ForgottenPattern();
+            }
+
             foreach (var (type, path) in _variables.Where(v => (IsMoved(v.Type) || IsMoved(v.Type.TrimEnd('?'))) && CanRead(v.Path)).ToArray())
             {
                 Line($"Console.Write(\"{path} \"); {ShowText(type, path)} Console.WriteLine();");
@@ -422,7 +434,7 @@ internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlace
                 continue;
             }
 
-            if (IsStruct(type) && _random.Next(3) > 0)
+            if (IsStruct(type) && _random.Next(4) > 0)
             {
                 Line(Pick($"{name}.Bump();", $"{name}.Twice();", $"{name}.Number = {Number()};", $"{name}.Drop();", $"{name}.Number++;", $"{name} = {New(type)};"));
             }
@@ -783,7 +795,7 @@ internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlace
     // --- Patterns ---
 
     /// <summary>A union to test, with one of its cases, and what the variable of the pattern does with it. Null if there is no such union.</summary>
-    private (string Union, string Path, string Case, Use Use)? FindTested(bool canOwn = true)
+    private (string Union, string Path, string Case, Use Use)? FindTested()
     {
         if (FindPlace(IsUnion, CanRead, isRead: true) is not { } place)
         {
@@ -791,10 +803,10 @@ internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlace
         }
 
         string type = Pick(CasesOf(place.Type));
-        return (place.Type, place.Path, type, UseOf(place.Path, type, canOwn));
+        return (place.Type, place.Path, type, UseOf(place.Path, type));
     }
 
-    private Use UseOf(string path, string type, bool canOwn = true)
+    private Use UseOf(string path, string type)
     {
         if (!IsMoved(type))
         {
@@ -804,7 +816,7 @@ internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlace
         bool isVariable = Places(_variables).Any(v => v.Path == path);
         return _random.Next(10) switch
         {
-            < 5 when isVariable && canOwn && CanMove(path) => Use.Own,
+            < 5 when isVariable && CanMove(path) => Use.Own,
             < 8 when isVariable && CanChange(path) => Use.ChangeObjects,
             _ => Use.Look,
         };
@@ -820,11 +832,11 @@ internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlace
                 break;
             case Use.Look:
                 _readOnly.Add((type, name));
-                _loans.Add((tested!, false));
+                Lend(tested!, false);
                 break;
             case Use.ChangeObjects:
                 _readOnly.Add((type, name));
-                _loans.Add((tested!, true));
+                Lend(tested!, true);
                 _fixed.Add((type, name));
                 if (type == "Node")
                 {
@@ -840,10 +852,22 @@ internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlace
         }
     }
 
+    private void Lend(string tested, bool isExclusive)
+    {
+        if (!_forgets)
+        {
+            _loans.Add((tested, isExclusive));
+        }
+    }
+
     /// <summary>The pattern has taken the union on some path to here.</summary>
     private void TakeTested(string union, string path)
     {
-        Move(union, path);
+        if (!_forgets)
+        {
+            Move(union, path);
+        }
+
         if (clearsMovedPlaces)
         {
             Line($"{path} = default;");
@@ -913,6 +937,35 @@ internal sealed class MovedUnionProgramGenerator(int seed, bool clearsMovedPlace
         }
 
         Join(first);
+    }
+
+    /// <summary>A pattern that matches, and whose union is used afterwards although the variable can own the case.</summary>
+    private void ForgottenPattern()
+    {
+        if (FindPlace(t => IsUnion(t) && CasesOf(t).Any(c => c != "Leaf" && IsMoved(c)), CanChange) is not { } place)
+        {
+            return;
+        }
+
+        string type = Pick(CasesOf(place.Type).Where(c => c != "Leaf" && IsMoved(c)).ToArray()), name = NewName();
+        var use = UseOf(place.Path, type);
+        Line($"{place.Path} = new {place.Type}({New(type)});");
+        Line($"if ({place.Path} is {type} {name})");
+        Body(_random.Next(0, 3), 1, null, () =>
+        {
+            _forgets = true;
+            if (use == Use.Own)
+            {
+                TakeTested(place.Type, place.Path);
+            }
+
+            Open(type, name, place.Path, use);
+            _forgets = false;
+        });
+
+        // Here one sees a change that should have stayed in the variable.
+        Line($"{place.Path}.Show(); Console.WriteLine();");
+        Block(2, 1, null);
     }
 
     /// <summary>The variable is there after the statement, because the other path leaves or gives it a value.</summary>
