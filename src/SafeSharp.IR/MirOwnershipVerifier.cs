@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace SafeSharp.IR;
 
 /// <summary>
-/// Checks that every owned object and every share of a string is released or transferred exactly once, that references are used only while they are
+/// Checks that every owned object, every share of a string and every struct with one of them is released or transferred exactly once, that references are used only while they are
 /// bound, that no access violates a loan, and that a returned reference refers to a place behind a reference parameter
 /// that is not scoped. After ownership elaboration the live owners, live references and loans at
 /// each block are exact, so one visit per block is enough: every further incoming edge must agree with the first. This
@@ -15,7 +15,10 @@ internal sealed class MirOwnershipVerifier
     private readonly MirMethod _method;
     private readonly List<string> _errors;
 
-    /// <summary>Owners that own an object, strings that have a share, and references that are bound.</summary>
+    /// <summary>
+    /// Owners that own an object, strings that have a share, structs with one of these, and references that are bound. A struct stays
+    /// live when something is taken out of it, because it always has a value that can be dropped.
+    /// </summary>
     private ImmutableSortedSet<int> _live = [];
 
     /// <summary>
