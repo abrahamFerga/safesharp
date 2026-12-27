@@ -314,8 +314,9 @@ internal sealed partial class MethodLowerer
     /// refers to in turn. SafeSharp protects them as well, see ADR-0009.
     /// </summary>
     /// <param name="note">What to add to the message.</param>
+    /// <param name="called">The method that would change it, if that is the reason.</param>
     /// <returns>Whether the place can be changed. If not, an error is reported, here or before.</returns>
-    private bool RequireWritable(Place place, IOperation operation, string change = "changed", string note = "")
+    private bool RequireWritable(Place place, IOperation operation, string change = "changed", string note = "", IMethodSymbol? called = null)
     {
         var root = _locals[place.Root.Index];
         if (!place.IsReferent || root.Type.Kind != MirTypeKind.SharedReference)
@@ -328,8 +329,13 @@ internal sealed partial class MethodLowerer
             return false;
         }
 
+        // The declaration of an interface of the program can promise that a method changes nothing, see ADR-0034.
+        string? contract = called is not null && MethodEffects.LacksPure(called) && !StandardLibrary.IsInterfaceForThreads(called.ContainingType)
+            ? $"'{called.ContainingType.Name}.{called.Name}'"
+            : null;
         string reason = (root.Name, _sharedResults.GetValueOrDefault(place.Root)) switch
         {
+            ({ } name, _) when contract is not null => $"'{name}' is a shared reference, and {contract} can change its object; if it does not, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts, otherwise use 'ref' instead of 'in' or 'ref readonly'",
             ({ } name, _) => $"'{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
             (_, { } call) when !root.Type.IsLent && change == "moved from" => $"'{call.Syntax}' returns a shared reference; use the value in place, or through a 'ref readonly' variable",
             (_, { } call) when !root.Type.IsLent => $"'{call.Syntax}' returns a shared reference; use 'ref' instead of 'ref readonly'"
@@ -337,6 +343,11 @@ internal sealed partial class MethodLowerer
             (_, { } call) => $"'{call.Syntax}' lends its object here only for reading",
             _ => "it is reached through a shared reference",
         };
+        if (contract is not null && root.Name is null)
+        {
+            note += $"; if {contract} changes nothing, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts";
+        }
+
         Report(DiagnosticCodes.SharedMutation, $"'{operation.Syntax}' cannot be {change} here, because {reason}{note}", operation);
         return false;
 

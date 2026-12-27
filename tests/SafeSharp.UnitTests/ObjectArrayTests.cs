@@ -152,7 +152,7 @@ public class ObjectArrayTests
     [Theory]
     [InlineData(
         "return Use(a[0]);",
-        "'a[0]' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts null in its place")]
+        "'a[0]' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts null in its place; if 'Use' only reads it, let it take it with 'in'")]
     [InlineData(
         "var p = a[0]; return Use(p);",
         "'p' cannot be given away, because it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place")]

@@ -1,0 +1,10 @@
+{
+  "id": "nullable_use_before_unsupported_class",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "type 'Node?', because the class 'Node' is not supported in the form in which it is declared; see the error there",
+  "expectedReason": "the class is not sealed, not the '?'"
+}

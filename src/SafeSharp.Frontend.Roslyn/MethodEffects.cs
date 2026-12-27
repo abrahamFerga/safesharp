@@ -160,12 +160,16 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// </summary>
     public static bool IsDeclaration(IMethodSymbol method) => method.ContainingType.TypeKind == TypeKind.Interface;
 
+    /// <summary>Whether a method of an interface can change its object, as far as its declaration says.</summary>
+    public static bool LacksPure(IMethodSymbol declaration) =>
+        IsDeclaration(declaration) && !StandardLibrary.IsPureForThreads(declaration) && !declaration.GetAttributes().Any(a => IsPure(a.AttributeClass));
+
     private void FindDirectEffects(Propagation exclusive, ReplacedOwners.Propagation replacing)
     {
         if (IsDeclaration(_method))
         {
             replacing.AddAny(this);
-            if (!StandardLibrary.IsPureForThreads(_method) && !_method.GetAttributes().Any(a => IsPure(a.AttributeClass)))
+            if (LacksPure(_method))
             {
                 exclusive.Add(this);
             }

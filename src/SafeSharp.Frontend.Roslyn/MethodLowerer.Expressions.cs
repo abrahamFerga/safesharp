@@ -298,9 +298,10 @@ internal sealed partial class MethodLowerer
             string borrowed = operation is ILocalReferenceOperation { Local: var borrower } && _effects.BorrowsFromArray(borrower)
                 ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
                 : operation is IInstanceReferenceOperation ? "a method only borrows its object, which stays with its owner; use it here"
-                : _effects.CollectionOf(operation) is not { } collection ? "its object is only lent to this method; use it here, or pass it on with 'in'"
+                : _effects.CollectionOf(operation) is not { } collection ? $"its object is only lent to this method; use it here, or {(operation is IPropertyReferenceOperation or IInvocationOperation ? "put it into a variable and pass that" : "pass it")} on with 'in'"
                 : $"its object stays in the {StandardLibrary.FindClass(collection)!.Name}; use it here"
-                    + (StandardLibrary.FindTaker(collection) is { } taker ? $", or take it out with '{taker}'" : ", or keep the objects in a Stack or Queue to take them out");
+                    + (StandardLibrary.FindTaker(collection) is { } taker ? $", or take it out with '{taker}'" : $", or keep the objects in {ArrayInstead(collection)}a Stack or Queue to take them out")
+                    + (MethodEffects.LendingInstead(operation) is { } lending ? $"; {lending}" : "");
             Report(DiagnosticCodes.MoveOutOfBorrow, $"'{operation.Syntax}' cannot be given away, because {borrowed}", operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
@@ -312,7 +313,7 @@ internal sealed partial class MethodLowerer
             // The compiler cannot follow which index has a gap, see ADR-0026.
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,
-                $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts {(SubsetTypes.IsUnion(operation.Type) ? "another union" : isStruct ? "'default'" : "null")} in its place{reason}",
+                $"'{operation.Syntax}' cannot be moved out of its array; take it out with a method that has a 'ref' parameter and puts {(SubsetTypes.IsUnion(operation.Type) ? "another union" : isStruct ? "'default'" : "null")} in its place{(MethodEffects.LendingInstead(operation) is { } lending ? $"; {lending}" : "")}{reason}",
                 operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
@@ -374,9 +375,15 @@ internal sealed partial class MethodLowerer
         {
             if (!type.IsCopy && !place.IsLocal)
             {
+                // C# allows no reference to a property.
+                string advice = MethodEffects.LendingInstead(operation) is { } lending
+                        ? lending + (operation is not IPropertyReferenceOperation ? ", or declare the place as nullable" : CanAssign(operation) ? ", or declare the property as nullable" : "")
+                    : "use it in place without a variable, " + (operation is not IPropertyReferenceOperation ? "borrow it, or declare the place as nullable"
+                    : CanAssign(operation) ? "make it a field, which can be borrowed, or declare the property as nullable"
+                    : "or make it a field, which can be borrowed");
                 Report(
                     DiagnosticCodes.MoveOutOfBorrow,
-                    $"'{operation.Syntax}' cannot be moved, because the place that owns the object would be left without one; use it in place without a variable, borrow it, or declare the place as nullable",
+                    $"'{operation.Syntax}' cannot be moved, because the place that owns the object would be left without one; {advice}",
                     operation);
             }
 
@@ -387,6 +394,12 @@ internal sealed partial class MethodLowerer
         EndTemporaries(mark);
         return value;
     }
+
+    /// <summary>For a list, whose objects a program may want to sort or swap: an array with the same elements.</summary>
+    private static string ArrayInstead(ITypeSymbol collection) =>
+        StandardLibrary.FindClass(collection)!.Name == "List" && ((INamedTypeSymbol)collection).TypeArguments[0] is not ITypeParameterSymbol and var element
+            ? $"an array such as '{ProgramSymbols.NameOf(element.WithNullableAnnotation(NullableAnnotation.None))}?[]', "
+            : "";
 
     /// <summary>Whether a place is in the struct of the method itself, and not in an object that this refers to.</summary>
     private static bool IsPartOfThis(IOperation place) => place switch

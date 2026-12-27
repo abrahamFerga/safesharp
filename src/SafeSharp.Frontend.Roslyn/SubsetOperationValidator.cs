@@ -29,11 +29,18 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// </summary>
     public const int MaxObjectParameters = 6;
 
+    /// <summary>
+    /// The types and methods with a type parameter that is not supported. That is an error, and the code that uses the type parameter
+    /// would only repeat it, so nothing else in them is checked.
+    /// </summary>
+    private readonly HashSet<ISymbol> _withoutChecks = new(SymbolEqualityComparer.Default);
+
     /// <summary>Checks a class, struct or enum, except for the bodies of its members.</summary>
     public void Validate(BaseTypeDeclarationSyntax syntax, INamedTypeSymbol type)
     {
         if (!CheckTypeParameters(type.TypeParameters))
         {
+            _withoutChecks.Add(type);
             return;
         }
 
@@ -135,13 +142,19 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     }
 
     /// <summary>Checks a method, constructor or accessor, except for its body.</summary>
-    public void Validate(IMethodSymbol method)
+    /// <returns>Whether to check its body as well. If not, an error is reported.</returns>
+    public bool Validate(IMethodSymbol method)
     {
+        if (_withoutChecks.Contains(method.ContainingType))
+        {
+            return false;
+        }
+
         var location = method.Locations[0];
         bool isDeclaration = method.ContainingType.TypeKind == TypeKind.Interface;
         if (isDeclaration && method.MethodKind != MethodKind.Ordinary)
         {
-            return; // Reported for the property.
+            return true; // Reported for the property.
         }
 
         if (isDeclaration && method is not { IsAbstract: true, IsStatic: false, IsGenericMethod: false, RefKind: RefKind.None })
@@ -166,7 +179,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             Unsupported($"this form of method '{method.Name}'", location);
         }
 
-        CheckTypeParameters(method.TypeParameters);
+        if (!CheckTypeParameters(method.TypeParameters))
+        {
+            return false;
+        }
+
         if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid)
         {
             Unsupported($"return type '{method.ReturnType.ToDisplayString()}'", location);
@@ -180,6 +197,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 Unsupported(reason, parameter.Locations[0]);
             }
         }
+
+        return true;
     }
 
     /// <summary>Checks an operation and everything in it.</summary>
@@ -526,12 +545,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                         ? SubsetTypes.IsOperator(method) && SubsetTypes.IsCopy(assignment.Target.Type)
                         : AreOperands(assignment.OperatorKind, assignment.Target.Type, assignment.Value.Type, isCompound: true))
                         ? null
-                        : $"compound assignment '{assignment.OperatorKind}' in this form{(SubsetTypes.IsMovedStruct(assignment.Target.Type) ? $"; use 'a = a + b', which moves the {(SubsetTypes.IsUnion(assignment.Target.Type) ? "union" : "struct")}" : "")}";
+                        : $"compound assignment '{assignment.OperatorKind}' in this form{UseOfEnum(assignment.OperatorKind, assignment.Target.Type, assignment.Value.Type)}{(SubsetTypes.IsMovedStruct(assignment.Target.Type) ? $"; use 'a = a + b', which moves the {(SubsetTypes.IsUnion(assignment.Target.Type) ? "union" : "struct")}" : "")}";
 
             case IIncrementOrDecrementOperation increment:
                 return increment is { IsChecked: false, IsLifted: false, OperatorMethod: null } && SubsetTypes.IsNumeric(increment.Target.Type)
                     ? null
-                    : "increment or decrement in this form";
+                    : $"increment or decrement in this form{UseOfEnum(BinaryOperatorKind.Add, increment.Target.Type)}";
 
             case IConditionalOperation conditional:
                 return conditional.IsRef ? "conditional references" : null;
@@ -822,7 +841,22 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             && binary.OperatorKind is not (BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr);
         bool supported = binary is { IsChecked: false, IsLifted: false, IsCompareText: false }
             && (strings || calls || (binary.OperatorMethod is null && AreOperands(binary.OperatorKind, binary.LeftOperand.Type, binary.RightOperand.Type, isCompound: false)));
-        return supported ? null : $"binary operator '{binary.OperatorKind}' in this form";
+        return supported ? null : $"binary operator '{binary.OperatorKind}' in this form{UseOfEnum(binary.OperatorKind, binary.LeftOperand.Type, binary.RightOperand.Type)}";
+    }
+
+    /// <summary>What to do instead of adding to an enum or subtracting from it. Empty for anything else.</summary>
+    private static string UseOfEnum(BinaryOperatorKind kind, params ReadOnlySpan<ITypeSymbol?> operands)
+    {
+        foreach (var type in operands)
+        {
+            if (kind is BinaryOperatorKind.Add or BinaryOperatorKind.Subtract && SubsetTypes.IsEnum(type))
+            {
+                string number = ((INamedTypeSymbol)type!).EnumUnderlyingType!.ToDisplayString();
+                return $" for the enum '{type.Name}'; enums can be compared and combined with '&', '|' and '^', but not added to or subtracted from, so cast to the number and back: '({type.Name})(({number})value + 1)'";
+            }
+        }
+
+        return "";
     }
 
     /// <param name="isCompound">The target of a compound assignment is only converted to the type of the value later.</param>
