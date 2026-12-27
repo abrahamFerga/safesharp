@@ -128,8 +128,8 @@ Freeing a structure of any size and shape needs no stack.
 - A loop over a dictionary or set has the order of the pinned .NET (the same on .NET 10 and 11): a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
 - `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
 
-### After v0.1: structs and unions with objects
-[ADR-0030](decisions/ADR-0030-kinds.md), sections 7 and 8, has the rules and the reasons.
+### After v0.1: structs, unions and results with objects
+[ADR-0030](decisions/ADR-0030-kinds.md), sections 7 to 9, has the rules and the reasons.
 
 - A field of a struct can be a `C?`, `T[]?` or collection with `?`. Without `?` it is SS212, because a struct can exist without its constructor having run.
 - Such a struct moves as a whole, also its numbers and strings: where C# copies it, the source cannot be used any more (SS200, SS204). Only a new value for the whole struct makes it usable again. A part that moved out alone can be assigned again by itself.
@@ -139,13 +139,15 @@ Freeing a structure of any size and shape needs no stack.
 - A case of a union can be a sealed class of the program, or a struct with objects. The union then moves as such a struct does. It can never have `null` for a class (SS212).
 - `u is Good` only looks. The variable of `u is Good g` lends what is in the union, unless the method changes the variable, gives a part of it away, or assigns another union to the same place while it still uses the variable. Then the pattern takes the whole union, because C# has a copy there, and later uses of the union are SS200 or SS204. The message names the use that is the reason.
 - A field of a class with such a union needs no initializer if every constructor assigns it first (SS211).
+- The value and the error of `Result<T, E>` and `Option<T>` can also be objects, arrays, collections, structs with objects, unions and other results: `Result<JsonValue, JsonError>`. They follow the rules of unions. Files, sockets, locks and interfaces are SS100 there, and so is a `T` of a generic method that can be an object.
+- `Unwrap()` and `UnwrapErr()` take the whole result if what they return moves, because on .NET the result still has the object. Using the result afterwards is SS200. If it does not move, such as the error of a `Result<Node, string>`, they only read. `is Ok<Node> ok` looks without taking.
 
 ### M7 patterns, `switch` expressions and unions
 [ADR-0039](decisions/ADR-0039-patterns.md) has the rules and the reasons, and [ADR-0020](decisions/ADR-0020-csharp-15-unions.md) the ones about unions.
 
 - `is`, `case` and the arms of a `switch` expression take constants, `<` `<=` `>` `>=`, `not`, `and`, `or` and `_` for integers, `char`, `bool` and enums; constants, `null`, `not`, `and` and `or` for strings; and case types, also with a new variable (`Cat c`), for unions. A variable can only be declared by a whole pattern, or a whole pattern after `not`. Other patterns, and `when`, are rejected (SS100).
 - The arms of a `switch` expression give values that are copied, and must cover every value (SS213). C# only warns there. An enum always needs `_`.
-- `union Pet(Cat, Dog);`, generic or not, with methods, properties with bodies, indexers and operators. The case types are numbers, `bool`, `char`, enums structs, and [classes](#after-v01-structs-and-unions-with-objects). A string needs a struct around it ([ADR-0030](decisions/ADR-0030-kinds.md)).
+- `union Pet(Cat, Dog);`, generic or not, with methods, properties with bodies, indexers and operators. The case types are numbers, `bool`, `char`, enums structs, and [classes](#after-v01-structs-unions-and-results-with-objects). A string needs a struct around it ([ADR-0030](decisions/ADR-0030-kinds.md)).
 - A union is a value. It can be a variable, a parameter, a result, or a field or automatic property of a class with an initializer. It cannot be in a struct, an array or a collection, or be a type argument.
 - No union is empty: `default` and `new Pet()` are rejected. For `Result<T, E>` and `Option<T>`, C# only warns about a variable or an `out` parameter without a value (CS8880 to CS8887, from warning level 5); here these are errors.
 - `Value`, `ToString` and `Equals` of a union are rejected, because they show an `object`.
