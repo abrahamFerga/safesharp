@@ -287,13 +287,13 @@ public partial class MovedStructAnalysisTests
     [Theory]
 
     // The whole struct.
-    [InlineData("_5 = move _1; _7 = copy _1.1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_5 = move _1; _8 = share _1.2", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_5 = move _1; _4 = take _1.0", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_5 = move _1; _5 = move _1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_5 = move _1; replace _1.0 = null Node?", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_5 = move _1; _1.1 = const 1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_6 = zero Link; _5 = new Parsed(null Node?, const 1, null str?, move _6); _7 = copy _6.1", "SS200 3: 'link' no longer has a value; it was moved at line 2, column 1; a struct with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; _7 = copy _1.1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; _8 = share _1.2", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; _4 = take _1.0", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; _5 = move _1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; replace _1.0 = null Node?", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1; _1.1 = const 1", "SS200 2: 'parsed' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_6 = zero Link; _5 = new Parsed(null Node?, const 1, null str?, move _6); _7 = copy _6.1", "SS200 3: 'link' no longer has a value; it was moved at line 2, column 1; a value with an object or array is moved, not copied")]
 
     // A part, and whatever contains it.
     [InlineData("_4 = take _1.0; _3 = is_null _1.0", "SS200 2: 'parsed.Root' no longer owns an object; it was moved at line 1, column 1")]
@@ -309,9 +309,9 @@ public partial class MovedStructAnalysisTests
     [InlineData("_4 = take _1.0!!.2.0; _4 = take _1.0", "SS200 2: the object is incomplete here; 'parsed.Root.Down.To' was moved at line 1, column 1 and must be assigned again before")]
 
     // Every part of a struct that was taken, because C# still has the values there.
-    [InlineData("_6 = take _1.3; _7 = copy _1.3.1", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_6 = take _1.3; _1.3.1 = const 1", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
-    [InlineData("_6 = take _1.3; replace _1.3.0 = null Node?", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a struct with an object or array is moved, not copied")]
+    [InlineData("_6 = take _1.3; _7 = copy _1.3.1", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_6 = take _1.3; _1.3.1 = const 1", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
+    [InlineData("_6 = take _1.3; replace _1.3.0 = null Node?", "SS200 2: 'parsed.Inner' no longer has a value; it was moved at line 1, column 1; a value with an object or array is moved, not copied")]
     [InlineData("_6 = take _1.3; _17 = borrow shared _1; _7 = copy *_17.1", "SS200 2: the struct is incomplete here; 'parsed.Inner' was moved at line 1, column 1 and must be assigned again before")]
 
     // Assigning another part, or one of two, is not enough.
@@ -334,7 +334,7 @@ public partial class MovedStructAnalysisTests
 
     /// <param name="moved">What happens on one of two paths before <paramref name="used"/>.</param>
     [Theory]
-    [InlineData("_5 = move _1", "_7 = copy _1.1", "SS204 'parsed' may not have a value here; it can be moved at line 2, column 1; a struct with an object or array is moved, not copied")]
+    [InlineData("_5 = move _1", "_7 = copy _1.1", "SS204 'parsed' may not have a value here; it can be moved at line 2, column 1; a value with an object or array is moved, not copied")]
     [InlineData("_4 = take _1.0", "_3 = is_null _1.0", "SS204 'parsed.Root' may not own an object here; it can be moved at line 2, column 1")]
     [InlineData("_4 = take _1.3.0", "_5 = move _1", "SS204 the struct can be incomplete here; 'parsed.Inner.To' was moved at line 2, column 1 and must be assigned again before")]
     [InlineData("_4 = take _1.3.0", "_1 = zero Parsed", null)]
@@ -1972,6 +1972,7 @@ internal static partial class MirText
 
     private static MirType Type(string text, Dictionary<string, MirType> known) => text switch
     {
+        ['l', 'e', 'n', 't', ' ', .. var reference] => Type(reference, known) with { IsLent = true },
         ['r', 'e', 'f', ' ', .. var referent] => MirType.Reference(Type(referent, known), isExclusive: true),
         ['i', 'n', ' ', .. var referent] => MirType.Reference(Type(referent, known), isExclusive: false),
         [.. var element, '?'] => MirType.Nullable(Type(element, known)),
@@ -2073,6 +2074,7 @@ internal static partial class MirText
             return words[0] switch
             {
                 "storage_dead" => new MirStatement.StorageDead(Local(words[1])),
+                "drop" => new MirStatement.Drop(Local(words[1])),
                 "check" => new MirStatement.Check(Place(words[1]), Span),
                 "replace" => new MirStatement.Replace(Place(sides[0].Split(' ')[1]), Operand(sides[1]), Span),
                 "rebind" => new MirStatement.Rebind(Local(sides[0].Split(' ')[1]), Place(sides[1]), Span),
@@ -2090,7 +2092,9 @@ internal static partial class MirText
                 "hold" => new MirRvalue.Hold(Place(words[1])),
                 "is_null" => new MirRvalue.IsNull(Place(words[1])),
                 "wrap" => new MirRvalue.Wrap(Local(words[1])),
-                "unwrap" => new MirRvalue.Unwrap(Local(words[1])),
+                "unwrap" => new MirRvalue.Unwrap(Local(words[^1]), IsTrusted: words[1] == "trusted"),
+                "lend" => new MirRvalue.Borrow(Place(words[2]), IsExclusive: words[1] == "exclusive", IsLent: true),
+                ['E', 'q', 'u', 'a', 'l', '(', ..] when Operands(text["Equal(".Length..^1]) is [var left, var right] => new MirRvalue.Binary(MirBinaryOperator.Equal, left, right),
                 "borrow" => new MirRvalue.Borrow(Place(words[2]), IsExclusive: words[1] == "exclusive", IsWidened: words is [.., "as", "nullable"]),
                 "new" => NewPattern().Match(text) is { Success: true } created
                     ? new MirRvalue.Construct(classes.Single(c => c.Name == created.Groups[1].Value).Id, Operands(created.Groups[2].Value))
@@ -2130,7 +2134,7 @@ internal static partial class MirText
             var place = new Place(new LocalId(int.Parse(match.Groups["root"].Value, CultureInfo.InvariantCulture)));
             place = match.Groups["referent"].Success ? place.Referent() : place;
             return match.Groups["step"].Captures.Aggregate(place, (p, step) => step.Value[0] == '!'
-                ? p.NonNull(isAsserted: step.Value == "!!")
+                ? p.NonNull(isAsserted: step.Value == "!!", isTrusted: step.Value == "!trusted")
                 : p.Field(new FieldId(int.Parse(step.Value[1..], CultureInfo.InvariantCulture))));
         }
     }
@@ -2141,7 +2145,7 @@ internal static partial class MirText
     [GeneratedRegex(@"^(?<name>\w+)\((?<parameters>.*)\) -> (?<result>.+)$")]
     private static partial Regex SignaturePattern();
 
-    [GeneratedRegex(@"^_(?<id>\d+): (?<type>((ref|in) )?\w+\??)( (?<name>\w+))?$")]
+    [GeneratedRegex(@"^_(?<id>\d+): (?<type>((lent )?(ref|in) )?\w+\??)( (?<name>\w+))?$")]
     private static partial Regex LocalPattern();
 
     [GeneratedRegex(@"^goto bb(\d+)$")]
@@ -2156,6 +2160,6 @@ internal static partial class MirText
     [GeneratedRegex(@"^new (\w+)\((.*)\)$")]
     private static partial Regex NewPattern();
 
-    [GeneratedRegex(@"^(?<referent>\*)?_(?<root>\d+)(?<step>\.\d+|!!|!)*$")]
+    [GeneratedRegex(@"^(?<referent>\*)?_(?<root>\d+)(?<step>\.\d+|!!|!trusted|!)*$")]
     private static partial Regex PlacePattern();
 }

@@ -991,7 +991,7 @@ internal sealed class OwnershipAnalysis
         bool isStruct = Code.IsMovedStruct(type);
         if (isStruct)
         {
-            move += "; a struct with an object or array is moved, not copied";
+            move += "; a value with an object or array is moved, not copied";
         }
 
         if (isPartial)

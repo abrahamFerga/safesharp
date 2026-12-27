@@ -16,6 +16,12 @@ public sealed record CompilerDiagnostic(string Code, DiagnosticSeverity Severity
 {
     /// <summary>The method of MIR in which an analysis found the problem. Null in what the compiler shows.</summary>
     public MethodId? Method { get; init; }
+
+    /// <summary>
+    /// Where the value was moved, if the problem is such a move. The message names it as well, so nothing else shows this one. The
+    /// frontend can know why the source moves the value there.
+    /// </summary>
+    public SourceSpan? MovedAt { get; init; }
 }
 
 /// <summary>
