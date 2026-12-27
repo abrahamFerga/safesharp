@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_in_class",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1/open/1 none/-/0 6/fixed/6 8/hidden/8\r\n13/open+/3 2/property/2 6/fixed/6 8/hidden/8\r\n8/hidden/8\r\n4/new/4 2/property/2 6/fixed/6 13/open+/3\r\nproperty 2 2 False\r\n4/new/4 13/open+/3 6/fixed/6 8/hidden/8\r\n5/new/5 13/open+/3 6/fixed/6 8/hidden/8\r\nnone/-/0 13/open+/3 6/fixed/6 8/hidden/8\r\n10/hidden/10 none/-/0 1/fixed/1 none/n0/0\r\n10/hidden/10 none/-/0 3/fixed/3 none/n2/0\r\n10/hidden/10 none/-/0 4/fixed/4 none/n3/0\r\n9/hidden/9 none/-/0 7/fixed/7 none/-/0 6/six/6 none/-/0 8/fixed/8 8/hidden/8\r\n",
+  "expectedReason": "a class owns structs in fields and automatic properties"
+}

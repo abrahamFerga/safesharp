@@ -41,7 +41,7 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
 
     /// <summary>Whether a field would start as null and must not, which the analysis of the constructor reports.</summary>
     private static bool NeedsValues(INamedTypeSymbol type) =>
-        SubsetTypes.InstanceFields(type).Any(f => !SubsetTypes.HasDefault(f.Type) && !SubsetTypes.CanBeNull(f.Type));
+        SubsetTypes.InstanceFields(type).Any(f => !SubsetTypes.HasDefault(f.Type) && !SubsetTypes.IsMovedStruct(f.Type) && !SubsetTypes.CanBeNull(f.Type));
 
     /// <summary>Returns null for the accessors of a property that is a field.</summary>
     private IBlockOperation? ReadBody(IMethodSymbol method)

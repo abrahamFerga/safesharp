@@ -38,8 +38,8 @@ internal sealed partial class MethodLowerer
         _ when ReturnsReference(operation) || _effects.IsLending(operation) => true,
         IFieldReferenceOperation { Instance: { } container } => container.Type?.TypeKind == TypeKind.Class || IsPlace(container),
 
-        // The value of a property is a copy. Nothing can copy an owner, so using such a property borrows its field.
-        IPropertyReferenceOperation { Property: var property } => !IsComputed(property) && _effects.IsOwner(property.Type),
+        // The value of a property is a copy. Nothing can copy an owner or a struct with one, so using such a property borrows its field.
+        IPropertyReferenceOperation { Property: var property } => !IsComputed(property) && _effects.IsMoved(property.Type),
         _ => false,
     };
 
@@ -54,7 +54,7 @@ internal sealed partial class MethodLowerer
     private static bool ChangesNothing(IOperation value) => value.DescendantsAndSelf().All(o => o is
         ILiteralOperation or ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IFieldReferenceOperation
         or IConversionOperation { OperatorMethod: null } or IUnaryOperation { OperatorMethod: null } or IBinaryOperation { OperatorMethod: null }
-        || o is IPropertyReferenceOperation { Property: var property } && IsLength(property));
+        || o is IPropertyReferenceOperation { Property: var property } && (IsLength(property) || SubsetTypes.BackingField(property.OriginalDefinition) is not null));
 
     /// <summary>
     /// Evaluates everything that is needed to access a place, but not the access itself. A value that is not in a
@@ -151,12 +151,15 @@ internal sealed partial class MethodLowerer
         return elements.Element(ToLocal(LowerValue(index), MirType.Int32));
     }
 
-    /// <summary>The value of an expression in a local that nothing else changes. The caller ends the temporary of a string.</summary>
+    /// <summary>
+    /// The value of an expression in a local that nothing else changes. The caller ends the temporary of a string, or of a struct with one
+    /// or with an object.
+    /// </summary>
     private Place LowerCopy(IOperation operation)
     {
         var type = TypeOf(operation);
         var local = ToLocal(LowerValue(operation), type, SpanOf(operation));
-        if (_symbols.IsShared(type))
+        if (_symbols.IsShared(type) || _symbols.IsMovedStruct(type))
         {
             _open.Add((local, IsGuard: false));
         }

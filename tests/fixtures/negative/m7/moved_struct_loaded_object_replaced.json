@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_loaded_object_replaced",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 29,
+  "expectedReason": "C# assigns to the object that the method replaced"
+}

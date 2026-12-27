@@ -278,7 +278,11 @@ public partial class MovedStructAnalysisTests
     [InlineData("_4 = take *_2.3.0; replace *_2.3 = zero Link")]
     [InlineData("_6 = take *_2.0!!.2; replace *_2.0!.2 = move _6")]
     [InlineData("_6 = take *_2.0!!.2; replace *_2.0 = null Node?")]
-    public void Accepts(string statements) => Assert.Empty(Diagnose(Straight(statements)));
+    public void Accepts(string statements)
+    {
+        ExpectSameOfVerifier(Straight(statements));
+        Assert.Empty(Diagnose(Straight(statements)));
+    }
 
     [Theory]
 
@@ -324,6 +328,7 @@ public partial class MovedStructAnalysisTests
     public void Rejects(string statements, string expected)
     {
         Assert.Equal([expected], Diagnose(Straight(statements)));
+        ExpectSameOfVerifier(Straight(statements));
         Assert.Null(OwnershipAnalysis.Run(ReferenceLiveness.Run(Parse(Straight(statements)))).Program);
     }
 
@@ -491,7 +496,8 @@ public partial class MovedStructAnalysisTests
     [InlineData("_18 = borrow shared _1.3; _9 = borrow exclusive _1; call Change [move _9] /**/ _7 = copy *_18.1", "SS202")]
     public void A_struct_stays_while_a_part_is_borrowed(string statements, params string[] expected)
     {
-        Assert.Empty(FindLoans(statements.Split(" /**/ ")[0]));
+        ExpectSameOfVerifier(Straight(statements.Split(" /**/ ")[0]));
+        ExpectSameOfVerifier(Straight(statements.Replace(" /**/ ", "; ", StringComparison.Ordinal)));
         Assert.Equal(expected, FindLoans(statements.Replace(" /**/ ", "; ", StringComparison.Ordinal)).Select(d => d[..5]));
     }
 
@@ -523,7 +529,11 @@ public partial class MovedStructAnalysisTests
     [InlineData("_10 = hold _1.0; _1.1 = const 1; storage_dead _10")]
     [InlineData("_10 = hold _1.0; _6 = take _1.0!!.2; storage_dead _10")]
     [InlineData("_10 = hold _1.0; replace _1.0!!.2 = zero Link; storage_dead _10")]
-    public void Different_parts_do_not_conflict(string statements) => Assert.Empty(FindLoans(statements));
+    public void Different_parts_do_not_conflict(string statements)
+    {
+        ExpectSameOfVerifier(Straight(statements));
+        Assert.Empty(FindLoans(statements));
+    }
 
     [Fact]
     public void Messages_name_both_places() =>
@@ -605,7 +615,7 @@ public partial class MovedStructAnalysisTests
             {Ends}
             """;
         var program = ReferenceLiveness.Run(Parse(source));
-        Assert.Empty(BorrowAnalysis.Run(program));
+        ExpectSameOfVerifier(source);
         Assert.Empty(OwnershipAnalysis.Run(program).Diagnostics);
         var found = NullAnalysis.Run(program);
         if (unproven is null)
@@ -766,6 +776,21 @@ public partial class MovedStructAnalysisTests
     private static string Lines(string statements) =>
         string.Join("\n  ", statements.Split("; ").Select(s => s.Contains("call ", StringComparison.Ordinal) ? $"{s} then next" : s));
 
+    /// <summary>
+    /// The verifier shares no code with the analyses. It must accept what both of them accept, and refuse what only the one for loans
+    /// refuses.
+    /// </summary>
+    private static void ExpectSameOfVerifier(string source)
+    {
+        var program = ReferenceLiveness.Run(Parse(source));
+        Assert.Empty(MirVerifier.CheckLowered(program));
+        if (OwnershipAnalysis.Run(program).Program is { } elaborated)
+        {
+            bool isAccepted = MirVerifier.TryVerify(elaborated, out _, out var errors);
+            Assert.True(isAccepted == BorrowAnalysis.Run(program).IsEmpty, string.Join('\n', errors));
+        }
+    }
+
     private static MirProgram Parse(string source) => MirText.Parse(Classes, $"{source}\n{Library}");
 
     /// <summary>What the ownership analysis finds after the ends of the references were marked.</summary>
@@ -779,6 +804,7 @@ public partial class MovedStructAnalysisTests
     /// <summary>The blocks of the first method after elaboration.</summary>
     private static string Elaborate(string source)
     {
+        ExpectSameOfVerifier(source);
         var result = OwnershipAnalysis.Run(Parse(source));
         Assert.Empty(result.Diagnostics);
         return Blocks(result.Program!);
@@ -839,15 +865,23 @@ public class RandomMovedStructTests
                 if (!ownership.Diagnostics.IsEmpty || !BorrowAnalysis.Run(program).IsEmpty)
                 {
                     rejected++;
+                    if (ownership.Program is { } refused)
+                    {
+                        Assert.False(MirVerifier.TryVerify(refused, out _, out _), "the verifier accepts it");
+                    }
+
                     continue;
                 }
 
                 accepted++;
+                Assert.Equal([], MirVerifier.CheckLowered(lowered));
+                Assert.True(MirVerifier.TryVerify(ownership.Program!, out _, out var errors), string.Join("\n", errors));
                 bool isProven = NullAnalysis.Run(program).IsEmpty;
                 var native = ReferenceLiveness.Run(StringLending.Run(lowered));
                 var elaborated = OwnershipAnalysis.Run(native);
                 Assert.Empty(elaborated.Diagnostics);
                 Assert.Empty(BorrowAnalysis.Run(native));
+                Assert.True(MirVerifier.TryVerify(elaborated.Program!, out _, out var others), string.Join("\n", others));
                 lent += native.Methods[0].Locals.Any(l => l.Type is { Kind: MirTypeKind.SharedReference, Element.IsText: true }) ? 1 : 0;
                 for (int walk = 0; walk < 4; walk++)
                 {

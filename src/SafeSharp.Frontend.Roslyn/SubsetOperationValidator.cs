@@ -75,11 +75,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 IPropertySymbol { IsStatic: false } property when SubsetTypes.BackingField(property) is not null => property.Type,
                 _ => null,
             };
-            if (SubsetTypes.IsString(inStruct) && !SubsetTypes.CanBeNull(inStruct))
+            if ((SubsetTypes.IsString(inStruct) || (SubsetTypes.IsOwner(inStruct) && inStruct is not ITypeParameterSymbol && !IsForbiddenInStruct(inStruct))) && !SubsetTypes.CanBeNull(inStruct))
             {
                 sink.Error(
                     DiagnosticCodes.MayBeNull,
-                    $"a struct can be created without a constructor, and then '{member.Name}' is null; declare it as 'string?'",
+                    $"a struct can be created without a constructor, and then '{member.Name}' is null; declare it as '{inStruct!.ToDisplayString()}?'",
                     member.Locations[0]);
                 continue;
             }
@@ -115,7 +115,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 if (!SubsetTypes.HasUnsupportedParameter(cases[i]))
                 {
                     Unsupported(
-                        $"case type '{cases[i].ToDisplayString()}' of a union; it must be a number, bool, char, enum or struct{(SubsetTypes.IsLibraryStructWithText(cases[i]) ? " that has a value to start with" : "")}",
+                        $"case type '{cases[i].ToDisplayString()}' of a union; it must be a number, bool, char, enum or struct{(SubsetTypes.IsLibraryStructWithText(cases[i]) ? " that has a value to start with" : SubsetTypes.IsMovedStruct(cases[i]) ? " without an object or array; use a class or struct with both parts instead of the union" : "")}",
                         syntax.ParameterList!.Parameters[i].GetLocation());
                 }
             }
@@ -269,6 +269,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return PartOf(field);
         }
 
+        if (RejectPartOfStruct(field, field.Type) is { } reason)
+        {
+            return reason;
+        }
+
         bool supported = field is
         {
             IsVolatile: false,
@@ -285,6 +290,16 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         if (SubsetTypes.IsResource(property.Type) && SubsetTypes.BackingField(property) is not null)
         {
             return PartOf(property);
+        }
+
+        if (SubsetTypes.BackingField(property) is not null && RejectPartOfStruct(property, property.Type) is { } reason)
+        {
+            return reason;
+        }
+
+        if (SubsetTypes.BackingField(property) is null && property is { RefKind: RefKind.None, SetMethod: not null } && SubsetTypes.IsMovedStruct(property.Type))
+        {
+            return $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' with a body and a set accessor, because reading it would copy an object; use two methods, or a property without a body";
         }
 
         bool isSupported = property is
@@ -308,6 +323,15 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         return isSupported && hasSupportedType ? (SubsetTypes.BackingField(property) is null ? null : RejectUnion(property, property.Type)) : $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' in this form";
     }
 
+    /// <summary>What a class can contain but no struct, see ADR-0030.</summary>
+    private static bool IsForbiddenInStruct(ITypeSymbol? type) => SubsetTypes.IsResource(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsLibraryStructWithText(type)
+        || (StandardLibrary.FindClass(type) is { } found && StandardLibrary.IsLock(found));
+
+    private static string? RejectPartOfStruct(ISymbol member, ITypeSymbol type) =>
+        member.ContainingType.TypeKind == TypeKind.Struct && !member.IsStatic && IsForbiddenInStruct(type)
+            ? $"'{member.Name}' of type '{type.ToDisplayString()}' in a struct; use a class for '{member.ContainingType.Name}'"
+            : null;
+
     /// <summary>A union has no value to start with. An initializer comes before all code that could read the field.</summary>
     private static string? RejectUnion(ISymbol member, ITypeSymbol type) => SubsetTypes.IsUnion(type) && SubsetTypes.InitializerOf(member) is null
         ? $"'{member.Name}' without an initializer; it would start as an empty union, so give it a value in its declaration"
@@ -319,11 +343,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     /// <summary>
     /// Strings and owners would start as null. Ownership analysis checks that the constructors of a class assign them
-    /// unless they can be null, but a struct can always be created without calling a constructor. A pair would start with
-    /// null as its string, and no analysis checks that, see ADR-0033.
+    /// unless they can be null, but a struct can always be created without calling a constructor, so they must be nullable there. A pair
+    /// would start with null as its string, and no analysis checks that, see ADR-0033.
     /// </summary>
     private static bool IsFieldType(INamedTypeSymbol container, ITypeSymbol type) =>
-        SubsetTypes.HasDefault(type) || (SubsetTypes.IsString(type) && SubsetTypes.CanBeNull(type)) || SubsetTypes.IsLibraryParameter(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type) && !SubsetTypes.IsLibraryStructWithText(type));
+        SubsetTypes.HasDefault(type) || SubsetTypes.IsMovedStruct(type) || (SubsetTypes.CanBeNull(type) && !SubsetTypes.IsResource(type) && type is not ITypeParameterSymbol) || SubsetTypes.IsLibraryParameter(type) || (container.TypeKind == TypeKind.Class && SubsetTypes.IsValue(type) && !SubsetTypes.IsLibraryStructWithText(type));
 
     /// <summary>The children to validate. Skips conversions that only exist in the operation tree.</summary>
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
@@ -347,7 +371,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         var variable = (operation is IDeclarationExpressionOperation { Expression: var expression } ? expression : operation) as ILocalReferenceOperation;
         if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
         {
-            return (operation is IInvocationOperation { TargetMethod: var called } ? StandardLibrary.RejectElements(called) : null) ?? $"type '{type.ToDisplayString()}'";
+            return (operation is IInvocationOperation { TargetMethod: var called } ? StandardLibrary.RejectElements(called) : null) ?? $"type '{type.ToDisplayString()}'{SubsetTypes.ReasonOf(type)}";
         }
 
         switch (operation)
@@ -416,7 +440,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return null;
 
             case IDefaultValueOperation:
-                return SubsetTypes.HasDefault(operation.Type) || SubsetTypes.IsOwnerParameter(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
+                return SubsetTypes.HasDefault(operation.Type) || SubsetTypes.IsMovedStruct(operation.Type) || SubsetTypes.IsOwnerParameter(operation.Type) ? null : $"the default value of type '{operation.Type?.ToDisplayString()}'";
 
             case IObjectCreationOperation creation when SubsetTypes.IsUnion(creation.Type):
                 return creation is { Arguments: [_], Initializer: null } ? null : "an empty union; give it a value of one of its case types";
@@ -464,7 +488,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case ICompoundAssignmentOperation or IBinaryOperation when TextOperands.Find(operation) is { } operands:
                 return operands.FirstOrDefault(o => !IsText(o)) is { } other
-                    ? $"a value of type '{other.Type?.ToDisplayString() ?? "null"}' as an operand of '+' for strings"
+                    ? $"a value of type '{other.Type?.ToDisplayString() ?? "null"}' as an operand of '+' for strings{(SubsetTypes.IsMovedStruct(other.Type) ? "; use its fields" : "")}"
                     : null;
 
             case ICompoundAssignmentOperation assignment:
@@ -475,7 +499,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                         ? SubsetTypes.IsOperator(method) && SubsetTypes.IsCopy(assignment.Target.Type)
                         : AreOperands(assignment.OperatorKind, assignment.Target.Type, assignment.Value.Type, isCompound: true))
                         ? null
-                        : $"compound assignment '{assignment.OperatorKind}' in this form";
+                        : $"compound assignment '{assignment.OperatorKind}' in this form{(SubsetTypes.IsMovedStruct(assignment.Target.Type) ? "; use 'a = a + b', which moves the struct" : "")}";
 
             case IIncrementOrDecrementOperation increment:
                 return increment is { IsChecked: false, IsLifted: false, OperatorMethod: null } && SubsetTypes.IsNumeric(increment.Target.Type)
@@ -556,7 +580,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IInterpolationOperation interpolation:
                 return interpolation is { Alignment: null, FormatString: null } && IsText(interpolation.Expression)
                     ? null
-                    : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string";
+                    : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string{(SubsetTypes.IsMovedStruct(interpolation.Expression.Type) ? "; use its fields" : "")}";
 
             case IExpressionStatementOperation { Operation: IDeconstructionAssignmentOperation }:
                 return "deconstruction into several variables";
@@ -656,8 +680,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         conversion is { Exists: true, IsUserDefined: false } && (conversion.IsIdentity || conversion.IsNumeric || conversion.IsEnumeration);
 
     /// <summary>
-    /// The value of an owner assignment would be a second reference to the object. Without it, an owner is only assigned
-    /// by a whole statement.
+    /// The value of an owner assignment would be a second reference to the object. Without it, an owner, or a struct with one, is only
+    /// assigned by a whole statement.
     /// </summary>
     private static string? RejectAssignment(ISimpleAssignmentOperation assignment)
     {
@@ -669,8 +693,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 : "assignment of a reference to anything other than a part of what the same variable refers to";
         }
 
-        return SubsetTypes.IsOwner(assignment.Type) && assignment.Parent is not (IExpressionStatementOperation or IObjectOrCollectionInitializerOperation)
-            ? "use of an owner assignment as a value"
+        return assignment.Parent is IExpressionStatementOperation or IObjectOrCollectionInitializerOperation ? null
+            : SubsetTypes.IsOwner(assignment.Type) ? "use of an owner assignment as a value"
+            : SubsetTypes.IsMovedStruct(assignment.Type) ? $"the assignment of a '{assignment.Type!.Name}' as a value, because C# would copy the object in it; use a statement for each assignment"
             : null;
     }
 
@@ -810,7 +835,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return null;
         }
 
-        return supported && argument is not null ? $"type argument '{argument.ToDisplayString()}'"
+        return supported && argument is not null ? $"type argument '{argument.ToDisplayString()}'{SubsetTypes.ReasonOf(argument)}"
             : supported ? StandardLibrary.RejectElements(method) : $"this form of call to '{method.ToDisplayString()}'";
     }
 
@@ -879,7 +904,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         RefKind.None => scope == ScopedKind.None && SubsetTypes.IsValue(type),
         RefKind.Ref or RefKind.In => scope is ScopedKind.None or ScopedKind.ScopedRef && SubsetTypes.IsValue(type),
-        RefKind.Out => SubsetTypes.IsCopy(type) || SubsetTypes.IsNullableOwner(type),
+        RefKind.Out => SubsetTypes.IsCopy(type) || SubsetTypes.IsMovedStruct(type) || SubsetTypes.IsNullableOwner(type),
         _ => false,
     };
 

@@ -69,9 +69,10 @@ Types:
 | --- | --- | --- |
 | Values | `bool`, `char`, all integers from `sbyte` to `ulong`, `float`, `double`, enums, structs, type parameters with the constraint `unmanaged` | copies |
 | Text | `string`; in M5 only from literals, since M7 also created at run time | copies |
+| Structs with an owner | structs with an object, array or collection in a field, also in the field of a struct inside (after v0.1) | moves |
 | Owners | sealed classes, `T[]` with values as elements, `C?[]` with objects of a class of the program as elements; since M7 collections, arrays of arrays and collections, and type parameters without a constraint | moves |
 
-- Struct fields are values. So are the arguments of a type parameter with `unmanaged`. Elements of arrays are values, or objects, arrays and collections that can be null (M7). Fields of classes can have any of these types.
+- Struct fields are values, and strings, objects, arrays and collections that can be `null`. So are the arguments of a type parameter with `unmanaged`. Elements of arrays are values, or objects, arrays and collections that can be null (M7). Fields of classes can have any of these types.
 - Nothing can be `null`, except for the types that M6 adds. A field of type `string`, class or array gets its value from its initializer or from every constructor (SS211).
 
 Members:
@@ -126,6 +127,15 @@ Freeing a structure of any size and shape needs no stack.
 - `Dictionary<K, V>`, `HashSet<T>` and `KeyValuePair<K, V>`. A key is an integer, a `bool`, a `char`, an enum or a struct of these. Elements are equal if `EqualityComparer<T>.Default` of .NET says so: NaN is equal to itself.
 - A loop over a dictionary or set has the order of the pinned .NET (the same on .NET 10 and 11): a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
 - `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
+
+### After v0.1: structs with objects
+[ADR-0030](decisions/ADR-0030-kinds.md), section 7, has the rules and the reasons.
+
+- A field of a struct can be a `C?`, `T[]?` or collection with `?`. Without `?` it is SS212, because a struct can exist without its constructor having run.
+- Such a struct moves as a whole, also its numbers and strings: where C# copies it, the source cannot be used any more (SS200, SS204). Only a new value for the whole struct makes it usable again. A part that moved out alone can be assigned again by itself.
+- It can be a local, field, parameter, result, `out` argument or `default(S)`. It cannot be an element of an array or collection, a type argument, a case of a union, or the content of a `Locked<T>` (SS100). A class with one in a field can.
+- Where C# would call a method on a hidden copy that the method changes, the call is SS100: on a `readonly` field, behind `in` or `ref readonly`, and on the result of a property. An assignment of such a struct cannot be used as a value (SS100).
+- Methods and properties of a struct can lend its objects, as those of a class do.
 
 ### M7 patterns, `switch` expressions and unions
 [ADR-0039](decisions/ADR-0039-patterns.md) has the rules and the reasons, and [ADR-0020](decisions/ADR-0020-csharp-15-unions.md) the ones about unions.

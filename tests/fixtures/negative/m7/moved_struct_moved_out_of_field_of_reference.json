@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_moved_out_of_field_of_reference",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 26,
+  "rustExpected": "reject",
+  "expectedReason": "the shelf of the caller would have no struct any more"
+}

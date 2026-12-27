@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_in_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "local 'slots' of type 'Slot[]?' in this form",
+  "expectedReason": "not in the first step"
+}

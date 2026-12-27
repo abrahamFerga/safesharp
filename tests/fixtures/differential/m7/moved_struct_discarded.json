@@ -1,0 +1,9 @@
+{
+  "id": "moved_struct_discarded",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 1\r\n1\r\nmake 2\r\nmake 3\r\n1 outer\r\n5\r\n5\r\n",
+  "expectedReason": "a discard moves nothing"
+}

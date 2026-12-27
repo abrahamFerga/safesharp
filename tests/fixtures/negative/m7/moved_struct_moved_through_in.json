@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_moved_through_in",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 24,
+  "rustExpected": "reject",
+  "expectedReason": "a move changes the place, which is lent for reading only"
+}

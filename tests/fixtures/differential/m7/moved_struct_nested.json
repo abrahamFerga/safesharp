@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_nested",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "8047 plain 1\r\n0 plain 1 5 plain 1!\r\n8299\r\n8760\r\n1 8 759\r\n8760\r\n8\r\n10\r\n224\r\n9\r\n14004 True none\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "structs in structs move with everything in them, and parts at any depth move out and are put back"
+}

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
@@ -28,7 +29,10 @@ internal static class SubsetTypes
     public static bool IsEnum(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Enum }
         && (IsDeclaredHere(type) || type is { Name: "IoError", ContainingAssembly.Name: "SafeSharp.Core" });
 
-    /// <summary>The validation of its declaration guarantees that its fields can be copied.</summary>
+    /// <summary>
+    /// A struct of the program or the library, whether it is copied or moved. <see cref="HasDefault"/> and <see cref="IsCopy"/> are only
+    /// true for those that are copied, see <see cref="IsMovedStruct"/>.
+    /// </summary>
     public static bool IsStruct(ITypeSymbol? type) =>
         type is INamedTypeSymbol
         {
@@ -38,6 +42,70 @@ internal static class SubsetTypes
             IsFileLocal: false,
             ContainingType: null,
         } && HasSupportedInterfaces(type) && (IsDeclaredHere(type) || StandardLibrary.FindStruct(type) is not null) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
+
+    /// <summary>
+    /// A struct with an object or array in a field, at any depth, see ADR-0030. It moves as an object does, and it is zero before it has a
+    /// value. It is not a part of an array or collection, and no type argument.
+    /// </summary>
+    public static bool IsMovedStruct(ITypeSymbol? type) => IsStruct(type) && HasObjects((INamedTypeSymbol)type!);
+
+    /// <summary>What <see cref="HasObjects"/> found, by the definition of the struct.</summary>
+    private static readonly ConditionalWeakTable<INamedTypeSymbol, object> StructsWithObjects = [];
+
+    /// <summary>
+    /// Type arguments make no difference: no type argument of a struct has an object. Everything that is not known to be a value counts as an
+    /// object, so an unsupported field never makes a struct one that is copied.
+    /// </summary>
+    private static bool HasObjects(INamedTypeSymbol type)
+    {
+        var definition = (StandardLibrary.FindStruct(type) ?? type).OriginalDefinition;
+        return (bool)StructsWithObjects.GetValue(definition, static d => Search(d));
+
+        static bool Search(INamedTypeSymbol definition)
+        {
+            var pending = new Stack<INamedTypeSymbol>([definition]);
+            var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+            while (pending.TryPop(out var next))
+            {
+                if (!visited.Add(next))
+                {
+                    continue;
+                }
+
+                foreach (var field in InstanceFields(next).Select(f => f.Type).Where(t => !IsScalar(t) && !IsString(t) && t is not ITypeParameterSymbol))
+                {
+                    if (field is not INamedTypeSymbol { TypeKind: TypeKind.Struct } inner)
+                    {
+                        return true;
+                    }
+
+                    pending.Push((StandardLibrary.FindStruct(inner) ?? inner).OriginalDefinition);
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>What to add to a message about a type that is not supported because of a moved struct in it, or nothing.</summary>
+    public static string ReasonOf(ITypeSymbol? type)
+    {
+        var pending = new Stack<ITypeSymbol?>([type]);
+        for (int i = 0; i < ProgramSymbols.MaxTypeSize && pending.TryPop(out var next); i++)
+        {
+            if (IsMovedStruct(next))
+            {
+                return $", because '{next!.Name}' is a struct with an object or array; it can only be a variable, a parameter, a result or a field, so use a class here";
+            }
+
+            foreach (var part in next is IArrayTypeSymbol array ? [array.ElementType] : (next as INamedTypeSymbol)?.TypeArguments ?? [])
+            {
+                pending.Push(part);
+            }
+        }
+
+        return "";
+    }
 
     /// <summary>
     /// A KeyValuePair with a string as its key or value, see ADR-0033, or a case of a result or an option with one, see ADR-0030. It is
@@ -275,7 +343,7 @@ internal static class SubsetTypes
     /// Whether the type can be copied and zero is a value of it. C# gives it to new elements, struct fields and class
     /// fields. For strings it would be null.
     /// </summary>
-    public static bool HasDefault(ITypeSymbol? type) => IsScalar(type) || IsStruct(type) || IsValueParameter(type);
+    public static bool HasDefault(ITypeSymbol? type) => IsScalar(type) || (IsStruct(type) && !HasObjects((INamedTypeSymbol)type!)) || IsValueParameter(type);
 
     /// <summary>
     /// A type parameter that only stands for values: C# guarantees that the values of an unmanaged type contain no references.
@@ -352,10 +420,14 @@ internal static class SubsetTypes
     /// </summary>
     public static bool IsLibraryParameter(ITypeSymbol? type) => IsOwnerParameter(type) && StandardLibrary.IsDeclaredIn(type!);
 
+    /// <summary>Whether an assignment copies a value or shares its strings, and leaves the original as it is.</summary>
     public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type) || IsUnion(type) || IsLibraryStructWithText(type);
 
     /// <summary>A type of by-value variables, return values and expressions.</summary>
-    public static bool IsValue(ITypeSymbol? type) => IsCopy(type) || IsOwner(type);
+    public static bool IsValue(ITypeSymbol? type) => IsCopy(type) || IsMoved(type);
+
+    /// <summary>Whether an assignment moves a value: an object, an array, or a struct with one.</summary>
+    public static bool IsMoved(ITypeSymbol? type) => IsOwner(type) || IsMovedStruct(type);
 
     /// <summary>The field behind a property without accessor bodies, or null.</summary>
     public static IFieldSymbol? BackingField(IPropertySymbol property) => property.ContainingType.GetMembers()

@@ -1,0 +1,10 @@
+{
+  "id": "moved_struct_long_list",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "499 499\r\n249666\r\nTrue\r\n499 499 right\r\n499\r\n",
+  "rustExpected": "accept",
+  "expectedReason": "lists through structs are built, consumed and freed as a whole, wherever they are"
+}
