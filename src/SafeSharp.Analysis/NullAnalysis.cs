@@ -144,7 +144,7 @@ public static class NullAnalysis
                             ? IsElement(source.Root)
                                 ? "this element can be null, but a string is needed here, and a comparison proves nothing about an element; compare a variable that has it, or give another string for null with '??'"
                                 : "this value can be null, but a string is needed here; compare it with null before, or give another string for null with '??'"
-                            : "this value can be null, but an object is needed here; compare it with null before",
+                            : "this value can be null, but an object is needed here; compare it with null before; '!' only works before a member or an index and in foreach",
                         assign.Span);
                 }
 

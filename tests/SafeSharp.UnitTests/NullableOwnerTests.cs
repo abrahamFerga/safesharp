@@ -49,8 +49,8 @@ public class NullableOwnerTests
     [Theory]
     [InlineData("return b.V;", "SS212 1:8 'b' can be null here; compare it with null before, or let the program fail in that case with 'b!', which only works before a member or an index and in foreach")]
     [InlineData("return a.L.V;", "SS212 1:8 'a.L' can be null here; compare it with null before, or let the program fail in that case with 'a.L!', which only works before a member or an index and in foreach")]
-    [InlineData("return Use(b!);", "SS212 1:12 this value can be null, but an object is needed here; compare it with null before")]
-    [InlineData("return Use(b);", "SS212 1:12 this value can be null, but an object is needed here; compare it with null before")]
+    [InlineData("return Use(b!);", "SS212 1:12 this value can be null, but an object is needed here; compare it with null before; '!' only works before a member or an index and in foreach")]
+    [InlineData("return Use(b);", "SS212 1:12 this value can be null, but an object is needed here; compare it with null before; '!' only works before a member or an index and in foreach")]
     [InlineData("var x = a.L; return Use(a);",
         "SS200 1:25 the object is incomplete here; 'a.L' was moved at line 1, column 9 and must be assigned again before")]
     [InlineData("if (c) { Eat(a.L); } return Use(a);",

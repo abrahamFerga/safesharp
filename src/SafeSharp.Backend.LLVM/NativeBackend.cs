@@ -127,7 +127,7 @@ public sealed class NativeBackend(NativeToolchain toolchain)
         });
         if (!result.Succeeded)
         {
-            string reason = result.TimedOut ? "timed out" : $"failed with exit code {result.ExitCode}";
+            string reason = result.TimedOut ? "timed out; smaller methods or '--opt 0' can help" : $"failed with exit code {result.ExitCode}";
             throw new ToolchainException($"{Path.GetFileName(tool)} {reason}: {result.AllOutput}");
         }
     }

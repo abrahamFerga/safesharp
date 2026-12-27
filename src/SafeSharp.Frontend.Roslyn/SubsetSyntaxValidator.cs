@@ -510,7 +510,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         if (!type.Modifiers.Any(SyntaxKind.StaticKeyword) && !type.Modifiers.Any(SyntaxKind.SealedKeyword))
         {
-            Unsupported("a class that is neither static nor sealed", type.Identifier.GetLocation());
+            Unsupported("a class that is neither static nor sealed; write 'sealed class'", type.Identifier.GetLocation());
             return false;
         }
 
@@ -792,7 +792,13 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     {
         if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary } target)
         {
-            Unsupported("invocation of anything other than an ordinary method", invocation.GetLocation());
+            Unsupported(model.GetSymbolInfo(invocation).Symbol switch
+            {
+                IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method => $"the extension method '{method.Name}'",
+                IMethodSymbol { MethodKind: MethodKind.LocalFunction } method => $"the local function '{method.Name}'; write a method",
+                IMethodSymbol { MethodKind: MethodKind.DelegateInvoke } => "a call of a delegate",
+                _ => "invocation of anything other than an ordinary method",
+            }, invocation.GetLocation());
             return false;
         }
 

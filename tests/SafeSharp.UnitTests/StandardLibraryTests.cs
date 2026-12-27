@@ -21,6 +21,19 @@ public class StandardLibraryTests
     public static TheoryData<string> PublicSymbols =>
         [.. StandardLibrary.Instance.PublicSymbols.Select(s => DocumentationCommentId.CreateDeclarationId(s)!).Order(StringComparer.Ordinal)];
 
+    /// <summary>docs/library.md is written by hand, so this finds only what it forgets.</summary>
+    [Fact]
+    public void The_page_about_the_library_names_every_public_member()
+    {
+        string page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "library.md"));
+        var names = StandardLibrary.Instance.PublicSymbols
+            .Where(s => s is INamedTypeSymbol or IPropertySymbol { IsIndexer: false } or IMethodSymbol { MethodKind: MethodKind.Ordinary, Name: not "Dispose" })
+            .Select(s => s.Name).Distinct().ToArray();
+
+        Assert.Contains("TrimExcess", names);
+        Assert.Equal([], [.. names.Where(n => !System.Text.RegularExpressions.Regex.IsMatch(page, $@"`[^`]*\b{n}\b[^`]*`"))]);
+    }
+
     /// <summary>Also the names of parameters, because a program can use them.</summary>
     [Theory]
     [MemberData(nameof(PublicSymbols))]

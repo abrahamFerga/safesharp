@@ -26,7 +26,7 @@ printf '8080\n4\n' | dotnet ../../artifacts/v02/bin/Api/release/Api.dll     # th
 SafeSharp accepts the program unchanged, about 1,500 lines with those of the JSON tool:
 
 ~~~text
-dotnet safesharp.dll build Api -o api
+dotnet safesharp.dll build Api ../v01/JsonFormat/{JsonError,JsonValue,Lexer,Parser,Writer}.cs -o api
 ~~~
 
 It needed files, sockets and threads (ADR-0036 to ADR-0038). Two lines had to change before that: `connection.Read(ref _buffer, _end, _buffer.Length - _end, ...)` reads the array while it is borrowed (SS208), and `Encode(Body, ref bytes, Encode(head, ref bytes, 0))` borrows it twice (SS202). Both became two statements.

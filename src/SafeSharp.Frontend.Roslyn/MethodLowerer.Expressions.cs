@@ -300,7 +300,7 @@ internal sealed partial class MethodLowerer
                 : operation is IInstanceReferenceOperation ? "a method only borrows its object, which stays with its owner; use it here"
                 : _effects.CollectionOf(operation) is not { } collection ? "its object is only lent to this method; use it here, or pass it on with 'in'"
                 : $"its object stays in the {StandardLibrary.FindClass(collection)!.Name}; use it here"
-                    + (StandardLibrary.FindTaker(collection) is { } taker ? $", or take it out with '{taker}'" : ", or keep the objects in a Stack, Queue or array to take them out");
+                    + (StandardLibrary.FindTaker(collection) is { } taker ? $", or take it out with '{taker}'" : ", or keep the objects in a Stack or Queue to take them out");
             Report(DiagnosticCodes.MoveOutOfBorrow, $"'{operation.Syntax}' cannot be given away, because {borrowed}", operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
@@ -376,7 +376,7 @@ internal sealed partial class MethodLowerer
             {
                 Report(
                     DiagnosticCodes.MoveOutOfBorrow,
-                    $"'{operation.Syntax}' cannot be moved, because the place that owns the object would be left without one; borrow it instead, or declare the place as nullable",
+                    $"'{operation.Syntax}' cannot be moved, because the place that owns the object would be left without one; use it in place without a variable, borrow it, or declare the place as nullable",
                     operation);
             }
 

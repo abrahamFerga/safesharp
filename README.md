@@ -5,23 +5,23 @@ An experimental compiler that turns a strict subset of standard C# into native e
 > **Experimental.** It can compile realistic programs, such as the JSON formatter in [examples/v01](examples/v01), the small HTTP server in [examples/v02](examples/v02) and those in [examples/m5](examples/m5), [examples/m6](examples/m6), [examples/m7](examples/m7) and [examples/m8](examples/m8). Nothing here is a claim of production readiness, memory safety or performance.
 
 ## What works today
-- **Values:** all integer types, `float`, `double`, `bool`, `char`, enums, structs and strings.
+- **Values:** the integer types from `sbyte` to `ulong`, `float`, `double`, `bool`, `char`, enums, structs and strings.
 - **Objects:** sealed classes and arrays, also arrays of objects such as `Node?[]` ([ADR-0026](docs/decisions/ADR-0026-arrays-of-owners.md)). Each object has exactly one owner.
 - **Lists and trees:** fields, variables and results that can be `null`, such as `Node?`. SafeSharp proves that there is an object before every use.
 - **Members:** constructors, methods, properties, indexers, operators, and generic classes and methods for any type, and generic structs for types without references (`where T : unmanaged`).
-- **Control flow:** every loop, `switch` as a statement and as an expression, patterns such as `c is >= '0' and <= '9'`, recursion and all operators.
-- **Unions** of C# 15 with values, strings, structs and classes: `union Pet(Cat, Dog);` ([ADR-0039](docs/decisions/ADR-0039-patterns.md)).
+- **Control flow:** every loop, `switch` as a statement and as an expression, patterns such as `c is >= '0' and <= '9'`, recursion and the operators on numbers and `bool`.
+- **Unions** of C# 15 with numbers, enums, structs and classes: `union Pet(Cat, Dog);`. A string needs a struct around it ([ADR-0039](docs/decisions/ADR-0039-patterns.md)).
 - **Errors as values:** `Result<T, E>` and `Option<T>` in `SafeSharp.Core`, for values, strings, objects and collections, such as `Result<JsonValue, JsonError>` in [examples/m8/Settings.cs](examples/m8/Settings.cs) ([ADR-0028](docs/decisions/ADR-0028-error-handling.md), [ADR-0030](docs/decisions/ADR-0030-kinds.md)).
 - **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals. A loan ends at the last use of its reference, methods can return references, and methods, properties and indexers can lend an object without giving it away, such as `people[0]` ([ADR-0025](docs/decisions/ADR-0025-lifetimes.md)).
 - **Console:** reading characters and lines, and writing text, numbers and interpolated strings, as UTF-8 ([ADR-0031](docs/decisions/ADR-0031-environment-contract.md)).
-- **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for numbers, strings and structs, the first four also for objects, arrays and other collections, such as `List<Person>` ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md)), and parts of `Math`, with the results and failures of .NET.
+- **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for values and strings, the first four also for objects, arrays and other collections, such as `List<Person>` ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md)), `StringBuilder` and parts of `Math`, with the results and failures of .NET. Keys and elements of a set cannot be `float` or `double`. [The library](docs/library.md) lists every member.
 - **Interfaces** of the program as constraints of generic code, without boxing ([ADR-0034](docs/decisions/ADR-0034-interfaces.md)).
 - **Files and sockets,** in `SafeSharp.Core`. The compiler rejects a program that forgets to close one ([ADR-0036](docs/decisions/ADR-0036-resources-and-files.md), [ADR-0037](docs/decisions/ADR-0037-sockets.md)).
 - **Threads** that share objects for reading, and change what is in a `Locked<T>`. The ownership rules also exclude data races ([ADR-0038](docs/decisions/ADR-0038-threads.md)).
 
-Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) has the complete list.
+Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) says what the language has, and [the library](docs/library.md) which members of .NET.
 
-Not supported yet: floating-point numbers as text, inheritance, interfaces except as constraints of generic code, exceptions, delegates, `async`, and most of the .NET library. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
+Not supported yet: top-level statements, inheritance, interfaces except as constraints of generic code, exceptions, delegates, lambdas, local functions, LINQ, `async`, tuples, records, `int?`, `?.`, extension methods, static fields that change, collection expressions, enums and floating-point numbers as text, and most of the .NET library, such as `int.Parse`, `string.Split`, `Array.Sort`, `Random` and `DateTime`. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.
@@ -54,7 +54,7 @@ a.Add(1);                                // error SS200: a was moved
 ~~~
 
 ### Borrowing
-`ref` and `in` borrow a variable, field or element for one call or until the end of the block. While a `ref` to something exists, nothing else can use it. Any number of `in` references can exist together, but nothing can change behind them. C# allows more; SafeSharp rejects it.
+`ref` and `in` borrow a variable, field or element for one call, or until the last use of the reference. While a `ref` to something exists, nothing else can use it. Any number of `in` references can exist together, but nothing can change behind them. C# allows more; SafeSharp rejects it.
 
 ~~~csharp
 static void Move(ref int from, ref int to, int amount) { from -= amount; to += amount; }
@@ -64,8 +64,18 @@ Move(ref account.Savings, ref account.Checking, 10);    // fine: different field
 Move(ref x, ref x, 10);                                 // error SS202: both references would reach x
 ~~~
 
+Two patterns that you will need early:
+
+~~~csharp
+int last = items.Length - 1;                            // before the call: 'items' is borrowed during it (SS208)
+Sort(ref items, 0, last);
+
+ref readonly Node? node = ref _first;                   // walks a list without taking it apart; 'var node = _first' would move it (SS210)
+while (node != null) node = ref node.Next;
+~~~
+
 ### Null
-`Node?` can be `null`, `Node` cannot. The official compiler only warns about a possible `null`. SafeSharp needs a proof, or a `!` that says that the program should fail in that case. An object can leave such a field, if the field gets a new value before anything else can see it.
+`Node?` can be `null`, `Node` cannot. The official compiler only warns about a possible `null`. SafeSharp needs a proof, or a `!` directly before a member or an index, as in `list!.Value`, which says that the program should fail in that case. An object can leave such a field, if the field gets a new value before anything else can see it.
 
 ~~~csharp
 sealed class Node { public int Value; public Node? Next; }
@@ -112,8 +122,13 @@ On Windows x64:
 
 On Linux x64 ([ADR-0015](docs/decisions/ADR-0015-linux-x64-target.md)):
 - Debian or Ubuntu with glibc 2.34 or later, `gcc`, `libc6-dev`, `binutils` and `zlib1g`
-- .NET SDK 11.0.101
-- LLVM 19.1.0: `tools/linux/bootstrap.sh` gets and checks it, and prints the variables to export. `tools/linux/bootstrap.sh test` runs the tests with them, without core dumps of the tests that crash on purpose.
+- .NET SDK 11.0.101. The address and the hash are in [docs/toolchain-lock.json](docs/toolchain-lock.json) under `dotnetSdkCloud`; put the folder in front of `PATH` and into `DOTNET_ROOT`:
+  ~~~bash
+  curl -LO https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz
+  mkdir -p ~/dotnet-11.0.101 && tar -xzf dotnet-sdk-11.0.101-linux-x64.tar.gz -C ~/dotnet-11.0.101
+  export DOTNET_ROOT=~/dotnet-11.0.101 PATH=~/dotnet-11.0.101:$PATH
+  ~~~
+- LLVM 19.1.0: `tools/linux/bootstrap.sh` gets and checks it. The variables that it prints are only needed for a compiler that was not built in this repository. `tools/linux/bootstrap.sh test` runs the tests with them, without core dumps of the tests that crash on purpose.
 
 Both targets build the same programs, and CI tests both.
 
@@ -128,7 +143,46 @@ The tests also need `rustc` 1.92.0 on the path, as an independent judge of owner
 
 To run more random programs, set `SAFESHARP_FUZZ_SEED` and `SAFESHARP_FUZZ_COUNT` before `dotnet test`.
 
+## Your first program
+Make a folder **outside** of this repository, whose settings are not meant for programs. `<repo>` is this repository.
+
+~~~bash
+dotnet new console -o hello
+dotnet add hello reference <repo>/src/SafeSharp.Core/SafeSharp.Core.csproj   # only for 'using SafeSharp;'
+~~~
+
+Replace `hello/Program.cs`. The one of the template has a top-level statement, which SafeSharp does not support:
+
+~~~csharp
+using System;                       // always needed; there are no implicit usings
+
+static class Program                // this name; every class is 'static' or 'sealed'
+{
+    static void Main()              // no 'args'
+    {
+        while (true)
+        {
+            string? line = Console.ReadLine();   // not inside the condition of the loop: SS212
+            if (line == null) break;
+            Console.WriteLine($"Hello, {line}!");
+        }
+    }
+}
+~~~
+
+The same file runs on .NET and natively:
+
+~~~bash
+echo you | dotnet run --project hello
+dotnet <repo>/src/SafeSharp.Cli/bin/Debug/net11.0/safesharp.dll build hello -o hello.out --opt 3
+echo you | ./hello.out
+~~~
+
+The compiler takes the `.cs` files of the folder and does not read the project file. On Windows, give the output the name `hello.exe`.
+
 ## Use
+In PowerShell. In bash, write `safesharp=src/SafeSharp.Cli/bin/Debug/net11.0/safesharp`, then `$safesharp check ...`, and `echo $?` for the exit code.
+
 ~~~powershell
 $safesharp = "src/SafeSharp.Cli/bin/Debug/net11.0/safesharp.exe"
 & $safesharp check examples/m1/Sum.cs
@@ -165,7 +219,7 @@ Roslyn parses and type-checks the source. Two allowlists, one over syntax and on
 | `SafeSharp.Cli` | Command line |
 
 ## Documentation
-[Status](docs/STATUS.md) · [Direction](docs/DIRECTION.md) · [Language](docs/01-language-spec.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Contracts](docs/contracts.md) · [Known limits](docs/known-limits.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
+[Status](docs/STATUS.md) · [Direction](docs/DIRECTION.md) · [Language](docs/01-language-spec.md) · [Library](docs/library.md) · [Architecture](docs/02-architecture.md) · [Verification](docs/03-verification.md) · [Roadmap](docs/04-roadmap.md) · [Diagnostics](docs/diagnostics.md) · [Contracts](docs/contracts.md) · [Known limits](docs/known-limits.md) · [Benchmarks](docs/benchmarks.md) · [Decisions](docs/decisions/README.md) · [Third-party components](THIRD_PARTY_NOTICES.md)
 
 ## License
 [MIT](LICENSE). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
