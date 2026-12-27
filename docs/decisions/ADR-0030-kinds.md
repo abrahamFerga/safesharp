@@ -216,6 +216,7 @@ Known limits of step 4:
 - A struct error with a `string` property needs `string?` for it, because a struct has a default. The example shows this (`UnexpectedEnd.Expected`).
 
 - A call on a property with a setter counts as a change of the struct that has it, although C# calls it on a copy: `s.Q.Next()` makes `s` own. Without a setter it lends. A method that changes only such a copy also counts as one that changes its struct, so `ok.Value.A()` is SS100. Way out: copy the property into a variable first.
+- A pattern on a result whose type argument C# inferred from an array of objects is SS100, with the wrong reason that the type is no case of the union: `Op(a) is Some<Box<Node?[]>> b` for a `Node?[] a`. C# does not say there whether the elements can be null. Way out: write the type argument, `Op<Node?[]>(a)`.
 
 A prototype, 103 programs and 640 random methods tested these rules before anything was built.
 

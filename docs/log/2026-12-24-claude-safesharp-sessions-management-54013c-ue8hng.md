@@ -374,7 +374,7 @@ Two independent reviews found no accepted program that is wrong. The first compa
 3. A pattern was SS100 where C# infers a type argument without saying whether it can be null. It is accepted now; where null could be inside, SS212 still rejects it.
 4. Messages that gave a wrong reason or no way out.
 
-The first reviewer attacked corrections 1 and 2 again: about 560 programs by hand and 670 random ones, no difference. Two kinds of valid programs that are still rejected are limits in ADR-0030. Correction 3 and the last text of SS212 had no independent review; for correction 3, 19 programs by hand gave the results of .NET or the right rejection.
+The first reviewer attacked corrections 1 and 2 again: about 560 programs by hand and 670 random ones, no difference. Two kinds of valid programs that are still rejected are limits in ADR-0030. Correction 3 and the last text of SS212 were reviewed after they were pushed: 1,453 programs from two tables of sources and uses and 2,013 random ones, no difference. The review found one more valid program that is rejected, also before the correction; it is a limit in ADR-0030.
 
 Decisions of this step that the owner can reverse: `UnwrapErr()` only reads if the error does not move; no `Result<T, E>` with an unconstrained `T` of the program's own generic code; results with objects in arrays, collections and structs stay SS100; `memcpy` is on the list of what a Linux executable may import, because LLVM uses it at O3 in the new example.
 
