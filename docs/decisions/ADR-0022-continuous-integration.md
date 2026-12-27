@@ -88,7 +88,7 @@ These are the first runs on the branch `main` itself, after the merges of that d
 - Every pushed branch gets the full suite on both systems without the laptop.
 - The Windows job does not reproduce the laptop byte for byte: another MSVC and Windows Server, and another build of the same LLVM version. A difference between the laptop and CI is a finding to explain, not to hide.
 - Pull requests from branches of this repository run twice, once for the push and once for the merge commit.
-- `tests/CpuLimit.cs` also limits the Windows tests to half of the runner's processors.
+- `tests/CpuLimit.cs` also limited the Windows tests to half of the runner's processors, until 2026-12-27 (see the last section).
 - `tools/cloud/setup.sh` exits with 0 when it has problems, so the Linux job checks its results itself.
 
 ## Invariants
@@ -124,3 +124,29 @@ Answered on 2026-12-23 by [ADR-0029](ADR-0029-decisions-and-direction.md), 2.1 t
 Raised from 60 to 90 minutes. On f027d16 (run 51523650886) every test passed, and the job was stopped at 60 minutes while it uploaded the results. The runners differ in speed: the unit tests, about 1,400 each time, took 3.5, 5.4 and 7.2 minutes in three runs of that day, and the integration tests 36, 51 and 58 minutes. If the suite keeps growing, it should be split over two jobs instead.
 
 Raised from 90 to 150 minutes on 2026-12-27. The job took 84 minutes on 40c17ee (run 52092076718) and was stopped at 90 on e7891c9 (run 52105405629), with the same code.
+
+## The tests use every processor of the runners, 2026-12-27
+The suite is not split. The tests held back processors in two places, which is right on the laptop and wrong on a runner, where nothing else runs:
+- `tests/CpuLimit.cs` bound the Windows tests and every process that they start to 2 of the 4 processors. The Linux tests always had 4.
+- `Load` of the integration tests, which runs most fixtures and random programs, starts work for at most half of the processors at a time, on every system. At the end of a run, when mostly such classes are left, the others wait.
+
+`SAFESHARP_TEST_PROCESSORS=all`, which `ci.yml` sets for both jobs, lifts both limits. Without it nothing changes, so the laptop keeps half of its processors free. Any other value fails the tests. No test is removed, skipped or filtered.
+
+What was measured. Job times are from GitHub's timestamps, test times from the job logs:
+
+| Run | Windows job | Windows unit / integration tests | Linux job | Linux unit / integration tests |
+| --- | --- | --- | --- | --- |
+| 52077880973 | 73 min | 16.4 / 71 min | 32 min | 4.4 / 30.9 min |
+| 52092076718 | 84 min | 18.8 / 82 min | 30 min | 4.9 / 28.8 min |
+| 52105405629 | cancelled at 90 min | 9.6 min / not finished | 53 min | 7.6 / 52.1 min |
+
+The TRX files of the runs could not be read from the session that made this change, so the times per class are from a Linux VM with 4 processors, which other work used at the same time:
+- Full suite without the setting: 62 minutes, 2,400 unit and 3,450 passed / 71 skipped integration tests. Not one long test but `Load` shaped the end: `NegativeFixtureTests` waited or ran for 38 minutes of the 62, `GateTests` took 20, `RandomOwnershipTests` 17, `ReferenceLivenessPortTests` 15 and `MiddleEndTests` 12.
+- Five classes that use `Load` (`NegativeFixtureTests`, `DifferentialFixtureTests`, `MiddleEndTests`, `ResultObjectProgramTests`, `RandomLibraryTests`) alone: 22.4 minutes without the setting, on average on 1.7 of 4 processors, although the computer had 20% idle; 17.9 minutes with it, on 2.2. The processor time was the same, 38 and 39 minutes.
+- Full suite with the setting: 36 minutes, with the same counts. The other work was not the same as in the first run, so the two times do not measure the gain.
+
+What to expect: with twice the processors, the 82 minutes of the integration tests become about 41 if the processors were always busy, so a Windows job of 45 to 50 minutes on a runner like that of 52092076718, and up to an hour on a slow one. This is an estimate; no run on Windows has confirmed it. The limits stay at 150 and 60 minutes until some runs have shown the new times. If the Windows job still takes more than an hour, splitting it over two jobs is the next step.
+
+Risk: more processes at the same time. `Load` exists because Windows refuses to start processes when there are far too many; with 4 processors it now allows 4 instead of at most 2. The time limits of the tests (1 minute for a program, 2 to 6 for a build) are unchanged.
+
+The summary of a job now also has the minutes of each class, so that its log shows where the time goes without the TRX files.

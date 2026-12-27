@@ -21,6 +21,8 @@ concurrency:
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
+  # Nothing else runs on a runner, so the tests need not leave half of its processors free (tests/CpuLimit.cs).
+  SAFESHARP_TEST_PROCESSORS: all
 
 jobs:
   windows:
@@ -103,7 +105,7 @@ jobs:
             "| Runner image | $env:ImageOS $env:ImageVersion |"
             "| Windows | $($os.Caption) $($os.Version) |"
             "| Processor | $processor; AVX-512F $avx512 |"
-            "| Logical processors | $([Environment]::ProcessorCount); the tests use half (tests/CpuLimit.cs) |"
+            "| Logical processors | $([Environment]::ProcessorCount); the tests use all (SAFESHARP_TEST_PROCESSORS) |"
             "| Memory | $($memory.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)) GiB |"
             "| .NET SDK | $(dotnet --version) at $env:DOTNET_ROOT |"
             "| rustc | $(rustc --version) |"
@@ -194,7 +196,7 @@ jobs:
             echo
             echo '```'
             echo "runner image: $ImageOS $ImageVersion"
-            echo "logical processors: $(nproc); the tests do not limit themselves on Linux (tests/CpuLimit.cs)"
+            echo "logical processors: $(nproc); the tests use all (SAFESHARP_TEST_PROCESSORS)"
             echo "memory: $(free -h | awk '/^Mem:/ {print $2}')"
             echo "vm.max_map_count: $(cat /proc/sys/vm/max_map_count)"
             tools/linux/versions
