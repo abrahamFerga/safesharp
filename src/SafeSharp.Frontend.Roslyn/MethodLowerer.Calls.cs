@@ -380,14 +380,10 @@ internal sealed partial class MethodLowerer
                 break;
 
             case var _ when _symbols.IsMovedStruct(type.Referent):
+                // The value there can have been moved, and C# does not let anything read it before the method assigns it.
                 variable = LowerPlace(value);
-                if (variable.IsLocal)
-                {
-                    break;
-                }
-
-                // The method assigns every field before it returns, so what is there now can stay until then.
                 RequireWritable(variable, value);
+                Store(variable, InitialValue(type.Referent), SpanOf(value));
                 return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
 
             case var _ when !type.Referent.IsOwner || value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent):

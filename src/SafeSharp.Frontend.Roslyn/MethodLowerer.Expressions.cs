@@ -492,12 +492,14 @@ internal sealed partial class MethodLowerer
 
     /// <summary>
     /// What C# loads of an assigned place before it evaluates the value: the object of a field and the array of an element,
-    /// but nothing in them. For a field of a struct, this is the place itself.
+    /// but nothing in them. For a field of a struct, this is the place itself. Without an object there, only the way to it is loaded: the
+    /// assignment is what fills it again.
     /// </summary>
-    private static Place LoadedBeforeValue(Place target) => target.Path switch
+    private Place LoadedBeforeValue(Place target) => target.Path switch
     {
         [.., MirProjection.NonNull, _] => target.Prefix(target.Path.Length - 2),
         [.., MirProjection.Index] => target.Prefix(target.Path.Length - 1),
+        var path when TypeOf(target) is { } type && IsMoved(type) => target.Prefix(path.Length - path.Reverse().TakeWhile(p => p is not (MirProjection.NonNull or MirProjection.Index)).Count()),
         _ => target,
     };
 

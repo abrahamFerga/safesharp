@@ -63,6 +63,18 @@ public class MovedStructFrontendTests
         Assert.DoesNotContain("share _1\n", main);
     }
 
+    /// <summary>C# finds the object around a place before it evaluates the value, but does not look at what the assignment replaces.</summary>
+    [Theory]
+    [InlineData("var t = x.Inside!.Q.Inner; x.Inside.Q.Inner = default; return 0;", "check _1.0!\n", "replace _1.0!.0.0 = zero Val<S>")]
+    [InlineData("var t = x.Inside!.Q.Inner.Value; x.Inside.Q.Inner.Value = null; return 0;", "check _1.0!\n", "replace _1.0!.0.0.0 = null Own<Node>?")]
+    [InlineData("x.Inside!.Q.Depth = 3; return 0;", "check _1.0!!.0.2\n", "_1.0!!.0.2 = const 3")]
+    public void An_assignment_does_not_use_what_it_replaces(string body, params string[] expected)
+    {
+        string mir = Lower("struct Around { public Inside? Inside; } sealed class Inside { public Outer Q; } static class Program { static int Main() { Around x = default; " + body + " } }");
+
+        Assert.All(expected, e => Assert.Contains(e, mir));
+    }
+
     [Fact]
     public void A_discarded_place_is_not_moved()
     {
@@ -91,11 +103,12 @@ public class MovedStructFrontendTests
     [Theory]
     [InlineData("while (Fill(out var s)) { Use(s); } return 0;")]
     [InlineData("S s = default; Use(s); Fill(out s); return s.Count;")]
+    [InlineData("Outer o = default; Fill(out o.Inner); return o.Depth;")]
     public void A_variable_is_zero_before_each_out_argument(string body)
     {
         string main = LowerMain(body);
 
-        Assert.Matches(@"(_\d+) = zero Val<S>\n +_\d+ = borrow exclusive \1\n +_\d+ = call Program\.Fill\(out Val<S>\)", main);
+        Assert.Matches(@"(_[\d.]+) = zero Val<S>\n +_\d+ = borrow exclusive \1\n +_\d+ = call Program\.Fill\(out Val<S>\)", main);
         Assert.DoesNotContain("take", main);
     }
 
