@@ -1,5 +1,5 @@
 # Summarizes the TRX files of `dotnet test SafeSharp.slnx --logger trx` in Markdown: passed, failed, skipped and any
-# other outcome, per test project and per class (docs/decisions/ADR-0022-continuous-integration.md).
+# other outcome, per test project and per class, with the time (docs/decisions/ADR-0022-continuous-integration.md).
 #
 #   pwsh tools/ci/summarize-tests.ps1 <title>
 #
@@ -17,6 +17,7 @@ $namespace = 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'
 $problems = [System.Collections.Generic.List[string]]::new()
 $lines = [System.Collections.Generic.List[string]]::new()
 
+function Format-Minutes([timespan] $Value) { $Value.TotalMinutes.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) }
 function Format-Count([int] $Value) { $Value.ToString('N0', [Globalization.CultureInfo]::InvariantCulture) }
 
 # The test projects: the projects in tests/ that use xunit.
@@ -58,9 +59,11 @@ foreach ($project in $projects) {
     foreach ($result in ($results | Sort-Object { $classes[$_.testId] }, testName)) {
         $class = $classes[$result.testId]
         if (-not $class) { $class = '(unknown class)' }
-        if (-not $byClass.Contains($class)) { $byClass[$class] = @{ Passed = 0; Failed = 0; NotExecuted = 0; Other = 0 } }
+        if (-not $byClass.Contains($class)) { $byClass[$class] = @{ Passed = 0; Failed = 0; NotExecuted = 0; Other = 0; Time = [timespan]::Zero } }
         $outcome = switch ($result.outcome) { 'Passed' { 'Passed' } 'Failed' { 'Failed' } 'NotExecuted' { 'NotExecuted' } default { 'Other' } }
         $byClass[$class][$outcome]++
+        $duration = $result.GetAttribute('duration')
+        if ($duration) { $byClass[$class].Time += [timespan]::Parse($duration, [Globalization.CultureInfo]::InvariantCulture) }
         $total[$outcome]++
         if ($outcome -eq 'Failed') { $failedNames.Add($result.testName) }
         if ($outcome -eq 'Other') { $otherNames.Add("$($result.testName): $($result.outcome)") }
@@ -78,11 +81,11 @@ foreach ($project in $projects) {
     $details.Add('')
     $details.Add("<details><summary>$($project.Name) by class</summary>")
     $details.Add('')
-    $details.Add('| Class | Passed | Failed | Skipped | Other |')
-    $details.Add('| --- | ---: | ---: | ---: | ---: |')
+    $details.Add('| Class | Passed | Failed | Skipped | Other | Minutes |')
+    $details.Add('| --- | ---: | ---: | ---: | ---: | ---: |')
     foreach ($entry in $byClass.GetEnumerator()) {
         $c = $entry.Value
-        $details.Add("| $($entry.Key) | $(Format-Count $c.Passed) | $(Format-Count $c.Failed) | $(Format-Count $c.NotExecuted) | $(Format-Count $c.Other) |")
+        $details.Add("| $($entry.Key) | $(Format-Count $c.Passed) | $(Format-Count $c.Failed) | $(Format-Count $c.NotExecuted) | $(Format-Count $c.Other) | $(Format-Minutes $c.Time) |")
     }
     $details.Add('')
     $details.Add('</details>')
@@ -105,6 +108,7 @@ if ($projects.Count -eq 0) {
 
 $lines.Add('')
 $lines.Add('Skipped tests are not counted as passed. "Other" is any outcome but passed, failed and skipped (not executed).')
+$lines.Add('"Minutes" adds up the tests of a class, which run one after the other while other classes run at the same time.')
 $lines.AddRange($details)
 foreach ($problem in $problems) {
     $lines.Add('')
