@@ -7,7 +7,7 @@ internal struct OwnerState
 {
     public int Local;
 
-    // Owns an object, or has a share of a string, on every path.
+    // Owns an object, has a share of a string, or is a struct with these, on every path.
     public bool IsLive;
 
     // Not live, but live on some path into an earlier join.
@@ -20,7 +20,7 @@ internal struct OwnerState
     public int OpenedAt;
 }
 
-// A part of an object from which the owner was moved, and which has not been assigned since.
+// A part of an object or struct from which the owner or struct was moved, and which has not been assigned since.
 internal struct MovedPart
 {
     // The number of the place in the order in which the analysis has recorded them.
@@ -30,7 +30,7 @@ internal struct MovedPart
     public int MovedAt;
     public bool IsPartial;
 
-    // The local that has the moved value now, if there is only one. Otherwise -1.
+    // The local that has the moved value now, if there is only one. Otherwise -1, also for a struct, which is never null.
     public int Holder;
 }
 
@@ -645,7 +645,7 @@ internal sealed class OwnershipAnalysis
                 Name = name,
                 Type = TypeOf(assign.Place.Root),
                 MovedAt = assign.Span,
-                Holder = assign.Place.Root,
+                Holder = Code.IsNullable(TypeOf(assign.Place.Root)) ? assign.Place.Root : -1,
             });
         }
     }
@@ -663,10 +663,11 @@ internal sealed class OwnershipAnalysis
         int root = TypeOf(place.Root);
         if (!Code.IsReference(root))
         {
-            return "a part of a new object";
+            return $"a part of a new {(Code.IsOwner(root) ? "object" : "struct")}";
         }
 
-        string whole = Code.Types[root].IsLent ? "a lent object" : "the object that the call returns by reference";
+        string kind = Code.IsOwner(Code.ElementOf(root)) ? "object" : "struct";
+        string whole = Code.Types[root].IsLent ? "a lent object" : $"the {kind} that the call returns by reference";
         for (int i = 0; i < place.Count; i++)
         {
             if (Code.Projections[place.First + i].Kind is ProjectionKind.Field or ProjectionKind.Index)
@@ -920,9 +921,11 @@ internal sealed class OwnershipAnalysis
             var moved = _recorded[part.Place];
             if (moved.Count > place.Count && Code.IsWithin(moved, place))
             {
+                var program = _program.Peek();
+                string whole = Code.KindOf(Places.TypeOf(in program, _method, place)) == TypeKind.Struct ? "struct" : "object";
                 Report(
                     part.IsPartial ? Codes.MaybeMoved : Codes.UseAfterMove,
-                    $"the object {(part.IsPartial ? "can be" : "is")} incomplete here; {part.Name} was moved at {Code.Position(part.MovedAt)} and must be assigned again before",
+                    $"the {whole} {(part.IsPartial ? "can be" : "is")} incomplete here; {part.Name} was moved at {Code.Position(part.MovedAt)} and must be assigned again before",
                     span);
                 return;
             }
@@ -985,13 +988,19 @@ internal sealed class OwnershipAnalysis
             move += $"; '{text}' can stand for a class, so its values are moved; to copy them, declare 'where {text} : unmanaged'";
         }
 
+        bool isStruct = Code.IsMovedStruct(type);
+        if (isStruct)
+        {
+            move += "; a struct with an object or array is moved, not copied";
+        }
+
         if (isPartial)
         {
-            Report(Codes.MaybeMoved, $"{name} may not own an object here; it can be {move}", span);
+            Report(Codes.MaybeMoved, $"{name} may not {(isStruct ? "have a value" : "own an object")} here; it can be {move}", span);
         }
         else
         {
-            Report(Codes.UseAfterMove, $"{name} no longer owns an object; it was {move}", span);
+            Report(Codes.UseAfterMove, $"{name} no longer {(isStruct ? "has a value" : "owns an object")}; it was {move}", span);
         }
     }
 

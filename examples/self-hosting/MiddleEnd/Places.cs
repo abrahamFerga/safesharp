@@ -146,16 +146,39 @@ internal static class Places
             {
                 var field = mir.Fields[mir.Classes[mir.Types[type].Class].FirstField + projection.Id];
                 text.Append('.').Append(mir.Strings[field.Name]);
-                type = field.Type;
             }
             else
             {
                 text.Append(projection.Kind == ProjectionKind.Index ? "[...]" : "");
-                type = mir.ElementOf(type) < 0 ? (int)TypeKind.Char : mir.ElementOf(type);
             }
+
+            type = Step(in mir, type, projection);
         }
 
         return text.ToString();
+    }
+
+    public static int TypeOf(in Mir mir, MethodInfo method, Place place)
+    {
+        int type = mir.Locals[method.FirstLocal + place.Root].Type;
+        for (int i = 0; i < place.Count; i++)
+        {
+            type = Step(in mir, type, mir.Projections[place.First + i]);
+        }
+
+        return type;
+    }
+
+    // The type of a part of a value.
+    private static int Step(in Mir mir, int type, Projection projection)
+    {
+        if (projection.Kind == ProjectionKind.Field)
+        {
+            return mir.Fields[mir.Classes[mir.Types[type].Class].FirstField + projection.Id].Type;
+        }
+
+        int element = mir.ElementOf(type);
+        return element < 0 ? (int)TypeKind.Char : element; // Of a string, only a character.
     }
 
     // Where the local is used next after a statement of a block, on any path, or -1.
