@@ -125,11 +125,12 @@ On Windows x64:
 - LLVM 19.1.0 `opt.exe` and `llc.exe` of the Mono cross-compiler pack 10.0.12. `pwsh tools/windows/bootstrap.ps1` gets that pack from NuGet, checks it against `docs/toolchain-lock.json` and copies the tools into `artifacts/`. A compiler that was built in this repository finds them there; for any other, set `SAFESHARP_LLVM_BIN` to the folder that the script prints. No other place is searched. See [ADR-0002](docs/decisions/ADR-0002-toolchain.md).
 
 On Linux x64 ([ADR-0015](docs/decisions/ADR-0015-linux-x64-target.md)):
-- Debian or Ubuntu with glibc 2.34 or later, `gcc`, `libc6-dev`, `binutils` and `zlib1g`
-- .NET SDK 11.0.101. The address and the hash are in [docs/toolchain-lock.json](docs/toolchain-lock.json) under `dotnetSdkCloud`; put the folder in front of `PATH` and into `DOTNET_ROOT`:
+- Debian or Ubuntu with glibc 2.34 or later, `gcc`, `libc6-dev`, `binutils`, `zlib1g` and ICU, which .NET needs (`libicu74` on Ubuntu 24.04)
+- .NET SDK 11.0.101. From the root of this repository, this downloads it, compares it with the hash in [docs/toolchain-lock.json](docs/toolchain-lock.json) and unpacks it. Each new shell needs the last line again:
   ~~~bash
-  curl -LO https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz
-  mkdir -p ~/dotnet-11.0.101 && tar -xzf dotnet-sdk-11.0.101-linux-x64.tar.gz -C ~/dotnet-11.0.101
+  curl -fLO https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz
+  echo "$(sed -n '/"dotnetSdkCloud"/s/.*"sha512": "\([0-9a-f]*\)".*/\1/p' docs/toolchain-lock.json)  dotnet-sdk-11.0.101-linux-x64.tar.gz" | sha512sum --check &&
+    mkdir -p ~/dotnet-11.0.101 && tar -xzf dotnet-sdk-11.0.101-linux-x64.tar.gz -C ~/dotnet-11.0.101
   export DOTNET_ROOT=~/dotnet-11.0.101 PATH=~/dotnet-11.0.101:$PATH
   ~~~
 - LLVM 19.1.0: `tools/linux/bootstrap.sh` gets and checks it. The variables that it prints are only needed for a compiler that was not built in this repository. `tools/linux/bootstrap.sh test` runs the tests with them, without core dumps of the tests that crash on purpose.
