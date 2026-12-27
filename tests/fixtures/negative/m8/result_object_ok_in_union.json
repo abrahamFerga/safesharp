@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 12,
-  "diagnosticConstruct": "case type 'Ok<Node>' of a union; it must be a number, bool, char, enum, struct or a sealed class of the program without '?'",
+  "diagnosticConstruct": "case type 'Ok<Node>' of a union; it must be a number, bool, char, enum, struct or a sealed class of the program without '?'; this struct has no value to start with",
   "expectedReason": "not needed"
 }

@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 14,
-  "diagnosticConstruct": "type 'Locked<Ok<Node>>', because 'Ok' is a struct with an object or array; it can only be a variable, a parameter, a result or a field, so use a class here",
+  "diagnosticConstruct": "type 'Locked<Ok<Node>>', because 'Ok' has an object or array here; it can only be a variable, a parameter or a result, so use the type of its value, or a class with a field for the whole result or option",
   "expectedReason": "a lock has only what threads can share"
 }
