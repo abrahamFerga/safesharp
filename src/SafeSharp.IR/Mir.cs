@@ -49,7 +49,7 @@ public enum MirTypeKind
     /// </summary>
     String,
 
-    /// <summary>A struct whose fields can all be copied.</summary>
+    /// <summary>A struct. What a copy of it means depends on its fields, see <see cref="SharedValues"/>.</summary>
     Struct,
 
     /// <summary>Unique ownership of one object of a class.</summary>
@@ -168,7 +168,7 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
 
 public sealed record MirField(string Name, MirType Type);
 
-/// <param name="IsStruct">A struct is copied; an object of a class has one owner.</param>
+/// <param name="IsStruct">A struct is a value; an object of a class has one owner.</param>
 /// <param name="TypeParameter">
 /// The name of the type parameter that the class stands for, in methods that are only checked, see ADR-0021. It is not a
 /// part of any verified program.

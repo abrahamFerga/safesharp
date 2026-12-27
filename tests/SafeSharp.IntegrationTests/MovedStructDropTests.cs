@@ -179,11 +179,11 @@ public class MovedStructDropTests
         var b = new Body("Main()", MirType.Int32);
         var value = MakeOuter(b);
         b.Set(Outer, new MirRvalue.Share(new Place(value)));
-        Assert.Throws<InvalidOperationException>(() => Emit(Program(Shapes, b)));
+        Assert.Throws<InvalidOperationException>(() => EmitUnverified(Program(Shapes, b)));
 
         b = new Body("Main()", MirType.Int32);
         b.Drop(b.Set(MirType.Array(Outer), new MirRvalue.AllocateArray(Outer, Number(2))));
-        Assert.Throws<InvalidOperationException>(() => Emit(Program(Shapes, b)));
+        Assert.Throws<InvalidOperationException>(() => EmitUnverified(Program(Shapes, b)));
     }
 
     /// <summary>
@@ -366,8 +366,14 @@ public class MovedStructDropTests
         Assert.Equal((status, "", objects, objects), (run.Process.ExitCode, run.Process.StandardError, run.Allocated ?? -1, run.Freed ?? -1));
     }
 
-    /// <summary>Without the verifier, which refuses some of what <see cref="The_emitter_refuses_what_no_drop_function_covers"/> is about.</summary>
     private static string Emit(MirProgram program)
+    {
+        Assert.True(MirVerifier.TryVerify(program, out var verified, out var errors), string.Join('\n', errors));
+        return LlvmEmitter.Emit(verified!, "p.cs", HostTarget.Target);
+    }
+
+    /// <summary>Without the verifier, which refuses these programs before the emitter does.</summary>
+    private static string EmitUnverified(MirProgram program)
     {
         var verified = (VerifiedMirProgram)Activator.CreateInstance(
             typeof(VerifiedMirProgram), BindingFlags.Instance | BindingFlags.NonPublic, null, [program], null)!;
