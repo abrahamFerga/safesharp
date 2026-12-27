@@ -338,6 +338,12 @@ internal sealed partial class MethodLowerer
                     // variable then. So it gets its first value at the start of the method, and has one until its end. C# does
                     // not let anything read it.
                     _blocks[0].Statements.Insert(0, new MirStatement.Assign(variable, new MirRvalue.Use(InitialValue(declared)), SpanOf(value)));
+                    if (!KeepsTypeArguments(declared, type.Referent, value))
+                    {
+                        variable = NewTemporary(type.Referent);
+                        break;
+                    }
+
                     if (_symbols.IsMovedStruct(declared))
                     {
                         break; // It can have been moved since then.
@@ -382,6 +388,12 @@ internal sealed partial class MethodLowerer
             case var _ when _symbols.IsMovedStruct(type.Referent):
                 // The value there can have been moved, and C# does not let anything read it before the method assigns it.
                 variable = LowerPlace(value);
+                if (!KeepsTypeArguments(TypeOf(variable), type.Referent, value))
+                {
+                    variable = NewTemporary(type.Referent);
+                    break;
+                }
+
                 RequireWritable(variable, value);
                 Store(variable, InitialValue(type.Referent), SpanOf(value));
                 return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
