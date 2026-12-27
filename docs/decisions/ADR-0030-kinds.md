@@ -48,6 +48,8 @@ The first plan. Section 8 has the rules, and differs in some of them.
 - The compiler decides from the source of the method alone, before the analyses, and `safesharp check` names the use that moves in the message of SS200. Rust does the same with `match r` and `match &r`, but the programmer writes which one.
 
 ### 5. `Result<T, E>` and `Option<T>`
+The first plan. Section 9 has the rules, and differs in one of them.
+
 - `Unwrap()` and `UnwrapErr()` of a result that is Move take the whole result: `parse().Unwrap()`. Only the library can declare such a method, because C# has no way to write it, so the compiler knows these two by name, as it knows `Values.IsOwner`. On a place that cannot be moved, they are SS210.
 - `IsOk` and `IsErr` only read.
 - `Option<Node>` is possible, but `Node?` is the usual way.
@@ -146,12 +148,80 @@ Not needed yet, so still SS100: arrays, collections, `string` and unions as case
 
 A prototype of the frontend and 77 programs tested these rules before anything was built. That gave rule 10: without it, `if (r is Good g) g.Bump();` changed the union natively, but not on .NET.
 
+### 9. The rules for `Result` and `Option` with objects (step 4)
+Nothing changes in MIR, the verifier, the analyses, the emitter or `SafeSharp.Core`.
+
+Names: *case struct* = `Ok<T>`, `Err<E>`, `Some<T>` of the library. *Content* = its value: `ok.Value`, `err.Error`, `some.Value`. *Moves* as in sections 7 and 8.
+
+**Types**
+1. **Type arguments** of `Result` and `Option`, on either side: what is allowed today, and also
+   - classes of the program, also generic ones, arrays and collections, each with or without `?`;
+   - structs that move, and all unions: of the program, and other results and options.
+
+   Still SS100: resources (`FileReader`), locks, interfaces, `Ok<T>` itself, and type parameters of the program without `unmanaged` (rule 20).
+2. **The kind** follows from the arguments. A result moves if `T` or `E` is or contains an object. A case struct moves if its own content does: in a `Result<Node, string>`, `Ok<Node>` moves and `Err<string>` is shared.
+3. **In MIR** nothing is new. The library declares `private readonly T? _value;`, so the field of `Ok<Node>` is `Nullable(Owner)` already, as in every moved struct, and zero is a valid value. A result is the struct of section 8: tag, `Ok<Node>`, `Err<E>`. No program sees the `?`: `Value` has the type `T`.
+4. **Null never gets into `Ok<Node>`.** The argument of its constructor has the type without `?`: SS212 for `null`, `null!`, `n!` and a `Node?`. `Ok<Node?>` can have null. The two types do not convert into each other, not even with `!` (SS212, as today), and a pattern `Ok<Node>` on a `Result<Node?, E>` is SS212 too.
+5. **Zero is never visible.** A case struct that moves has no default, like one with a string. All of these are SS100:
+
+   | Way | .NET | Here |
+   | --- | --- | --- |
+   | `Ok<Node> o = default;`, `new Ok<Node>()` | an object that is null | SS100 |
+   | field `public Ok<Node> O;` of a class or struct | the same | SS100 |
+   | `new Ok<Node>[2]`, `List<Ok<Node>>`, `Locked<…>` | the same | SS100 |
+   | `union K(Ok<Node>, Late)` | fine | SS100, not needed |
+   | `default(Result<Node, E>)`, `new()`, in a struct, array or collection | an empty union | SS100, section 8, rule 7 |
+   | `out Result<…>`, `out Ok<Node>` | C# demands a value | allowed |
+
+   What is left are moved values and variables of patterns that did not match. The ownership analysis keeps reads away from the first, C# from the second. If both failed, the trusted `!` ends the program; it is never undefined.
+6. **Where they can be.** A case struct that moves: local, parameter (by value, `in`, `ref`, `out`), result. A result or option that moves: also a field or automatic property of a class, without an initializer if the constructor assigns it (SS211 otherwise).
+
+**The content**
+7. **`ok.Value` is the place of the field** and not a call of the getter, for reading, lending, changing and moving. If the content is an object without `?`, a trusted `!` is on the place. So all rules for `g.Value` of a struct in sections 7 and 8 hold for it without a word of their own:
+   - `ok.Value.X = 1`, `ok.Value.Inc()`, `ref ok.Value.X`: change the object, visible in the result. `ok` lends (9a to 9e).
+   - `Node n = ok.Value;`, `list.Add(ok.Value)`, `new Ok<Tree>(new Tree(ok.Value))`: `ok` owns, the whole result is taken (rule 12 of section 8).
+   - `return ok.Value;`: owns if the result is a local or a by-value parameter, otherwise lends. Mixing both in one method is SS210.
+   - `ok.Value is Add a`: a pattern inside, for a content that is a union. The same rules again.
+   - `ok = new Ok<Node>(…)` owns and changes the variable only.
+8. **A hidden copy** is as for every property: `ok.Value.Bump()`, where the content is a struct and `Bump` changes it, is SS100 if the struct moves. For a struct that is copied it works on a copy, as on .NET.
+9. **Without a name:** `F().Value.V` with `Ok<Node> F()` works, the temporary lives until the end of the statement.
+
+**Unwrap and UnwrapErr**
+10. **It takes the whole result exactly if what it returns moves.** So `Result<Node, string>`: `Unwrap()` takes, `UnwrapErr()` only reads and can be called again. `Result<int, Node>`: the other way round.
+11. **From where:** the receiver is moved like in `S t = place;`. Locals and by-value parameters: yes, afterwards SS200 (SS204 if only on some ways). A field, `ref` or `this`: only if a new result is assigned before the method returns, on every way (SS210), or before the next read (SS200). `in`, `ref readonly`, an object in one: SS209. `readonly` fields: SS210. A temporary, `Parse().Unwrap()`: always.
+12. **IsOk, IsErr, IsSome, IsNone** only read the tag. `if (r.IsErr) return …; Node n = r.Unwrap();` works, and so does `r.IsOk && r.Unwrap().V == 3`, after which `r` is SS204.
+13. **.NET keeps the object in `r` after `Unwrap()`.** Every program that could see this is rejected: `r.IsOk` afterwards, a second `Unwrap()`, `r.Unwrap().V = 7; r.Unwrap().V`.
+14. **Order.** The receiver is moved where C# evaluates it, before the arguments that follow. `Two(h.R.Unwrap().V, h.Take().V)` and `r.Unwrap().V = Reset(ref r)` are SS200.
+15. **Failure** as today: `result has no value`, `result has no error`, `option has no value`, status 134, after all output so far. On .NET it is an `InvalidOperationException` with the same text.
+16. **Lowering.** `r.Unwrap()` becomes a call of a static method of the library that takes the result by value (`src/SafeSharp.Library/Contents.cs`). The instance methods in `Result.cs` and `Option.cs` stay for values and strings, and `SafeSharp.Core` does not change at all.
+
+**Conversions and inference**
+17. **From a case to the result:** implicit in `return`, assignment, argument and initializer, `(Result<Node, E>)x`, `new Result<Node, E>(x)` and `new(x)`. All move `x` (section 8, rule 5). `return b ? new Ok<Node>(n) : new Err<int>(2);` works, because C# converts each side.
+18. **The variable of a pattern can be returned** as the result: `if (r is Err<E> e) return e;`, `if (r is Ok<Node> ok) { ok.Value.V++; return ok; }`. Also the result itself, `if (r.IsErr) return r;`.
+19. **C# infers nothing** for `new Ok<…>`, so the type arguments are always written. Nothing to do.
+20. **Generic methods and classes of the program:** a type that has `T` inside works, `Option<List<T>>` and `Option<Box<T>>`. `Result<T, E>` itself needs `where T : unmanaged`, as today. Everything else is SS100, decided below.
+
+**Effects**
+21. The receiver of a taking call counts as moved in `MethodEffects`, so a method that unwraps its parameter takes it. A getter of a content is never "a called method that lends". Methods of the library are inferred for each set of type parameters that stand for objects, and `1` now also means a struct or union that moves.
+
+Decided with these rules, against section 5: `UnwrapErr()` of a `Result<Node, string>` only reads, because nothing leaves the result (10). All type arguments of rule 1 are possible, not only classes, because leaving some out would need more checks and not fewer. A `Result<T, E>` for a type parameter that can be an object stays SS100: it would change the verifier for something that no example needs. Results in arrays, collections and structs are not possible yet.
+
+Known limits of step 4:
+- `if (r is Ok<Node> ok && ok.Value.V > 5) list.Add(ok.Value);` takes `r` also if the second test is false. Way out: test first, take inside.
+- In `if (a is Ok<Node> x && b is Ok<Node> y)`, `return x;` or `return y;` takes `a` also if `b` does not match, so a later `return a;` is SS204; `return new Err<…>(…)` there works.
+- `Node n = ok.Value;` takes also if `n` is only read.
+- `when`, property patterns, `Equals`, `.Value` of the *union*: SS100/SS206, as today.
+- An error that is an object can be unwrapped once, one that is a string, a number or a struct without objects any number of times.
+- A struct error with a `string` property needs `string?` for it, because a struct has a default. The example shows this (`UnexpectedEnd.Expected`).
+
+A prototype, 103 programs and 640 random methods tested these rules before anything was built.
+
 ## Order of work
 Each step has its own gate and is useful without the next one.
 1. **Strings in unions** (done): case structs that are Share; `Result<int, string>` and `Option<string>`. The union is Share, so nothing moves. The library's `Ok<T>`, `Err<E>` and `Some<T>` can have a `string` without `?`, as `KeyValuePair` can (ADR-0033), and for the same reason no program can make an empty one. `unmanaged` went away in their declarations, so SafeSharp itself now rejects objects there (SS100).
 2. **Structs with objects** (done; sections 2 and 7).
 3. **Unions with objects** (section 8).
-4. **`Result<Node, E>`** (section 5), and an example whose parser returns `Result<JsonValue, JsonError>`. The flagship stays as it is.
+4. **`Result<Node, E>`** (section 9), and an example whose parser returns `Result<JsonValue, JsonError>`. The flagship stays as it is.
 
 ADR-0029 puts steps 2 to 4 after v0.1. They are built after its candidate, 30c6950, which does not contain them. Step 1 changes nothing about ownership.
 
