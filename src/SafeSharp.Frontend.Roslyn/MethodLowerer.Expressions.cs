@@ -308,7 +308,10 @@ internal sealed partial class MethodLowerer
             // The analysis would find it as well, but it cannot say what to do. C# allows a reference to neither a part of a struct's
             // 'this' nor a property.
             bool isShared = _locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference;
-            string advice = operation is IPropertyReferenceOperation { Property: { SetMethod: null, RefKind: RefKind.None } }
+            string advice = _effects.TestedFor(operation) is { } tested
+                    ? "return the parts that the caller needs"
+                        + (tested is ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IPropertyReferenceOperation ? $", or assign another union to '{tested.Syntax}' before you return it" : "")
+                : operation is IPropertyReferenceOperation { Property: { SetMethod: null, RefKind: RefKind.None } }
                     ? "use it in place, or make it a field and return a reference with 'ref readonly'"
                 : IsPartOfThis(operation) ? "return the parts that the caller needs, or let the method return nothing and the caller use its own variable"
                 : operation is IPropertyReferenceOperation { Property.RefKind: RefKind.None }

@@ -21,7 +21,7 @@ internal sealed partial class MethodEffects
 
     /// <summary>
     /// Whether a method of a struct changes the struct itself, and not only an object in it. Known before all other effects, because they
-    /// depend on which patterns take their union apart. A <c>readonly</c> that is missing makes no difference.
+    /// depend on which patterns take their union apart. A <c>readonly</c> method never does: C# gives what it calls a copy.
     /// </summary>
     private bool _changesStruct;
 
@@ -31,6 +31,9 @@ internal sealed partial class MethodEffects
 
     /// <summary>Whether a pattern gives a variable an object, or a struct with one.</summary>
     public bool IsMatched(ILocalSymbol local) => _matched.ContainsKey(local);
+
+    /// <summary>The value that a pattern looked at to get the variable of which an expression is a part, or null.</summary>
+    public IOperation? TestedFor(IOperation part) => RootOf(part) is ILocalReferenceOperation { Local: var local } && _matched.TryGetValue(local, out var match) ? match.Tested : null;
 
     /// <summary>What to add to a message about a value that was moved, because a pattern looked at it. Can be empty.</summary>
     /// <param name="tested">The value that the pattern looks at.</param>
@@ -76,7 +79,7 @@ internal sealed partial class MethodEffects
                 && !StandardLibrary.IsPureForThreads(method._method) && !method._method.GetAttributes().Any(a => IsPure(a.AttributeClass));
         }
 
-        MethodEffects[] ofStructs = [.. methods.Where(m => m._method is { IsStatic: false, ContainingType.IsValueType: true })];
+        MethodEffects[] ofStructs = [.. methods.Where(m => m._method is { IsStatic: false, IsReadOnly: false, ContainingType.IsValueType: true })];
         bool isChanged;
         do
         {
@@ -134,7 +137,7 @@ internal sealed partial class MethodEffects
         foreach (var use in _operations.OfType<ILocalReferenceOperation>().Where(u => IsMatched(u.Local)).OrderBy(u => u.Syntax.SpanStart))
         {
             var (taking, returned) = Follow(use);
-            if ((taking ?? FindReplacement(use, _matched[use.Local].Tested)) is { } reason)
+            if ((taking ?? FindReplacement(use, _matched[use.Local].Pattern, _matched[use.Local].Tested)) is { } reason)
             {
                 _taking.TryAdd(use.Local, reason);
             }
@@ -177,16 +180,16 @@ internal sealed partial class MethodEffects
                 _ => null,
             };
         }
+    }
 
-        static IOperation RootOf(IOperation place)
+    private static IOperation RootOf(IOperation place)
+    {
+        while (IsPlaceOfField(place) && place.ChildOperations.FirstOrDefault() is { } container)
         {
-            while (IsPlaceOfField(place) && place.ChildOperations.FirstOrDefault() is { } container)
-            {
-                place = container;
-            }
-
-            return place;
+            place = container;
         }
+
+        return place;
     }
 
     /// <summary>
@@ -213,7 +216,7 @@ internal sealed partial class MethodEffects
 
             if (IsMoved(current))
             {
-                return user is IReturnOperation ? (null, current) : (new Taking(current, "is given away"), null);
+                return IsReturnedBy(user) ? (null, current) : (new Taking(current, "is given away"), null);
             }
 
             if (isStored && IsBorrowedForChanges(user) == value)
@@ -245,12 +248,23 @@ internal sealed partial class MethodEffects
         }
     }
 
+    /// <summary>Also where <c>c ? a : b</c> is returned, so that the message about that is the same as without a pattern.</summary>
+    private static bool IsReturnedBy(IOperation user)
+    {
+        while (user is IConditionalOperation or IConversionOperation { OperatorMethod: null } or IParenthesizedOperation && user.Parent is { } parent)
+        {
+            user = parent;
+        }
+
+        return user is IReturnOperation;
+    }
+
     /// <summary>
     /// The assignment that gives the tested place another union between the pattern and a use of its variable, in the order of the source.
     /// C# still has its copy then.
     /// </summary>
-    private Taking? FindReplacement(ILocalReferenceOperation use, IOperation tested) => _operations.OfType<ISimpleAssignmentOperation>()
-        .Where(a => !a.IsRef && a.Syntax.SpanStart > tested.Syntax.SpanStart && a.Syntax.Span.End <= use.Syntax.SpanStart && AreSamePlace(a.Target, tested))
+    private Taking? FindReplacement(ILocalReferenceOperation use, IDeclarationPatternOperation pattern, IOperation tested) => _operations.OfType<ISimpleAssignmentOperation>()
+        .Where(a => !a.IsRef && a.Syntax.SpanStart > pattern.Syntax.SpanStart && a.Syntax.Span.End <= use.Syntax.SpanStart && AreSamePlace(a.Target, tested))
         .Select(a => (Taking?)new Taking(a.Target, Assigned))
         .FirstOrDefault();
 

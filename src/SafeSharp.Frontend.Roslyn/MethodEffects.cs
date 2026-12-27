@@ -13,7 +13,14 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
 {
     private readonly ProgramEffects _program = program;
     private readonly IMethodSymbol _method = body.Symbol;
-    private readonly IOperation[] _operations = body.Body is { } block ? [.. block.DescendantsAndSelf()] : [];
+
+    /// <summary>Also those of the initializers that a constructor runs first.</summary>
+    private readonly IOperation[] _operations =
+    [
+        .. body.Initializers.SelectMany(i => i.Value.DescendantsAndSelf()),
+        .. body.Body is { } block ? block.DescendantsAndSelf() : [],
+    ];
+
 
     /// <summary>
     /// Whether an instance method changes its object or passes it on to something that can. It then borrows the object
@@ -43,7 +50,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>Every method that the code or an initializer of a field can call, as the operations refer to it.</summary>
     public IEnumerable<IMethodSymbol> AllCallees()
     {
-        foreach (var operation in body.Initializers.SelectMany(i => i.Value.DescendantsAndSelf()).Concat(_operations))
+        foreach (var operation in _operations)
         {
             switch (operation)
             {

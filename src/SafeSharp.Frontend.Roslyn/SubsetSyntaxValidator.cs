@@ -474,7 +474,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             && (type is not (ClassDeclarationSyntax or StructDeclarationSyntax) || !bases.Types.All(b => SubsetTypes.CanImplement(model.GetDeclaredSymbol(type)!, model.GetTypeInfo(b.Type).Type))))
         {
             Unsupported(
-                type is InterfaceDeclarationSyntax ? "an interface that extends others" : "base classes and interfaces other than those of the program",
+                type is InterfaceDeclarationSyntax ? "an interface that extends others"
+                    : type is UnionDeclarationSyntax ? "a union that implements an interface"
+                    : "base classes and interfaces other than those of the program",
                 bases.GetLocation());
             return false;
         }
