@@ -170,7 +170,7 @@ public class SubsetOperationValidatorTests
     }
 
     [Theory]
-    [InlineData("int[] a = [1]; return 0;", "operation 'CollectionExpression'|conversion")]
+    [InlineData("int[] a = [1]; return 0;", "operation 'CollectionExpression'|syntax 'CollectionExpression'")]
     [InlineData("var a = new Box[1]; return 0;", "local 'a' of type 'Box[]?' in this form")]
     [InlineData("var a = new int[1][]; return 0;", "local 'a' of type 'int[][]?' in this form")]
     [InlineData("var a = new int[1, 1]; return 0;", "local 'a' of type 'int[*,*]?' in this form")]
