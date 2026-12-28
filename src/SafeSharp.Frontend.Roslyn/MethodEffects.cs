@@ -57,6 +57,13 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                 case IInvocationOperation invocation:
                     yield return invocation.TargetMethod;
                     break;
+                case IDeconstructionAssignmentOperation deconstruction:
+                    foreach (var method in Deconstruction.Of(deconstruction).Methods())
+                    {
+                        yield return method;
+                    }
+
+                    break;
                 case IObjectCreationOperation { Constructor: { } constructor }:
                     yield return constructor;
                     break;
@@ -193,7 +200,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             bool isMoved = IsMoved(operation);
 
             // A returned reference that allows changes lends what it refers to exclusively, see ADR-0025.
-            var changed = operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref ? returned : Changed(operation);
+            var changed = operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref ? returned : Deconstruction.IsTarget(operation) ? operation : Changed(operation);
             if ((isMoved ? operation : changed) is { } place)
             {
                 if (!isConstructor && IsPartOfThis(place) && Setter(place) is null)
@@ -201,7 +208,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                     exclusive.Add(this);
                 }
 
-                if ((isMoved || operation is ISimpleAssignmentOperation) && IsMoved(place.Type) && IsVisibleToCaller(place, isConstructor))
+                if ((isMoved || operation is ISimpleAssignmentOperation || Deconstruction.IsTarget(operation)) && IsMoved(place.Type) && IsVisibleToCaller(place, isConstructor))
                 {
                     replacing.Add(this, place.Type!);
                 }
@@ -254,7 +261,8 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,
             IConditionalOperation conditional => !IsDiscarded(conditional),
             IForEachLoopOperation => false,
-            ITupleOperation => false, // The variables of a loop over a dictionary, which borrow.
+            ITupleOperation => !Deconstruction.IsPartOfTargets(operation), // The variables of a loop over a dictionary borrow.
+            IDeconstructionAssignmentOperation deconstruction => !Deconstruction.Of(deconstruction).Methods().Any(),
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
             IIsPatternOperation or IIsTypeOperation or ISwitchOperation or ISwitchExpressionOperation => VariablesOf(operation).Any(v => !IsLentLocal(v)),
@@ -299,6 +307,22 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>The methods that an operation can call, with their objects.</summary>
     private IEnumerable<(IMethodSymbol Callee, IOperation? Receiver)> Called(IOperation operation)
     {
+        if (Deconstruction.IsTarget(operation))
+        {
+            if (Setter(operation) is { } assigned)
+            {
+                yield return (assigned, ((IPropertyReferenceOperation)operation).Instance);
+                yield break;
+            }
+        }
+        else if (operation is IDeconstructionAssignmentOperation deconstruction)
+        {
+            foreach (var method in Deconstruction.Of(deconstruction).Methods())
+            {
+                yield return (method, deconstruction.Value);
+            }
+        }
+
         switch (operation)
         {
             case IInvocationOperation invocation:

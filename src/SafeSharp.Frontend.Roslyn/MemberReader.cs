@@ -24,6 +24,10 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
                     {
                         bodies.Add(new MethodBody(method, Body: null, []));
                     }
+                    else if (SmallTypes.IsPrimaryConstructor(method))
+                    {
+                        bodies.Add(new MethodBody(method, Body: null, initializers) { Positional = SmallTypes.PositionalOf(method) });
+                    }
                     else if (ReadBody(method) is { } body)
                     {
                         bodies.Add(new MethodBody(method, body, isConstructor ? initializers : []));

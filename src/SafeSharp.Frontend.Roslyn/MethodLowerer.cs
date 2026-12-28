@@ -251,6 +251,11 @@ internal sealed partial class MethodLowerer
 
     private MirType TypeOf(IOperation operation)
     {
+        if (TypeOfElement(operation) is { } element)
+        {
+            return element;
+        }
+
         var type = ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
         return type is { IsReleased: true, IsNullable: false } && CanBeNull(operation) ? MirType.Nullable(type) : type;
     }
@@ -265,7 +270,7 @@ internal sealed partial class MethodLowerer
         IDefaultValueOperation => true, // Of a type parameter that stands for an object. Otherwise it is a constant.
         ILocalReferenceOperation { Local: var local } => (_variables.TryGetValue(local, out var variable) ? TypeOf(Variable(variable)) : FutureTypeOf(local, owner)) is { IsNullable: true },
         IParameterReferenceOperation { Parameter.Type: var type } => IsNullable(type),
-        IFieldReferenceOperation { Field.Type: var type } => IsNullable(type),
+        IFieldReferenceOperation { Field.Type: var type } => TypeOfElement(owner)?.IsNullable ?? IsNullable(type),
         IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsNullable(array.ElementType),
         IPropertyReferenceOperation { Property.Type: var type } => IsNullable(type),
         IInvocationOperation { TargetMethod: var method } => PlatformMethods.Find(method) is null && IsNullable(method.ReturnType),

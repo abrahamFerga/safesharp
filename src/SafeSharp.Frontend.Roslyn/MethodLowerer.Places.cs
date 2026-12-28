@@ -80,6 +80,9 @@ internal sealed partial class MethodLowerer
                 _sink.Unsupported("use of an object in its own constructor, other than of its fields", operation.Syntax.GetLocation());
                 return NewTemporary(TypeOf(operation));
 
+            case IFieldReferenceOperation { Instance: { } tuple, Field: var element } when SmallTypes.IsElement(operation):
+                return ElementOf(LowerObject(tuple), SmallTypes.IndexOf(element), TypeOf(operation));
+
             case IFieldReferenceOperation { Instance: { } container, Field: var field }:
                 return LowerField(container, field.OriginalDefinition);
 
@@ -379,14 +382,18 @@ internal sealed partial class MethodLowerer
     /// replaced this object, MIR would use the new one. A shared loan turns that into an error.
     /// </summary>
     /// <param name="isItself">Whether C# also loads the object that the place itself holds.</param>
-    private void Guard(Place place, IOperation operation, bool isItself, params IEnumerable<IOperation?> following)
+    private void Guard(Place place, IOperation operation, bool isItself, params IEnumerable<IOperation?> following) =>
+        Guard(place, operation, isItself, owner => following.Any(f => f is not null && _effects.MayReplaceOwner(f, t => _symbols.CanContain(_arguments.Apply(t), owner))));
+
+    /// <param name="isNeeded">Whether something can replace an object of a type before the last use of the place.</param>
+    private void Guard(Place place, IOperation operation, bool isItself, Func<MirType, bool> isNeeded)
     {
         for (int length = isItself ? place.Path.Length : place.Path.Length - 1; length >= 0; length--)
         {
             var container = place.Prefix(length);
             if (TypeOf(container) is { IsOwner: true } owner && container.WithoutNonNull() == container)
             {
-                if (!following.Any(f => f is not null && _effects.MayReplaceOwner(f, t => _symbols.CanContain(_arguments.Apply(t), owner))))
+                if (!isNeeded(owner))
                 {
                     return;
                 }

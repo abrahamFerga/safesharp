@@ -163,6 +163,7 @@ internal sealed partial class MethodLowerer
             }
         }
 
+        LowerPositional(constructor, fields);
         foreach (var (field, value) in constructor.Initializers)
         {
             var local = new Place(fields[field]);
@@ -309,7 +310,8 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void LowerForEach(IForEachLoopOperation loop)
     {
-        var (collection, variables, members) = LoopSource.Of(loop, _arguments.Apply);
+        var source = LoopSource.Of(loop, _arguments.Apply);
+        var (collection, variables, members) = source;
         var type = TypeOf(collection);
         var span = SpanOf(collection);
         Place elements;
@@ -425,6 +427,13 @@ internal sealed partial class MethodLowerer
             }
         }
 
+        if (source.Parts is { } parts)
+        {
+            var place = members is null ? elements.Element(index.Root) : default;
+            var element = members is null ? Duplicate(place, TypeOf(place)!) : Call(collection, members.ItemsAt[0], [Share(), new MirOperand.Copy(index)])!;
+            LowerLoopParts(parts, element, members is null ? TypeOf(place)! : _symbols.ToMirType(members.ItemsAt[0].ReturnType), collection);
+        }
+
         LowerLoopBody(loop.Body, exit, next);
 
         _current = next;
@@ -462,6 +471,14 @@ internal sealed partial class MethodLowerer
             case var _ when NullTest.Find(condition) is { } test:
                 var isNull = LowerNullTest(test.Owner);
                 Terminate(new MirTerminator.CondBranch(isNull, test.IsEqual ? whenTrue : whenFalse, test.IsEqual ? whenFalse : whenTrue));
+                break;
+
+            case IIsPatternOperation { Value: var optional, Pattern: var test } when SmallTypes.IsNullable(optional.Type):
+                LowerNullableTest(optional, test, whenTrue, whenFalse);
+                break;
+
+            case IIsTypeOperation { ValueOperand: var optional } when SmallTypes.IsNullable(optional.Type):
+                LowerNullableTest(optional, condition, whenTrue, whenFalse);
                 break;
 
             case IIsPatternOperation { Value: var tested, Pattern: var pattern }:

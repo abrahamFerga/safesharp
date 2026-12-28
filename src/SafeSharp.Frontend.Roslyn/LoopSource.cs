@@ -10,6 +10,9 @@ namespace SafeSharp.Frontend.Roslyn;
 /// <param name="Members">What the library has for such a loop, or null for an array or string.</param>
 internal sealed record LoopSource(IOperation Collection, ImmutableArray<ILocalSymbol?> Variables, StandardLibrary.LoopMembers? Members)
 {
+    /// <summary>The variables for the parts of each element, if it is a tuple or a record struct. <see cref="Variables"/> has one null then.</summary>
+    public Deconstruction? Parts { get; private init; }
+
     /// <param name="loop">A loop of the program.</param>
     /// <param name="type">The type of the collection, if it contains type parameters that have arguments.</param>
     public static LoopSource Of(IForEachLoopOperation loop, Func<ITypeSymbol, ITypeSymbol>? type = null)
@@ -34,10 +37,16 @@ internal sealed record LoopSource(IOperation Collection, ImmutableArray<ILocalSy
             variables = IsVariable(key) && IsVariable(value) ? [VariableOf(key), VariableOf(value)] : [];
         }
 
+        else if (TupleOf(loop.LoopControlVariable) is not null && (items is not ["ItemAt"] || !IsDictionary(collection)))
+        {
+            variables = [null];
+        }
+
         var members = StandardLibrary.FindClass(type is null ? collection.Type : type(collection.Type!)) is { } implementation
             ? StandardLibrary.FindLoopMembers(implementation, items)
             : null;
-        return new LoopSource(collection, variables, members);
+        var element = collection.Type is IArrayTypeSymbol { ElementType: var inArray } ? inArray : members?.ItemsAt[0].ReturnType;
+        return new LoopSource(collection, variables, members) { Parts = variables is [null] ? Deconstruction.Of(loop, element) : null };
     }
 
     private static bool IsDictionary(IOperation operation) => StandardLibrary.FindClass(operation.Type) is { Name: "Dictionary" };
