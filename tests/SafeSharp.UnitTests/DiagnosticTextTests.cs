@@ -115,17 +115,9 @@ public class DiagnosticTextTests
     [InlineData("e |= E.B; e = e & E.B; bool b = e < E.B; e = (E)((byte)e + 1);")]
     public void The_operations_named_for_enums_are_accepted(string body) => Assert.Empty(Errors(InMain(body)));
 
-    private const string Raw = "a raw string literal; write \"...\" or @\"...\"";
-
-    private const string RawParts = "a raw interpolated string; write $\"...\"";
-
     private const string Delegates = "; there are no delegates, so write a method or a loop";
 
     [Theory]
-    [InlineData("string s = \"\"\"a \"b\" c\"\"\";", Raw)]
-    [InlineData("string s = \"\"\"\n  a\n  \"\"\";", Raw)]
-    [InlineData("string s = $\"\"\"a{1}\"\"\";", RawParts, RawParts)]
-    [InlineData("string s = $$\"\"\"\n  a{{1}}\n  \"\"\";", RawParts, RawParts)]
     [InlineData("string s = nameof(Main);", "'nameof'; write the name as a string")]
     [InlineData("int v = new Dictionary<int, int>().GetValueOrDefault(1);", "the extension method 'GetValueOrDefault'; use 'TryGetValue'")]
     [InlineData("int v = new List<int>().Count(x => x > 1);", "the LINQ method 'Count'; write a loop")]

@@ -18,9 +18,18 @@ internal sealed class TestedValue
     /// <param name="patterns">Everything that the value is compared with.</param>
     /// <param name="apply">Inserts type arguments.</param>
     public TestedValue(IOperation value, IEnumerable<IOperation> patterns, Func<ITypeSymbol, ITypeSymbol>? apply = null)
+        : this(value.Type!, patterns, apply)
+    {
+        Possible = value.ConstantValue is { HasValue: true, Value: var known } ? At(ToNumber(known)) : All;
+    }
+
+    /// <param name="type">Of the value, which can be any.</param>
+    /// <param name="patterns">Everything that the value is compared with.</param>
+    /// <param name="apply">Inserts type arguments.</param>
+    public TestedValue(ITypeSymbol type, IEnumerable<IOperation> patterns, Func<ITypeSymbol, ITypeSymbol>? apply = null)
     {
         _apply = apply ?? (t => t);
-        _type = _apply(value.Type!);
+        _type = _apply(type);
         if (_type is INamedTypeSymbol { IsUnion: true } union)
         {
             _cases = SubsetTypes.CasesOf(union);
@@ -37,7 +46,7 @@ internal sealed class TestedValue
             All = RangeOf(_type);
         }
 
-        Possible = value.ConstantValue is { HasValue: true, Value: var known } ? At(ToNumber(known)) : All;
+        Possible = All;
     }
 
     /// <summary>The strings that the patterns name. The first one is 1, and null is 0.</summary>
@@ -82,7 +91,7 @@ internal sealed class TestedValue
     /// The variable that a pattern declares, if any, and whether it has a value if the pattern matches. Otherwise it has one if the
     /// pattern does not.
     /// </summary>
-    public static (IDeclarationPatternOperation Pattern, bool IfMatch)? VariableOf(IOperation pattern)
+    public static (IOperation Pattern, bool IfMatch)? VariableOf(IOperation pattern)
     {
         bool ifMatch = true;
         while (pattern is INegatedPatternOperation { Pattern: var negated })
@@ -91,7 +100,7 @@ internal sealed class TestedValue
             ifMatch = !ifMatch;
         }
 
-        return pattern is IDeclarationPatternOperation { DeclaredSymbol: not null } declaration ? (declaration, ifMatch) : null;
+        return PatternForms.VariableOf(pattern) is not null ? (pattern, ifMatch) : null;
     }
 
     /// <summary>A chain of <c>or</c> can be long, so this does not call itself for its left side.</summary>

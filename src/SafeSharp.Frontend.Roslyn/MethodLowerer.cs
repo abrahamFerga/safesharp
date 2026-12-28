@@ -96,6 +96,11 @@ internal sealed partial class MethodLowerer
             var type = TypeOfThis(symbols, receiver ?? method.ContainingType, symbols.Effects.IsExclusive(method) || _lendsExclusively);
             _this = new Place(NewVariable(type, MirLocalKind.Parameter, "this", isScoped: (receiver ?? method.ContainingType).IsValueType && !symbols.Effects.Lends(method))).Referent();
         }
+        else if (method.Parameters.FirstOrDefault() is { } self && SubsetTypes.IsReceiver(self))
+        {
+            var type = TypeOfThis(symbols, self.Type, symbols.Effects.IsExclusive(method) || _lendsExclusively);
+            _this = new Place(NewVariable(type, MirLocalKind.Parameter, self.Name, isScoped: false)).Referent();
+        }
     }
 
     private MirType ReturnType => _locals[0].Type;
@@ -129,9 +134,10 @@ internal sealed partial class MethodLowerer
 
     /// <param name="method">With type arguments, not type parameters.</param>
     /// <param name="lendsExclusively">For a method that lends an object: whether this version lends it exclusively.</param>
-    public static MirMethod Lower(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false)
+    /// <param name="receiver">For a method of an interface that has code: the type of <c>this</c>.</param>
+    public static MirMethod Lower(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false, ITypeSymbol? receiver = null)
     {
-        var lowerer = Start(method, symbols, sink, lendsExclusively, receiver: null);
+        var lowerer = Start(method, symbols, sink, lendsExclusively, receiver);
         var body = symbols.BodyOf(method);
         lowerer._exclusiveLentLocals = lowerer._effects.ExclusiveLentLocals(lowerer._lendsExclusively);
         int parameterCount = lowerer._locals.Count - 1;
@@ -191,7 +197,7 @@ internal sealed partial class MethodLowerer
     private static MethodLowerer Start(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively, ITypeSymbol? receiver)
     {
         var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively, receiver);
-        foreach (var parameter in method.OriginalDefinition.Parameters)
+        foreach (var parameter in method.OriginalDefinition.Parameters.Where(p => !SubsetTypes.IsReceiver(p)))
         {
             bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out;
             lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, parameter.RefKind), MirLocalKind.Parameter, isScoped);
@@ -255,6 +261,11 @@ internal sealed partial class MethodLowerer
 
     private MirType TypeOf(IOperation operation)
     {
+        if (_receiver is not null && operation is IInstanceReferenceOperation { Type.TypeKind: TypeKind.Interface })
+        {
+            return _symbols.ToMirType(_receiver);
+        }
+
         var type = ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
         return type is { IsReleased: true, IsNullable: false } && CanBeNull(operation) ? MirType.Nullable(type) : type;
     }
@@ -271,7 +282,8 @@ internal sealed partial class MethodLowerer
         IParameterReferenceOperation { Parameter.Type: var type } => IsNullable(type),
         IFieldReferenceOperation { Field.Type: var type } => IsNullable(type),
         IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsNullable(array.ElementType),
-        IPropertyReferenceOperation { Property.Type: var type } => IsNullable(type),
+        _ when PropertyUse.Of(owner) is { Property.Type: var type } => IsNullable(type),
+        IConditionalAccessOperation => true,
         IInvocationOperation { TargetMethod: var method } => PlatformMethods.Find(method) is null && IsNullable(method.ReturnType),
         IBinaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),
         IUnaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),

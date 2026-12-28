@@ -11,7 +11,7 @@ namespace SafeSharp.Frontend.Roslyn;
 internal sealed partial class MethodEffects
 {
     /// <summary>These variables and the values that their patterns look at.</summary>
-    private readonly Dictionary<ILocalSymbol, (IDeclarationPatternOperation Pattern, IOperation Tested)> _matched = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<ILocalSymbol, (IOperation Pattern, IOperation Tested)> _matched = new(SymbolEqualityComparer.Default);
 
     /// <summary>Those that own what they get because of some use, whatever the methods of the program lend.</summary>
     private readonly Dictionary<ILocalSymbol, Taking> _taking = new(SymbolEqualityComparer.Default);
@@ -205,9 +205,9 @@ internal sealed partial class MethodEffects
     /// <summary>Finds the variables, and what the uses of each say about it.</summary>
     private void FindMatched()
     {
-        foreach (var pattern in _operations.OfType<IDeclarationPatternOperation>())
+        foreach (var pattern in _operations)
         {
-            if (pattern.DeclaredSymbol is ILocalSymbol local && IsMoved(local.Type) && TestedBy(pattern) is { } tested && SubsetTypes.IsUnion(tested.Type))
+            if (PatternForms.VariableOf(pattern) is { } local && IsMoved(local.Type) && PatternForms.IsForWhole(pattern) && PatternForms.TestedBy(pattern) is { } tested)
             {
                 _matched.Add(local, (pattern, tested));
             }
@@ -247,23 +247,6 @@ internal sealed partial class MethodEffects
             }
         }
         while (isChanged);
-
-        static IOperation? TestedBy(IOperation pattern)
-        {
-            var current = pattern;
-            while (current is not null && !IsPattern(current))
-            {
-                current = current.Parent;
-            }
-
-            return current switch
-            {
-                IIsPatternOperation @is => @is.Value,
-                ISwitchOperation @switch => @switch.Value,
-                ISwitchExpressionOperation @switch => @switch.Value,
-                _ => null,
-            };
-        }
     }
 
     private IOperation RootOf(IOperation place)
@@ -347,7 +330,7 @@ internal sealed partial class MethodEffects
     /// The assignment that gives the tested place another union between the pattern and a use of its variable, in the order of the source.
     /// C# still has its copy then.
     /// </summary>
-    private Taking? FindReplacement(ILocalReferenceOperation use, IDeclarationPatternOperation pattern, IOperation tested) => _operations.OfType<ISimpleAssignmentOperation>()
+    private Taking? FindReplacement(ILocalReferenceOperation use, IOperation pattern, IOperation tested) => _operations.OfType<ISimpleAssignmentOperation>()
         .Where(a => !a.IsRef && a.Syntax.SpanStart > pattern.Syntax.SpanStart && a.Syntax.Span.End <= use.Syntax.SpanStart && AreSamePlace(a.Target, tested))
         .Select(a => (Taking?)new Taking(a.Target, Assigned))
         .FirstOrDefault();

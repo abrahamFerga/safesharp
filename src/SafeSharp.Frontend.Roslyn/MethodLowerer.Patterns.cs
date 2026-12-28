@@ -12,10 +12,16 @@ internal sealed partial class MethodLowerer
     /// Goes to the target of the first pattern that matches. All tests come before the code of any target, so nothing changes the
     /// value in between, and a string in a variable is read where it is.
     /// </summary>
-    /// <param name="ways">Patterns, or the constants of <c>case</c>.</param>
+    /// <param name="ways">Patterns, or the constants of <c>case</c>, and what follows <c>when</c>.</param>
     /// <param name="otherwise">Where to go if none matches.</param>
-    private void LowerTests(IOperation value, IReadOnlyList<(IOperation Pattern, BlockId Target)> ways, BlockId otherwise)
+    private void LowerTests(IOperation value, IReadOnlyList<(IOperation Pattern, BlockId Target, IOperation? Guard)> ways, BlockId otherwise)
     {
+        if (!TestedValue.IsSupported(value.Type) || ways.Any(w => w.Guard is not null || !PatternForms.IsSet(w.Pattern, value.Type)))
+        {
+            LowerTestsInOrder(value, ways, otherwise);
+            return;
+        }
+
         int mark = _open.Count;
         var tested = new TestedValue(value, ways.Select(w => w.Pattern), _arguments.Apply);
         Place? union = null;
@@ -42,7 +48,7 @@ internal sealed partial class MethodLowerer
         bool isRead = false;
         var rest = tested.Possible;
         var exits = new List<(BlockBuilder Block, BlockId Target, IDeclarationPatternOperation? Variable)>();
-        foreach (var (pattern, target) in ways)
+        foreach (var (pattern, target, _) in ways)
         {
             // Also if nothing is left for this pattern, for example because a type argument makes two case types the same. The code
             // of the target exists then as well, and needs its variable.
@@ -62,7 +68,7 @@ internal sealed partial class MethodLowerer
             }
             else
             {
-                isRead |= LowerTest(value, number, tested, match, block, next);
+                isRead |= LowerTest(value.Type!, SubsetTypes.IsUnion(value.Type) ? MirType.Int32 : TypeOf(value), SpanOf(value), number, tested, match, block, next);
             }
 
             _current = next;
@@ -80,7 +86,7 @@ internal sealed partial class MethodLowerer
             _current = end;
         }
 
-        exits.Add((_current, otherwise, ways is [var (single, _)] ? VariableOf(single, ifMatch: false) : null));
+        exits.Add((_current, otherwise, ways is [var (single, _, _)] ? VariableOf(single, ifMatch: false) : null));
         foreach (var (block, target, declaration) in exits)
         {
             _current = block;
@@ -116,22 +122,24 @@ internal sealed partial class MethodLowerer
         }
 
         static IDeclarationPatternOperation? VariableOf(IOperation pattern, bool ifMatch) =>
-            TestedValue.VariableOf(pattern) is var (declaration, isDeclaredIfMatch) && isDeclaredIfMatch == ifMatch ? declaration : null;
+            TestedValue.VariableOf(pattern) is var (declaration, isDeclaredIfMatch) && isDeclaredIfMatch == ifMatch ? (IDeclarationPatternOperation)declaration : null;
     }
 
     /// <summary>
-    /// Lends an object, or a struct with one, out of a union, or takes the whole union and then the value out of that, see ADR-0030. Taking
+    /// Lends the tested object, or an object or a struct with one out of a union, or takes the whole union and then the value out of that, see ADR-0030. Taking
     /// only the value would leave a union that C# does not have.
     /// </summary>
     /// <param name="value">What the pattern looks at.</param>
-    /// <param name="content">The field of the union for the case.</param>
-    private void LowerMatched(ILocalSymbol symbol, IDeclarationPatternOperation pattern, IOperation value, Place union, Place content, MirType type)
+    /// <param name="union">The place of that value: a union, or an object that is not null.</param>
+    /// <param name="content">The field of the union for the case, or the object itself.</param>
+    private void LowerMatched(ILocalSymbol symbol, IOperation pattern, IOperation value, Place union, Place content, MirType type)
     {
         var span = SpanOf(value);
+        bool isOfUnion = content != union;
         bool isKept = KeepsTypeArguments(TypeOf(content), type, pattern, "the value in the union");
         if (_effects.IsLentLocal(symbol))
         {
-            var place = !isKept ? NewTemporary(type) : type.IsOwner ? content.NonNull(isReferenced: true, isTrusted: true) : content;
+            var place = !isKept ? NewTemporary(type) : TypeOf(content) is { IsNullable: true } ? content.NonNull(isReferenced: true, isTrusted: isOfUnion) : content;
             bool isExclusive = _exclusiveLentLocals.Contains(symbol);
             if (isExclusive && isKept && !RequireWritable(place, value, $"changed through '{symbol.Name}'"))
             {
@@ -147,6 +155,15 @@ internal sealed partial class MethodLowerer
         }
 
         var whole = ToLocal(ReadPlace(union, value, _open.Count, _effects.ReasonToTake(value, SpanOf)), TypeOf(union)!);
+        if (!isOfUnion)
+        {
+            // The object itself. It was compared with null before.
+            var variable = DeclareVariable(symbol, type, MirLocalKind.User);
+            _matched.Add(symbol, variable);
+            Assign(new Place(variable), _locals[whole.Index].Type.IsNullable ? new MirRvalue.Unwrap(whole, IsTrusted: true) : new MirRvalue.Use(new MirOperand.Move(whole)), span);
+            return;
+        }
+
         var part = new Place(whole, content.Path[^1..]);
         if (!type.IsOwner)
         {
@@ -253,7 +270,7 @@ internal sealed partial class MethodLowerer
     private LocalId DeclarePatternVariable(ISymbol symbol, MirType type)
     {
         var variable = DeclareVariable(symbol, type, MirLocalKind.User, isForMethod: true);
-        _blocks[0].Statements.Insert(0, new MirStatement.Assign(new Place(variable), new MirRvalue.Use(MirOperand.DefaultOf(type))));
+        _blocks[0].Statements.Insert(0, new MirStatement.Assign(new Place(variable), new MirRvalue.Use(type == MirType.String ? new MirOperand.ConstString("") : MirOperand.DefaultOf(type))));
         return variable;
     }
 
@@ -261,9 +278,9 @@ internal sealed partial class MethodLowerer
     /// <param name="number">The number, the tag or the string itself.</param>
     /// <param name="match">Neither empty nor every value.</param>
     /// <returns>Whether a test reads the value on every way.</returns>
-    private bool LowerTest(IOperation value, MirOperand number, TestedValue tested, ValueRanges match, BlockBuilder whenTrue, BlockBuilder whenFalse)
+    private bool LowerTest(ITypeSymbol input, MirType type, SourceSpan? span, MirOperand number, TestedValue tested, ValueRanges match, BlockBuilder whenTrue, BlockBuilder whenFalse)
     {
-        bool isText = SubsetTypes.IsString(value.Type);
+        bool isText = SubsetTypes.IsString(input);
         var start = _current;
         var others = tested.All.Except(match);
         if (isText ? match.Contains(tested.Texts.Length + 1) : others.Ranges.Length < match.Ranges.Length)
@@ -292,7 +309,6 @@ internal sealed partial class MethodLowerer
         }
         else
         {
-            var type = SubsetTypes.IsUnion(value.Type) ? MirType.Int32 : TypeOf(value);
             var (least, most) = (tested.All.Ranges[0].First, tested.All.Ranges[^1].Last);
             foreach (var (first, last) in match.Ranges)
             {
@@ -329,7 +345,7 @@ internal sealed partial class MethodLowerer
         void BranchIf(MirRvalue condition)
         {
             var next = NewBlock();
-            Terminate(new MirTerminator.CondBranch(Evaluate(MirType.Bool, condition, SpanOf(value)), whenTrue.Id, next.Id));
+            Terminate(new MirTerminator.CondBranch(Evaluate(MirType.Bool, condition, span), whenTrue.Id, next.Id));
             _current = next;
         }
 
@@ -343,7 +359,7 @@ internal sealed partial class MethodLowerer
         var sections = @switch.Cases.Select(c => (Case: c, Block: NewBlock())).ToArray();
         LowerTests(
             @switch.Value,
-            [.. sections.SelectMany(s => s.Case.Clauses.Where(c => c is not IDefaultCaseClauseOperation).Select(c => (PatternOf(c), s.Block.Id)))],
+            [.. sections.SelectMany(s => s.Case.Clauses.Where(c => c is not IDefaultCaseClauseOperation).Select(c => (PatternOf(c), s.Block.Id, (c as IPatternCaseClauseOperation)?.Guard)))],
             (sections.FirstOrDefault(s => s.Case.Clauses.Any(c => c is IDefaultCaseClauseOperation)).Block ?? exit).Id);
 
         _jumpTargets.Add(new JumpTarget(exit, Continue: null, _scopes.Count));
@@ -382,7 +398,7 @@ internal sealed partial class MethodLowerer
 
         // The references that these holds are of are not used on this way, so they end before it.
         unmatched.Statements.AddRange(_open.Where(o => o.IsGuard).Reverse().Select(o => new MirStatement.StorageDead(o.Local)));
-        LowerTests(@switch.Value, [.. arms.Select(a => ((IOperation)a.Arm.Pattern, a.Block.Id))], unmatched.Id);
+        LowerTests(@switch.Value, [.. arms.Select(a => ((IOperation)a.Arm.Pattern, a.Block.Id, a.Arm.Guard))], unmatched.Id);
         foreach (var (arm, block) in arms)
         {
             _current = block;

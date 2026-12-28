@@ -144,6 +144,26 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.TypePattern,
         SyntaxKind.DeclarationPattern,
         SyntaxKind.DiscardPattern,
+        SyntaxKind.VarPattern,
+        SyntaxKind.SingleVariableDesignation,
+        SyntaxKind.RecursivePattern,
+        SyntaxKind.PropertyPatternClause,
+        SyntaxKind.Subpattern,
+        SyntaxKind.ExpressionColon,
+        SyntaxKind.ListPattern,
+        SyntaxKind.SlicePattern,
+        SyntaxKind.WhenClause,
+        SyntaxKind.IndexExpression,
+        SyntaxKind.RangeExpression,
+        SyntaxKind.CollectionExpression,
+        SyntaxKind.ExpressionElement,
+        SyntaxKind.ConditionalAccessExpression,
+        SyntaxKind.MemberBindingExpression,
+        SyntaxKind.ElementBindingExpression,
+        SyntaxKind.CoalesceAssignmentExpression,
+        SyntaxKind.GotoStatement,
+        SyntaxKind.LabeledStatement,
+        SyntaxKind.NameEquals,
         SyntaxKind.IsExpression,
         SyntaxKind.SwitchExpression,
         SyntaxKind.SwitchExpressionArm,
@@ -244,6 +264,19 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.BreakKeyword,
         SyntaxKind.ContinueKeyword,
         SyntaxKind.SwitchKeyword,
+        SyntaxKind.WhenKeyword,
+        SyntaxKind.VarKeyword,
+        SyntaxKind.DotDotToken,
+        SyntaxKind.QuestionQuestionEqualsToken,
+        SyntaxKind.GotoKeyword,
+        SyntaxKind.AbstractKeyword,
+        SyntaxKind.ParamsKeyword,
+        SyntaxKind.SingleLineRawStringLiteralToken,
+        SyntaxKind.MultiLineRawStringLiteralToken,
+        SyntaxKind.InterpolatedVerbatimStringStartToken,
+        SyntaxKind.InterpolatedSingleLineRawStringStartToken,
+        SyntaxKind.InterpolatedMultiLineRawStringStartToken,
+        SyntaxKind.InterpolatedRawStringEndToken,
         SyntaxKind.CaseKeyword,
         SyntaxKind.ReturnKeyword,
         SyntaxKind.OpenBraceToken,
@@ -303,9 +336,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private static readonly FrozenSet<SyntaxKind> StructModifiers = With(SyntaxKind.ReadOnlyKeyword);
 
-    private static readonly FrozenSet<SyntaxKind> FieldModifiers = With(SyntaxKind.ReadOnlyKeyword, SyntaxKind.ConstKeyword);
+    private static readonly FrozenSet<SyntaxKind> FieldModifiers = With(SyntaxKind.ReadOnlyKeyword, SyntaxKind.ConstKeyword, SyntaxKind.StaticKeyword);
 
     private static readonly FrozenSet<SyntaxKind> MethodModifiers = With(SyntaxKind.StaticKeyword, SyntaxKind.ReadOnlyKeyword);
+
+    private static readonly FrozenSet<SyntaxKind> InterfaceMethodModifiers = With(SyntaxKind.StaticKeyword, SyntaxKind.AbstractKeyword);
 
     private static readonly FrozenSet<SyntaxKind> LocalFunctionModifiers = new[] { SyntaxKind.StaticKeyword }.ToFrozenSet();
 
@@ -314,7 +349,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     private static readonly FrozenSet<SyntaxKind> LocalModifiers = new[] { SyntaxKind.ConstKeyword }.ToFrozenSet();
 
     private static readonly FrozenSet<SyntaxKind> ParameterModifiers =
-        new[] { SyntaxKind.RefKeyword, SyntaxKind.InKeyword, SyntaxKind.OutKeyword, SyntaxKind.ScopedKeyword }.ToFrozenSet();
+        new[] { SyntaxKind.RefKeyword, SyntaxKind.InKeyword, SyntaxKind.OutKeyword, SyntaxKind.ScopedKeyword, SyntaxKind.ThisKeyword, SyntaxKind.ParamsKeyword }.ToFrozenSet();
 
     private static FrozenSet<SyntaxKind> With(params SyntaxKind[] kinds) => Accessibility.Concat(kinds).ToFrozenSet();
 
@@ -339,7 +374,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         {
             if (!AllowedTokens.Contains(token.Kind()) && !IsOverrideOfLibrary(token))
             {
-                Unsupported(NameOf(token), token.GetLocation());
+                Unsupported($"token '{token.ValueText}'", token.GetLocation());
             }
             else if (HasEscapeE(token))
             {
@@ -347,15 +382,6 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             }
         }
     }
-
-    private static string NameOf(SyntaxToken token) => token.Kind() switch
-    {
-        SyntaxKind.SingleLineRawStringLiteralToken or SyntaxKind.MultiLineRawStringLiteralToken =>
-            "a raw string literal; write \"...\" or @\"...\"",
-        SyntaxKind.InterpolatedSingleLineRawStringStartToken or SyntaxKind.InterpolatedMultiLineRawStringStartToken or SyntaxKind.InterpolatedRawStringEndToken =>
-            "a raw interpolated string; write $\"...\"",
-        _ => $"token '{token.ValueText}'",
-    };
 
     /// <summary>
     /// The escape sequence \e of C# 13 (ADR-0020). It only spells the character U+001B, which \u001b and \x1b also give,
@@ -407,6 +433,10 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                     QueryExpressionSyntax => "a LINQ query; write a loop",
                     ClassOrStructConstraintSyntax { RawKind: (int)SyntaxKind.StructConstraint, Parent: TypeParameterConstraintClauseSyntax { Name: var parameter } } =>
                         $"C# syntax 'StructConstraint'; write 'where {parameter} : unmanaged'",
+                    SpreadElementSyntax => "'..' in a collection expression; add the elements in a loop",
+                    ExtensionBlockDeclarationSyntax => "an 'extension' block; write a static method with a 'this' parameter",
+                    PositionalPatternClauseSyntax => "a pattern with positions; use the names of the fields or properties, as in '{ X: 0 }'",
+                    GotoStatementSyntax => "'goto' to another section of a 'switch'; put the common code into a method",
                     _ => $"C# syntax '{node.Kind()}'",
                 },
                 node.GetLocation());
@@ -417,10 +447,10 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         {
             UsingDirectiveSyntax directive => VisitUsing(directive),
             ClassDeclarationSyntax type => VisitClass(type),
-            StructDeclarationSyntax type => VisitType("struct", type, type.ParameterList, StructModifiers),
-            UnionDeclarationSyntax type => VisitType("union", type, null, Accessibility),
-            EnumDeclarationSyntax type => VisitType("enum", type, null, Accessibility),
-            InterfaceDeclarationSyntax type => VisitType("interface", type, null, Accessibility),
+            StructDeclarationSyntax type => VisitType("struct", type, StructModifiers),
+            UnionDeclarationSyntax type => VisitType("union", type, Accessibility),
+            EnumDeclarationSyntax type => VisitType("enum", type, Accessibility),
+            InterfaceDeclarationSyntax type => VisitType("interface", type, Accessibility),
             AttributeListSyntax attributes => VisitAttributes(attributes),
             MethodDeclarationSyntax method => VisitMethod(method),
             LocalFunctionStatementSyntax function => CheckModifiers("local function", function.Modifiers, LocalFunctionModifiers),
@@ -439,6 +469,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             LocalDeclarationStatementSyntax local => VisitLocalDeclaration(local),
             UsingStatementSyntax @using => VisitUsing(@using),
             CommonForEachStatementSyntax loop => VisitForEach(loop),
+            BreakStatementSyntax or ContinueStatementSyntax => VisitLeaving((StatementSyntax)node),
             InterpolationSyntax interpolation => VisitInterpolation(interpolation),
             InvocationExpressionSyntax invocation => VisitInvocation(invocation),
             _ => true,
@@ -453,19 +484,30 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
     }
 
-    private bool VisitUsing(UsingDirectiveSyntax directive)
+    /// <summary>C# 15 can name the loop, see ADR-0020.</summary>
+    private bool VisitLeaving(StatementSyntax statement)
     {
-        if (directive.Alias is null && directive.StaticKeyword.IsKind(SyntaxKind.None)
-            && directive.GlobalKeyword.IsKind(SyntaxKind.None) && directive.UnsafeKeyword.IsKind(SyntaxKind.None))
+        if (!statement.DescendantTokens().Any(t => t.IsKind(SyntaxKind.IdentifierToken)))
         {
             return true;
         }
 
-        Unsupported("this form of using directive", directive.GetLocation());
+        Unsupported($"'{statement.GetFirstToken().ValueText}' with a label; use 'goto' and a label behind the loop, or at the end of its body", statement.GetLocation());
         return false;
     }
 
-    private bool VisitType(string what, BaseTypeDeclarationSyntax type, ParameterListSyntax? parameters, FrozenSet<SyntaxKind> modifiers)
+    private bool VisitUsing(UsingDirectiveSyntax directive)
+    {
+        if (directive.GlobalKeyword.IsKind(SyntaxKind.None) && directive.UnsafeKeyword.IsKind(SyntaxKind.None))
+        {
+            return true;
+        }
+
+        Unsupported("a 'using' directive that is 'global' or 'unsafe'", directive.GetLocation());
+        return false;
+    }
+
+    private bool VisitType(string what, BaseTypeDeclarationSyntax type, FrozenSet<SyntaxKind> modifiers)
     {
         if (type.Parent is BaseTypeDeclarationSyntax)
         {
@@ -475,12 +517,6 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         if (!CheckModifiers(what, type.Modifiers, modifiers))
         {
-            return false;
-        }
-
-        if (parameters is not null)
-        {
-            Unsupported("primary constructors", parameters.GetLocation());
             return false;
         }
 
@@ -526,7 +562,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitClass(ClassDeclarationSyntax type)
     {
-        if (!VisitType("class", type, type.ParameterList, ClassModifiers))
+        if (!VisitType("class", type, ClassModifiers))
         {
             return false;
         }
@@ -544,7 +580,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     private bool VisitMethod(MethodDeclarationSyntax method) => CheckModifiers(
         "method",
         method.Modifiers.Where(m => !IsOverrideOfLibrary(m)),
-        MethodModifiers);
+        method.Parent is InterfaceDeclarationSyntax ? InterfaceMethodModifiers : MethodModifiers);
 
     private bool IsOverrideOfLibrary(SyntaxToken token) =>
         token.IsKind(SyntaxKind.OverrideKeyword) && token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol && StandardLibrary.IsTextOf(symbol);
@@ -827,7 +863,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitInvocation(InvocationExpressionSyntax invocation)
     {
-        if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction } target)
+        if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction or MethodKind.ReducedExtension } symbol
+            || (symbol.MethodKind == MethodKind.ReducedExtension && !SubsetTypes.IsDeclaredHere(symbol)))
         {
             Unsupported(model.GetSymbolInfo(invocation).Symbol switch
             {
@@ -841,6 +878,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
+        var target = symbol.ReducedFrom ?? symbol;
         if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly)
             && !StandardLibrary.IsInterfaceForThreads(target.ContainingType)
             && !PlatformMethods.IsVerified(target)

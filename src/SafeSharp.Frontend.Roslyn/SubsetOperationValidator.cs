@@ -96,9 +96,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 IMethodSymbol { MethodKind: not MethodKind.UserDefinedOperator } when type.TypeKind == TypeKind.Interface => null, // An accessor counts as its property.
                 _ when type.TypeKind == TypeKind.Interface => $"member '{member.Name}' of an interface; it can only have methods",
                 IFieldSymbol { AssociatedSymbol: IPropertySymbol } => null, // Checked as a property.
+                IFieldSymbol ofParameter when SubsetTypes.IsOfParameter(ofParameter) => null, // Checked as a parameter.
                 IFieldSymbol field => RejectField(field),
                 IPropertySymbol property => RejectProperty(property),
-                IMethodSymbol { IsImplicitlyDeclared: true, MethodKind: MethodKind.Constructor, Parameters.IsEmpty: true } => null,
+                IMethodSymbol { IsImplicitlyDeclared: true, MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor, Parameters.IsEmpty: true } => null,
                 IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } method when !SubsetTypes.IsOperator(method) =>
                     "operators with this name or with operands by reference",
                 IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.Constructor or MethodKind.UserDefinedOperator or MethodKind.PropertyGet or MethodKind.PropertySet } => null,
@@ -151,19 +152,18 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         }
 
         var location = method.Locations[0];
-        bool isDeclaration = method.ContainingType.TypeKind == TypeKind.Interface;
+        bool isDeclaration = MethodEffects.IsDeclaration(method);
         if (isDeclaration && method.MethodKind != MethodKind.Ordinary)
         {
             return true; // Reported for the property.
         }
 
-        if (isDeclaration && method is not { IsAbstract: true, IsStatic: false, IsGenericMethod: false, RefKind: RefKind.None })
+        if (isDeclaration && method is not ({ IsAbstract: true } or { IsVirtual: true, IsStatic: false }) or { IsGenericMethod: true } or { RefKind: not RefKind.None } or { DeclaredAccessibility: not Accessibility.Public })
         {
-            Unsupported($"method '{method.Name}' of an interface in this form; it cannot be static or generic, have a body or return a reference", location);
+            Unsupported($"method '{method.Name}' of an interface in this form; it cannot be generic, private or return a reference, and a 'static' one must be 'abstract'", location);
         }
         else if (method is not
             {
-                IsVirtual: false,
                 IsAsync: false,
                 IsExtern: false,
                 IsPartialDefinition: false,
@@ -171,7 +171,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 RefKind: RefKind.None or RefKind.Ref or RefKind.RefReadOnly,
                 PartialDefinitionPart: null,
             }
-            || (method.IsAbstract && !isDeclaration)
+            || (method is { IsAbstract: true } or { IsVirtual: true } && !isDeclaration)
             || (method.IsOverride && !StandardLibrary.IsTextOf(method))
             || (method.MethodKind == MethodKind.Constructor && method.IsStatic)
             || (method.RefKind != RefKind.None && method.MethodKind is not (MethodKind.Ordinary or MethodKind.LocalFunction or MethodKind.PropertyGet)))
@@ -293,6 +293,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     private static string? RejectField(IFieldSymbol field)
     {
+        if (field is { IsStatic: true, IsConst: false })
+        {
+            return ConstantFields.Reject(field);
+        }
+
         if (SubsetTypes.IsResource(field.Type))
         {
             return PartOf(field);
@@ -394,6 +399,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
     {
         ILocalFunctionOperation => [], // Has code of its own.
+        IArrayElementReferenceOperation { ArrayReference: var array, Indices: [var index] } when Positions.FromEnd(index) is { } fromEnd => [array, fromEnd],
+        IImplicitIndexerReferenceOperation reference => [reference.Instance, .. Positions.NumbersOf(reference.Argument)],
         IForEachLoopOperation loop => [LoopSource.Of(loop).Collection, loop.Body],
         _ when TextOperands.Find(operation) is { } operands => operands.Where(o => !NullTest.IsNull(o)),
         IInterpolationOperation { Expression: var value } when NullTest.IsNull(value) => [],
@@ -410,6 +417,18 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private string? Reject(IOperation operation)
     {
         // For the declaration of a variable, C# sometimes does not say whether objects inside its type can be null.
+        if (operation is IConditionalAccessOperation access)
+        {
+            return RejectAccess(access);
+        }
+
+        if (operation is IInstanceReferenceOperation { Type.TypeKind: TypeKind.Interface })
+        {
+            return operation.Parent is IInvocationOperation { TargetMethod: var calledOnThis } call && call.Instance == operation && MethodEffects.IsDeclaration(calledOnThis)
+                ? null
+                : "'this' in an interface for anything but a call of one of its methods";
+        }
+
         var variable = (operation is IDeclarationExpressionOperation { Expression: var expression } ? expression : operation) as ILocalReferenceOperation;
         if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
         {
@@ -421,24 +440,31 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IReturnOperation { Kind: OperationKind.Return, ReturnedValue: { Syntax.Parent: RefExpressionSyntax } returned }:
                 return RejectBorrow(returned);
 
-            case ISwitchOperation { Value.Type: var tested } when SubsetTypes.IsOwner(tested):
-                return $"'switch' on an object of type '{ProgramSymbols.NameOf(tested!)}'; use 'if' to compare it with null";
+            case IConditionalAccessInstanceOperation { Parent: IArgumentOperation { Parameter: { } taker } } when SubsetTypes.IsOwner(operation.Type) && !SubsetTypes.IsReceiver(taker):
+                return $"a call with '?.' that takes the object itself for '{taker.Name}'; compare with null in an 'if'";
 
             case IBlockOperation or IEmptyOperation or ILocalFunctionOperation:
             case IExpressionStatementOperation
             {
                 Operation: IInvocationOperation or ISimpleAssignmentOperation or ICompoundAssignmentOperation
-                    or IIncrementOrDecrementOperation or IObjectCreationOperation,
+                    or IIncrementOrDecrementOperation or IObjectCreationOperation or IConditionalAccessOperation or ICoalesceAssignmentOperation,
             }:
             case IVariableDeclarationGroupOperation:
             case IUsingDeclarationOperation { IsAsynchronous: false } or IUsingOperation { IsAsynchronous: false, Resources: IVariableDeclarationGroupOperation }:
             case IVariableDeclarationOperation { IgnoredDimensions.IsEmpty: true, Initializer: null }:
             case IVariableInitializerOperation:
             case IReturnOperation { Kind: OperationKind.Return }:
+            case ILabeledOperation or IConditionalAccessInstanceOperation:
             case IBranchOperation { BranchKind: BranchKind.Break or BranchKind.Continue }:
-            case ISwitchOperation or ISwitchCaseOperation or IDefaultCaseClauseOperation:
+            case ISwitchCaseOperation or IDefaultCaseClauseOperation:
             case IForLoopOperation:
                 return null;
+
+            case ISwitchOperation @switch:
+                return SubsetTypes.IsFloating(@switch.Value.Type) ? null : RejectTested(@switch.Value.Type);
+
+            case IBranchOperation { BranchKind: BranchKind.GoTo } jump:
+                return RejectGoto(jump);
 
             case ISingleValueCaseClauseOperation clause:
                 return clause.Value.ConstantValue.HasValue ? null : "this form of switch case";
@@ -447,14 +473,14 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case ICaseClauseOperation { CaseKind: CaseKind.Pattern, Parent.Parent: ISwitchOperation { Value.Type: var tested } } when SubsetTypes.IsFloating(tested):
                 return "'switch' on a floating-point number; use 'if'";
 
-            case IPatternCaseClauseOperation { Guard: null, Pattern: var pattern, Parent.Parent: ISwitchOperation { Value.Type: var tested } }:
+            case IPatternCaseClauseOperation { Pattern: var pattern, Parent.Parent: ISwitchOperation { Value.Type: var tested } }:
                 return RejectTested(tested) ?? RejectVariable(pattern);
 
             case ISwitchExpressionOperation @switch:
                 return RejectTested(@switch.Value.Type) ?? RejectSwitch(@switch);
 
             case ISwitchExpressionArmOperation arm:
-                return arm.Guard is null ? RejectVariable(arm.Pattern) : "a condition of an arm";
+                return RejectVariable(arm.Pattern);
 
             case IPatternOperation pattern:
                 return RejectPattern(pattern);
@@ -478,8 +504,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IDiscardOperation:
                 return null;
 
-            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance or InstanceReferenceKind.ImplicitReceiver }:
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance or InstanceReferenceKind.ImplicitReceiver or InstanceReferenceKind.PatternInput }:
                 return null;
+
+            case IPropertySubpatternOperation part:
+                return RejectPart(part);
 
             case IDefaultValueOperation:
                 return SubsetTypes.IsCaseWithObject(operation.Type) ? $"the default value of type '{operation.Type!.ToDisplayString()}'; give it a value"
@@ -516,13 +545,25 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case IArrayElementReferenceOperation element:
                 return element is not { Indices: [var index] } ? "this form of element access"
+                    : Positions.FromEnd(index) is { } number ? IsInt(number) ? null : "this form of element access"
+                    : index is IRangeOperation ? "a range of an array, which C# copies; copy the elements in a loop"
                     : IsInt(index) ? null : $"array index of type '{index.Type?.ToDisplayString()}'";
 
             case IPropertyReferenceOperation property:
                 return RejectPropertyReference(property);
 
+            case IImplicitIndexerReferenceOperation reference:
+                return RejectImplicitIndexer(reference);
+
+            case IConversionOperation { Operand: ICollectionExpressionOperation, OperatorMethod: null } conversion when SymbolEqualityComparer.Default.Equals(conversion.Type, conversion.Operand.Type):
+                return null;
+
+            case ICollectionExpressionOperation collection:
+                return SubsetTypes.IsArray(collection.Type) || (collection.Type is INamedTypeSymbol list && !StandardLibrary.CreatorsOf(list).IsEmpty) ? null
+                    : $"a collection expression of type '{collection.Type?.ToDisplayString()}'; it can create an array or a List";
+
             case IFieldReferenceOperation field:
-                return field is { IsDeclaration: false, Instance: not null } && SubsetTypes.IsDeclaredHere(field.Field) || PlatformMethods.IsEmptyText(field.Field)
+                return field is { IsDeclaration: false } && (field.Instance is not null || ConstantFields.Reject(field.Field) is null) && SubsetTypes.IsDeclaredHere(field.Field) || PlatformMethods.IsEmptyText(field.Field)
                     ? null
                     : $"field '{field.Field.ToDisplayString()}'";
 
@@ -556,6 +597,16 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IConditionalOperation conditional:
                 return conditional.IsRef ? "conditional references" : null;
 
+            case ICoalesceOperation { Value: IConditionalAccessOperation accessed, Type: { IsValueType: true } given } when SymbolEqualityComparer.Default.Equals(ConditionalAccess.ResultOf(accessed).Type, given):
+                return null;
+
+            case ICoalesceAssignmentOperation assignment:
+                return assignment.Parent is not IExpressionStatementOperation ? "the value of '??='; use a statement of its own"
+                    : !(SubsetTypes.IsString(assignment.Type) || SubsetTypes.IsOwner(assignment.Type)) ? "'??=' for anything but a string or an object"
+                    : assignment.Target is IPropertyReferenceOperation { Property: var assigned } && SubsetTypes.BackingField(assigned.OriginalDefinition) is null ? "'??=' for a property with code or an indexer; use 'if'"
+                    : assignment.Target is IImplicitIndexerReferenceOperation ? "'??=' for an indexer; use 'if'"
+                    : RejectReceiver(assignment.Target);
+
             case ICoalesceOperation coalesce:
                 return SubsetTypes.IsString(coalesce.Value.Type) && SubsetTypes.IsString(coalesce.Type) && coalesce.ValueConversion.IsIdentity
                     ? null
@@ -574,7 +625,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return RejectTested(@is.Value.Type) ?? RejectVariable(@is.Pattern);
 
             case IIsTypeOperation { ValueOperand.Type: var tested, IsNegated: false }:
-                return SubsetTypes.IsUnion(tested) ? null : "'is' with a type for anything but a union";
+                return SubsetTypes.IsUnion(tested) || (SubsetTypes.IsOwner(tested) && tested is not ITypeParameterSymbol && SymbolEqualityComparer.Default.Equals(tested, ((IIsTypeOperation)operation).TypeOperand)) ? null
+                    : "'is' with a type for anything but a union, or an object of exactly this type";
 
             case IBinaryOperation binary:
                 return RejectBinary(binary);
@@ -615,6 +667,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 when StandardLibrary.IsAppendOfParts(appending):
                 return TextOperands.PartsOf(parts).FirstOrDefault(p => !IsText(p)) is { } wrong ? $"a value of type '{wrong.Type?.ToDisplayString()}' in an interpolated string" : null;
 
+            case IArgumentOperation { ArgumentKind: ArgumentKind.ParamArray, Parameter: { } expanded }:
+                return RejectParameter(expanded);
+
             case IArgumentOperation argument:
                 return argument is { ArgumentKind: ArgumentKind.Explicit or ArgumentKind.DefaultValue, Parameter: { } parameterSymbol }
                     && argument.InConversion.IsIdentity
@@ -639,8 +694,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         }
     }
 
-    private static string? RejectTested(ITypeSymbol? type) => TestedValue.IsSupported(type) ? null
-        : $"a pattern for a value of type '{type?.ToDisplayString()}'; it must be an integer, char, bool, enum, string or union";
+    private static string? RejectTested(ITypeSymbol? type) => SubsetTypes.IsResource(type) ? $"a pattern for a value of type '{type!.ToDisplayString()}'; use 'if' to compare it with null"
+        : TestedValue.IsSupported(type) || (SubsetTypes.IsOwner(type) && type is not ITypeParameterSymbol) || SubsetTypes.IsStruct(type) || SubsetTypes.IsMovedStruct(type) ? null
+        : $"a pattern for a value of type '{type?.ToDisplayString()}'; it must be an integer, char, bool, enum, string, struct, object, array or union";
 
     /// <summary>The type of the tested value is already checked.</summary>
     private static string? RejectPattern(IPatternOperation pattern) => pattern switch
@@ -651,14 +707,35 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             : SymbolEqualityComparer.Default.Equals(pattern.InputType, pattern.NarrowedType) ? null
             : "this form of pattern",
         ITypePatternOperation { MatchedType: var type } => RejectCase(pattern, type),
+        IDeclarationPatternOperation { MatchesNull: true, DeclaredSymbol: null or ILocalSymbol } => null,
         IDeclarationPatternOperation { MatchedType: { } type, MatchesNull: false, DeclaredSymbol: null or ILocalSymbol } => RejectCase(pattern, type),
+        IRecursivePatternOperation { DeconstructSymbol: not null } or IRecursivePatternOperation { DeconstructionSubpatterns.IsEmpty: false } => "a pattern with positions; use the names of the fields or properties",
+        IRecursivePatternOperation { MatchedType: { } type, DeclaredSymbol: null or ILocalSymbol } => RejectCase(pattern, type),
+        IListPatternOperation { DeclaredSymbol: null } when SubsetTypes.IsArray(pattern.InputType) || SubsetTypes.IsString(pattern.InputType) => null,
+        IListPatternOperation => "a list pattern for anything but an array or a string, or with a variable",
+        ISlicePatternOperation { Pattern: null } => null,
+        ISlicePatternOperation => "a pattern after '..'",
         _ => "this form of pattern",
     };
 
     private static string? RejectCase(IPatternOperation pattern, ITypeSymbol type) =>
         WholeOf(pattern).InputType is INamedTypeSymbol union && SubsetTypes.IsUnion(union) && union.UnionCaseTypes.Contains(type, SymbolEqualityComparer.Default)
             ? null
-            : "a type as a pattern for anything but a case of a union";
+            : WholeOf(pattern).InputType is INamedTypeSymbol { IsUnion: true } ? "a pattern for a union without one of its case types"
+            : SymbolEqualityComparer.Default.Equals(WholeOf(pattern).InputType, type) ? null
+            : "a type as a pattern for anything but a case of a union, or the type that the value has anyway";
+
+    private string? RejectPart(IPropertySubpatternOperation part) => part.Member switch
+    {
+        _ when SubsetTypes.IsFloating(part.Pattern.InputType) => "a pattern for a floating-point number; use 'when' or 'if'",
+        IFieldReferenceOperation => RejectTested(part.Pattern.InputType),
+        IPropertyReferenceOperation { Property: { RefKind: RefKind.None, IsStatic: false } property } =>
+            !PatternForms.OnlyCalculates(property, compilation) ? $"the property '{property.Name}' in a pattern, because its code does more than calculate a value; use 'when' or 'if'"
+            : SubsetTypes.IsDeclaredHere(property) && SubsetTypes.BackingField(property) is null && (!SubsetTypes.IsCopy(property.Type) || SubsetTypes.IsString(property.Type))
+                ? $"the property '{property.Name}' of type '{property.Type.ToDisplayString()}' with a body in a pattern; use 'when' or 'if'"
+            : RejectTested(part.Pattern.InputType),
+        _ => "this form of pattern",
+    };
 
     /// <summary>Its input is the tested value. That of a part can be narrowed, for example from a union to a case type behind <c>and</c>.</summary>
     private static IPatternOperation WholeOf(IPatternOperation pattern)
@@ -671,10 +748,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         return pattern;
     }
 
-    /// <summary>It must be clear on which way out of the test a variable has a value.</summary>
+    /// <summary>
+    /// A variable for a value has a copy. One for an object lends or takes it, so it must be clear on which way out of the test it does.
+    /// </summary>
     private static string? RejectVariable(IPatternOperation pattern) =>
-        pattern.DescendantsAndSelf().OfType<IDeclarationPatternOperation>().Any(d => d.DeclaredSymbol is not null) && TestedValue.VariableOf(pattern) is null
-            ? "a variable in a part of a pattern"
+        pattern.DescendantsAndSelf().FirstOrDefault(p => PatternForms.VariableOf(p) is { } local && !SubsetTypes.IsCopy(local.Type) && !PatternForms.IsForWhole(p)) is { } part
+            ? $"the variable '{PatternForms.VariableOf(part)!.Name}' for an object in a part of a pattern; use the part itself, or a pattern of its own for it"
             : null;
 
     private string? RejectSwitch(ISwitchExpressionOperation @switch)
@@ -684,13 +763,30 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return $"a 'switch' expression that gives a value of type '{@switch.Type?.ToDisplayString()}'; use 'if' or a 'switch' statement";
         }
 
-        if (@switch.Arms.Any(a => a.Guard is not null || a.Pattern.DescendantsAndSelf().OfType<IPatternOperation>().Any(p => RejectPattern(p) is not null)))
+        if (@switch.Arms.Any(a => a.Pattern.DescendantsAndSelf().OfType<IPatternOperation>().Any(p => RejectPattern(p) is not null)))
         {
             return null; // Reported for the arm.
         }
 
-        var tested = new TestedValue(@switch.Value, @switch.Arms.Select(a => a.Pattern));
-        var rest = @switch.Arms.Aggregate(tested.Possible, (rest, arm) => rest.Except(tested.Match(arm.Pattern)));
+        if (!TestedValue.IsSupported(@switch.Value.Type))
+        {
+            if (!@switch.Arms.Any(a => a.Guard is null && PatternForms.IsAlways(a.Pattern)))
+            {
+                sink.Error(DiagnosticCodes.IncompleteSwitch, "this 'switch' expression does not cover every value; add an arm with '_'", ((SwitchExpressionSyntax)@switch.Syntax).SwitchKeyword.GetLocation());
+            }
+
+            return null;
+        }
+
+        if (@switch.Arms.Any(a => a.Guard is null && PatternForms.IsAlways(a.Pattern)))
+        {
+            return null;
+        }
+
+        // What looks into the value or has a condition can fail for every value.
+        var sure = @switch.Arms.Where(a => a.Guard is null && PatternForms.IsSet(a.Pattern, @switch.Value.Type)).ToArray();
+        var tested = new TestedValue(@switch.Value, sure.Select(a => a.Pattern));
+        var rest = sure.Aggregate(tested.Possible, (rest, arm) => rest.Except(tested.Match(arm.Pattern)));
         string? missing = null;
         if (@switch.Value.Type is INamedTypeSymbol { IsUnion: true } union)
         {
@@ -744,11 +840,17 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 : "assignment of a reference to anything other than a part of what the same variable refers to";
         }
 
-        return assignment.Parent is IExpressionStatementOperation or IObjectOrCollectionInitializerOperation ? null
+        return RejectReceiver(assignment.Target) is { } reason ? reason
+            : assignment.Parent is IExpressionStatementOperation or IObjectOrCollectionInitializerOperation ? null
             : SubsetTypes.IsOwner(assignment.Type) ? "use of an owner assignment as a value"
             : SubsetTypes.IsMovedStruct(assignment.Type) ? $"the assignment of a '{assignment.Type!.Name}' as a value, because C# would copy the object in it; use a statement for each assignment"
             : null;
     }
+
+    /// <summary>An extension method borrows its object, so it can give the parameter no other one.</summary>
+    private static string? RejectReceiver(IOperation place) => place is IParameterReferenceOperation { Parameter: var parameter } && SubsetTypes.IsReceiver(parameter)
+        ? $"a change of '{parameter.Name}' itself, which an extension method only borrows; use a variable of its own"
+        : null;
 
     private static ISymbol? Variable(IOperation operation) => operation switch
     {
@@ -766,6 +868,78 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
         return place;
     }
+
+    private static string? RejectImplicitIndexer(IImplicitIndexerReferenceOperation reference)
+    {
+        bool isOfText = SubsetTypes.IsString(reference.Instance.Type);
+        bool isKnown = reference switch
+        {
+            { IndexerSymbol: IMethodSymbol, Argument: IRangeOperation range } => isOfText && range is { IsLifted: false },
+            { IndexerSymbol: IPropertySymbol indexer, LengthSymbol: IPropertySymbol length } => Positions.FromEnd(reference.Argument) is not null
+                && (isOfText || (IsKnown(indexer) && IsKnown(length))),
+            _ => false,
+        };
+        return isKnown && Positions.NumbersOf(reference.Argument).All(IsInt) ? null
+            : "a position or range that is not written in place, or of something that has none";
+
+        static bool IsKnown(IPropertySymbol property) => SubsetTypes.IsDeclaredHere(property) || StandardLibrary.FindProperty(property) is not null;
+    }
+
+    /// <summary>
+    /// The value of <c>?.</c> can be null. For a number that is another type, which belongs to a <c>??</c>. An object that stays where it is
+    /// would be lent only on one way.
+    /// </summary>
+    private static string? RejectAccess(IConditionalAccessOperation access)
+    {
+        var tested = access.Operation.Type;
+        if (!SubsetTypes.IsString(tested) && (!SubsetTypes.IsOwner(tested) || tested is ITypeParameterSymbol))
+        {
+            return $"'?.' for a value of type '{tested?.ToDisplayString()}'";
+        }
+
+        var result = ConditionalAccess.ResultOf(access);
+        if (result is IAssignmentOperation)
+        {
+            return "an assignment behind '?.'; use 'if'"; // C# 14, see ADR-0020.
+        }
+
+        var user = ConditionalAccess.WholeOf(access).Parent;
+        return user is IExpressionStatementOperation || SubsetTypes.IsString(result.Type) ? null
+            : SubsetTypes.IsOwner(result.Type) ? result is IInvocationOperation { TargetMethod.RefKind: RefKind.None } ? null : "'?.' for an object that stays in its place; compare with null in an 'if'"
+            : user is ICoalesceOperation { Type: var type } && SymbolEqualityComparer.Default.Equals(type, result.Type) ? null
+            : $"'?.' that gives '{result.Type?.ToDisplayString()}?'; write '??' and a value for null after it, or compare with null in an 'if'";
+    }
+
+    /// <summary>Only forwards and out of blocks, so that no loop arises that is not written as one.</summary>
+    private static string? RejectGoto(IBranchOperation jump)
+    {
+        for (IOperation? around = jump; around is not null; around = around.Parent)
+        {
+            if (around is ILabeledOperation inside && SymbolEqualityComparer.Default.Equals(inside.Label, jump.Target))
+            {
+                return Backwards;
+            }
+
+            if (around.Parent?.ChildOperations.OfType<ILabeledOperation>().FirstOrDefault(l => Find(l) is not null) is { } labeled)
+            {
+                return labeled.Syntax.SpanStart > jump.Syntax.SpanStart ? null : Backwards;
+            }
+        }
+
+        return "'goto' into another block";
+
+        ILabeledOperation? Find(ILabeledOperation? labeled)
+        {
+            while (labeled is not null && !SymbolEqualityComparer.Default.Equals(labeled.Label, jump.Target))
+            {
+                labeled = labeled.Operation as ILabeledOperation;
+            }
+
+            return labeled;
+        }
+    }
+
+    private const string Backwards = "'goto' backwards; use a loop";
 
     private static string? RejectPropertyReference(IPropertyReferenceOperation reference)
     {
@@ -886,8 +1060,15 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
-        bool isOfInterface = SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol;
-        bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
+        bool isOfType = invocation is { Instance: null, ConstrainedToType: ITypeParameterSymbol }; // T.Method()
+        bool isOfInterface = SubsetTypes.IsInterface(method.ContainingType)
+            && (isOfType || invocation.Instance is { Type: ITypeParameterSymbol } or IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance });
+        if (invocation.Arguments.FirstOrDefault(a => SubsetTypes.IsReceiver(a.Parameter)) is { } receiver && invocation.Arguments[0] != receiver)
+        {
+            return $"an argument before '{receiver.Parameter!.Name}', the object that the extension method '{method.Name}' is called on; write that first";
+        }
+
+        bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && (invocation.ConstrainedToType is null || (isOfType && isOfInterface))
             && method.MethodKind is MethodKind.Ordinary or MethodKind.LocalFunction
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || isOfInterface || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
@@ -925,8 +1106,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
         if ((node as ArgumentSyntax ?? node.Parent as ArgumentSyntax) is not { } syntax)
         {
-            // The value of a property setter.
-            return parameter.RefKind == RefKind.None ? null : $"this argument for parameter '{parameter.Name}'";
+            // The value of a property setter, or what an extension method is called on, which C# borrows without a keyword.
+            return parameter.RefKind == RefKind.None ? null
+                : parameter is { Ordinal: 0, ContainingSymbol: IMethodSymbol { IsExtensionMethod: true } } ? (parameter.RefKind == RefKind.In && SubsetTypes.IsCopy(parameter.Type) ? null : RejectBorrow(argument.Value))
+                : $"this argument for parameter '{parameter.Name}'";
         }
 
         return (parameter.RefKind, syntax.RefKindKeyword.Kind()) switch
@@ -947,6 +1130,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>The place itself is validated like every other operation.</summary>
     private static string? RejectBorrow(IOperation? place) => place switch
     {
+        _ when place is { Parent: not IArgumentOperation { Parameter.RefKind: RefKind.In } } && RejectReceiver(place) is { } reason => reason,
         ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation => null,
         IInvocationOperation { TargetMethod.RefKind: not RefKind.None } or IPropertyReferenceOperation { Property.RefKind: not RefKind.None } => null,
         _ => "borrowing anything other than a local, parameter, field, element or a reference that a method returns",
@@ -985,7 +1169,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             ? $"parameter '{parameter.Name}' without 'in' or 'ref', because {ResourceReason}" :
         parameter is { RefKind: RefKind.Out, Type: var type } && SubsetTypes.IsOwner(type) && !SubsetTypes.IsNullableOwner(type)
             ? $"an 'out' parameter of type '{type.ToDisplayString()}'; an object needs a type with '?' there, because the variable of the caller has none before the call" :
-        parameter is { IsParams: false }
+        SubsetTypes.IsReceiver(parameter) && SubsetTypes.CanBeNull(parameter.Type)
+            ? $"an extension method of '{parameter.Type.ToDisplayString()}', which can be null; use an ordinary method with an 'in' parameter" :
+        (!parameter.IsParams || (SubsetTypes.IsArray(parameter.Type) && parameter.RefKind == RefKind.None))
             && IsVariable(parameter.Type, parameter.RefKind, parameter.ScopedKind)
                 ? null
                 : $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}' in this form";

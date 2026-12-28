@@ -25,7 +25,6 @@ public class SubsetOperationValidatorTests
     [InlineData("return ByIn((1));", "an argument for an 'in' parameter without 'in'")]
     [InlineData("int x = 1; return ByIn(x);", "an argument for an 'in' parameter without 'in'")]
     [InlineData("int x = 1; return ByIn(ref x);", "a 'ref' argument for an 'in' parameter")]
-    [InlineData("int F() { return 1; } return F();", "operation 'LocalFunction'")]
     [InlineData("return 1; object o = 1;", "local 'o' of type 'object'")]
     [InlineData("decimal x = 1; return 0;", "conversion from 'int' to 'decimal'|type 'decimal'|constant")]
     [InlineData("var x = (1, 2); return x.Item1;", "type '(int, int)'|local 'x' of type '(int, int)'")]
@@ -41,19 +40,15 @@ public class SubsetOperationValidatorTests
     [InlineData("int x = 4; checked { x++; } return x;", "increment or decrement in this form")]
     [InlineData("int x = 4; checked { x += 2; } return x;", "compound assignment 'Add' in this form")]
     [InlineData("long x = 4; return checked((int)x);", "conversion from 'long' to 'int'")]
-    [InlineData("int x = 4; switch (x) { case 4 when x > 1: return 1; default: return 0; }", "operation 'CaseClause'")]
-    [InlineData("int x = 4; return x switch { 4 when x > 1 => 2, _ => 3 };", "a condition of an arm")]
-    [InlineData("int x = 4; return x is var y ? y : 0;", "this form of pattern")]
-    [InlineData("int x = 4; return x is { } y ? y : 0;", "this form of pattern")]
-    [InlineData("var x = new int[1]; return x is [1] ? 1 : 0;", "a pattern for a value of type 'int[]'")]
+    [InlineData("var x = new System.Collections.Generic.List<int>(); return x is [1] ? 1 : 0;", "a list pattern for anything but an array or a string")]
+    [InlineData("int? x = null; return x?.GetHashCode() ?? 0;", "local 'x' of type 'int?'")]
+    [InlineData("string? x = null; string y = x ??= \"a\"; return 0;", "the value of '??='")]
     [InlineData("int x = 4, y = 5; ref int z = ref (x > 1 ? ref x : ref y); return z;", "borrowing anything other than a local, parameter, field, element or a reference that a method returns")]
     [InlineData("foreach (int x in System.Linq.Enumerable.Range(1, 2)) { } return 0;", "type 'System.Collections.Generic.IEnumerable<int>'|foreach over")]
     [InlineData("foreach (long x in new int[1]) { } return 0;", "a foreach variable of type 'long' for elements of type 'int'")]
     [InlineData("foreach (ref int x in new int[1].AsSpan()) { } return 0;", "foreach over|type 'System.Span<int>'")]
-    [InlineData("return Managed<int>(1) + Expanded(1, 2);", "implicit, converted or expanded arguments")]
     [InlineData("Show(1); return 0;", "conversion from 'int' to 'object'|parameter 'x' of type 'object'|type 'object'")]
-    [InlineData("goto end; end: return 0;", "operation 'Branch'|operation 'Labeled'")]
-    [InlineData("int x = 1; { int F() { return 1; } return F(); }", "operation 'LocalFunction'")]
+    [InlineData("int x = 0; again: x++; if (x < 3) goto again; return x;", "'goto' backwards; use a loop")]
     [InlineData("System.Func<int> f = () => 1; return f();", "local 'f' of type 'System.Func<int>'")]
     public void Rejects_operations(string body, string expectedReasons)
     {
@@ -66,7 +61,7 @@ public class SubsetOperationValidatorTests
     [InlineData("static int F(nint x) { return 0; }", "parameter 'x' of type 'nint'")]
     [InlineData("static int F(dynamic x) { return 0; }", "parameter 'x' of type 'dynamic'")]
     [InlineData("static int F(ref readonly int x) { return 0; }", "parameter 'x' of type 'int' in this form")]
-    [InlineData("static int F(params int[] x) { return 0; }", "parameter 'x' of type 'params int[]'|parameter 'x' of type 'int[]'")]
+    [InlineData("static int F(params System.Collections.Generic.List<int> x) { return 0; }", "parameter 'x' of type")]
     [InlineData("static nuint F() { while (true) { } }", "return type 'nuint'")]
     [InlineData("static int F(__arglist) { return 0; }", "this form of method 'F'")]
     [InlineData("static int F<T>() where T : class { return 0; }", "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program")]
@@ -113,14 +108,14 @@ public class SubsetOperationValidatorTests
     [InlineData("ClassGeneric", "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program")]
     [InlineData("StructGeneric", "type parameter 'T' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program")]
     [InlineData("WithFinalizer", "member 'Finalize' of type 'WithFinalizer'")]
-    [InlineData("WithStaticConstructor", "member '.cctor' of type 'WithStaticConstructor'", "field 'Value' of type 'int' in this form")]
+    [InlineData("WithStaticConstructor", "field 'Value' that is 'static' and can change; pass the value to the methods that need it, or put it into a 'Locked<T>' for several threads", "member '.cctor' of type 'WithStaticConstructor'")]
     [InlineData("WithEvent", "member 'Happened' of type 'WithEvent'")]
     [InlineData("WithNested", "member 'Inner' of type 'WithNested'")]
     [InlineData("WithRequired", "field 'Value' of type 'int' in this form")]
     [InlineData("ManagedStruct", "this form of type 'ManagedStruct'")]
     [InlineData("RefStruct", "this form of type 'RefStruct'")]
     [InlineData("RecordStruct", "this form of type 'RecordStruct'")]
-    [InlineData("Fields", "field 'Static' of type 'int' in this form", "field 'Volatile' of type 'int' in this form")]
+    [InlineData("Fields", "field 'Static' that is 'static' and can change; pass the value to the methods that need it, or put it into a 'Locked<T>' for several threads", "field 'Volatile' of type 'int' in this form")]
     public void Rejects_classes(string name, params string[] expected)
     {
         string[] messages = [.. ValidateClass(name).Order(StringComparer.Ordinal)];
@@ -171,14 +166,14 @@ public class SubsetOperationValidatorTests
     }
 
     [Theory]
-    [InlineData("int[] a = [1]; return 0;", "operation 'CollectionExpression'|conversion")]
+    [InlineData("System.Collections.Generic.HashSet<int> a = [1]; return 0;", "a collection expression of type 'System.Collections.Generic.HashSet<int>'")]
     [InlineData("var a = new Box[1]; return 0;", "local 'a' of type 'Box[]?' in this form")]
     [InlineData("var a = new int[1][]; return 0;", "local 'a' of type 'int[][]?' in this form")]
     [InlineData("var a = new int[1, 1]; return 0;", "local 'a' of type 'int[*,*]?' in this form")]
     [InlineData("return new int[1, 2].Length;", "type 'int[*,*]'")]
     [InlineData("var a = new int[1L]; return 0;", "array length of type 'long'")]
     [InlineData("var a = new int[1]; return a[0L];", "array index of type 'long'")]
-    [InlineData("var a = new int[1]; return a[^1];", "element|index|operation")]
+    [InlineData("var a = new int[1]; return a[..1].Length;", "a range of an array, which C# copies")]
     [InlineData("return SharedArray[0];", "field 'Program.SharedArray'")]
     [InlineData("SharedArray = new int[1]; return 0;", "field 'Program.SharedArray'")]
     [InlineData("var a = new int[1]; return a.Rank;", "property 'System.Array.Rank'")]
@@ -381,9 +376,7 @@ public class SubsetOperationValidatorTests
                 static int ByOut(out int x) { x = 1; return x; }
                 static ref int Plain2() { while (true) { } }
                 static int Generic<T>(int x) where T : unmanaged { return x; }
-                static int Managed<T>(int x) where T : struct { return x; }
                 static void Show(object x) { }
-                static int Expanded(params int[] x) { return 0; }
                 static int Main() { {{body}} }
             }
             """;

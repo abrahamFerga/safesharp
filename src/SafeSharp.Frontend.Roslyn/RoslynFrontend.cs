@@ -332,7 +332,7 @@ public static class RoslynFrontend
                 bool isComplete = symbols.IsWithinLimits(() => methods.Add(StandardLibrary.IsForThreads(method) && use == InstanceUse.Native ? MethodLowerer.LowerForThreads(method, symbols, own)
                     : use == InstanceUse.Signature
                     ? MethodLowerer.Declare(method, symbols, own, lendsExclusively, receiver)
-                    : MethodLowerer.Lower(method, symbols, own, lendsExclusively)));
+                    : MethodLowerer.Lower(method, symbols, own, lendsExclusively, receiver)));
                 found.AddRange(own.ToSorted().Select(d => d with { Method = id }));
                 if (!isComplete)
                 {
@@ -367,7 +367,11 @@ public static class RoslynFrontend
             {
                 if (group.Key)
                 {
-                    known.Add((diagnostic.Code, diagnostic.Span));
+                    if (!known.Add((diagnostic.Code, diagnostic.Span)) && MethodEffects.IsDeclaration(MethodOf(diagnostic)))
+                    {
+                        continue; // Found for each type that uses the code of the interface.
+                    }
+
                     invalid.Add(MethodOf(diagnostic).OriginalDefinition);
                     sink.Add(diagnostic with { Method = null });
                 }

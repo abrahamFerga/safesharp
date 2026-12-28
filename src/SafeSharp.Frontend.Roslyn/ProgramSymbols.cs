@@ -48,6 +48,7 @@ internal sealed class ProgramSymbols
 
     private readonly Compilation _compilation;
     private readonly Dictionary<ISymbol, MethodBody> _bodies;
+    private readonly CapturedParameters _captured;
     private readonly Dictionary<ITypeSymbol, ClassId> _classIds = new(InstanceComparer.Instance);
     private readonly List<MirClass> _classes = [];
 
@@ -72,7 +73,7 @@ internal sealed class ProgramSymbols
     private readonly List<MethodInstance> _methods = [];
 
     /// <summary>The methods of interfaces, by the type parameter or the type for values on which they are called.</summary>
-    private readonly Dictionary<ITypeSymbol, Dictionary<IMethodSymbol, MethodId>> _declarations = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<ITypeSymbol, Dictionary<IMethodSymbol, MethodId>> _declarations = new(InstanceComparer.Instance);
 
     /// <summary>The generic methods of which something uses the version that lends exclusively.</summary>
     private readonly HashSet<IMethodSymbol> _lentExclusively = new(SymbolEqualityComparer.Default);
@@ -83,6 +84,7 @@ internal sealed class ProgramSymbols
     {
         _compilation = compilation;
         _bodies = bodies.ToDictionary(b => (ISymbol)b.Symbol, SymbolEqualityComparer.Default);
+        _captured = new CapturedParameters(bodies);
         Effects = new ProgramEffects(compilation, bodies);
         IsWithinLimits(() =>
         {
@@ -179,6 +181,15 @@ internal sealed class ProgramSymbols
     public static FieldId GetField(IFieldSymbol field) =>
         new(SubsetTypes.InstanceFields(field.ContainingType.OriginalDefinition).TakeWhile(f => !SymbolEqualityComparer.Default.Equals(f, field.OriginalDefinition)).Count());
 
+    /// <inheritdoc cref="CapturedParameters.Of"/>
+    /// <param name="type">With type arguments, which the parameters then have as well.</param>
+    public IEnumerable<IParameterSymbol> KeptBy(INamedTypeSymbol type) => _captured.Of(type) is not [{ ContainingSymbol: IMethodSymbol constructor }, ..] kept ? []
+        : MemberOf(type, constructor).Parameters is var parameters ? kept.Select(p => parameters[p.Ordinal]) : [];
+
+    /// <summary>The field in which a class keeps a parameter of its primary constructor.</summary>
+    public FieldId GetField(IParameterSymbol parameter) =>
+        new(SubsetTypes.InstanceFields(parameter.ContainingType.OriginalDefinition).Count() + _captured.Of(parameter.ContainingType).IndexOf(parameter.OriginalDefinition, 0, SymbolEqualityComparer.Default));
+
     /// <param name="method">With type arguments, not type parameters.</param>
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller wants to change it.</param>
     public MethodId GetMethod(IMethodSymbol method, bool lendsExclusively = false)
@@ -221,18 +232,23 @@ internal sealed class ProgramSymbols
     /// <param name="receiver">The type of the object or struct.</param>
     public static IMethodSymbol FindImplementation(IMethodSymbol method, ITypeSymbol receiver)
     {
-        if (receiver is ITypeParameterSymbol || StandardLibrary.IsAnyValue(receiver))
+        if (receiver is ITypeParameterSymbol { } or { TypeKind: TypeKind.Interface } || StandardLibrary.IsAnyValue(receiver))
         {
             return method;
         }
 
         var found = receiver.FindImplementationForInterfaceMember(method) as IMethodSymbol
             ?? throw new InvalidOperationException($"'{receiver}' does not implement '{method}'.");
-        return MemberOf((INamedTypeSymbol)receiver, found);
+        return MethodEffects.IsDeclaration(found) ? method : MemberOf((INamedTypeSymbol)receiver, found);
     }
 
-    /// <summary>The method of an interface for one type of <c>this</c>. It has no code, and no native program calls it.</summary>
-    /// <param name="receiver">A type parameter that stands for itself, or the type that stands for the ones for values.</param>
+    /// <summary>
+    /// The method of an interface for one type of <c>this</c>. For a type that has no method of its own, it is the code in the interface, see
+    /// ADR-0047. Otherwise it has no code, and no native program calls it.
+    /// </summary>
+    /// <param name="receiver">
+    /// The type, a type parameter that stands for itself, the type that stands for the ones for values, or the interface for its own code.
+    /// </param>
     public MethodId GetDeclaration(IMethodSymbol method, ITypeSymbol receiver)
     {
         if (!_declarations.TryGetValue(receiver, out var ids))
@@ -244,7 +260,12 @@ internal sealed class ProgramSymbols
         {
             id = new MethodId(_methods.Count);
             ids.Add(method, id);
-            _methods.Add(new MethodInstance(method, LendsExclusively: false, InstanceUse.Signature, receiver));
+            bool hasCode = !method.IsAbstract && receiver is not ITypeParameterSymbol && !StandardLibrary.IsAnyValue(receiver);
+            _methods.Add(new MethodInstance(
+                method,
+                LendsExclusively: false,
+                !hasCode ? InstanceUse.Signature : _native is null ? InstanceUse.Native : receiver.TypeKind == TypeKind.Interface ? InstanceUse.Checked : InstanceUse.Signature,
+                receiver));
         }
 
         return id;
@@ -271,6 +292,12 @@ internal sealed class ProgramSymbols
             {
                 GetMethod(method, lendsExclusively: true);
             }
+        }
+
+        foreach (var definition in _bodies.Values.Where(b => b.Body is not null && MethodEffects.IsDeclaration(b.Symbol)).Select(b => b.Symbol).OrderBy(m => m.Locations[0].SourceSpan.Start))
+        {
+            var method = WithItself(definition);
+            GetDeclaration(method, method.ContainingType);
         }
     }
 
@@ -362,7 +389,7 @@ internal sealed class ProgramSymbols
         {
             MirTypeKind.Nullable => IsParameter(b.Element!),
             MirTypeKind.Array => false,
-            _ => b.IsOwner && _classTypes[b.Class.Index] is ITypeParameterSymbol,
+            _ => b.IsOwner && _classTypes[b.Class.Index] is ITypeParameterSymbol or { TypeKind: TypeKind.Interface },
         };
 
         bool AreSame(ITypeSymbol a, ITypeSymbol b) => (a, b) switch
@@ -394,6 +421,8 @@ internal sealed class ProgramSymbols
                 return ToMirType(underlying);
             case ITypeParameterSymbol parameter when SubsetTypes.IsOwnerParameter(parameter):
                 return MirType.Owner(GetClassOf(parameter));
+            case { TypeKind: TypeKind.Interface }:
+                return MirType.Owner(GetClassOf(type)); // 'this' in the code of the interface, which is only checked.
         }
 
         return type.SpecialType switch
@@ -434,15 +463,15 @@ internal sealed class ProgramSymbols
         ? StandardLibrary.Instance.Bodies.FirstOrDefault(b => SymbolEqualityComparer.Default.Equals(b.Symbol, method.OriginalDefinition))
         : _bodies.GetValueOrDefault(method.OriginalDefinition);
 
-    /// <summary>A class without members, for a type parameter that stands for itself.</summary>
-    private ClassId GetClassOf(ITypeParameterSymbol parameter)
+    /// <summary>A class without members, for a type parameter that stands for itself, or for whatever implements an interface.</summary>
+    private ClassId GetClassOf(ITypeSymbol parameter)
     {
         if (!_classIds.TryGetValue(parameter, out var id))
         {
             id = new ClassId(_classes.Count);
             _classIds.Add(parameter, id);
             _classTypes.Add(parameter);
-            _classes.Add(new MirClass(id, $"{parameter.Name} of {NameOf(parameter.ContainingSymbol)}", [], TypeParameter: parameter.Name));
+            _classes.Add(new MirClass(id, parameter is ITypeParameterSymbol ? $"{parameter.Name} of {NameOf(parameter.ContainingSymbol)}" : $"object of {ProgramSymbols.NameOf(parameter)}", [], TypeParameter: parameter.Name));
         }
 
         return id;
@@ -472,7 +501,7 @@ internal sealed class ProgramSymbols
         _incomplete++;
         MirField[] fields = type.IsUnion
             ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select(c => new MirField(c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), ToCaseType(c)))] // See ADR-0039. Two can have one name, which is only for messages.
-            : [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(NameOfField(f), ToMirType(f.Type)))];
+            : [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(NameOfField(f), ToMirType(f.Type))), .. KeptBy(type).Select(p => new MirField(p.Name, ToMirType(p.Type)))];
         _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
 
         // The property of a case with an object stands for its field, so messages call it like the property.

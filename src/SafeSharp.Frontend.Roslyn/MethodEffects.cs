@@ -69,7 +69,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                 case ICompoundAssignmentOperation { OperatorMethod: { } @operator }:
                     yield return @operator;
                     break;
-                case IPropertyReferenceOperation { Property: var property }:
+                case var _ when PropertyUse.Of(operation) is { Property: var property }:
                     if (property.GetMethod is { } getter)
                     {
                         yield return getter;
@@ -81,9 +81,20 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                     }
 
                     break;
+                case ICollectionExpressionOperation { Type: INamedTypeSymbol list }:
+                    foreach (var used in StandardLibrary.CreatorsOf(list))
+                    {
+                        yield return used;
+                    }
+
+                    break;
             }
         }
     }
+
+    /// <summary>The methods of its interface that code in an interface calls on its own object.</summary>
+    public IEnumerable<IMethodSymbol> CalledOnThis() =>
+        _operations.OfType<IInvocationOperation>().Where(c => c.Instance is IInstanceReferenceOperation && IsDeclaration(c.TargetMethod)).Select(c => c.TargetMethod);
 
     /// <summary>Whether a type in the code of the method is that of an object or array.</summary>
     public bool IsOwner(ITypeSymbol? type) => type is ITypeParameterSymbol parameter ? StandsForOwner(parameter) : SubsetTypes.IsOwner(type);
@@ -155,10 +166,10 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     public static bool IsPure(ITypeSymbol? attribute) => attribute?.ToDisplayString() == "System.Diagnostics.Contracts.PureAttribute";
 
     /// <summary>
-    /// Whether the method belongs to an interface. There is no code to look at, so its declaration says what every implementation
-    /// keeps to, and callers rely on no more than that, see ADR-0034.
+    /// Whether the method belongs to an interface. There is no code to look at, or a type can have other code, so its declaration says what
+    /// every implementation keeps to, and callers rely on no more than that, see ADR-0034.
     /// </summary>
-    public static bool IsDeclaration(IMethodSymbol method) => method.ContainingType.TypeKind == TypeKind.Interface;
+    public static bool IsDeclaration(IMethodSymbol method) => method is { MethodKind: not MethodKind.LocalFunction, ContainingType.TypeKind: TypeKind.Interface };
 
     /// <summary>Whether a method of an interface can change its object, as far as its declaration says.</summary>
     public static bool LacksPure(IMethodSymbol declaration) =>
@@ -201,7 +212,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                     exclusive.Add(this);
                 }
 
-                if ((isMoved || operation is ISimpleAssignmentOperation) && IsMoved(place.Type) && IsVisibleToCaller(place, isConstructor))
+                if ((isMoved || operation is ISimpleAssignmentOperation or ICoalesceAssignmentOperation) && IsMoved(place.Type) && IsVisibleToCaller(place, isConstructor))
                 {
                     replacing.Add(this, place.Type!);
                 }
@@ -241,13 +252,16 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// Everything that is not known to do something else with an owner moves it. A lent object is borrowed instead.
     /// </summary>
     private bool IsMoved(IOperation operation) =>
-        (operation is IFieldReferenceOperation or IPropertyReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation && IsOwner(operation.Type)
+        (operation is IFieldReferenceOperation or IPropertyReferenceOperation or IImplicitIndexerReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation && IsOwner(operation.Type)
             || IsPlaceOfMovedStruct(operation))
+        && !SubsetTypes.IsReceiver((operation as IParameterReferenceOperation)?.Parameter)
         && !IsLentContext(operation)
         && operation.Parent switch
         {
-            IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
+            IFieldReferenceOperation or IPropertyReferenceOperation or IImplicitIndexerReferenceOperation or IArrayElementReferenceOperation or IPropertySubpatternOperation => false,
+            IConditionalAccessOperation access => access.Operation != operation,
             IInvocationOperation invocation => invocation.Instance != operation || IsTaken(invocation, operation),
+            IArgumentOperation { Parameter: var parameter } when SubsetTypes.IsReceiver(parameter) => false,
             IArgumentOperation argument when PlatformMethods.ReadsElements(argument) => false,
             IArgumentOperation { Parameter.RefKind: not RefKind.None } or IDeclarationExpressionOperation => false,
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
@@ -292,7 +306,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     };
 
     private IMethodSymbol? Setter(IOperation place) =>
-        place is IPropertyReferenceOperation { Property: { SetMethod: { } setter } property } && FieldOf(property) is null
+        PropertyUse.Of(place) is { Property: { SetMethod: { } setter } property } && FieldOf(property) is null
             ? setter
             : null;
 
@@ -302,7 +316,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         switch (operation)
         {
             case IInvocationOperation invocation:
-                yield return (invocation.TargetMethod, invocation.Instance);
+                yield return (invocation.TargetMethod, SubsetTypes.ReceiverOf(invocation));
                 break;
             case IObjectCreationOperation { Constructor: { } constructor }:
                 yield return (constructor, null);
@@ -313,8 +327,8 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             case IUnaryOperation { OperatorMethod: { } @operator }:
                 yield return (@operator, null);
                 break;
-            case IPropertyReferenceOperation { Property.GetMethod: { } getter } reference when ContentField(reference.Property) is null:
-                yield return (getter, reference.Instance);
+            case var _ when PropertyUse.Of(operation) is { Property: { GetMethod: { } getter } property, Instance: var instance } && ContentField(property) is null:
+                yield return (getter, instance);
                 break;
             default:
                 if (operation is ICompoundAssignmentOperation { OperatorMethod: { } used })
@@ -324,7 +338,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
 
                 if (Changed(operation) is { } place && Setter(place) is { } setter)
                 {
-                    yield return (setter, ((IPropertyReferenceOperation)place).Instance);
+                    yield return (setter, PropertyUse.Of(place)!.Value.Instance);
                 }
 
                 break;
@@ -334,6 +348,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>A new object is not visible to the caller, so its constructor can store owners in it.</summary>
     private bool IsVisibleToCaller(IOperation place, bool isConstructor) => place switch
     {
+        _ when CapturedParameters.IsUse(place) => !isConstructor,
         ILocalReferenceOperation { Local.RefKind: RefKind.None } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None } => false,
         IFieldReferenceOperation { Instance: IInstanceReferenceOperation } or IPropertyReferenceOperation { Instance: IInstanceReferenceOperation } => !isConstructor,
 
@@ -347,12 +362,13 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>Also a part of an object that something on the way lends, see ADR-0025.</summary>
     private bool IsPartOfThis(IOperation place) => place switch
     {
-        IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } => true,
+        _ when SubsetTypes.IsThis(place) || CapturedParameters.IsUse(place) => true,
         IFieldReferenceOperation { Instance: { } container } => IsPartOfThis(container),
-        IPropertyReferenceOperation { Instance: { } container } => IsPartOfThis(container),
+        _ when PropertyUse.Of(place) is { Instance: { } container } => IsPartOfThis(container),
+        IConditionalAccessInstanceOperation instance => IsPartOfThis(ConditionalAccess.ObjectOf(instance)),
         IArrayElementReferenceOperation element => IsPartOfThis(element.ArrayReference),
         IInvocationOperation invocation when IsLending(invocation) =>
-            (invocation.Instance is { } receiver && IsPartOfThis(receiver))
+            (SubsetTypes.ReceiverOf(invocation) is { } receiver && IsPartOfThis(receiver))
             || invocation.Arguments.Any(a => a.Parameter?.RefKind is RefKind.Ref or RefKind.In && IsPartOfThis(a.Value)),
         IConversionOperation { Operand: var operand } => IsPartOfThis(operand),
         ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && SourceOf(local) is { } source => IsPartOfThis(source),
