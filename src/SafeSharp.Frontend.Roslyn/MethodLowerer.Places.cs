@@ -338,6 +338,7 @@ internal sealed partial class MethodLowerer
         string reason = (root.Name, _sharedResults.GetValueOrDefault(place.Root)) switch
         {
             ({ } name, _) when contract is not null => $"'{name}' is a shared reference, and {contract} can change its object; if it does not, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts, otherwise use 'ref' instead of 'in' or 'ref readonly'",
+            ({ } name, _) when root.Kind == MirLocalKind.Parameter && _method.Parameters.Any(p => p.Name == name && IsLentParameter(p)) => $"'{name}' is only lent for the comparison",
             ({ } name, _) => $"'{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
             (_, { } call) when !root.Type.IsLent && change == "moved from" => $"'{call.Syntax}' returns a shared reference; use the value in place, or through a 'ref readonly' variable",
             (_, { } call) when !root.Type.IsLent => $"'{call.Syntax}' returns a shared reference; use 'ref' instead of 'ref readonly'"

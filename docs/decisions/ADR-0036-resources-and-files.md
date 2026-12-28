@@ -7,7 +7,7 @@ Freeing an object has no effect that a program can see. Closing a file or a conn
 
 ## Decision
 ### 1. Resources
-- A **resource** is an object of a class of `SafeSharp.Core` that implements `IDisposable`: `FileReader` and `FileWriter` now, sockets with ADR-0037. Classes of a program cannot implement `IDisposable` (SS100).
+- A **resource** is an object of a class of `SafeSharp.Core` that implements `IDisposable`: `FileReader` and `FileWriter` now, sockets with ADR-0037. Classes of a program cannot implement `IDisposable` (SS100). (Changed by [ADR-0058](ADR-0058-own-disposables.md): a sealed class of a program can.)
 - **Only `using` closes a resource**, at the end of the block of the variable, in the reverse order of the declarations, on every way out: `using var file = ...;` and `using (var file = ...) { }`. The variable can be null, and then nothing happens, as in C#. `return file.Read(...)` reads first and closes then.
 - **The compiler never frees a resource.** Wherever it would, the program has an error, SS214: the end of a variable, a value that is replaced, a result that nobody uses, a temporary object. This holds on every path, also where the variable is null: `var file = Open(); if (file == null) { return; }` needs `using` as well. A method can still create a resource and return it.
 - The end of the block uses the variable. So moving a resource out of a `using` variable is SS200, and `using` for an object that the method only borrows is SS210. No reference to the resource outlives the block.

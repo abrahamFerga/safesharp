@@ -6,7 +6,7 @@ static class Program
     static void Main()
     {
         var names = new List<string> { "b", "a" };
-        names.Sort(StringComparer.Ordinal);
+        names.Sort(StringComparer.OrdinalIgnoreCase);
         Console.WriteLine(names[0]);
     }
 }

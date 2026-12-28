@@ -1,0 +1,4 @@
+using System; using System.Collections.Generic;
+static class Program { static void Main() { var l = new List<string>{"b","a","B"}; l.Sort(StringComparer.Ordinal); foreach (var s in l) { Console.WriteLine(s); } Console.WriteLine(l.BinarySearch("a", StringComparer.Ordinal));
+ var d = new Dictionary<string, int>(StringComparer.Ordinal) { ["x"] = 1 }; var s1 = new SortedDictionary<string, int>(StringComparer.Ordinal); s1["q"] = 1; s1["Q"] = 2; foreach (var (k, v) in s1) { Console.WriteLine($"{k}{v}"); } Console.WriteLine(d.Count);
+ var h = new HashSet<string>(StringComparer.Ordinal) { "a", "A" }; var ss = new SortedSet<string>(StringComparer.Ordinal) { "a", "A" }; Console.WriteLine(h.Count + ss.Count); var p = new PriorityQueue<int, string>(StringComparer.Ordinal); p.Enqueue(1, "b"); p.Enqueue(2, "B"); Console.WriteLine(p.Dequeue()); } }

@@ -22,6 +22,8 @@ public static class Int16
 
     public static bool Equals(short self, short obj) => self == obj;
 
+    public static int GetHashCode(short self) => self;
+
     /// <summary>The compiler only allows the formats that this supports.</summary>
     public static string ToString(short self, string? format) =>
         IntegerText.Format(self < 0, self < 0 ? 0 - (ulong)self : (ulong)self, (ulong)self, 16, format);

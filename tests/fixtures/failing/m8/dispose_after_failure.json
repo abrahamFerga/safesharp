@@ -1,0 +1,10 @@
+{
+  "id": "dispose_after_failure",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedOutput": "first\r\nclosed\r\n",
+  "expectedReason": "the native program ends at once; .NET disposes the object, which has no output here"
+}

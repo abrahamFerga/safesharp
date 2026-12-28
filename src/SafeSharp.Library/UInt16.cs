@@ -22,6 +22,8 @@ public static class UInt16
 
     public static bool Equals(ushort self, ushort obj) => self == obj;
 
+    public static int GetHashCode(ushort self) => self;
+
     /// <summary>The compiler only allows the formats that this supports.</summary>
     public static string ToString(ushort self, string? format) =>
         IntegerText.Format(false, self, self, 16, format);

@@ -145,6 +145,7 @@ public static class MirFile
             Flag(type.IsResource);
             Flag(type.IsLock);
             Flag(type.CanBeShared);
+            Flag(type.IsDisposable);
             Flag(type.IsInterface);
             if (type.Implementers is { } implementers)
             {
@@ -647,8 +648,9 @@ public static class MirFile
             bool isResource = Flag();
             bool isLock = Flag();
             bool canBeShared = Flag();
+            bool isDisposable = Flag();
             ImmutableArray<ClassId>? implementers = Flag() ? List(() => new ClassId(Int32())) : null;
-            return new(id, name, List(() => new MirField(String(), Type())), isStruct, typeParameter, isResource, isLock, canBeShared, implementers);
+            return new(id, name, List(() => new MirField(String(), Type())), isStruct, typeParameter, isResource, isLock, canBeShared, isDisposable, implementers);
         }
 
         private MirMethod Method()

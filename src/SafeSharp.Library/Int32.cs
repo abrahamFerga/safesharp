@@ -22,6 +22,8 @@ public static class Int32
 
     public static bool Equals(int self, int obj) => self == obj;
 
+    public static int GetHashCode(int self) => self;
+
     /// <summary>The compiler only allows the formats that this supports.</summary>
     public static string ToString(int self, string? format) =>
         IntegerText.Format(self < 0, self < 0 ? 0 - (ulong)self : (ulong)self, (ulong)self, 32, format);

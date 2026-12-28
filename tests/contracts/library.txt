@@ -3,7 +3,14 @@ class SafeSharp.Library.Arrays
   static T[] New<T>(int length)
     gives its result away
 
-  static void Sort<T>(ref T[] array)
+  static void Sort<T>(ref T?[] array)
+    if T is an object:
+      borrows 'array' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'array' exclusively
+
+  static void SortPresent<T>(ref T[] array)
     if T is an object:
       borrows 'array' exclusively
       can replace or take out: T
@@ -161,6 +168,8 @@ class System.Boolean
 
   static bool Equals(bool self, bool obj)
 
+  static int GetHashCode(bool self)
+
   static int Read(string text)
 
   static bool IsNothing(char value)
@@ -176,6 +185,8 @@ class System.Byte
   static int CompareTo(byte self, byte value)
 
   static bool Equals(byte self, byte obj)
+
+  static int GetHashCode(byte self)
 
   static string ToString(byte self, string? format)
 
@@ -257,6 +268,8 @@ class System.Char
 
   static bool Equals(char self, char obj)
 
+  static int GetHashCode(char self)
+
 class SafeSharp.Connection
 
   Connection(long handle)
@@ -322,11 +335,11 @@ class System.Collections.Generic.Dictionary<TKey, TValue>
   TValue this[TKey key] { get; }
     if TKey is an object and TValue is an object:
       does not change its object
-      takes 'key'
+      borrows 'key' shared
       lends its result from this: exclusively if the caller changes it, otherwise shared
     if TKey is an object and TValue is a value:
       does not change its object
-      takes 'key'
+      borrows 'key' shared
     if TKey is a value and TValue is an object:
       does not change its object
       lends its result from this: exclusively if the caller changes it, otherwise shared
@@ -338,62 +351,62 @@ class System.Collections.Generic.Dictionary<TKey, TValue>
       changes its object
       takes 'key'
       takes 'value'
-      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[]
+      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[], ulong[]
     if TKey is an object and TValue is a value:
       changes its object
       takes 'key'
-      can replace or take out: TKey, TKey?[], TValue?[], int[]
+      can replace or take out: TKey, TKey?[], TValue?[], int[], ulong[]
     if TKey is a value and TValue is an object:
       changes its object
       takes 'value'
-      can replace or take out: TKey?[], TValue, TValue?[], int[]
+      can replace or take out: TKey?[], TValue, TValue?[], int[], ulong[]
     if TKey is a value and TValue is a value:
       changes its object
-      can replace or take out: TKey?[], TValue?[], int[]
+      can replace or take out: TKey?[], TValue?[], int[], ulong[]
 
   void Add(TKey key, TValue value)
     if TKey is an object and TValue is an object:
       changes its object
       takes 'key'
       takes 'value'
-      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[]
+      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[], ulong[]
     if TKey is an object and TValue is a value:
       changes its object
       takes 'key'
-      can replace or take out: TKey, TKey?[], TValue?[], int[]
+      can replace or take out: TKey, TKey?[], TValue?[], int[], ulong[]
     if TKey is a value and TValue is an object:
       changes its object
       takes 'value'
-      can replace or take out: TKey?[], TValue, TValue?[], int[]
+      can replace or take out: TKey?[], TValue, TValue?[], int[], ulong[]
     if TKey is a value and TValue is a value:
       changes its object
-      can replace or take out: TKey?[], TValue?[], int[]
+      can replace or take out: TKey?[], TValue?[], int[], ulong[]
 
   bool TryAdd(TKey key, TValue value)
     if TKey is an object and TValue is an object:
       changes its object
       takes 'key'
       takes 'value'
-      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[]
+      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[], ulong[]
     if TKey is an object and TValue is a value:
       changes its object
       takes 'key'
-      can replace or take out: TKey, TKey?[], TValue?[], int[]
+      can replace or take out: TKey, TKey?[], TValue?[], int[], ulong[]
     if TKey is a value and TValue is an object:
       changes its object
       takes 'value'
-      can replace or take out: TKey?[], TValue, TValue?[], int[]
+      can replace or take out: TKey?[], TValue, TValue?[], int[], ulong[]
     if TKey is a value and TValue is a value:
       changes its object
-      can replace or take out: TKey?[], TValue?[], int[]
+      can replace or take out: TKey?[], TValue?[], int[], ulong[]
 
   bool ContainsKey(TKey key)
     if TKey is an object and TValue is an object:
       does not change its object
-      takes 'key'
+      borrows 'key' shared
     if TKey is an object and TValue is a value:
       does not change its object
-      takes 'key'
+      borrows 'key' shared
     if TKey is a value and TValue is an object:
       does not change its object
     if TKey is a value and TValue is a value:
@@ -403,7 +416,7 @@ class System.Collections.Generic.Dictionary<TKey, TValue>
     if TKey is an object and TValue is an object: no program can use it
     if TKey is an object and TValue is a value:
       does not change its object
-      takes 'key'
+      borrows 'key' shared
     if TKey is a value and TValue is an object: no program can use it
     if TKey is a value and TValue is a value:
       does not change its object
@@ -411,11 +424,11 @@ class System.Collections.Generic.Dictionary<TKey, TValue>
   bool Remove(TKey key)
     if TKey is an object and TValue is an object:
       changes its object
-      takes 'key'
+      borrows 'key' shared
       can replace or take out: TKey, TValue
     if TKey is an object and TValue is a value:
       changes its object
-      takes 'key'
+      borrows 'key' shared
       can replace or take out: TKey
     if TKey is a value and TValue is an object:
       changes its object
@@ -426,12 +439,12 @@ class System.Collections.Generic.Dictionary<TKey, TValue>
   bool Remove(TKey key, out TValue? value)
     if TKey is an object and TValue is an object:
       changes its object
-      takes 'key'
+      borrows 'key' shared
       hands out 'value'
       can replace or take out: TKey, TValue
     if TKey is an object and TValue is a value:
       changes its object
-      takes 'key'
+      borrows 'key' shared
       can replace or take out: TKey
     if TKey is a value and TValue is an object:
       changes its object
@@ -488,23 +501,19 @@ class System.Collections.Generic.Dictionary<TKey, TValue>
     if TKey is a value and TValue is a value:
       does not change its object
 
-  void Insert(TKey key, TValue value)
+  void Reserve(int position)
     if TKey is an object and TValue is an object:
       changes its object
-      takes 'key'
-      takes 'value'
-      can replace or take out: TKey, TKey?[], TValue, TValue?[], int[]
+      can replace or take out: TValue, TValue?[]
     if TKey is an object and TValue is a value:
       changes its object
-      takes 'key'
-      can replace or take out: TKey, TKey?[], TValue?[], int[]
+      can replace or take out: TValue?[]
     if TKey is a value and TValue is an object:
       changes its object
-      takes 'value'
-      can replace or take out: TKey?[], TValue, TValue?[], int[]
+      can replace or take out: TValue, TValue?[]
     if TKey is a value and TValue is a value:
       changes its object
-      can replace or take out: TKey?[], TValue?[], int[]
+      can replace or take out: TValue?[]
 
 class System.Double
 
@@ -670,6 +679,484 @@ class SafeSharp.Library.Growth
 
   static int Next(int length, int needed)
 
+struct System.HashCode
+
+  void Add<T>(T value)
+    if T is an object:
+      changes its struct
+      takes 'value'
+    if T is a value:
+      changes its struct
+
+  int ToHashCode()
+    does not change its struct
+
+  static int Combine<T1>(T1 value1)
+    if T1 is an object:
+      takes 'value1'
+    if T1 is a value: nothing
+
+  static int Combine<T1, T2>(T1 value1, T2 value2)
+    if T1 is an object and T2 is an object:
+      takes 'value1'
+      takes 'value2'
+    if T1 is an object and T2 is a value:
+      takes 'value1'
+    if T1 is a value and T2 is an object:
+      takes 'value2'
+    if T1 is a value and T2 is a value: nothing
+
+  static int Combine<T1, T2, T3>(T1 value1, T2 value2, T3 value3)
+    if T1 is an object and T2 is an object and T3 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+    if T1 is an object and T2 is an object and T3 is a value:
+      takes 'value1'
+      takes 'value2'
+    if T1 is an object and T2 is a value and T3 is an object:
+      takes 'value1'
+      takes 'value3'
+    if T1 is an object and T2 is a value and T3 is a value:
+      takes 'value1'
+    if T1 is a value and T2 is an object and T3 is an object:
+      takes 'value2'
+      takes 'value3'
+    if T1 is a value and T2 is an object and T3 is a value:
+      takes 'value2'
+    if T1 is a value and T2 is a value and T3 is an object:
+      takes 'value3'
+    if T1 is a value and T2 is a value and T3 is a value: nothing
+
+  static int Combine<T1, T2, T3, T4>(T1 value1, T2 value2, T3 value3, T4 value4)
+    if T1 is an object and T2 is an object and T3 is an object and T4 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value4'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is a value:
+      takes 'value1'
+      takes 'value2'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is an object:
+      takes 'value1'
+      takes 'value3'
+      takes 'value4'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is a value:
+      takes 'value1'
+      takes 'value3'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is an object:
+      takes 'value1'
+      takes 'value4'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is a value:
+      takes 'value1'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is an object:
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is a value:
+      takes 'value2'
+      takes 'value3'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is an object:
+      takes 'value2'
+      takes 'value4'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is a value:
+      takes 'value2'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is an object:
+      takes 'value3'
+      takes 'value4'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is a value:
+      takes 'value3'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is an object:
+      takes 'value4'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is a value: nothing
+
+  static int Combine<T1, T2, T3, T4, T5>(T1 value1, T2 value2, T3 value3, T4 value4, T5 value5)
+    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value5'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value4'
+      takes 'value5'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value4'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value5'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is a value:
+      takes 'value1'
+      takes 'value2'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is an object:
+      takes 'value1'
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is a value:
+      takes 'value1'
+      takes 'value3'
+      takes 'value4'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is an object:
+      takes 'value1'
+      takes 'value3'
+      takes 'value5'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is a value:
+      takes 'value1'
+      takes 'value3'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is an object:
+      takes 'value1'
+      takes 'value4'
+      takes 'value5'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is a value:
+      takes 'value1'
+      takes 'value4'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is an object:
+      takes 'value1'
+      takes 'value5'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is a value:
+      takes 'value1'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is an object:
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is a value:
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is an object:
+      takes 'value2'
+      takes 'value3'
+      takes 'value5'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is a value:
+      takes 'value2'
+      takes 'value3'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is an object:
+      takes 'value2'
+      takes 'value4'
+      takes 'value5'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is a value:
+      takes 'value2'
+      takes 'value4'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is an object:
+      takes 'value2'
+      takes 'value5'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is a value:
+      takes 'value2'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is an object:
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is a value:
+      takes 'value3'
+      takes 'value4'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is an object:
+      takes 'value3'
+      takes 'value5'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is a value:
+      takes 'value3'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is an object:
+      takes 'value4'
+      takes 'value5'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is a value:
+      takes 'value4'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is an object:
+      takes 'value5'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is a value: nothing
+
+  static int Combine<T1, T2, T3, T4, T5, T6>(T1 value1, T2 value2, T3 value3, T4 value4, T5 value5, T6 value6)
+    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is an object and T6 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+      takes 'value6'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is an object and T6 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is a value and T6 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+      takes 'value6'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is a value and T6 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is an object and T6 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value5'
+      takes 'value6'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is an object and T6 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value5'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is a value and T6 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+      takes 'value6'
+    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is a value and T6 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value3'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is an object and T6 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value4'
+      takes 'value5'
+      takes 'value6'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is an object and T6 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value4'
+      takes 'value5'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is a value and T6 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value4'
+      takes 'value6'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is a value and T6 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value4'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is an object and T6 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value5'
+      takes 'value6'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is an object and T6 is a value:
+      takes 'value1'
+      takes 'value2'
+      takes 'value5'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is a value and T6 is an object:
+      takes 'value1'
+      takes 'value2'
+      takes 'value6'
+    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is a value and T6 is a value:
+      takes 'value1'
+      takes 'value2'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is an object and T6 is an object:
+      takes 'value1'
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+      takes 'value6'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is an object and T6 is a value:
+      takes 'value1'
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is a value and T6 is an object:
+      takes 'value1'
+      takes 'value3'
+      takes 'value4'
+      takes 'value6'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is a value and T6 is a value:
+      takes 'value1'
+      takes 'value3'
+      takes 'value4'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is an object and T6 is an object:
+      takes 'value1'
+      takes 'value3'
+      takes 'value5'
+      takes 'value6'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is an object and T6 is a value:
+      takes 'value1'
+      takes 'value3'
+      takes 'value5'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is a value and T6 is an object:
+      takes 'value1'
+      takes 'value3'
+      takes 'value6'
+    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is a value and T6 is a value:
+      takes 'value1'
+      takes 'value3'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is an object and T6 is an object:
+      takes 'value1'
+      takes 'value4'
+      takes 'value5'
+      takes 'value6'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is an object and T6 is a value:
+      takes 'value1'
+      takes 'value4'
+      takes 'value5'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is a value and T6 is an object:
+      takes 'value1'
+      takes 'value4'
+      takes 'value6'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is a value and T6 is a value:
+      takes 'value1'
+      takes 'value4'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is an object and T6 is an object:
+      takes 'value1'
+      takes 'value5'
+      takes 'value6'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is an object and T6 is a value:
+      takes 'value1'
+      takes 'value5'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is a value and T6 is an object:
+      takes 'value1'
+      takes 'value6'
+    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is a value and T6 is a value:
+      takes 'value1'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is an object and T6 is an object:
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+      takes 'value6'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is an object and T6 is a value:
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is a value and T6 is an object:
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+      takes 'value6'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is a value and T6 is a value:
+      takes 'value2'
+      takes 'value3'
+      takes 'value4'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is an object and T6 is an object:
+      takes 'value2'
+      takes 'value3'
+      takes 'value5'
+      takes 'value6'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is an object and T6 is a value:
+      takes 'value2'
+      takes 'value3'
+      takes 'value5'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is a value and T6 is an object:
+      takes 'value2'
+      takes 'value3'
+      takes 'value6'
+    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is a value and T6 is a value:
+      takes 'value2'
+      takes 'value3'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is an object and T6 is an object:
+      takes 'value2'
+      takes 'value4'
+      takes 'value5'
+      takes 'value6'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is an object and T6 is a value:
+      takes 'value2'
+      takes 'value4'
+      takes 'value5'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is a value and T6 is an object:
+      takes 'value2'
+      takes 'value4'
+      takes 'value6'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is a value and T6 is a value:
+      takes 'value2'
+      takes 'value4'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is an object and T6 is an object:
+      takes 'value2'
+      takes 'value5'
+      takes 'value6'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is an object and T6 is a value:
+      takes 'value2'
+      takes 'value5'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is a value and T6 is an object:
+      takes 'value2'
+      takes 'value6'
+    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is a value and T6 is a value:
+      takes 'value2'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is an object and T6 is an object:
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+      takes 'value6'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is an object and T6 is a value:
+      takes 'value3'
+      takes 'value4'
+      takes 'value5'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is a value and T6 is an object:
+      takes 'value3'
+      takes 'value4'
+      takes 'value6'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is a value and T6 is a value:
+      takes 'value3'
+      takes 'value4'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is an object and T6 is an object:
+      takes 'value3'
+      takes 'value5'
+      takes 'value6'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is an object and T6 is a value:
+      takes 'value3'
+      takes 'value5'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is a value and T6 is an object:
+      takes 'value3'
+      takes 'value6'
+    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is a value and T6 is a value:
+      takes 'value3'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is an object and T6 is an object:
+      takes 'value4'
+      takes 'value5'
+      takes 'value6'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is an object and T6 is a value:
+      takes 'value4'
+      takes 'value5'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is a value and T6 is an object:
+      takes 'value4'
+      takes 'value6'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is a value and T6 is a value:
+      takes 'value4'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is an object and T6 is an object:
+      takes 'value5'
+      takes 'value6'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is an object and T6 is a value:
+      takes 'value5'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is a value and T6 is an object:
+      takes 'value6'
+    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is a value and T6 is a value: nothing
+
+  static ulong Add<T>(in T value, ulong hash)
+    if T is an object:
+      borrows 'value' shared
+    if T is a value: nothing
+
+  static int End(ulong hash)
+
 class System.Collections.Generic.HashSet<T>
 
   HashSet()
@@ -686,22 +1173,22 @@ class System.Collections.Generic.HashSet<T>
     if T is an object:
       changes its object
       takes 'item'
-      can replace or take out: T, T?[], int[]
+      can replace or take out: T, T?[], int[], ulong[]
     if T is a value:
       changes its object
-      can replace or take out: T?[], int[]
+      can replace or take out: T?[], int[], ulong[]
 
   bool Contains(T item)
     if T is an object:
       does not change its object
-      takes 'item'
+      borrows 'item' shared
     if T is a value:
       does not change its object
 
   bool Remove(T item)
     if T is an object:
       changes its object
-      takes 'item'
+      borrows 'item' shared
       can replace or take out: T
     if T is a value:
       changes its object
@@ -743,6 +1230,8 @@ class System.Int16
 
   static bool Equals(short self, short obj)
 
+  static int GetHashCode(short self)
+
   static string ToString(short self, string? format)
 
 class System.Int32
@@ -755,6 +1244,8 @@ class System.Int32
 
   static bool Equals(int self, int obj)
 
+  static int GetHashCode(int self)
+
   static string ToString(int self, string? format)
 
 class System.Int64
@@ -766,6 +1257,8 @@ class System.Int64
   static int CompareTo(long self, long value)
 
   static bool Equals(long self, long obj)
+
+  static int GetHashCode(long self)
 
   static string ToString(long self, string? format)
 
@@ -780,6 +1273,67 @@ class SafeSharp.Library.IntegerText
   static string Format(bool isNegative, ulong magnitude, ulong bits, int size, string? format)
 
   static string Digits(ulong value, uint radix, int width, bool isNegative, char ten)
+
+class SafeSharp.Library.Introsort
+
+  static void Sort<T>(ref T?[] items, int count)
+    if T is an object:
+      borrows 'items' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'items' exclusively
+
+  static void Sort<T>(ref T?[] items, int start, int length, int depth)
+    if T is an object:
+      borrows 'items' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'items' exclusively
+
+  static bool IsLess<T>(ref T?[] items, int left, int right)
+    borrows 'items' exclusively
+
+  static void Order<T>(ref T?[] items, int left, int right)
+    if T is an object:
+      borrows 'items' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'items' exclusively
+
+  static void Swap<T>(ref T?[] items, int left, int right)
+    if T is an object:
+      borrows 'items' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'items' exclusively
+
+  static int Divide<T>(ref T?[] items, int start, int length)
+    if T is an object:
+      borrows 'items' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'items' exclusively
+
+  static void SortAsHeap<T>(ref T?[] items, int start, int length)
+    if T is an object:
+      borrows 'items' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'items' exclusively
+
+  static void Sink<T>(ref T?[] items, int start, int position, int length)
+    if T is an object:
+      borrows 'items' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'items' exclusively
+
+  static void Insert<T>(ref T?[] items, int start, int length)
+    if T is an object:
+      borrows 'items' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'items' exclusively
 
 readonly struct System.Collections.Generic.KeyValuePair<TKey, TValue>
 
@@ -908,6 +1462,11 @@ class System.Collections.Generic.List<T>
     if T is an object: no program can use it
     if T is a value:
       changes its object
+
+  int BinarySearch(T item)
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
 
   T[] ToArray()
     if T is an object: no program can use it
@@ -1203,8 +1762,6 @@ class SafeSharp.Library.Pieces
 
   static bool IsWhiteSpace(string text)
 
-  static int Order(string? left, string? right)
-
 class SafeSharp.Library.PowerOfTen
 
   static void Get(int exponent, out ulong high, out ulong low)
@@ -1220,6 +1777,209 @@ class SafeSharp.Library.PowerOfTen
   static uint Corrections(int row)
 
   static ulong PowerOfFive(int exponent)
+
+class System.Collections.Generic.PriorityQueue<TElement, TPriority>
+
+  PriorityQueue()
+
+  PriorityQueue(int initialCapacity)
+
+  int Count { get; }
+    does not change its object
+
+  void Enqueue(TElement element, TPriority priority)
+    if TElement is an object and TPriority is an object:
+      changes its object
+      takes 'element'
+      takes 'priority'
+      can replace or take out: TElement, TElement?[], TPriority, TPriority?[]
+    if TElement is an object and TPriority is a value:
+      changes its object
+      takes 'element'
+      can replace or take out: TElement, TElement?[], TPriority?[]
+    if TElement is a value and TPriority is an object:
+      changes its object
+      takes 'priority'
+      can replace or take out: TElement?[], TPriority, TPriority?[]
+    if TElement is a value and TPriority is a value:
+      changes its object
+      can replace or take out: TElement?[], TPriority?[]
+
+  TElement Dequeue()
+    if TElement is an object and TPriority is an object:
+      changes its object
+      can replace or take out: TElement, TPriority
+      gives its result away
+    if TElement is an object and TPriority is a value:
+      changes its object
+      can replace or take out: TElement
+      gives its result away
+    if TElement is a value and TPriority is an object:
+      changes its object
+      can replace or take out: TPriority
+    if TElement is a value and TPriority is a value:
+      changes its object
+
+  TElement Peek()
+    if TElement is an object and TPriority is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TElement is an object and TPriority is a value:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TElement is a value and TPriority is an object:
+      does not change its object
+    if TElement is a value and TPriority is a value:
+      does not change its object
+
+  bool TryDequeue(out TElement? element, out TPriority? priority)
+    if TElement is an object and TPriority is an object:
+      changes its object
+      hands out 'element'
+      hands out 'priority'
+      can replace or take out: TElement, TPriority
+    if TElement is an object and TPriority is a value:
+      changes its object
+      hands out 'element'
+      can replace or take out: TElement
+    if TElement is a value and TPriority is an object:
+      changes its object
+      hands out 'priority'
+      can replace or take out: TPriority
+    if TElement is a value and TPriority is a value:
+      changes its object
+
+  bool TryPeek(out TElement? element, out TPriority? priority)
+    if TElement is an object and TPriority is an object: no program can use it
+    if TElement is an object and TPriority is a value:
+      does not change its object
+      hands out 'element'
+      can replace or take out: TElement
+    if TElement is a value and TPriority is an object: no program can use it
+    if TElement is a value and TPriority is a value:
+      does not change its object
+
+  TElement EnqueueDequeue(TElement element, TPriority priority)
+    if TElement is an object and TPriority is an object:
+      changes its object
+      takes 'element'
+      takes 'priority'
+      can replace or take out: TElement, TPriority
+      gives its result away
+    if TElement is an object and TPriority is a value:
+      changes its object
+      takes 'element'
+      can replace or take out: TElement
+      gives its result away
+    if TElement is a value and TPriority is an object:
+      changes its object
+      takes 'priority'
+      can replace or take out: TPriority
+    if TElement is a value and TPriority is a value:
+      changes its object
+
+  TElement DequeueEnqueue(TElement element, TPriority priority)
+    if TElement is an object and TPriority is an object:
+      changes its object
+      takes 'element'
+      takes 'priority'
+      can replace or take out: TElement, TPriority
+      gives its result away
+    if TElement is an object and TPriority is a value:
+      changes its object
+      takes 'element'
+      can replace or take out: TElement
+      gives its result away
+    if TElement is a value and TPriority is an object:
+      changes its object
+      takes 'priority'
+      can replace or take out: TPriority
+    if TElement is a value and TPriority is a value:
+      changes its object
+
+  void Clear()
+    if TElement is an object and TPriority is an object:
+      changes its object
+      can replace or take out: TElement, TPriority
+    if TElement is an object and TPriority is a value:
+      changes its object
+      can replace or take out: TElement
+    if TElement is a value and TPriority is an object:
+      changes its object
+      can replace or take out: TPriority
+    if TElement is a value and TPriority is a value:
+      changes its object
+
+  int EnsureCapacity(int capacity)
+    if TElement is an object and TPriority is an object:
+      changes its object
+      can replace or take out: TElement, TElement?[], TPriority, TPriority?[]
+    if TElement is an object and TPriority is a value:
+      changes its object
+      can replace or take out: TElement, TElement?[], TPriority?[]
+    if TElement is a value and TPriority is an object:
+      changes its object
+      can replace or take out: TElement?[], TPriority, TPriority?[]
+    if TElement is a value and TPriority is a value:
+      changes its object
+      can replace or take out: TElement?[], TPriority?[]
+
+  void RemoveRoot()
+    if TElement is an object and TPriority is an object:
+      changes its object
+      can replace or take out: TElement, TPriority
+    if TElement is an object and TPriority is a value:
+      changes its object
+      can replace or take out: TElement
+    if TElement is a value and TPriority is an object:
+      changes its object
+      can replace or take out: TPriority
+    if TElement is a value and TPriority is a value:
+      changes its object
+
+  void Sink(TElement element, TPriority priority)
+    if TElement is an object and TPriority is an object:
+      changes its object
+      takes 'element'
+      takes 'priority'
+      can replace or take out: TElement, TPriority
+    if TElement is an object and TPriority is a value:
+      changes its object
+      takes 'element'
+      can replace or take out: TElement
+    if TElement is a value and TPriority is an object:
+      changes its object
+      takes 'priority'
+      can replace or take out: TPriority
+    if TElement is a value and TPriority is a value:
+      changes its object
+
+  void Move(int from, int to)
+    if TElement is an object and TPriority is an object:
+      changes its object
+      can replace or take out: TElement, TPriority
+    if TElement is an object and TPriority is a value:
+      changes its object
+      can replace or take out: TElement
+    if TElement is a value and TPriority is an object:
+      changes its object
+      can replace or take out: TPriority
+    if TElement is a value and TPriority is a value:
+      changes its object
+
+  void Grow(int needed)
+    if TElement is an object and TPriority is an object:
+      changes its object
+      can replace or take out: TElement, TElement?[], TPriority, TPriority?[]
+    if TElement is an object and TPriority is a value:
+      changes its object
+      can replace or take out: TElement, TElement?[], TPriority?[]
+    if TElement is a value and TPriority is an object:
+      changes its object
+      can replace or take out: TElement?[], TPriority, TPriority?[]
+    if TElement is a value and TPriority is a value:
+      changes its object
+      can replace or take out: TElement?[], TPriority?[]
 
 class System.Collections.Generic.Queue<T>
 
@@ -1335,6 +2095,8 @@ class System.SByte
 
   static bool Equals(sbyte self, sbyte obj)
 
+  static int GetHashCode(sbyte self)
+
   static string ToString(sbyte self, string? format)
 
 class System.Single
@@ -1369,6 +2131,237 @@ readonly struct SafeSharp.Some<T>
       lends its result from this: exclusively if the caller changes it, otherwise shared
     if T is a value:
       does not change its struct
+
+class System.Collections.Generic.SortedDictionary<TKey, TValue>
+
+  SortedDictionary()
+
+  int Count { get; }
+    does not change its object
+
+  int LoopStart { get; }
+    does not change its object
+
+  int LoopEnd { get; }
+    does not change its object
+
+  TValue this[TKey key] { get; }
+    if TKey is an object and TValue is an object:
+      does not change its object
+      borrows 'key' shared
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TKey is an object and TValue is a value:
+      does not change its object
+      borrows 'key' shared
+    if TKey is a value and TValue is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TKey is a value and TValue is a value:
+      does not change its object
+
+  TValue this[TKey key] { set; }
+    if TKey is an object and TValue is an object:
+      changes its object
+      takes 'key'
+      takes 'value'
+      can replace or take out: TKey, TKey?[], TValue, TValue?[], bool[], int[]
+    if TKey is an object and TValue is a value:
+      changes its object
+      takes 'key'
+      can replace or take out: TKey, TKey?[], TValue?[], bool[], int[]
+    if TKey is a value and TValue is an object:
+      changes its object
+      takes 'value'
+      can replace or take out: TKey?[], TValue, TValue?[], bool[], int[]
+    if TKey is a value and TValue is a value:
+      changes its object
+      can replace or take out: TKey?[], TValue?[], bool[], int[]
+
+  void Add(TKey key, TValue value)
+    if TKey is an object and TValue is an object:
+      changes its object
+      takes 'key'
+      takes 'value'
+      can replace or take out: TKey, TKey?[], TValue, TValue?[], bool[], int[]
+    if TKey is an object and TValue is a value:
+      changes its object
+      takes 'key'
+      can replace or take out: TKey, TKey?[], TValue?[], bool[], int[]
+    if TKey is a value and TValue is an object:
+      changes its object
+      takes 'value'
+      can replace or take out: TKey?[], TValue, TValue?[], bool[], int[]
+    if TKey is a value and TValue is a value:
+      changes its object
+      can replace or take out: TKey?[], TValue?[], bool[], int[]
+
+  bool ContainsKey(TKey key)
+    if TKey is an object and TValue is an object:
+      does not change its object
+      borrows 'key' shared
+    if TKey is an object and TValue is a value:
+      does not change its object
+      borrows 'key' shared
+    if TKey is a value and TValue is an object:
+      does not change its object
+    if TKey is a value and TValue is a value:
+      does not change its object
+
+  bool TryGetValue(TKey key, out TValue? value)
+    if TKey is an object and TValue is an object: no program can use it
+    if TKey is an object and TValue is a value:
+      does not change its object
+      borrows 'key' shared
+    if TKey is a value and TValue is an object: no program can use it
+    if TKey is a value and TValue is a value:
+      does not change its object
+
+  bool Remove(TKey key)
+    if TKey is an object and TValue is an object:
+      changes its object
+      borrows 'key' shared
+      can replace or take out: TKey, TValue
+    if TKey is an object and TValue is a value:
+      changes its object
+      borrows 'key' shared
+      can replace or take out: TKey
+    if TKey is a value and TValue is an object:
+      changes its object
+      can replace or take out: TValue
+    if TKey is a value and TValue is a value:
+      changes its object
+
+  void Clear()
+    if TKey is an object and TValue is an object:
+      changes its object
+      can replace or take out: TKey, TValue
+    if TKey is an object and TValue is a value:
+      changes its object
+      can replace or take out: TKey
+    if TKey is a value and TValue is an object:
+      changes its object
+      can replace or take out: TValue
+    if TKey is a value and TValue is a value:
+      changes its object
+
+  int NextAfter(int position)
+    does not change its object
+
+  System.Collections.Generic.KeyValuePair<TKey, TValue> ItemAt(int position)
+    if TKey is an object and TValue is an object: no program can use it
+    if TKey is an object and TValue is a value:
+      does not change its object
+    if TKey is a value and TValue is an object: no program can use it
+    if TKey is a value and TValue is a value:
+      does not change its object
+
+  TKey KeyAt(int position)
+    if TKey is an object and TValue is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TKey is an object and TValue is a value:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TKey is a value and TValue is an object:
+      does not change its object
+    if TKey is a value and TValue is a value:
+      does not change its object
+
+  TValue ValueAt(int position)
+    if TKey is an object and TValue is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TKey is an object and TValue is a value:
+      does not change its object
+    if TKey is a value and TValue is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if TKey is a value and TValue is a value:
+      does not change its object
+
+  void Store(int position, TValue value)
+    if TKey is an object and TValue is an object:
+      changes its object
+      takes 'value'
+      can replace or take out: TValue, TValue?[]
+    if TKey is an object and TValue is a value:
+      changes its object
+      can replace or take out: TValue?[]
+    if TKey is a value and TValue is an object:
+      changes its object
+      takes 'value'
+      can replace or take out: TValue, TValue?[]
+    if TKey is a value and TValue is a value:
+      changes its object
+      can replace or take out: TValue?[]
+
+class System.Collections.Generic.SortedSet<T>
+
+  SortedSet()
+
+  int Count { get; }
+    does not change its object
+
+  int LoopStart { get; }
+    does not change its object
+
+  int LoopEnd { get; }
+    does not change its object
+
+  T? Min { get; }
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
+
+  T? Max { get; }
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
+
+  bool Add(T item)
+    if T is an object:
+      changes its object
+      takes 'item'
+      can replace or take out: T, T?[], bool[], int[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[], bool[], int[]
+
+  bool Contains(T item)
+    if T is an object:
+      does not change its object
+      borrows 'item' shared
+    if T is a value:
+      does not change its object
+
+  bool Remove(T item)
+    if T is an object:
+      changes its object
+      borrows 'item' shared
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  void Clear()
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  int NextAfter(int position)
+    does not change its object
+
+  T ItemAt(int position)
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
 
 class System.Collections.Generic.Stack<T>
 
@@ -1614,6 +2607,8 @@ class System.String
 
   static int FindLast(string text, string value, int start, bool ignoresCase)
 
+  static int GetHashCode(string self)
+
 class System.Text.StringBuilder
 
   StringBuilder()
@@ -1792,10 +2787,10 @@ class SafeSharp.Library.Table<T>
   bool IsUsed(int position)
     does not change its object
 
-  int Find(T key)
+  int Find(in T key)
     if T is an object:
       does not change its object
-      takes 'key'
+      borrows 'key' shared
     if T is a value:
       does not change its object
 
@@ -1803,15 +2798,15 @@ class SafeSharp.Library.Table<T>
     if T is an object:
       changes its object
       takes 'key'
-      can replace or take out: T, T?[], int[]
+      can replace or take out: T, T?[], int[], ulong[]
     if T is a value:
       changes its object
-      can replace or take out: T?[], int[]
+      can replace or take out: T?[], int[], ulong[]
 
-  int Remove(T key)
+  int Remove(in T key)
     if T is an object:
       changes its object
-      takes 'key'
+      borrows 'key' shared
       can replace or take out: T
     if T is a value:
       changes its object
@@ -1827,20 +2822,23 @@ class SafeSharp.Library.Table<T>
 
   static int ChainsFor(int capacity)
 
-  int ChainOf(T key)
+  int ChainOf(ulong hash)
+    does not change its object
+
+  int Find(in T key, ulong hash)
     if T is an object:
       does not change its object
-      takes 'key'
+      borrows 'key' shared
     if T is a value:
       does not change its object
 
   void Grow()
     if T is an object:
       changes its object
-      can replace or take out: T, T?[], int[]
+      can replace or take out: T, T?[], int[], ulong[]
     if T is a value:
       changes its object
-      can replace or take out: T?[], int[]
+      can replace or take out: T?[], int[], ulong[]
 
 class SafeSharp.Library.TextHash
 
@@ -1861,6 +2859,125 @@ class SafeSharp.Threads
     if TWork is a value and TShared is an object:
       borrows 'shared' shared
     if TWork is a value and TShared is a value: nothing
+
+class SafeSharp.Library.Tree<T>
+
+  Tree()
+
+  int Count { get; }
+    does not change its object
+
+  int Capacity { get; }
+    does not change its object
+
+  int First { get; }
+    does not change its object
+
+  int Last { get; }
+    does not change its object
+
+  int Next(int position)
+    does not change its object
+
+  T KeyAt(int position)
+    if T is an object:
+      does not change its object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
+
+  int Find(in T key)
+    if T is an object:
+      does not change its object
+      borrows 'key' shared
+    if T is a value:
+      does not change its object
+
+  int Add(T key)
+    if T is an object:
+      changes its object
+      takes 'key'
+      can replace or take out: T, T?[], bool[], int[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[], bool[], int[]
+
+  int Remove(in T key)
+    if T is an object:
+      changes its object
+      borrows 'key' shared
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  void Clear()
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  bool IsRed(int position)
+    does not change its object
+
+  bool IsPlain(int position)
+    does not change its object
+
+  int SiblingOf(int position, int parent)
+    does not change its object
+
+  int Balance(int current, int parent, int grandParent, int greatGrandParent)
+    changes its object
+
+  int Borrow(int current, int sibling, int parent)
+    changes its object
+
+  int RotateLeft(int position)
+    changes its object
+
+  int RotateRight(int position)
+    changes its object
+
+  int RotateLeftRight(int position)
+    changes its object
+
+  int RotateRightLeft(int position)
+    changes its object
+
+  void Replace(int parent, int child, int other)
+    changes its object
+
+  void TakeOut(int match, int parentOfMatch, int successor, int parentOfSuccessor)
+    changes its object
+
+  void Link(int position, int previous, int next)
+    changes its object
+
+  void Connect(int previous, int next, int afterPrevious, int beforeNext)
+    changes its object
+
+  void Release(int position)
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  int Reserve()
+    if T is an object:
+      changes its object
+      can replace or take out: T, T?[], bool[], int[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[], bool[], int[]
+
+  void Grow()
+    if T is an object:
+      changes its object
+      can replace or take out: T, T?[], bool[], int[]
+    if T is a value:
+      changes its object
+      can replace or take out: T?[], bool[], int[]
 
 class SafeSharp.Library.TwoWay
 
@@ -1886,6 +3003,8 @@ class System.UInt16
 
   static bool Equals(ushort self, ushort obj)
 
+  static int GetHashCode(ushort self)
+
   static string ToString(ushort self, string? format)
 
 class System.UInt32
@@ -1897,6 +3016,8 @@ class System.UInt32
   static int CompareTo(uint self, uint value)
 
   static bool Equals(uint self, uint obj)
+
+  static int GetHashCode(uint self)
 
   static string ToString(uint self, string? format)
 
@@ -1910,27 +3031,41 @@ class System.UInt64
 
   static bool Equals(ulong self, ulong obj)
 
+  static int GetHashCode(ulong self)
+
   static string ToString(ulong self, string? format)
 
 class SafeSharp.Library.Values
 
   static bool IsOwner<T>()
 
-  static bool AreEqual<T>(T left, T right)
+  static bool IsNull<T>(in T? value)
     if T is an object:
-      takes 'left'
-      takes 'right'
+      borrows 'value' shared
     if T is a value: nothing
 
-  static ulong Hash<T>(T value)
+  static bool IsNotANumber<T>(in T? value)
     if T is an object:
-      takes 'value'
+      borrows 'value' shared
     if T is a value: nothing
 
-  static bool IsLess<T>(T left, T right)
+  static bool AreEqual<T>(in T? left, in T? right)
     if T is an object:
-      takes 'left'
-      takes 'right'
+      borrows 'left' shared
+      borrows 'right' shared
+    if T is a value: nothing
+
+  static ulong Hash<T>(in T? value)
+    if T is an object:
+      borrows 'value' shared
+    if T is a value: nothing
+
+  static bool HasOwnHash<T>()
+
+  static int Compare<T>(in T? left, in T? right)
+    if T is an object:
+      borrows 'left' shared
+      borrows 'right' shared
     if T is a value: nothing
 
 class SafeSharp.Library.Variables

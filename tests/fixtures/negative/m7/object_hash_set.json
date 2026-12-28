@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 20,
-  "diagnosticConstruct": "type 'HashSet<Item>'; the keys must be integers, bools, chars, enums, strings or structs of these",
+  "diagnosticConstruct": "type 'HashSet<Item>'; a key must be an integer, bool, char, enum, string, a struct of these, or have 'IEquatable<Item>' and 'GetHashCode()'",
   "expectedReason": "an element of a set is a key"
 }

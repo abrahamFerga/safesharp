@@ -1,0 +1,10 @@
+{
+  "id": "sorted_dictionary_has_no_key",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.Collections.Generic.KeyNotFoundException",
+  "nativeFailure": "key not found",
+  "expectedOutput": "b\r\n",
+  "expectedReason": "there is no value"
+}

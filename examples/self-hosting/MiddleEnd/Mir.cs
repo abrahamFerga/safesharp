@@ -251,6 +251,10 @@ internal sealed class Mir
         return place;
     }
 
+    public bool IsSameSpan(int a, int b) => Spans[a].File == Spans[b].File
+        && Spans[a].StartLine == Spans[b].StartLine && Spans[a].StartColumn == Spans[b].StartColumn
+        && Spans[a].EndLine == Spans[b].EndLine && Spans[a].EndColumn == Spans[b].EndColumn;
+
     // Whether the first span starts before the second one.
     public bool StartsBefore(int a, int b) => Spans[a].StartLine < Spans[b].StartLine
         || (Spans[a].StartLine == Spans[b].StartLine && Spans[a].StartColumn < Spans[b].StartColumn);
@@ -329,6 +333,7 @@ internal struct ClassInfo
     public bool IsResource;
     public bool IsLock;
     public bool CanBeShared;
+    public bool IsDisposable;
     public bool IsInterface;
     public int FirstImplementer;
     public int ImplementerCount;

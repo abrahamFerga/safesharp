@@ -1224,12 +1224,19 @@ public static class LlvmEmitter
             }
         }
 
-        /// <summary>The verifier ensures that the first field is the handle. The runtime does nothing for null.</summary>
+        /// <summary>
+        /// The verifier ensures that the first field is the handle, unless the program has already disposed the object. The runtime does
+        /// nothing for null.
+        /// </summary>
         private void EmitClose(LocalId local)
         {
             var type = TypeOf(local);
             string resource = Load(new Place(local));
-            CallRuntime(LlvmRuntime.CloseFile, $"ptr {resource}");
+            if (!module.Program.Classes[type.Class.Index].IsDisposable)
+            {
+                CallRuntime(LlvmRuntime.CloseFile, $"ptr {resource}");
+            }
+
             module.EmitDrop(type, resource, NewRegister());
         }
 

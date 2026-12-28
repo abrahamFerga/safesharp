@@ -22,6 +22,8 @@ public static class UInt64
 
     public static bool Equals(ulong self, ulong obj) => self == obj;
 
+    public static int GetHashCode(ulong self) => (int)self ^ (int)(self >> 32);
+
     /// <summary>The compiler only allows the formats that this supports.</summary>
     public static string ToString(ulong self, string? format) =>
         IntegerText.Format(false, self, self, 64, format);

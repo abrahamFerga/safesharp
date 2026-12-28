@@ -135,6 +135,7 @@ internal sealed class MirReader
         type.IsResource = _input.ReadBool();
         type.IsLock = _input.ReadBool();
         type.CanBeShared = _input.ReadBool();
+        type.IsDisposable = _input.ReadBool();
         type.IsInterface = _input.ReadBool();
         type.FirstImplementer = Program.Implementers.Count;
         type.ImplementerCount = type.IsInterface ? Count() : 0;

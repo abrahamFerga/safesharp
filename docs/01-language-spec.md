@@ -86,7 +86,7 @@ Statements and expressions:
 - All operators on numbers and `bool`, comparisons and `& | ^ ~` on enums (not `+` or `++`), conversions between them, `?:`, assignments and increments as expressions, object and array initializers, `default`, and interpolated strings as an argument of `Console.Write` and `Console.WriteLine` (since M7, wherever a string can stand).
 - Conversions behave like on the pinned .NET, also where C# leaves the result unspecified (ADR-0008, ADR-0029). At run time, an unchecked conversion of a `float` or `double` to an integer type rounds toward zero; a result outside the type becomes its smallest or largest value, and NaN becomes 0. This holds for every integer type from `sbyte` to `ulong` and for `char`. .NET 10 and older gave other values for types smaller than `int`. A conversion of a constant is folded by the official compiler, and SafeSharp takes the folded value: out of range, it is error CS0221, and inside `unchecked` it gives 0 (Roslyn 5.12.0, measured).
 - Since v0.2 `checked` and `unchecked`, as expressions and as statements, for integers ([ADR-0046](decisions/ADR-0046-failures.md)). As in C#, the nearest one in the same method decides, and without one a result wraps around. In `checked`, `+`, `-`, `*`, the unary `-`, `++`, `--`, compound assignments and conversions to integers fail where .NET throws an `OverflowException`.
-- Since v0.2 `throw new X("message")`, as a statement and as an expression, for the exceptions in [library.md](library.md). It ends the program. An exception is not a value, and nothing catches one ([ADR-0046](decisions/ADR-0046-failures.md)).
+- Since v0.2 `throw new X("message")`, as a statement and as an expression, for the exceptions in [library.md](library.md). It ends the program at once, so an open `using` block does not call `Dispose`. An exception is not a value, and nothing catches one ([ADR-0046](decisions/ADR-0046-failures.md)).
 - Recursion. Running out of stack is outside of the equivalence contract, like running out of memory.
 
 Ownership:
@@ -127,7 +127,7 @@ Freeing a structure of any size and shape needs no stack.
 - `List<T>`, `Stack<T>` and `Queue<T>` of `System.Collections.Generic`, where `T` is a number, `bool`, `char`, an enum, a struct of the program, or a `KeyValuePair<K, V>` of these. More functions of `System.Math`.
 - Every member has the results, effects and failures of .NET, also the capacity of a list. All other members are rejected (SS206).
 - A collection is an owner, like an object of a class of the program: assigning it moves it, and it can be `null` only as `List<T>?`.
-- `Dictionary<K, V>`, `HashSet<T>` and `KeyValuePair<K, V>`. A key is an integer, a `bool`, a `char`, an enum or a struct of these. Elements are equal if `EqualityComparer<T>.Default` of .NET says so: NaN is equal to itself.
+- `Dictionary<K, V>`, `HashSet<T>` and `KeyValuePair<K, V>`. A key is an integer, a `bool`, a `char`, an enum, a string, a struct of these, or a type with its own equality (see "Order and equality of own types"). Elements are equal if `EqualityComparer<T>.Default` of .NET says so: NaN is equal to itself.
 - A loop over a dictionary or set has the order of the pinned .NET (the same on .NET 10 and 11): a new key takes the position that was freed last. `var (key, value)`, `map.Keys` and `map.Values` are supported only in the head of a `foreach`.
 - `foreach` over a collection borrows it until the loop ends. Changing it in the loop is rejected, where .NET throws an exception.
 
@@ -159,7 +159,7 @@ Freeing a structure of any size and shape needs no stack.
 ### Interfaces as constraints
 [ADR-0034](decisions/ADR-0034-interfaces.md) has the rules and the reasons.
 - `interface IShape { [Pure] double Area(); void Scale(double factor); }`: methods without bodies, at the top level. The interface can have type parameters. Properties, static and generic methods, `ref` results, default bodies and interfaces that extend others are rejected.
-- Sealed classes and structs implement interfaces of the program with public methods. No interface of .NET can be implemented yet.
+- Sealed classes and structs implement interfaces of the program with public methods. Of .NET, they can implement `IComparable<T>` and `IEquatable<T>` for the type itself, and sealed classes `IDisposable`.
 - `where T : IShape`, also several, also after `unmanaged`. `t.Area()` calls the method of the type directly.
 - **The interface says what its methods do,** because generic code cannot see them: a call borrows the object exclusively, or shared if the method has `[Pure]` of `System.Diagnostics.Contracts`. The caller owns what is returned. A method that does more than its interface says is rejected: it changes the object despite `[Pure]` (SS209), lends its result (SS210) or differs in what can be null (SS212).
 - The compiler assumes that such a call can replace any object that its caller can see (SS202).
@@ -170,7 +170,15 @@ Freeing a structure of any size and shape needs no stack.
 - The conversion of a variable of a class moves its object: `IShape s = square;` ends `square` (SS200). For a parameter `in IShape`, `F(square)` lends it; C# allows no `in` before this argument. A parameter `ref IShape` needs a variable of type `IShape`.
 - A call `s.Area()` runs the method of the class. For the caller, only what the interface declares counts: without `[Pure]`, the call changes the object (SS209 behind `in`).
 - `s is Square`, `s is Square q`, `is not`, `or`, `null` and `switch` look at the class, and `q` lends the object or takes it out of `s`, as for a [union](#structs-unions-and-results-with-objects). A `switch` expression needs an arm `_` (SS213).
-- Rejected (SS100): structs behind an interface, which C# would copy into an object; casts from an interface to a class, `as`, conversions between interfaces and from a type parameter; `==` between two objects; `ToString` and `object`.
+- Rejected (SS100): structs behind an interface, which C# would copy into an object; objects with `IDisposable`, which nobody would dispose; casts from an interface to a class, `as`, conversions between interfaces and from a type parameter; `==` between two objects; `ToString` and `object`.
+
+### Order and equality of own types
+[ADR-0052](decisions/ADR-0052-own-comparisons.md) has the rules and the reasons.
+- A class or struct implements `IComparable<T>` and `IEquatable<T>` for itself. `CompareTo` and `Equals` borrow both objects and can change neither of them (SS209) nor keep the other one (SS210). An object that is only compared or looked for is lent, so `list.Contains(person)` does not move `person`.
+- `Equals(object)` can be overridden next to `IEquatable<T>`, because C# programmers write it there. Nothing can call it, so it is not checked further. `GetHashCode()` can be overridden there too, and makes the type a key.
+- Both interfaces are constraints. Numbers, `bool`, `char`, enums and strings satisfy them as in .NET. All but enums also have `CompareTo`, `Equals` and, except floating-point numbers, `GetHashCode` themselves.
+- Collections compare with the methods of the program, with the same calls in the same order as .NET. `Sort` puts equal elements where .NET puts them. Strings are ordered by their UTF-16 code units, as .NET does with `InvariantGlobalization`; `StringComparer.Ordinal` says this explicitly and is the only comparer.
+- A comparison or hash that lies gives wrong results, but never an invalid access.
 
 ### Resources and files
 [ADR-0036](decisions/ADR-0036-resources-and-files.md) has the rules and the reasons.
@@ -178,7 +186,8 @@ Freeing a structure of any size and shape needs no stack.
 - A file is a **resource**. Only `using var file = ...;` and `using (var file = ...) { }` close it, at the end of the block of the variable, on every way out. `Dispose()` cannot be called (SS206).
 - The compiler never frees a resource by itself: where a variable, a result or an assignment would leave one open, there is an error (SS214). A method can return a resource that it opened.
 - `Listener.Open(port, timeout, out var error)` and its `Accept(out var error)` give connections of this computer, which `Read` and `Write` like files ([ADR-0037](decisions/ADR-0037-sockets.md)). `Accept`, `Read` and `Write` wait at most `timeout` milliseconds each.
-- A resource is never a field, an element, a type argument (except a `Listener` for threads), a part of a union, or a parameter without `in` or `ref` (SS100). Classes of a program cannot be resources.
+- A resource is never a field, an element, a type argument (except a `Listener` for threads), a part of a union, or a parameter without `in` or `ref` (SS100).
+- **A sealed class of the program with `IDisposable` is a resource too** ([ADR-0058](decisions/ADR-0058-own-disposables.md)). `using` calls its `Dispose` where .NET does, in the reverse order of the declarations, also for `return`, `break` and `continue`, and not for `null`. All rules above hold for it, so forgetting it is SS214, and `Dispose()` cannot be called (SS100). After a failure, no `Dispose` runs.
 
 ### Threads
 [ADR-0038](decisions/ADR-0038-threads.md) has the rules and the reasons.
@@ -192,15 +201,15 @@ Freeing a structure of any size and shape needs no stack.
 [ADR-0021](decisions/ADR-0021-owners-as-type-arguments.md) has the rules, the members and the reasons.
 
 Generic code:
-- A type parameter of a class or method without a constraint stands for any value, object, array or collection, with or without `?`. Strings and structs with strings are possible since [ADR-0033](decisions/ADR-0033-collections-of-strings.md). Nullable values, and type parameters of structs without `unmanaged`, are not supported. Interfaces of the program are the only other constraints (see "Interfaces as constraints"); all others are rejected (SS100).
+- A type parameter of a class or method without a constraint stands for any value, object, array or collection, with or without `?`. Strings and structs with strings are possible since [ADR-0033](decisions/ADR-0033-collections-of-strings.md). Nullable values, and type parameters of structs without `unmanaged`, are not supported. Interfaces of the program, `IComparable<T>` and `IEquatable<T>` are the only other constraints (see "Interfaces as constraints"); all others are rejected (SS100).
 - Generic code is checked once, for a `T` that can be anything: assigning a value of `T` moves it (SS200), and `T` can contain `null` only as `T?`. For a value, `T?` is `T`, as in C#. A new array needs `T?` as its element type (SS212).
 - `List<C>` and `List<C?>` are different types, and neither becomes the other (SS212), also inside other type arguments. C# only warns there.
 
 Collections of objects, arrays and collections:
-- The elements of `List<T>`, `Stack<T>` and `Queue<T>`, and the values of `Dictionary<K, V>`, can be objects, arrays and other collections, as in `List<Person>`, `List<Person?>`, `Dictionary<int, List<Item>>` and `List<int[]>`. Keys, and the elements of a `HashSet<T>`, are values.
+- The elements of `List<T>`, `Stack<T>` and `Queue<T>`, and the values of `Dictionary<K, V>`, can be objects, arrays and other collections, as in `List<Person>`, `List<Person?>`, `Dictionary<int, List<Item>>` and `List<int[]>`. Keys, and the elements of a `HashSet<T>`, are values or objects with their own equality and hash.
 - Adding or assigning an element moves it into the collection, and removing or replacing one frees it. `Pop`, `Dequeue`, `TryPop`, `TryDequeue` and `Remove(key, out var value)` give it to the caller.
 - `list[i]`, `Peek()`, `map[key]` and the variable of a loop lend an element (M8). While it is used, the collection cannot change (SS202, SS208). A loop that changes its elements has the collection exclusively, so its body cannot even read the collection.
-- Members that would copy or compare objects are rejected (SS100): `Contains`, `IndexOf`, `LastIndexOf`, `Remove(item)`, `Sort`, `ToArray`, `TryPeek`, `TryGetValue`, and a loop over pairs with one variable. `foreach (var (key, value) in map)` works.
+- `Contains`, `IndexOf`, `LastIndexOf` and `Remove(item)` need a class with `IEquatable<T>`, and `Sort` and `BinarySearch` one with `IComparable<T>`. Members that would copy objects are rejected (SS100): `ToArray`, `TryPeek`, `TryGetValue`, and a loop over pairs with one variable. `foreach (var (key, value) in map)` works.
 - An element type of an array that is an object, an array or a collection needs `?`, as in `int[]?[]` and `List<int>?[]` (SS212).
 
 `out` for objects:
@@ -411,6 +420,6 @@ Memory safety requires bounds, null/proven initialization, arithmetic/allocation
 ## 6. Deferred features and rationale
 Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values, destructors, patterns other than those of ADR-0039 and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): other generic constraints, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, resources that programs declare, static interface methods, FFI through verified/trusted boundary, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): other generic constraints, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, static interface methods, FFI through verified/trusted boundary, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.

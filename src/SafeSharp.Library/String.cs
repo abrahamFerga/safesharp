@@ -433,4 +433,7 @@ public static class String
 
         return index < 0 ? -1 : index;
     }
+
+    /// <summary>Another number each time the program runs, as in .NET.</summary>
+    public static int GetHashCode(string self) => (int)TextHash.Of(self);
 }

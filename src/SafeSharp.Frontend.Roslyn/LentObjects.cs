@@ -115,6 +115,7 @@ internal sealed partial class MethodEffects
                 _bindings.GetValueOrDefault(local) is { } bound && Classify(bound) == Handover.LendsShared ? Handover.LendsShared : Handover.Lends,
             ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && SourceOf(local) is { } source => Classify(source),
             IParameterReferenceOperation { Parameter.RefKind: RefKind.In or RefKind.RefReadOnlyParameter } => Handover.LendsShared,
+            IParameterReferenceOperation { Parameter: var parameter } when Comparisons.IsLent(parameter) => Handover.LendsShared,
             IParameterReferenceOperation { Parameter.RefKind: not RefKind.None } => Handover.Lends,
             IFieldReferenceOperation { Instance: { } container } => Behind(container),
             IPropertyReferenceOperation { Instance: { } container, Property: var property }

@@ -183,11 +183,15 @@ public sealed record MirField(string Name, MirType Type);
 /// reaches through a shared reference. The backend adds what the lock itself needs.
 /// </param>
 /// <param name="CanBeShared">For a resource: whether several threads can use it at once.</param>
+/// <param name="IsDisposable">
+/// For a resource: whether it has a method of the program for closing instead of a handle, see ADR-0058. Whoever closes it calls that
+/// method before, so closing only frees the object.
+/// </param>
 /// <param name="Implementers">
 /// Null for a class or struct. Otherwise this is an interface, and these are the classes of which its objects can be, see ADR-0051.
 /// Every object of one of them has the number of its class.
 /// </param>
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, ImmutableArray<ClassId>? Implementers = null)
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, bool IsDisposable = false, ImmutableArray<ClassId>? Implementers = null)
 {
     public bool IsInterface => Implementers is not null;
 }

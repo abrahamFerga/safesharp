@@ -156,11 +156,13 @@ internal sealed class LendingMember
     }
 
     private string? RejectElement(ITypeSymbol element) =>
-        !SubsetTypes.IsCopy(element) && !SubsetTypes.IsString(element) ? "it would copy or compare objects; only values and strings can be the elements"
+        _elements == Elements.Sorted && SubsetTypes.IsOwner(element) && Comparisons.HasOwn(element, Comparisons.Order) ? SubsetTypes.CanBeNull(element) ? null
+            : $"sorting leaves places empty for a while; use '{element.ToDisplayString()}?[]' or a 'List<{element.ToDisplayString()}>'"
+        : !SubsetTypes.IsCopy(element) && !SubsetTypes.IsString(element) ? "it would copy or compare objects; only values and strings can be the elements"
         : _elements switch
         {
-            Elements.Compared when !SubsetTypes.CanBeCompared(element) => "they must be numbers, bools, chars, enums, strings or structs of these",
-            Elements.Sorted when !SubsetTypes.CanBeSorted(element) => "they must be integers, bools, chars, enums or strings",
+            Elements.Compared when !Comparisons.CanBeCompared(element) => "they must be numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'",
+            Elements.Sorted when !Comparisons.CanBeSorted(element) => "they must be numbers, bools, chars, enums, strings or of a type with 'IComparable<T>'",
             Elements.Cleared when !SubsetTypes.HasDefault(element) && !SubsetTypes.CanBeNull(element) => "they would be null; use 'string?[]'",
             _ => null,
         };
@@ -177,6 +179,8 @@ internal sealed class LendingMember
             return StandardLibrary.FindInternal(_type, $"{_name}{(SubsetTypes.CanBeNull(item) ? "" : "Present")}{(isArray ? "" : "List")}");
         }
 
-        return ProgramSymbols.Construct(StandardLibrary.FindInternal(_type, isWithin ? $"{_name}Within" : _name), [((IArrayTypeSymbol)type).ElementType]);
+        var element = ((IArrayTypeSymbol)type).ElementType;
+        string kind = isWithin ? "Within" : _elements == Elements.Sorted && SubsetTypes.IsString(element) && !SubsetTypes.CanBeNull(element) ? "Present" : "";
+        return ProgramSymbols.Construct(StandardLibrary.FindInternal(_type, $"{_name}{kind}"), [element]);
     }
 }

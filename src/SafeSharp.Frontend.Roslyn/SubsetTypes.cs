@@ -134,7 +134,7 @@ internal static class SubsetTypes
     /// Whether an object of a type can be the value of a union. Of a case with <c>?</c>, Roslyn gives the type without it, so the
     /// declaration must be checked as well.
     /// </summary>
-    public static bool IsObjectCase(ITypeSymbol? type) => IsClassOfProgram(type) && type!.NullableAnnotation != NullableAnnotation.Annotated;
+    public static bool IsObjectCase(ITypeSymbol? type) => IsClassOfProgram(type) && !IsResource(type) && type!.NullableAnnotation != NullableAnnotation.Annotated;
 
     /// <summary>What to add to a message about a type that is not supported because of a moved struct or union in it, or nothing.</summary>
     public static string ReasonOf(ITypeSymbol? type)
@@ -192,44 +192,42 @@ internal static class SubsetTypes
     /// </summary>
     public static bool IsResource(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class }
         && (StandardLibrary.FindClass(type) ?? type) is var implementation
-        && StandardLibrary.IsDeclaredIn(implementation)
+        && IsDeclaredHere(implementation)
         && implementation.AllInterfaces.Any(IsDisposable);
+
+    /// <summary>Whether <c>using</c> calls a method of the program, see ADR-0058.</summary>
+    public static bool IsOwnDisposable(ITypeSymbol? type) => IsResource(type) && StandardLibrary.FindClass(type) is null && !StandardLibrary.IsDeclaredIn((INamedTypeSymbol)type!);
 
     private static bool IsDisposable(INamedTypeSymbol type) => type.SpecialType == SpecialType.System_IDisposable;
 
     /// <summary>Whether a type can have an interface after its name. The library says with one that a class is a resource.</summary>
     public static bool CanImplement(INamedTypeSymbol declared, ITypeSymbol? type) =>
-        IsInterface(type) || (type is INamedTypeSymbol named && IsDisposable(named) && StandardLibrary.IsDeclaredIn(declared));
+        IsInterface(type) || Comparisons.IsInterfaceOf(type, declared) || (declared.TypeKind == TypeKind.Class && type is INamedTypeSymbol named && IsDisposable(named));
 
     /// <summary>Whether a class of the library needs no keys, or has some that can be compared and hashed.</summary>
-    public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name is not ("Dictionary" or "HashSet") || CanBeKey(type.TypeArguments[0]);
+    public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name switch
+    {
+        "Dictionary" or "HashSet" => Comparisons.CanBeKey(type.TypeArguments[0]),
+        "SortedDictionary" or "SortedSet" => !CanBeNull(type.TypeArguments[0]) && Comparisons.CanBeSorted(type.TypeArguments[0]),
+        "PriorityQueue" => !CanBeNull(type.TypeArguments[1]) && Comparisons.CanBeSorted(type.TypeArguments[1]),
+        _ => true,
+    };
 
     /// <summary>
-    /// Whether SafeSharp knows how .NET compares two values. Equal structs have equal fields, because structs cannot
-    /// define anything else in the subset.
-    /// </summary>
-    public static bool CanBeCompared(ITypeSymbol? type) => ConsistsOf(type, t => IsScalar(t) || IsString(t)) ?? true;
-
-    /// <summary>As in Rust, floating-point numbers cannot be keys: zero has two representations, and NaN has many.</summary>
-    public static bool CanBeKey(ITypeSymbol? type) => !CanBeNull(type) && (ConsistsOf(type, IsPartOfKey) ?? true);
-
-    /// <summary>
-    /// Whether <see cref="CanBeKey"/> is only true because there was too much to look at. That must be an error where the source
+    /// Whether <see cref="Comparisons.CanBeKey"/> is only true because there was too much to look at. That must be an error where the source
     /// names the type: SS103 only follows if the program needs the type, and generic code that nothing calls can have it as well.
     /// </summary>
-    public static bool HasTooComplexKeys(INamedTypeSymbol type) => type.Name is "Dictionary" or "HashSet" && ConsistsOf(type.TypeArguments[0], IsPartOfKey) is null;
+    public static bool HasTooComplexKeys(INamedTypeSymbol type) => type.Name is "Dictionary" or "HashSet" && !Comparisons.HasOwn(type.TypeArguments[0], Comparisons.Equality) && ConsistsOf(type.TypeArguments[0], IsPartOfKey) is null;
 
-    private static bool IsPartOfKey(ITypeSymbol? type) => (IsScalar(type) && !IsFloating(type)) || IsString(type);
-
-    /// <summary>The result of sorting is only unique if equal values cannot be told apart.</summary>
-    public static bool CanBeSorted(ITypeSymbol? type) => (IsScalar(type) && !IsFloating(type)) || IsString(type);
+    public static bool IsPartOfKey(ITypeSymbol? type) => (IsScalar(type) && !IsFloating(type)) || IsString(type);
 
     /// <summary>
     /// Whether a value is of a certain kind, or a struct in which every field is, also in structs inside it. Looks at each type
     /// once, because nested generic structs have far more fields than types. Null if the type arguments exceed a limit of
     /// <see cref="ProgramSymbols"/>, which counts them in the same way: that is SS103 as soon as a value of the struct is needed.
     /// </summary>
-    private static bool? ConsistsOf(ITypeSymbol? value, Func<ITypeSymbol?, bool> isPart)
+    /// <param name="isWhole">Whether a struct can be such a value because of its fields.</param>
+    public static bool? ConsistsOf(ITypeSymbol? value, Func<ITypeSymbol?, bool> isPart, Func<ITypeSymbol, bool>? isWhole = null)
     {
         var pending = new Stack<ITypeSymbol?>([value]);
         var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
@@ -246,7 +244,7 @@ internal static class SubsetTypes
                 return null;
             }
 
-            if (!IsStruct(next))
+            if (!IsStruct(next) || isWhole?.Invoke(next!) == false)
             {
                 return false;
             }
@@ -306,18 +304,18 @@ internal static class SubsetTypes
         || (IsShareableResource(type) && type!.NullableAnnotation == NullableAnnotation.NotAnnotated);
 
     /// <inheritdoc cref="CanBeShared"/>
-    public static bool IsShareableResource(ITypeSymbol? type) => type?.Name == "Listener" && IsResource(type);
+    public static bool IsShareableResource(ITypeSymbol? type) => type?.Name == "Listener" && IsResource(type) && !IsOwnDisposable(type);
 
     /// <summary>A union implements the interface <c>IUnion</c>, which has nothing to do with this.</summary>
     private static bool HasSupportedInterfaces(ITypeSymbol type) => type is INamedTypeSymbol { IsUnion: false }
-        && type.AllInterfaces.All(i => HasFormOfInterface(i) || (IsDisposable(i) && StandardLibrary.IsDeclaredIn(type)));
+        && type.AllInterfaces.All(i => HasFormOfInterface(i) || Comparisons.IsInterfaceOf(i, type) || (IsDisposable(i) && type.TypeKind == TypeKind.Class));
 
     /// <summary>
     /// Whether a type parameter has no constraint for a type but interfaces of the program. The operation validator checks their type
     /// arguments, which can contain the type parameter.
     /// </summary>
     private static bool HasOnlyInterfaces(ITypeParameterSymbol parameter) => parameter.ConstraintNullableAnnotations.All(a => a != NullableAnnotation.Annotated)
-        && parameter.ConstraintTypes.All(HasFormOfInterface);
+        && parameter.ConstraintTypes.All(c => HasFormOfInterface(c) || Comparisons.IsInterfaceOf(c, parameter));
 
     /// <summary>
     /// The first type argument that implements an interface with other nulls than the constraint says, as in <c>IMaker&lt;Person?&gt;</c>
@@ -338,7 +336,8 @@ internal static class SubsetTypes
                 : ImmutableArray<ITypeSymbol>.CastUp(argument.AllInterfaces);
             foreach (var constraint in parameter.ConstraintTypes.Select(arguments.Apply))
             {
-                if (!implemented.Contains(constraint, InstanceComparer.Instance))
+                // The two of .NET say 'T?' in their methods, so nulls make no difference there.
+                if (!Comparisons.IsInterface(constraint) && !implemented.Contains(constraint, InstanceComparer.Instance))
                 {
                     return (argument, constraint);
                 }

@@ -1,0 +1,10 @@
+{
+  "id": "compare_moves_key_twice",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 20,
+  "rustExpected": "reject",
+  "expectedReason": "storing a value moves the key into the dictionary"
+}

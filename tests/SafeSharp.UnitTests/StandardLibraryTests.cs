@@ -146,7 +146,8 @@ public class StandardLibraryTests
         var compilation = CSharpProgram.Create(tree);
         var program = compilation.GetTypeByMetadataName("Program")!;
         var argument = program.GetMembers("Element").OfType<IMethodSymbol>().Single().ReturnType;
-        var key = SubsetTypes.CanBeKey(argument) ? argument : compilation.GetSpecialType(SpecialType.System_Int32);
+        var key = Comparisons.CanBeKey(argument) ? argument : compilation.GetSpecialType(SpecialType.System_Int32);
+        var ordered = Comparisons.CanBeSorted(argument) && !SubsetTypes.CanBeNull(argument) ? argument : compilation.GetSpecialType(SpecialType.System_Int32);
         var sink = new DiagnosticSink("p.cs");
         var symbols = new ProgramSymbols(compilation, [], [new MethodBody(program.GetMembers("Main").OfType<IMethodSymbol>().Single(), Body: null, [])]);
         IMethodSymbol[] methods =
@@ -154,11 +155,11 @@ public class StandardLibraryTests
             .. StandardLibrary.Instance.Bodies.Select(b => b.Symbol)
                 .Where(m => !PlatformMethods.IsVerified(m) && !StandardLibrary.IsForThreads(m)) // The runtime implements them; ThreadTests has programs.
                 .Where(m => !isOnlyForResults || SubsetTypes.IsCase(m.ContainingType) || m.ContainingType is { IsUnion: true } or { Name: "Contents" })
-                .Select(m => WithElement(m, argument, key))
+                .Select(m => WithElement(m, argument, key, ordered))
                 .Where(m => !SubsetTypes.IsMovedStruct(argument) || m is not { AssociatedSymbol: IPropertySymbol property } || !SubsetTypes.IsContentOfCase(property)) // A use of it is the place itself.
                 .Select(m => StandardLibrary.FindTaking(m) ?? m)
                 .Distinct<IMethodSymbol>(SymbolEqualityComparer.Default)
-                .Where(m => m.ContainingType.Name != "Arrays" || (SubsetTypes.IsCopy(argument) && (m.Name != "Sort" || SubsetTypes.CanBeSorted(argument)))) // See LendingMember.
+                .Where(m => m.ContainingType.Name != "Arrays" || (SubsetTypes.IsCopy(argument) && (!m.Name.StartsWith("Sort", StringComparison.Ordinal) || Comparisons.CanBeSorted(argument)))) // See LendingMember.
                 .Where(m => StandardLibrary.RejectElements(m.ContainingType, m) is null && (m.ContainingType is not { IsValueType: true, IsGenericType: true } type || SubsetTypes.IsStruct(type)
                         || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsCase(type))),
         ];
@@ -176,13 +177,14 @@ public class StandardLibraryTests
 
     /// <summary>The method of the type with these type arguments.</summary>
     /// <param name="key">For a type parameter that never stands for objects.</param>
-    private static IMethodSymbol WithElement(IMethodSymbol method, ITypeSymbol argument, ITypeSymbol key)
+    private static IMethodSymbol WithElement(IMethodSymbol method, ITypeSymbol argument, ITypeSymbol key, ITypeSymbol ordered)
     {
         var type = method.ContainingType;
         var member = type.IsGenericType ? ProgramSymbols.MemberOf(ProgramSymbols.Construct(type, type.TypeParameters.Select(Argument)), method) : method;
         return member.IsGenericMethod ? ProgramSymbols.Construct(member, member.TypeParameters.Select(Argument)) : member;
 
-        ITypeSymbol Argument(ITypeParameterSymbol parameter) => SubsetTypes.IsValueParameter(parameter) || parameter is { Name: "TKey" } or { ContainingType.Name: "Table" or "HashSet" } ? key : argument;
+        ITypeSymbol Argument(ITypeParameterSymbol parameter) => SubsetTypes.IsValueParameter(parameter) || parameter is { Name: "TKey", ContainingType.Name: not "SortedDictionary" } or { ContainingType.Name: "Table" or "HashSet" } ? key
+            : parameter is { Name: "TPriority" } or { Name: "TKey" } or { ContainingType.Name: "Tree" or "SortedSet" or "Introsort" } ? ordered : argument;
     }
 
     /// <summary>Its public types are those that the library implements, with all of their members, see ADR-0028.</summary>
@@ -234,7 +236,7 @@ public class StandardLibraryTests
         Assert.Equal(["Program.Main()"], Compile("return 1;").Program!.Program.Methods.Select(m => m.Name));
 
     [Theory]
-    [InlineData("l.BinarySearch(1); return 0;", "SS206 'System.Collections.Generic.List<int>.BinarySearch(int)' is not one of the members of the .NET library that SafeSharp supports")]
+    [InlineData("l.Exists(null!); return 0;", "SS206 'System.Collections.Generic.List<int>.Exists(System.Predicate<int>)' is not one of the members of the .NET library that SafeSharp supports")]
     [InlineData("l.AddRange(new int[1]); return 0;", "SS206 'System.Collections.Generic.List<int>.AddRange(System.Collections.Generic.IEnumerable<int>)' is")]
     [InlineData("l.Reverse(0, 1); return 0;", "SS206 'System.Collections.Generic.List<int>.Reverse(int, int)' is")]
     [InlineData("var m = new List<int>(l); return 0;", "SS206 'System.Collections.Generic.List<int>.List(System.Collections.Generic.IEnumerable<int>)' is")]
@@ -334,11 +336,11 @@ public class StandardLibraryTests
             """);
 
         var text = MirPrinter.Print(result.Program!.Program);
-        int start = text.IndexOf("fn SafeSharp.Library.Table<Cell>.ChainOf(", StringComparison.Ordinal);
+        int start = text.IndexOf("fn SafeSharp.Library.Table<Cell>.Grow(", StringComparison.Ordinal);
         int end = text.IndexOf("\nfn ", start + 1, StringComparison.Ordinal);
         var chainOf = text[start..(end < 0 ? text.Length : end)];
 
-        Assert.Equal(new[] { "0", "1", "2", "3" }, System.Text.RegularExpressions.Regex.Matches(chainOf, @"copy _\d+\.(\d+)\b").Select(m => m.Groups[1].Value).Distinct().Order());
+        Assert.Equal(new[] { "0", "1", "2", "3" }, System.Text.RegularExpressions.Regex.Matches(chainOf, @"copy \*_\d+\.\d+\[_\d+\]\.(\d+)\b").Select(m => m.Groups[1].Value).Distinct().Order());
         Assert.Equal(4, System.Text.RegularExpressions.Regex.Count(chainOf, "const 18397679294719823053 u64"));
     }
 
