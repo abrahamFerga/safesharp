@@ -187,6 +187,8 @@ class SafeSharp.Library.Casing
 
   static int Compare(string? left, string? right)
 
+  static int UpperAt(string text, int index)
+
   static char Of(char value, bool isUpper)
 
   static char OfAscii(char value, bool isUpper)
@@ -1800,6 +1802,20 @@ class SafeSharp.Threads
     if TWork is a value and TShared is an object:
       borrows 'shared' shared
     if TWork is a value and TShared is a value: nothing
+
+class SafeSharp.Library.TwoWay
+
+  static int Find(string text, int start, int count, string value, bool ignoresCase, bool isLast)
+
+  static int Cut(string value, int valueBase, int step, int length, bool ignoresCase, out int period)
+
+  static int LargestSuffix(string value, int valueBase, int step, int length, bool ignoresCase, bool isReversed, out int period)
+
+  static bool AreEqual(string value, int left, int right, int step, int count, bool ignoresCase)
+
+  static int At(string text, int index, bool ignoresCase)
+
+  static bool IsLowSurrogate(char value)
 
 class System.UInt16
 

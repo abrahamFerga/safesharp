@@ -87,6 +87,27 @@ internal static class Casing
         return left.Length - right.Length;
     }
 
+    /// <summary>
+    /// The upper case of one unit of a text. The first half of a pair is the same in both cases, so only the second one changes, and what
+    /// it becomes depends on the first one.
+    /// </summary>
+    public static int UpperAt(string text, int index)
+    {
+        char value = text[index];
+        if (value < 128)
+        {
+            return OfAscii(value, true);
+        }
+
+        if (value < 0xD800 || value > 0xDFFF)
+        {
+            return Of((int)value, true);
+        }
+
+        int code = value < 0xDC00 || index == 0 ? value : CodeAt(text, index - 1, index + 1);
+        return code > 0xFFFF ? 0xDC00 + ((Of(code, true) - 0x10000) & 0x3FF) : value;
+    }
+
     public static char Of(char value, bool isUpper) => value < 128 ? OfAscii(value, isUpper) : (char)Of((int)value, isUpper);
 
     private static char OfAscii(char value, bool isUpper) =>
