@@ -1,0 +1,9 @@
+{
+  "id": "connect_second_using",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 14,
+  "expectedReason": "the connection would be closed twice"
+}

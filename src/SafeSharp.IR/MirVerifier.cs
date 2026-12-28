@@ -841,8 +841,8 @@ public static class MirVerifier
                 case MirRvalue.SystemCall call:
                     MirType[]? expected = call.Function switch
                     {
-                        MirSystemFunction.Listen => [MirType.Int32, MirType.Int32],
-                        MirSystemFunction.LocalPort => [MirType.Int64],
+                        MirSystemFunction.Listen or MirSystemFunction.Connect => [MirType.Int32, MirType.Int32, MirType.Int32],
+                        MirSystemFunction.LocalPort or MirSystemFunction.FinishWriting => [MirType.Int64],
                         MirSystemFunction.Accept => [MirType.Int64, MirType.Int32],
                         MirSystemFunction.LockInput or MirSystemFunction.UnlockInput => [],
                         MirSystemFunction.ArgumentUnit or MirSystemFunction.VariableUnit or MirSystemFunction.AreUnitsEqual => [MirType.Int32, MirType.Int32],

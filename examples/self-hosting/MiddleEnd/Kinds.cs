@@ -120,6 +120,8 @@ internal enum SystemFunction
     Timestamp,
     TimestampFrequency,
     ProcessorCount,
+    Connect,
+    FinishWriting,
 }
 
 internal enum RvalueKind
@@ -200,7 +202,7 @@ internal static class Kinds
     public const int Pieces = 3;
     public const int BinaryOperators = 20;
     public const int UnaryOperators = 5;
-    public const int SystemFunctions = 14;
+    public const int SystemFunctions = 16;
     public const int Rvalues = 26;
     public const int Statements = 9;
     public const int Terminators = 5;

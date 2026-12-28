@@ -1,0 +1,10 @@
+{
+  "id": "connect_without_time",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "there is no wait without end, and none without time"
+}

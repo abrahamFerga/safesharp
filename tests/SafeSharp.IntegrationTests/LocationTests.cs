@@ -63,6 +63,11 @@ public class LocationTests
         { "using var guard = new Guard();\nint x = 1;", "System.InvalidOperationException: disposed" },
         { "using (var guard = new Guard())\n{\n    throw new InvalidOperationException(\"first\"); // here\n}", "System.InvalidOperationException: first" },
         { "var work = new Work();\nstring s = \"a\";\nThreads.Run(-1, in work, in s); // here", "argument out of range" },
+        { "int port = Zero();\nusing var c = Connection.Open(\"127.0.0.1\", port, 1000, out _); // here", "argument out of range" },
+        { "int timeout = Zero();\nusing var c = Connection.Open(\"127.0.0.1\", 1, timeout, out _); // here", "argument out of range" },
+        { "int port = 65536;\nusing var l = Listener.Open(\"127.0.0.1\", port, 1000, out _); // here", "argument out of range" },
+        { "int timeout = Zero();\nusing var l = Listener.Open(0, timeout, out _); // here", "argument out of range" },
+        { "var b = new byte[2];\nusing var l = Listener.Open(0, 1000, out _);\nif (l == null) { return; }\nusing var c = Connection.Open(\"127.0.0.1\", l.Port, 1000, out _);\nif (c == null) { return; }\nc.Write(in b, 1, 2, out _); // here", "argument out of range" },
     };
 
     private static string Program(string body) => $$"""

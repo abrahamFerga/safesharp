@@ -1318,8 +1318,9 @@ internal sealed class Verifier
         var function = (SystemFunction)call.Code;
         int count = function switch
         {
-            SystemFunction.Listen or SystemFunction.Accept or SystemFunction.ArgumentUnit or SystemFunction.VariableUnit or SystemFunction.AreUnitsEqual => 2,
-            SystemFunction.LocalPort or SystemFunction.Exit => 1,
+            SystemFunction.Listen or SystemFunction.Connect => 3,
+            SystemFunction.Accept or SystemFunction.ArgumentUnit or SystemFunction.VariableUnit or SystemFunction.AreUnitsEqual => 2,
+            SystemFunction.LocalPort or SystemFunction.FinishWriting or SystemFunction.Exit => 1,
             _ => 0,
         };
         if (call.OperandCount != count)
@@ -1330,7 +1331,7 @@ internal sealed class Verifier
 
         for (int i = 0; i < count; i++)
         {
-            int expected = i == 0 && function is SystemFunction.LocalPort or SystemFunction.Accept ? Int64 : Int32;
+            int expected = i == 0 && function is SystemFunction.LocalPort or SystemFunction.Accept or SystemFunction.FinishWriting ? Int64 : Int32;
             int actual = TypeOfOperand(call.FirstOperand + i, Use.Read);
             if (IsDifferent(expected, actual))
             {
