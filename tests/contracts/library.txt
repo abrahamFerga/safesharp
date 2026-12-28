@@ -1,3 +1,7 @@
+class SafeSharp.Library.Addresses
+
+  static bool TryParse(string text, out int address)
+
 class SafeSharp.Library.Arrays
 
   static T[] New<T>(int length)
@@ -274,6 +278,9 @@ class SafeSharp.Connection
 
   Connection(long handle)
 
+  static SafeSharp.Connection? Open(string address, int port, int timeout, out SafeSharp.IoError error)
+    gives its result away
+
   int Read(ref byte[] buffer, int start, int count, out SafeSharp.IoError error)
     does not change its object
     borrows 'buffer' exclusively
@@ -281,6 +288,9 @@ class SafeSharp.Connection
   bool Write(in byte[] buffer, int start, int count, out SafeSharp.IoError error)
     does not change its object
     borrows 'buffer' shared
+
+  bool FinishWriting(out SafeSharp.IoError error)
+    does not change its object
 
   void Dispose()
     does not change its object
@@ -1515,6 +1525,9 @@ class SafeSharp.Listener
   static SafeSharp.Listener? Open(int port, int timeout, out SafeSharp.IoError error)
     gives its result away
 
+  static SafeSharp.Listener? Open(string address, int port, int timeout, out SafeSharp.IoError error)
+    gives its result away
+
   SafeSharp.Connection? Accept(out SafeSharp.IoError error)
     does not change its object
     gives its result away
@@ -1657,11 +1670,15 @@ class System.Math
 
 class SafeSharp.Library.Network
 
-  static long Listen(int port, int timeout)
+  static long Listen(int address, int port, int timeout)
 
   static long LocalPort(long listener)
 
   static long Accept(long listener, int timeout)
+
+  static long Connect(int address, int port, int timeout)
+
+  static long FinishWriting(long connection)
 
 readonly struct SafeSharp.Ok<T>
 

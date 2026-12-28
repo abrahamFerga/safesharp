@@ -49,6 +49,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0046](ADR-0046-failures.md) | `checked`, `throw` of new exceptions, and the file and line of a failure |
 | [ADR-0051](ADR-0051-objects-behind-interfaces.md) | Objects behind an interface: a number in the object, direct calls |
 | [ADR-0052](ADR-0052-own-comparisons.md) | Order, equality and hash of own types; sorted collections and a priority queue |
+| [ADR-0057](ADR-0057-connections.md) | Connections to other programs, and listening on any address |
 | [ADR-0058](ADR-0058-own-disposables.md) | `IDisposable` of the program |
 
 ## Reserved numbers
