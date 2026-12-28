@@ -1760,6 +1760,8 @@ class SafeSharp.Library.Pieces
 
   static string Align(string text, int width)
 
+  static string Thrown(string? message, string standard, string? parameter)
+
   static bool IsWhiteSpace(string text)
 
 class SafeSharp.Library.PowerOfTen
