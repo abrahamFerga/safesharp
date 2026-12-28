@@ -47,6 +47,6 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 ## Reserved numbers
 Planned ADRs have their numbers, so that sessions that work at the same time do not take the same one ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 9). An ADR that is not planned here takes the next free number after the reserved ones and adds its row to the table above in the same commit. If two branches took one number, the second to be merged takes a new one.
 
-None is reserved at the moment.
+ADR-0043 to ADR-0058 are reserved for the packages L1 to L16 of [the plan for v0.2](../plan-v0.2.md).
 
 Numbers: the decisions on the library, on dictionaries and sets, on lifetimes and on arrays of objects were written on the branches `m7`, `m8` and `m7s3`, in parallel with ADR-0015 for Linux x64 on `main`, and both lines used the number 0015; the branches numbered the other three ADR-0016 to ADR-0018. On 2026-12-21 the local heads of those branches, on the owner's Windows computer, renumbered the four ADR-0023 to ADR-0026, after every number in use or proposed then. The older heads pushed to GitHub were merged into `main` first, on 2026-12-22, with the library decision as ADR-0023 and the other three still ADR-0016 to ADR-0018; the merge of the local heads the same day gave those ADR-0024 to ADR-0026. ADR-0016 to ADR-0018 are no longer used. Texts written before, such as commit messages and the records in `docs/reviews`, keep the old numbers.

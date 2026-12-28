@@ -1,0 +1,1519 @@
+=== abstract.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+abstract class S { public abstract int A(); } sealed class Q : S { public override int A() => 1; }
+static class Program
+{
+    static void Main()
+    {
+S s=new Q(); Console.WriteLine(s.A());
+    }
+}
+
+=== array2d.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int[,] a=new int[2,2]; a[0,1]=3; Console.WriteLine(a[0,1]);
+    }
+}
+
+=== array_sort.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int[] a={3,1}; Array.Sort(a); Console.WriteLine(a[0]);
+    }
+}
+
+=== async_.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+F().Wait(); } static async System.Threading.Tasks.Task F() { await System.Threading.Tasks.Task.Delay(1);
+    }
+}
+
+=== bitops.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Numerics;
+
+static class Program
+{
+    static void Main()
+    {
+uint a=5; Console.WriteLine(BitOperations.PopCount(a)); Console.WriteLine(BitOperations.LeadingZeroCount(a)); Console.WriteLine(BitOperations.RotateLeft(a,3));
+    }
+}
+
+=== char_isasciidigit.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+char c='5'; Console.WriteLine(char.IsAsciiDigit(c));
+    }
+}
+
+=== char_isdigit.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+char c='5'; Console.WriteLine(char.IsDigit(c));
+    }
+}
+
+=== checked_arith.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int a=int.MaxValue; int b=1; Console.WriteLine(checked(a+b));
+    }
+}
+
+=== checked_cast.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+long a=300; Console.WriteLine(checked((byte)a));
+    }
+}
+
+=== collection_expr.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int[] a=[1,2,3]; Console.WriteLine(a.Length);
+    }
+}
+
+=== console_error.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+Console.Error.WriteLine("x");
+    }
+}
+
+=== const_field.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public const int X=3; }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(K.X);
+    }
+}
+
+=== debug_assert.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+System.Diagnostics.Debug.Assert(true);
+    }
+}
+
+=== decimal.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+decimal d=1.5m; Console.WriteLine(d);
+    }
+}
+
+=== default_iface.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+interface I { int V(); int D()=>V()*2; } struct A : I { public int V()=>7; } static class K { public static int Z<T>(T a) where T:I => a.D(); }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(K.Z(new A()));
+    }
+}
+
+=== default_params.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public static int F(int a=1,int b=2)=>a*10+b; }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(K.F(b:3));
+    }
+}
+
+=== delegate_method.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public static int G(int x) => x+1; }
+static class Program
+{
+    static void Main()
+    {
+Func<int,int> f = K.G; Console.WriteLine(f(2));
+    }
+}
+
+=== dispose_own.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+sealed class R : IDisposable { public void Dispose(){ Console.WriteLine("d"); } }
+static class Program
+{
+    static void Main()
+    {
+using var x=new R(); Console.WriteLine(1);
+    }
+}
+
+=== do_while.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int i=0; do { i++; } while(i<3); Console.WriteLine(i);
+    }
+}
+
+=== double_parse.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+double d=double.Parse("1.5"); Console.WriteLine(d>1.0);
+    }
+}
+
+=== enum_flags.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+enum E {A=1,B=2}
+static class Program
+{
+    static void Main()
+    {
+var e=E.A|E.B; Console.WriteLine((e&E.A)!=0);
+    }
+}
+
+=== enum_tostring.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+enum E {A,B}
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(E.A);
+    }
+}
+
+=== env_exit.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+Environment.Exit(3);
+    }
+}
+
+=== env_var.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string? s=Environment.GetEnvironmentVariable("HOME"); Console.WriteLine(s==null);
+    }
+}
+
+=== explicit_layout.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Runtime.InteropServices;
+[StructLayout(LayoutKind.Sequential)] struct S { public int A; }
+static class Program
+{
+    static void Main()
+    {
+S s; s.A=1; Console.WriteLine(s.A);
+    }
+}
+
+=== extension.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public static int Twice(this int x)=>x*2; }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(3.Twice());
+    }
+}
+
+=== extension_new.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { extension(int x) { public int Twice()=>x*2; } }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(3.Twice());
+    }
+}
+
+=== float_print.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+double d=0.1; Console.WriteLine(d);
+    }
+}
+
+=== float_tostring.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+double d=1.5; string s=d.ToString(); Console.WriteLine(s);
+    }
+}
+
+=== foreach_list_break.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+var l=new List<int>{1,2}; foreach(var x in l){ if(x==1) continue; Console.WriteLine(x); }
+    }
+}
+
+=== foreach_pattern.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+struct R { public int N; public E GetEnumerator()=>new E{N=N,I=-1}; } struct E { public int N; public int I; public int Current=>I; public bool MoveNext(){I++; return I<N;} }
+static class Program
+{
+    static void Main()
+    {
+foreach (int x in new R{N=3}) Console.WriteLine(x);
+    }
+}
+
+=== generic_math.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Numerics;
+static class K { public static T Add<T>(T a,T b) where T: INumber<T> => a+b; }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(K.Add(1,2));
+    }
+}
+
+=== goto_nested.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+for(int i=0;i<3;i++){ for(int j=0;j<3;j++){ if(j==1) goto done; } } done: Console.WriteLine(1);
+    }
+}
+
+=== iface_dyn.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+interface IShape { int Area(); } sealed class Sq : IShape { public int A; public int Area() => A*A; }
+static class Program
+{
+    static void Main()
+    {
+IShape s = new Sq { A=2 }; Console.WriteLine(s.Area());
+    }
+}
+
+=== iface_list.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+interface IShape { int Area(); } sealed class Sq : IShape { public int A; public int Area() => A*A; }
+static class Program
+{
+    static void Main()
+    {
+var l=new List<IShape>(); l.Add(new Sq{A=2}); Console.WriteLine(l[0].Area());
+    }
+}
+
+=== index_from_end.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int[] a={1,2}; Console.WriteLine(a[^1]);
+    }
+}
+
+=== inline_array.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+[System.Runtime.CompilerServices.InlineArray(4)] struct B { int e; }
+static class Program
+{
+    static void Main()
+    {
+var b=new B(); b[0]=1; Console.WriteLine(b[0]);
+    }
+}
+
+=== int128.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+Int128 a=1; a<<=100; Console.WriteLine(a>0);
+    }
+}
+
+=== int_compareto.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int a=3; Console.WriteLine(a.CompareTo(4));
+    }
+}
+
+=== int_parse.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(int.Parse("42"));
+    }
+}
+
+=== int_tryparse.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+if (int.TryParse("42", out int v)) Console.WriteLine(v);
+    }
+}
+
+=== interlocked.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int a=0; System.Threading.Interlocked.Increment(ref a); Console.WriteLine(a);
+    }
+}
+
+=== iterator.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public static IEnumerable<int> R() { yield return 1; } }
+static class Program
+{
+    static void Main()
+    {
+foreach (int x in K.R()) Console.WriteLine(x);
+    }
+}
+
+=== jagged.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int[][] a=new int[2][]; a[0]=new int[]{1}; Console.WriteLine(a[0].Length);
+    }
+}
+
+=== lambda.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+Func<int,int> f = x => x+1; Console.WriteLine(f(2));
+    }
+}
+
+=== lambda_param.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public static int A(Func<int,int> f, int v) => f(v); }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(K.A(x => x*2, 4));
+    }
+}
+
+=== linq.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Linq;
+
+static class Program
+{
+    static void Main()
+    {
+int[] a={1,2}; Console.WriteLine(a.Where(x=>x>1).Count());
+    }
+}
+
+=== list_foreach_ref.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+sealed class P { public int A; }
+static class Program
+{
+    static void Main()
+    {
+var l=new List<P>{new P{A=1}}; foreach (var p in l) p.A++; Console.WriteLine(l[0].A);
+    }
+}
+
+=== list_pattern.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int[] a={1,2}; Console.WriteLine(a is [1,2]);
+    }
+}
+
+=== list_sort_cmp.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+var l=new List<int>{3,1}; l.Sort((a,b)=>b.CompareTo(a)); Console.WriteLine(l[0]);
+    }
+}
+
+=== list_sort_obj.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+sealed class P : IComparable<P> { public int A; public int CompareTo(P? o) => A.CompareTo(o!.A); }
+static class Program
+{
+    static void Main()
+    {
+var l=new List<P>{new P{A=2},new P{A=1}}; l.Sort(); Console.WriteLine(l[0].A);
+    }
+}
+
+=== list_sort_str.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+var l=new List<string>{"b","a"}; l.Sort(StringComparer.Ordinal); Console.WriteLine(l[0]);
+    }
+}
+
+=== local_function.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int F(int x) => x+1; Console.WriteLine(F(2));
+    }
+}
+
+=== main_args.cs
+using System;
+static class Program { static void Main(string[] args) { Console.WriteLine(args.Length); } }
+
+=== main_int.cs
+using System;
+static class Program { static int Main() { return 3; } }
+
+=== math_pow.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(Math.Pow(2.0,3.0)==8.0); Console.WriteLine(Math.Sin(0.0)==0.0);
+    }
+}
+
+=== namespace.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace A { static class K { public const int X=3; } }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(A.K.X);
+    }
+}
+
+=== nested_fn_generic.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public static T M<T>(T a) => a; }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(K.M<int>(3));
+    }
+}
+
+=== nint.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+nint a=1; Console.WriteLine(a==1);
+    }
+}
+
+=== null_coalesce.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string? s=null; string t=s??"x"; Console.WriteLine(t);
+    }
+}
+
+=== null_cond.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string? s=null; Console.WriteLine(s?.Length ?? 0);
+    }
+}
+
+=== nullable_value.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int? x=null; Console.WriteLine(x.HasValue); x=3; Console.WriteLine(x.Value);
+    }
+}
+
+=== operator_overload.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+struct V { public int X; public static V operator+(V a,V b)=>new V{X=a.X+b.X}; }
+static class Program
+{
+    static void Main()
+    {
+var a=new V{X=1}+new V{X=2}; Console.WriteLine(a.X);
+    }
+}
+
+=== option_in_list.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+using SafeSharp;
+
+static class Program
+{
+    static void Main()
+    {
+var l=new List<Option<int>>(); l.Add(new Some<int>(1)); Console.WriteLine(l.Count);
+    }
+}
+
+=== option_in_struct.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+using SafeSharp;
+struct S { public Option<int> O; }
+static class Program
+{
+    static void Main()
+    {
+var s=new S{O=new None()}; Console.WriteLine(s.O.IsNone);
+    }
+}
+
+=== optional_interp.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int x=5; Console.WriteLine($"{x,5}|{x:D3}|{x:X}");
+    }
+}
+
+=== own_key.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+struct K : IEquatable<K> { public int A; public bool Equals(K o)=>A==o.A; public override bool Equals(object? o)=>false; public override int GetHashCode()=>A; }
+static class Program
+{
+    static void Main()
+    {
+var d=new Dictionary<K,int>(); d[new K{A=1}]=2; Console.WriteLine(d.Count);
+    }
+}
+
+=== params.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public static int F(params int[] a)=>a.Length; }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(K.F(1,2,3));
+    }
+}
+
+=== primary_ctor.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+sealed class P(int x) { public int G()=>x; }
+static class Program
+{
+    static void Main()
+    {
+var p=new P(1); Console.WriteLine(p.G());
+    }
+}
+
+=== priority_queue.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+var q=new PriorityQueue<int,int>(); q.Enqueue(1,2); Console.WriteLine(q.Dequeue());
+    }
+}
+
+=== prop_pattern.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+sealed class P { public int A; }
+static class Program
+{
+    static void Main()
+    {
+var p=new P{A=1}; Console.WriteLine(p is {A:1});
+    }
+}
+
+=== random.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+var r=new Random(1); Console.WriteLine(r.Next()>=0);
+    }
+}
+
+=== raw_string.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine("""a"b""");
+    }
+}
+
+=== record.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+sealed record P(int X,int Y);
+static class Program
+{
+    static void Main()
+    {
+var p=new P(1,2); Console.WriteLine(p.X);
+    }
+}
+
+=== record_struct.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+record struct P(int X,int Y);
+static class Program
+{
+    static void Main()
+    {
+var p=new P(1,2); Console.WriteLine(p.X);
+    }
+}
+
+=== sharedobj.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+sealed class P { public int A; }
+static class Program
+{
+    static void Main()
+    {
+var a=new P{A=1}; var b=a; Console.WriteLine(a.A+b.A);
+    }
+}
+
+=== sorted_dict.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+var q=new SortedDictionary<int,int>(); q[1]=2; Console.WriteLine(q.Count);
+    }
+}
+
+=== span.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+Span<int> s = stackalloc int[4]; s[0]=1; Console.WriteLine(s[0]);
+    }
+}
+
+=== span_array.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int[] a={1,2,3}; ReadOnlySpan<int> s = a.AsSpan(1,2); Console.WriteLine(s[0]);
+    }
+}
+
+=== span_param.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int[] a={1,2,3}; Console.WriteLine(Sum(a)); } static int Sum(ReadOnlySpan<int> s) { int t=0; foreach (int x in s) t+=x; return t;
+    }
+}
+
+=== static_abstract.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+interface I { static abstract int Zero(); } struct A : I { public static int Zero()=>7; } static class K { public static int Z<T>() where T:I => T.Zero(); }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(K.Z<A>());
+    }
+}
+
+=== static_ctor_table.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public static readonly int[] T={1,2}; }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(K.T[1]);
+    }
+}
+
+=== static_local.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+static int F(int x) => x+1; Console.WriteLine(F(2));
+    }
+}
+
+=== static_mut.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public static int X; }
+static class Program
+{
+    static void Main()
+    {
+K.X++; Console.WriteLine(K.X);
+    }
+}
+
+=== static_readonly.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+static class K { public static readonly int X = 3; }
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine(K.X);
+    }
+}
+
+=== stopwatch.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+long t=Environment.TickCount64; Console.WriteLine(t>0);
+    }
+}
+
+=== str_compareordinal.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string s="hello"; Console.WriteLine(string.CompareOrdinal(s,"abc"));
+    }
+}
+
+=== str_contains.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string s="hello"; Console.WriteLine(s.Contains("he"));
+    }
+}
+
+=== str_indexof.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string s="hello"; Console.WriteLine(s.IndexOf('l'));
+    }
+}
+
+=== str_join.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string s="hello"; Console.WriteLine(string.Join(",", new string[]{"a","b"}));
+    }
+}
+
+=== str_range.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string s="hello"; Console.WriteLine(s[1..3]);
+    }
+}
+
+=== str_replace.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string s="hello"; Console.WriteLine(s.Replace("l","L"));
+    }
+}
+
+=== str_split.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string s="hello"; Console.WriteLine(s.Split(',').Length);
+    }
+}
+
+=== str_startswith.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string s="hello"; Console.WriteLine(s.StartsWith("he", StringComparison.Ordinal));
+    }
+}
+
+=== str_toupper.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string s="hello"; Console.WriteLine(s.ToUpperInvariant());
+    }
+}
+
+=== str_trim.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+string s="hello"; Console.WriteLine(s.Trim());
+    }
+}
+
+=== switch_stmt.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int x=3; switch(x){ case 1: Console.WriteLine(1); break; case 3: Console.WriteLine(3); break; default: break; }
+    }
+}
+
+=== switch_when.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int x=3; Console.WriteLine(x switch { > 2 and < 5 => 1, _ when x==9 => 3, _ => 2 });
+    }
+}
+
+=== tern_ref.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int a=1,b=2; ref int r = ref (a<b ? ref a : ref b); r=5; Console.WriteLine(a);
+    }
+}
+
+=== thread_spawn.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+var t=new System.Threading.Thread(()=>Console.WriteLine(1)); t.Start(); t.Join();
+    }
+}
+
+=== throw.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+if (Console.Read()==99) throw new InvalidOperationException("x"); Console.WriteLine(1);
+    }
+}
+
+=== toplevel_deconstruct.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+int a=1,b=2; (a,b)=(b,a); Console.WriteLine(a);
+    }
+}
+
+=== try_catch.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+try { Console.WriteLine(1); } catch (Exception) { }
+    }
+}
+
+=== try_finally.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+try { Console.WriteLine(1); } finally { Console.WriteLine(2); }
+    }
+}
+
+=== tuple.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+var t=(1,2); Console.WriteLine(t.Item1);
+    }
+}
+
+=== tuple_eq.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+Console.WriteLine((1,2)==(1,2));
+    }
+}
+
+=== tuple_return.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+var (a,b)=F(); Console.WriteLine(a+b);  } static (int,int) F() { return (1,2);
+    }
+}
+
+=== using_alias.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+using L=System.Collections.Generic.List<int>;
+
+static class Program
+{
+    static void Main()
+    {
+L l=new L(); l.Add(1); Console.WriteLine(l.Count);
+    }
+}
+
+=== utf8_literal.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+
+static class Program
+{
+    static void Main()
+    {
+ReadOnlySpan<byte> b="ab"u8; Console.WriteLine(b.Length);
+    }
+}
+
+=== with_expr.cs
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+struct P { public int X; }
+static class Program
+{
+    static void Main()
+    {
+var a=new P{X=1}; var b=a with {X=2}; Console.WriteLine(b.X);
+    }
+}
