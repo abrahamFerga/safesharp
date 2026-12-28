@@ -419,6 +419,8 @@ Not checked: whether the domains are registered (the network of the session refu
 
 Conclusion: the name is free as a package, but it is in use for the same language and the same subject. Recommendation: choose another name before v0.1 is published. ADR-0029 calls a rename before a release a mechanical change; after it, the namespace `SafeSharp` is in the programs of users.
 
+The owner decided the same day: "Keep SafeSharp". The release text now says that the two projects are not related, instead of that the name may change. The text at c70c50b still has the old sentence.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
