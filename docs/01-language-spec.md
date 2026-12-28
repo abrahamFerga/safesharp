@@ -18,7 +18,7 @@ Priority: 1) soundness of supported subset, 2) semantics/compatibility, 3) debug
 - M6 Nullable owners: classes that contain themselves, lists and trees, moves out of fields, references that move on.
 - M8 Lifetimes: loans that end at the last use of their reference, references that methods return, objects that methods and indexers lend.
 - M7 Library: collections, strings created at run time, unions of values, programs of several files.
-- After M8: interfaces as constraints, files, sockets and threads (ADR-0034 to ADR-0038).
+- After M8: interfaces as constraints, files, sockets and threads (ADR-0034 to ADR-0038), and everyday forms of C# (ADR-0047).
 - No undefined behaviour should be reachable from supported well-defined programs through compiler/runtime defects; this is a design goal, not established guarantee. All of it is experimental.
 
 The sections for M1 to M4 describe what each milestone started with. Where the sections for M5 to M8 say something else, they apply.
@@ -145,7 +145,7 @@ Freeing a structure of any size and shape needs no stack.
 ### M7 patterns, `switch` expressions and unions
 [ADR-0039](decisions/ADR-0039-patterns.md) has the rules and the reasons, and [ADR-0020](decisions/ADR-0020-csharp-15-unions.md) the ones about unions.
 
-- `is`, `case` and the arms of a `switch` expression take constants, `<` `<=` `>` `>=`, `not`, `and`, `or` and `_` for integers, `char`, `bool` and enums; constants, `null`, `not`, `and` and `or` for strings; and case types, also with a new variable (`Cat c`), for unions. A variable can only be declared by a whole pattern, or a whole pattern after `not`. Other patterns, and `when`, are rejected (SS100).
+- `is`, `case` and the arms of a `switch` expression take constants, `<` `<=` `>` `>=`, `not`, `and`, `or` and `_` for integers, `char`, `bool` and enums; constants, `null`, `not`, `and` and `or` for strings; and case types, also with a new variable (`Cat c`), for unions. A variable can only be declared by a whole pattern, or a whole pattern after `not`. ADR-0047 adds `when` and patterns that look inside, see [below](#everyday-forms).
 - The arms of a `switch` expression give values that are copied, and must cover every value (SS213). C# only warns there. An enum always needs `_`.
 - `union Pet(Cat, Dog);`, generic or not, with methods, properties with bodies, indexers and operators. The case types are numbers, `bool`, `char`, enums structs, and [classes](#structs-unions-and-results-with-objects). A string needs a struct around it ([ADR-0030](decisions/ADR-0030-kinds.md)).
 - A union of values is a value; one with objects [moves](#structs-unions-and-results-with-objects). It can be a variable, a parameter, a result, or a field or automatic property of a class with an initializer. It cannot be in a struct, an array or a collection, or be a type argument.
@@ -153,9 +153,25 @@ Freeing a structure of any size and shape needs no stack.
 - `Value`, `ToString` and `Equals` of a union are rejected, because they show an `object`.
 - `using SafeSharp;` gives `Result<T, E>` with the cases `Ok<T>` and `Err<E>`, and `Option<T>` with `Some<T>` and `None`, for values, strings and [objects](#structs-unions-and-results-with-objects), such as `Result<int, string>` ([ADR-0028](decisions/ADR-0028-error-handling.md)). They have `IsOk`, `IsErr`, `Unwrap()` and `UnwrapErr()`, and `IsSome`, `IsNone` and `Unwrap()`. On .NET, the program references `SafeSharp.Core.dll`.
 
+### Everyday forms
+[ADR-0047](decisions/ADR-0047-everyday-forms.md) has the rules and the reasons. None of these needs anything new natively.
+
+- **Local functions,** `static` or not, that use nothing of the code around them: no variable, parameter, `this` or type parameter (SS100).
+- **Extension methods.** An object, array or collection is borrowed like `this`, so the method cannot give it away (SS210), and the parameter itself cannot be assigned. Values, structs and a `this T` are ordinary arguments. `this in` and `this ref` work for structs. No `extension` blocks.
+- **Patterns that look inside:** `{ Kind: 1, Next: { Value: > 2 } }`, `{ Next.Value: 1 }`, `var x`, and `[1, .., 3]` for arrays and strings. They never move a part. A property in one must be a field, automatic, of the library, or only calculate. A variable for an object must stand for the whole tested value.
+- **`when`** in `switch` statements and expressions, evaluated in the order of the source. A condition can neither change the tested value (SS202) nor belong to a pattern whose variable takes the object (SS100). An arm with a condition, or with a pattern that looks inside, does not count for SS213.
+- **`x[^1]`** for arrays, strings and collections with an index, and **`text[1..^1]`**, which is `Substring`. Ranges of arrays and variables of type `Index` or `Range` are rejected.
+- **`[1, 2, 3]`** creates an array or a `List<T>`. Objects move in. No `..`.
+- **`static readonly`** fields of numbers, `bool`, `char`, enums, strings and structs of these, with a value that only calculates from constants and fields declared before. Each use calculates the value; the native program has no global variables. Arrays, objects and `static` fields that can change are rejected.
+- **`a?.B`** as a statement, for a string or a new object, or for a value followed by `??`; `a ??= b;` as a statement for strings and objects.
+- **`params T[]`**, raw string literals, `$@"…"`, `using` aliases and `using static`.
+- **Primary constructors.** A parameter gives fields their values, or the methods of a class use it, and then it is a part of the object like a field. Not both, and in a struct only the first (SS100).
+- **`goto label`** forwards to a label in a block around it. It ends variables on the way like `break`.
+
 ### Interfaces as constraints
 [ADR-0034](decisions/ADR-0034-interfaces.md) has the rules and the reasons.
-- `interface IShape { [Pure] double Area(); void Scale(double factor); }`: methods without bodies, at the top level. The interface can have type parameters. Properties, static and generic methods, `ref` results, default bodies and interfaces that extend others are rejected.
+- `interface IShape { [Pure] double Area(); void Scale(double factor); }`: methods, at the top level. The interface can have type parameters. Properties, generic methods, `ref` results and interfaces that extend others are rejected.
+- A method can have a body, `int Twice() => Area() * 2;`, for the types that do not write it themselves. Its `this` can only call methods of the interface. A struct cannot use such a body if it changes the struct (SS100), because .NET calls it on a copy. `static abstract T Zero();` is called as `T.Zero()` ([ADR-0047](decisions/ADR-0047-everyday-forms.md)).
 - Sealed classes and structs implement interfaces of the program with public methods. No interface of .NET can be implemented yet.
 - `where T : IShape`, also several, also after `unmanaged`. `t.Area()` calls the method of the type directly. An interface is no type of a value (SS100), so nothing is boxed.
 - **The interface says what its methods do,** because generic code cannot see them: a call borrows the object exclusively, or shared if the method has `[Pure]` of `System.Diagnostics.Contracts`. The caller owns what is returned. A method that does more than its interface says is rejected: it changes the object despite `[Pure]` (SS209), lends its result (SS210) or differs in what can be null (SS212).
@@ -397,8 +413,8 @@ Longer programs are in [examples/m5](../examples/m5) and [examples/m6](../exampl
 Memory safety requires bounds, null/proven initialization, arithmetic/allocation overflow and ABI checks. M1 has no explicit exception constructs and no operations requiring recoverable exceptions. A failed check ends the native program with a message and status 134, while managed execution throws ([ADR-0007](decisions/ADR-0007-arrays.md)). What the program wrote before that is the same on both targets. This is a documented prototype limitation, not full equivalence for failing programs. Test positive-domain equivalence and negative failures separately. Later decide precise supported error/unwind semantics or constrain to proven non-trapping operations / explicit Result APIs. No catch, throw, finally, async cancellation or unwinding until designed. `using` closes files and sockets on every way out of a block, but not after a failure. Abrupt process termination may rely on OS reclamation; no claim drops execute on termination. Normal scope exits/return must clean up.
 
 ## 6. Deferred features and rationale
-Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values, destructors, patterns other than those of ADR-0039 and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
+Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, tasks, async, exceptions, closures, events, delegates, anonymous types, yield, nullable values, destructors, patterns other than those of ADR-0039 and ADR-0047 and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): other generic constraints, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, resources that programs declare, static interface methods, FFI through verified/trusted boundary, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): other generic constraints, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, resources that programs declare, FFI through verified/trusted boundary, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.

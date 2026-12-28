@@ -11,8 +11,9 @@ SafeSharp infers from a body whether a method changes its object, what it lends 
 
 ## Decision
 ### 1. Declarations
-- `interface IName` with methods without bodies, at the top level of a file or namespace. It can have type parameters, with the rules of a class: without a constraint, `unmanaged`, or interfaces.
-- Not supported (SS100): properties, indexers, events and operators in an interface, static members, default bodies, interfaces that extend others, `in` and `out` variance, generic methods in an interface.
+- `interface IName` with methods, at the top level of a file or namespace. It can have type parameters, with the rules of a class: without a constraint, `unmanaged`, or interfaces.
+- [ADR-0047](ADR-0047-everyday-forms.md) added methods with bodies and `static abstract` methods.
+- Not supported (SS100): properties, indexers, events and operators in an interface, other static members, interfaces that extend others, `in` and `out` variance, generic methods in an interface.
 - A sealed class or a struct can implement interfaces of the program. Each method is implemented by a public method of the type. An explicit implementation (`void IShape.Draw()`) is not supported.
 - **An interface is no type of a value** (SS100): no variable, parameter, field, array, type argument or cast. So nothing is boxed, and no call needs a table.
 
