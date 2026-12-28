@@ -5,9 +5,10 @@ Every member of .NET and of `SafeSharp.Core` that a program can use. Anything el
 `T` and `V` can be values, strings, objects, arrays and other collections, if a member says nothing else. They cannot be unions such as `Option<int>`, structs with objects, files or sockets. "Comparable" means integers, `float`, `double`, `bool`, `char`, enums, strings and structs of these.
 
 ## `System`
-- **`Console`**: `Write(x)` and `WriteLine(x)` for strings, `char`, `bool` and integers; `WriteLine()`, `Read()`, `ReadLine()`. No `float` or `double`.
-- **`string`**: `s[i]`, `Length`, `+`, `==`, `!=`, `Equals`, `Substring`, `ToString`; `string.Concat` with two to four strings, `string.IsNullOrEmpty`, `string.Empty`; `new string(c, count)`, `new string(array)`, `new string(array, start, length)`; `foreach`; interpolation without alignment or format.
-- **`ToString()`** of integers, `char` and `bool`.
+- **`Console`**: `Write(x)` and `WriteLine(x)` for strings, `char`, `bool` and numbers; `WriteLine()`, `Read()`, `ReadLine()`.
+- **`string`**: `s[i]`, `Length`, `+`, `==`, `!=`, `Equals`, `Substring`, `ToString`; `string.Concat` with two to four strings, `string.IsNullOrEmpty`, `string.Empty`; `new string(c, count)`, `new string(array)`, `new string(array, start, length)`; `foreach`; interpolation without alignment, and with a format only for `float` and `double`.
+- **`ToString()`** of numbers, `char` and `bool`.
+- **`double` and `float`**: `Parse(string)` and `TryParse(string, out value)`; `ToString(format)` and `{x:format}` with a constant from `F0` to `F1074`, or `F`, `G` or `R`. The texts are those of the invariant culture, see [ADR-0044](decisions/ADR-0044-floating-point-text.md).
 - **`Math`**: `Abs`, `Min`, `Max`, `Clamp`, `Sign` for numbers; `Sqrt`, `Truncate`, `Floor`, `Ceiling`, `Round` with one `double`.
 - **`Environment.NewLine`**, and the constants of .NET, such as `int.MaxValue`, `double.NaN` and `Math.PI`.
 - **Arrays**: `a[i]`, `Length`, `foreach`, initializers. No method of `System.Array`.
@@ -24,7 +25,7 @@ All have a constructor without arguments and one with a capacity, `Count`, `Clea
 Keys and elements of a set are integers, `bool`, `char`, enums, strings and structs of these, not `float` or `double`.
 
 ## `System.Text`
-- **`StringBuilder`**: constructors without arguments, with a capacity and with a string; `Length` and `builder[i]`, both also to change them, `Append` for strings, `char`, `bool` and integers, `Append(c, count)`, `AppendLine()`, `AppendLine(string)`, `Insert` with a string or `char`, `Remove`, `Clear`, `ToString()`, `ToString(start, length)`.
+- **`StringBuilder`**: constructors without arguments, with a capacity and with a string; `Length` and `builder[i]`, both also to change them, `Append` for strings, `char`, `bool` and numbers, `Append(c, count)`, `AppendLine()`, `AppendLine(string)`, `Insert` with a string or `char`, `Remove`, `Clear`, `ToString()`, `ToString(start, length)`.
 
 ## `SafeSharp`
 From `SafeSharp.Core`; see the [README](../README.md#your-first-program) for how a project uses it.

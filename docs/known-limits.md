@@ -24,6 +24,7 @@ A variable or a second method helps in most cases.
 ## Library
 - Keys, and elements of a `HashSet`, are integers, `bool`, `char`, strings, enums and structs of these. `Sort` needs integers, `bool`, `char` or enums. `Contains`, `IndexOf`, `Remove(item)`, `ToArray`, `TryPeek` and `TryGetValue` need values or strings, and `ToArray` not `string` but `string?`. [library.md](library.md) lists every member.
 - No member takes an object out of a `List<T>` at an index, because .NET has none. `Stack`, `Queue` and `Dictionary` give objects out.
+- The text of a `double` or `float` has the notation of the pinned .NET 11 (`1E+17`, but `10000000000000000`), and `F` rounds an exact middle to the even digit. Older versions of .NET do both differently. Formats other than `F`, `G` and `R`, and alignment, are rejected ([ADR-0044](decisions/ADR-0044-floating-point-text.md)).
 - Changing a collection inside its own loop is always rejected; .NET throws only for some changes.
 - Each `Console.Write` is one system call, as on .NET. A program that writes much should build its text first.
 - Servers listen only on 127.0.0.1, and a program cannot connect to others ([ADR-0037](decisions/ADR-0037-sockets.md)).

@@ -53,6 +53,7 @@ A native program that fails at run time writes `safesharp: ` and the reason to s
 | `key not found` | A dictionary has no value for this key. See [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). |
 | `unmatched value` | A `switch` expression finds a union without contents. No accepted program can have one; this is a second guard. See [ADR-0039](decisions/ADR-0039-patterns.md). |
 | `result has no value`, `result has no error`, `option has no value` | `Unwrap()` or `UnwrapErr()` of a `Result`, or `Unwrap()` of an `Option`, that has the other case. See [ADR-0028](decisions/ADR-0028-error-handling.md). |
+| `invalid format` | `double.Parse` or `float.Parse` of a text that is not a number. `TryParse` returns `false` instead. See [ADR-0044](decisions/ADR-0044-floating-point-text.md). |
 | `not a number` | `Math.Sign` of NaN. |
 | `unexpected null; this is a bug of SafeSharp` | A proof of the compiler was wrong. |
 | `cannot write the output` | The system reports an error when the program writes to standard output, other than a closed pipe; .NET throws an exception there. The same message follows a `write` of 0 bytes or a `poll` that fails other than with `EINTR` on Linux, and a `_write` of fewer bytes than asked on Windows, where .NET writes again or goes on. See [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md). On Windows, a program without a usable standard output drops its output instead, as .NET does. |
