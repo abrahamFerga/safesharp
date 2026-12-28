@@ -5,7 +5,7 @@ Every member of .NET and of `SafeSharp.Core` that a program can use. Anything el
 `T` and `V` can be values, strings, objects, arrays and other collections, if a member says nothing else. They cannot be unions such as `Option<int>`, structs with objects, files or sockets. "Comparable" means integers, `float`, `double`, `bool`, `char`, enums, strings and structs of these.
 
 ## `System`
-- **`Console`**: `Write(x)` and `WriteLine(x)` for strings, `char`, `bool` and integers; `WriteLine()`, `Read()`, `ReadLine()`. No `float` or `double`.
+- **`Console`**: `Write(x)` and `WriteLine(x)` for strings, `char`, `bool` and numbers; `WriteLine()`, `Read()`, `ReadLine()`.
 - **`string`**: `s[i]`, `Length`, `+`, `==`, `!=`, `foreach`, `ToString`, `string.Empty`; `new string(c, count)`, `new string(array)`, `new string(array, start, length)`; interpolation with alignment and format (see below).
   - Search: `StartsWith`, `EndsWith` and `Contains` for a `char` or a string; `IndexOf` with a start and a count, `LastIndexOf` with a start.
   - Compare: `Equals`, `CompareTo`, `string.Compare`, `string.CompareOrdinal`. Every member that takes a `StringComparison` in .NET takes it here too, except `Replace`, `Compare` with positions and `IndexOf` with a count.
@@ -14,7 +14,8 @@ Every member of .NET and of `SafeSharp.Core` that a program can use. Anything el
   - `string.IsNullOrEmpty` and `string.IsNullOrWhiteSpace`, which prove that the string is there if they are false.
 - **`char`**: `IsLetter`, `IsDigit`, `IsLetterOrDigit`, `IsWhiteSpace`, `IsUpper`, `IsLower`, `IsNumber`, `IsPunctuation`, `IsSymbol`, `IsControl`, `IsSurrogate`, `IsHighSurrogate`, `IsLowSurrogate`, `IsBetween`, `IsAscii`, `IsAsciiDigit`, `IsAsciiLetter`, `IsAsciiLetterLower`, `IsAsciiLetterUpper`, `IsAsciiLetterOrDigit`, `IsAsciiHexDigit`, `IsAsciiHexDigitLower`, `IsAsciiHexDigitUpper`, `ToUpper`, `ToLower`, `ToUpperInvariant`, `ToLowerInvariant`; all with one `char`, not with a string and a position.
 - **Integers and `bool`**: `Parse(s)` and `TryParse(s, out value)`. **All numbers, `char` and `bool`**: `CompareTo` and `Equals` with a value of the same type.
-- **`ToString()`** of integers, `char` and `bool`; `ToString(format)` of integers.
+- **`ToString()`** of numbers, `char` and `bool`; `ToString(format)` of numbers.
+- **`double` and `float`**: `Parse(string)` and `TryParse(string, out value)`; `ToString(format)` and `{x:format}` with a constant from `F0` to `F1074`, or `F`, `G` or `R`. The texts are those of the invariant culture, see [ADR-0044](decisions/ADR-0044-floating-point-text.md).
 - **Formats** of integers, in `ToString` and in a hole such as `{n,8:X4}`: `D`, `X`, `x`, `B` and `G`, all but `G` also with the least number of digits. The format must be a constant. The alignment is for everything that a hole can contain, up to 32,767 characters.
 - **`Math`**: `Abs`, `Min`, `Max`, `Clamp`, `Sign` for numbers; `Sqrt`, `Truncate`, `Floor`, `Ceiling`, `Round` with one `double`.
 - **`Environment.NewLine`**, and the constants of .NET, such as `int.MaxValue`, `double.NaN` and `Math.PI`.
@@ -35,7 +36,7 @@ All have a constructor without arguments and one with a capacity, `Count`, `Clea
 Keys and elements of a set are integers, `bool`, `char`, enums, strings and structs of these, not `float` or `double`.
 
 ## `System.Text`
-- **`StringBuilder`**: constructors without arguments, with a capacity and with a string; `Length` and `builder[i]`, both also to change them, `Append` for strings, `char`, `bool` and integers, `Append(c, count)`, `AppendLine()`, `AppendLine(string)`, `Insert` with a string or `char`, `Remove`, `Clear`, `ToString()`, `ToString(start, length)`.
+- **`StringBuilder`**: constructors without arguments, with a capacity and with a string; `Length` and `builder[i]`, both also to change them, `Append` for strings, `char`, `bool` and numbers, `Append(c, count)`, `AppendLine()`, `AppendLine(string)`, `Insert` with a string or `char`, `Remove`, `Clear`, `ToString()`, `ToString(start, length)`.
 
 ## `SafeSharp`
 From `SafeSharp.Core`; see the [README](../README.md#your-first-program) for how a project uses it.

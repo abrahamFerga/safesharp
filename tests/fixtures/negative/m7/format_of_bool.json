@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 8,
-  "diagnosticConstruct": "a format for a value of type 'bool'; only integers have one",
+  "diagnosticConstruct": "a format for a value of type 'bool'; only numbers have one",
   "expectedReason": ".NET ignores it"
 }

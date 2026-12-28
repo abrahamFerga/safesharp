@@ -51,9 +51,7 @@ internal sealed partial class MethodLowerer
         {
             if (LowerFormatted(part) is { } formatted)
             {
-                var local = ToLocal(formatted, MirType.String);
-                _open.Add((local, IsGuard: false));
-                return new MirOperand.Copy(new Place(local));
+                return KeepText(formatted);
             }
 
             if (NullTest.IsNull(part.Value))
@@ -62,6 +60,11 @@ internal sealed partial class MethodLowerer
             }
 
             var type = TypeOf(part.Value);
+            if (type.IsFloating)
+            {
+                return KeepText(LowerFloatText(LowerValue(part.Value), part.Value, FloatFormats.Shortest));
+            }
+
             return ConvertTo(LowerForReading(part.Value), type, type == MirType.Char ? type : Promote(type));
         })];
         return values is [] ? [new MirOperand.ConstString("")] : values;
@@ -76,11 +79,25 @@ internal sealed partial class MethodLowerer
         }
 
         var value = part.Value;
-        var text = part.Format is { Length: > 0 } format
+        var text = SubsetTypes.IsFloating(value.Type) ? LowerFloatText(LowerValue(value), value, part.Format is { } digits ? FloatFormats.DigitsOf(digits)!.Value : FloatFormats.Shortest)
+            : part.Format is { Length: > 0 } format
             ? Call(value, StandardLibrary.FindFormatter(value.Type!), [LowerValue(value), Fit(new MirOperand.ConstString(format), MirType.String, MirType.Nullable(MirType.String), value)])!
             : LowerJoin(value);
         return part.Alignment == 0 ? text
             : Call(value, StandardLibrary.FindInternal("Pieces", "Align"), [text, MirOperand.ConstInt32(part.Alignment)]);
+    }
+
+    /// <summary>The text of a floating-point number, which the library creates, see ADR-0044.</summary>
+    private MirOperand LowerFloatText(MirOperand number, IOperation operation, int digits) => digits == FloatFormats.Shortest
+        ? Call(operation, StandardLibrary.FloatText(operation.Type!), [number])!
+        : Call(operation, StandardLibrary.FixedFloatText, [ConvertTo(number, TypeOf(operation), MirType.Double), MirOperand.ConstInt32(digits)])!;
+
+    /// <summary>Keeps a new string in a temporary, which the caller ends.</summary>
+    private MirOperand KeepText(MirOperand text)
+    {
+        var local = ToLocal(text, MirType.String);
+        _open.Add((local, IsGuard: false));
+        return new MirOperand.Copy(new Place(local));
     }
 
     private IEnumerable<MirPiece> LowerPieces(IOperation text) => LowerTexts(text).Select(v => new MirPiece.Value(v));
@@ -105,7 +122,14 @@ internal sealed partial class MethodLowerer
         switch (method)
         {
             case PlatformMethod.ToText:
-                return TypeOf(call.Instance!).IsText ? LowerPresentText(call.Instance!) : LowerJoin(call.Instance!);
+                return TypeOf(call.Instance!) switch
+                {
+                    { IsText: true } => LowerPresentText(call.Instance!),
+                    { IsFloating: true } => LowerFloatText(LowerValue(call.Instance!), call.Instance!, FloatFormats.Shortest),
+                    _ => LowerJoin(call.Instance!),
+                };
+            case PlatformMethod.ToFormattedText:
+                return LowerFloatText(LowerValue(call.Instance!), call.Instance!, FloatFormats.DigitsOf((string)call.Arguments[0].Value.ConstantValue.Value!)!.Value);
 
             case PlatformMethod.AreTextsEqual:
                 if (call.Instance is { } nullable && TypeOf(nullable).IsNullable)

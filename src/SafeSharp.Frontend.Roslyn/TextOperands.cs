@@ -20,6 +20,7 @@ internal readonly record struct TextPart(IOperation Value, IOperation? Alignment
         !PlatformMethods.CanBeText(Value.Type) && !NullTest.IsNull(Value) ? $"a value of type '{Value.Type?.ToDisplayString()}' in an interpolated string"
         : Alignment is < -MaxAlignment or > MaxAlignment ? $"an alignment of more than {MaxAlignment} characters"
         : FormatClause is null ? null
+        : SubsetTypes.IsFloating(Value.Type) ? FloatFormats.DigitsOf(Format) is null ? FloatFormats.Reject(Value.Type!, Format) : null
         : IntegerFormat.Reject(Value.Type, FormatClause);
 }
 
@@ -29,7 +30,7 @@ internal static class IntegerFormat
     /// <param name="type">Of the value.</param>
     /// <param name="format">An expression.</param>
     public static string? Reject(ITypeSymbol? type, IOperation format) =>
-        !SubsetTypes.IsInteger(type) || type?.SpecialType == SpecialType.System_Char ? $"a format for a value of type '{type?.ToDisplayString() ?? "null"}'; only integers have one"
+        !SubsetTypes.IsInteger(type) || type?.SpecialType == SpecialType.System_Char ? $"a format for a value of type '{type?.ToDisplayString() ?? "null"}'; only numbers have one"
         : format.ConstantValue is not { HasValue: true, Value: var value } ? "a format that is not a constant; write it as a string literal"
         : IsSupported((string?)value ?? "") ? null
         : $"the format '{value}'; an integer can have 'D', 'X', 'x' and 'B', each also with the least number of digits, as in 'D3'";

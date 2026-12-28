@@ -889,6 +889,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
+        if (FloatFormats.IsFormatting(method))
+        {
+            string? format = invocation.Arguments[0].Value.ConstantValue.Value as string;
+            return FloatFormats.DigitsOf(format) is null ? FloatFormats.Reject(method.ContainingType, format) : null;
+        }
+
         bool isOfInterface = SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol;
         if (LendingMember.Find(method) is { } lending)
         {

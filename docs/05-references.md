@@ -53,3 +53,8 @@ When porting code or translating upstream test:
 - Preserve required notices and license texts for incorporated material, comply with dependencies; do not strip copyright headers because translation was AI-produced.
 - Maintain THIRD_PARTY_NOTICES.md and provenance manifest. Prefer reimplementation from documented concepts for simple parts. Do not copy unrelated third-party code or unreviewed data. License review is not a legal guarantee; ask owner if terms uncertain.
 - Never redistribute Rust/LLVM binaries without checking distribution obligations.
+
+## Floating-point numbers as text
+Papers only; no code was copied. The code in `src/SafeSharp.Library` was written from them for ADR-0044.
+- Raffaele Giulietti, "The Schubfach way to render doubles", 2020: the shortest text, and why 126 bits of a power of ten are enough. The names in `FindShortest` are ours.
+- Daniel Lemire, "Number parsing at a gigabyte per second", Software: Practice and Experience, 2021: one product decides most texts. The bounds in ADR-0044 and the exact comparison are ours.

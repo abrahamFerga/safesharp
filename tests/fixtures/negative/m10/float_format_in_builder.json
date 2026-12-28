@@ -1,0 +1,10 @@
+{
+  "id": "float_format_in_builder",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "format 'N1' of 'double'; use 'F0' to 'F1074' for a number of digits after the point, or no format",
+  "expectedReason": "the handler of a StringBuilder has the same formats"
+}
