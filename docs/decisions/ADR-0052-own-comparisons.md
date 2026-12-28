@@ -24,7 +24,7 @@ In Rust, `#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]` or an own `impl` make
 
 ### 2. `Equals(object)` and `GetHashCode()`
 - C# programmers write `override bool Equals(object? o)` next to `Equals(T)`, and the official compiler asks for it when there is an operator `==`. It is accepted in a type that implements `IEquatable<T>`, with any code. **Nothing calls it and it is not a part of the native program**: no value of the subset has the type `object`, .NET prefers `Equals(T)` everywhere, and the one place where it does not (the inner struct above) is an error. So it does not matter whether the two agree. Requiring that they do would need a proof, or a fixed form.
-- `override int GetHashCode()` is an ordinary method that programs can call. A type that is a key needs it. `GetHashCode()` of numbers, `char`, `bool` and strings, `HashCode.Combine` with up to six values, and `HashCode` with `Add` and `ToHashCode` are supported, so that one can be written. As in .NET, the hash of a string and `Combine` differ between runs.
+- `override int GetHashCode()` is an ordinary method that programs can call. A type that is a key needs it. `GetHashCode()` of integers, `char`, `bool` and strings, `HashCode.Combine` with up to six values, and `HashCode` with `Add` and `ToHashCode` are supported, so that one can be written. As in .NET, the hash of a string and `Combine` differ between runs.
 
 ### 3. What uses them
 | Members | What the type needs |
@@ -33,6 +33,7 @@ In Rust, `#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]` or an own `impl` make
 | keys of `Dictionary`, elements of `HashSet` | the same, and with `IEquatable<T>` also an own `GetHashCode` |
 | `Sort`, `BinarySearch`, keys of `SortedDictionary`, elements of `SortedSet`, priorities | `IComparable<T>`; every integer, `char`, `bool`, enum, floating-point number and string |
 
+- What `dictionary[key]` lends comes from the dictionary and never from the key: in MIR the lent key is `scoped`. So a program can give the key away while it uses the value.
 - Objects can be sorted, and can be keys. Sorting moves them and never copies one.
 - **Sorting uses the algorithm of .NET with the same comparisons in the same order.** So equal elements that can be told apart end up where .NET puts them. This replaces the merge sort of ADR-0024.
 - A table keeps the hash of a key with an own one and compares it first. So a type whose equal values have different hashes behaves as in .NET.

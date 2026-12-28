@@ -41,6 +41,11 @@ public class ContractMirTests
             var shares = new SharedValues(symbols.Classes); // Also those of generic code.
             foreach (var (instance, mir) in symbols.Methods.Zip(lowered))
             {
+                if (Comparisons.IsInterface(instance.Method.ContainingType))
+                {
+                    continue; // .NET declares it, so no contract is printed. The methods that implement it are compared.
+                }
+
                 string[] printed =
                 [
                     .. ProgramContracts.Describe(instance.Method.OriginalDefinition, symbols.Effects.Of(instance.Method))

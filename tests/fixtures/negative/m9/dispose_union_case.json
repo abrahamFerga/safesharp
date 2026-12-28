@@ -1,0 +1,10 @@
+{
+  "id": "dispose_union_case",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "case type 'Guard' of a union; it must be a number, bool, char, enum, struct or a sealed class of the program without '?'",
+  "expectedReason": "nothing would dispose the content of a union"
+}

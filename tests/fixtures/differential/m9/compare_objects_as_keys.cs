@@ -133,6 +133,11 @@ static class Program
         sorted[new Name("z")] = new List<int> { 1 };
         sorted[new Name("y")] = new List<int> { 2 };
         sorted[new Name("z")].Add(3);
+        // The value comes from the collection and never from the key, so the key can be given away while the value is used.
+        var key = new Name("y");
+        var found = sorted[key];
+        ages[key] = 5;
+        found.Add(4);
         foreach (var (name, values) in sorted)
         {
             Console.WriteLine($"{name.First} {values.Count}");

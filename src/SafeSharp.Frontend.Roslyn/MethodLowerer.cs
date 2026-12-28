@@ -193,8 +193,9 @@ internal sealed partial class MethodLowerer
         var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively, receiver);
         foreach (var parameter in method.OriginalDefinition.Parameters)
         {
-            bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out;
-            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, Comparisons.KindOf(lowerer._method.Parameters[parameter.Ordinal])), MirLocalKind.Parameter, isScoped);
+            var used = lowerer._method.Parameters[parameter.Ordinal];
+            bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out || Comparisons.IsLent(used);
+            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, Comparisons.KindOf(used)), MirLocalKind.Parameter, isScoped);
         }
 
         return lowerer;

@@ -133,7 +133,7 @@ internal static class SubsetTypes
     /// Whether an object of a type can be the value of a union. Of a case with <c>?</c>, Roslyn gives the type without it, so the
     /// declaration must be checked as well.
     /// </summary>
-    public static bool IsObjectCase(ITypeSymbol? type) => IsClassOfProgram(type) && type!.NullableAnnotation != NullableAnnotation.Annotated;
+    public static bool IsObjectCase(ITypeSymbol? type) => IsClassOfProgram(type) && !IsResource(type) && type!.NullableAnnotation != NullableAnnotation.Annotated;
 
     /// <summary>What to add to a message about a type that is not supported because of a moved struct or union in it, or nothing.</summary>
     public static string ReasonOf(ITypeSymbol? type)
