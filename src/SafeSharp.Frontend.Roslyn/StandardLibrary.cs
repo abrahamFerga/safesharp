@@ -89,7 +89,7 @@ internal sealed class StandardLibrary
 
     /// <inheritdoc cref="FindClass"/>
     public static INamedTypeSymbol? FindStruct(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { TypeKind: TypeKind.Struct } named ? FindType(named) : null;
+        type is INamedTypeSymbol { TypeKind: TypeKind.Struct } named && FindType(named) is { TypeKind: TypeKind.Struct } found ? found : null;
 
     /// <summary>The implementation of a method, constructor or accessor of .NET with the same type arguments, or null.</summary>
     public static IMethodSymbol? FindMethod(IMethodSymbol method) =>
@@ -114,13 +114,15 @@ internal sealed class StandardLibrary
     /// <param name="End">All positions are below this number.</param>
     /// <param name="HasItemAt">Null if every position has an element.</param>
     /// <param name="ItemsAt">The values that the loop gives to its variables.</param>
-    public sealed record LoopMembers(IMethodSymbol End, IMethodSymbol? HasItemAt, ImmutableArray<IMethodSymbol> ItemsAt);
+    /// <param name="Start">The first position. Null for zero.</param>
+    /// <param name="Next">The position after another one. Null for the next number.</param>
+    public sealed record LoopMembers(IMethodSymbol End, IMethodSymbol? HasItemAt, ImmutableArray<IMethodSymbol> ItemsAt, IMethodSymbol? Start, IMethodSymbol? Next);
 
     /// <param name="type">A result of <see cref="FindClass"/>.</param>
     /// <param name="items">See <see cref="LoopMembers.ItemsAt"/>.</param>
     public static LoopMembers FindLoopMembers(INamedTypeSymbol type, params IEnumerable<string> items)
     {
-        return new LoopMembers((Find("get_LoopEnd") ?? Find("get_Count"))!, Find("HasItemAt"), [.. items.Select(i => Find(i)!)]);
+        return new LoopMembers((Find("get_LoopEnd") ?? Find("get_Count"))!, Find("HasItemAt"), [.. items.Select(i => Find(i)!)], Find("get_LoopStart"), Find("NextAfter"));
 
         IMethodSymbol? Find(string name) => type.GetMembers(name).OfType<IMethodSymbol>().SingleOrDefault();
     }
@@ -143,15 +145,30 @@ internal sealed class StandardLibrary
     /// <param name="method">A member of the type.</param>
     public static string? RejectElements(INamedTypeSymbol type, IMethodSymbol method)
     {
-        if (SubsetTypes.IsOwner(type.TypeArguments.LastOrDefault()) && (type.Name, method.Name) is ("Dictionary", "ItemAt"))
+        if (SubsetTypes.IsOwner(type.TypeArguments.LastOrDefault()) && (type.Name, method.Name) is ("Dictionary" or "SortedDictionary", "ItemAt"))
         {
             return "foreach with a KeyValuePair for each object of a dictionary, because a struct cannot contain an object; use 'var (key, value)' as the variables";
         }
 
-        if (SubsetTypes.IsOwner(type.TypeArguments.LastOrDefault()) && RejectObjects(type.Name, method) is { } reason)
+        if (SubsetTypes.IsOwner(type.TypeArguments.LastOrDefault()) && RejectObjects(type.Name, method, type.TypeArguments[^1]) is { } reason)
         {
             string element = type.TypeArguments[^1].ToDisplayString();
             return $"'{method.ToDisplayString()}' for {(type.TypeArguments[^1] is ITypeParameterSymbol ? $"elements of type '{element}', which can stand for a class" : $"objects of class '{element}'")}; {reason}";
+        }
+
+        if ((type.Name, method.Name) is ("PriorityQueue", "TryPeek") && type.TypeArguments.FirstOrDefault(SubsetTypes.IsOwner) is { } copied)
+        {
+            return $"'{method.ToDisplayString()}' for objects of '{copied.ToDisplayString()}'; it would have to lend an object through 'out'; use 'Count' and 'Peek'";
+        }
+
+        if ((type.Name, method.Name) is ("Dictionary" or "SortedDictionary", "ItemAt") && SubsetTypes.IsOwner(type.TypeArguments[0]))
+        {
+            return "foreach with a KeyValuePair for keys that are objects, because a struct cannot contain an object; use 'var (key, value)' as the variables";
+        }
+
+        if (method is { ContainingType.Name: "HashCode", Name: "Combine" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.CanBeKey(a) || SubsetTypes.IsOwner(a)) is { } hashed)
+        {
+            return $"'HashCode.Combine' for a value of type '{hashed.ToDisplayString()}'; it must be an integer, bool, char, enum, string or a struct that can be a key";
         }
 
         if (method.Name == "ToArray" && type.TypeArguments is [var text] && SubsetTypes.IsString(text) && !SubsetTypes.CanBeNull(text))
@@ -162,8 +179,8 @@ internal sealed class StandardLibrary
         (bool isSupported, string needed) = (type.Name, method.Name) switch
         {
             ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
-                (SubsetTypes.CanBeCompared(type.TypeArguments[0]), "numbers, bools, chars, enums, strings or structs of these"),
-            ("List", "Sort") => (SubsetTypes.CanBeSorted(type.TypeArguments[0]), "integers, bools, chars or enums"),
+                (Comparisons.CanBeCompared(type.TypeArguments[0]), "numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'"),
+            ("List", "Sort" or "BinarySearch") => (Comparisons.CanBeSorted(type.TypeArguments[0]), "numbers, bools, chars, enums, strings or of a type with 'IComparable<T>'"),
             _ => (true, ""),
         };
         return isSupported ? null : $"'{method.ToDisplayString()}', because the elements are not {needed}";
@@ -173,14 +190,14 @@ internal sealed class StandardLibrary
     /// Why a member only supports elements that are values, or null. It would copy an object or compare it. C# has no way to
     /// say this in the declaration of the member, so the library relies on this table, see ADR-0021.
     /// </summary>
-    private static string? RejectObjects(string type, IMethodSymbol method) => (type, method.Name) switch
+    private static string? RejectObjects(string type, IMethodSymbol method, ITypeSymbol element) => (type, method.Name) switch
     {
-        ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
-            "it compares objects by identity, and no object that can be passed is in the collection; compare their values in a loop",
-        ("List", "Sort") => "they have no order",
+        ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") when !Comparisons.HasOwn(element, Comparisons.Equality) =>
+            "it compares objects by identity, and no object that can be passed is in the collection; compare their values in a loop, or implement 'IEquatable<T>'",
+        ("List", "Sort" or "BinarySearch") when !Comparisons.HasOwn(element, Comparisons.Order) => "they have no order; implement 'IComparable<T>'",
         ("List" or "Stack" or "Queue", "ToArray") => "it would copy every object",
         ("Stack" or "Queue", "TryPeek") => "it would have to lend an object through 'out'; use 'Count' and 'Peek'",
-        ("Dictionary", "TryGetValue") => "it would have to lend an object through 'out'; use 'ContainsKey' and the indexer",
+        ("Dictionary" or "SortedDictionary", "TryGetValue") => "it would have to lend an object through 'out'; use 'ContainsKey' and the indexer",
         _ => null,
     };
 
@@ -190,6 +207,7 @@ internal sealed class StandardLibrary
         "Stack" => "Pop",
         "Queue" => "Dequeue",
         "Dictionary" => "Remove(key, out var value)",
+        "PriorityQueue" => "Dequeue",
         _ => null,
     };
 
@@ -198,7 +216,8 @@ internal sealed class StandardLibrary
     /// caller then has an object, if null is not an element. .NET says so with <c>[MaybeNullWhen(false)]</c>.
     /// </summary>
     public static bool GivesElementIfTrue(IMethodSymbol method) => (FindClass(method.ContainingType)?.Name, method.Name, method.Parameters.Length) is
-        ("Stack", "TryPop" or "TryPeek", 1) or ("Queue", "TryDequeue" or "TryPeek", 1) or ("Dictionary", "Remove" or "TryGetValue", 2);
+        ("Stack", "TryPop" or "TryPeek", 1) or ("Queue", "TryDequeue" or "TryPeek", 1) or ("Dictionary" or "SortedDictionary", "Remove" or "TryGetValue", 2)
+            or ("PriorityQueue", "TryDequeue" or "TryPeek", 2);
 
     /// <summary>
     /// What a call of <c>Unwrap</c> or <c>UnwrapErr</c> calls instead if it gives something away that moves: a method that takes the whole
@@ -262,6 +281,10 @@ internal sealed class StandardLibrary
         .Select(n => compilation.GetTypeByMetadataName($"SafeSharp.{n}`1"))
         .Where(t => t is not null && IsInterfaceForThreads(t))
         .SelectMany(t => t!.GetMembers().OfType<IMethodSymbol>());
+
+    /// <summary>The method that compares or hashes a number, char, bool or string.</summary>
+    public static IMethodSymbol FindForValue(string name, SpecialType type) =>
+        Instance.Types.Single(t => t.Name == "BuiltIn").GetMembers(name).OfType<IMethodSymbol>().Single(m => m.Parameters[0].Type.SpecialType == type);
 
     /// <summary>The method that hashes a <c>string?</c>.</summary>
     public static IMethodSymbol TextHash => Instance.Types.Single(t => t.Name == "TextHash").GetMembers("Of").OfType<IMethodSymbol>().Single();

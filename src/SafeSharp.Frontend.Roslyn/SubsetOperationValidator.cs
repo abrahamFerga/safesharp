@@ -172,7 +172,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 PartialDefinitionPart: null,
             }
             || (method.IsAbstract && !isDeclaration)
-            || (method.IsOverride && !StandardLibrary.IsTextOf(method))
+            || (method.IsOverride && !StandardLibrary.IsTextOf(method) && !Comparisons.CanReplace(method))
             || (method.MethodKind == MethodKind.Constructor && method.IsStatic)
             || (method.RefKind != RefKind.None && method.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet)))
         {
@@ -275,7 +275,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         bool isValid = unsupported.Length == 0;
         foreach (var parameter in parameters.Except(unsupported))
         {
-            foreach (var constraint in parameter.ConstraintTypes.Where(c => !SubsetTypes.IsInterface(c)))
+            foreach (var constraint in parameter.ConstraintTypes.Where(c => !SubsetTypes.IsInterface(c) && !Comparisons.IsInterfaceOf(c, parameter)))
             {
                 Unsupported($"constraint '{constraint.ToDisplayString()}'", parameter.Locations[0]);
                 isValid = false;
@@ -885,8 +885,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
-        bool isOfInterface = SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol;
-        bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
+        bool isOfInterface = (SubsetTypes.IsInterface(method.ContainingType) || Comparisons.IsInterface(method.ContainingType)) && invocation.Instance?.Type is ITypeParameterSymbol;
+        bool supported = (invocation is { IsVirtual: false } || isOfInterface || Comparisons.IsHash(method) || PlatformMethods.Find(method) is PlatformMethod.ToText or PlatformMethod.MethodOfValue || StandardLibrary.FindMethod(method) is not null) && invocation.ConstrainedToType is null
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || isOfInterface || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))

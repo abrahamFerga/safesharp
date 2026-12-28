@@ -40,7 +40,7 @@ internal sealed record LoopSource(IOperation Collection, ImmutableArray<ILocalSy
         return new LoopSource(collection, variables, members);
     }
 
-    private static bool IsDictionary(IOperation operation) => StandardLibrary.FindClass(operation.Type) is { Name: "Dictionary" };
+    private static bool IsDictionary(IOperation operation) => StandardLibrary.FindClass(operation.Type) is { Name: "Dictionary" or "SortedDictionary" };
 
     private static ITupleOperation? TupleOf(IOperation variables) =>
         (variables is IDeclarationExpressionOperation declaration ? declaration.Expression : variables) as ITupleOperation;

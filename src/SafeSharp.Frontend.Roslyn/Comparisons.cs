@@ -1,0 +1,150 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace SafeSharp.Frontend.Roslyn;
+
+/// <summary>
+/// <c>IComparable&lt;T&gt;</c>, <c>IEquatable&lt;T&gt;</c> and <c>GetHashCode</c> of types of the program, and what .NET compares without
+/// them, see ADR-0052.
+/// </summary>
+internal static class Comparisons
+{
+    public const string Order = "IComparable";
+    public const string Equality = "IEquatable";
+
+    /// <summary>
+    /// The members of collections that only look for something. They keep nothing of their first parameter, so an object is lent to them. C#
+    /// cannot say so in the declaration.
+    /// </summary>
+    private static bool OnlyLooks(string type, string method) => (type, method) switch
+    {
+        ("List", "Contains" or "IndexOf" or "LastIndexOf" or "BinarySearch" or "Remove") or ("Stack" or "Queue", "Contains")
+            or ("HashSet" or "SortedSet", "Contains" or "Remove")
+            or ("Dictionary" or "SortedDictionary", "get_Item" or "ContainsKey" or "TryGetValue" or "Remove") => true,
+        _ => false,
+    };
+
+    /// <summary>Whether a type is one of the two interfaces of .NET, with any type argument.</summary>
+    public static bool IsInterface(ITypeSymbol? type) => type is INamedTypeSymbol
+    {
+        TypeKind: TypeKind.Interface,
+        Name: Order or Equality,
+        Arity: 1,
+        ContainingType: null,
+        ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true },
+        ContainingAssembly: { Name: "System.Runtime" } and not ISourceAssemblySymbol,
+    };
+
+    /// <summary>Whether a type is one of the two interfaces for a certain type, which is the only use that is supported.</summary>
+    public static bool IsInterfaceOf(ITypeSymbol? type, ITypeSymbol self) =>
+        IsInterface(type) && SymbolEqualityComparer.Default.Equals(((INamedTypeSymbol)type!).TypeArguments[0], self);
+
+    /// <summary>Their methods. No code of a program declares them, but it can implement and call them.</summary>
+    public static IEnumerable<IMethodSymbol> Declarations(Compilation compilation) => new[] { Order, Equality }
+        .Select(n => compilation.GetTypeByMetadataName($"System.{n}`1"))
+        .Where(IsInterface)
+        .SelectMany(t => t!.GetMembers().OfType<IMethodSymbol>());
+
+    /// <summary>
+    /// Whether a type of the program or a type parameter has one of the interfaces for itself. Built-in values and strings do not count,
+    /// because SafeSharp compares them itself.
+    /// </summary>
+    public static bool HasOwn(ITypeSymbol? type, string name) => type switch
+    {
+        ITypeParameterSymbol parameter => parameter.ConstraintTypes.Any(c => c.Name == name && IsInterfaceOf(c, parameter)),
+        INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named when !SubsetTypes.IsScalar(type) && !SubsetTypes.IsString(type) =>
+            named.AllInterfaces.Any(i => i.Name == name && IsInterfaceOf(i, named)),
+        _ => false,
+    };
+
+    /// <summary>The method of <c>IComparable&lt;T&gt;</c> or <c>IEquatable&lt;T&gt;</c> with the type as its type argument.</summary>
+    /// <param name="type">One for which <see cref="HasOwn"/> is true.</param>
+    public static IMethodSymbol DeclarationFor(ITypeSymbol type, string name) =>
+        (type is ITypeParameterSymbol parameter ? parameter.ConstraintTypes.OfType<INamedTypeSymbol>() : type.AllInterfaces)
+            .First(i => i.Name == name && IsInterfaceOf(i, type))
+            .GetMembers().OfType<IMethodSymbol>().Single();
+
+    /// <summary>The <c>GetHashCode()</c> that a type of the program declares, or null.</summary>
+    public static IMethodSymbol? OwnHash(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct }
+        ? type.GetMembers(nameof(GetHashCode)).OfType<IMethodSymbol>().FirstOrDefault(IsHash)
+        : null;
+
+    /// <summary>Whether a type of the program replaces a method with which .NET compares or hashes objects.</summary>
+    private static bool ReplacesAny(ITypeSymbol type) => type.GetMembers().OfType<IMethodSymbol>().Any(m => IsHash(m) || IsUnusedEquals(m));
+
+    /// <summary>Whether a method is the <c>override int GetHashCode()</c> of a class or struct of the program.</summary>
+    public static bool IsHash(IMethodSymbol method) =>
+        method is { Name: nameof(GetHashCode), IsOverride: true, IsSealed: false, Parameters.IsEmpty: true, IsGenericMethod: false } && SubsetTypes.IsDeclaredHere(method);
+
+    /// <summary>
+    /// Whether a method is <c>override bool Equals(object)</c>. Nothing calls it, because no value has the type <c>object</c>, so nothing
+    /// looks at its code.
+    /// </summary>
+    public static bool IsUnusedEquals(IMethodSymbol method) =>
+        method is { Name: nameof(Equals), IsOverride: true, IsSealed: false, IsGenericMethod: false, Parameters: [{ RefKind: RefKind.None, Type.SpecialType: SpecialType.System_Object }] } && SubsetTypes.IsDeclaredHere(method);
+
+    /// <summary>Whether a type can have one of these overrides.</summary>
+    public static bool CanReplace(IMethodSymbol method) => (IsHash(method) || IsUnusedEquals(method)) && HasOwn(method.ContainingType, Equality);
+
+    /// <summary>
+    /// How a method gets an argument: as it is declared, but an object that is only compared or looked for is lent, as with <c>in</c>.
+    /// Nobody can tell the difference, because the method can neither change it nor keep it.
+    /// </summary>
+    /// <param name="parameter">Of a method with type arguments, or of the declaration of a generic one.</param>
+    public static RefKind KindOf(IParameterSymbol parameter) => IsLent(parameter) ? RefKind.In : parameter.RefKind;
+
+    /// <summary>Whether <see cref="KindOf"/> says something else than the declaration.</summary>
+    public static bool IsLent(IParameterSymbol parameter)
+    {
+        if (parameter is not { RefKind: RefKind.None, Ordinal: 0 })
+        {
+            return false;
+        }
+
+        var method = parameter.ContainingSymbol as IMethodSymbol ?? (parameter.ContainingSymbol as IPropertySymbol)?.GetMethod;
+        return method is not null && IsForLooking(method, parameter) && SubsetTypes.IsMoved(parameter.Type);
+    }
+
+    /// <summary>
+    /// Whether an argument is lent although its parameter does not say so. For the argument of an indexer, it depends on what happens to the
+    /// element: storing one can also store the key.
+    /// </summary>
+    public static bool IsLent(IArgumentOperation argument) => argument.Parameter is { } parameter && IsLent(parameter)
+        && !(argument.Parent is IPropertyReferenceOperation { Parent: ISimpleAssignmentOperation assignment } element && assignment.Target == element);
+
+    private static bool IsForLooking(IMethodSymbol method, IParameterSymbol parameter)
+    {
+        var type = method.ContainingType;
+        if (method.Name is "CompareTo" or "Equals")
+        {
+            return method.Parameters.Length == 1 && (IsInterface(type)
+                || (type.AllInterfaces.FirstOrDefault(i => i.Name == (method.Name == "Equals" ? Equality : Order) && IsInterfaceOf(i, type)) is not null
+                    && SymbolEqualityComparer.Default.Equals(parameter.Type, type)));
+        }
+
+        return OnlyLooks(type.Name, method.Name)
+            && parameter.OriginalDefinition.Type is ITypeParameterSymbol { Ordinal: 0, TypeParameterKind: TypeParameterKind.Type }
+            && (StandardLibrary.IsDeclaredIn(method) || StandardLibrary.FindClass(type) is not null);
+    }
+
+    /// <summary>
+    /// Whether SafeSharp knows how .NET compares two values: with their own <c>Equals</c>, or field by field. .NET calls
+    /// <c>Equals(object)</c> of a struct inside one without <c>IEquatable&lt;T&gt;</c>, so such a struct has none.
+    /// </summary>
+    public static bool CanBeCompared(ITypeSymbol? type) => HasOwn(type, Equality) || (SubsetTypes.ConsistsOf(type, t => SubsetTypes.IsScalar(t) || SubsetTypes.IsString(t), IsPlain) ?? true);
+
+    /// <summary>As in Rust, floating-point numbers cannot be keys: zero has two representations, and NaN has many.</summary>
+    public static bool CanBeKey(ITypeSymbol? type) => !SubsetTypes.CanBeNull(type) && (HasOwn(type, Equality) ? OwnHash(type) is not null
+        : SubsetTypes.ConsistsOf(type, SubsetTypes.IsPartOfKey, IsPlain) ?? true);
+
+    private static bool IsPlain(ITypeSymbol type) => !ReplacesAny(type) && !HasOwn(type, Equality);
+
+    public static bool CanBeSorted(ITypeSymbol? type) => SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type) || HasOwn(type, Order);
+
+    /// <summary>What to do about a type that <see cref="CanBeKey"/> rejects.</summary>
+    public static string WayOutForKey(ITypeSymbol type) => type is ITypeParameterSymbol ? "the keys must be integers, bools, chars, enums, strings, or a type of the program with 'IEquatable<T>' and 'GetHashCode()', and a type parameter can stand for others"
+        : HasOwn(type, Equality) && !SubsetTypes.CanBeNull(type) ? $"'{type.Name}' has 'Equals', so it also needs 'public override int GetHashCode()'"
+        : type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } && SubsetTypes.IsDeclaredHere(type) ? $"a key must be an integer, bool, char, enum, string, a struct of these, or have 'IEquatable<{type.Name}>' and 'GetHashCode()'"
+        : "the keys must be integers, bools, chars, enums, strings or structs of these";
+}

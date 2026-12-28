@@ -38,7 +38,19 @@ internal enum PlatformMethod
     Hash,
 
     /// <inheritdoc cref="AreEqual"/>
-    IsLess,
+    Compare,
+
+    /// <inheritdoc cref="AreEqual"/>
+    IsNull,
+
+    /// <inheritdoc cref="AreEqual"/>
+    HasOwnHash,
+
+    /// <inheritdoc cref="AreEqual"/>
+    IsNotANumber,
+
+    /// <summary><c>CompareTo</c>, <c>Equals</c> or <c>GetHashCode</c> of a number, char, bool or string, see ADR-0052.</summary>
+    MethodOfValue,
 
     /// <summary>Only for the library itself, see <c>SafeSharp.Library.Files</c>.</summary>
     OpenFile,
@@ -82,9 +94,18 @@ internal static class PlatformMethods
             ("System.Console", "System.Console", "Read") when method.Parameters is [] => PlatformMethod.Read,
             ("System.Runtime", "System.Math", "Sqrt") when method.Parameters is [_] => PlatformMethod.SquareRoot,
             ("System.Runtime", _, "ToString") when method.Parameters is [] && CanBeText(method.ContainingType) => PlatformMethod.ToText,
-            ("System.Runtime", "string", _) => FindOfString(method),
+            ("System.Runtime", "string", _) => FindOfString(method) ?? FindOfValue(method),
+            ("System.Runtime", _, "CompareTo" or "Equals" or "GetHashCode") => FindOfValue(method),
             _ => null,
         };
+
+    /// <summary>The hash of a floating-point number needs its bits, so there is none.</summary>
+    private static PlatformMethod? FindOfValue(IMethodSymbol method) =>
+        method is { IsStatic: false, Name: "CompareTo" or "Equals" or "GetHashCode", ContainingType: var type }
+            && (SubsetTypes.IsString(type) || (SubsetTypes.IsScalar(type) && !SubsetTypes.IsEnum(type)))
+            && (method.Name == "GetHashCode" ? method.Parameters.IsEmpty && !SubsetTypes.IsFloating(type) : method.Parameters is [{ Type: var other }] && SymbolEqualityComparer.Default.Equals(other, type))
+                ? PlatformMethod.MethodOfValue
+                : null;
 
     private static PlatformMethod? FindOfString(IMethodSymbol method)
     {

@@ -35,7 +35,7 @@ public sealed class Dictionary<TKey, TValue>
     {
         get
         {
-            int position = _table.Find(key);
+            int position = _table.Find(in key);
             if (position < 0)
             {
                 Failure.KeyNotFound();
@@ -45,13 +45,13 @@ public sealed class Dictionary<TKey, TValue>
         }
         set
         {
-            int position = _table.Find(key);
+            int position = _table.Add(key);
             if (position < 0)
             {
-                Insert(key, value);
-                return;
+                position = -1 - position;
             }
 
+            Reserve(position);
             _values[position] = value;
         }
     }
@@ -66,27 +66,29 @@ public sealed class Dictionary<TKey, TValue>
 
     public bool TryAdd(TKey key, TValue value)
     {
-        if (_table.Find(key) >= 0)
+        int position = _table.Add(key);
+        if (position < 0)
         {
             return false;
         }
 
-        Insert(key, value);
+        Reserve(position);
+        _values[position] = value;
         return true;
     }
 
-    public bool ContainsKey(TKey key) => _table.Find(key) >= 0;
+    public bool ContainsKey(TKey key) => _table.Find(in key) >= 0;
 
     public bool TryGetValue(TKey key, out TValue? value)
     {
-        int position = _table.Find(key);
+        int position = _table.Find(in key);
         value = position < 0 ? default : _values[position];
         return position >= 0;
     }
 
     public bool Remove(TKey key)
     {
-        int position = _table.Remove(key);
+        int position = _table.Remove(in key);
         if (position >= 0 && Values.IsOwner<TValue>())
         {
             _values[position] = default;
@@ -97,7 +99,7 @@ public sealed class Dictionary<TKey, TValue>
 
     public bool Remove(TKey key, out TValue? value)
     {
-        int position = _table.Remove(key);
+        int position = _table.Remove(in key);
         value = position < 0 ? default : Slot.Take(ref _values[position]);
         return position >= 0;
     }
@@ -123,9 +125,9 @@ public sealed class Dictionary<TKey, TValue>
 
     internal TValue ValueAt(int position) => _values[position]!;
 
-    private void Insert(TKey key, TValue value)
+    /// <summary>The table may have more positions now.</summary>
+    private void Reserve(int position)
     {
-        int position = _table.Add(key);
         if (position >= _values.Length)
         {
             var values = new TValue?[_table.Capacity];
@@ -136,7 +138,5 @@ public sealed class Dictionary<TKey, TValue>
 
             _values = values;
         }
-
-        _values[position] = value;
     }
 }

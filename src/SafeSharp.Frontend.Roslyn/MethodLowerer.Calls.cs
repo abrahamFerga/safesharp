@@ -47,6 +47,11 @@ internal sealed partial class MethodLowerer
         if (MethodEffects.IsDeclaration(method))
         {
             type = _arguments.Apply(instance!.Type!).WithNullableAnnotation(NullableAnnotation.None);
+            if (Comparisons.IsInterface(method.ContainingType) && (SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type)) && !StandardLibrary.IsAnyValue(type))
+            {
+                return LowerValueMethod(operation, method, instance!, arguments, type);
+            }
+
             method = ProgramSymbols.FindImplementation(method, type);
         }
 
@@ -270,7 +275,7 @@ internal sealed partial class MethodLowerer
     private bool IsReadOnly(IOperation place) => place switch
     {
         ILocalReferenceOperation { Local: var local } => local.RefKind == RefKind.In,
-        IParameterReferenceOperation { Parameter: var parameter } => parameter.RefKind == RefKind.In,
+        IParameterReferenceOperation { Parameter: var parameter } => parameter.RefKind == RefKind.In || IsLentParameter(parameter),
         IInvocationOperation { TargetMethod.RefKind: var kind } => kind == RefKind.RefReadOnly,
         IPropertyReferenceOperation { Property.RefKind: RefKind.RefReadOnly } => true,
 
@@ -284,6 +289,9 @@ internal sealed partial class MethodLowerer
         _ => false,
     };
 
+    /// <summary>Whether a parameter without 'in' is a shared reference, see <see cref="Comparisons.KindOf"/>.</summary>
+    private bool IsLentParameter(IParameterSymbol parameter) => Comparisons.IsLent(_method.Parameters[parameter.Ordinal]);
+
     /// <summary>Evaluates arguments in the order of the source, and returns them in the order of the parameters.</summary>
     /// <param name="method">With type arguments, not type parameters.</param>
     private ImmutableArray<MirOperand> LowerArguments(ImmutableArray<IArgumentOperation> arguments, IMethodSymbol method)
@@ -295,7 +303,7 @@ internal sealed partial class MethodLowerer
             var parameter = method.Parameters[position];
             values[position] = parameter.RefKind == RefKind.Out
                 ? LowerOutArgument(argument.Value, OutTypeOf(argument))
-                : LowerArgument(argument.Value, ToMirType(parameter.Type, parameter.RefKind));
+                : LowerArgument(argument.Value, ToMirType(parameter.Type, Comparisons.KindOf(parameter)));
         }
 
         return [.. values];
@@ -513,19 +521,11 @@ internal sealed partial class MethodLowerer
             case PlatformMethod.IsOwner:
                 return new MirOperand.ConstBool(_symbols.IsReleased(ToMirType(invocation.TargetMethod.TypeArguments[0])));
 
-            case PlatformMethod.AreEqual or PlatformMethod.Hash or PlatformMethod.IsLess:
-                var type = ToMirType(invocation.TargetMethod.TypeArguments[0]);
-                int opened = _open.Count;
-                Place[] values = [.. invocation.Arguments.Select(a => _symbols.IsShared(TypeOf(a.Value)) && IsTextPlace(a.Value) ? LowerPlace(a.Value) : LowerCopy(a.Value))];
-                var result = method switch
-                {
-                    PlatformMethod.AreEqual => AreEqual(values[0], values[1], type),
-                    PlatformMethod.IsLess when !type.IsFloating && type.Kind != MirTypeKind.Struct => IsLess(values[0], values[1], type),
-                    PlatformMethod.Hash => Hash(invocation, MirOperand.DefaultOf(MirType.UInt64), values[0], type),
-                    _ => throw Unexpected($"{method} for a value of type {type}"),
-                };
-                EndTemporaries(opened);
-                return result;
+            case PlatformMethod.AreEqual or PlatformMethod.Hash or PlatformMethod.Compare or PlatformMethod.IsNull or PlatformMethod.IsNotANumber or PlatformMethod.HasOwnHash:
+                return LowerValues(method, invocation);
+
+            case PlatformMethod.MethodOfValue:
+                return LowerValueMethod(invocation, invocation.TargetMethod, invocation.Instance!, invocation.Arguments, invocation.TargetMethod.ContainingType);
 
             case PlatformMethod.SquareRoot:
                 return Evaluate(MirType.Double, new MirRvalue.Unary(MirUnaryOperator.SquareRoot, LowerValue(invocation.Arguments[0].Value)));
@@ -567,9 +567,6 @@ internal sealed partial class MethodLowerer
         MirOperand Combine(MirBinaryOperator @operator, MirOperand a, MirOperand b) => Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, a, b));
     }
 
-    private MirOperand IsLess(Place left, Place right, MirType type) =>
-        type == MirType.Bool ? Compare(MirBinaryOperator.LessThan, AsNumber(left), AsNumber(right)) : Compare(MirBinaryOperator.LessThan, left, right);
-
     private MirOperand Compare(MirBinaryOperator @operator, Place left, Place right) =>
         Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(left), new MirOperand.Copy(right)));
 
@@ -594,7 +591,11 @@ internal sealed partial class MethodLowerer
 
         var number = type.IsText ? Call(operation, StandardLibrary.TextHash, [ShareText(value, type)])!
             : type == MirType.Bool ? new MirOperand.Copy(AsNumber(value)) : ConvertTo(new MirOperand.Copy(value), type, MirType.UInt64);
+        return Mix(hash, number);
+    }
 
+    private MirOperand Mix(MirOperand hash, MirOperand number)
+    {
         // The finalizer of MurmurHash3: products carry bits upward, shifts carry them down.
         var mixed = Combine(MirBinaryOperator.Xor, hash, number);
         foreach (ulong factor in (ulong[])[0xFF51_AFD7_ED55_8CCD, 0xC4CE_B9FE_1A85_EC53])

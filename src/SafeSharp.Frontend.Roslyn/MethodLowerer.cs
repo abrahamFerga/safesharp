@@ -194,7 +194,7 @@ internal sealed partial class MethodLowerer
         foreach (var parameter in method.OriginalDefinition.Parameters)
         {
             bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out;
-            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, parameter.RefKind), MirLocalKind.Parameter, isScoped);
+            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, Comparisons.KindOf(lowerer._method.Parameters[parameter.Ordinal])), MirLocalKind.Parameter, isScoped);
         }
 
         return lowerer;
@@ -229,7 +229,7 @@ internal sealed partial class MethodLowerer
         string Name(IParameterSymbol parameter)
         {
             string type = TypeName(parameter.Type);
-            return parameter.RefKind switch
+            return Comparisons.KindOf(parameter) switch
             {
                 RefKind.None => type,
                 RefKind.In => $"in {type}",

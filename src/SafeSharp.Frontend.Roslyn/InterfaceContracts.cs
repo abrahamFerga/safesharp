@@ -25,7 +25,18 @@ internal static class InterfaceContracts
                     continue;
                 }
 
+                if (!known.Contains(method))
+                {
+                    sink.Unsupported($"method '{method.Name}' of type '{type.Name}' for '{declaration.OriginalDefinition.ToDisplayString()}' in this form", method.Locations[0]);
+                    continue;
+                }
+
                 Check(declaration, method, [.. known[method].Select(e => e.Effects)], effects.IsExclusive(declaration.OriginalDefinition), sink);
+            }
+
+            if (Comparisons.OwnHash(type) is { } hash && known[hash].Any(e => e.Effects.IsExclusive))
+            {
+                sink.Error(DiagnosticCodes.SharedMutation, $"'{hash.Name}' changes its object, but a comparison must not change anything", hash.Locations[0]);
             }
         }
     }
@@ -35,7 +46,9 @@ internal static class InterfaceContracts
         string name = declaration.OriginalDefinition.ToDisplayString();
         if (!canChange && effects.Any(e => e.IsExclusive))
         {
-            Error(DiagnosticCodes.SharedMutation, $"'{method.Name}' changes its object, but '{name}' is declared with '[Pure]'");
+            Error(DiagnosticCodes.SharedMutation, Comparisons.IsInterface(declaration.ContainingType)
+                ? $"'{method.Name}' changes its object, but a comparison must not change anything"
+                : $"'{method.Name}' changes its object, but '{name}' is declared with '[Pure]'");
         }
 
         if (effects.Any(e => e.Lends))
