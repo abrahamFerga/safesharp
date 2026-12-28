@@ -1,5 +1,5 @@
 {
-  "id": "span_of_one_of_two_arrays_written",
+  "id": "span_of_one_of_two_arrays_replaced",
   "stage": "M10",
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",

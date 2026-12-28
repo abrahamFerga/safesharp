@@ -7,7 +7,7 @@ static class Program
         int[] a = { 1 };
         int[] b = { 2 };
         Span<int> span = Console.Read() > 0 ? a : b;
-        b[0] = 3;
+        b = new int[] { 3 };
         return span[0];
     }
 }

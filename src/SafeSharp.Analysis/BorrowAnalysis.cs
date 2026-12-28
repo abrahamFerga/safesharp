@@ -65,6 +65,7 @@ public static class BorrowAnalysis
             MirProjection.Field field => (1, field.Id.Index),
             MirProjection.Index index => (2, index.Local.Index),
             MirProjection.NonNull => (3, 0),
+            MirProjection.As known => (4, known.Class.Index),
             _ => throw new InvalidOperationException($"Unknown projection {projection}."),
         };
 
