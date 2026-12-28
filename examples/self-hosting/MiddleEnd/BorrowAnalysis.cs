@@ -590,7 +590,7 @@ internal sealed class BorrowAnalysis
     {
         var local = LocalOf(ended);
         int position = 0;
-        while (position < _active.Loans.Count && (_active.Loans[position].Holder == 0 || !Overlaps(_active.Loans[position], Mir.Whole(ended))))
+        while (position < _active.Loans.Count && (_active.Loans[position].Holder == 0 || !Code.IsSpan(LocalOf(_active.Loans[position].Holder).Type) || !Overlaps(_active.Loans[position], Mir.Whole(ended))))
         {
             position++;
         }

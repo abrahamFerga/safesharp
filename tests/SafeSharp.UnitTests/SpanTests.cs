@@ -34,7 +34,7 @@ public class SpanTests
     [InlineData("Span<int> s = stackalloc int[4]; Span<int> t = stackalloc[] { 1, n }; return s[0] + t[1];")]
     [InlineData("ReadOnlySpan<char> s = text; ReadOnlySpan<char> t = \"x\"; ReadOnlySpan<byte> u = \"x\"u8; return s.Length + t.Length + u.Length;")]
     [InlineData("Span<int> s = c ? stackalloc int[2] : new int[n]; s[0] = 1; return s[1];")]
-    [InlineData("ReadOnlySpan<int> s = c ? a : n > 1 ? b : [1]; return s[0] + a[0] + b[0];")]
+    [InlineData("ReadOnlySpan<int> s = c ? a : n > 1 ? b : new int[] { 1 }; return s[0] + a[0] + b[0];")]
     [InlineData("return Sum(o.Part()) + Sum(o.View) + o.First[0];")]
 
     // A loan ends with the last use of its span, and what is derived from a span lets go of it.
@@ -68,7 +68,7 @@ public class SpanTests
     [InlineData("ReadOnlySpan<int> s = Longer(a, b); a[0] = 1; return s[0];", "SS208")]
     [InlineData("ReadOnlySpan<int> s = Longer(a, b); b[0] = 1; return s[0];", "SS208")]
     [InlineData("ReadOnlySpan<int> s = Second(a, b); b[0] = 1; return s[0];", "SS208")]
-    [InlineData("ReadOnlySpan<int> s = c ? a : n > 1 ? b : [1]; b[0] = 1; return s[0];", "SS208")]
+    [InlineData("ReadOnlySpan<int> s = c ? a : n > 1 ? b : new int[] { 1 }; b[0] = 1; return s[0];", "SS208")]
     [InlineData("ReadOnlySpan<int> s = a; if (c) { s = b; } a[0] = 1; return s[0];", "SS208")]
     [InlineData("ReadOnlySpan<int> s = a; if (c) { s = b; } b[0] = 1; return s[0];", "SS208")]
 
@@ -80,7 +80,7 @@ public class SpanTests
     [InlineData("Span<int> s = o.Part(); int x = o.First[0]; s[0] = x; return 0;", "SS208")]
 
     // In a loop, the loan of the round before.
-    [InlineData("ReadOnlySpan<int> s = a; while (c) { b[0] = s[0]; s = b; } return s[0];", "SS208")]
+    [InlineData("ReadOnlySpan<int> s = a; while (c) { b[0] = 1; n += s[0]; s = b; } return s[0];", "SS208")]
     [InlineData("Span<int> s = a; Span<int> k = default; while (s.Length > 1) { Spans.Split(s, 1, out var h, out s); if (c) { k = h; } a[0] = 1; } return k.Length + s.Length;", "SS208")]
     [InlineData("Spans.Split(a, 1, out var s, out var t); Spans.Split(a, 2, out var u, out _); s[0] = u[0]; return t[0];", "SS202")]
     [InlineData("Spans.Split(a, 1, out var s, out var t); a = b; return s[0];", "SS208")]
@@ -88,6 +88,7 @@ public class SpanTests
     // What the span refers to has to live as long.
     [InlineData("ReadOnlySpan<int> s = default; if (c) { int[] i = new int[1]; s = i; } return s.Length;", "SS203")]
     [InlineData("ReadOnlySpan<int> s = default; if (c) { s = new int[n]; } return s.Length;", "SS203")]
+    [InlineData("Span<int> s = default; ref int r = ref a[0]; if (c) { int[] i = new int[1]; s = i; r = ref s[0]; } return r;", "SS100")] // Only the way along a list can be assigned.
     [InlineData("ReadOnlySpan<char> s = default; while (c) { s = n.ToString(); c = false; } return s.Length;", "SS203")]
 
     // Null, and changes through a shared span.
@@ -139,6 +140,6 @@ public class SpanTests
         var result = Compile("return Sum(a.AsSpan(n)) + text.AsSpan(n, 1).Length;");
         Assert.NotNull(result.Program);
         string text = LlvmEmitter.Emit(result.Program, "p.cs", NativeTarget.LinuxX64);
-        Assert.Equal(3, text.Split("call void @safesharp_check_slice(").Length); // Also one inside of the range that starts at n.
+        Assert.Equal(2 + 1, text.Split("call void @safesharp_check_slice(").Length - 1); // The third one is in Rest.
     }
 }

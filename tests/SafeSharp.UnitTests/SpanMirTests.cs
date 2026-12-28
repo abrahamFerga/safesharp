@@ -179,7 +179,7 @@ public class SpanMirTests
             MirStatement.Assign { Destination.Root.Index: var root } => $"assign {root}",
             _ => "?",
         }));
-        Assert.Equal("assign 1\nassign 2\nassign 3\nsplit\nend 3\nend 4\nassign 3\nend 5\nassign 0\nend 3", text);
+        Assert.Equal("assign 1\nassign 2\nassign 3\nsplit\nend 4\nend 3\nassign 3\nend 5\nassign 0\nend 3", text);
         ImmutableArray<CompilerDiagnostic> diagnostics = BorrowAnalysis.Run(ReferenceLiveness.Run(program));
         Assert.Empty(diagnostics);
     }

@@ -488,7 +488,7 @@ public static class BorrowAnalysis
         {
             var local = _method.Locals[ended.Index];
             var whole = new Place(ended);
-            if (!_isReporting || local.Type.IsLoan || _active.FirstOrDefault(l => l.Holder != LocalId.Return && l.Overlaps(whole)) is not { } loan)
+            if (!_isReporting || local.Type.IsLoan || _active.FirstOrDefault(l => l.Holder != LocalId.Return && _method.Locals[l.Holder.Index].Type.IsSpan && l.Overlaps(whole)) is not { } loan)
             {
                 return;
             }
