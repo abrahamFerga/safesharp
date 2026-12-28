@@ -71,7 +71,7 @@ public class StartedThreadTests
             for (int i = 0; i < Rounds; i++)
             {
                 var result = NativeProgram.Execute(executable);
-                Assert.Equal((134, "before\n", "safesharp: index out of range\n"), (result.ExitCode, result.StandardOutput.ReplaceLineEndings("\n"), result.StandardError.ReplaceLineEndings("\n")));
+                Assert.Equal((134, "before\n", "safesharp: p.cs:25: index out of range\n"), (result.ExitCode, result.StandardOutput.ReplaceLineEndings("\n"), result.StandardError.ReplaceLineEndings("\n")));
             }
         }
     }

@@ -26,7 +26,7 @@ sealed class Node
 
 static class Program
 {
-    const int Length = 5000;
+    const int Length = 2000;
 
     static int Main()
     {

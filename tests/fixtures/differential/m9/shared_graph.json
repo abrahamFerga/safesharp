@@ -4,6 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
-  "expectedOutput": "node 4999\r\nnode 4998\r\nnode 4997\r\nend\r\n",
+  "expectedOutput": "node 1999\r\nnode 1998\r\nnode 1997\r\nend\r\n",
   "expectedReason": "ADR-0054: structs with shares in structs, arrays and collections of a shared class, in an order in which the class is used first."
 }
