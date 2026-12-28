@@ -305,6 +305,7 @@ public class LibraryTextTests
         BigInteger[] limits = [BigInteger.CreateChecked(T.MinValue), BigInteger.CreateChecked(T.MaxValue), 0, 10, -10, BigInteger.Pow(10, 19), BigInteger.Pow(10, 30)];
         var texts = limits.SelectMany(l => Enumerable.Range(-2, 5).Select(d => $"{l + d}")).Concat(limits.Select(l => $"{l * 10}")).ToList();
         texts.AddRange(texts.ToArray().Select(t => $" \t{t} \0\0"));
+        texts.AddRange(from c in Enumerable.Range(0, 0x100) from t in new[] { $"{(char)c}12", $"12{(char)c}" } select t);
         texts.AddRange(["", " ", "-", "+", "+5", "-0", "- 5", "5-", "+-5", "--5", "5 ", "5\0", "5\0 ", "5 \0", "\05", "5x", "x5", "5 5", "5\u00A0", "\u20035", "\u0665", "5.0", "5,0", "0x5", "\u22125", "0000000000000000000000000000000000000005", "99999999999999999999999x"]);
         for (int i = 0; i < 20_000; i++)
         {
