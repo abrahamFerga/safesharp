@@ -79,7 +79,7 @@ internal sealed record CommandLine(Command Command, IReadOnlyList<string> Source
                     SetOnce(ref format, args, ref i);
                     break;
                 case "--no-locations":
-                    hasPlaces = false;
+                    hasPlaces = hasPlaces ? false : throw new UsageException("--no-locations was specified more than once");
                     break;
                 case ['-', ..]:
                     throw new UsageException($"unknown option '{args[i]}'");

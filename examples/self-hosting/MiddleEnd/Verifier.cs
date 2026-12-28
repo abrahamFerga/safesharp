@@ -131,6 +131,11 @@ internal sealed class Verifier
         {
             Error($"{Code.Strings[Code.Methods[entry].Name]}: entry point must return i32 or void and take no parameters");
         }
+        else if (Code.Methods[entry].IsOfLibrary)
+        {
+            // The system starts it, and gives it no place.
+            Error($"{Code.Strings[Code.Methods[entry].Name]}: entry point must not be a method of the library");
+        }
 
         if (Errors.Count > 0)
         {
@@ -470,6 +475,12 @@ internal sealed class Verifier
     {
         if (_method.Trusted == TrustedKind.None)
         {
+            return;
+        }
+
+        if (!_method.IsOfLibrary)
+        {
+            Error($"{MethodName()}: only a method of the library can have no code");
             return;
         }
 

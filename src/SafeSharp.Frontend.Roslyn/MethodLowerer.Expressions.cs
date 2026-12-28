@@ -899,8 +899,18 @@ internal sealed partial class MethodLowerer
     /// <summary>
     /// Whether C# checks the operation for overflow: the nearest <c>checked</c> or <c>unchecked</c> around it decides, see ADR-0046.
     /// </summary>
+    /// <remarks>
+    /// Roslyn does not say it for a shift with an assignment, whose result C# checks when it goes back into a small type, so the syntax
+    /// decides. An implicit conversion has the syntax of its operand: in <c>checked { long r = unchecked(i + 1); }</c>, that is inside of
+    /// the <c>unchecked</c> and the conversion is not. Only Roslyn knows that.
+    /// </remarks>
     private static bool IsChecked(IOperation operation)
     {
+        if (operation is IConversionOperation { IsImplicit: true } conversion)
+        {
+            return conversion.IsChecked;
+        }
+
         bool isChecked = operation.Syntax.Ancestors().FirstOrDefault(n => n is CheckedExpressionSyntax or CheckedStatementSyntax)
             is { RawKind: (int)SyntaxKind.CheckedExpression or (int)SyntaxKind.CheckedStatement };
         bool isKnown = operation is IBinaryOperation { IsChecked: true } or IUnaryOperation { IsChecked: true } or IConversionOperation { IsChecked: true }

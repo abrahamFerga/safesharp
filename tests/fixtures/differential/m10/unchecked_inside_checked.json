@@ -1,0 +1,9 @@
+{
+  "id": "unchecked_inside_checked",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 253,
+  "expectedOutput": "46 -2147483648 -2147483648 -2147483647 52 -2147483648\r\n2147483646 253 -2147483645\r\n",
+  "expectedReason": "the implicit conversion of the inner result belongs to the outer context"
+}

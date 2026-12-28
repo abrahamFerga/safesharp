@@ -114,7 +114,9 @@ public sealed class MiddleEndMovedStructTests(MiddleEndMovedStructTests.Port por
             cases.Add(($"locked change of {work}", Program(new MirLockedCall(new MethodId(1)), [In(MirType.Owner(new ClassId(next + 1))), change], [change, content])));
         }
 
+        cases.AddRange([.. cases.Take(3).Append(cases[^1]).Select(c => ($"{c.Item1}, not of the library", c.Item2 with { Methods = [.. c.Item2.Methods.Select(m => m with { IsOfLibrary = false })] }))]);
         string all = CompareErrors(VerifyLowered, cases);
+        Assert.Contains("only a method of the library can have no code", all, StringComparison.Ordinal);
         Assert.Contains("its signature does not fit", all, StringComparison.Ordinal);
         Assert.Contains(cases, c => MirVerifier.CheckLowered(c.Item2).IsEmpty);
 
@@ -126,7 +128,10 @@ public sealed class MiddleEndMovedStructTests(MiddleEndMovedStructTests.Port por
             new MethodId(id), $"Program.M{id}()", MirType.Void, parameters.Length,
             [new MirLocal(LocalId.Return, MirType.Void, MirLocalKind.Return, null), .. parameters.Select((t, i) => new MirLocal(new LocalId(i + 1), t, MirLocalKind.Parameter, $"p{i}"))],
             [new MirBlock([], new MirTerminator.Fail(MirFailure.InvalidArgument))],
-            body);
+            body)
+        {
+            IsOfLibrary = body is not null,
+        };
     }
 
     [Fact]

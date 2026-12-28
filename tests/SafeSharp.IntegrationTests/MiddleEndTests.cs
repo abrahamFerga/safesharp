@@ -188,6 +188,40 @@ public class MiddleEndTests
         Compare(Command.VerifyElaborated, elaborated);
     }
 
+    /// <summary>The mark "of the library" on the wrong methods: the entry point, a method that only the runtime has, and all or none.</summary>
+    [Fact]
+    public void The_verifiers_agree_about_the_mark_of_the_library()
+    {
+        var lowered = new List<(string, string, string)>();
+        var elaborated = new List<(string, string, string)>();
+        foreach (var (name, program) in LoweredPrograms.All.Value.Lowered
+            .Where((p, i) => (i % 20 == 0 || p.Program.Methods.Any(m => m.Trusted is not null)) && MirVerifier.CheckLowered(p.Program).IsEmpty))
+        {
+            Add(name, "entry point", program, m => m.IsOfLibrary || m.Id == program.EntryPoint);
+            Add(name, "all", program, _ => true);
+            Add(name, "none", program, _ => false);
+            Add(name, "no trusted one", program, m => m.IsOfLibrary && m.Trusted is null);
+        }
+
+        Assert.All(lowered.Concat(elaborated).Where(p => p.Item1.EndsWith(", entry point", StringComparison.Ordinal) || p.Item1.EndsWith(", all", StringComparison.Ordinal)), p =>
+            Assert.Contains("entry point must not be a method of the library", p.Item3, StringComparison.Ordinal));
+        Assert.Contains(lowered, p => p.Item3.Contains("only a method of the library can have no code", StringComparison.Ordinal));
+        Compare(Command.VerifyLowered, lowered);
+        Compare(Command.VerifyElaborated, elaborated);
+
+        void Add(string name, string change, MirProgram program, Func<MirMethod, bool> isOfLibrary)
+        {
+            foreach (bool isElaborated in new[] { false, true })
+            {
+                if ((isElaborated ? Elaborate(program) : program) is { } original)
+                {
+                    var damaged = original with { Methods = [.. original.Methods.Select(m => m with { IsOfLibrary = isOfLibrary(m) })] };
+                    (isElaborated ? elaborated : lowered).Add(($"{name}, {change}", MirFile.Write(damaged), Errors(damaged, isElaborated)));
+                }
+            }
+        }
+    }
+
     /// <summary>Changes one or two numbers to ones that stand nearby, or that are close, until the file is one of a program.</summary>
     private static MirProgram? Damage(string file, Random random, bool alsoClasses = false)
     {

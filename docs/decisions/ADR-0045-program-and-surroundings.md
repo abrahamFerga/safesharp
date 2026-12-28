@@ -20,7 +20,7 @@ A native program could not see its arguments or its environment, could only end 
 
 **Input.** `Console.In.ReadToEnd()`, accepted as a whole. `Console.In` is not a value either.
 
-**Clocks and processors.** `Environment.TickCount64`, `Environment.ProcessorCount` (the processors of the affinity mask; limits of containers, which .NET also reads, are not looked at), and `Stopwatch` with `StartNew`, `Start`, `Stop`, `Reset`, `Restart`, `IsRunning`, `ElapsedMilliseconds`, `ElapsedTicks`, `GetTimestamp` and `Frequency`. `Stopwatch` is a class of the library over the monotonic clock: nanoseconds on Linux, the performance counter on Windows, as in .NET.
+**Clocks and processors.** `Environment.TickCount64`, `Environment.ProcessorCount` (the processors of the affinity mask; limits of containers, which .NET also reads, are not looked at, and on Windows the mask has the processors of one processor group, so the number is at most 64 on a larger computer), and `Stopwatch` with `StartNew`, `Start`, `Stop`, `Reset`, `Restart`, `IsRunning`, `ElapsedMilliseconds`, `ElapsedTicks`, `GetTimestamp` and `Frequency`. `Stopwatch` is a class of the library over the monotonic clock: nanoseconds on Linux, the performance counter on Windows, as in .NET.
 
 ## Left out
 - `Environment.ExitCode`: a second, global way to give what `Main` returns.
