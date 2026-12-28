@@ -438,6 +438,16 @@ The plan is [plan-v0.2.md](../plan-v0.2.md): 16 packages, each built on a branch
 
 **Reviews of L1 and L2:** no memory error, and no difference to .NET in invariant mode. The most important finding of both: the README lets users create a project without `InvariantGlobalization`, and there sorting, comparing and searching text, and numbers with a point, follow the culture of the computer. Decision, which the owner can reverse: the members stay accepted, the README and the known limits say what to set, and the compiler warns once if a program needs the setting and its project file does not have it. The search for a part of a text took quadratic time and gets another algorithm. The corrections are in progress.
 
+**L3 with L4 (ADR-0045, ADR-0046)** is merged (28c12e5): `string[] args`, the environment, standard error, `checked`, `throw`, and the file and line of each failure. With it, 44 of the 110 probes are accepted.
+CI (run 52352041346) passed 2,783 unit tests on both hosts, and failed 2 of 3,785 integration tests on Linux, 1 of them also on Windows. Both were expectations of tests. `Diagnostics_are_in_the_order_of_the_paths` used `throw null!` as rejected syntax, but `throw` is now checked in a later stage, which does not run if declarations have errors; the test uses `try` with `catch` now. `Damaged_files_are_malformed_for_both` wants 10 files that are still well formed; with format 2 there are 9, and it wants 5 now.
+
+**The corrections of L1 and L2** are merged after it: warning SS104 for programs that need `InvariantGlobalization`, a linear search for text, better hints, and the licence of the Unicode data. On this state: `dotnet test tests/SafeSharp.UnitTests -c Release --no-build`: 2,829 passed. The integration tests with `SeveralFilesTests|Damaged_files|CliTests`: 113 passed, 1 skipped. The other classes run in CI. The corrections have not had their second look yet.
+
+**Review of L9:** no memory error and no difference to .NET. Two statements in the documents were too broad and are corrected.
+**Review of L15:** no blocker. .NET crashed where the native program returned an error, without free descriptors and with long timeouts of `Accept`. In correction.
+**Review of L12 with L14:** no race and no memory error. Freeing a long chain of `Shared` objects through a list of structs overflowed the stack, and the compiler crashed on two kinds of valid programs. In correction. Decision, which the owner can reverse: a failure in `Main` ends a native program at once, also if a thread is open. .NET waits for that thread.
+**L5, L7, L8 and L15** are implemented on their own branches. Reviews of L3 with L4, L5, L6, L7 and L8 are in progress.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

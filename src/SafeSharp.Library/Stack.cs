@@ -106,7 +106,7 @@ public sealed class Stack<T>
     {
         for (int i = 0; i < _size; i++)
         {
-            if (Values.AreEqual(_items[i]!, item))
+            if (Values.AreEqual(in _items[_size - 1 - i], in item))
             {
                 return true;
             }

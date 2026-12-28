@@ -20,7 +20,7 @@ internal readonly record struct TextPart(IOperation Value, IOperation? Alignment
         !PlatformMethods.CanBeText(Value.Type) && !NullTest.IsNull(Value) ? $"a value of type '{Value.Type?.ToDisplayString()}' in an interpolated string"
         : Alignment is < -MaxAlignment or > MaxAlignment ? $"an alignment of more than {MaxAlignment} characters"
         : FormatClause is null ? null
-        : SubsetTypes.IsFloating(Value.Type) ? FloatFormats.DigitsOf(Format) is null ? FloatFormats.Reject(Value.Type!, Format) : null
+        : SubsetTypes.IsFloating(Value.Type) ? FloatFormats.Reject(Value.Type!, FormatClause)
         : IntegerFormat.Reject(Value.Type, FormatClause);
 }
 

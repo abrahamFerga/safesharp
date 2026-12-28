@@ -64,4 +64,6 @@ public static class Char
     public static int CompareTo(char self, char value) => self - value;
 
     public static bool Equals(char self, char obj) => self == obj;
+
+    public static int GetHashCode(char self) => self | (self << 16);
 }

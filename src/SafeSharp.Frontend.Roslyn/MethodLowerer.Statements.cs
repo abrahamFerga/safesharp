@@ -189,6 +189,7 @@ internal sealed partial class MethodLowerer
         if (symbol.IsUsing)
         {
             _closed.Add(local.Root, SpanOf(declarator));
+            AddDisposed(local.Root, _arguments.Apply(symbol.Type));
         }
     }
 
@@ -396,7 +397,7 @@ internal sealed partial class MethodLowerer
         }
 
         var index = NewTemporary(MirType.Int32);
-        Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(0)));
+        Assign(index, new MirRvalue.Use(members?.Start is { } first ? Call(collection, first, [Share()])! : MirOperand.ConstInt32(0)));
         var test = NewBlock();
         var start = NewBlock();
         var next = NewBlock();
@@ -489,7 +490,9 @@ internal sealed partial class MethodLowerer
         LowerLoopBody(loop.Body, exit, next);
 
         _current = next;
-        Assign(index, new MirRvalue.Binary(MirBinaryOperator.Add, new MirOperand.Copy(index), MirOperand.ConstInt32(1)));
+        Assign(index, members?.Next is { } following
+            ? new MirRvalue.Use(Call(collection, following, [Share(), new MirOperand.Copy(index)])!)
+            : new MirRvalue.Binary(MirBinaryOperator.Add, new MirOperand.Copy(index), MirOperand.ConstInt32(1)));
         GoTo(test);
 
         _current = exit;
@@ -613,9 +616,9 @@ internal sealed partial class MethodLowerer
     {
         var method = _arguments.Apply(invocation.TargetMethod);
         return !StandardLibrary.GivesElementIfTrue(method)
-            || method.ContainingType.TypeArguments[^1] is var element && (!(SubsetTypes.IsOwner(element) || SubsetTypes.IsString(element)) || SubsetTypes.CanBeNull(element))
+            || method.ContainingType.TypeArguments[method.Parameters is [{ RefKind: RefKind.Out }, ..] ? 0 : ^1] is var element && (!(SubsetTypes.IsOwner(element) || SubsetTypes.IsString(element)) || SubsetTypes.CanBeNull(element))
                 ? null
-                : invocation.Arguments.Single(a => a.Parameter!.RefKind == RefKind.Out).Value switch
+                : invocation.Arguments.Where(a => a.Parameter!.RefKind == RefKind.Out).MinBy(a => a.Parameter!.Ordinal)!.Value switch
                 {
                     IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } => declared,
                     ILocalReferenceOperation { Local: var local } when !_effects.IsLentLocal(local) => local,

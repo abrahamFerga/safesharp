@@ -112,7 +112,7 @@ public sealed class Queue<T>
     {
         for (int i = 0; i < _size; i++)
         {
-            if (Values.AreEqual(ItemAt(i), item))
+            if (Values.AreEqual(in _items[IndexOf(i)], in item))
             {
                 return true;
             }

@@ -221,7 +221,7 @@ public class RandomLibraryTests
         TestContext.Current.SendDiagnosticMessage($"texts, seeds {firstSeed} to {firstSeed + count - 1}: {string.Join(", ", reasons.CountBy(r => r).OrderBy(r => r.Key).Select(r => $"{r.Value} {(r.Key.Length == 0 ? "end" : r.Key)}"))}");
     }
 
-    private static string Difference(string expected, string actual)
+    internal static string Difference(string expected, string actual)
     {
         string[] left = expected.Split('\n');
         string[] right = actual.Split('\n');

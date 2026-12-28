@@ -1,0 +1,10 @@
+{
+  "id": "sorted_dictionary_of_objects_gives_value",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "'System.Collections.Generic.SortedDictionary<int, Item>.TryGetValue(int, out Item)' for objects of class 'Item'; it would have to lend an object through 'out'; use 'ContainsKey' and the indexer",
+  "expectedReason": "it would lend an object through 'out'"
+}

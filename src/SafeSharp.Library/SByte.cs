@@ -22,6 +22,8 @@ public static class SByte
 
     public static bool Equals(sbyte self, sbyte obj) => self == obj;
 
+    public static int GetHashCode(sbyte self) => self;
+
     /// <summary>The compiler only allows the formats that this supports.</summary>
     public static string ToString(sbyte self, string? format) =>
         IntegerText.Format(self < 0, self < 0 ? 0 - (ulong)self : (ulong)self, (ulong)self, 8, format);

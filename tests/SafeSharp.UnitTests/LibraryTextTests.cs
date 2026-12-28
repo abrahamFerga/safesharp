@@ -80,6 +80,86 @@ public class LibraryTextTests
         }
     }
 
+    /// <summary>
+    /// Long values with few different characters, so that they repeat and nearly match everywhere. The algorithm for values above eight
+    /// characters is also called for shorter ones.
+    /// </summary>
+    [Theory]
+    [InlineData(1, "ab")]
+    [InlineData(2, "aab")]
+    [InlineData(3, "aAb")]
+    [InlineData(4, "abc\u00E9\u00C9")]
+    [InlineData(5, "\ud801\udc00\udc28")]
+    [InlineData(6, "\ud801\udc00\udc28a")]
+    [InlineData(7, "\udc28\udc00")]
+    [InlineData(8, "K\u212Ak\ud801\udc00\udc28")]
+    public void Searching_for_long_values_gives_what_dotnet_gives(int seed, string letters)
+    {
+        var random = new Random(seed);
+        var members = new TextMembers();
+        var find = Ours<Func<string, int, int, string, bool, bool, int>>("SafeSharp.Library.TwoWay", "Find");
+        for (int i = 0; i < 40_000; i++)
+        {
+            string text = From(random, letters, 60);
+            string value = random.Next(4) switch
+            {
+                0 => From(random, letters, 14),
+                1 => Repeated(From(random, letters, 5), random.Next(1, 30)),
+                2 => Repeated(From(random, letters, 4), random.Next(1, 20)) + From(random, letters, 2),
+                _ => From(random, letters, 2) + Repeated(From(random, letters, 4), random.Next(1, 20)),
+            };
+            text = random.Next(3) switch { 0 => text, 1 => Repeated(value, random.Next(60)) + text, _ => text + value + text };
+            if (i % 8 == 0)
+            {
+                members.Check(text, value, random);
+            }
+
+            if (value.Length == 0)
+            {
+                continue;
+            }
+
+            int start = random.Next(text.Length + 1);
+            int count = random.Next(text.Length - start + 1);
+            string part = text.Substring(start, count);
+            foreach (bool ignoresCase in (bool[])[false, true])
+            {
+                var comparison = ignoresCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                string what = $"{seed} {i} {start} {count} {ignoresCase} {string.Concat(text.Select(c => $"{(int)c:X4}"))} {string.Concat(value.Select(c => $"{(int)c:X4}"))}";
+                Assert.Equal((what, Moved(part.IndexOf(value, comparison))), (what, find(text, start, count, value, ignoresCase, false)));
+                Assert.Equal((what, Moved(part.LastIndexOf(value, comparison))), (what, find(text, start, count, value, ignoresCase, true)));
+            }
+
+            int Moved(int index) => index < 0 ? -1 : start + index;
+        }
+
+        static string Repeated(string part, int length) => part.Length == 0 ? "" : string.Concat(Enumerable.Repeat(part, length / part.Length + 1))[..length];
+    }
+
+    /// <summary>With a search that compares in each position, each of these would take 10 billion steps.</summary>
+    [Fact]
+    public void Searching_takes_time_that_grows_with_the_lengths()
+    {
+        const int length = 200_000;
+        string many = new('a', length);
+        string half = many[(length / 2)..];
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var comparison in (StringComparison[])[StringComparison.Ordinal, StringComparison.OrdinalIgnoreCase])
+        {
+            var find = Ours<Func<string, string, StringComparison, int>>("String", "IndexOf");
+            var findLast = Ours<Func<string, string, StringComparison, int>>("String", "LastIndexOf");
+            Assert.Equal(length / 2, find(many + "b", half + "b", comparison));
+            Assert.Equal(-1, find(many, half + "b", comparison));
+            Assert.Equal(-1, find(many, "b" + half, comparison));
+            Assert.Equal(0, findLast("b" + many, "b" + half, comparison));
+            Assert.Equal(-1, findLast(many, half + "b", comparison));
+            Assert.Equal(-1, findLast(many, half[1..] + "b" + half, comparison));
+            Assert.Equal(-1, find(new string('\udc28', length), "\udc00" + new string('\udc28', length / 2), comparison));
+        }
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"{watch.Elapsed}");
+    }
+
     [Fact]
     public void Null_and_unknown_comparisons_are_handled_as_by_dotnet()
     {

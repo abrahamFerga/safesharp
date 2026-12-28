@@ -149,11 +149,6 @@ internal static class SmallTypes
 
     public static bool IsElement(IOperation place) => place is IFieldReferenceOperation { Field.ContainingType: var container } && IsTuple(container);
 
-    /// <summary>What C# generates for every record, besides the interfaces of the program.</summary>
-    public static bool IsEquatableOfRecord(ITypeSymbol type, INamedTypeSymbol implemented) => type.IsRecord
-        && implemented is { Name: "IEquatable", TypeArguments: [var compared], ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }
-        && SymbolEqualityComparer.Default.Equals(compared, type);
-
     /// <summary>The methods that C# generates for a record. None of them has code to look at.</summary>
     public static bool HasParts(IMethodSymbol deconstruct) => IsGenerated(deconstruct) || IsOfPair(deconstruct);
 

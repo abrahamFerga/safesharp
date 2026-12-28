@@ -202,8 +202,9 @@ internal sealed partial class MethodLowerer
         var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively, receiver);
         foreach (var parameter in method.OriginalDefinition.Parameters)
         {
-            bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out;
-            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, parameter.RefKind), parameterKind, isScoped);
+            var used = lowerer._method.Parameters[parameter.Ordinal];
+            bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out || Comparisons.IsLent(used);
+            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, Comparisons.KindOf(used)), parameterKind, isScoped);
         }
 
         return lowerer;
@@ -241,7 +242,7 @@ internal sealed partial class MethodLowerer
         string Name(IParameterSymbol parameter)
         {
             string type = TypeName(parameter.Type);
-            return parameter.RefKind switch
+            return Comparisons.KindOf(parameter) switch
             {
                 RefKind.None => type,
                 RefKind.In => $"in {type}",
@@ -406,8 +407,11 @@ internal sealed partial class MethodLowerer
     /// <summary>The variables of <c>using</c>, whose objects are closed at the end of their scope, and where they are declared.</summary>
     private readonly Dictionary<LocalId, SourceSpan?> _closed = [];
 
-    private void End(LocalId local) =>
+    private void End(LocalId local)
+    {
+        Dispose(local);
         _current.Statements.Add(_closed.TryGetValue(local, out var span) ? new MirStatement.Close(local, span) : new MirStatement.StorageDead(local));
+    }
 
     private Place NewTemporary(MirType type) => new(NewLocal(type, MirLocalKind.Temporary, name: null));
 

@@ -22,6 +22,8 @@ public static class Byte
 
     public static bool Equals(byte self, byte obj) => self == obj;
 
+    public static int GetHashCode(byte self) => self;
+
     /// <summary>The compiler only allows the formats that this supports.</summary>
     public static string ToString(byte self, string? format) =>
         IntegerText.Format(false, self, self, 8, format);

@@ -15,7 +15,7 @@ Rust finds an overflow in a debug build or with `checked_add`, ends a program wi
 
 ### `throw`
 - `throw new X()` and `throw new X("message")`, as a statement and as an expression, end the program: `catch` does not exist, so in .NET it would end there too. X is one of a short list of exceptions of .NET (docs/library.md). The message can be any `string` or `string?`.
-- What .NET prints first is `Unhandled exception. X: message`; the native program writes `safesharp: file:line: X: message` and ends with status 134. Nothing after it runs and nothing is freed, as for every failure. So an exception is never an object: it exists only between `throw` and the end.
+- What .NET prints first is `Unhandled exception. X: message`; the native program writes `safesharp: file:line: X: message` and ends with status 134. Nothing after it runs, also no `Dispose` of an open `using` block ([ADR-0058](ADR-0058-own-disposables.md)), and nothing is freed, as for every failure. So an exception is never an object: it exists only between `throw` and the end.
 - `throw;`, `throw e;`, an exception as a variable, inner exceptions and exceptions of the program are rejected with that explanation.
 - MIR: the text is written with `Write` to standard error, and the block ends with `Fail(Thrown)`, which writes nothing more. No new terminator.
 - `Environment.FailFast` is left out: it would be a second way to do the same.

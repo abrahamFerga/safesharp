@@ -169,10 +169,15 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
 
     /// <summary>Whether a method of an interface can change its object, as far as its declaration says.</summary>
     public static bool LacksPure(IMethodSymbol declaration) =>
-        IsDeclaration(declaration) && !StandardLibrary.IsPureForThreads(declaration) && !declaration.GetAttributes().Any(a => IsPure(a.AttributeClass));
+        IsDeclaration(declaration) && !StandardLibrary.IsPureForThreads(declaration) && !Comparisons.IsInterface(declaration.ContainingType) && !declaration.GetAttributes().Any(a => IsPure(a.AttributeClass));
 
     private void FindDirectEffects(Propagation exclusive, ReplacedOwners.Propagation replacing)
     {
+        if (Comparisons.IsInterface(_method.ContainingType))
+        {
+            return; // Its method gets nothing that it could change.
+        }
+
         if (IsDeclaration(_method))
         {
             replacing.AddAny(this);
@@ -256,6 +261,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
             IInvocationOperation invocation => invocation.Instance != operation || IsTaken(invocation, operation),
             IArgumentOperation argument when PlatformMethods.ReadsElements(argument) || LendingMember.KindOf(argument) != RefKind.None => false,
+            IArgumentOperation argument when Comparisons.IsLent(argument) => false,
             IConversionOperation { Parent: IArgumentOperation argument } when LendingMember.KindOf(argument) != RefKind.None => false,
             IArgumentOperation { Parameter.RefKind: not RefKind.None } or IDeclarationExpressionOperation => false,
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
@@ -361,7 +367,8 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>A new object is not visible to the caller, so its constructor can store owners in it.</summary>
     private bool IsVisibleToCaller(IOperation place, bool isConstructor) => place switch
     {
-        ILocalReferenceOperation { Local.RefKind: RefKind.None } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None } => false,
+        ILocalReferenceOperation { Local.RefKind: RefKind.None } => false,
+        IParameterReferenceOperation { Parameter: { RefKind: RefKind.None } parameter } => Comparisons.IsLent(parameter),
         IFieldReferenceOperation { Instance: IInstanceReferenceOperation } or IPropertyReferenceOperation { Instance: IInstanceReferenceOperation } => !isConstructor,
 
         // A part of a struct is where the struct is.

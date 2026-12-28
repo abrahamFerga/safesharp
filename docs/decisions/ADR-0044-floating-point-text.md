@@ -29,7 +29,7 @@ Three products of 126 bits by 64 bits, no loop and no second algorithm for hard 
 ### 4. Reading: one product, then all digits if needed
 The first 19 digits, as an integer `w`, are multiplied by 126 bits of the power of ten, rounded down. With `P` as this power, the exact value is in [w·P, w·(P+1)), or in [w·P, (w+1)·(P+1)) if digits were left out. In the unit of the middle word of the product, that is less than 2 more, or less than 2^66 + 2 more. If the middle between two numbers is not in this interval, the product decides. Otherwise, all digits are compared with the middle, exactly, with large integers.
 
-The middle has at most 768 digits, so 800 digits and whether a digit other than 0 follows are enough. Then both sides are below 2^4096: the digits have at most 2,661 bits, the power of five is at most 5^1,123, which has 2,608 bits, and both sides are nearly equal when they are compared.
+The middle has at most 768 digits, so 800 digits and whether a digit other than 0 follows are enough. Then both sides are below 2^4096: the digits, with one more that stands for all after them, have at most 2,661 bits, the power of five is at most 5^1,124, which has 2,610 bits, and both sides are nearly equal when they are compared.
 
 ### 5. `F`: exact digits
 The fraction is multiplied by ten for each digit. It fits into 64 bits for numbers of at least 2^-8 and otherwise needs large integers, which give nine digits at a time.
@@ -57,7 +57,7 @@ The subset cannot look at the bits of a `double`. The library multiplies by powe
 | 17 digits, shortest | 0.25 | 0.41 |
 
 - A text for `Console.Write` or `+` is a string for a moment, so it costs two allocations. `StringBuilder.Append` without a format costs none.
-- A managed build on an older .NET, or with another culture, gives other texts (ADR-0031).
+- A managed build on an older .NET, or with another culture, gives other texts (ADR-0031). With `de-DE`, `1.5` is written as `1,5`, and `TryParse("1.5")` gives 15. The compiler warns about a project without `InvariantGlobalization` (SS104, [ADR-0043](ADR-0043-text-numbers-and-bits.md), section 2).
 
 ## Invariants
 - For every number and text, the result has the characters or bits of the pinned .NET, or the program does not compile, or it ends where .NET throws.

@@ -1,0 +1,10 @@
+{
+  "id": "dispose_struct",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "'IDisposable' for a struct, because each copy of it could be disposed; use a class",
+  "expectedReason": "C# copies a struct, and each copy could be disposed"
+}

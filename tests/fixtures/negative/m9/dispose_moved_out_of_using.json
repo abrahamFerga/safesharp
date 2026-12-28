@@ -1,0 +1,9 @@
+{
+  "id": "dispose_moved_out_of_using",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 18,
+  "expectedReason": "the caller would get an object that is already disposed"
+}

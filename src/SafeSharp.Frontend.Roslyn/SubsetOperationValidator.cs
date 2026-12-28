@@ -173,7 +173,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 PartialDefinitionPart: null,
             }
             || (method.IsAbstract && !isDeclaration)
-            || (method.IsOverride && !StandardLibrary.IsTextOf(method))
+            || (method.IsOverride && !StandardLibrary.IsTextOf(method) && !Comparisons.CanReplace(method))
             || (method.MethodKind == MethodKind.Constructor && method.IsStatic)
             || (method.RefKind != RefKind.None && method.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet)))
         {
@@ -276,7 +276,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         bool isValid = unsupported.Length == 0;
         foreach (var parameter in parameters.Except(unsupported))
         {
-            foreach (var constraint in parameter.ConstraintTypes.Where(c => !SubsetTypes.IsInterface(c)))
+            foreach (var constraint in parameter.ConstraintTypes.Where(c => !SubsetTypes.IsInterface(c) && !Comparisons.IsInterfaceOf(c, parameter)))
             {
                 Unsupported($"constraint '{constraint.ToDisplayString()}'", parameter.Locations[0]);
                 isValid = false;
@@ -416,6 +416,11 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     /// <summary>Returns why the operation itself is unsupported, or null. Children are validated separately.</summary>
     private string? Reject(IOperation operation)
     {
+        if (Comparisons.IsOrdinal(operation))
+        {
+            return null;
+        }
+
         // For the declaration of a variable, C# sometimes does not say whether objects inside its type can be null.
         var variable = (operation is IDeclarationExpressionOperation { Expression: var expression } ? expression : operation) as ILocalReferenceOperation;
         if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
@@ -685,7 +690,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             : "a type as a pattern for anything but a case of a union";
 
     private static string? RejectClass(ITypeSymbol type, ITypeSymbol @interface) => InterfaceObjects.CanBeBehind(type, @interface) ? null
-        : $"'{type.ToDisplayString()}' as a pattern for '{@interface.ToDisplayString()}'; it must be a sealed class of the program that implements the interface";
+        : $"'{type.ToDisplayString()}' as a pattern for '{@interface.ToDisplayString()}'; it must be a sealed class of the program that implements the interface{(SubsetTypes.IsOwnDisposable(type) ? " and not 'IDisposable'" : "")}";
 
     /// <summary>Its input is the tested value. That of a part can be narrowed, for example from a union to a case type behind <c>and</c>.</summary>
     private static IPatternOperation WholeOf(IPatternOperation pattern)
@@ -920,6 +925,11 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
+        if (method is { Name: nameof(IDisposable.Dispose), Parameters.IsEmpty: true } && SubsetTypes.IsOwnDisposable(method.ContainingType))
+        {
+            return $"a call of '{method.ToDisplayString()}'; only 'using' disposes an object, so that nothing can use it afterwards";
+        }
+
         if (PlatformMethods.StreamOf(method) is { } stream && !PlatformMethods.IsOnStream(invocation))
         {
             return $"'{method.Name}' on '{invocation.Instance?.Syntax}'; it must be directly on 'Console.{stream}'{(stream == "Error" ? ", or on 'Console' for the standard output" : "")}";
@@ -932,11 +942,10 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
         if (FloatFormats.IsFormatting(method))
         {
-            string? format = invocation.Arguments[0].Value.ConstantValue.Value as string;
-            return FloatFormats.DigitsOf(format) is null ? FloatFormats.Reject(method.ContainingType, format) : null;
+            return FloatFormats.Reject(method.ContainingType, invocation.Arguments[0].Value);
         }
 
-        bool isOfInterface = (SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol) || SubsetTypes.IsInterfaceOfObject(invocation.Instance?.Type);
+        bool isOfInterface = ((SubsetTypes.IsInterface(method.ContainingType) || Comparisons.IsInterface(method.ContainingType)) && invocation.Instance?.Type is ITypeParameterSymbol) || SubsetTypes.IsInterfaceOfObject(invocation.Instance?.Type);
         if (LendingMember.Find(method) is { } lending)
         {
             return lending.Reject(invocation);
@@ -947,7 +956,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             return IntegerFormat.Reject(method.ContainingType, invocation.Arguments[0].Value);
         }
 
-        bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || PlatformMethods.StreamOf(method) is not null || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
+        bool supported = (invocation is { IsVirtual: false } || isOfInterface || Comparisons.IsHash(method) || PlatformMethods.Find(method) == PlatformMethod.ToText || PlatformMethods.StreamOf(method) is not null || StandardLibrary.FindMethod(method) is not null) && invocation.ConstrainedToType is null
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || isOfInterface || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
@@ -961,7 +970,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             return null;
         }
 
-        return supported && argument is not null ? $"type argument '{argument.ToDisplayString()}'{SubsetTypes.ReasonOf(argument)}"
+        return supported && argument is not null ? $"type argument '{argument.ToDisplayString()}'{SubsetTypes.ReasonOf(argument)}{(method.TypeParameters.Zip(method.TypeArguments).Any(p => SymbolEqualityComparer.Default.Equals(p.Second, argument) && !p.First.ConstraintTypes.All(c => Comparisons.CanUse(c, argument))) ? "; generic code cannot compare it, so compare its parts" : "")}"
             : supported ? StandardLibrary.RejectElements(method) : $"this form of call to '{method.ToDisplayString()}'";
     }
 
@@ -1000,6 +1009,8 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             (RefKind.In, SyntaxKind.None) when InterfaceObjects.IsLentArgument(argument.Value) => null,
             (RefKind.In, SyntaxKind.None) when InterfaceObjects.FindUpcast(argument.Value) is not null =>
                 "this argument for an 'in' parameter with an interface as its type; put the object into a variable and pass that",
+            (RefKind.In, SyntaxKind.None) when argument.Value is IConversionOperation { Operand.Type: var from, Type: var to } && SubsetTypes.IsOwnDisposable(from) =>
+                $"this argument for parameter '{parameter.Name}'{InterfaceObjects.WayOut(from, to)}",
             (RefKind.In, SyntaxKind.None) => "an argument for an 'in' parameter without 'in'",
             var (_, keyword) => $"a '{SyntaxFacts.GetText(keyword)}' argument for an '{SyntaxFacts.GetText(RefKeyword(parameter.RefKind))}' parameter",
         };

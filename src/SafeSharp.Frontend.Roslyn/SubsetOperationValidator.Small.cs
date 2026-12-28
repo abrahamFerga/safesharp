@@ -47,7 +47,7 @@ internal sealed partial class SubsetOperationValidator
                 return (true, SubsetTypes.IsStruct(type) || SmallTypes.KindOf(type) != TupleKind.None ? null : $"'with' for a value of type '{type?.ToDisplayString()}'; it must be a struct or a tuple");
 
             case IBinaryOperation or IInvocationOperation when SmallTypes.FindEquality(operation) is { Left.Type: var record }:
-                return (true, SubsetTypes.CanBeCompared(record) ? null
+                return (true, Comparisons.CanBeCompared(record) ? null
                     : $"comparison of values of the record struct '{ProgramSymbols.NameOf(record!)}', because it contains something other than numbers, bools, chars, enums, strings and structs of these; compare the members");
 
             case IInvocationOperation { TargetMethod: var method } when SmallTypes.IsGenerated(method):

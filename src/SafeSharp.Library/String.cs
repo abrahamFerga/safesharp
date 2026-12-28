@@ -385,8 +385,16 @@ public static class String
         !ignoresCase ? HasAt(text, value, position)
         : position >= 0 && value.Length <= text.Length - position && Casing.AreEqual(text, position, value);
 
+    /// <summary>Up to this length, comparing in each position is faster than what <see cref="TwoWay"/> has to do before it starts.</summary>
+    private const int ShortLength = 8;
+
     private static int Find(string text, string value, int start, int count, bool ignoresCase)
     {
+        if (value.Length > ShortLength)
+        {
+            return TwoWay.Find(text, start, count, value, ignoresCase, false);
+        }
+
         for (int i = start; i <= start + count - value.Length; i++)
         {
             if (HasAt(text, value, i, ignoresCase))
@@ -411,7 +419,13 @@ public static class String
             Failure.ArgumentOutOfRange();
         }
 
-        int index = (start == text.Length ? start : start + 1) - value.Length;
+        int end = start == text.Length ? start : start + 1;
+        if (value.Length > ShortLength)
+        {
+            return TwoWay.Find(text, 0, end, value, ignoresCase, true);
+        }
+
+        int index = end - value.Length;
         while (index >= 0 && !HasAt(text, value, index, ignoresCase))
         {
             index--;
@@ -419,4 +433,7 @@ public static class String
 
         return index < 0 ? -1 : index;
     }
+
+    /// <summary>Another number each time the program runs, as in .NET.</summary>
+    public static int GetHashCode(string self) => (int)TextHash.Of(self);
 }

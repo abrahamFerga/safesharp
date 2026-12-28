@@ -226,7 +226,4 @@ internal static class Pieces
     public static string Align(string text, int width) => width < 0 ? String.PadRight(text, -width) : String.PadLeft(text, width);
 
     public static bool IsWhiteSpace(string text) => IsEmpty(text, 0, text.Length, true);
-
-    /// <summary>The order in which .NET sorts strings without a culture.</summary>
-    public static int Order(string? left, string? right) => String.Compare(left, right);
 }

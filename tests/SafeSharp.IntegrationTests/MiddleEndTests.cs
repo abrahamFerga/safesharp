@@ -92,7 +92,8 @@ public class MiddleEndTests
                 Assert.Equal(expected, result.StandardOutput);
             });
         });
-        Assert.InRange(malformed, 150, files.Count - 10);
+        // At least some must stay right, so that writing them again is tested too. How many of these files do depends on the format.
+        Assert.InRange(malformed, 150, files.Count - 20);
     }
 
     /// <summary>What the compiler itself verifies: every program as it is lowered, and as it goes to the backend.</summary>

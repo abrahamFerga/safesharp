@@ -27,6 +27,8 @@ public static class Boolean
 
     public static bool Equals(bool self, bool obj) => self == obj;
 
+    public static int GetHashCode(bool self) => self ? 1 : 0;
+
     /// <summary>1 for true, 0 for false, and -1 for anything else. White space and zero characters around the word do not matter.</summary>
     private static int Read(string text)
     {

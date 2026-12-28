@@ -353,9 +353,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return; // Tokens of rejected nodes would only repeat the same errors.
         }
 
-        foreach (var token in root.DescendantTokens())
+        foreach (var token in root.DescendantTokens(n => !IsUnused(n)))
         {
-            if (!AllowedTokens.Contains(token.Kind()) && !IsOverrideOfLibrary(token))
+            if (!AllowedTokens.Contains(token.Kind()) && !IsSupportedOverride(token))
             {
                 Unsupported(NameOf(token), token.GetLocation());
             }
@@ -518,7 +518,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             Unsupported(
                 type is InterfaceDeclarationSyntax ? "an interface that extends others"
                     : type is UnionDeclarationSyntax ? "a union that implements an interface"
-                    : "base classes and interfaces other than those of the program",
+                    : type is StructDeclarationSyntax && bases.Types.Any(b => model.GetTypeInfo(b.Type).Type?.SpecialType == SpecialType.System_IDisposable) ? "'IDisposable' for a struct, because each copy of it could be disposed; use a class"
+                    : "base classes and interfaces other than those of the program, 'IDisposable', and 'IComparable<T>' and 'IEquatable<T>' for the type itself",
                 bases.GetLocation());
             return false;
         }
@@ -577,13 +578,23 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     }
 
     /// <summary>A method can return a reference, see ADR-0025. Classes of the library replace <c>ToString</c>, as those of .NET do.</summary>
-    private bool VisitMethod(MethodDeclarationSyntax method) => CheckModifiers(
-        "method",
-        method.Modifiers.Where(m => !IsOverrideOfLibrary(m)),
-        MethodModifiers);
+    private bool VisitMethod(MethodDeclarationSyntax method)
+    {
+        if (model.GetDeclaredSymbol(method) is { } symbol && (Comparisons.IsHash(symbol) || Comparisons.IsUnusedEquals(symbol)) && !Comparisons.CanReplace(symbol))
+        {
+            Unsupported($"'{symbol.Name}' in a type without 'IEquatable<{symbol.ContainingType.Name}>', which is what SafeSharp compares with; implement that as well", method.Identifier.GetLocation());
+            return false;
+        }
 
-    private bool IsOverrideOfLibrary(SyntaxToken token) =>
-        token.IsKind(SyntaxKind.OverrideKeyword) && token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol && StandardLibrary.IsTextOf(symbol);
+        return !IsUnused(method) && CheckModifiers("method", method.Modifiers.Where(m => !IsSupportedOverride(m)), MethodModifiers);
+    }
+
+    private bool IsSupportedOverride(SyntaxToken token) =>
+        token.IsKind(SyntaxKind.OverrideKeyword) && token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol
+            && (StandardLibrary.IsTextOf(symbol) || Comparisons.IsHash(symbol));
+
+    /// <summary>Whether a part of the source does not belong to the program, see <see cref="Comparisons.IsUnusedEquals"/>.</summary>
+    private bool IsUnused(SyntaxNode node) => node is MethodDeclarationSyntax { Identifier.ValueText: "Equals" } method && model.GetDeclaredSymbol(method) is { } symbol && Comparisons.IsUnusedEquals(symbol);
 
     private bool VisitConstructor(ConstructorDeclarationSyntax constructor)
     {
@@ -783,13 +794,16 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         {
             string reason = implementation.TypeKind == TypeKind.Struct && implementation.ContainingNamespace.Name == "SafeSharp" ? ReasonOfContent(implementation)
                 : SubsetTypes.ReasonOf(type) is { Length: > 0 } moved ? moved
-                : "; " + (!SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums, strings or structs of these"
+                : "; " + (!SubsetTypes.HasSupportedKeys(implementation) ? ReasonOfKey(implementation)
                 : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
                 : "the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these");
             Unsupported($"type '{name}'{reason}", name.GetLocation());
         }
 
         return false;
+
+        static string ReasonOfKey(INamedTypeSymbol type) => type.Name is "Dictionary" or "HashSet" ? Comparisons.WayOutForKey(type.TypeArguments[0])
+            : $"'{(type.Name == "PriorityQueue" ? type.TypeArguments[1] : type.TypeArguments[0]).ToDisplayString()}' has no order; it must be a number, bool, char, enum, string or a type with 'IComparable<T>', and never null";
 
         // The first type argument that a result, an option or a case of one cannot have.
         static string ReasonOfContent(INamedTypeSymbol type)
@@ -880,6 +894,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly)
             && !StandardLibrary.IsInterfaceForThreads(target.ContainingType)
+            && !Comparisons.IsInterface(target.ContainingType)
             && !PlatformMethods.IsVerified(target)
             && LendingMember.Find(target) is null
             && StandardLibrary.FindMethod(target) is null)

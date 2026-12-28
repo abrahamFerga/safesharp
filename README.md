@@ -170,6 +170,12 @@ dotnet new console -o hello
 dotnet add hello reference <repo>/src/SafeSharp.Core/SafeSharp.Core.csproj   # only for 'using SafeSharp;'
 ~~~
 
+In `hello/hello.csproj`, add this line to the `PropertyGroup`. A native program behaves the same on every machine; without the line, .NET sorts, compares and formats as the language settings of the machine say:
+
+~~~xml
+<InvariantGlobalization>true</InvariantGlobalization>
+~~~
+
 Replace `hello/Program.cs`. The one of the template has a top-level statement, which SafeSharp does not support:
 
 ~~~csharp
@@ -199,7 +205,7 @@ echo you | ./hello.out
 
 If the compiler rejects your program, [What to write instead](docs/diagnostics.md#what-to-write-instead) has the usual ways out.
 
-The compiler takes the `.cs` files of the folder and does not read the project file. If you built with `-c Release`, the path has `Release` instead of `Debug`. In PowerShell, give the output the name `hello.exe` and run `echo you | .\hello.exe`.
+The compiler takes the `.cs` files of the folder. Of the project file it reads only whether that line is there, for the warning SS104. If you built with `-c Release`, the path has `Release` instead of `Debug`. In PowerShell, give the output the name `hello.exe` and run `echo you | .\hello.exe`.
 
 ## Use
 In PowerShell. In bash, write `safesharp=src/SafeSharp.Cli/bin/Debug/net11.0/safesharp`, then `$safesharp check ...`, and `echo $?` for the exit code.
