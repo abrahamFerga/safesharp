@@ -82,7 +82,7 @@ public static class RoslynFrontend
 
     /// <summary>
     /// What messages call the files: their paths from the folder that all of them have in common, so that nothing of the machine is in the
-    /// program. The first folders of a long path are left out.
+    /// program. The first folders of a long path are left out. A control character is replaced, because a message is one line.
     /// </summary>
     internal static ImmutableArray<MirSourceFile> NamesOf(IEnumerable<string> paths)
     {
@@ -95,13 +95,14 @@ public static class RoslynFrontend
 
         return [.. files.Select(f =>
         {
-            int start = common == 0 && files.Length > 1 ? f.Parts.Length - 1 : common; // On two drives.
-            while (start < f.Parts.Length - 1 && Encoding.UTF8.GetByteCount(string.Join('/', f.Parts[start..])) > MirSourceFile.MaxNameLength)
+            string[] parts = [.. f.Parts.Select(p => string.Concat(p.Select(c => char.IsControl(c) ? '?' : c)))];
+            int start = common == 0 && files.Length > 1 ? parts.Length - 1 : common; // On two drives.
+            while (start < parts.Length - 1 && Encoding.UTF8.GetByteCount(string.Join('/', parts[start..])) > MirSourceFile.MaxNameLength)
             {
                 start++;
             }
 
-            string name = string.Join('/', f.Parts[start..]);
+            string name = string.Join('/', parts[start..]);
             return new MirSourceFile(f.Path, Encoding.UTF8.GetByteCount(name) <= MirSourceFile.MaxNameLength ? name : "...");
         })];
     }

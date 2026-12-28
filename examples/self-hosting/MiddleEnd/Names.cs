@@ -86,7 +86,9 @@ internal static class Names
         SystemFunction.TickCount => "TickCount",
         SystemFunction.Timestamp => "Timestamp",
         SystemFunction.TimestampFrequency => "TimestampFrequency",
-        _ => "ProcessorCount",
+        SystemFunction.ProcessorCount => "ProcessorCount",
+        SystemFunction.Connect => "Connect",
+        _ => "FinishWriting",
     };
 
     // A type that could not be found has the empty text, like null.

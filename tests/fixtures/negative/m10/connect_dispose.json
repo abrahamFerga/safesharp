@@ -1,0 +1,9 @@
+{
+  "id": "connect_dispose",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 14,
+  "expectedReason": "the connection could be used afterwards"
+}

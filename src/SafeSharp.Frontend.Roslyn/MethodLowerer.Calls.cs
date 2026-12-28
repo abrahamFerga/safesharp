@@ -642,7 +642,7 @@ internal sealed partial class MethodLowerer
 
             case PlatformMethod.ArgumentCount or PlatformMethod.ArgumentUnit or PlatformMethod.VariableUnit or PlatformMethod.AreUnitsEqual
                 or PlatformMethod.Timestamp or PlatformMethod.TimestampFrequency:
-            case PlatformMethod.Listen or PlatformMethod.LocalPort or PlatformMethod.Accept:
+            case PlatformMethod.Listen or PlatformMethod.LocalPort or PlatformMethod.Accept or PlatformMethod.Connect or PlatformMethod.FinishWriting:
                 return Evaluate(MirType.Int64, new MirRvalue.SystemCall(
                     Enum.Parse<MirSystemFunction>($"{method}"),
                     [.. invocation.Arguments.Select(a => LowerValue(a.Value))]));

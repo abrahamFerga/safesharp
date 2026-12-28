@@ -1,0 +1,9 @@
+{
+  "id": "connect_addresses",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "second: True 3\r\nclient: True 0\r\nserver: True 0\r\nrefused: True 7\r\nrefused: True 7\r\n0: True 9 True 9\r\n3: True 9 True 9\r\n5: True 9 True 9\r\n7: True 9 True 9\r\n8: True 9 True 9\r\n10: True 9 True 9\r\n11: True 9 True 9\r\n8: True 9 True 9\r\n10: True 9 True 9\r\n10: True 9 True 9\r\n10: True 9 True 9\r\n8: True 9 True 9\r\n11: True 9 True 9\r\n11: True 9 True 9\r\n12: True 9 True 9\r\n10: True 9 True 9\r\n10: True 9 True 9\r\n10: True 9 True 9\r\n10: True 9 True 9\r\n10: True 9 True 9\r\n10: True 9 True 9\r\n10: True 9 True 9\r\n12: True 9 True 9\r\n9: True 9 True 9\r\n3: True 9 True 9\r\n9: True 9 True 9\r\n0.0.0.0: True 9\r\n",
+  "expectedReason": "four numbers are an address and nothing else is; a port where nobody listens refuses at once"
+}
