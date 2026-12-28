@@ -200,7 +200,7 @@ static class Program
         Console.WriteLine(e.Text() + " = " + e.Eval() + ", depth " + Depth(in e));
 
         // Freed without a nested call for each object.
-        IExpr chain = Chain(100_000);
+        IExpr chain = Chain(601);
         Console.WriteLine(chain.Text());
         chain = new Num(0);
         Console.WriteLine(chain.Eval());

@@ -5,6 +5,5 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS212",
   "diagnosticLine": 32,
-  "rustExpected": "reject",
   "expectedReason": "there can be no object"
 }

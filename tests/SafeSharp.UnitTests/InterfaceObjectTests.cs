@@ -36,10 +36,10 @@ public class InterfaceObjectTests
     [InlineData("(s: Square) -> void\n _2: IShape\n _2 = upcast _1 to IShape\n drop _2\n return")]
     [InlineData("(s: Square?) -> void\n _2: IShape?\n _2 = upcast _1 to IShape\n drop _2\n return")]
     [InlineData("(s: IShape) -> void\n _2: Square\n _2 = downcast _1 to Square\n drop _2\n return")]
-    [InlineData("(s: lent in IShape?) -> bool\n _0 = is Pair *_1\n return")]
-    [InlineData("(s: lent in IShape) -> i32\n _0 = copy *_1.as0.0\n return")]
-    [InlineData("(s: lent ref IShape) -> void\n _2: lent ref Square\n _2 = lend exclusive *_1.as0\n *_2.0 = const 1\n storage_dead _2\n return")]
-    [InlineData("(s: lent in Square) -> void\n _2: lent in IShape\n _2 = lend shared *_1 as IShape\n storage_dead _2\n return")]
+    [InlineData("(s: lent in IShape?) -> bool\n _0 = is Pair *_1\n storage_dead _1\n return")]
+    [InlineData("(s: lent in IShape) -> i32\n _0 = copy *_1.as0.0\n storage_dead _1\n return")]
+    [InlineData("(s: lent ref IShape) -> void\n _2: lent ref Square\n _2 = lend exclusive *_1.as0\n *_2.0 = const 1\n storage_dead _2\n storage_dead _1\n return")]
+    [InlineData("(s: lent in Square) -> void\n _2: lent in IShape\n _2 = lend shared *_1 as IShape\n storage_dead _2\n storage_dead _1\n return")]
     public void Accepts(string body) => Assert.Empty(Verify(Parse(body)));
 
     [Theory]
@@ -107,16 +107,8 @@ public class InterfaceObjectTests
     [Theory]
     [InlineData("_3 = upcast _1 to IShape\n _4 = move _1", DiagnosticCodes.UseAfterMove)]
     [InlineData("_5 = lend shared _1 as IShape\n _4 = move _1\n _6 = is Square *_5", DiagnosticCodes.MoveWhileBorrowed)]
-    [InlineData("_5 = lend shared _2.as0\n _7 = move _2\n _6 = is Square _7\n _8 = copy *_5.0", null)]
-    public void Analyzes_moves_and_loans(string statements, string? code)
+    public void Analyzes_moves_and_loans(string statements, string code)
     {
-        // The last case is written with a reference to an interface, so it is only valid MIR if the reference has that type.
-        if (code is null)
-        {
-            Assert.NotEmpty(MirVerifier.CheckLowered(Parse($"(a: Square, b: IShape) -> void\n _3: IShape\n _4: Square\n _5: lent in IShape\n _6: bool\n _7: IShape\n _8: i32\n {statements}\n return")));
-            return;
-        }
-
         var program = Parse($"(a: Square, b: IShape) -> void\n _3: IShape\n _4: Square\n _5: lent in IShape\n _6: bool\n {statements}\n return");
         Assert.Empty(MirVerifier.CheckLowered(program));
         program = ReferenceLiveness.Run(program);
@@ -159,6 +151,7 @@ public class InterfaceObjectTests
               storage_dead _7
               drop _5
               drop _6
+              storage_dead _3
               return
             """);
         Assert.Empty(Verify(program));

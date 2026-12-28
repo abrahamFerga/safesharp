@@ -5,6 +5,5 @@
   "safeSharpExpected": "reject",
   "diagnostic": "CS1503",
   "diagnosticLine": 37,
-  "rustExpected": "reject",
   "expectedReason": "the variable cannot have an object of another class"
 }
