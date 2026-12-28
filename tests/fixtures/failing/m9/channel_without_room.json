@@ -1,0 +1,10 @@
+{
+  "id": "channel_without_room",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "a channel keeps at least one item"
+}

@@ -123,6 +123,7 @@ internal sealed class MirWriter
         Flag(type.IsLock);
         Flag(type.CanBeShared);
         Flag(type.IsShared);
+        Flag(type.IsThread);
         Number(type.FieldCount);
         for (int i = 0; i < type.FieldCount; i++)
         {

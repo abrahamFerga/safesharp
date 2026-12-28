@@ -114,7 +114,7 @@ public static class LlvmEmitter
 
         public NativeTarget Target => target;
 
-        public LlvmRuntime Runtime { get; } = new(target, hasThreads: program.Methods.Any(m => m.Trusted is MirParallelCall));
+        public LlvmRuntime Runtime { get; } = new(target, hasThreads: program.Methods.Any(m => m.Trusted is MirParallelCall or MirStartedCall));
 
         /// <summary>The position of what the lock of an object needs, or of the number of its shares, after its fields.</summary>
         public int LockIndex(MirClass type) => type.Fields.Length + (_groups.IsRecursive(type) ? 1 : 0);
@@ -723,6 +723,12 @@ public static class LlvmEmitter
         private void EmitTrusted(MirTrustedBody trusted)
         {
             var target = module.Program.Methods[trusted.Target.Index];
+            if (trusted is MirStartedCall)
+            {
+                EmitStarted(target);
+                return;
+            }
+
             if (trusted is MirParallelCall)
             {
                 string start = "@" + Quote($"thread {method.Name}");
@@ -795,6 +801,22 @@ public static class LlvmEmitter
 
             _text.Append($"  call void {Symbol(target)}(ptr %arg2, ptr %content)\n");
             _text.Append($"  call void {module.Runtime.Use(LlvmRuntime.LeaveLock)}(ptr %lock)\n  ret void\n}}\n");
+        }
+
+        /// <summary>The object goes to the target on the new thread, which owns it from then on.</summary>
+        private void EmitStarted(MirMethod target)
+        {
+            string start = "@" + Quote($"thread {method.Name}");
+            string result = LlvmRuntime.ThreadResult(module.Target);
+            _text.Append($"  %handle = call i64 {module.Runtime.Use(LlvmRuntime.StartThread)}(ptr {start}, ptr %arg1)\n  ret i64 %handle\n}}\n");
+            _text.Append($"\ndefine internal {result} {start}(ptr %start) {{\nentry:\n");
+            foreach (string each in LlvmRuntime.ThreadStartFunctions(module.Target))
+            {
+                _text.Append($"  call void {module.Runtime.Use(each)}()\n");
+            }
+
+            _text.Append($"  %object = load ptr, ptr %start\n  call void {Symbol(target)}(ptr %object)\n");
+            _text.Append($"  ret {result} {(module.Target == NativeTarget.WindowsX64 ? "0" : "null")}\n}}\n");
         }
 
         public void Emit()
@@ -1068,7 +1090,7 @@ public static class LlvmEmitter
         {
             var type = TypeOf(local);
             string resource = Load(new Place(local));
-            CallRuntime(LlvmRuntime.CloseFile, $"ptr {resource}");
+            CallRuntime(module.ClassOf(type.IsNullable ? type.Element! : type).IsThread ? LlvmRuntime.JoinThread : LlvmRuntime.CloseFile, $"ptr {resource}");
             module.EmitDrop(type, resource, NewRegister());
         }
 

@@ -3,7 +3,7 @@ using System.Threading;
 
 namespace SafeSharp;
 
-/// <summary>Threads that end before the call that starts them returns.</summary>
+/// <summary>Starts threads, and never leaves one behind.</summary>
 public static class Threads
 {
     /// <summary>As much as for a native program, so that both can call as deeply.</summary>
@@ -28,6 +28,19 @@ public static class Threads
         {
             thread.Join();
         }
+    }
+
+    /// <summary>
+    /// Gives a job to a thread of its own, which has it for itself. <c>using</c> waits for the thread at the end of the block. What the
+    /// job and others need together is a <see cref="Shared{T}"/> in both.
+    /// </summary>
+    /// <remarks>An exception on the thread ends the process, as for every thread of .NET.</remarks>
+    public static Worker Start<TJob>(TJob job)
+        where TJob : IJob
+    {
+        var thread = new Thread(() => job.Run(), StackSize) { IsBackground = true };
+        thread.Start();
+        return new Worker(thread);
     }
 
     private sealed class Lent<TWork, TShared>(TWork work, TShared shared)

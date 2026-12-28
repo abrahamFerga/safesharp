@@ -481,7 +481,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
 
         if (type is TypeDeclarationSyntax { BaseList.Types: var implemented }
-            && implemented.Select(b => model.GetTypeInfo(b.Type).Type).OfType<INamedTypeSymbol>().FirstOrDefault(i => StandardLibrary.IsInterfaceForThreads(i) && SubsetTypes.IsResource(i.TypeArguments[0]) && !SubsetTypes.IsInterface(i)) is { } invalid)
+            && implemented.Select(b => model.GetTypeInfo(b.Type).Type).OfType<INamedTypeSymbol>().FirstOrDefault(i => StandardLibrary.IsInterfaceForThreads(i) && i.IsGenericType && SubsetTypes.IsResource(i.TypeArguments[0]) && !SubsetTypes.IsInterface(i)) is { } invalid)
         {
             Unsupported(
                 $"type argument '{invalid.TypeArguments[0].ToDisplayString()}' of '{invalid.Name}'; of all resources, threads can only share a 'Listener', and only as the type argument of 'IWork'",

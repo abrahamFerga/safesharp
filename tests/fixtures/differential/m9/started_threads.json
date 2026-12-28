@@ -1,0 +1,9 @@
+{
+  "id": "started_threads",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "started\r\n7\r\nfirst\r\nsecond with a note\r\nthird\r\nnumber 0\r\nnumber 1\r\nnumber 2\r\nnumber 3\r\nearly\r\ninner\r\nouter\r\n6997000\r\n",
+  "expectedReason": "jobs have a thread and their objects for themselves, and every way out of a block waits for them"
+}

@@ -62,7 +62,7 @@ internal sealed class Emitter
         bool hasThreads = false;
         foreach (var method in program.Methods)
         {
-            hasThreads |= method.Trusted == TrustedKind.Parallel;
+            hasThreads |= method.Trusted is TrustedKind.Parallel or TrustedKind.Started;
         }
 
         _sourceName = sourceName;
@@ -901,6 +901,12 @@ internal sealed class Emitter
     private void EmitTrusted()
     {
         string target = Symbol(_method.Target);
+        if (_method.Trusted == TrustedKind.Started)
+        {
+            EmitStarted(target);
+            return;
+        }
+
         if (_method.Trusted == TrustedKind.Parallel)
         {
             string name = Code.Strings[_method.Name];
@@ -955,6 +961,24 @@ internal sealed class Emitter
 
         string leave = _runtime.Use("leave_lock");
         _text.Append($"  call void {target}(ptr %arg2, ptr %content)\n  call void {leave}(ptr %lock)\n  ret void\n}}\n");
+    }
+
+    private void EmitStarted(string target)
+    {
+        string name = Code.Strings[_method.Name];
+        string start = "@" + Quote($"thread {name}");
+        string result = _runtime.IsWindows ? "i32" : "ptr";
+        string begin = _runtime.Use("start_thread");
+        _text.Append($"  %handle = call i64 {begin}(ptr {start}, ptr %arg1)\n  ret i64 %handle\n}}\n");
+        _text.Append($"\ndefine internal {result} {start}(ptr %start) {{\nentry:\n");
+        if (_runtime.IsWindows)
+        {
+            string keep = _runtime.Use("keep_stack_for_overflow");
+            _text.Append($"  call void {keep}()\n");
+        }
+
+        string ending = _runtime.IsWindows ? "0" : "null";
+        _text.Append($"  %object = load ptr, ptr %start\n  call void {target}(ptr %object)\n  ret {result} {ending}\n}}\n");
     }
 
     private void EmitStatements(Block block)
@@ -1271,7 +1295,9 @@ internal sealed class Emitter
         string owner = Load(Mir.Whole(local));
         if (isClosed)
         {
-            CallRuntime("close_file", $"ptr {owner}");
+            int type = TypeOf(local);
+            int closed = ClassOf(Code.IsNullable(type) ? Code.ElementOf(type) : type);
+            CallRuntime(Code.Classes[closed].IsThread ? "join_thread" : "close_file", $"ptr {owner}");
         }
 
         string free = NewRegister();

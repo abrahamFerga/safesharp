@@ -61,6 +61,8 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
     public const string WriteFile = "write_file";
     public const string CloseFile = "close_file";
     public const string RunThreads = "run_threads";
+    public const string StartThread = "start_thread";
+    public const string JoinThread = "join_thread";
     public const string EnterLock = "enter_lock";
     public const string LeaveLock = "leave_lock";
     public const string WaitForChange = "wait_for_change";
@@ -212,6 +214,34 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               br i1 %all_joined, label %free, label %join
             free:
               call void @free(ptr %starts)
+              br label %done
+            done:
+              ret void
+            }
+            """),
+
+        // ADR-0056: one thread that outlives the call. Its handle is the address of its start, which stays until the thread is joined. The
+        // thread itself only reads the object there.
+        new(StartThread, [Allocate, CreateWorker], $$"""
+            define internal i64 @safesharp_start_thread(ptr %function, ptr %object) {
+            entry:
+              %start = call ptr @safesharp_allocate(i64 ptrtoint (ptr getelementptr ({{ThreadStart}}, ptr null, i32 1) to i64))
+              store ptr %object, ptr %start
+              call void @safesharp_create_worker(ptr %start, ptr %function)
+              %handle = ptrtoint ptr %start to i64
+              ret i64 %handle
+            }
+            """),
+        new(JoinThread, [Free, JoinWorker], """
+            define internal void @safesharp_join_thread(ptr %resource) {
+            entry:
+              %missing = icmp eq ptr %resource, null
+              br i1 %missing, label %done, label %join
+            join:
+              %handle = load i64, ptr %resource
+              %start = inttoptr i64 %handle to ptr
+              call void @safesharp_join_worker(ptr %start)
+              call void @free(ptr %start)
               br label %done
             done:
               ret void

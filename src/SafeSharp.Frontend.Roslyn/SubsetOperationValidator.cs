@@ -893,7 +893,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || isOfInterface || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && invocation.Arguments.Length == method.Parameters.Length;
-        var argument = method.TypeArguments.FirstOrDefault(a => !(StandardLibrary.FindMethod(method) is { ContainingType.Name: "Threads" } ? SubsetTypes.CanBeShared(a) : SubsetTypes.IsTypeArgument(a)))
+        var argument = method.TypeArguments.FirstOrDefault(a => !(StandardLibrary.FindMethod(method) is { Name: "Run", ContainingType.Name: "Threads" } ? SubsetTypes.CanBeShared(a) : SubsetTypes.IsTypeArgument(a)))
             ?? SubsetTypes.FindNullableArgument(method.TypeParameters, method.TypeArguments)
             ?? (SubsetTypes.IsDeclaredHere(method) ? SubsetTypes.FindUnsupportedArgument(method.ContainingType) : null);
         if (supported && argument is null && SubsetTypes.FindOtherConstraint(compilation, method) is { } different)

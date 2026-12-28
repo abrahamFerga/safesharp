@@ -206,6 +206,11 @@ internal sealed class Verifier
                 Error($"{name}: a shared class without exactly one field, its content");
             }
 
+            if (type.IsThread && !type.IsResource)
+            {
+                Error($"{name}: a thread that is not a resource");
+            }
+
             for (int n = 0; n < type.FieldCount; n++)
             {
                 var field = Code.Fields[type.FirstField + n];
@@ -400,10 +405,10 @@ internal sealed class Verifier
         bool isValid = _method.BlockCount == 1
             && Code.Blocks[_method.FirstBlock].StatementCount == 0
             && Code.Blocks[_method.FirstBlock].Kind == TerminatorKind.Fail
-            && _method.ReturnType == Void
+            && _method.ReturnType == (_method.Trusted == TrustedKind.Started ? Int64 : Void)
             && target.ReturnType == Void
             && !HasReferenceToMovedStruct()
-            && (_method.Trusted == TrustedKind.Parallel ? IsParallelCall(target) : IsLockedCall(target));
+            && (_method.Trusted == TrustedKind.Parallel ? IsParallelCall(target) : _method.Trusted == TrustedKind.Started ? IsStartedCall(target) : IsLockedCall(target));
         if (!isValid)
         {
             Error($"{MethodName()}: its signature does not fit what it does with {Code.Strings[target.Name]}");
@@ -449,6 +454,13 @@ internal sealed class Verifier
         return !Code.IsResource(ReferentOf(_method, 1))
             && (!Code.IsResource(ReferentOf(_method, 2)) || (shared.Kind == TypeKind.Owner && Code.Classes[shared.Class].CanBeShared));
     }
+
+    private bool IsStartedCall(MethodInfo target) =>
+        _method.ParameterCount == 1
+        && target.ParameterCount == 1
+        && IsParameter(_method, 0, TypeKind.Owner)
+        && ParameterType(target, 0) == ParameterType(_method, 0)
+        && !Code.IsResource(ParameterType(_method, 0));
 
     private bool IsLockedCall(MethodInfo target)
     {

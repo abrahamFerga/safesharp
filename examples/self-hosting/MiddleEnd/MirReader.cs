@@ -129,6 +129,7 @@ internal sealed class MirReader
         type.IsLock = _input.ReadBool();
         type.CanBeShared = _input.ReadBool();
         type.IsShared = _input.ReadBool();
+        type.IsThread = _input.ReadBool();
         type.FirstField = Program.Fields.Count;
         type.FieldCount = Count();
         for (int i = 0; i < type.FieldCount && !_input.HasFailed; i++)

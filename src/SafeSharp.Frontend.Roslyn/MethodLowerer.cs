@@ -174,12 +174,14 @@ internal sealed partial class MethodLowerer
         var receiver = method.TypeArguments[0].WithNullableAnnotation(NullableAnnotation.None);
         MethodId[] called = [.. symbols.BodyOf(method).Body!.Descendants()
             .OfType<IInvocationOperation>()
-            .Select(c => symbols.GetMethod(ProgramSymbols.FindImplementation(arguments.Apply(c.TargetMethod), receiver)))];
+            .Select(c => arguments.Apply(c.TargetMethod))
+            .Select(m => symbols.GetMethod(m.ContainingType.TypeKind == TypeKind.Interface ? ProgramSymbols.FindImplementation(m, receiver) : m))];
         return declared with
         {
             Trusted = (method.Name, called) switch
             {
                 ("Run", [var run]) => new MirParallelCall(run),
+                ("Begin", [var execute]) => new MirStartedCall(execute),
                 ("Change", [var change]) => new MirLockedCall(change),
                 ("WaitFor", [var test, var change]) => new MirLockedCall(change, test),
                 _ => throw Unexpected($"'{method}'"),

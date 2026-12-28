@@ -73,7 +73,7 @@ public static class MirPrinter
 
         if (method.Trusted is { } trusted)
         {
-            string how = trusted is MirParallelCall ? "parallel" : trusted is MirLockedCall { Test: { } test } ? $"locked, waits for {program.Methods[test.Index].Name}" : "locked";
+            string how = trusted is MirParallelCall ? "parallel" : trusted is MirStartedCall ? "started" : trusted is MirLockedCall { Test: { } test } ? $"locked, waits for {program.Methods[test.Index].Name}" : "locked";
             text.Append($"  {how}: {program.Methods[trusted.Target.Index].Name}\n");
             return;
         }

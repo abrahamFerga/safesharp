@@ -200,7 +200,8 @@ public sealed record MirField(string Name, MirType Type);
 /// Whether an object can have several owners, see ADR-0054. Its only field is the content. Every value of the class has the kind
 /// <see cref="MirTypeKind.Shared"/>, and never <see cref="MirTypeKind.Owner"/>. The backend adds the number of the shares.
 /// </param>
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, bool IsShared = false)
+/// <param name="IsThread">For a resource: its handle is a thread, and closing it waits until the thread ends, see ADR-0056.</param>
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, bool IsShared = false, bool IsThread = false)
 {
     /// <summary>The type of a value of the class or struct.</summary>
     public MirType Type => IsStruct ? MirType.Struct(Id) : IsShared ? MirType.Shared(Id) : MirType.Owner(Id);
@@ -732,6 +733,12 @@ public abstract record MirTrustedBody(MethodId Target);
 /// one, so many times at once as the integer says, each on a thread of its own, and returns when all have ended.
 /// </summary>
 public sealed record MirParallelCall(MethodId Target) : MirTrustedBody(Target);
+
+/// <summary>
+/// A method that takes an object and gives an <c>Int64</c>, see ADR-0056. Starts a thread that calls the target with the object, which
+/// is from then on the only one that has it. The result is the handle for a <see cref="MirClass.IsThread"/>.
+/// </summary>
+public sealed record MirStartedCall(MethodId Target) : MirTrustedBody(Target);
 
 /// <summary>
 /// A method with a shared reference to a lock and an exclusive one to something else. Calls the target with the second one and an

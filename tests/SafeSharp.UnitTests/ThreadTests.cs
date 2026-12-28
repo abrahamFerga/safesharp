@@ -72,6 +72,41 @@ public class ThreadTests
             Verify(isValid, new MirLockedCall(new MethodId(1)), own, (target, result ?? MirType.Void));
     }
 
+    /// <summary>ADR-0056: exactly one side owns the object, and nobody else has a part of it.</summary>
+    [Fact]
+    public void A_started_call_gives_its_object_away()
+    {
+        Check(true, [Of(Work)], [Of(Work)]);
+        Check(true, [Of(Lock)], [Of(Lock)]);
+        Check(false, [Shared(Of(Work))], [Shared(Of(Work))]);
+        Check(false, [Exclusive(Of(Work))], [Exclusive(Of(Work))]);
+        Check(false, [Of(Work)], [Shared(Of(Work))]);
+        Check(false, [Of(Work)], [Of(Lock)]);
+        Check(false, [Of(Work)], []);
+        Check(false, [Of(Work), MirType.Int32], [Of(Work), MirType.Int32]);
+        Check(false, [MirType.Nullable(Of(Work))], [MirType.Nullable(Of(Work))]);
+        Check(false, [MirType.Int32], [MirType.Int32]);
+        Check(false, [Of(File)], [Of(File)]);
+        Check(false, [Of(Door)], [Of(Door)]); // Nobody would close it.
+        Check(false, [Of(Work)], [Of(Work)], result: MirType.Int32);
+        Check(false, [Of(Work)], [Of(Work)], own: MirType.Void);
+
+        static void Check(bool isValid, MirType[] given, MirType[] taken, MirType? result = null, MirType? own = null)
+        {
+            var program = Program(new MirStartedCall(new MethodId(1)), given, (taken, result ?? MirType.Void));
+            var start = program.Methods[0];
+            start = start with { ReturnType = own ?? MirType.Int64, Locals = start.Locals.SetItem(0, start.Locals[0] with { Type = own ?? MirType.Int64 }) };
+            Assert.Equal(isValid, MirVerifier.TryVerify(program with { Methods = program.Methods.SetItem(0, start) }, out _, out _));
+        }
+    }
+
+    [Fact]
+    public void Only_a_resource_can_be_a_thread()
+    {
+        Assert.True(MirVerifier.TryVerify(new([Lock, Work, File with { IsThread = true }, Door], [Entry(0)], new MethodId(0)), out _, out _));
+        Assert.False(MirVerifier.TryVerify(new([Lock, Work with { IsThread = true }, File, Door], [Entry(0)], new MethodId(0)), out _, out _));
+    }
+
     [Fact]
     public void A_test_of_a_locked_call_changes_nothing()
     {

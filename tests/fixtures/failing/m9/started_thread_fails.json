@@ -1,0 +1,10 @@
+{
+  "id": "started_thread_fails",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "an error on a started thread ends the program while the first one waits"
+}

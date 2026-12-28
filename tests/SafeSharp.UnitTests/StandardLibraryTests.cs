@@ -160,7 +160,7 @@ public class StandardLibraryTests
         var types = ((INamespaceSymbol)core.GlobalNamespace.GetMembers("SafeSharp").Single()).GetTypeMembers()
             .Where(t => t.DeclaredAccessibility == Accessibility.Public && t.TypeKind != TypeKind.Interface) // Both sides use the interfaces for threads of SafeSharp.Core.
             .ToArray();
-        Assert.Equal(["Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "Locked", "None", "Ok", "Option", "Result", "Shared", "Some", "Threads"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["AtomicLong", "Channel", "Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "Locked", "None", "Ok", "Option", "Result", "Shared", "Some", "Threads", "Worker"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         // The library uses the enum itself. No program can call Dispose, see ADR-0036.
         var expected = types.Where(t => t.TypeKind != TypeKind.Enum).SelectMany(t => t.GetMembers().Prepend(t))

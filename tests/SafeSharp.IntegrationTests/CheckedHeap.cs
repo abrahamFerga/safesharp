@@ -571,7 +571,7 @@ internal static class CheckedHeap
             .Replace("@calloc(", "@checked_calloc(", StringComparison.Ordinal)
             .Replace("@free(", "@checked_free(", StringComparison.Ordinal);
 
-        bool hasThreads = module.Contains("@safesharp_run_threads(", StringComparison.Ordinal);
+        bool hasThreads = module.Contains("@safesharp_run_threads(", StringComparison.Ordinal) || module.Contains("@safesharp_start_thread(", StringComparison.Ordinal);
         string heap = target == NativeTarget.WindowsX64 ? WindowsRuntime : LinuxRuntime;
         if (hasThreads)
         {

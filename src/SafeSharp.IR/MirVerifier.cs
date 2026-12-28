@@ -170,6 +170,11 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: a shared class without exactly one field, its content");
                 }
 
+                if (type.IsThread && !type.IsResource)
+                {
+                    Errors.Add($"{type.Name}: a thread that is not a resource");
+                }
+
                 foreach (var field in type.Fields)
                 {
                     if (type.IsStruct ? !IsField(field.Type) : !IsValue(field.Type))
@@ -337,7 +342,7 @@ public static class MirVerifier
             MirType[] own = Parameters(method);
             MirType[] called = Parameters(target);
             bool isValid = method.Blocks is [{ Statements.IsEmpty: true, Terminator: MirTerminator.Fail }]
-                && method.ReturnType == MirType.Void
+                && method.ReturnType == (trusted is MirStartedCall ? MirType.Int64 : MirType.Void)
                 && !own.Any(t => t.IsReference && _shares.IsMovedStruct(t.Element!))
                 && trusted switch
                 {
@@ -348,6 +353,12 @@ public static class MirVerifier
                         && given.Element == shared.Element
                         && !_shares.IsResource(work.Element!)
                         && (!_shares.IsResource(shared.Element!) || (shared.Element is { Kind: MirTypeKind.Owner, Class: var used } && program.Classes[used.Index].CanBeShared)),
+                    // The object moves to the thread. A resource would be closed by nobody.
+                    MirStartedCall => own is [{ Kind: MirTypeKind.Owner } given]
+                        && called is [var taken]
+                        && target.ReturnType == MirType.Void
+                        && taken == given
+                        && !_shares.IsResource(given),
                     MirLockedCall locked => own is [{ Kind: MirTypeKind.SharedReference } @lock, { Kind: MirTypeKind.ExclusiveReference } change]
                         && called is [{ IsReference: true } receiver, { Kind: MirTypeKind.ExclusiveReference } content]
                         && target.ReturnType == MirType.Void

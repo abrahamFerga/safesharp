@@ -198,7 +198,7 @@ internal sealed class StandardLibrary
     /// caller then has an object, if null is not an element. .NET says so with <c>[MaybeNullWhen(false)]</c>.
     /// </summary>
     public static bool GivesElementIfTrue(IMethodSymbol method) => (FindClass(method.ContainingType)?.Name, method.Name, method.Parameters.Length) is
-        ("Stack", "TryPop" or "TryPeek", 1) or ("Queue", "TryDequeue" or "TryPeek", 1) or ("Dictionary", "Remove" or "TryGetValue", 2);
+        ("Stack", "TryPop" or "TryPeek", 1) or ("Queue", "TryDequeue" or "TryPeek", 1) or ("Dictionary", "Remove" or "TryGetValue", 2) or ("Channel", "Receive", 1);
 
     /// <summary>
     /// What a call of <c>Unwrap</c> or <c>UnwrapErr</c> calls instead if it gives something away that moves: a method that takes the whole
@@ -240,10 +240,13 @@ internal sealed class StandardLibrary
     /// backend then calls in the right way. The other two do it with the content of the lock, although they do not change their object for their
     /// callers.
     /// </summary>
-    public static bool IsForThreads(IMethodSymbol method) => method.IsGenericMethod && method.ContainingType.Name is ("Threads" or "Locked") && IsDeclaredIn(method);
+    public static bool IsForThreads(IMethodSymbol method) => method.IsGenericMethod && (method.ContainingType.Name, method.Name) is ("Threads", "Run") or ("Locked", _) or ("StartedJobs", "Begin") && IsDeclaredIn(method);
 
     /// <summary>Whether the class is <c>Locked&lt;T&gt;</c> of the library.</summary>
     public static bool IsLock(ITypeSymbol type) => type.Name == "Locked" && IsDeclaredIn(type);
+
+    /// <summary>Whether the resource is a thread, which <c>using</c> waits for, see ADR-0056.</summary>
+    public static bool IsThread(ITypeSymbol type) => type.Name == "Worker" && IsDeclaredIn(type);
 
     /// <summary>Whether the class is <c>Shared&lt;T&gt;</c> of the library, see ADR-0054.</summary>
     public static bool IsShared(ITypeSymbol type) => type.Name == "Shared" && IsDeclaredIn(type);
@@ -253,7 +256,7 @@ internal sealed class StandardLibrary
     /// SafeSharp.Core.
     /// </summary>
     public static bool IsInterfaceForThreads(ITypeSymbol type) =>
-        type is { TypeKind: TypeKind.Interface, Name: "IWork" or "IChange" or "IAttempt", ContainingAssembly: { Name: "SafeSharp.Core" } and not ISourceAssemblySymbol };
+        type is { TypeKind: TypeKind.Interface, Name: "IWork" or "IChange" or "IAttempt" or "IJob", ContainingAssembly: { Name: "SafeSharp.Core" } and not ISourceAssemblySymbol };
 
     /// <summary>
     /// Whether the method does not change its object. The attribute <c>[Pure]</c> only exists in the source of SafeSharp.Core.
@@ -261,8 +264,8 @@ internal sealed class StandardLibrary
     public static bool IsPureForThreads(IMethodSymbol method) => (method.ContainingType.Name == "IWork" || method.Name == "CanChange") && IsInterfaceForThreads(method.ContainingType);
 
     /// <summary>The methods of these interfaces. No code of a program declares them, but it can implement and call them.</summary>
-    public static IEnumerable<IMethodSymbol> MethodsForThreads(Compilation compilation) => new[] { "IWork", "IChange", "IAttempt" }
-        .Select(n => compilation.GetTypeByMetadataName($"SafeSharp.{n}`1"))
+    public static IEnumerable<IMethodSymbol> MethodsForThreads(Compilation compilation) => new[] { "IWork`1", "IChange`1", "IAttempt`1", "IJob" }
+        .Select(n => compilation.GetTypeByMetadataName($"SafeSharp.{n}"))
         .Where(t => t is not null && IsInterfaceForThreads(t))
         .SelectMany(t => t!.GetMembers().OfType<IMethodSymbol>());
 

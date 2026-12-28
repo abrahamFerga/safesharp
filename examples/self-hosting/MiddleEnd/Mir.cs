@@ -309,6 +309,7 @@ internal struct ClassInfo
     public bool IsLock;
     public bool CanBeShared;
     public bool IsShared;
+    public bool IsThread;
     public int FirstField;
     public int FieldCount;
 }

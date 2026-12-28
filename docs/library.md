@@ -35,6 +35,9 @@ From `SafeSharp.Core`; see the [README](../README.md#your-first-program) for how
 - **`Listener`**: `Open(port, timeout, out error)`, `Port`, `Accept(out error)`. **`Connection`**: `Read` and `Write`, as for files. Only on 127.0.0.1.
 - **`IoError`**: `None`, `NotFound`, `AccessDenied`, `AlreadyInUse`, `TimedOut`, `Disconnected`, `Other`.
 - **`Threads`**: `Run(count, in work, in shared)`, where `work` is a class or struct with `IWork<TShared>`: `void Run(int thread, in TShared shared)`.
+- **`Threads.Start`**: `using var worker = Threads.Start(job);`, where `job` is an object or struct with `IJob`: `void Run()`. The `Worker` waits for the thread at the end of its block.
+- **`Channel<T>`**: `new Channel<T>(capacity)`, `bool Send(T item)`, `bool Receive(out T item)`, `Complete()`.
+- **`AtomicLong`**: `new AtomicLong(value)`, `Read()`, `Add(amount)`, `Exchange(value)`, `CompareExchange(value, expected)`.
 - **`Shared<T>`**: `new Shared<T>(value)`. `Value` lends the object for reading. `==` and `!=` say whether two have the same object.
 - **`Locked<T>`**: `new Locked<T>(value)`. `Change(ref change)` with an `IChange<T>`: `void Change(ref T value)`. `WaitFor(ref attempt)` with an `IAttempt<T>`: `bool CanChange(in T value)` and `void Change(ref T value)`.
 

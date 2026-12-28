@@ -1,0 +1,49 @@
+# ADR-0056: Threads that outlive a call, channels and atomic numbers
+
+Status: accepted on 2026-12-28 under the owner's delegated authority of 2026-12-28; the owner can reverse it. Builds on [ADR-0038](ADR-0038-threads.md) and [ADR-0054](ADR-0054-shared-objects.md).
+
+## Context
+`Threads.Run` starts threads that all do the same and waits for them. Rust also has `thread::spawn` with a `JoinHandle`, `mpsc` channels and atomic numbers: threads that do different work, live longer than one call, and hand objects to each other. ADR-0038 left them out, because a thread that outlives a call may refer to nothing of its caller. With `Shared<T>` there is a safe way to have something in common.
+
+## Decision
+### 1. `Threads.Start` gives a job to a thread of its own
+```csharp
+var numbers = new Shared<Channel<int>>(new Channel<int>(8));
+using var worker = Threads.Start(new Producer(numbers));
+while (numbers.Value.Receive(out int number)) { ... }
+```
+- `Start(job)` takes an object or struct with `IJob`, whose only method is `void Run()`. **The job moves to the thread**, which is its only owner and frees it at the end. It refers to nothing of the caller, because no field in SafeSharp can hold a reference. What both sides need is a `Shared<T>` in the job.
+- The result is a `Worker`, a **resource** as a file is (ADR-0036). `using` waits for the thread at the end of the block. A program that forgets it is rejected (SS214), so no thread outlives the variable, and none is cut off when `Main` ends. There is no `Detach`.
+- There is no `Join()` that gives a result: only `using` closes a resource. A job reports through a `Channel<T>` or a `Shared<Locked<T>>`. To wait at a certain place, put a block around the `using`.
+- Resources close in the reverse order of their variables. A worker that waits for an item needs a `Complete()` before the end of its block, or the program waits for ever. The compiler does not report that.
+- An error on the thread ends the program, as in ADR-0038.
+
+### 2. `Channel<T>` hands objects over
+- `new Channel<T>(capacity)` keeps at most that many items. `Send(item)` waits for room and moves the item. `Receive(out item)` waits for one. After `Complete()`, `Send` does nothing and gives `false`, and `Receive` gives what is left and then `false`.
+- Any number of threads can send and receive. Rust's `mpsc` ends when the last sender is dropped. That cannot be the same on .NET, where nothing says when the last share is gone, so `Complete()` is a call.
+- There is no channel without a limit: it hides that one side is too slow. No `Try...` and no timeout yet.
+- **Nothing about it is trusted.** Natively it is ordinary code of the library, with a `Queue<T>` in a `Locked<T>`.
+
+### 3. `AtomicLong`
+`Read`, `Add`, `Exchange` and `CompareExchange` of `Interlocked` on a number that can be shared, all in one order for all threads.
+- **Natively it is a number in a `Locked<long>`**, and not one instruction. The results are the same, and there is no new operation in the MIR to trust. It is slower. If a measurement shows that this matters, the inside can change without a change to any program.
+- `Interlocked`, `Volatile` and `volatile` stay rejected: they work on every field, and then an ordinary access to the same field would be a data race.
+
+### 4. What is new to trust
+- One more trusted body in the MIR, `MirStartedCall`: a method that takes an object and gives an `Int64`. On a new thread, it calls a target that takes the same object. The verifier compares the two signatures, so exactly one side owns the object.
+- `MirClass.IsThread`, for a resource whose handle is a thread. `Close` then waits for the thread instead of closing a file.
+- Two functions of the runtime, `start_thread` and `join_thread`, the same on both systems. They use what `Threads.Run` uses to create a thread and to wait for it.
+- A program with `Threads.Start` is one with threads: its counts are atomic, and its console takes locks.
+
+The port of ADR-0041 knows the same, and compares equal.
+
+## Alternatives
+- **`new Thread(() => ...)`.** A closure can capture variables of the caller, which .NET then shares without a lock. `IJob` says in its fields what the thread gets.
+- **A handle that gives the job back, as `JoinHandle<T>`.** Useful, but it needs a call that ends a resource and gives its content, which C# has no form for that `using` allows as well.
+- **`System.Threading.Channels`.** Its waiting calls are asynchronous.
+- **Atomic instructions now.** A new operation in the MIR, both verifiers, the emitter and the port, for a speed that nobody has measured.
+
+## Tests
+- `started_*`, `channel_*` and `atomic_*` in `tests/fixtures`, against .NET, and on the checked heap, which counts what is freed.
+- `StartedThreadTests` of the integration tests: producers and consumers on a small channel, many times at each level; an error on a started thread.
+- MIR by hand for each rule of the verifier.

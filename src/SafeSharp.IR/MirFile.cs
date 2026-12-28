@@ -141,6 +141,7 @@ public static class MirFile
             Flag(type.IsLock);
             Flag(type.CanBeShared);
             Flag(type.IsShared);
+            Flag(type.IsThread);
             List(type.Fields, f =>
             {
                 String(f.Name);
@@ -179,6 +180,10 @@ public static class MirFile
                         Number(test.Index);
                     }
 
+                    break;
+                case MirStartedCall started:
+                    Number(4);
+                    Number(started.Target.Index);
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown trusted body {method.Trusted}.");
@@ -605,7 +610,8 @@ public static class MirFile
             bool isLock = Flag();
             bool canBeShared = Flag();
             bool isShared = Flag();
-            return new(id, name, List(() => new MirField(String(), Type())), isStruct, typeParameter, isResource, isLock, canBeShared, isShared);
+            bool isThread = Flag();
+            return new(id, name, List(() => new MirField(String(), Type())), isStruct, typeParameter, isResource, isLock, canBeShared, isShared, isThread);
         }
 
         private MirMethod Method()
@@ -615,12 +621,13 @@ public static class MirFile
             var returnType = Type();
             int parameters = Int32();
             var locals = List(() => new MirLocal(Local(), Type(), Enum<MirLocalKind>(), Optional(), Flag()));
-            MirTrustedBody? trusted = Below(4) switch
+            MirTrustedBody? trusted = Below(5) switch
             {
                 0 => null,
                 1 => new MirParallelCall(new(Int32())),
                 2 => new MirLockedCall(new(Int32())),
-                _ => new MirLockedCall(new(Int32()), new MethodId(Int32())),
+                3 => new MirLockedCall(new(Int32()), new MethodId(Int32())),
+                _ => new MirStartedCall(new(Int32())),
             };
             return new(id, name, returnType, parameters, locals, List(() => new MirBlock(List(Statement), Terminator())), trusted);
         }

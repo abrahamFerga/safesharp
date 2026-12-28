@@ -41,6 +41,7 @@ internal enum TrustedKind
     Parallel,
     Locked,
     LockedWithTest,
+    Started,
 }
 
 internal enum ProjectionKind
@@ -176,7 +177,7 @@ internal static class Kinds
 {
     public const int Types = 22;
     public const int Locals = 4;
-    public const int Trusted = 4;
+    public const int Trusted = 5;
     public const int Projections = 4;
     public const int Operands = 9;
     public const int Pieces = 3;
