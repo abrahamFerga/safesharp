@@ -52,7 +52,8 @@ public class MiddleEndTests
         string[] replacements = ["", "x", "-", "-0", "01", "+1", " 1", "1 ", "0", "1", "2", "-1", "4", "99", "2147483647", "2147483648", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "0\0", "1\0\0"];
         var random = new Random(41);
         var files = new List<string> { "", "safesharp-mir 2", "safesharp-mir 2\n", "safesharp-mir 1\n0\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n0", "safesharp-mir 2\r\n0\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n0\0\n" };
-        for (int i = 0; i < 300; i++)
+        // At least some must stay right, so that writing them again is tested too. How many of these files do depends on the format.
+        for (int i = 0, right = 0; i < 300 || right < 20; i++)
         {
             int line = random.Next(lines.Length - 1);
             var damaged = lines.ToList();
@@ -73,6 +74,7 @@ public class MiddleEndTests
             }
 
             files.Add(string.Join('\n', damaged));
+            right += MirFile.Read(files[^1]) is null ? 0 : 1;
         }
 
         int malformed = 0;
@@ -92,7 +94,6 @@ public class MiddleEndTests
                 Assert.Equal(expected, result.StandardOutput);
             });
         });
-        // At least some must stay right, so that writing them again is tested too. How many of these files do depends on the format.
         Assert.InRange(malformed, 150, files.Count - 20);
     }
 
@@ -194,8 +195,7 @@ public class MiddleEndTests
     {
         var lowered = new List<(string, string, string)>();
         var elaborated = new List<(string, string, string)>();
-        foreach (var (name, program) in LoweredPrograms.All.Value.Lowered
-            .Where((p, i) => (i % 20 == 0 || p.Program.Methods.Any(m => m.Trusted is not null)) && MirVerifier.CheckLowered(p.Program).IsEmpty))
+        foreach (var (name, program) in LoweredPrograms.All.Value.Lowered.Where((p, i) => i % 20 == 0 || p.Program.Methods.Any(m => m.Trusted is not null)))
         {
             Add(name, "entry point", program, m => m.IsOfLibrary || m.Id == program.EntryPoint);
             Add(name, "all", program, _ => true);
@@ -213,7 +213,7 @@ public class MiddleEndTests
         {
             foreach (bool isElaborated in new[] { false, true })
             {
-                if ((isElaborated ? Elaborate(program) : program) is { } original)
+                if ((isElaborated ? Elaborate(program) : program) is { } original && Errors(original, isElaborated).Length == 0)
                 {
                     var damaged = original with { Methods = [.. original.Methods.Select(m => m with { IsOfLibrary = isOfLibrary(m) })] };
                     (isElaborated ? elaborated : lowered).Add(($"{name}, {change}", MirFile.Write(damaged), Errors(damaged, isElaborated)));
