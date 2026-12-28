@@ -20,4 +20,6 @@ internal static class Failure
     public static void NoResultError() { }
 
     public static void NoOptionValue() { }
+
+    public static void InvalidFormat() { }
 }

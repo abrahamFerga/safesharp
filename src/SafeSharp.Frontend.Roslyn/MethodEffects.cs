@@ -248,7 +248,8 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         {
             IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
             IInvocationOperation invocation => invocation.Instance != operation || IsTaken(invocation, operation),
-            IArgumentOperation argument when PlatformMethods.ReadsElements(argument) => false,
+            IArgumentOperation argument when PlatformMethods.ReadsElements(argument) || LendingMember.KindOf(argument) != RefKind.None => false,
+            IConversionOperation { Parent: IArgumentOperation argument } when LendingMember.KindOf(argument) != RefKind.None => false,
             IArgumentOperation { Parameter.RefKind: not RefKind.None } or IDeclarationExpressionOperation => false,
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
             ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,
@@ -256,6 +257,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IForEachLoopOperation => false,
             ITupleOperation => false, // The variables of a loop over a dictionary, which borrow.
             IConversionOperation { Parent: IForEachLoopOperation } => false,
+            IConversionOperation { Parent: IArgumentOperation { Parameter.RefKind: not RefKind.None } } => false, // Lent, see ADR-0051.
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
             IIsPatternOperation or IIsTypeOperation or ISwitchOperation or ISwitchExpressionOperation => VariablesOf(operation).Any(v => !IsLentLocal(v)),
             IReturnOperation => _method.RefKind == RefKind.None, // A reference to the place, which stays as it is.
@@ -287,6 +289,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         IAssignmentOperation assignment => assignment.Target, // Simple and compound.
         IIncrementOrDecrementOperation increment => increment.Target,
         IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument => argument.Value,
+        IArgumentOperation argument when LendingMember.KindOf(argument) == RefKind.Ref => LendingMember.LentBy(argument),
         IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol: { RefKind: RefKind.Ref } local }, Value: var value } when !IsWalker(local) => value,
         _ => null,
     };

@@ -6,21 +6,22 @@ namespace SafeSharp.Backend.LLVM;
 /// <summary>
 /// The recursive classes of a program, in groups. Objects of one group can own each other in chains of any length, so
 /// freeing them must not need one nested call for each object, see ADR-0014. A class can also own itself through structs
-/// (ADR-0030), also those in an array (ADR-0054), so these are nodes of the graph as well. But they are never the members of a group, because a struct is a part
-/// of its container and nothing frees it by itself.
+/// (ADR-0030), also those in an array (ADR-0054), so these are nodes of the graph as well. But they are never the members of a group,
+/// because a struct is a part of its container and nothing frees it by itself. The same is true of an interface (ADR-0051): it leads
+/// to every class behind it.
 /// </summary>
 internal sealed class ClassGroups
 {
     private readonly Dictionary<ClassId, ImmutableArray<MirClass>> _groups = [];
 
-    /// <summary>For each struct on a way from a class of a group to a class of the same group: that group.</summary>
+    /// <summary>For each struct or interface on a way from a class of a group to a class of the same group: that group.</summary>
     private readonly Dictionary<ClassId, ImmutableArray<MirClass>> _between = [];
 
     /// <summary>The strongly connected components of the graph of owner fields (Kosaraju), without recursion.</summary>
     public ClassGroups(MirProgram program)
     {
         var classes = program.Classes;
-        int[][] owned = [.. classes.Select(c => c.Fields.Select(f => Part(f.Type)).OfType<ClassId>().Select(id => id.Index).Distinct().ToArray())];
+        int[][] owned = [.. classes.Select(c => (c.Implementers ?? [.. c.Fields.Select(f => Part(f.Type)).OfType<ClassId>()]).Select(id => id.Index).Distinct().ToArray())];
         var owners = classes.Select(_ => new List<int>()).ToArray();
         for (int i = 0; i < owned.Length; i++)
         {
@@ -44,30 +45,32 @@ internal sealed class ClassGroups
             Visit(start, n => owners[n], visited, members);
             if (members.Count > 1 || (members is [var only] && owned[only].Contains(only)))
             {
-                ImmutableArray<MirClass> group = [.. members.Order().Select(m => classes[m]).Where(c => !c.IsStruct)];
+                ImmutableArray<MirClass> group = [.. members.Order().Select(m => classes[m]).Where(c => !IsBetween(c))];
                 foreach (var type in members.Select(m => classes[m]))
                 {
-                    (type.IsStruct ? _between : _groups).Add(type.Id, group);
+                    (IsBetween(type) ? _between : _groups).Add(type.Id, group);
                 }
             }
         }
     }
+
+    private static bool IsBetween(MirClass type) => type.IsStruct || type.IsInterface;
 
     public bool IsRecursive(MirClass type) => _groups.ContainsKey(type.Id);
 
     /// <summary>The group of a recursive class, always in the same order.</summary>
     public ImmutableArray<MirClass> GroupOf(MirClass type) => _groups[type.Id];
 
-    /// <summary>The group that a struct stands between, or null if no way through the struct leads back to where it came from.</summary>
+    /// <summary>The group that a struct or interface stands between, or null if no way through it leads back to where it came from.</summary>
     public ImmutableArray<MirClass>? GroupAround(MirClass type) => _between.TryGetValue(type.Id, out var group) ? group : null;
 
     /// <summary>
-    /// Whether a field is a struct that leads back to this group, so that the objects of the group in it must go to its lists.
-    /// From any other struct, no way leads to the group.
+    /// Whether a field is a struct that leads back to this group, or has objects behind such an interface, so that the objects of the
+    /// group in it must go to its lists. From any other struct or interface, no way leads to the group.
     /// </summary>
     /// <param name="field">For an array: the type of its elements, see <see cref="Innermost"/>.</param>
     public bool LeadsBack(MirType field, ImmutableArray<MirClass> group) =>
-        field.Kind == MirTypeKind.Struct && _between.TryGetValue(field.Class, out var own) && own[0] == group[0];
+        Part(field) is { } part && _between.TryGetValue(part, out var own) && own[0] == group[0];
 
     private static ClassId? Part(MirType type) =>
         Innermost(type) is { Kind: MirTypeKind.Struct or MirTypeKind.Owner or MirTypeKind.Shared } part ? part.Class : null;

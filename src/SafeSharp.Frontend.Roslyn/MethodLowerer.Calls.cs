@@ -68,6 +68,85 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>
+    /// A member of a string, number, char or bool, which the library implements as a static method, see ADR-0043. C# loads the string before it
+    /// evaluates the arguments, but only the address of a number.
+    /// </summary>
+    private MirOperand LowerMemberOfValue(IInvocationOperation call, IMethodSymbol member)
+    {
+        int mark = _open.Count;
+        var instance = call.Instance!;
+        var type = ToMirType(member.Parameters[0].Type);
+        Place value;
+        if (type.IsText)
+        {
+            value = LowerIndexedText(instance, call.Arguments.Select(a => a.Value));
+            Check(value.WithoutNonNull(), instance);
+        }
+        else
+        {
+            value = LowerReceiver(instance, call.TargetMethod, call.Arguments);
+        }
+
+        var arguments = LowerArguments(call.Arguments, member, first: 1);
+        EndGuards(mark);
+        var self = type.IsText ? Fit(Evaluate(MirType.String, new MirRvalue.Share(value), SpanOf(instance)), MirType.String, type, instance) : Evaluate(type, new MirRvalue.Use(new MirOperand.Copy(value)), SpanOf(instance));
+        var result = Call(call, member, [self, .. arguments])!;
+        EndTemporaries(mark);
+        return result;
+    }
+
+    /// <summary>
+    /// A method of .NET that uses an array or list only during the call. Each is only borrowed at the call, so that the other arguments
+    /// can still use it. C# has loaded it before them, so a guard ensures that they do not replace it.
+    /// </summary>
+    private MirOperand? LowerLendingCall(IInvocationOperation call, LendingMember lending)
+    {
+        int mark = _open.Count;
+        IOperation[] lent = [.. call.Arguments.Where(a => LendingMember.KindOf(a) != RefKind.None).OrderBy(a => a.Parameter!.Ordinal).Select(LendingMember.LentBy)];
+        bool isWithin = lending.IsCopy && LendingMember.IsSame(lent[0], lent[1]);
+        var method = lending.ImplementationFor(_arguments.Apply(lent[^1].Type!), isWithin);
+        int skipped = isWithin ? 1 : 0; // The source is the first parameter.
+        var values = new MirOperand[call.Arguments.Length - skipped];
+        var places = new List<(int Position, Place Place, IOperation Operation)>();
+        for (int i = 0; i < call.Arguments.Length; i++)
+        {
+            var argument = call.Arguments[i];
+            int position = argument.Parameter!.Ordinal - skipped;
+            if (LendingMember.KindOf(argument) == RefKind.None)
+            {
+                values[position] = LowerValue(argument.Value, ToMirType(method.Parameters[position].Type));
+                continue;
+            }
+
+            var array = LendingMember.LentBy(argument);
+            var place = LowerObject(array);
+            Check(place.WithoutNonNull(), array);
+            Guard(place, array, isItself: true, call.Arguments.Skip(i + 1).Select(a => a.Value));
+            if (position >= 0)
+            {
+                places.Add((position, place, array));
+            }
+        }
+
+        EndGuards(mark);
+        foreach (var (position, place, array) in places)
+        {
+            bool isExclusive = method.Parameters[position].RefKind == RefKind.Ref;
+            if (isExclusive)
+            {
+                RequireWritable(place, array);
+            }
+
+            var reference = ToMirType(method.Parameters[position].Type, method.Parameters[position].RefKind);
+            values[position] = Evaluate(reference, new MirRvalue.Borrow(place, isExclusive), SpanOf(array));
+        }
+
+        var result = Call(call, method, [.. values]);
+        EndTemporaries(mark);
+        return result;
+    }
+
+    /// <summary>
     /// The place that a method, property or indexer returns a reference to, or of the object that it lends. The caller ends
     /// the temporaries.
     /// </summary>
@@ -119,10 +198,14 @@ internal sealed partial class MethodLowerer
         bool isReported = false;
         if (isExclusive && _symbols.Effects.LendsOnlyShared(_arguments.Apply(lender)))
         {
+            string pure = operation.Parent is IInvocationOperation { TargetMethod: { ContainingType: var contract } called } call && call.Instance == operation
+                && MethodEffects.LacksPure(called) && !StandardLibrary.IsInterfaceForThreads(contract)
+                    ? $"; if '{contract.Name}.{called.Name}' changes nothing, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts"
+                    : "";
             Report(
                 DiagnosticCodes.SharedMutation,
                 SubsetTypes.IsSharedObject(lender.ContainingType)
-                    ? $"'{operation.Syntax}' cannot be changed or moved here, because others can have the same Shared; only read it, or share a 'Locked<T>' to change its content"
+                    ? $"'{operation.Syntax}' cannot be changed or moved here, because others can have the same Shared; only read it, or share a 'Locked<T>' to change its content{pure}"
                     : $"'{operation.Syntax}' cannot be changed here, because '{lender.OriginalDefinition.ToDisplayString()}' only has shared access to what it lends",
                 operation);
             isExclusive = false;
@@ -288,13 +371,14 @@ internal sealed partial class MethodLowerer
 
     /// <summary>Evaluates arguments in the order of the source, and returns them in the order of the parameters.</summary>
     /// <param name="method">With type arguments, not type parameters.</param>
-    private ImmutableArray<MirOperand> LowerArguments(ImmutableArray<IArgumentOperation> arguments, IMethodSymbol method)
+    /// <param name="first">The position of the first of them in the method, if it gets something else before.</param>
+    private ImmutableArray<MirOperand> LowerArguments(ImmutableArray<IArgumentOperation> arguments, IMethodSymbol method, int first = 0)
     {
         var values = new MirOperand[arguments.Length];
         foreach (var argument in arguments)
         {
             int position = (argument.Parameter ?? throw Unexpected("an argument without a parameter")).Ordinal;
-            var parameter = method.Parameters[position];
+            var parameter = method.Parameters[first + position];
             values[position] = parameter.RefKind == RefKind.Out
                 ? LowerOutArgument(argument.Value, OutTypeOf(argument))
                 : LowerArgument(argument.Value, ToMirType(parameter.Type, parameter.RefKind));
@@ -462,20 +546,21 @@ internal sealed partial class MethodLowerer
     {
         switch (method)
         {
-            case PlatformMethod.Write or PlatformMethod.WriteLine:
+            case PlatformMethod.Write or PlatformMethod.WriteLine or PlatformMethod.WriteError or PlatformMethod.WriteErrorLine:
+                bool isError = method is PlatformMethod.WriteError or PlatformMethod.WriteErrorLine;
                 // C# builds the whole text before it writes any of it.
                 int mark = _open.Count;
                 if (invocation.Arguments is [var written])
                 {
                     var texts = LowerTexts(written.Value); // Can end the block, with a call.
-                    _current.Statements.Add(new MirStatement.Write([.. texts]));
+                    _current.Statements.Add(new MirStatement.Write([.. texts]) { IsError = isError });
                 }
 
                 EndTemporaries(mark);
 
-                if (method == PlatformMethod.WriteLine)
+                if (method is PlatformMethod.WriteLine or PlatformMethod.WriteErrorLine)
                 {
-                    _current.Statements.Add(new MirStatement.WriteLineEnd());
+                    _current.Statements.Add(new MirStatement.WriteLineEnd { IsError = isError });
                 }
 
                 return null;
@@ -494,9 +579,22 @@ internal sealed partial class MethodLowerer
                 return null;
 
             case PlatformMethod.Fail:
-                Terminate(new MirTerminator.Fail(StandardLibrary.FindFailure(invocation.TargetMethod)!.Value));
+                Terminate(new MirTerminator.Fail(StandardLibrary.FindFailure(invocation.TargetMethod)!.Value) { Span = SpanOf(invocation) });
                 _current = NewBlock(); // Unreachable.
                 return null;
+
+            case PlatformMethod.FindVariable:
+                return Call(invocation, StandardLibrary.FindVariable, [LowerValue(invocation.Arguments[0].Value, MirType.String)]);
+
+            case PlatformMethod.ReadToEnd:
+                return Call(invocation, StandardLibrary.ReadToEnd, []);
+
+            case PlatformMethod.Exit:
+                Evaluate(MirType.Int64, new MirRvalue.SystemCall(MirSystemFunction.Exit, [LowerValue(invocation.Arguments[0].Value)]));
+                return null;
+
+            case PlatformMethod.Assert:
+                return null; // Without its arguments, as the official compiler does.
 
             case PlatformMethod.Seed:
                 return Evaluate(MirType.UInt64, new MirRvalue.RandomSeed());
@@ -504,6 +602,8 @@ internal sealed partial class MethodLowerer
             case PlatformMethod.OpenFile when LowerValue(invocation.Arguments[1].Value) is MirOperand.ConstBool { Value: var isNew }:
                 return Evaluate(MirType.Int64, new MirRvalue.OpenFile(LowerElements(invocation.Arguments[0].Value), isNew));
 
+            case PlatformMethod.ArgumentCount or PlatformMethod.ArgumentUnit or PlatformMethod.VariableUnit or PlatformMethod.AreUnitsEqual
+                or PlatformMethod.Timestamp or PlatformMethod.TimestampFrequency:
             case PlatformMethod.Listen or PlatformMethod.LocalPort or PlatformMethod.Accept:
                 return Evaluate(MirType.Int64, new MirRvalue.SystemCall(
                     Enum.Parse<MirSystemFunction>($"{method}"),
@@ -517,7 +617,7 @@ internal sealed partial class MethodLowerer
                     buffer,
                     LowerValue(invocation.Arguments[2].Value),
                     LowerValue(invocation.Arguments[3].Value),
-                    IsWrite: method == PlatformMethod.WriteFile));
+                    IsWrite: method == PlatformMethod.WriteFile), SpanOf(invocation));
 
             case PlatformMethod.IsOwner:
                 return new MirOperand.ConstBool(_symbols.IsReleased(ToMirType(invocation.TargetMethod.TypeArguments[0])));
@@ -529,6 +629,8 @@ internal sealed partial class MethodLowerer
                 var result = method switch
                 {
                     PlatformMethod.AreEqual => AreEqual(values[0], values[1], type),
+                    PlatformMethod.IsLess when type.IsText => Evaluate(MirType.Bool, new MirRvalue.Binary(
+                        MirBinaryOperator.LessThan, Call(invocation, StandardLibrary.TextOrder, [ShareText(values[0]), ShareText(values[1])])!, MirOperand.ConstInt32(0))),
                     PlatformMethod.IsLess when !type.IsFloating && type.Kind != MirTypeKind.Struct => IsLess(values[0], values[1], type),
                     PlatformMethod.Hash => Hash(invocation, MirOperand.DefaultOf(MirType.UInt64), values[0], type),
                     _ => throw Unexpected($"{method} for a value of type {type}"),
@@ -539,7 +641,7 @@ internal sealed partial class MethodLowerer
             case PlatformMethod.SquareRoot:
                 return Evaluate(MirType.Double, new MirRvalue.Unary(MirUnaryOperator.SquareRoot, LowerValue(invocation.Arguments[0].Value)));
 
-            case PlatformMethod.ToText or PlatformMethod.AreTextsEqual or PlatformMethod.Concat or PlatformMethod.Substring:
+            case PlatformMethod.ToText or PlatformMethod.ToFormattedText or PlatformMethod.AreTextsEqual or PlatformMethod.Concat or PlatformMethod.Substring:
                 return LowerTextMethod(method, invocation);
 
             default:
@@ -582,8 +684,10 @@ internal sealed partial class MethodLowerer
     private MirOperand Compare(MirBinaryOperator @operator, Place left, Place right) =>
         Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(left), new MirOperand.Copy(right)));
 
-    private MirOperand ShareText(Place text, MirType type)
+    /// <summary>As a text that can be null. The place of <c>x!</c> has the type of <c>x</c>.</summary>
+    private MirOperand ShareText(Place text)
     {
+        var type = TypeOf(text) ?? throw Unexpected("a text without a type");
         var share = Evaluate(type, new MirRvalue.Share(text));
         return type.IsNullable ? share : Evaluate(MirType.Nullable(type), new MirRvalue.Wrap(ToLocal(share, type)));
     }
@@ -601,7 +705,7 @@ internal sealed partial class MethodLowerer
             throw Unexpected("the hash of a floating-point number");
         }
 
-        var number = type.IsText ? Call(operation, StandardLibrary.TextHash, [ShareText(value, type)])!
+        var number = type.IsText ? Call(operation, StandardLibrary.TextHash, [ShareText(value)])!
             : type == MirType.Bool ? new MirOperand.Copy(AsNumber(value)) : ConvertTo(new MirOperand.Copy(value), type, MirType.UInt64);
 
         // The finalizer of MurmurHash3: products carry bits upward, shifts carry them down.

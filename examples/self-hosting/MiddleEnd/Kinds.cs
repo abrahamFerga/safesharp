@@ -50,6 +50,7 @@ internal enum ProjectionKind
     Field,
     Index,
     NonNull,
+    As,
 }
 
 internal enum OperandKind
@@ -91,6 +92,9 @@ internal enum BinaryOperator
     LessThanOrEqual,
     GreaterThan,
     GreaterThanOrEqual,
+    AddChecked,
+    SubtractChecked,
+    MultiplyChecked,
 }
 
 internal enum UnaryOperator
@@ -99,6 +103,7 @@ internal enum UnaryOperator
     Not,
     Complement,
     SquareRoot,
+    NegateChecked,
 }
 
 internal enum SystemFunction
@@ -108,6 +113,15 @@ internal enum SystemFunction
     Accept,
     LockInput,
     UnlockInput,
+    ArgumentCount,
+    ArgumentUnit,
+    VariableUnit,
+    AreUnitsEqual,
+    Exit,
+    TickCount,
+    Timestamp,
+    TimestampFrequency,
+    ProcessorCount,
 }
 
 internal enum RvalueKind
@@ -135,6 +149,9 @@ internal enum RvalueKind
     OpenFile,
     SystemCall,
     Transfer,
+    IsClass,
+    Upcast,
+    Downcast,
 }
 
 internal enum StatementKind
@@ -171,6 +188,8 @@ internal enum Failure
     NoResultError,
     NoOptionValue,
     UnmatchedValue,
+    InvalidFormat,
+    Thrown,
 }
 
 internal static class Kinds
@@ -178,14 +197,14 @@ internal static class Kinds
     public const int Types = 22;
     public const int Locals = 4;
     public const int Trusted = 5;
-    public const int Projections = 4;
+    public const int Projections = 5;
     public const int Operands = 9;
     public const int Pieces = 3;
-    public const int BinaryOperators = 17;
-    public const int UnaryOperators = 4;
-    public const int SystemFunctions = 5;
-    public const int Rvalues = 23;
+    public const int BinaryOperators = 20;
+    public const int UnaryOperators = 5;
+    public const int SystemFunctions = 14;
+    public const int Rvalues = 26;
     public const int Statements = 9;
     public const int Terminators = 5;
-    public const int Failures = 10;
+    public const int Failures = 12;
 }

@@ -98,7 +98,7 @@ internal sealed partial class MethodEffects
     public Handover Classify(IOperation value)
     {
         value = WithoutConversions(value);
-        if (NullTest.IsNull(value) || value is IDefaultValueOperation)
+        if (NullTest.IsNull(value) || value is IDefaultValueOperation or IThrowOperation)
         {
             return Handover.Null;
         }
@@ -216,6 +216,7 @@ internal sealed partial class MethodEffects
                     return false;
 
                 case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }:
+                case IArgumentOperation argument when LendingMember.KindOf(argument) == RefKind.Ref:
                     return true;
 
                 // The variables of the patterns refer to parts of the union.

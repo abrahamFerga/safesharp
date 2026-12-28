@@ -55,6 +55,11 @@ public static class MirFile
             List(program.Classes, Class);
             List(program.Methods, Method);
             Number(program.EntryPoint.Index);
+            List(program.Files, f =>
+            {
+                String(f.Path);
+                String(f.Name);
+            });
         }
 
         private void Number(long value) => Text.Append(CultureInfo.InvariantCulture, $"{value}\n");
@@ -142,6 +147,12 @@ public static class MirFile
             Flag(type.CanBeShared);
             Flag(type.IsShared);
             Flag(type.IsThread);
+            Flag(type.IsInterface);
+            if (type.Implementers is { } implementers)
+            {
+                List(implementers, i => Number(i.Index));
+            }
+
             List(type.Fields, f =>
             {
                 String(f.Name);
@@ -155,6 +166,7 @@ public static class MirFile
             String(method.Name);
             Type(method.ReturnType);
             Number(method.ParameterCount);
+            Flag(method.IsOfLibrary);
             List(method.Locals, l =>
             {
                 Number(l.Id.Index);
@@ -219,6 +231,10 @@ public static class MirFile
                         Flag(nonNull.IsAsserted);
                         Flag(nonNull.IsReferenced);
                         Flag(nonNull.IsTrusted);
+                        break;
+                    case MirProjection.As { Class: var type }:
+                        Number(4);
+                        Number(type.Index);
                         break;
                     default:
                         throw new InvalidOperationException($"Unknown projection {projection}.");
@@ -331,6 +347,7 @@ public static class MirFile
                     Number(6);
                     Operand(convert.Operand);
                     Type(convert.Type);
+                    Flag(convert.IsChecked);
                     break;
                 case MirRvalue.Construct construct:
                     Number(7);
@@ -357,6 +374,12 @@ public static class MirFile
                     Flag(borrow.IsExclusive);
                     Flag(borrow.IsWidened);
                     Flag(borrow.IsLent);
+                    Flag(borrow.Interface is not null);
+                    if (borrow.Interface is { } seen)
+                    {
+                        Number(seen.Index);
+                    }
+
                     break;
                 case MirRvalue.LendNull lend:
                     Number(12);
@@ -409,6 +432,21 @@ public static class MirFile
                     Operand(transfer.Count);
                     Flag(transfer.IsWrite);
                     break;
+                case MirRvalue.IsClass test:
+                    Number(23);
+                    Place(test.Place);
+                    Number(test.Class.Index);
+                    break;
+                case MirRvalue.Upcast upcast:
+                    Number(24);
+                    Number(upcast.Source.Index);
+                    Number(upcast.Interface.Index);
+                    break;
+                case MirRvalue.Downcast downcast:
+                    Number(25);
+                    Number(downcast.Source.Index);
+                    Number(downcast.Class.Index);
+                    break;
                 default:
                     throw new InvalidOperationException($"Unknown rvalue {value}.");
             }
@@ -444,9 +482,11 @@ public static class MirFile
                 case MirStatement.Write write:
                     Number(4);
                     List(write.Values, Operand);
+                    Flag(write.IsError);
                     break;
-                case MirStatement.WriteLineEnd:
+                case MirStatement.WriteLineEnd end:
                     Number(5);
+                    Flag(end.IsError);
                     break;
                 case MirStatement.StorageDead dead:
                     Number(6);
@@ -499,6 +539,7 @@ public static class MirFile
                 case MirTerminator.Fail fail:
                     Number(4);
                     Number((int)fail.Reason);
+                    Span(fail.Span);
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown terminator {terminator}.");
@@ -515,7 +556,10 @@ public static class MirFile
 
         public bool IsAtEnd => position == text.Length;
 
-        public MirProgram Program() => new(List(Class), List(Method), new(Int32()));
+        public MirProgram Program() => new(List(Class), List(Method), new(Int32()))
+        {
+            Files = List(() => new MirSourceFile(String(), String())),
+        };
 
         private static FormatException Malformed() => new("The MIR file is malformed.");
 
@@ -611,7 +655,8 @@ public static class MirFile
             bool canBeShared = Flag();
             bool isShared = Flag();
             bool isThread = Flag();
-            return new(id, name, List(() => new MirField(String(), Type())), isStruct, typeParameter, isResource, isLock, canBeShared, isShared, isThread);
+            ImmutableArray<ClassId>? implementers = Flag() ? List(() => new ClassId(Int32())) : null;
+            return new(id, name, List(() => new MirField(String(), Type())), isStruct, typeParameter, isResource, isLock, canBeShared, isShared, isThread, implementers);
         }
 
         private MirMethod Method()
@@ -620,6 +665,7 @@ public static class MirFile
             string name = String();
             var returnType = Type();
             int parameters = Int32();
+            bool isOfLibrary = Flag();
             var locals = List(() => new MirLocal(Local(), Type(), Enum<MirLocalKind>(), Optional(), Flag()));
             MirTrustedBody? trusted = Below(5) switch
             {
@@ -629,19 +675,23 @@ public static class MirFile
                 3 => new MirLockedCall(new(Int32()), new MethodId(Int32())),
                 _ => new MirStartedCall(new(Int32())),
             };
-            return new(id, name, returnType, parameters, locals, List(() => new MirBlock(List(Statement), Terminator())), trusted);
+            return new(id, name, returnType, parameters, locals, List(() => new MirBlock(List(Statement), Terminator())), trusted)
+            {
+                IsOfLibrary = isOfLibrary,
+            };
         }
 
         private LocalId Local() => new(Int32());
 
         private BlockId Block() => new(Int32());
 
-        private Place Place() => new(Local(), List<MirProjection>(() => Below(4) switch
+        private Place Place() => new(Local(), List<MirProjection>(() => Below(5) switch
         {
             0 => MirProjection.Referent.Instance,
             1 => new MirProjection.Field(new(Int32())),
             2 => new MirProjection.Index(Local()),
-            _ => new MirProjection.NonNull(Flag(), Flag(), Flag()),
+            3 => new MirProjection.NonNull(Flag(), Flag(), Flag()),
+            _ => new MirProjection.As(new(Int32())),
         }));
 
         private MirOperand Operand() => Below(9) switch
@@ -664,7 +714,7 @@ public static class MirFile
             _ => new MirPiece.Slice(Place(), Operand(), Operand()),
         };
 
-        private MirRvalue Rvalue() => Below(23) switch
+        private MirRvalue Rvalue() => Below(26) switch
         {
             0 => new MirRvalue.Use(Operand()),
             1 => new MirRvalue.Share(Place()),
@@ -672,12 +722,12 @@ public static class MirFile
             3 => new MirRvalue.Repeat(Operand(), Operand()),
             4 => new MirRvalue.Binary(Enum<MirBinaryOperator>(), Operand(), Operand()),
             5 => new MirRvalue.Unary(Enum<MirUnaryOperator>(), Operand()),
-            6 => new MirRvalue.Convert(Operand(), Type()),
+            6 => new MirRvalue.Convert(Operand(), Type(), Flag()),
             7 => new MirRvalue.Construct(new(Int32()), List(Operand)),
             8 => new MirRvalue.AllocateArray(Type(), Operand()),
             9 => new MirRvalue.NewArray(Type(), List(Operand)),
             10 => new MirRvalue.LengthOf(Place()),
-            11 => new MirRvalue.Borrow(Place(), Flag(), Flag(), Flag()),
+            11 => new MirRvalue.Borrow(Place(), Flag(), Flag(), Flag(), Flag() ? new ClassId(Int32()) : null),
             12 => new MirRvalue.LendNull(Type(), Flag()),
             13 => new MirRvalue.Hold(Place()),
             14 => new MirRvalue.Take(Place()),
@@ -688,7 +738,10 @@ public static class MirFile
             19 => new MirRvalue.RandomSeed(),
             20 => new MirRvalue.OpenFile(Place(), Flag()),
             21 => new MirRvalue.SystemCall(Enum<MirSystemFunction>(), List(Operand)),
-            _ => new MirRvalue.Transfer(Operand(), Place(), Operand(), Operand(), Flag()),
+            22 => new MirRvalue.Transfer(Operand(), Place(), Operand(), Operand(), Flag()),
+            23 => new MirRvalue.IsClass(Place(), new(Int32())),
+            24 => new MirRvalue.Upcast(Local(), new(Int32())),
+            _ => new MirRvalue.Downcast(Local(), new(Int32())),
         };
 
         private MirStatement Statement() => Below(9) switch
@@ -697,8 +750,8 @@ public static class MirFile
             1 => new MirStatement.Replace(Place(), Operand(), Span()),
             2 => new MirStatement.Check(Place(), Span()),
             3 => new MirStatement.Rebind(Local(), Place(), Span()),
-            4 => new MirStatement.Write(List(Operand)),
-            5 => new MirStatement.WriteLineEnd(),
+            4 => new MirStatement.Write(List(Operand)) { IsError = Flag() },
+            5 => new MirStatement.WriteLineEnd { IsError = Flag() },
             6 => new MirStatement.StorageDead(Local()),
             7 => new MirStatement.Drop(Local()),
             _ => new MirStatement.Close(Local(), Span()),
@@ -710,7 +763,7 @@ public static class MirFile
             1 => new MirTerminator.CondBranch(Operand(), Block(), Block()),
             2 => new MirTerminator.Call(new(Int32()), List(Operand), Flag() ? Place() : null, Block(), Span()),
             3 => new MirTerminator.Return(),
-            _ => new MirTerminator.Fail(Enum<MirFailure>()),
+            _ => new MirTerminator.Fail(Enum<MirFailure>()) { Span = Span() },
         };
     }
 }

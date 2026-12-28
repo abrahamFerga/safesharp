@@ -27,6 +27,7 @@ internal sealed class Verifier
     private const int Void = (int)TypeKind.Void;
     private const int Bool = (int)TypeKind.Bool;
     private const int Char = (int)TypeKind.Char;
+    private const int MaxFileName = 286;
     private const int Int32 = (int)TypeKind.Int32;
     private const int Int64 = (int)TypeKind.Int64;
     private const int UInt64 = (int)TypeKind.UInt64;
@@ -110,6 +111,15 @@ internal sealed class Verifier
             }
 
             VerifySignature();
+        }
+
+        for (int i = 0; i < Code.Files.Count; i++)
+        {
+            string name = Code.Strings[Code.Files[i].Name];
+            if (Bytes(name) > MaxFileName)
+            {
+                Error($"file {name}: its name has more than {MaxFileName} bytes");
+            }
         }
 
         int entry = Code.EntryPoint;
@@ -211,6 +221,11 @@ internal sealed class Verifier
                 Error($"{name}: a thread that is not a resource with only a handle");
             }
 
+            if (type.IsInterface && !IsInterface(type))
+            {
+                Error($"{name}: an interface that has fields, or something other than classes behind it");
+            }
+
             for (int n = 0; n < type.FieldCount; n++)
             {
                 var field = Code.Fields[type.FirstField + n];
@@ -233,6 +248,75 @@ internal sealed class Verifier
         {
             VerifyStructsAreFinite();
         }
+    }
+
+    private bool IsInterface(ClassInfo type)
+    {
+        if (type.FieldCount > 0 || type.IsStruct || type.IsResource || type.IsLock || type.IsShared || type.TypeParameter >= 0)
+        {
+            return false;
+        }
+
+        var known = new HashSet<int>();
+        for (int i = 0; i < type.ImplementerCount; i++)
+        {
+            int implementer = Code.Implementers[type.FirstImplementer + i];
+            if (!known.Add(implementer) || !CanImplement(implementer))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool CanImplement(int id)
+    {
+        if (!IsClass(id, false))
+        {
+            return false;
+        }
+
+        var type = Code.Classes[id];
+        return !type.IsInterface && !type.IsResource && !type.IsLock && !type.IsShared && type.TypeParameter < 0;
+    }
+
+    // Whether an object behind an owner of this type, which is an interface, can be one of a class.
+    private bool CanBe(int type, int id)
+    {
+        if (type < 0 || Code.KindOf(type) != TypeKind.Owner)
+        {
+            return false;
+        }
+
+        var known = Code.Classes[Code.Types[type].Class];
+        for (int i = 0; i < known.ImplementerCount; i++)
+        {
+            if (Code.Implementers[known.FirstImplementer + i] == id)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The type of an owner of a class as one of an interface, or -1 if the class cannot be behind it. Keeps whether it can be null.
+    private int AsInterface(int type, int id)
+    {
+        if (Code.IsNullable(type))
+        {
+            int seen = AsInterface(Code.ElementOf(type), id);
+            return seen < 0 ? -1 : Code.TypeWith(TypeKind.Nullable, seen);
+        }
+
+        if (Code.KindOf(type) != TypeKind.Owner || !IsClass(id, false))
+        {
+            return -1;
+        }
+
+        int hidden = Code.TypeOfClass(TypeKind.Owner, id);
+        return CanBe(hidden, Code.Types[type].Class) ? hidden : -1;
     }
 
     // Finishes structs that contain only finished ones until there is none left. An owner that can be null ends the way.
@@ -332,10 +416,11 @@ internal sealed class Verifier
     private int TypeOfLocal(int local) => Code.Locals[_method.FirstLocal + local].Type;
 
     private bool IsLentObject(Place place) =>
-        Code.IsReferent(place)
-        && (place.Count == 1 || (place.Count == 2 && Code.Projections[place.First + 1].Kind == ProjectionKind.NonNull))
-        && IsLocal(place.Root)
-        && Code.Types[TypeOfLocal(place.Root)].IsLent;
+        (place.Count > 0 && Code.Projections[place.First + place.Count - 1].Kind == ProjectionKind.As)
+        || (Code.IsReferent(place)
+            && Code.WithoutNonNull(place).Count == 1
+            && IsLocal(place.Root)
+            && Code.Types[TypeOfLocal(place.Root)].IsLent);
 
     private bool IsMethod(int id) => id >= 0 && id < Code.Methods.Count;
 
@@ -809,6 +894,7 @@ internal sealed class Verifier
                 return -1;
             }
 
+            int before = type;
             type = -1;
             switch (projection.Kind)
             {
@@ -837,6 +923,13 @@ internal sealed class Verifier
                     if (info.Kind == TypeKind.Nullable)
                     {
                         type = info.Element;
+                    }
+
+                    break;
+                case ProjectionKind.As:
+                    if (CanBe(before, projection.Id))
+                    {
+                        type = Code.TypeOfClass(TypeKind.Owner, projection.Id);
                     }
 
                     break;
@@ -999,7 +1092,7 @@ internal sealed class Verifier
 
             case RvalueKind.AllocateArray:
                 Expect("array length", Int32, TypeOfOperand(first, Use.Read));
-                if (StartsAsZero(value.Type) && IsElement(value.Type))
+                if (IsElement(value.Type))
                 {
                     return Code.TypeWith(TypeKind.Array, value.Type);
                 }
@@ -1106,11 +1199,46 @@ internal sealed class Verifier
                 int nullable = TypeOf(Mir.Whole(value.Place.Root));
                 return nullable >= 0 && Code.IsNullable(nullable) ? Code.ElementOf(nullable) : -1;
 
+            case RvalueKind.IsClass:
+                int looked = TypeOf(value.Place);
+                if (looked >= 0 && !CanBe(Code.IsNullable(looked) ? Code.ElementOf(looked) : looked, value.Code))
+                {
+                    Report($"looks for class {value.Code} in {PlaceText(value.Place)} of type {TypeText(looked)}");
+                }
+
+                return Bool;
+
+            case RvalueKind.Upcast:
+                int own = TypeOf(Mir.Whole(value.Place.Root));
+                int hidden = own < 0 ? -1 : AsInterface(own, value.Code);
+                if (own >= 0 && hidden < 0)
+                {
+                    Report($"_{value.Place.Root} of type {TypeText(own)} cannot be behind interface {value.Code}");
+                }
+
+                return hidden;
+
+            case RvalueKind.Downcast:
+                int behind = TypeOf(Mir.Whole(value.Place.Root));
+                if (behind < 0)
+                {
+                    return -1;
+                }
+
+                if (!CanBe(behind, value.Code))
+                {
+                    Report($"_{value.Place.Root} of type {TypeText(behind)} cannot be of class {value.Code}");
+                    return -1;
+                }
+
+                return Code.TypeOfClass(TypeKind.Owner, value.Code);
+
             case RvalueKind.Convert:
                 int converted = TypeOfOperand(first, Use.Read);
                 if ((converted >= 0 && !Code.IsInteger(converted) && !Code.IsFloating(converted))
                     || (!Code.IsInteger(value.Type) && !Code.IsFloating(value.Type))
-                    || !IsValue(value.Type))
+                    || !IsValue(value.Type)
+                    || (value.Flag && !Code.IsInteger(value.Type)))
                 {
                     Report($"converts {TypeText(converted)} to {TypeText(value.Type)}");
                     return -1;
@@ -1133,6 +1261,27 @@ internal sealed class Verifier
         }
 
         return -1;
+    }
+
+    // How long a text is in UTF-8. Half of a surrogate pair becomes a character of three bytes.
+    public static int Bytes(string text)
+    {
+        int count = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            int unit = text[i];
+            if (unit is >= 0xD800 and < 0xDC00 && i + 1 < text.Length && text[i + 1] >= 0xDC00 && text[i + 1] < 0xE000)
+            {
+                count += 4;
+                i++;
+            }
+            else
+            {
+                count += unit < 0x80 ? 1 : unit < 0x800 ? 2 : 3;
+            }
+        }
+
+        return count;
     }
 
     private int BytesType() => Code.TypeWith(TypeKind.Array, (int)TypeKind.Byte);
@@ -1170,6 +1319,18 @@ internal sealed class Verifier
             return -1;
         }
 
+        if (borrow.Code >= 0)
+        {
+            int seen = AsInterface(referent, borrow.Code);
+            if ((isExclusive && !borrow.IsLent) || seen < 0)
+            {
+                Report($"{PlaceText(borrow.Place)} of type {TypeText(referent)} cannot be borrowed as interface {borrow.Code}");
+                return -1;
+            }
+
+            referent = seen;
+        }
+
         int target = borrow.IsWidened ? Code.TypeWith(TypeKind.Nullable, referent) : referent;
         return Code.Reference(target, isExclusive, borrow.IsLent);
     }
@@ -1179,8 +1340,8 @@ internal sealed class Verifier
         var function = (SystemFunction)call.Code;
         int count = function switch
         {
-            SystemFunction.Listen or SystemFunction.Accept => 2,
-            SystemFunction.LocalPort => 1,
+            SystemFunction.Listen or SystemFunction.Accept or SystemFunction.ArgumentUnit or SystemFunction.VariableUnit or SystemFunction.AreUnitsEqual => 2,
+            SystemFunction.LocalPort or SystemFunction.Exit => 1,
             _ => 0,
         };
         if (call.OperandCount != count)
@@ -1191,7 +1352,7 @@ internal sealed class Verifier
 
         for (int i = 0; i < count; i++)
         {
-            int expected = i == 0 && function != SystemFunction.Listen ? Int64 : Int32;
+            int expected = i == 0 && function is SystemFunction.LocalPort or SystemFunction.Accept ? Int64 : Int32;
             int actual = TypeOfOperand(call.FirstOperand + i, Use.Read);
             if (IsDifferent(expected, actual))
             {
@@ -1252,6 +1413,12 @@ internal sealed class Verifier
             return -1;
         }
 
+        if (type.IsInterface)
+        {
+            Report($"creation of an object of the interface {Code.Strings[type.Name]}");
+            return -1;
+        }
+
         if (construct.OperandCount != type.FieldCount)
         {
             Report($"wrong number of field values for {Code.Strings[type.Name]}");
@@ -1274,6 +1441,7 @@ internal sealed class Verifier
     private bool IsValid(UnaryOperator kind, int type) => kind switch
     {
         UnaryOperator.Negate => IsArithmetic(type) && type != UInt64 && type != (int)TypeKind.UInt32,
+        UnaryOperator.NegateChecked => type == Int32 || type == Int64,
         UnaryOperator.Not => type == Bool,
         UnaryOperator.Complement => Code.IsInteger(type),
         _ => type == (int)TypeKind.Double,
@@ -1310,6 +1478,7 @@ internal sealed class Verifier
         bool isValid = kind switch
         {
             BinaryOperator.Add or BinaryOperator.Subtract or BinaryOperator.Multiply or BinaryOperator.Divide or BinaryOperator.Remainder => IsArithmetic(left),
+            BinaryOperator.AddChecked or BinaryOperator.SubtractChecked or BinaryOperator.MultiplyChecked => Code.IsInteger(left) && Code.BitsOf(left) >= 32,
             BinaryOperator.And or BinaryOperator.Or or BinaryOperator.Xor => Code.IsInteger(left) || left == Bool,
             BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight => Code.IsInteger(left) && Code.BitsOf(left) >= 32,
             BinaryOperator.Equal or BinaryOperator.NotEqual => Code.IsScalar(left) || Code.IsCounted(left),
@@ -1321,7 +1490,7 @@ internal sealed class Verifier
             return -1;
         }
 
-        return kind >= BinaryOperator.Equal ? Bool : left;
+        return kind is >= BinaryOperator.Equal and <= BinaryOperator.GreaterThanOrEqual ? Bool : left;
     }
 
     // Every local that can be copied is only read if it is initialized on every path. Only locals that some block reads
@@ -1504,6 +1673,7 @@ internal sealed class Verifier
             case RvalueKind.Hold:
             case RvalueKind.Take:
             case RvalueKind.IsNull:
+            case RvalueKind.IsClass:
             case RvalueKind.OpenFile:
             case RvalueKind.Transfer:
                 FindReads(value.Place);

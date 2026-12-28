@@ -36,7 +36,7 @@ public sealed class MiddleEndMovedUnionTests(Port port) : IClassFixture<Port>
     [Fact]
     public void The_verifiers_report_the_same_errors_about_damaged_programs()
     {
-        var random = new Random(51);
+        var random = new Random(53);
         var lowered = new List<(string, MirProgram)>();
         var elaborated = new List<(string, MirProgram)>();
         while (lowered.Count + elaborated.Count < Count)
@@ -47,6 +47,18 @@ public sealed class MiddleEndMovedUnionTests(Port port) : IClassFixture<Port>
             if (Damage(MirFile.Write(isElaborated ? Elaborate(program)! : program), random) is { } damaged)
             {
                 (isElaborated ? elaborated : lowered).Add((name, damaged));
+            }
+        }
+
+        // Damage rarely gives this error, so draw until one program has it. If none has, the test fails below.
+        bool Takes(MirProgram program) => MirVerifier.CheckLowered(program).Any(e => e.Contains("takes _", StringComparison.Ordinal));
+        bool isFound = lowered.Exists(p => Takes(p.Item2));
+        for (int i = 0; i < 20 * Count && !isFound; i++)
+        {
+            if (Damage(MirFile.Write(new MovedUnionPrograms(random, hasWrongTags: false).WithSource()), random) is { } damaged && Takes(damaged))
+            {
+                lowered.Add(($"extra program {i}", damaged));
+                isFound = true;
             }
         }
 

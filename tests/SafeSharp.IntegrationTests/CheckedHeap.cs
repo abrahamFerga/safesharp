@@ -564,7 +564,17 @@ internal static class CheckedHeap
     {
         // The functions are renamed so that LLVM does not apply what it knows about the real ones.
         string instrumented = module;
-        Replace("define i32 @main()", "define internal i32 @checked_program()");
+        string start = target == NativeTarget.WindowsX64 ? "wmain" : "main";
+        bool hasArguments = module.Contains($"define i32 @{start}(i32 %count, ptr %arguments)", StringComparison.Ordinal);
+        if (hasArguments)
+        {
+            Replace($"define i32 @{start}(i32 %count, ptr %arguments)", "define internal i32 @checked_program(i32 %count, ptr %arguments)");
+        }
+        else
+        {
+            Replace("define i32 @main()", "define internal i32 @checked_program()");
+        }
+
         instrumented = instrumented
             .Replace("declare ptr @calloc(i64, i64)\n", "", StringComparison.Ordinal)
             .Replace("declare void @free(ptr)\n", "", StringComparison.Ordinal)
@@ -573,6 +583,14 @@ internal static class CheckedHeap
 
         bool hasThreads = module.Contains("@safesharp_run_threads(", StringComparison.Ordinal) || module.Contains("@safesharp_start_thread(", StringComparison.Ordinal);
         string heap = target == NativeTarget.WindowsX64 ? WindowsRuntime : LinuxRuntime;
+        if (hasArguments)
+        {
+            Assert.Contains("define i32 @main()", heap, StringComparison.Ordinal);
+            Assert.Contains("call i32 @checked_program()", heap, StringComparison.Ordinal);
+            heap = heap.Replace("define i32 @main()", $"define i32 @{start}(i32 %count, ptr %arguments)", StringComparison.Ordinal)
+                .Replace("call i32 @checked_program()", "call i32 @checked_program(i32 %count, ptr %arguments)", StringComparison.Ordinal);
+        }
+
         if (hasThreads)
         {
             heap = heap.Replace(" @checked_calloc(", " @checked_calloc_alone(", StringComparison.Ordinal).Replace(" @checked_free(", " @checked_free_alone(", StringComparison.Ordinal)

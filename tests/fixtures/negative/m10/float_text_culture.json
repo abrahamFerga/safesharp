@@ -1,0 +1,9 @@
+{
+  "id": "float_text_culture",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 8,
+  "expectedReason": "a culture cannot be given; the text is always the invariant one"
+}

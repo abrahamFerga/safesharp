@@ -1,0 +1,9 @@
+{
+  "id": "entry_point_with_nullable_arguments",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS101",
+  "diagnosticLine": 3,
+  "expectedReason": "no argument is null"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "float_parse_null",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "expectedReason": "Parse needs a string"
+}

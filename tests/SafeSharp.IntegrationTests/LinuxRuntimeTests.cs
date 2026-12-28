@@ -279,8 +279,8 @@ public class LinuxRuntimeTests
         // One system call for each call of Console.Write, see ADR-0040.
         { LongWriter, "", "", "", "write 1 257 -> 257", LongText, "", 7 },
         { TwoWrites, "epipe", "", "", "write 1 3 -> -1 epipe|write 1 4 -> 4", "defg", "", 7 },
-        { Failure, "5", "", "", "write 2 28 -> 5|write 2 23 -> 23", "", "safesharp: division by zero\n", 134 },
-        { Failure, "eio", "", "", "write 2 28 -> -1 eio", "", "", 134 },
+        { Failure, "5", "", "", "write 2 36 -> 5|write 2 31 -> 31", "", "safesharp: p.cs:1: division by zero\n", 134 },
+        { Failure, "eio", "", "", "write 2 36 -> -1 eio", "", "", 134 },
         { Reader, "", "", "eintr", "read 0 4096 -> -1 eintr|read 0 4096 -> 2|write 1 3 -> 3|write 1 1 -> 1|write 1 3 -> 3", "120 121", "", 0 },
         { Reader, "", "", "eagain", "read 0 4096 -> -1 eagain|write 2 33 -> 33", "", CannotRead, 134 },
         { Reader, "", "", "eio", "read 0 4096 -> -1 eio|write 2 33 -> 33", "", CannotRead, 134 },
@@ -699,6 +699,8 @@ public class LinuxRuntimeTests
             ["declare ptr @__errno_location()"] = "int *(*const c_errno_location)(void) = __errno_location;",
             ["declare i32 @poll(ptr, i64, i32)"] = "int (*const c_poll)(struct pollfd *, unsigned long, int) = poll;",
             ["declare i64 @getrandom(ptr, i64, i32)"] = "long (*const c_getrandom)(void *, unsigned long, unsigned int) = getrandom;",
+            ["declare i32 @clock_gettime(i32, ptr)"] = "int (*const c_clock_gettime)(int, struct timespec *) = clock_gettime;",
+            ["declare i32 @sched_getaffinity(i32, i64, ptr)"] = "int (*const c_getaffinity)(void) = check_getaffinity;",
             ["declare i32 @mallopt(i32, i32)"] = "int (*const c_mallopt)(int, int) = mallopt;",
             ["declare i32 @pthread_attr_init(ptr)"] = "int (*const c_attr_init)(pthread_attr_t *) = pthread_attr_init;",
             ["declare i32 @pthread_attr_setstacksize(ptr, i64)"] = "int (*const c_attr_setstacksize)(pthread_attr_t *, unsigned long) = pthread_attr_setstacksize;",
@@ -742,9 +744,11 @@ public class LinuxRuntimeTests
             #include <sys/random.h>
             #include <sys/socket.h>
             #include <sys/time.h>
+            #include <time.h>
             #include <unistd.h>
 
             int check_accept4(void);
+            int check_getaffinity(void);
             {{string.Join("\n", functions.Values.Select(f => "static " + f))}}
 
             _Static_assert(EINTR == {{LlvmRuntime.Interrupted}}, "EINTR");
@@ -764,6 +768,8 @@ public class LinuxRuntimeTests
             _Static_assert(sizeof(struct sockaddr_in) == 16 && offsetof(struct sockaddr_in, sin_port) == 2 && offsetof(struct sockaddr_in, sin_addr) == 4, "struct sockaddr_in");
             _Static_assert(INADDR_LOOPBACK == 0x7F000001 && {{LlvmRuntime.ThisComputer}} == 0x0100007F, "INADDR_LOOPBACK");
             _Static_assert(POLLOUT == {{LlvmRuntime.PollOutput}}, "POLLOUT");
+            _Static_assert(CLOCK_MONOTONIC == {{LlvmRuntime.SteadyClock}}, "CLOCK_MONOTONIC");
+            _Static_assert(sizeof(struct timespec) == 16 && offsetof(struct timespec, tv_nsec) == 8, "struct timespec is { i64, i64 }");
             _Static_assert(SIGPIPE == {{LlvmRuntime.BrokenPipeSignal}}, "SIGPIPE");
             _Static_assert(EPIPE == {{LlvmRuntime.BrokenPipe}}, "EPIPE");
             _Static_assert(sizeof(struct pollfd) == 8 && offsetof(struct pollfd, fd) == 0 && offsetof(struct pollfd, events) == 4
@@ -785,14 +791,14 @@ public class LinuxRuntimeTests
             {
                 (void)c_calloc; (void)c_free; (void)c_exit; (void)c_write; (void)c_read; (void)c_signal; (void)c_errno_location; (void)c_poll;
                 (void)c_mallopt; (void)c_getrandom; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
-                (void)c_open; (void)c_close; (void)c_send; (void)c_flock; (void)c_ftruncate;
+                (void)c_open; (void)c_close; (void)c_send; (void)c_flock; (void)c_ftruncate; (void)c_clock_gettime;
                 (void)c_socket; (void)c_setsockopt; (void)c_bind; (void)c_listen; (void)c_getsockname;
                 (void)c_pause; (void)c_mutex_lock; (void)c_mutex_unlock; (void)c_cond_wait; (void)c_cond_broadcast; (void)c_self;
 
                 // A new object is all zero, and that is a lock that nobody has.
                 static const char zero[sizeof(pthread_cond_t)];
                 if (memcmp(&mutex, zero, sizeof(mutex)) != 0 || memcmp(&condition, zero, sizeof(condition)) != 0) return 2;
-                return c_accept4() == 0 && SIG_IGN == (void (*)(int)){{LlvmRuntime.IgnoreSignal}} ? 0 : 1;
+                return c_accept4() == 0 && c_getaffinity() == 0 && SIG_IGN == (void (*)(int)){{LlvmRuntime.IgnoreSignal}} ? 0 : 1;
             }
 
             """);
@@ -801,7 +807,9 @@ public class LinuxRuntimeTests
         string accept = directory.Write("accept.c", $$"""
             #define _GNU_SOURCE
             #include <fcntl.h>
+            #include <sched.h>
             #include <sys/socket.h>
+            #include <time.h>
 
             _Static_assert((O_PATH | O_CLOEXEC) == {{LlvmRuntime.OpenNothing}}, "O_PATH | O_CLOEXEC");
             _Static_assert(sizeof(__SOCKADDR_ARG) == sizeof(void *), "one pointer of several types");
@@ -811,6 +819,16 @@ public class LinuxRuntimeTests
             {
                 int (*const c_accept4)(int, __SOCKADDR_ARG, unsigned int *restrict, int) = accept4;
                 return c_accept4 == 0;
+            }
+
+            _Static_assert(CLOCK_MONOTONIC_COARSE == {{LlvmRuntime.CoarseClock}}, "CLOCK_MONOTONIC_COARSE");
+            _Static_assert(sizeof(cpu_set_t) <= 1024, "a cpu_set_t fits into 1,024 bytes");
+            int check_getaffinity(void);
+
+            int check_getaffinity(void)
+            {
+                int (*const c_getaffinity)(int, unsigned long, cpu_set_t *) = sched_getaffinity;
+                return c_getaffinity == 0;
             }
 
             """);

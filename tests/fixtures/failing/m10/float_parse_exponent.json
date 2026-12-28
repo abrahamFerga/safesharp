@@ -1,0 +1,10 @@
+{
+  "id": "float_parse_exponent",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.FormatException",
+  "nativeFailure": "invalid format",
+  "expectedOutput": "10.0\r\n30.0\r\n",
+  "expectedReason": "an exponent without digits, after two texts that are numbers"
+}

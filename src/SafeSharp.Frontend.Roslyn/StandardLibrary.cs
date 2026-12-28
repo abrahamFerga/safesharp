@@ -54,7 +54,7 @@ internal sealed class StandardLibrary
         _public = Types
             .Where(t => t.DeclaredAccessibility == Accessibility.Public)
             .SelectMany(t => t.GetMembers().Where(m => m.DeclaredAccessibility == Accessibility.Public && !ShowsBox(m) && !IsClose(m)).Prepend(t))
-            .ToDictionary(SignatureOf);
+            .ToDictionary(SignatureOfMember);
         AnyValue = Types.Single(t => t.Name == nameof(AnyValue));
         _failures = Types.Single(t => t.Name == "Failure").GetMembers().OfType<IMethodSymbol>()
             .ToDictionary<IMethodSymbol, IMethodSymbol, MirFailure>(m => m, m => Enum.Parse<MirFailure>(m.Name), SymbolEqualityComparer.Default);
@@ -93,17 +93,48 @@ internal sealed class StandardLibrary
 
     /// <summary>The implementation of a method, constructor or accessor of .NET with the same type arguments, or null.</summary>
     public static IMethodSymbol? FindMethod(IMethodSymbol method) =>
-        !CanHave(method.ContainingType) ? null
+        FindParser(method) is { } parser ? parser
+        : !CanHave(method.ContainingType) ? null
         : method is { ContainingType.Name: "Console", Name: not "ReadLine" } ? null // Without loading the library.
         : IsAppendOfParts(method) ? FindAppend(SpecialType.System_String, method.Name) // Changes and lends the same.
         : method.AssociatedSymbol is IPropertySymbol { IsIndexer: true } indexer // Its accessors have other names in a StringBuilder.
             ? method.MethodKind == MethodKind.PropertyGet ? FindProperty(indexer)?.GetMethod : FindProperty(indexer)?.SetMethod
+        : IsExtended(method.ContainingType) ? FindExtension(method)
         : Instance.FindMember(method) is not { } found ? null
         : method.IsGenericMethod ? found.Construct(method.TypeArguments, method.TypeArgumentNullableAnnotations)
         : found;
 
+    /// <summary>The compiler itself implements some members, and the library uses only those, also while it is loaded.</summary>
+    private static IMethodSymbol? FindExtension(IMethodSymbol method) =>
+        method.MethodKind != MethodKind.Ordinary || PlatformMethods.IsVerified(method) ? null
+
+        // As a static method of the library, it would have the same signature as the one that is static in .NET, which does the same.
+        : method is { Name: "Equals", IsStatic: false, ContainingType.SpecialType: SpecialType.System_String, Parameters: [_, { Type.Name: "StringComparison" }] }
+            ? Instance.Types.Single(t => t is { Name: "String", ContainingNamespace.Name: "System" }).GetMembers("Equals").OfType<IMethodSymbol>().Single()
+        : Instance.Find(method.OriginalDefinition) is IMethodSymbol found && HasSelf(found) != method.IsStatic ? found
+        : null;
+
+    /// <summary><c>Parse</c> and <c>TryParse</c> of <c>double</c> and <c>float</c> with only a string, see ADR-0044.</summary>
+    private static IMethodSymbol? FindParser(IMethodSymbol method) => method is
+    {
+        Name: "Parse" or "TryParse",
+        Parameters: [{ Type.SpecialType: SpecialType.System_String }, ..],
+        ContainingAssembly: not ISourceAssemblySymbol,
+    } && SubsetTypes.IsFloating(method.ContainingType) && method.Parameters.Length == (method.Name == "Parse" ? 1 : 2) && (method.Name == "Parse" || method.Parameters[1].RefKind == RefKind.Out)
+        ? MethodOf("FloatParser", method.Name, method.ContainingType)
+        : null;
+
+    /// <summary>The method that gives the text of a <c>double</c> or <c>float</c>.</summary>
+    public static IMethodSymbol FloatText(ITypeSymbol type) => MethodOf("FloatText", "Of", type);
+
+    /// <summary>The method that gives the text of a <c>double</c> with a number of digits after the point.</summary>
+    public static IMethodSymbol FixedFloatText => Instance.Types.Single(t => t.Name == "FloatText").GetMembers("Fixed").OfType<IMethodSymbol>().Single();
+
+    private static IMethodSymbol MethodOf(string type, string name, ITypeSymbol number) => Instance.Types.Single(t => t.Name == type)
+        .GetMembers(number.SpecialType == SpecialType.System_Single ? $"{name}Single" : name).OfType<IMethodSymbol>().Single();
+
     public static IPropertySymbol? FindProperty(IPropertySymbol property) =>
-        CanHave(property.ContainingType)
+        CanHave(property.ContainingType) && !IsExtended(property.ContainingType)
             && Instance.FindMember(property) is { } found
             && found.GetMethod is null == property.GetMethod is null
             && found.SetMethod is null == property.SetMethod is null
@@ -154,16 +185,16 @@ internal sealed class StandardLibrary
             return $"'{method.ToDisplayString()}' for {(type.TypeArguments[^1] is ITypeParameterSymbol ? $"elements of type '{element}', which can stand for a class" : $"objects of class '{element}'")}; {reason}";
         }
 
-        if (method.Name == "ToArray" && type.TypeArguments is [var text] && SubsetTypes.IsCounted(text) && !SubsetTypes.CanBeNull(text))
+        if (method.Name == "ToArray" && type.TypeArguments is [var shared] && SubsetTypes.IsSharedObject(shared) && !SubsetTypes.CanBeNull(shared))
         {
-            return $"'{method.ToDisplayString()}', because a new array of {(SubsetTypes.IsString(text) ? "strings" : "objects")} has null in every element; use the collection itself";
+            return $"'{method.ToDisplayString()}', because a new array of objects has null in every element; use the collection itself";
         }
 
         (bool isSupported, string needed) = (type.Name, method.Name) switch
         {
             ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
                 (SubsetTypes.CanBeCompared(type.TypeArguments[0]), "numbers, bools, chars, enums, strings or structs of these"),
-            ("List", "Sort") => (SubsetTypes.CanBeSorted(type.TypeArguments[0]), "integers, bools, chars or enums"),
+            ("List", "Sort") => (SubsetTypes.CanBeSorted(type.TypeArguments[0]), "integers, bools, chars, enums or strings"),
             _ => (true, ""),
         };
         return isSupported ? null : $"'{method.ToDisplayString()}', because the elements are not {needed}";
@@ -231,7 +262,7 @@ internal sealed class StandardLibrary
 
     /// <summary>What the compiler does instead of calling a method of the library itself, or null.</summary>
     public static PlatformMethod? FindIntrinsic(IMethodSymbol method) =>
-        Contains(method) && (method.ContainingType.Name is "Values" or "Input" or "Files" or "Network" || method is { Name: "Seed", ContainingType.Name: "TextHash" })
+        Contains(method) && (method.ContainingType.Name is "Values" or "Input" or "Files" or "Network" or "Surroundings" || method is { Name: "Seed", ContainingType.Name: "TextHash" })
             ? Enum.Parse<PlatformMethod>(method.Name)
             : null;
 
@@ -268,6 +299,15 @@ internal sealed class StandardLibrary
         .Select(n => compilation.GetTypeByMetadataName($"SafeSharp.{n}"))
         .Where(t => t is not null && IsInterfaceForThreads(t))
         .SelectMany(t => t!.GetMembers().OfType<IMethodSymbol>());
+
+    /// <summary>The method that <c>Environment.GetEnvironmentVariable</c> is.</summary>
+    public static IMethodSymbol FindVariable => Instance.Types.Single(t => t.Name == "Variables").GetMembers("Find").OfType<IMethodSymbol>().Single();
+
+    /// <summary>The method that <c>Console.In.ReadToEnd()</c> is.</summary>
+    public static IMethodSymbol ReadToEnd => Instance.Types.Single(t => t.Name == "Streams").GetMembers("ReadToEnd").OfType<IMethodSymbol>().Single();
+
+    /// <summary>The method that gives the arguments of the program.</summary>
+    public static IMethodSymbol ProgramArguments => Instance.Types.Single(t => t.Name == "Streams").GetMembers("Arguments").OfType<IMethodSymbol>().Single();
 
     /// <summary>The method that hashes a <c>string?</c>.</summary>
     public static IMethodSymbol TextHash => Instance.Types.Single(t => t.Name == "TextHash").GetMembers("Of").OfType<IMethodSymbol>().Single();
@@ -306,6 +346,43 @@ internal sealed class StandardLibrary
     /// </summary>
     public static bool IsTextOf(IMethodSymbol method) => method is { Name: "ToString", IsOverride: true, IsSealed: false, Parameters.IsEmpty: true } && IsDeclaredIn(method);
 
+    /// <summary>
+    /// The values of .NET that have members in the library, see ADR-0043. The library cannot declare these types again, so it has a static
+    /// class for each. A class or struct of the library never stands for the type itself.
+    /// </summary>
+    private static bool IsExtended(ITypeSymbol type) => type.SpecialType is SpecialType.System_String or SpecialType.System_Char or SpecialType.System_Boolean
+        || SubsetTypes.IsInteger(type) || SubsetTypes.IsFloating(type);
+
+    /// <summary>Whether the method of the library stands for one that .NET calls on a value. The value is then its first argument.</summary>
+    private static bool HasSelf(ISymbol member) => member is IMethodSymbol { IsStatic: true, Parameters: [{ Name: "self" }, ..] };
+
+    /// <summary>The method of the library that gets a string, number, char or bool as its first argument, on which .NET calls it, or null.</summary>
+    public static IMethodSymbol? FindMemberOfValue(IMethodSymbol method) => !method.IsStatic && IsExtended(method.ContainingType) ? FindMethod(method) : null;
+
+    /// <summary>The only method of the library with this name in a class that programs cannot name.</summary>
+    public static IMethodSymbol FindInternal(string type, string name) =>
+        Instance.Types.Single(t => t.Name == type).GetMembers(name).OfType<IMethodSymbol>().Single();
+
+    /// <summary>The method of the library that writes an integer of this type with a format.</summary>
+    public static IMethodSymbol FindFormatter(ITypeSymbol type) => Instance.Types.Single(t => t.Name == type.Name && t.IsStatic && t.ContainingNamespace.Name == "System")
+        .GetMembers("ToString").OfType<IMethodSymbol>().Single();
+
+    /// <summary>The method that compares two strings for sorting.</summary>
+    public static IMethodSymbol TextOrder => FindInternal("Pieces", "Order");
+
+    /// <summary>The identifier of the member of .NET that a definition of the library stands for.</summary>
+    public static string SignatureOfMember(ISymbol definition)
+    {
+        string signature = SignatureOf(definition);
+        if (!HasSelf(definition))
+        {
+            return signature;
+        }
+
+        string self = SignatureOf(((IMethodSymbol)definition).Parameters[0].Type)[2..];
+        return ((IMethodSymbol)definition).Parameters.Length == 1 ? signature.Replace($"({self})", "", StringComparison.Ordinal) : signature.Replace($"({self},", "(", StringComparison.Ordinal);
+    }
+
     private static string SignatureOf(ISymbol definition) =>
         DocumentationCommentId.CreateDeclarationId(definition) ?? throw new InvalidOperationException($"'{definition}' has no identifier.");
 
@@ -315,7 +392,7 @@ internal sealed class StandardLibrary
 
     private static INamedTypeSymbol? FindType(INamedTypeSymbol type)
     {
-        if (!CanHave(type) || Instance.Find(type.OriginalDefinition) is not INamedTypeSymbol definition)
+        if (!CanHave(type) || IsExtended(type) || Instance.Find(type.OriginalDefinition) is not INamedTypeSymbol definition)
         {
             return null;
         }

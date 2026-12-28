@@ -1,0 +1,10 @@
+{
+  "id": "float_format_custom",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "format '0.00' of 'float'; use 'F0' to 'F1074' for a number of digits after the point, or no format",
+  "expectedReason": "custom formats are a language of their own"
+}

@@ -19,7 +19,10 @@ public class StandardLibraryTests
         propertyStyle: SymbolDisplayPropertyStyle.ShowReadWriteDescriptor);
 
     public static TheoryData<string> PublicSymbols =>
-        [.. StandardLibrary.Instance.PublicSymbols.Select(s => DocumentationCommentId.CreateDeclarationId(s)!).Order(StringComparer.Ordinal)];
+        [.. StandardLibrary.Instance.PublicSymbols.Select(StandardLibrary.SignatureOfMember).Order(StringComparer.Ordinal)];
+
+    /// <summary>The static classes with the members of strings, numbers, characters and bools, see ADR-0043.</summary>
+    private static bool IsOfValue(ISymbol member) => (member as INamedTypeSymbol ?? member.ContainingType) is { IsStatic: true, ContainingNamespace.Name: "System", Name: not ("Console" or "Math") };
 
     /// <summary>docs/library.md is written by hand, so this finds only what it forgets.</summary>
     [Fact]
@@ -27,7 +30,7 @@ public class StandardLibraryTests
     {
         string page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "library.md"));
         var names = StandardLibrary.Instance.PublicSymbols
-            .Where(s => s is INamedTypeSymbol or IPropertySymbol { IsIndexer: false } or IMethodSymbol { MethodKind: MethodKind.Ordinary, Name: not "Dispose" })
+            .Where(s => !(s is INamedTypeSymbol && IsOfValue(s)) && s is INamedTypeSymbol or IPropertySymbol { IsIndexer: false } or IMethodSymbol { MethodKind: MethodKind.Ordinary, Name: not "Dispose" })
             .Select(s => s.Name).Distinct().ToArray();
 
         Assert.Contains("TrimExcess", names);
@@ -39,15 +42,44 @@ public class StandardLibraryTests
     [MemberData(nameof(PublicSymbols))]
     public void Every_public_member_has_the_signature_of_dotnet(string id)
     {
-        var ours = StandardLibrary.Instance.PublicSymbols.Single(s => DocumentationCommentId.CreateDeclarationId(s) == id);
+        var ours = StandardLibrary.Instance.PublicSymbols.Single(s => StandardLibrary.SignatureOfMember(s) == id);
 
         // The only indexer with a name of its own, which the subset cannot give it. No program can use the name.
         string name = id.Replace("StringBuilder.get_Item(", "StringBuilder.get_Chars(", StringComparison.Ordinal)
             .Replace("StringBuilder.set_Item(", "StringBuilder.set_Chars(", StringComparison.Ordinal);
         var theirs = Assert.Single(DocumentationCommentId.GetSymbolsForDeclarationId(name, CSharpProgram.Create()));
 
+        if (IsOfValue(ours))
+        {
+            CompareOfValue(theirs, ours);
+            return;
+        }
+
         Assert.Equal(theirs.ToDisplayString(Signature), ours.ToDisplayString(Signature));
         Assert.Equal((theirs.Kind, theirs.IsStatic, theirs.DeclaredAccessibility), (ours.Kind, ours.IsStatic, ours.DeclaredAccessibility));
+    }
+
+    /// <summary>A method of an object is static in the library, and its first parameter is the object. The class stands for a type of another kind.</summary>
+    private static void CompareOfValue(ISymbol theirs, ISymbol ours)
+    {
+        Assert.Equal(theirs.DeclaredAccessibility, ours.DeclaredAccessibility);
+        if (theirs is not IMethodSymbol expected)
+        {
+            Assert.IsType<INamedTypeSymbol>(ours, exactMatch: false);
+            return;
+        }
+
+        var method = Assert.IsType<IMethodSymbol>(ours, exactMatch: false);
+        var parameters = method.Parameters;
+        if (!expected.IsStatic)
+        {
+            Assert.Equal(("self", expected.ContainingType.SpecialType, NullableAnnotation.NotAnnotated), (parameters[0].Name, parameters[0].Type.SpecialType, parameters[0].Type.IsReferenceType ? parameters[0].NullableAnnotation : NullableAnnotation.NotAnnotated));
+            parameters = parameters.RemoveAt(0);
+        }
+
+        Assert.True(method.IsStatic);
+        Assert.Equal(expected.ReturnType.ToDisplayString(Signature), method.ReturnType.ToDisplayString(Signature));
+        Assert.Equal(expected.Parameters.Select(p => $"{p.ToDisplayString(Signature)} {p.NullableAnnotation}"), parameters.Select(p => $"{p.ToDisplayString(Signature)} {p.NullableAnnotation}"));
     }
 
     /// <summary>
@@ -127,6 +159,7 @@ public class StandardLibraryTests
                 .Where(m => !SubsetTypes.IsMovedStruct(argument) || m is not { AssociatedSymbol: IPropertySymbol property } || !SubsetTypes.IsContentOfCase(property)) // A use of it is the place itself.
                 .Select(m => StandardLibrary.FindTaking(m) ?? m)
                 .Distinct<IMethodSymbol>(SymbolEqualityComparer.Default)
+                .Where(m => m.ContainingType.Name != "Arrays" || (SubsetTypes.IsCopy(argument) && (m.Name != "Sort" || SubsetTypes.CanBeSorted(argument)))) // See LendingMember.
                 .Where(m => StandardLibrary.RejectElements(m.ContainingType, m) is null && (m.ContainingType is not { IsValueType: true, IsGenericType: true } type || SubsetTypes.IsStruct(type)
                         || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsCase(type))),
         ];

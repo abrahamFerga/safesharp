@@ -16,7 +16,7 @@ while (numbers.Value.Receive(out int number)) { ... }
 - The result is a `Worker`, a **resource** as a file is (ADR-0036). `using` waits for the thread at the end of the block. A program that forgets it is rejected (SS214), so no thread outlives the variable, and none is cut off when `Main` returns. There is no `Detach`.
 - There is no `Join()` that gives a result: only `using` closes a resource. A job reports through a `Channel<T>` or a `Shared<Locked<T>>`. To wait at a certain place, put a block around the `using`.
 - Resources close in the reverse order of their variables. A worker that waits for an item needs a `Complete()` before the end of its block, or the program waits for ever. The compiler does not report that.
-- An error on the thread ends the program, as in ADR-0038.
+- An error on the thread ends the program, as in ADR-0038. The message names the line of the job ([ADR-0046](ADR-0046-failures.md)).
 - **An error in the block of the `using` also ends the program, and there the targets differ.** A native program ends at once, with the message and status 134, and cuts the thread off. On .NET, the message comes first too, but then `finally` runs, and that waits for the thread: what the thread still writes appears after the message, and if it never ends, the program does not end either. Natively nothing runs after an error anywhere, neither `finally` nor `Dispose`, and this is no exception. The owner can change that.
 
 ### 2. `Channel<T>` hands objects over

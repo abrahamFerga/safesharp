@@ -145,7 +145,7 @@ public class RandomOwnershipTests
                     {
                         Assert.Equal(
                             (LlvmEmitter.FailureStatus, "", $"safesharp: {Failures[exception]}{HostTarget.LineEnd}"),
-                            (run.ExitCode, run.StandardOutput, run.StandardError));
+                            (run.ExitCode, run.StandardOutput, FailurePlace.Remove(run.StandardError)));
                     }
                 }
 

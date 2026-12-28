@@ -1,0 +1,10 @@
+{
+  "id": "text_split_piece_missing",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "there is only one piece"
+}

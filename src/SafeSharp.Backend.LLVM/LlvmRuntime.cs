@@ -28,10 +28,14 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
 
     public const string Allocate = "allocate";
     public const string AllocateArray = "allocate_array";
+    public const string AllocateTexts = "allocate_texts";
     public const string Free = "free";
     public const string CheckIndex = "check_index";
     public const string CheckAsserted = "check_asserted";
     public const string CheckProven = "check_proven";
+    public const string IsClass = "is_class";
+    public const string CheckClass = "check_class";
+    public const string UnexpectedClass = "unexpected_class";
     public const string CheckDivisor = "check_divisor";
     public const string CheckDivision32 = "check_division_32";
     public const string CheckDivision64 = "check_division_64";
@@ -104,6 +108,32 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
     private const string InvalidPath = "invalid_path";
     private const string CRandom = "c_random";
     private const string NoRandomBytes = "no_random_bytes";
+    private const string SwitchMode = "switch_mode";
+    private const string CopyBytes = "copy_bytes";
+    private const string AddPlace = "add_place";
+    public const string CheckOverflow = "check_overflow";
+    public const string SwitchOutput = "switch_output";
+    public const string ArgumentCount = "argument_count";
+    public const string ArgumentUnit = "argument_unit";
+    public const string VariableUnit = "variable_unit";
+    public const string AreUnitsEqual = "are_units_equal";
+    public const string Exit = "exit";
+    public const string TickCount = "tick_count";
+    public const string Timestamp = "timestamp";
+    public const string TimestampFrequency = "timestamp_frequency";
+    public const string ProcessorCount = "processor_count";
+
+    /// <summary>What <c>main</c> stores for <see cref="ArgumentCount"/> and <see cref="ArgumentUnit"/>.</summary>
+    public const string Arguments = "arguments";
+
+    private const string MessageStart = MirSourceFile.MessageStart;
+
+    /// <summary>The bytes of a place, which has at most 300 with the number of the line, and of the longest message with it.</summary>
+    private const int FailureSize = 512;
+
+    /// <summary>The type of a place: the number of its bytes, and the bytes.</summary>
+    public static string PlaceBlock(int length) => $"{{ i32, [{length} x i8] }}";
+
     public const string SetBinaryMode = "set_binary_mode";
 
     private const string CAllocate = "c_allocate";
@@ -147,12 +177,58 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
             }
             """),
 
+        // ADR-0046: puts the place between "safesharp: " and the rest of the message, so that one call writes all of it. No place is
+        // longer than the verifier allows, and the messages are those of this table, so both fit.
+        new(CopyBytes, [], """
+            define internal void @safesharp_copy_bytes(ptr %target, ptr %source, i32 %count) {
+            entry:
+              br label %next
+            next:
+              %index = phi i32 [ 0, %entry ], [ %following, %copy ]
+              %done = icmp eq i32 %index, %count
+              br i1 %done, label %finish, label %copy
+            copy:
+              %from = getelementptr i8, ptr %source, i32 %index
+              %to = getelementptr i8, ptr %target, i32 %index
+              %byte = load i8, ptr %from
+              store i8 %byte, ptr %to
+              %following = add i32 %index, 1
+              br label %next
+            finish:
+              ret void
+            }
+            """),
+        new(AddPlace, [CopyBytes], $$"""
+            define internal i32 @safesharp_add_place(ptr %buffer, ptr %message, i32 %length, ptr %at) {
+            entry:
+              %unknown = icmp eq ptr %at, null
+              br i1 %unknown, label %plain, label %placed
+            plain:
+              call void @safesharp_copy_bytes(ptr %buffer, ptr %message, i32 %length)
+              ret i32 %length
+            placed:
+              %size = load i32, ptr %at
+              %place = getelementptr {{PlaceBlock(0)}}, ptr %at, i32 0, i32 1
+              call void @safesharp_copy_bytes(ptr %buffer, ptr %message, i32 {{MessageStart.Length}})
+              %middle = getelementptr i8, ptr %buffer, i32 {{MessageStart.Length}}
+              call void @safesharp_copy_bytes(ptr %middle, ptr %place, i32 %size)
+              %end = getelementptr i8, ptr %middle, i32 %size
+              %rest = getelementptr i8, ptr %message, i32 {{MessageStart.Length}}
+              %rest_length = sub i32 %length, {{MessageStart.Length}}
+              call void @safesharp_copy_bytes(ptr %end, ptr %rest, i32 %rest_length)
+              %total = add i32 %length, %size
+              ret i32 %total
+            }
+            """),
+
         // The loop keeps the block terminated without assuming that _exit does not return. The same holds for the
         // callers of this function. Not inlined for the reason given for Linux.
-        new(Fail, [CWrite, CExit], $$"""
-            define internal void @safesharp_fail(ptr %message, i32 %length) noinline {
+        new(Fail, [CWrite, CExit, AddPlace], $$"""
+            define internal void @safesharp_fail(ptr %message, i32 %length, ptr %at) noinline {
             entry:
-              %written = call i32 @_write(i32 2, ptr %message, i32 %length)
+              %buffer = alloca [{{FailureSize}} x i8]
+              %size = call i32 @safesharp_add_place(ptr %buffer, ptr %message, i32 %length, ptr %at)
+              %written = call i32 @_write(i32 2, ptr %buffer, i32 %size)
               br label %exit
             exit:
               call void @_exit(i32 {{LlvmEmitter.FailureStatus}})
@@ -164,6 +240,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         Message("index_out_of_range", "index out of range"),
         Message("null_reference", "null reference"),
         Message("unexpected_null", "unexpected null; this is a bug of SafeSharp"),
+        Message(UnexpectedClass, "unexpected class; this is a bug of SafeSharp"),
         Message("division_by_zero", "division by zero"),
         Message("arithmetic_overflow", "arithmetic overflow"),
         Message("argument_out_of_range", "argument out of range"),
@@ -175,17 +252,27 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         Message("no_result_error", "result has no error"),
         Message("no_option_value", "option has no value"),
         Message("unmatched_value", "unmatched value"),
+        Message("invalid_format", "invalid format"),
+
+        // ADR-0046: a throw has written its message already.
+        new("thrown", [Fail], """
+            define internal void @safesharp_fail_thrown(ptr %at) {
+            entry:
+              call void @safesharp_fail(ptr null, i32 0, ptr null)
+              ret void
+            }
+            """),
 
         // ADR-0038: starts all threads and then waits for each. The slots stay where they are until the last one has ended.
         Message(WorkerNotStarted, "cannot start a thread"),
         Message(AlreadyLocked, "this thread has already locked the object"),
         new(RunThreads, [Allocate, Free, CreateWorker, JoinWorker, "argument_out_of_range"], $$"""
-            define internal void @safesharp_run_threads(i32 %count, ptr %function, ptr %shared) {
+            define internal void @safesharp_run_threads(i32 %count, ptr %function, ptr %shared, ptr %at) {
             entry:
               %negative = icmp slt i32 %count, 0
               br i1 %negative, label %invalid, label %check
             invalid:
-              call void @safesharp_fail_argument_out_of_range()
+              call void @safesharp_fail_argument_out_of_range(ptr %at)
               br label %invalid
             check:
               %none = icmp eq i32 %count, 0
@@ -269,6 +356,34 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
                 """),
         }),
 
+        // ADR-0045: .NET runs nothing of the program after this either. Other threads just stop. Not inlined, as fail.
+        new(Exit, [CExit], """
+            define internal i64 @safesharp_exit(i32 %status) noinline {
+            entry:
+              br label %exit
+            exit:
+              call void @_exit(i32 %status)
+              br label %exit
+            }
+            """),
+
+        // Main stores both before the program starts. The first argument is the name of the program.
+        new(Arguments, [], """
+            @safesharp_arguments_length = internal global i32 0
+            @safesharp_arguments = internal global ptr null
+            """),
+        new(ArgumentCount, [Arguments], """
+            define internal i64 @safesharp_argument_count() {
+            entry:
+              %all = load i32, ptr @safesharp_arguments_length
+              %has_any = icmp sgt i32 %all, 1
+              %others = sub i32 %all, 1
+              %count = select i1 %has_any, i32 %others, i32 0
+              %wide = zext i32 %count to i64
+              ret i64 %wide
+            }
+            """),
+
         // ADR-0037: the network has the high byte of a port first.
         new(SwapPort, [], """
             define internal i16 @safesharp_swap_port(i16 %port) {
@@ -312,7 +427,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               %ended = icmp eq i8 %both, 0
               br i1 %ended, label %done, label %invalid
             invalid:
-              call void @safesharp_fail_{{InvalidPath}}()
+              call void @safesharp_fail_{{InvalidPath}}(ptr null)
               br label %invalid
             done:
               ret ptr %bytes
@@ -325,7 +440,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               %failed = icmp eq ptr %object, null
               br i1 %failed, label %out_of_memory, label %done
             out_of_memory:
-              call void @safesharp_fail_out_of_memory()
+              call void @safesharp_fail_out_of_memory(ptr null)
               br label %out_of_memory
             done:
               ret ptr %object
@@ -334,18 +449,18 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
 
         // The size of the largest array of the largest struct fits in an i64.
         new(AllocateArray, [Allocate, "negative_length", "out_of_memory"], $$"""
-            define internal {{ArrayType}} @safesharp_allocate_array(i32 %length, i64 %element_size) {
+            define internal {{ArrayType}} @safesharp_allocate_array(i32 %length, i64 %element_size, ptr %at) {
             entry:
               %negative = icmp slt i32 %length, 0
               br i1 %negative, label %invalid, label %check_maximum
             invalid:
-              call void @safesharp_fail_negative_length()
+              call void @safesharp_fail_negative_length(ptr %at)
               br label %invalid
             check_maximum:
               %excessive = icmp sgt i32 %length, {{MaxArrayLength}}
               br i1 %excessive, label %out_of_memory, label %allocate
             out_of_memory:
-              call void @safesharp_fail_out_of_memory()
+              call void @safesharp_fail_out_of_memory(ptr %at)
               br label %out_of_memory
             allocate:
               %count = zext i32 %length to i64
@@ -359,14 +474,36 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
             }
             """),
 
+        // Every element is the empty string, which is a constant, so nothing counts its owners.
+        new(AllocateTexts, [AllocateArray], $$"""
+            define internal {{ArrayType}} @safesharp_allocate_texts(i32 %length, i64 %element_size, {{StringType}} %empty, ptr %at) {
+            entry:
+              %array = call {{ArrayType}} @safesharp_allocate_array(i32 %length, i64 %element_size, ptr %at)
+              %elements = extractvalue {{ArrayType}} %array, 0
+              %count = zext i32 %length to i64
+              br label %check
+            check:
+              %index = phi i64 [ 0, %entry ], [ %next, %store ]
+              %done = icmp eq i64 %index, %count
+              br i1 %done, label %finish, label %store
+            store:
+              %element = getelementptr {{StringType}}, ptr %elements, i64 %index
+              store {{StringType}} %empty, ptr %element
+              %next = add i64 %index, 1
+              br label %check
+            finish:
+              ret {{ArrayType}} %array
+            }
+            """),
+
         // Compared as unsigned, so that a negative index is above every length.
         new(CheckIndex, ["index_out_of_range"], """
-            define internal i64 @safesharp_check_index(i32 %length, i32 %index) {
+            define internal i64 @safesharp_check_index(i32 %length, i32 %index, ptr %at) {
             entry:
               %valid = icmp ult i32 %index, %length
               br i1 %valid, label %done, label %invalid
             invalid:
-              call void @safesharp_fail_index_out_of_range()
+              call void @safesharp_fail_index_out_of_range(ptr %at)
               br label %invalid
             done:
               %offset = zext i32 %index to i64
@@ -380,12 +517,51 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         // For one that the compiler has proven not to be null. It checks nevertheless, because a wrong proof must not lead
         // to an access without an object.
         CheckObject(CheckProven, "unexpected_null"),
+
+        // ADR-0051: an object behind an interface starts with the number of its class.
+        new(IsClass, [], """
+            define internal i1 @safesharp_is_class(ptr %object, i32 %class) {
+            entry:
+              %missing = icmp eq ptr %object, null
+              br i1 %missing, label %done, label %look
+            look:
+              %number = load i32, ptr %object
+              %same = icmp eq i32 %number, %class
+              br label %done
+            done:
+              %result = phi i1 [ false, %entry ], [ %same, %look ]
+              ret i1 %result
+            }
+            """),
+        new(CheckClass, [IsClass, UnexpectedClass], """
+            define internal void @safesharp_check_class(ptr %object, i32 %class, ptr %at) {
+            entry:
+              %same = call i1 @safesharp_is_class(ptr %object, i32 %class)
+              br i1 %same, label %done, label %invalid
+            invalid:
+              call void @safesharp_fail_unexpected_class(ptr %at)
+              br label %invalid
+            done:
+              ret void
+            }
+            """),
         new(CheckDivisor, ["division_by_zero"], """
-            define internal void @safesharp_check_divisor(i1 %is_zero) {
+            define internal void @safesharp_check_divisor(i1 %is_zero, ptr %at) {
             entry:
               br i1 %is_zero, label %invalid, label %done
             invalid:
-              call void @safesharp_fail_division_by_zero()
+              call void @safesharp_fail_division_by_zero(ptr %at)
+              br label %invalid
+            done:
+              ret void
+            }
+            """),
+        new(CheckOverflow, ["arithmetic_overflow"], """
+            define internal void @safesharp_check_overflow(i1 %overflows, ptr %at) {
+            entry:
+              br i1 %overflows, label %invalid, label %done
+            invalid:
+              call void @safesharp_fail_arithmetic_overflow(ptr %at)
               br label %invalid
             done:
               ret void
@@ -485,7 +661,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               %excessive = icmp ugt i64 %length, {{MaxTextLength}}
               br i1 %excessive, label %out_of_memory, label %allocate
             out_of_memory:
-              call void @safesharp_fail_out_of_memory()
+              call void @safesharp_fail_out_of_memory(ptr null)
               br label %out_of_memory
             allocate:
               %characters_size = mul i64 %length, 2
@@ -500,7 +676,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
             }
             """),
         new(CheckSlice, ["argument_out_of_range"], """
-            define internal void @safesharp_check_slice(i32 %available, i32 %start, i32 %length) {
+            define internal void @safesharp_check_slice(i32 %available, i32 %start, i32 %length, ptr %at) {
             entry:
               %negative_start = icmp slt i32 %start, 0
               %negative_length = icmp slt i32 %length, 0
@@ -513,19 +689,19 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               %wrong = or i1 %negative, %outside
               br i1 %wrong, label %invalid, label %done
             invalid:
-              call void @safesharp_fail_argument_out_of_range()
+              call void @safesharp_fail_argument_out_of_range(ptr %at)
               br label %invalid
             done:
               ret void
             }
             """),
         new(RepeatCharacter, [CreateText, "argument_out_of_range"], $$"""
-            define internal {{StringType}} @safesharp_repeat_character(i16 %character, i32 %count) {
+            define internal {{StringType}} @safesharp_repeat_character(i16 %character, i32 %count, ptr %at) {
             entry:
               %negative = icmp slt i32 %count, 0
               br i1 %negative, label %invalid, label %create
             invalid:
-              call void @safesharp_fail_argument_out_of_range()
+              call void @safesharp_fail_argument_out_of_range(ptr %at)
               br label %invalid
             create:
               %length = zext i32 %count to i64
@@ -659,6 +835,8 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         // other error fails, and so does a write of fewer bytes than asked: .NET ignores the count, but it writes other
         // pieces than this program, so after it the same bytes cannot follow. A larger count is accepted, as on .NET.
         new(WriteBytes, [CWrite, SetBinaryMode, OutputUsable, SystemError, CannotWrite], $$"""
+            @safesharp_descriptor = internal global i32 1
+
             define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) {
             entry:
               %usable = call i1 @safesharp_output_usable()
@@ -667,7 +845,8 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               %empty = icmp eq i32 %length, 0
               br i1 %empty, label %done, label %write
             write:
-              %written = call i32 @_write(i32 1, ptr %bytes, i32 %length)
+              %descriptor = load i32, ptr @safesharp_descriptor
+              %written = call i32 @_write(i32 %descriptor, ptr %bytes, i32 %length)
               %complete = icmp sge i32 %written, %length
               br i1 %complete, label %done, label %stopped
             stopped:
@@ -682,7 +861,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               %closed = or i1 %either, %disconnected
               br i1 %closed, label %done, label %refused
             refused:
-              call void @safesharp_fail_{{CannotWrite}}()
+              call void @safesharp_fail_{{CannotWrite}}(ptr null)
               br label %refused
             done:
               ret void
@@ -796,6 +975,23 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               %length = load i32, ptr @safesharp_output_length
               store i32 0, ptr @safesharp_output_length
               call void @safesharp_write_bytes(ptr @safesharp_output, i32 %length)
+              ret void
+            }
+            """),
+
+        // ADR-0045: from now on, the program writes to this descriptor, 1 or 2. Only between two statements, when the buffer is empty.
+        // Each has its own half of a surrogate pair.
+        new(SwitchOutput, [WriteBytes, EncodeCharacter, SwitchMode], """
+            @safesharp_other_surrogate = internal global i16 0
+
+            define internal void @safesharp_switch_output(i32 %descriptor) {
+            entry:
+              store i32 %descriptor, ptr @safesharp_descriptor
+              %other = load i16, ptr @safesharp_other_surrogate
+              %current = load i16, ptr @safesharp_high_surrogate
+              store i16 %other, ptr @safesharp_high_surrogate
+              store i16 %current, ptr @safesharp_other_surrogate
+              call void @safesharp_switch_mode(i32 %descriptor)
               ret void
             }
             """),
@@ -956,7 +1152,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               %ended = or i1 %broken, %closing
               br i1 %ended, label %end, label %unreadable
             unreadable:
-              call void @safesharp_fail_{{CannotRead}}()
+              call void @safesharp_fail_{{CannotRead}}(ptr null)
               br label %unreadable
             filled:
               store i32 %count, ptr @safesharp_input_length
@@ -1209,6 +1405,8 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
             MirFailure.NoResultError => "no_result_error",
             MirFailure.NoOptionValue => "no_option_value",
             MirFailure.UnmatchedValue => "unmatched_value",
+            MirFailure.InvalidFormat => "invalid_format",
+            MirFailure.Thrown => "thrown",
             _ => throw new InvalidOperationException($"Unknown failure {reason}."),
         };
         Use(name);
@@ -1225,29 +1423,32 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         }
     }
 
-    /// <summary>A function that ends the program with a message.</summary>
+    /// <summary>
+    /// A function that ends the program with a message. Its argument is the place that the message names, a <see cref="PlaceBlock"/>,
+    /// or null.
+    /// </summary>
     private static Function Message(string name, string message)
     {
-        string line = $"safesharp: {message}\\0A";
+        string line = $"{MessageStart}{message}\\0A";
         int length = line.Length - 2; // The escape sequence is one byte.
         return new Function(name, [Fail], $$"""
             @safesharp_message_{{name}} = private constant [{{length}} x i8] c"{{line}}"
 
-            define internal void @safesharp_fail_{{name}}() {
+            define internal void @safesharp_fail_{{name}}(ptr %at) {
             entry:
-              call void @safesharp_fail(ptr @safesharp_message_{{name}}, i32 {{length}})
+              call void @safesharp_fail(ptr @safesharp_message_{{name}}, i32 {{length}}, ptr %at)
               ret void
             }
             """);
     }
 
     private static Function CheckObject(string name, string failure) => new(name, [failure], $$"""
-        define internal void @safesharp_{{name}}(ptr %object) {
+        define internal void @safesharp_{{name}}(ptr %object, ptr %at) {
         entry:
           %missing = icmp eq ptr %object, null
           br i1 %missing, label %invalid, label %done
         invalid:
-          call void @safesharp_fail_{{failure}}()
+          call void @safesharp_fail_{{failure}}(ptr %at)
           br label %invalid
         done:
           ret void
@@ -1256,16 +1457,16 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
 
     /// <summary>LLVM leaves a signed division undefined if the divisor is zero or if the result does not fit.</summary>
     private static Function CheckDivision(string name, int bits, long minimum) => new(name, [CheckDivisor, "arithmetic_overflow"], $$"""
-        define internal void @safesharp_{{name}}(i{{bits}} %dividend, i{{bits}} %divisor) {
+        define internal void @safesharp_{{name}}(i{{bits}} %dividend, i{{bits}} %divisor, ptr %at) {
         entry:
           %is_zero = icmp eq i{{bits}} %divisor, 0
-          call void @safesharp_check_divisor(i1 %is_zero)
+          call void @safesharp_check_divisor(i1 %is_zero, ptr %at)
           %is_minimum = icmp eq i{{bits}} %dividend, {{minimum}}
           %is_minus_one = icmp eq i{{bits}} %divisor, -1
           %overflows = and i1 %is_minimum, %is_minus_one
           br i1 %overflows, label %invalid, label %done
         invalid:
-          call void @safesharp_fail_arithmetic_overflow()
+          call void @safesharp_fail_arithmetic_overflow(ptr %at)
           br label %invalid
         done:
           ret void

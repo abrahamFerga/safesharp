@@ -186,7 +186,7 @@ public class SeveralFilesTests
     public void Diagnostics_are_in_the_order_of_the_paths()
     {
         using var directory = new TempDirectory();
-        directory.Write("b.cs", "static class Program\n{\n    static int Main() { throw null!; }\n}");
+        directory.Write("b.cs", "static class Program\n{\n    static int Main() { try { return 0; } catch { return 1; } }\n}");
         directory.Write("a.cs", "class A { }");
 
         var result = SafeSharpCli.RunIn(directory.Root, "check", "b.cs", "a.cs");

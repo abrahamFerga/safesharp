@@ -1,0 +1,9 @@
+{
+  "id": "main_without_given_arguments",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "0bc\r\n",
+  "expectedReason": "the array of the arguments is an ordinary owner; SurroundingsTests give arguments"
+}

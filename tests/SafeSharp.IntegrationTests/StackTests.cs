@@ -165,6 +165,69 @@ public class StackTests
         """;
 
     /// <summary>
+    /// The way to the next object always leads through an interface, see ADR-0051. Each shape is another place in which
+    /// an object can own the next one.
+    /// </summary>
+    private const string DeepInterfaces = """
+        using System;
+        using System.Collections.Generic;
+        interface INode { int Value(); }
+        interface IOther { int Value(); }
+        sealed class Leaf : INode, IOther { public int Value() => 9; }
+        sealed class One : INode { public string Name = "one"; public INode Next; public One(INode next) { Next = next; } public int Value() => 1; }
+        sealed class Two : INode { public INode? Next; public Leaf? Leaf; public INode? Right; public int Value() => 2; }
+        sealed class Many : INode, IOther
+        {
+            public List<INode>? Items;
+            public Dictionary<int, INode>? Map;
+            public INode?[]? Array;
+            public INode?[]?[]? Grid;
+            public Pair Pair;
+            public IOther? Other;
+            public Many? Same;
+            public int Value() => 3;
+        }
+
+        struct Pair { public int Number; public INode? Node; public string? Text; }
+
+        static class Program
+        {
+            static INode Build(int count, int shape)
+            {
+                INode inner = new Leaf();
+                for (int i = 0; i < count; i++)
+                {
+                    if (shape == 0) { inner = new One(inner); continue; }
+                    if (shape == 1) { inner = new Two { Next = new Leaf(), Leaf = new Leaf(), Right = inner }; continue; }
+                    var outer = new Many();
+                    if (shape == 2) { outer.Items = new List<INode> { new Leaf(), inner, new Two() }; }
+                    else if (shape == 3) { outer.Map = new Dictionary<int, INode> { { i, inner } }; }
+                    else if (shape == 4) { outer.Array = new INode?[] { null, inner }; }
+                    else if (shape == 5) { outer.Grid = new INode?[]?[2]; outer.Grid[1] = new INode?[] { inner, null }; }
+                    else if (shape == 6) { outer.Pair.Node = inner; outer.Pair.Text = "text" + (i & 7); }
+                    else { outer.Other = new Many { Same = new Many { Pair = new Pair { Node = inner } } }; }
+                    inner = outer;
+                }
+
+                return inner;
+            }
+
+            static int Main()
+            {
+                for (int shape = 0; shape < 8; shape++)
+                {
+                    INode node = Build(END, shape);
+                    Console.WriteLine(node.Value() + shape * 10);
+                    if (shape == 1) { node = new Leaf(); }
+                    if (node is Many many) { many.Array = null; if (many.Items != null) { many.Items.Clear(); } }
+                }
+
+                return 7;
+            }
+        }
+        """;
+
+    /// <summary>
     /// Builds chains of END nodes in which each node has a share of the next one in a struct, and the structs are elements, see ADR-0054.
     /// This is how a program writes a graph.
     /// </summary>
@@ -172,7 +235,9 @@ public class StackTests
         using System;
         using System.Collections.Generic;
         using SafeSharp;
-        struct Edge { public Shared<Node>? To; public int Weight; }
+        interface INode { }
+        sealed class Hidden : INode { public Shared<INode>? Shared; public Shared<Node>? Back; public Shared<INode>?[]? All; }
+        struct Edge { public Shared<Node>? To; public int Weight; public Shared<INode>? Behind; }
         struct Pair { public Edge First; public string? Name; public Edge Second; }
         struct Block { public Edge[]? Edges; public int Count; }
         sealed class Node
@@ -204,7 +269,15 @@ public class StackTests
                     else if (shape == 4) { outer.Map = new Dictionary<int, Edge> { { i, edge } }; }
                     else if (shape == 5) { outer.Grid = new Edge[]?[] { null, new Edge[] { edge } }; }
                     else if (shape == 6) { outer.Rows = new List<Pair[]> { new Pair[1], new Pair[] { new Pair { First = edge } } }; }
-                    else { outer.Block = new Block { Edges = new Edge[] { edge }, Count = 1 }; }
+                    else if (shape == 7) { outer.Block = new Block { Edges = new Edge[] { edge }, Count = 1 }; }
+                    else
+                    {
+                        // Through an interface, a share of it, and an array of such shares, see ADR-0051.
+                        var last = new Shared<INode>(new Hidden { Back = inner });
+                        var middle = new Shared<INode>(new Hidden { All = new Shared<INode>?[] { null, last } });
+                        outer.List = new List<Edge> { new Edge { Behind = new Shared<INode>(new Hidden { Shared = middle }) } };
+                    }
+
                     inner = new Shared<Node>(outer);
                 }
 
@@ -213,7 +286,7 @@ public class StackTests
 
             static int Main()
             {
-                for (int shape = 0; shape < 8; shape++)
+                for (int shape = 0; shape < 9; shape++)
                 {
                     Shared<Node>? node = Build(END, shape);
                     Console.WriteLine(node.Value.Value + shape);
@@ -269,6 +342,20 @@ public class StackTests
         Assert.Equal((7, "1\r\n2\r\nTrue\r\n3\r\n4\r\n5\r\n6\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Frees_objects_behind_interfaces_of_any_depth(int level)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", DeepInterfaces.Replace("END", "1000000", StringComparison.Ordinal));
+        string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
+
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
+
+        string output = string.Concat(new[] { 1, 12, 23, 33, 43, 53, 63, 73 }.Select(n => $"{n}{HostTarget.LineEnd}"));
+        Assert.Equal((7, output, "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+    }
+
     /// <summary>The structs with the shares are elements of arrays and collections.</summary>
     [Theory]
     [MemberData(nameof(Levels))]
@@ -280,13 +367,14 @@ public class StackTests
 
         var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
 
-        Assert.Equal((7, "1\r\n2\r\n0\r\n3\r\nTrue\r\n4\r\n5\r\n6\r\n7\r\n8\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+        Assert.Equal((7, "1\r\n2\r\n0\r\n3\r\nTrue\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
     [Theory]
     [InlineData(Deep)]
     [InlineData(DeepCollections)]
     [InlineData(DeepStructs)]
+    [InlineData(DeepInterfaces)]
     public void Frees_every_object_of_deep_structures(string program)
     {
         using var directory = new TempDirectory();

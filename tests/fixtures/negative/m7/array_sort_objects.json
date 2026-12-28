@@ -1,0 +1,10 @@
+{
+  "id": "array_sort_objects",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "'System.Array.Reverse<T>(T[])' for elements of type 'Box?'; it would copy or compare objects; only values and strings can be the elements",
+  "expectedReason": "no element is copied"
+}

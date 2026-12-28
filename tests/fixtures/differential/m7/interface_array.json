@@ -1,0 +1,9 @@
+{
+  "id": "interface_array",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "",
+  "expectedReason": "rejected until ADR-0051, which makes an interface the type of an object"
+}

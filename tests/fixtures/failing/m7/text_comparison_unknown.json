@@ -1,0 +1,10 @@
+{
+  "id": "text_comparison_unknown",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentException",
+  "nativeFailure": "invalid argument",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "there is no such comparison"
+}

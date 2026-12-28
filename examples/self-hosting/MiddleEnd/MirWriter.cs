@@ -29,6 +29,13 @@ internal sealed class MirWriter
         }
 
         Number(mir.EntryPoint);
+        Number(mir.Files.Count);
+        foreach (var file in mir.Files)
+        {
+            String(in mir, file.Path);
+            String(in mir, file.Name);
+        }
+
         Flush();
     }
 
@@ -124,6 +131,16 @@ internal sealed class MirWriter
         Flag(type.CanBeShared);
         Flag(type.IsShared);
         Flag(type.IsThread);
+        Flag(type.IsInterface);
+        if (type.IsInterface)
+        {
+            Number(type.ImplementerCount);
+            for (int i = 0; i < type.ImplementerCount; i++)
+            {
+                Number(mir.Implementers[type.FirstImplementer + i]);
+            }
+        }
+
         Number(type.FieldCount);
         for (int i = 0; i < type.FieldCount; i++)
         {
@@ -139,6 +156,7 @@ internal sealed class MirWriter
         String(in mir, method.Name);
         Type(in mir, method.ReturnType);
         Number(method.ParameterCount);
+        Flag(method.IsOfLibrary);
         Number(method.LocalCount);
         for (int i = 0; i < method.LocalCount; i++)
         {
@@ -205,6 +223,7 @@ internal sealed class MirWriter
                 break;
             case TerminatorKind.Fail:
                 Number((int)block.Failure);
+                Span(in mir, block.Span);
                 break;
         }
     }
@@ -236,8 +255,10 @@ internal sealed class MirWriter
             case StatementKind.Write:
                 Number(statement.Value.OperandCount);
                 Operands(in mir, statement.Value.FirstOperand, statement.Value.OperandCount);
+                Flag(statement.Value.Flag);
                 break;
             case StatementKind.WriteLineEnd:
+                Flag(statement.Value.Flag);
                 break;
             case StatementKind.StorageDead:
             case StatementKind.Drop:
@@ -282,6 +303,7 @@ internal sealed class MirWriter
             case RvalueKind.Convert:
                 Operands(in mir, value.FirstOperand, 1);
                 Type(in mir, value.Type);
+                Flag(value.Flag);
                 break;
             case RvalueKind.Construct:
             case RvalueKind.SystemCall:
@@ -303,6 +325,12 @@ internal sealed class MirWriter
                 Flag(value.Flag);
                 Flag(value.IsWidened);
                 Flag(value.IsLent);
+                Flag(value.Code >= 0);
+                if (value.Code >= 0)
+                {
+                    Number(value.Code);
+                }
+
                 break;
             case RvalueKind.LendNull:
                 Type(in mir, value.Type);
@@ -314,6 +342,15 @@ internal sealed class MirWriter
             case RvalueKind.Unwrap:
                 Number(value.Place.Root);
                 Flag(value.Flag);
+                break;
+            case RvalueKind.IsClass:
+                Place(in mir, value.Place);
+                Number(value.Code);
+                break;
+            case RvalueKind.Upcast:
+            case RvalueKind.Downcast:
+                Number(value.Place.Root);
+                Number(value.Code);
                 break;
             case RvalueKind.ReadInput:
                 Flag(value.Flag);
@@ -387,7 +424,7 @@ internal sealed class MirWriter
         {
             var projection = mir.Projections[place.First + i];
             Number((int)projection.Kind);
-            if (projection.Kind is ProjectionKind.Field or ProjectionKind.Index)
+            if (projection.Kind is ProjectionKind.Field or ProjectionKind.Index or ProjectionKind.As)
             {
                 Number(projection.Id);
             }

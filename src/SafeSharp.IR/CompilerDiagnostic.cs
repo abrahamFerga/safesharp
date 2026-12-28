@@ -35,6 +35,7 @@ public static class DiagnosticCodes
     public const string UnsupportedFeature = "SS100";
     public const string InvalidEntryPoint = "SS101";
     public const string ProgramTooComplex = "SS103";
+    public const string CultureOfMachine = "SS104";
     public const string UseAfterMove = "SS200";
     public const string MoveWhileBorrowed = "SS201";
     public const string ConflictingBorrow = "SS202";

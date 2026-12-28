@@ -57,7 +57,7 @@ public static class NullAnalysis
 
         private ImmutableHashSet<Place> Refine(ImmutableHashSet<Place> atExit, MirBlock block, int successor)
         {
-            if (successor != 1 || MirFacts.ComparedWithNull(block) is not { } place)
+            if (MirFacts.HasObject(block, successor) is not { } place)
             {
                 return atExit;
             }
@@ -161,6 +161,19 @@ public static class NullAnalysis
 
             switch (assign.Value)
             {
+                case MirRvalue.Upcast upcast:
+                    MoveObject(new Place(upcast.Source), assign.Destination, isLost: true);
+                    break;
+
+                case MirRvalue.Borrow { Interface: not null } borrow:
+                    MoveObject(borrow.Place, assign.Destination.Referent(), borrow.IsExclusive);
+                    if (borrow.IsWidened)
+                    {
+                        Remember(assign.Destination.Referent());
+                    }
+
+                    break;
+
                 case MirRvalue.Take take:
                     MoveKnowledge(take.Place, assign.Destination, take.Place);
                     break;
@@ -196,6 +209,25 @@ public static class NullAnalysis
             MirRvalue.Construct construct => construct.Fields,
             _ => [],
         };
+
+        /// <summary>
+        /// Like <see cref="MoveKnowledge"/> for an object that gets behind an interface: only whether there is one stays known,
+        /// because the parts of an object are only seen with its class.
+        /// </summary>
+        private void MoveObject(Place from, Place to, bool isLost)
+        {
+            bool isObject = _objects.Contains(from);
+            if (isLost)
+            {
+                Forget(from);
+            }
+
+            Forget(to);
+            if (isObject)
+            {
+                Remember(to);
+            }
+        }
 
         /// <summary>What was known about the parts of one place now holds for another one, which has a new value.</summary>
         /// <param name="lost">The place about which nothing is known afterwards, if any.</param>

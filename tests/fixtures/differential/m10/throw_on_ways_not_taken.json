@@ -1,0 +1,9 @@
+{
+  "id": "throw_on_ways_not_taken",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 1,
+  "expectedOutput": "0\r\nTuesday\r\nknown\r\n3\r\n",
+  "expectedReason": "each form of 'throw' next to a value, and assertions, which the C# compiler leaves out with their arguments"
+}

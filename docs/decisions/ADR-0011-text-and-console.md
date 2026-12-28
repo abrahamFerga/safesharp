@@ -23,7 +23,7 @@ Only these methods can be called (SS206 for any other). Each is identified by it
 | `Math.Sqrt(double)` | Correctly rounded, as IEEE 754 requires. |
 
 - An interpolated string can only be the argument of `Write` or `WriteLine`. It can contain the same types as above and the smaller integers, without alignment or format. All values are evaluated before anything is written.
-- Floating-point numbers cannot be written. The shortest text that gives the same number back needs a long algorithm, and the decimal separator depends on the culture. `examples/m5/Particles.cs` writes scaled integers instead.
+- Floating-point numbers cannot be written (until [ADR-0044](ADR-0044-floating-point-text.md)). The shortest text that gives the same number back needs a long algorithm, and the decimal separator depends on the culture. `examples/m5/Particles.cs` writes scaled integers instead.
 
 ### Limits of the equivalence
 **Replaced in part on 2026-12-24:** [ADR-0031](ADR-0031-environment-contract.md) makes text UTF-8 and the culture invariant, so the first two items, and the rule above that literals are ASCII, no longer hold. [ADR-0040](ADR-0040-output-buffer.md) brings a buffer for each call.
