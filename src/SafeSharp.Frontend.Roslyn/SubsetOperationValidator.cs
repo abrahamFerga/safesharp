@@ -184,7 +184,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return false;
         }
 
-        if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid)
+        if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid && !(method.RefKind == RefKind.None && SpanTypes.IsSpan(method.ReturnType)))
         {
             Unsupported($"return type '{method.ReturnType.ToDisplayString()}'", location);
         }
@@ -316,6 +316,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     private static string? RejectProperty(IPropertySymbol property)
     {
+        if (SpanOperations.IsSupportedProperty(property))
+        {
+            return null;
+        }
+
         if (SubsetTypes.IsResource(property.Type) && SubsetTypes.BackingField(property) is not null)
         {
             return PartOf(property);
@@ -408,9 +413,14 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>Returns why the operation itself is unsupported, or null. Children are validated separately.</summary>
     private string? Reject(IOperation operation)
     {
+        if (SpanOperations.Decide(operation, out string? reasonOfSpan))
+        {
+            return reasonOfSpan;
+        }
+
         // For the declaration of a variable, C# sometimes does not say whether objects inside its type can be null.
         var variable = (operation is IDeclarationExpressionOperation { Expression: var expression } ? expression : operation) as ILocalReferenceOperation;
-        if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
+        if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && !SpanTypes.IsSpan(type) && type.SpecialType != SpecialType.System_Void)
         {
             return (operation is IInvocationOperation { TargetMethod: var called } ? StandardLibrary.RejectElements(called) : null) ?? $"type '{type.ToDisplayString()}'{SubsetTypes.ReasonOf(type)}";
         }
@@ -967,7 +977,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     private static bool IsVariable(ITypeSymbol type, RefKind kind, ScopedKind scope) => kind switch
     {
-        RefKind.None => scope == ScopedKind.None && SubsetTypes.IsValue(type),
+        RefKind.None => (scope == ScopedKind.None && SubsetTypes.IsValue(type)) || SpanTypes.IsSpan(type),
         RefKind.Ref or RefKind.In => scope is ScopedKind.None or ScopedKind.ScopedRef && SubsetTypes.IsValue(type),
         RefKind.Out => SubsetTypes.IsCopy(type) || SubsetTypes.IsMovedStruct(type) || SubsetTypes.IsNullableOwner(type),
         _ => false,
@@ -987,5 +997,5 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         parameter is { IsParams: false }
             && IsVariable(parameter.Type, parameter.RefKind, parameter.ScopedKind)
                 ? null
-                : $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}' in this form";
+                : $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}'{(SpanTypes.HasForm(parameter.Type) ? SpanTypes.ReasonOf(parameter.Type) : " in this form")}";
 }

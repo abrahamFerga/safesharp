@@ -263,6 +263,10 @@ internal sealed class StandardLibrary
         .Where(t => t is not null && IsInterfaceForThreads(t))
         .SelectMany(t => t!.GetMembers().OfType<IMethodSymbol>());
 
+    /// <summary>What the library has for a member of a span, see ADR-0050.</summary>
+    public static IMethodSymbol FindSpanMember(string name, ITypeSymbol element) =>
+        ProgramSymbols.Construct(Instance.Types.Single(t => t.Name == "SpanMembers").GetMembers(name).OfType<IMethodSymbol>().Single(), [element]);
+
     /// <summary>The method that hashes a <c>string?</c>.</summary>
     public static IMethodSymbol TextHash => Instance.Types.Single(t => t.Name == "TextHash").GetMembers("Of").OfType<IMethodSymbol>().Single();
 

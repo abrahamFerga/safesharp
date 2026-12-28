@@ -93,6 +93,12 @@ internal sealed partial class MethodLowerer
     {
         var symbol = declarator.Symbol;
         var value = declarator.Initializer?.Value;
+        if (SpanTypes.HasForm(symbol.Type))
+        {
+            LowerSpanDeclarator(symbol, value);
+            return;
+        }
+
         var type = TypeOf(symbol, value);
         bool isLent = _effects.IsLentLocal(symbol);
         if (symbol.IsUsing && isLent)
@@ -184,6 +190,10 @@ internal sealed partial class MethodLowerer
             var values = SubsetTypes.InstanceFields(_method.ContainingType.OriginalDefinition).Select(f => Read(new Place(fields[f]), _locals[fields[f].Index].Type));
             var created = new MirRvalue.Construct(ReturnType.Class, [.. values]);
             Assign(new Place(LocalId.Return), created, statement is null ? _sink.ToSpan(_method.OriginalDefinition.Locations[0]) : SpanOf(statement));
+        }
+        else if (statement?.ReturnedValue is { } span && ReturnType.IsSpan)
+        {
+            LowerSpanReturn(span);
         }
         else if (statement?.ReturnedValue is { } place && ReturnType.IsReference)
         {
@@ -309,6 +319,12 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void LowerForEach(IForEachLoopOperation loop)
     {
+        if (SpanTypes.HasForm(loop.Collection.Type))
+        {
+            LowerForEachOfSpan(loop);
+            return;
+        }
+
         var (collection, variables, members) = LoopSource.Of(loop, _arguments.Apply);
         var type = TypeOf(collection);
         var span = SpanOf(collection);

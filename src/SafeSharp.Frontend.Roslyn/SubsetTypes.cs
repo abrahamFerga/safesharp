@@ -138,6 +138,11 @@ internal static class SubsetTypes
     /// <summary>What to add to a message about a type that is not supported because of a moved struct or union in it, or nothing.</summary>
     public static string ReasonOf(ITypeSymbol? type)
     {
+        if (SpanTypes.HasForm(type))
+        {
+            return SpanTypes.ReasonOf(type!);
+        }
+
         var pending = new Stack<ITypeSymbol?>([type]);
         for (int i = 0; i < ProgramSymbols.MaxTypeSize && pending.TryPop(out var next); i++)
         {

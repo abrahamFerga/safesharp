@@ -1258,7 +1258,7 @@ public static class MirVerifier
                 MirRvalue.Repeat repeat => ReadAll([repeat.Character, repeat.Count]),
                 MirRvalue.LengthOf length => Read(length.Place),
                 MirRvalue.Borrow borrow => Read(borrow.Place),
-                MirRvalue.BorrowRange range => Read(range.Source).Concat(ReadAll(range.Bounds)),
+                MirRvalue.BorrowRange range => ReadAll(range.Bounds).Concat(Read(range.Source)),
                 MirRvalue.Hold hold => Read(hold.Place),
                 MirRvalue.Take take => Read(take.Place),
                 MirRvalue.IsNull test => Read(test.Place),

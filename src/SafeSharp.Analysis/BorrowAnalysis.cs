@@ -39,9 +39,37 @@ public static class BorrowAnalysis
     private sealed record Loan(Place Place, bool IsShared, LocalId Holder, LocalId Origin, SourceSpan? Span = null, MirRvalue.Hold? Hold = null)
         : IComparable<Loan>
     {
-        public int CompareTo(Loan? other) => other is null
-            ? 1
-            : (Place.Root.Index, IsShared, Holder.Index, Origin.Index).CompareTo((other.Place.Root.Index, other.IsShared, other.Holder.Index, other.Origin.Index));
+        /// <summary>
+        /// Several statements can bind a span, so its loans can differ only in their places or in where they start, see ADR-0050.
+        /// </summary>
+        public int CompareTo(Loan? other)
+        {
+            if (other is null)
+            {
+                return 1;
+            }
+
+            int order = (Place.Root.Index, IsShared, Holder.Index, Origin.Index, Place.Path.Length)
+                .CompareTo((other.Place.Root.Index, other.IsShared, other.Holder.Index, other.Origin.Index, other.Place.Path.Length));
+            for (int i = 0; order == 0 && i < Place.Path.Length; i++)
+            {
+                order = OrderOf(Place.Path[i]).CompareTo(OrderOf(other.Place.Path[i]));
+            }
+
+            return order != 0 ? order : PositionOf(Span).CompareTo(PositionOf(other.Span));
+        }
+
+        private static (int, int) OrderOf(MirProjection projection) => projection switch
+        {
+            MirProjection.Referent => (0, 0),
+            MirProjection.Field field => (1, field.Id.Index),
+            MirProjection.Index index => (2, index.Local.Index),
+            MirProjection.NonNull => (3, 0),
+            _ => throw new InvalidOperationException($"Unknown projection {projection}."),
+        };
+
+        private static (int, int, int, int) PositionOf(SourceSpan? span) =>
+            span is null ? default : (span.StartLine, span.StartColumn, span.EndLine, span.EndColumn);
 
         /// <summary>
         /// Whether the two places can share memory. Different fields of the same object cannot, whatever comes after them.
@@ -156,6 +184,7 @@ public static class BorrowAnalysis
                     case MirStatement.WriteLineEnd:
                         break;
                     case MirStatement.StorageDead dead:
+                        CheckEnd(dead.Local);
                         EndLoans(dead.Local);
                         break;
                     case MirStatement.Close close:
@@ -448,6 +477,29 @@ public static class BorrowAnalysis
                 }
 
                 return;
+            }
+        }
+
+        /// <summary>
+        /// A variable that is assigned a span can live longer than what the span refers to, see ADR-0050. This reports the loan, because
+        /// the end of a block has no operation in C#. <see cref="CheckEscape"/> reports a returned one.
+        /// </summary>
+        private void CheckEnd(LocalId ended)
+        {
+            var local = _method.Locals[ended.Index];
+            var whole = new Place(ended);
+            if (!_isReporting || local.Type.IsLoan || _active.FirstOrDefault(l => l.Holder != LocalId.Return && l.Overlaps(whole)) is not { } loan)
+            {
+                return;
+            }
+
+            string kind = local.Type.IsText ? "string" : local.Type.Kind == MirTypeKind.Array ? "array" : "object";
+            string message = local.Name is { } name
+                ? $"'{name}' is freed at the end of its block, but the loan that starts here {Reason(loan.Holder)}; declare '{name}' outside of the block"
+                : $"the new {kind} is freed at the end of the block, but the loan that starts here {Reason(loan.Holder)}; put it into a variable outside of the block";
+            if (!_diagnostics.Any(d => d.Code == DiagnosticCodes.EscapingReference && d.Method == _method.Id && d.Span == loan.Span))
+            {
+                _diagnostics.Add(new CompilerDiagnostic(DiagnosticCodes.EscapingReference, DiagnosticSeverity.Error, message, loan.Span) { Method = _method.Id });
             }
         }
 

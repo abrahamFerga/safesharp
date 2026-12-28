@@ -104,6 +104,11 @@ internal sealed partial class MethodLowerer
             return Constant(constant, TypeOf(operation));
         }
 
+        if (TryLowerSpanOperation(operation, out var ofSpan))
+        {
+            return ofSpan;
+        }
+
         switch (operation)
         {
             case var _ when NullTest.IsNull(operation):
@@ -516,6 +521,7 @@ internal sealed partial class MethodLowerer
         var target = LowerPlace(assignment.Target);
         RequireWritable(target, assignment.Target);
         Check(LoadedBeforeValue(target), assignment.Target);
+        CheckBeforeValue(assignment.Target, target, assignment.Value);
         Guard(target, assignment.Target, isItself: false, assignment.Value);
         var value = LowerValue(assignment.Value, type);
         EndGuards(mark);
@@ -565,7 +571,7 @@ internal sealed partial class MethodLowerer
         var arguments = new MirOperand[operands.Length];
         for (int i = 0; i < operands.Length; i++)
         {
-            arguments[i] = LowerValue(operands[i], _symbols.ToMirType(method.Parameters[i].Type));
+            arguments[i] = LowerArgument(operands[i], _symbols.ToMirType(method.Parameters[i].Type));
         }
 
         return Call(operation, method, [.. arguments])!;
@@ -594,7 +600,7 @@ internal sealed partial class MethodLowerer
             return Modify(assignment, assignment.Target, assignment.Value, old =>
             {
                 var left = Convert(old, type, _symbols.ToMirType(@operator.Parameters[0].Type));
-                var right = LowerValue(assignment.Value, _symbols.ToMirType(@operator.Parameters[1].Type));
+                var right = LowerArgument(assignment.Value, _symbols.ToMirType(@operator.Parameters[1].Type));
                 var result = Call(assignment, @operator, [left, right])!;
                 return Convert(result, _symbols.ToMirType(@operator.ReturnType), type);
 

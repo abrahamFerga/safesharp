@@ -153,6 +153,11 @@ internal sealed partial class MethodEffects
         var current = lent;
         while (true)
         {
+            if (current.Parent is { } user && SpanTypes.FindBorrow(user) is { IsExclusive: var isExclusiveSpan } shown && shown.Source == current)
+            {
+                return isExclusiveSpan;
+            }
+
             while (LoopOver(current) is null && current.Parent is IConversionOperation { IsImplicit: true } or IParenthesizedOperation)
             {
                 current = current.Parent;
@@ -171,7 +176,7 @@ internal sealed partial class MethodEffects
                 case IPropertyReferenceOperation { Property: var property } part
                     when part.Instance == current && FieldOf(property) is not null:
                     var place = current.Parent;
-                    if ((place.Parent is { } user && Changed(user) == place)
+                    if ((place.Parent is { } changing && Changed(changing) == place)
                         || (place.Parent is IReturnOperation && _method.RefKind == RefKind.Ref)
                         || IsMoved(place))
                     {

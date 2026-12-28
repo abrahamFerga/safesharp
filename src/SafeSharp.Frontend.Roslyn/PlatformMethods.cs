@@ -89,7 +89,7 @@ internal static class PlatformMethods
     private static PlatformMethod? FindOfString(IMethodSymbol method)
     {
         SpecialType[] types = [.. method.Parameters.Select(p => p.RefKind != RefKind.None ? SpecialType.None
-            : p.Type is IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Char } ? SpecialType.System_Array
+            : p.Type is IArrayTypeSymbol { IsSZArray: true, ElementType.SpecialType: SpecialType.System_Char } || (SpanTypes.HasForm(p.Type) && SpanTypes.ElementOf(p.Type).SpecialType == SpecialType.System_Char) ? SpecialType.System_Array
             : p.Type.SpecialType)];
         return (method.MethodKind, method.Name, method.IsStatic, types) switch
         {

@@ -244,6 +244,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         (operation is IFieldReferenceOperation or IPropertyReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation && IsOwner(operation.Type)
             || IsPlaceOfMovedStruct(operation))
         && !IsLentContext(operation)
+        && !IsShownBySpan(operation)
         && operation.Parent switch
         {
             IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
@@ -252,7 +253,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IArgumentOperation { Parameter.RefKind: not RefKind.None } or IDeclarationExpressionOperation => false,
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
             ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,
-            IConditionalOperation conditional => !IsDiscarded(conditional),
+            IConditionalOperation conditional => !IsDiscarded(conditional) && !SpanTypes.IsConditionalSource(conditional),
             IForEachLoopOperation => false,
             ITupleOperation => false, // The variables of a loop over a dictionary, which borrow.
             IConversionOperation { Parent: IForEachLoopOperation } => false,
@@ -261,6 +262,9 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IReturnOperation => _method.RefKind == RefKind.None, // A reference to the place, which stays as it is.
             _ => true,
         };
+
+    /// <summary>Whether a span is made of an array, which stays where it is, see ADR-0050.</summary>
+    private static bool IsShownBySpan(IOperation array) => array.Parent is { } user && SpanTypes.FindBorrow(user)?.Source == array;
 
     /// <summary>Also <c>this</c>, which is a place in a method of a struct. A property with a body gives a new value.</summary>
     private bool IsPlaceOfMovedStruct(IOperation operation) =>
@@ -282,6 +286,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>The place that an operation writes or borrows exclusively.</summary>
     private IOperation? Changed(IOperation operation) => operation switch
     {
+        var _ when SpanTypes.FindBorrow(operation) is { IsExclusive: true, Source: var shown } => shown,
         ISimpleAssignmentOperation { IsRef: true } => null, // Only lets a reference refer to a part of what it refers to now.
         ISimpleAssignmentOperation { Target: ILocalReferenceOperation { Local: var local } } when IsLentLocal(local) => null, // The same.
         IAssignmentOperation assignment => assignment.Target, // Simple and compound.

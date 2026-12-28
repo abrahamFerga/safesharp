@@ -175,7 +175,7 @@ public static class ReferenceLiveness
         private (IEnumerable<LocalId> Bound, IEnumerable<LocalId> Used, IEnumerable<LocalId> Moved) Effects(MirStatement statement) => statement switch
         {
             MirStatement.Assign { Destination: { IsLocal: true, Root: var bound } } assign when IsTracked(bound) => ([bound], Used(MirFacts.PlacesOf(assign.Value)), []),
-            MirStatement.Split split => ([split.First, split.Second], Used(MirFacts.PlacesOf(split)), []),
+            MirStatement.Split split => (new[] { split.First, split.Second }.Where(IsTracked), Used(MirFacts.PlacesOf(split)), []),
             MirStatement.StorageDead { Local: var ended } => ([], _held.TryGetValue(ended, out var reference) ? [reference] : [], []),
             _ => ([], Used(MirFacts.PlacesOf(statement)), []),
         };

@@ -28,7 +28,7 @@ A local with a span can be bound by several statements, because `s = s.Slice(1)`
 Values, structs of values and strings. Objects are not supported yet: whether an element is lent or taken is inferred from array types (ADR-0026), and spans would need the same rules again.
 
 ### 5. `stackalloc`
-The size must be a constant of at most 16,384 elements. The memory comes from the heap and is freed at the end of the block. .NET ends the process if the stack is too small, which no program can handle, so the size must be known. The same holds for `new T[n]` and collection expressions with values that are not constant, if they are converted to a span at once: a temporary owns the array until the end of the block.
+The size must be a constant of at most 16,384 elements. The memory comes from the heap and is freed at the end of the block. .NET ends the process if the stack is too small, which no program can handle, so the size must be known. The same holds for `new T[n]` and collection expressions with values that are not constant, if they are converted to a span at once: a temporary owns the array until the end of the block. If the span is used after that, it is an error (SS203). A conditional expression of which only one way creates an array creates an empty one on the other way, because no code decides at run time what to free.
 
 ### 6. Constants
 `"text"u8`, a constant string, and `[1, 2, 3]` or `new int[] { 1, 2, 3 }` with only constants are data of the program if a `ReadOnlySpan` gets them. A method can return them. Static properties without a set accessor are supported if their type is a span, for `static ReadOnlySpan<int> Table => [1, 2, 3];`.
@@ -38,6 +38,8 @@ The size must be a constant of at most 16,384 elements. The memory comes from th
 - Copying between overlapping parts of one array is an aliasing error. .NET copies as if through a buffer.
 - The target of `span[i] = value` is checked before the value is evaluated, as in .NET. For arrays C# does it after.
 - A method that gets a `string` or an array by value cannot return a span of it, because it owns its parameter. It needs `in`.
+
+A loan is kept for every statement that binds a span, with its place, because the statements can lead to different fields of one object.
 
 ## Alternatives
 - **A struct with an array and two numbers:** the array would have a second owner, and a constant or a string has no array.

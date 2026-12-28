@@ -6,11 +6,12 @@ Every member of .NET and of `SafeSharp.Core` that a program can use. Anything el
 
 ## `System`
 - **`Console`**: `Write(x)` and `WriteLine(x)` for strings, `char`, `bool` and integers; `WriteLine()`, `Read()`, `ReadLine()`. No `float` or `double`.
-- **`string`**: `s[i]`, `Length`, `+`, `==`, `!=`, `Equals`, `Substring`, `ToString`; `string.Concat` with two to four strings, `string.IsNullOrEmpty`, `string.Empty`; `new string(c, count)`, `new string(array)`, `new string(array, start, length)`; `foreach`; interpolation without alignment or format.
+- **`string`**: `s[i]`, `Length`, `+`, `==`, `!=`, `Equals`, `Substring`, `ToString`; `string.Concat` with two to four strings, `string.IsNullOrEmpty`, `string.Empty`; `new string(c, count)`, `new string(array)`, `new string(array, start, length)`, `new string(span)`; `foreach`; interpolation without alignment or format.
 - **`ToString()`** of integers, `char` and `bool`.
 - **`Math`**: `Abs`, `Min`, `Max`, `Clamp`, `Sign` for numbers; `Sqrt`, `Truncate`, `Floor`, `Ceiling`, `Round` with one `double`.
 - **`Environment.NewLine`**, and the constants of .NET, such as `int.MaxValue`, `double.NaN` and `Math.PI`.
 - **Arrays**: `a[i]`, `Length`, `foreach`, initializers. No method of `System.Array`.
+- **`Span<T>` and `ReadOnlySpan<T>`** of values and strings: from an array, a string or a `Span` by assigning or passing it, with `AsSpan()`, `AsSpan(start)`, `AsSpan(start, length)`, or with `new` and the same arguments; `s[i]`, `Length`, `IsEmpty`, `Empty`, `Slice(start)`, `Slice(start, length)`, `foreach`, `CopyTo`, `TryCopyTo`, `SequenceEqual`, `IndexOf(value)`, `Contains(value)`; `ToArray()` and, for `Span`, `Clear()` for values and `string?`; `Fill(value)` for `Span`; `ToString()` for spans of `char`. `stackalloc`, `[1, 2]` and `"text"u8` make spans, see [the specification](01-language-spec.md#spans).
 
 ## `System.Collections.Generic`
 All have a constructor without arguments and one with a capacity, `Count`, `Clear()` and `foreach`. `List`, `HashSet` and `Dictionary` can have an initializer, such as `new List<string> { "a" }` or `new Dictionary<int, int> { [1] = 2 }`.
@@ -33,10 +34,11 @@ From `SafeSharp.Core`; see the [README](../README.md#your-first-program) for how
 - **`Option<T>`** with the cases `Some<T>` (`Value`) and `None`: `IsSome`, `IsNone`, `Unwrap()`.
 - **`FileReader`**: `Open(path, out error)`, `Read(ref buffer, start, count, out error)`. **`FileWriter`**: `Create(path, out error)`, `Write(in buffer, start, count, out error)`. `Read` returns the number of bytes, 0 at the end or after an error. `Write` returns whether all bytes were written. `Open`, `Create` and `Accept` return `null` after an error. Only `using` closes them.
 - **`Listener`**: `Open(port, timeout, out error)`, `Port`, `Accept(out error)`. **`Connection`**: `Read` and `Write`, as for files. Only on 127.0.0.1.
+- **`Spans`**: `Split(span, position, out var first, out var second)` gives two spans that can be changed at the same time.
 - **`IoError`**: `None`, `NotFound`, `AccessDenied`, `AlreadyInUse`, `TimedOut`, `Disconnected`, `Other`.
 - **`Threads`**: `Run(count, in work, in shared)`, where `work` is a class or struct with `IWork<TShared>`: `void Run(int thread, in TShared shared)`.
 - **`Locked<T>`**: `new Locked<T>(value)`. `Change(ref change)` with an `IChange<T>`: `void Change(ref T value)`. `WaitFor(ref attempt)` with an `IAttempt<T>`: `bool CanChange(in T value)` and `void Change(ref T value)`.
 
 The attribute `[Pure]` of `System.Diagnostics.Contracts` marks a method of an interface that changes nothing. It belongs only on the interface, not on the method that implements it.
 
-The reasons and details are in the decisions: [text and console](decisions/ADR-0011-text-and-console.md), [library](decisions/ADR-0023-library.md), [dictionaries](decisions/ADR-0024-dictionaries-and-sets.md), [strings](decisions/ADR-0027-runtime-strings.md), [errors](decisions/ADR-0028-error-handling.md), [strings in collections](decisions/ADR-0033-collections-of-strings.md), [files](decisions/ADR-0036-resources-and-files.md), [sockets](decisions/ADR-0037-sockets.md), [threads](decisions/ADR-0038-threads.md).
+The reasons and details are in the decisions: [text and console](decisions/ADR-0011-text-and-console.md), [library](decisions/ADR-0023-library.md), [dictionaries](decisions/ADR-0024-dictionaries-and-sets.md), [strings](decisions/ADR-0027-runtime-strings.md), [errors](decisions/ADR-0028-error-handling.md), [strings in collections](decisions/ADR-0033-collections-of-strings.md), [files](decisions/ADR-0036-resources-and-files.md), [sockets](decisions/ADR-0037-sockets.md), [threads](decisions/ADR-0038-threads.md), [spans](decisions/ADR-0050-spans.md).

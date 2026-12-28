@@ -92,6 +92,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.ArrayCreationExpression,
         SyntaxKind.ImplicitArrayCreationExpression,
         SyntaxKind.ArrayInitializerExpression,
+        SyntaxKind.StackAllocArrayCreationExpression, // Only for a span, as the three after it, see ADR-0050.
+        SyntaxKind.ImplicitStackAllocArrayCreationExpression,
+        SyntaxKind.CollectionExpression,
+        SyntaxKind.ExpressionElement,
+        SyntaxKind.Utf8StringLiteralExpression,
         SyntaxKind.ElementAccessExpression,
         SyntaxKind.BracketedArgumentList,
         SyntaxKind.SimpleMemberAccessExpression,
@@ -180,6 +185,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.NumericLiteralToken,
         SyntaxKind.CharacterLiteralToken,
         SyntaxKind.StringLiteralToken,
+        SyntaxKind.Utf8StringLiteralToken,
         SyntaxKind.EndOfFileToken,
         SyntaxKind.OmittedArraySizeExpressionToken,
         SyntaxKind.InterpolatedStringStartToken,
@@ -204,6 +210,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.SetKeyword,
         SyntaxKind.InitKeyword,
         SyntaxKind.NewKeyword,
+        SyntaxKind.StackAllocKeyword,
         SyntaxKind.OperatorKeyword,
         SyntaxKind.ThisKeyword,
         SyntaxKind.DefaultKeyword,
@@ -559,7 +566,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     /// <summary>A property or indexer can return a reference, see ADR-0025. C# then allows only a get accessor.</summary>
     private bool VisitProperty(BasePropertyDeclarationSyntax property)
     {
-        if (!CheckModifiers("property", property.Modifiers, PropertyModifiers))
+        if (!CheckModifiers("property", property.Modifiers, property is PropertyDeclarationSyntax && SpanTypes.HasForm(model.GetTypeInfo(property.Type).Type) ? MethodModifiers : PropertyModifiers))
         {
             return false;
         }
@@ -801,7 +808,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitForEach(CommonForEachStatementSyntax loop)
     {
-        if (loop is not ForEachStatementSyntax { Type: RefTypeSyntax } && loop.AwaitKeyword.IsKind(SyntaxKind.None))
+        if ((loop is not ForEachStatementSyntax { Type: RefTypeSyntax } || SpanTypes.HasForm(model.GetTypeInfo(loop.Expression).Type)) && loop.AwaitKeyword.IsKind(SyntaxKind.None))
         {
             return true;
         }
@@ -823,6 +830,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitInvocation(InvocationExpressionSyntax invocation)
     {
+        if (SpanTypes.Find(model.GetSymbolInfo(invocation).Symbol as IMethodSymbol) is not null)
+        {
+            return true;
+        }
+
         if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary } target)
         {
             Unsupported(model.GetSymbolInfo(invocation).Symbol switch
