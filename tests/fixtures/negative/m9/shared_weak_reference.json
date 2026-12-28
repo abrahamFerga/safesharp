@@ -1,0 +1,9 @@
+{
+  "id": "shared_weak_reference",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 10,
+  "expectedReason": "when .NET frees an object, only its collector knows"
+}

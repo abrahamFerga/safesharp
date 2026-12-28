@@ -122,6 +122,7 @@ internal sealed class MirWriter
         Flag(type.IsResource);
         Flag(type.IsLock);
         Flag(type.CanBeShared);
+        Flag(type.IsShared);
         Number(type.FieldCount);
         for (int i = 0; i < type.FieldCount; i++)
         {

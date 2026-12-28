@@ -105,7 +105,8 @@ internal sealed partial class MethodEffects
 
         return value switch
         {
-            IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.TypeKind: TypeKind.Class } => Handover.Lends,
+            IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: { TypeKind: TypeKind.Class } type } =>
+                SubsetTypes.IsSharedObject(type) ? Handover.LendsShared : Handover.Lends, // Others can have the same object, see ADR-0054.
 
             // Only the struct as a whole cannot be lent, because no method lends a struct.
             IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: var type } when IsMovedStruct(type) => Handover.Lends,

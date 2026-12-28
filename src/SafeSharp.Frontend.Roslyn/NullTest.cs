@@ -41,12 +41,12 @@ internal readonly record struct NullTest(IOperation Owner, bool IsEqual)
         return false;
     }
 
-    private static bool IsTested(ITypeSymbol? type) => SubsetTypes.IsOwner(type) || SubsetTypes.IsString(type);
+    private static bool IsTested(ITypeSymbol? type) => SubsetTypes.IsOwner(type) || SubsetTypes.IsCounted(type);
 
     /// <summary>The official compiler compares references as objects, but it has an operator for strings.</summary>
     private static IOperation? Compared(IOperation operand) => SubsetTypes.IsString(operand.Type) ? operand
         : operand is IConversionOperation { IsImplicit: true, OperatorMethod: null, Type.SpecialType: SpecialType.System_Object, Operand: var owner }
-            && SubsetTypes.IsOwner(owner.Type)
+            && (SubsetTypes.IsOwner(owner.Type) || SubsetTypes.IsSharedObject(owner.Type))
                 ? owner
                 : null;
 }

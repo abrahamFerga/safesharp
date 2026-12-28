@@ -1,0 +1,10 @@
+{
+  "id": "shared_content_changed_by_method",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "nothing changes a part of a shared object"
+}

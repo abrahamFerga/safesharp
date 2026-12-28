@@ -89,7 +89,12 @@ internal sealed class Mir
     public bool IsText(int type) => KindOf(type) == TypeKind.String || (IsNullable(type) && ElementOf(type) == (int)TypeKind.String);
 
     public bool IsOwner(int type) =>
-        KindOf(type) is TypeKind.Owner or TypeKind.Array || (IsNullable(type) && ElementOf(type) != (int)TypeKind.String);
+        KindOf(type) is TypeKind.Owner or TypeKind.Array || (IsNullable(type) && !IsCounted(ElementOf(type)));
+
+    public bool IsSharedObject(int type) => KindOf(type) == TypeKind.Shared || (IsNullable(type) && KindOf(ElementOf(type)) == TypeKind.Shared);
+
+    // Whether a value is one of any number of shares: a string or a shared object.
+    public bool IsCounted(int type) => IsText(type) || IsSharedObject(type);
 
     public bool IsReference(int type) => KindOf(type) is TypeKind.SharedReference or TypeKind.ExclusiveReference;
 
@@ -145,7 +150,7 @@ internal sealed class Mir
         for (int i = 0; i < type.FieldCount; i++)
         {
             int field = Fields[type.FirstField + i].Type;
-            if (IsText(field) || (KindOf(field) == TypeKind.Struct && _structsWithText.Contains(Types[field].Class)))
+            if (IsCounted(field) || (KindOf(field) == TypeKind.Struct && _structsWithText.Contains(Types[field].Class)))
             {
                 return true;
             }
@@ -172,7 +177,7 @@ internal sealed class Mir
     public bool IsMovedStruct(int type) => KindOf(type) == TypeKind.Struct && _structsWithOwner.Contains(Types[type].Class);
 
     public bool IsShared(int type) =>
-        IsText(type) || (KindOf(type) == TypeKind.Struct && _structsWithText.Contains(Types[type].Class) && !IsMovedStruct(type));
+        IsCounted(type) || (KindOf(type) == TypeKind.Struct && _structsWithText.Contains(Types[type].Class) && !IsMovedStruct(type));
 
     public bool IsReleased(int type) => IsOwner(type) || IsShared(type) || IsMovedStruct(type);
 
@@ -303,6 +308,7 @@ internal struct ClassInfo
     public bool IsResource;
     public bool IsLock;
     public bool CanBeShared;
+    public bool IsShared;
     public int FirstField;
     public int FieldCount;
 }

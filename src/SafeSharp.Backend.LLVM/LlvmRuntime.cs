@@ -37,6 +37,8 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
     public const string CheckDivision64 = "check_division_64";
     public const string ShareText = "share_text";
     public const string ReleaseText = "release_text";
+    public const string ShareObject = "share_object";
+    public const string ReleaseObject = "release_object";
     public const string CreateText = "create_text";
     public const string CheckSlice = "check_slice";
     public const string RepeatCharacter = "repeat_character";
@@ -72,6 +74,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
 
     /// <summary>The stack of each thread that a program starts, see ADR-0038.</summary>
     internal const int WorkerStack = 16 * 1024 * 1024;
+    private const string AlreadyLocked = "already_locked";
     private const string WorkerNotStarted = "worker_not_started";
     private const string CreateWorker = "create_worker";
     private const string JoinWorker = "join_worker";
@@ -173,6 +176,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
 
         // ADR-0038: starts all threads and then waits for each. The slots stay where they are until the last one has ended.
         Message(WorkerNotStarted, "cannot start a thread"),
+        Message(AlreadyLocked, "this thread has already locked the object"),
         new(RunThreads, [Allocate, Free, CreateWorker, JoinWorker, "argument_out_of_range"], $$"""
             define internal void @safesharp_run_threads(i32 %count, ptr %function, ptr %shared) {
             entry:
@@ -406,6 +410,43 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               ret void
             }
             """),
+
+        // ADR-0054: the count is the number of places that have the object. It cannot overflow, because each of them has eight bytes.
+        // Null has no count. The last share is given up without changing the count, and its owner then frees the object.
+        new(ShareObject, [], """
+            define internal void @safesharp_share_object(ptr %object, ptr %address) {
+            entry:
+              %missing = icmp eq ptr %object, null
+              br i1 %missing, label %done, label %add
+            add:
+              %count = load i64, ptr %address
+              %more = add i64 %count, 1
+              store i64 %more, ptr %address
+              br label %done
+            done:
+              ret void
+            }
+            """),
+        new(ReleaseObject, [], """
+            define internal ptr @safesharp_release_object(ptr %object, ptr %address) {
+            entry:
+              %missing = icmp eq ptr %object, null
+              br i1 %missing, label %kept, label %check
+            check:
+              %count = load i64, ptr %address
+              %last = icmp eq i64 %count, 1
+              br i1 %last, label %free, label %store
+            store:
+              %less = sub i64 %count, 1
+              store i64 %less, ptr %address
+              br label %kept
+            free:
+              ret ptr %object
+            kept:
+              ret ptr null
+            }
+            """),
+
         // One share of a new string. Its characters are zero, and the caller stores all of them. The sum of the lengths of all
         // pieces fits in an i64, and so does the size.
         new(CreateText, [Allocate, "out_of_memory"], $$"""
@@ -1027,7 +1068,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
     ];
 
     /// <summary>
-    /// What is different in a program with threads, see ADR-0038. The count of a string is atomic. Whoever frees a string sees all
+    /// What is different in a program with threads, see ADR-0038. The count of a string or shared object is atomic. Whoever frees one sees all
     /// that the others did before they gave up their shares.
     /// </summary>
     private static readonly Function[] ThreadedFunctions =
@@ -1071,6 +1112,34 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               br label %done
             done:
               ret void
+            }
+            """),
+        new(ShareObject, [], """
+            define internal void @safesharp_share_object(ptr %object, ptr %address) {
+            entry:
+              %missing = icmp eq ptr %object, null
+              br i1 %missing, label %done, label %add
+            add:
+              %before = atomicrmw add ptr %address, i64 1 monotonic, align 8
+              br label %done
+            done:
+              ret void
+            }
+            """),
+        new(ReleaseObject, [], """
+            define internal ptr @safesharp_release_object(ptr %object, ptr %address) {
+            entry:
+              %missing = icmp eq ptr %object, null
+              br i1 %missing, label %kept, label %subtract
+            subtract:
+              %before = atomicrmw sub ptr %address, i64 1 release, align 8
+              %last = icmp eq i64 %before, 1
+              br i1 %last, label %free, label %kept
+            free:
+              fence acquire
+              ret ptr %object
+            kept:
+              ret ptr null
             }
             """),
     ];

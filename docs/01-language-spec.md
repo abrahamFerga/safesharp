@@ -169,6 +169,15 @@ Freeing a structure of any size and shape needs no stack.
 - `Listener.Open(port, timeout, out var error)` and its `Accept(out var error)` give connections of this computer, which `Read` and `Write` like files ([ADR-0037](decisions/ADR-0037-sockets.md)). `Accept`, `Read` and `Write` wait at most `timeout` milliseconds each.
 - A resource is never a field, an element, a type argument (except a `Listener` for threads), a part of a union, or a parameter without `in` or `ref` (SS100). Classes of a program cannot be resources.
 
+### Shared objects
+[ADR-0054](decisions/ADR-0054-shared-objects.md) has the rules and the reasons.
+- `new Shared<T>(value)` moves an object, collection or value into an object with any number of owners. Every copy of the `Shared<T>` is another owner. A native program frees the content with the last one.
+- `Value` lends the content for reading: it cannot be changed (SS209), moved out or stored (SS203, SS210). Share a `Locked<T>` to change the content.
+- `==` and `!=` compare which object it is. It cannot be a key or be searched in a list (SS100). `ReferenceEquals` and `WeakReference<T>` are rejected (SS206).
+- `Shared<T>?` can be null. A field of a struct, an element of an array and an `out` parameter need the `?`.
+- `T` cannot be a resource, and a `Shared<T>` cannot be a case type of a union.
+- A native program never frees a circle of shared objects. .NET does.
+
 ### Threads
 [ADR-0038](decisions/ADR-0038-threads.md) has the rules and the reasons.
 - `Threads.Run(count, in work, in shared)` calls `work.Run(thread, in shared)` on that many threads and returns when all have ended. `work` is a class or struct with `IWork<TShared>`. Its `Run` can change neither `work` nor `shared` (SS209).

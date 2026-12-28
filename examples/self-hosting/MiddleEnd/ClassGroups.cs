@@ -157,6 +157,6 @@ internal sealed class ClassGroups
             type = mir.ElementOf(type);
         }
 
-        return mir.KindOf(type) == TypeKind.Owner ? mir.Types[type].Class : -1;
+        return mir.KindOf(type) is TypeKind.Owner or TypeKind.Shared ? mir.Types[type].Class : -1;
     }
 }

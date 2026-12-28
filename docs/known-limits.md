@@ -27,7 +27,8 @@ A variable or a second method helps in most cases.
 - Changing a collection inside its own loop is always rejected; .NET throws only for some changes.
 - Each `Console.Write` is one system call, as on .NET. A program that writes much should build its text first.
 - Servers listen only on 127.0.0.1, and a program cannot connect to others ([ADR-0037](decisions/ADR-0037-sockets.md)).
-- Threads can wait for each other for ever. The rules of the compiler are designed to exclude data races and a `Change` that waits for itself, not deadlocks; the locks are trusted code ([ADR-0038](decisions/ADR-0038-threads.md)).
+- Threads can wait for each other for ever. The rules of the compiler are designed to exclude data races and a `Change` that waits for itself, not deadlocks; the locks are trusted code ([ADR-0038](decisions/ADR-0038-threads.md)). A `Change` that reaches its own lock through a `Shared<T>` ends the program on both targets ([ADR-0054](decisions/ADR-0054-shared-objects.md)).
+- **Circles of shared objects** are never freed by a native program. Only a `Shared<T>` inside a `Locked<T>` can make one. There are no weak references; use an index into a list, or take the `Shared<T>` out of its lock ([ADR-0054](decisions/ADR-0054-shared-objects.md)).
 - Results, options and other unions cannot be in structs, arrays or collections, also not with values only; a field of a class can have one, and generic code cannot have a `Result<T, E>` whose `T` can be an object ([ADR-0030](decisions/ADR-0030-kinds.md), section 9). Unions hold objects of classes and structs with objects, but no arrays, collections or other unions as such. `if (u is Good g && g.K > 3) return g.Value;` takes the union also if the second test fails: test with one pattern and take with a second one inside ([ADR-0030](decisions/ADR-0030-kinds.md), section 8).
 - Checking a `switch` over a union with 200 cases takes up to a minute. The C# compiler alone takes a third of that.
 

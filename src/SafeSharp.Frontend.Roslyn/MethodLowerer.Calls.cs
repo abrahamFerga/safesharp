@@ -121,7 +121,9 @@ internal sealed partial class MethodLowerer
         {
             Report(
                 DiagnosticCodes.SharedMutation,
-                $"'{operation.Syntax}' cannot be changed here, because '{lender.OriginalDefinition.ToDisplayString()}' only has shared access to what it lends",
+                SubsetTypes.IsSharedObject(lender.ContainingType)
+                    ? $"'{operation.Syntax}' cannot be changed or moved here, because others can have the same Shared; only read it, or share a 'Locked<T>' to change its content"
+                    : $"'{operation.Syntax}' cannot be changed here, because '{lender.OriginalDefinition.ToDisplayString()}' only has shared access to what it lends",
                 operation);
             isExclusive = false;
             isReported = true;
@@ -331,8 +333,8 @@ internal sealed partial class MethodLowerer
         {
             case IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var local } } declaration:
                 var declared = DeclaredTypeOf(declaration, local, type);
-                variable = new Place(DeclareVariable(local, declared, MirLocalKind.User, isForMethod: !declared.IsOwner));
-                if (!declared.IsOwner)
+                variable = new Place(DeclareVariable(local, declared, MirLocalKind.User, isForMethod: !StartsWithoutValue(declared)));
+                if (!StartsWithoutValue(declared))
                 {
                     // This call may not run, as in b && F(out var x), and another one or an assignment to a field can use the
                     // variable then. So it gets its first value at the start of the method, and has one until its end. C# does
@@ -398,7 +400,7 @@ internal sealed partial class MethodLowerer
                 Store(variable, InitialValue(type.Referent), SpanOf(value));
                 return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
 
-            case var _ when !type.Referent.IsOwner || value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent):
+            case var _ when !StartsWithoutValue(type.Referent) || value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent):
                 return LowerArgument(value, type);
 
             default:

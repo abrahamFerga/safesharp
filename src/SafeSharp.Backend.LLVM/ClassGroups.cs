@@ -75,7 +75,7 @@ internal sealed class ClassGroups
     {
         { IsNullable: true, Element: { } owner } => OwnedClass(owner),
         { Kind: MirTypeKind.Array, Element: { } element } => OwnedClass(element),
-        { Kind: MirTypeKind.Owner } => type.Class,
+        { Kind: MirTypeKind.Owner or MirTypeKind.Shared } => type.Class,
         _ => null,
     };
 

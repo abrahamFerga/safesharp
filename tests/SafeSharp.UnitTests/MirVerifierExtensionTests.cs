@@ -418,9 +418,9 @@ public class MirVerifierExtensionTests
         Check("share of _1, which is not live", types, Assign(2, share), Drop(2), Zero);
         Check("assignment to live owner _1", types, start, Set(1, text), Drop(1), Zero);
         Check("copies _1 of type String", types, start, Set(2, new MirOperand.Copy(first)), Drop(1), Drop(2), Zero);
-        Check("moves the string _1 into an operation that only reads it", types, start, new MirStatement.Write(Move(1)), Zero);
+        Check("moves the share _1 into an operation that only reads it", types, start, new MirStatement.Write(Move(1)), Zero);
         Check(
-            "moves the string _1 into an operation that only reads it",
+            "moves the share _1 into an operation that only reads it",
             types,
             start, Assign(3, new MirRvalue.Binary(MirBinaryOperator.Equal, Move(1), text)), Zero);
 
@@ -454,7 +454,7 @@ public class MirVerifierExtensionTests
         Join("joins nothing");
         Join("joins a value of type Double", new MirPiece.Value(new MirOperand.ConstFloating(MirType.Double, 1)));
         Join("joins a value of type Byte", new MirPiece.Value(new MirOperand.ConstInteger(MirType.Byte, 1)));
-        Join("moves the string _1 into an operation that only reads it", new MirPiece.Value(Move(1)));
+        Join("moves the share _1 into an operation that only reads it", new MirPiece.Value(Move(1)));
         Join("joins the elements of _1 of type String", new MirPiece.Elements(text));
         Join("joins the elements of _3 of type Int32", new MirPiece.Elements(number));
         Join("joins a slice of _3 of type Int32", new MirPiece.Slice(number, one, one));

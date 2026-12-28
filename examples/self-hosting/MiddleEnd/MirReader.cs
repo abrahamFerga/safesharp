@@ -6,7 +6,7 @@ namespace SafeSharp.MiddleEnd;
 // Reads what MirFile.Write of the compiler has written (ADR-0041). The program has a meaning only if the input has not failed.
 internal sealed class MirReader
 {
-    public const string Version = "safesharp-mir 1";
+    public const string Version = "safesharp-mir 2";
     private const int MaxTypeDepth = 200;
 
     private readonly Stack<Mir> _program = new();
@@ -128,6 +128,7 @@ internal sealed class MirReader
         type.IsResource = _input.ReadBool();
         type.IsLock = _input.ReadBool();
         type.CanBeShared = _input.ReadBool();
+        type.IsShared = _input.ReadBool();
         type.FirstField = Program.Fields.Count;
         type.FieldCount = Count();
         for (int i = 0; i < type.FieldCount && !_input.HasFailed; i++)

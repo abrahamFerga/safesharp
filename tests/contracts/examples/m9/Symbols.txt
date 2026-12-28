@@ -1,0 +1,114 @@
+class Program
+
+  static int Main()
+    can replace or take out any object
+
+class Options
+
+  string Indent { get; }
+    is a field
+
+  bool HasBrackets { get; }
+    is a field
+
+  Options(string indent, bool hasBrackets)
+
+class Names
+
+  int Count { get; }
+    does not change its object
+
+  SafeSharp.Shared<Name> Get(string text)
+    changes its object
+    can replace or take out: SafeSharp.Shared<Name>?[], int[], string?[]
+
+  Names()
+    is not in the source: gives the fields their values
+
+class Name
+
+  string Text { get; }
+    is a field
+
+  Name(string text)
+
+class Formula
+
+  SafeSharp.Shared<Name>? Name { get; }
+    is a field
+
+  char Operator { get; }
+    is a field
+
+  SafeSharp.Shared<Formula>? Left { get; }
+    is a field
+
+  SafeSharp.Shared<Formula>? Right { get; }
+    is a field
+
+  Formula(SafeSharp.Shared<Name>? name, char @operator, SafeSharp.Shared<Formula>? left, SafeSharp.Shared<Formula>? right)
+
+  static SafeSharp.Shared<Formula> Of(SafeSharp.Shared<Name> name)
+
+  static SafeSharp.Shared<Formula> Of(char @operator, SafeSharp.Shared<Formula> left, SafeSharp.Shared<Formula> right)
+
+class Printer
+
+  Printer(SafeSharp.Shared<Options> options)
+
+  void Print(in SafeSharp.Shared<Formula> formula)
+    does not change its object
+
+  void Write(in SafeSharp.Shared<Formula> formula)
+    does not change its object
+
+  void WritePart(SafeSharp.Shared<Formula>? part)
+    does not change its object
+
+class Module
+
+  Module(string name, SafeSharp.Shared<Options> options, SafeSharp.Shared<SafeSharp.Locked<Journal>> changes)
+
+  static void Connect(in SafeSharp.Shared<Module> user, SafeSharp.Shared<Module> used)
+    can replace or take out any object
+
+  void Show(int depth)
+    does not change its object
+    can replace or take out any object
+
+struct Use
+
+  void Change(ref System.Collections.Generic.List<SafeSharp.Shared<Module>> uses)
+    does not change its struct
+    borrows 'uses' exclusively
+    can replace or take out: SafeSharp.Shared<Module>?[]
+
+struct ShowUses
+
+  void Change(ref System.Collections.Generic.List<SafeSharp.Shared<Module>> uses)
+    does not change its struct
+    borrows 'uses' exclusively
+    can replace or take out any object
+
+class Journal
+
+  System.Collections.Generic.List<string> Lines { get; }
+    is a field
+
+  Journal()
+    is not in the source: gives the fields their values
+
+readonly struct Note
+
+  Note(string text)
+
+  void Change(ref Journal journal)
+    does not change its struct
+    borrows 'journal' exclusively
+    can replace or take out: string?[]
+
+struct ShowJournal
+
+  void Change(ref Journal journal)
+    does not change its struct
+    borrows 'journal' exclusively

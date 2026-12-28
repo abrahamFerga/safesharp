@@ -1,0 +1,9 @@
+{
+  "id": "shared_loop_replaces_owner",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 12,
+  "expectedReason": "the loop reads a collection of which the variable can have the last share"
+}

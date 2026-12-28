@@ -154,9 +154,9 @@ internal sealed class StandardLibrary
             return $"'{method.ToDisplayString()}' for {(type.TypeArguments[^1] is ITypeParameterSymbol ? $"elements of type '{element}', which can stand for a class" : $"objects of class '{element}'")}; {reason}";
         }
 
-        if (method.Name == "ToArray" && type.TypeArguments is [var text] && SubsetTypes.IsString(text) && !SubsetTypes.CanBeNull(text))
+        if (method.Name == "ToArray" && type.TypeArguments is [var text] && SubsetTypes.IsCounted(text) && !SubsetTypes.CanBeNull(text))
         {
-            return $"'{method.ToDisplayString()}', because a new array of strings has null in every element; use the collection itself";
+            return $"'{method.ToDisplayString()}', because a new array of {(SubsetTypes.IsString(text) ? "strings" : "objects")} has null in every element; use the collection itself";
         }
 
         (bool isSupported, string needed) = (type.Name, method.Name) switch
@@ -244,6 +244,9 @@ internal sealed class StandardLibrary
 
     /// <summary>Whether the class is <c>Locked&lt;T&gt;</c> of the library.</summary>
     public static bool IsLock(ITypeSymbol type) => type.Name == "Locked" && IsDeclaredIn(type);
+
+    /// <summary>Whether the class is <c>Shared&lt;T&gt;</c> of the library, see ADR-0054.</summary>
+    public static bool IsShared(ITypeSymbol type) => type.Name == "Shared" && IsDeclaredIn(type);
 
     /// <summary>
     /// Whether an interface is one of those that the methods for threads need. Programs and the library both use those of

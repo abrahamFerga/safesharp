@@ -116,7 +116,7 @@ public static class LlvmEmitter
 
         public LlvmRuntime Runtime { get; } = new(target, hasThreads: program.Methods.Any(m => m.Trusted is MirParallelCall));
 
-        /// <summary>The position of what the lock of an object needs, after its fields.</summary>
+        /// <summary>The position of what the lock of an object needs, or of the number of its shares, after its fields.</summary>
         public int LockIndex(MirClass type) => type.Fields.Length + (_groups.IsRecursive(type) ? 1 : 0);
 
         public StringBuilder Functions { get; } = new();
@@ -135,7 +135,7 @@ public static class LlvmEmitter
             MirTypeKind.Nullable => TypeName(type.Element!), // Null is an address of zero.
             MirTypeKind.Struct => ClassName(ClassOf(type)),
             MirTypeKind.SharedReference when IsLentText(type) => LlvmRuntime.StringType,
-            MirTypeKind.Owner or MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference or MirTypeKind.Hold => "ptr",
+            MirTypeKind.Owner or MirTypeKind.Shared or MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference or MirTypeKind.Hold => "ptr",
             _ when type.IsInteger => $"i{type.Bits}",
             _ => throw new InvalidOperationException($"Unknown type {type}."),
         };
@@ -166,13 +166,18 @@ public static class LlvmEmitter
                 fields = fields.Append(LlvmRuntime.LockType(target));
             }
 
+            if (type.IsShared)
+            {
+                fields = fields.Append("i64"); // The number of shares.
+            }
+
             return type.Fields.IsEmpty ? ["i8"] : fields; // Objects without fields still need an allocation of their own.
         }
 
         /// <summary>The address of element 1 of an array at null is the size, including padding.</summary>
         public string SizeOf(MirType type)
         {
-            string name = type.Kind == MirTypeKind.Owner ? ClassName(ClassOf(type)) : StorageTypeName(type);
+            string name = type.Kind is MirTypeKind.Owner or MirTypeKind.Shared ? ClassName(ClassOf(type)) : StorageTypeName(type);
             return $"ptrtoint (ptr getelementptr ({name}, ptr null, i32 1) to i64)";
         }
 
@@ -267,7 +272,7 @@ public static class LlvmEmitter
             Functions.Append("  ret void\n}\n");
         }
 
-        /// <summary>Counts another share of a string, or of every string in a struct.</summary>
+        /// <summary>Counts another share of a string or shared object, or of each of them in a struct.</summary>
         public void EmitShare(MirType type, string value)
         {
             if (!_shares.IsShared(type))
@@ -275,9 +280,36 @@ public static class LlvmEmitter
                 throw new InvalidOperationException($"{type} cannot be shared."); // It would get a second owner.
             }
 
+            if (type.IsSharedObject)
+            {
+                EmitCountAddress(ClassOf(type.IsNullable ? type.Element! : type), value, $"{value}.count");
+                Functions.Append($"  call void {Runtime.Use(LlvmRuntime.ShareObject)}(ptr {value}, ptr {value}.count)\n");
+                return;
+            }
+
             Functions.Append(type.Kind == MirTypeKind.Struct
                 ? $"  call void {ShareFunction(ClassOf(type))}({TypeName(type)} {value})\n"
                 : $"  call void {Runtime.Use(LlvmRuntime.ShareText)}({LlvmRuntime.StringType} {value})\n");
+        }
+
+        /// <summary>The address of the number of shares of an object. Null has none, so the address of its number is wrong but not used.</summary>
+        private void EmitCountAddress(MirClass type, string value, string register) =>
+            Functions.Append($"  {register} = getelementptr {ClassName(type)}, ptr {value}, i32 0, i32 {LockIndex(type)}\n");
+
+        /// <summary>
+        /// Gives up a share of an object of a shared class, see ADR-0054. The result is the object if this was the last share, which the
+        /// caller then frees, and otherwise null. For an object of another class, it is the object.
+        /// </summary>
+        private string EmitRelease(MirClass type, string value, string register)
+        {
+            if (!type.IsShared)
+            {
+                return value;
+            }
+
+            EmitCountAddress(type, value, $"{register}.count");
+            Functions.Append($"  {register} = call ptr {Runtime.Use(LlvmRuntime.ReleaseObject)}(ptr {value}, ptr {register}.count)\n");
+            return register;
         }
 
         private void EmitDropFunction(MirClass type)
@@ -287,10 +319,9 @@ public static class LlvmEmitter
                 return;
             }
 
+            Functions.Append($"\ndefine internal void {DropFunction(type)}(ptr {(type.IsShared ? "%share" : "%object")}) {{\nentry:\n");
+            EmitRelease(type, "%share", "%object");
             Functions.Append($$"""
-
-                define internal void {{DropFunction(type)}}(ptr %object) {
-                entry:
                   %missing = icmp eq ptr %object, null
                   br i1 %missing, label %done, label %free
                 free:
@@ -334,7 +365,9 @@ public static class LlvmEmitter
 
             for (int i = 0; i < group.Length; i++)
             {
-                Functions.Append($"  %pending{i} = {(hasStructs ? $"getelementptr ptr, ptr %pending, i32 {i}" : "alloca ptr")}\n  store ptr %object{i}, ptr %pending{i}\n");
+                Functions.Append($"  %pending{i} = {(hasStructs ? $"getelementptr ptr, ptr %pending, i32 {i}" : "alloca ptr")}\n");
+                string last = EmitRelease(group[i], $"%object{i}", $"%last{i}");
+                Functions.Append($"  store ptr {last}, ptr %pending{i}\n");
             }
 
             Functions.Append("  br label %next0\n");
@@ -419,6 +452,7 @@ public static class LlvmEmitter
                     continue;
                 }
 
+                owner = EmitRelease(group[member], owner, $"%last{id}");
                 Functions.Append($$"""
                       %missing{{id}} = icmp eq ptr {{owner}}, null
                       br i1 %missing{{id}}, label %added{{id}}, label %add{{id}}
@@ -466,6 +500,10 @@ public static class LlvmEmitter
             {
                 Functions.Append($"  {address} = extractvalue {LlvmRuntime.ArrayType} %item{id}, 0\n");
             }
+            else
+            {
+                address = EmitRelease(type, address, $"%last{id}");
+            }
 
             Functions.Append($$"""
                   %missing{{id}} = icmp eq ptr {{address}}, null
@@ -481,9 +519,9 @@ public static class LlvmEmitter
             {
                 Functions.Append($$"""
                       %first{{id}} = load ptr, ptr {{list}}
-                      %link{{id}} = getelementptr {{ClassName(type)}}, ptr %item{{id}}, i32 0, i32 {{type.Fields.Length}}
+                      %link{{id}} = getelementptr {{ClassName(type)}}, ptr {{address}}, i32 0, i32 {{type.Fields.Length}}
                       store ptr %first{{id}}, ptr %link{{id}}
-                      store ptr %item{{id}}, ptr {{list}}
+                      store ptr {{address}}, ptr {{list}}
 
                     """.ReplaceLineEndings("\n"));
             }
@@ -591,7 +629,7 @@ public static class LlvmEmitter
                 owner = register;
             }
 
-            if (type.Kind == MirTypeKind.Owner && OwnsMore(ClassOf(type)))
+            if (type.Kind is MirTypeKind.Owner or MirTypeKind.Shared && OwnsMore(ClassOf(type)))
             {
                 var dropped = ClassOf(type);
                 ImmutableArray<MirClass> group = _groups.IsRecursive(dropped) ? _groups.GroupOf(dropped) : [dropped];
@@ -652,7 +690,7 @@ public static class LlvmEmitter
                 : $"  %result = call i32 {Symbol(entryPoint)}()\n  store i32 %result, ptr %status\n  ret ptr null\n}}\n");
         }
 
-        private bool OwnsMore(MirClass type) => type.Fields.Any(f => _shares.IsReleased(f.Type));
+        private bool OwnsMore(MirClass type) => type.IsShared || type.Fields.Any(f => _shares.IsReleased(f.Type));
 
         /// <summary>No method name contains a space before its first '('.</summary>
         private static string DropFunction(MirClass type) => "@" + Quote($"drop {type.Name}");
@@ -665,7 +703,7 @@ public static class LlvmEmitter
 
         private string NameOf(MirType type) => type.Kind switch
         {
-            MirTypeKind.Owner or MirTypeKind.Struct => ClassOf(type).Name,
+            MirTypeKind.Owner or MirTypeKind.Shared or MirTypeKind.Struct => ClassOf(type).Name,
             MirTypeKind.Nullable => $"{NameOf(type.Element!)}?",
             MirTypeKind.Array => $"{NameOf(type.Element!)}[]",
             MirTypeKind.String => "a string", // Not the name of a class.
@@ -876,7 +914,7 @@ public static class LlvmEmitter
                         break;
 
                     case MirProjection.Field field:
-                        string container = type.Kind == MirTypeKind.Owner ? Compute($"load ptr, ptr {address}") : address;
+                        string container = type.Kind is MirTypeKind.Owner or MirTypeKind.Shared ? Compute($"load ptr, ptr {address}") : address;
                         address = Compute($"getelementptr {ClassName(module.ClassOf(type))}, ptr {container}, i32 0, i32 {field.Id.Index}");
                         break;
 
@@ -1279,7 +1317,7 @@ public static class LlvmEmitter
             string[] values = [.. construct.Fields.Select(Load)];
             string result = type.IsStruct
                 ? "zeroinitializer"
-                : CallRuntime("ptr", LlvmRuntime.Allocate, $"i64 {module.SizeOf(MirType.Owner(type.Id))}");
+                : CallRuntime("ptr", LlvmRuntime.Allocate, $"i64 {module.SizeOf(type.Type)}");
             for (int i = 0; i < values.Length; i++)
             {
                 var field = type.Fields[i].Type;
@@ -1293,6 +1331,12 @@ public static class LlvmEmitter
                     string address = Compute($"getelementptr {ClassName(type)}, ptr {result}, i32 0, i32 {i}");
                     Store(field, address, values[i]);
                 }
+            }
+
+            if (type.IsShared)
+            {
+                string count = Compute($"getelementptr {ClassName(type)}, ptr {result}, i32 0, i32 {module.LockIndex(type)}");
+                _text.Append($"  store i64 1, ptr {count}\n");
             }
 
             return result;
@@ -1342,6 +1386,11 @@ public static class LlvmEmitter
             {
                 string equal = CallRuntime("i1", LlvmRuntime.AreEqual, $"{name} {left}, {name} {right}");
                 return @operator == MirBinaryOperator.Equal ? equal : Compute($"xor i1 {equal}, true");
+            }
+
+            if (type.IsSharedObject)
+            {
+                return Compute($"icmp {(@operator == MirBinaryOperator.Equal ? "eq" : "ne")} ptr {left}, {right}"); // The same object, as in C#.
             }
 
             if (type.IsFloating)

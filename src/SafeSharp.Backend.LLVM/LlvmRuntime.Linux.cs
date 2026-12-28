@@ -33,11 +33,12 @@ internal sealed partial class LlvmRuntime
     private const string CThreads = "c_threads";
     private const string CMutexLock = "c_mutex_lock";
     private const string CMutexUnlock = "c_mutex_unlock";
+    private const string CThisThread = "c_this_thread";
     private const string CConditionWait = "c_condition_wait";
     private const string CConditionBroadcast = "c_condition_broadcast";
 
-    /// <summary><c>pthread_mutex_t</c> and <c>pthread_cond_t</c>.</summary>
-    internal const string LinuxLock = "{ [5 x i64], [6 x i64] }";
+    /// <summary><c>pthread_mutex_t</c>, <c>pthread_cond_t</c> and the <c>pthread_t</c> of the thread that has the lock, or zero (ADR-0054).</summary>
+    internal const string LinuxLock = "{ [5 x i64], [6 x i64], i64 }";
     private const string CSetOption = "c_set_option";
     private const string CBind = "c_bind";
     private const string CListen = "c_listen";
@@ -547,16 +548,30 @@ internal sealed partial class LlvmRuntime
               ret void
             }
             """),
-        new(EnterLock, [LockHandle], """
+        // Another thread can only write its own identifier or zero, so what this thread reads tells whether it has the lock itself.
+        new(CThisThread, [], "declare i64 @pthread_self()"),
+        new(EnterLock, [LockHandle, CThisThread, AlreadyLocked], $$"""
             define internal void @safesharp_enter_lock(ptr %lock) {
             entry:
+              %address = getelementptr {{LinuxLock}}, ptr %lock, i32 0, i32 2
+              %thread = call i64 @pthread_self()
+              %owner = load atomic i64, ptr %address monotonic, align 8
+              %again = icmp eq i64 %owner, %thread
+              br i1 %again, label %failed, label %enter
+            failed:
+              call void @safesharp_fail_{{AlreadyLocked}}()
+              br label %failed
+            enter:
               call void @safesharp_lock_handle(ptr %lock)
+              store atomic i64 %thread, ptr %address monotonic, align 8
               ret void
             }
             """),
         new(LeaveLock, [UnlockHandle, CConditionBroadcast], $$"""
             define internal void @safesharp_leave_lock(ptr %lock) {
             entry:
+              %address = getelementptr {{LinuxLock}}, ptr %lock, i32 0, i32 2
+              store atomic i64 0, ptr %address monotonic, align 8
               %condition = getelementptr {{LinuxLock}}, ptr %lock, i32 0, i32 1
               %ignored = call i32 @pthread_cond_broadcast(ptr %condition)
               call void @safesharp_unlock_handle(ptr %lock)
@@ -566,8 +581,12 @@ internal sealed partial class LlvmRuntime
         new(WaitForChange, [CConditionWait], $$"""
             define internal void @safesharp_wait_for_change(ptr %lock) {
             entry:
+              %address = getelementptr {{LinuxLock}}, ptr %lock, i32 0, i32 2
+              %thread = load atomic i64, ptr %address monotonic, align 8
+              store atomic i64 0, ptr %address monotonic, align 8
               %condition = getelementptr {{LinuxLock}}, ptr %lock, i32 0, i32 1
               %ignored = call i32 @pthread_cond_wait(ptr %condition, ptr %lock)
+              store atomic i64 %thread, ptr %address monotonic, align 8
               ret void
             }
             """),

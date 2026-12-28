@@ -1,0 +1,9 @@
+{
+  "id": "shared_array_without_question_mark",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 9,
+  "expectedReason": "the elements of a new array are null"
+}

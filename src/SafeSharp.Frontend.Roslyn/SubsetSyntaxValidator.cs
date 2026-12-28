@@ -628,7 +628,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     private bool VisitNullableType(NullableTypeSyntax type)
     {
         var symbol = model.GetTypeInfo(type).Type;
-        if (SubsetTypes.IsOwner(symbol) || SubsetTypes.IsString(symbol))
+        if (SubsetTypes.IsOwner(symbol) || SubsetTypes.IsCounted(symbol))
         {
             return true;
         }
@@ -734,6 +734,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                 : SubsetTypes.ReasonOf(type) is { Length: > 0 } moved ? moved
                 : "; " + (!SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums, strings or structs of these"
                 : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
+                : implementation.Name == "Shared" ? "a shared object must be a number, bool, char, enum, string, struct, class of the program, collection or array, and nothing that 'using' closes"
                 : "the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these");
             Unsupported($"type '{name}'{reason}", name.GetLocation());
         }

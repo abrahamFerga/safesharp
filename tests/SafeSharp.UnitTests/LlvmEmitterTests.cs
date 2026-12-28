@@ -690,7 +690,7 @@ public class LlvmEmitterTests
         Assert.Equal(
             ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)", StackGuarantee, .. WindowsErrorDeclarations, "declare i32 @rand_s(ptr)",
                 "declare void @Sleep(i32)", "declare void @AcquireSRWLockExclusive(ptr)", "declare void @ReleaseSRWLockExclusive(ptr)", "declare i32 @SleepConditionVariableSRW(ptr, ptr, i32, i32)",
-                "declare void @WakeAllConditionVariable(ptr)", "declare i64 @_beginthreadex(ptr, i32, ptr, ptr, i32, ptr)", "declare i32 @WaitForSingleObject(ptr, i32)",
+                "declare void @WakeAllConditionVariable(ptr)", "declare i32 @GetCurrentThreadId()", "declare i64 @_beginthreadex(ptr, i32, ptr, ptr, i32, ptr)", "declare i32 @WaitForSingleObject(ptr, i32)",
                 "declare i32 @WSAStartup(i16, ptr)", "declare i32 @WSAGetLastError()", "declare i64 @WSASocketW(i32, i32, i32, ptr, i32, i32)",
                 "declare i32 @setsockopt(i64, i32, i32, ptr, i32)", "declare i32 @bind(i64, ptr, i32)", "declare i32 @listen(i64, i32)", "declare i32 @getsockname(i64, ptr, ptr)",
                 "declare i64 @accept(i64, ptr, ptr)", "declare i32 @ioctlsocket(i64, i32, ptr)", "declare i32 @WSAPoll(ptr, i32, i32)", "declare i32 @recv(i64, ptr, i32, i32)",
@@ -854,7 +854,7 @@ public class LlvmEmitterTests
         "declare i32 @open(ptr, i32, ...)", "declare i32 @close(i32)", "declare i32 @flock(i32, i32)", "declare i32 @ftruncate(i32, i64)",
         "declare i32 @socket(i32, i32, i32)", "declare i32 @setsockopt(i32, i32, i32, ptr, i32)", "declare i32 @bind(i32, ptr, i32)", "declare i32 @listen(i32, i32)",
         "declare i32 @getsockname(i32, ptr, ptr)", "declare i32 @accept4(i32, ptr, ptr, i32)", "declare i64 @send(i32, ptr, i64, i32)", .. ThreadDeclarations,
-        "declare i32 @pause()", "declare i32 @pthread_mutex_lock(ptr)", "declare i32 @pthread_mutex_unlock(ptr)",
+        "declare i32 @pause()", "declare i64 @pthread_self()", "declare i32 @pthread_mutex_lock(ptr)", "declare i32 @pthread_mutex_unlock(ptr)",
         "declare i32 @pthread_cond_wait(ptr, ptr)", "declare i32 @pthread_cond_broadcast(ptr)",
     ];
 
@@ -895,6 +895,7 @@ public class LlvmEmitterTests
         module = Regex.Replace(module, @"(?<=(load i64, ptr %address|store i64 (1|%more|%less), ptr %address)), align 2(?=\n)", "");
 
         // An atomic access must say its alignment, and the count of a string and the seed have that of every object of the C heap.
+        module = Regex.Replace(module, @"(?<=(load atomic i(32|64), ptr %address|store atomic i(32|64) (0|%thread), ptr %address) monotonic), align [48](?=\n)", ""); // The thread that has a lock.
         module = Regex.Replace(module, @"(?<=(load atomic i64, ptr (%address|@safesharp_seed) monotonic|atomicrmw (add|sub) ptr %address, i64 1 (monotonic|release))), align 8(?=\n)", "");
         Assert.All(forbidden, word => Assert.DoesNotMatch($@"(?<![\w.]){Regex.Escape(word)}(?![\w])", module));
     }

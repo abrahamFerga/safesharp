@@ -35,6 +35,7 @@ From `SafeSharp.Core`; see the [README](../README.md#your-first-program) for how
 - **`Listener`**: `Open(port, timeout, out error)`, `Port`, `Accept(out error)`. **`Connection`**: `Read` and `Write`, as for files. Only on 127.0.0.1.
 - **`IoError`**: `None`, `NotFound`, `AccessDenied`, `AlreadyInUse`, `TimedOut`, `Disconnected`, `Other`.
 - **`Threads`**: `Run(count, in work, in shared)`, where `work` is a class or struct with `IWork<TShared>`: `void Run(int thread, in TShared shared)`.
+- **`Shared<T>`**: `new Shared<T>(value)`. `Value` lends the object for reading. `==` and `!=` say whether two have the same object.
 - **`Locked<T>`**: `new Locked<T>(value)`. `Change(ref change)` with an `IChange<T>`: `void Change(ref T value)`. `WaitFor(ref attempt)` with an `IAttempt<T>`: `bool CanChange(in T value)` and `void Change(ref T value)`.
 
 The attribute `[Pure]` of `System.Diagnostics.Contracts` marks a method of an interface that changes nothing. It belongs only on the interface, not on the method that implements it.

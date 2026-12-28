@@ -159,6 +159,7 @@ public class ThreadTests
             }
             """;
         string alone = Emit(Rest.Replace("RUN", ""));
+        alone = System.Text.RegularExpressions.Regex.Replace(alone, "(load|store) atomic [^\n]* ptr %address monotonic", ""); // Of the lock, which says whose it is.
         Assert.DoesNotMatch("atomic|cmpxchg|_output_lock|_input_lock|run_threads|is_failing", alone.Replace("cmpxchg ptr @safesharp_seed", "").Replace("load atomic i64, ptr @safesharp_seed", ""));
         Assert.Contains("call void @safesharp_enter_lock", alone);
 

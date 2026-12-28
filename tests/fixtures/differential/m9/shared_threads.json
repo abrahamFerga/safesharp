@@ -1,0 +1,9 @@
+{
+  "id": "shared_threads",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "160\r\n640\r\n56\r\n31560\r\n",
+  "expectedReason": "threads make and drop shares of the same objects"
+}

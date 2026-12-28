@@ -11,7 +11,7 @@ namespace SafeSharp.IR;
 /// </summary>
 public static class MirFile
 {
-    private const string Header = "safesharp-mir 1\n";
+    private const string Header = "safesharp-mir 2\n";
 
     /// <summary>How deep a type in a file can be nested.</summary>
     private const int MaxTypeDepth = 200;
@@ -140,6 +140,7 @@ public static class MirFile
             Flag(type.IsResource);
             Flag(type.IsLock);
             Flag(type.CanBeShared);
+            Flag(type.IsShared);
             List(type.Fields, f =>
             {
                 String(f.Name);
@@ -603,7 +604,8 @@ public static class MirFile
             bool isResource = Flag();
             bool isLock = Flag();
             bool canBeShared = Flag();
-            return new(id, name, List(() => new MirField(String(), Type())), isStruct, typeParameter, isResource, isLock, canBeShared);
+            bool isShared = Flag();
+            return new(id, name, List(() => new MirField(String(), Type())), isStruct, typeParameter, isResource, isLock, canBeShared, isShared);
         }
 
         private MirMethod Method()

@@ -21,6 +21,7 @@ internal enum TypeKind
     Owner,
     Array,
     Nullable,
+    Shared,
     SharedReference,
     ExclusiveReference,
     Hold,
@@ -173,7 +174,7 @@ internal enum Failure
 
 internal static class Kinds
 {
-    public const int Types = 21;
+    public const int Types = 22;
     public const int Locals = 4;
     public const int Trusted = 4;
     public const int Projections = 4;

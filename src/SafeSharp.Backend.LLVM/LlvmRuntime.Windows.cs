@@ -52,8 +52,8 @@ internal sealed partial class LlvmRuntime
     private const string CBeginThread = "c_begin_thread";
     private const string CWaitForObject = "c_wait_for_object";
 
-    /// <summary><c>SRWLOCK</c> and <c>CONDITION_VARIABLE</c>.</summary>
-    internal const string WindowsLock = "{ ptr, ptr }";
+    /// <summary><c>SRWLOCK</c>, <c>CONDITION_VARIABLE</c> and the identifier of the thread that has the lock, or zero (ADR-0054).</summary>
+    internal const string WindowsLock = "{ ptr, ptr, i32 }";
 
     /// <summary><c>STACK_SIZE_PARAM_IS_A_RESERVATION</c>.</summary>
     internal const int StackIsReserved = 0x10000;
@@ -294,16 +294,30 @@ internal sealed partial class LlvmRuntime
               ret void
             }
             """),
-        new(EnterLock, [LockHandle], """
+        // Another thread can only write its own identifier or zero, so what this thread reads tells whether it has the lock itself.
+        new(CThisThread, [], "declare i32 @GetCurrentThreadId()"),
+        new(EnterLock, [LockHandle, CThisThread, AlreadyLocked], $$"""
             define internal void @safesharp_enter_lock(ptr %lock) {
             entry:
+              %address = getelementptr {{WindowsLock}}, ptr %lock, i32 0, i32 2
+              %thread = call i32 @GetCurrentThreadId()
+              %owner = load atomic i32, ptr %address monotonic, align 4
+              %again = icmp eq i32 %owner, %thread
+              br i1 %again, label %failed, label %enter
+            failed:
+              call void @safesharp_fail_{{AlreadyLocked}}()
+              br label %failed
+            enter:
               call void @safesharp_lock_handle(ptr %lock)
+              store atomic i32 %thread, ptr %address monotonic, align 4
               ret void
             }
             """),
         new(LeaveLock, [UnlockHandle, CConditionWake], $$"""
             define internal void @safesharp_leave_lock(ptr %lock) {
             entry:
+              %address = getelementptr {{WindowsLock}}, ptr %lock, i32 0, i32 2
+              store atomic i32 0, ptr %address monotonic, align 4
               %condition = getelementptr {{WindowsLock}}, ptr %lock, i32 0, i32 1
               call void @WakeAllConditionVariable(ptr %condition)
               call void @safesharp_unlock_handle(ptr %lock)
@@ -313,8 +327,12 @@ internal sealed partial class LlvmRuntime
         new(WaitForChange, [CConditionSleep], $$"""
             define internal void @safesharp_wait_for_change(ptr %lock) {
             entry:
+              %address = getelementptr {{WindowsLock}}, ptr %lock, i32 0, i32 2
+              %thread = load atomic i32, ptr %address monotonic, align 4
+              store atomic i32 0, ptr %address monotonic, align 4
               %condition = getelementptr {{WindowsLock}}, ptr %lock, i32 0, i32 1
               %ignored = call i32 @SleepConditionVariableSRW(ptr %condition, ptr %lock, i32 -1, i32 0)
+              store atomic i32 %thread, ptr %address monotonic, align 4
               ret void
             }
             """),

@@ -851,6 +851,20 @@ union SafeSharp.Result<T, E>
     if T is a value and E is a value:
       does not change its struct
 
+class SafeSharp.Shared<T>
+
+  Shared(T value)
+    if T is an object:
+      takes 'value'
+    if T is a value: nothing
+
+  T Value { get; }
+    if T is an object:
+      does not change its object
+      lends its result from this: shared
+    if T is a value:
+      does not change its object
+
 class SafeSharp.Library.Slot
 
   static T? Take<T>(ref T? slot)

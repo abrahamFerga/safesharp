@@ -1,0 +1,9 @@
+{
+  "id": "shared_chains",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "20003\r\n40000\r\n39\r\nTrue\r\nFalse\r\n",
+  "expectedReason": "long chains and shared subtrees are freed once and without recursion"
+}

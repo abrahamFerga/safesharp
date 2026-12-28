@@ -61,6 +61,12 @@ public enum MirTypeKind
     /// <summary>An owner of an object or array, or null.</summary>
     Nullable,
 
+    /// <summary>
+    /// One share of an object of a class with <see cref="MirClass.IsShared"/>, see ADR-0054. Nothing can change the object, and it is freed
+    /// with the last share, as for a <see cref="String"/>.
+    /// </summary>
+    Shared,
+
     /// <summary>Reads a borrowed place.</summary>
     SharedReference,
 
@@ -71,7 +77,7 @@ public enum MirTypeKind
     Hold,
 }
 
-/// <param name="Class">Meaningful only for <see cref="MirTypeKind.Struct"/> and <see cref="MirTypeKind.Owner"/>.</param>
+/// <param name="Class">Meaningful only for <see cref="MirTypeKind.Struct"/>, <see cref="MirTypeKind.Owner"/> and <see cref="MirTypeKind.Shared"/>.</param>
 /// <param name="Element">
 /// The type of the elements of an array, of the owner that can be null, or of the borrowed place of a reference. Null for
 /// other kinds.
@@ -114,14 +120,20 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
     /// <summary>Whether a value is a string, of which each copy is a share of the same characters. It can be null if its type says so.</summary>
     public bool IsText => Kind == MirTypeKind.String || (IsNullable && Element == String);
 
+    /// <summary>Whether a value is a share of an object that nothing can change, see ADR-0054. It can be null if its type says so.</summary>
+    public bool IsSharedObject => Kind == MirTypeKind.Shared || (IsNullable && Element!.Kind == MirTypeKind.Shared);
+
+    /// <summary>Whether a value is one of any number of shares, so that each copy of C# is another one: a string or a shared object.</summary>
+    public bool IsCounted => IsText || IsSharedObject;
+
     /// <summary>
-    /// Whether each value must be released or passed on exactly once: an owner of an object or array, or a share of a string.
-    /// The same holds for a struct with strings, which only <see cref="SharedValues"/> knows.
+    /// Whether each value must be released or passed on exactly once: an owner of an object or array, or a share of a string or shared
+    /// object. The same holds for a struct with such shares, which only <see cref="SharedValues"/> knows.
     /// </summary>
-    public bool IsReleased => IsOwner || IsText;
+    public bool IsReleased => IsOwner || IsCounted;
 
     /// <summary>Whether a value is the only owner of an object of a class or of an array.</summary>
-    public bool IsOwner => Kind is MirTypeKind.Owner or MirTypeKind.Array || (IsNullable && Element != String);
+    public bool IsOwner => Kind is MirTypeKind.Owner or MirTypeKind.Array || (IsNullable && Element is { IsCounted: false });
 
     public bool IsNullable => Kind == MirTypeKind.Nullable;
 
@@ -151,6 +163,8 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
 
     public static MirType Owner(ClassId id) => new(MirTypeKind.Owner, id);
 
+    public static MirType Shared(ClassId id) => new(MirTypeKind.Shared, id);
+
     public static MirType Array(MirType element) => new(MirTypeKind.Array, Element: element);
 
     /// <param name="owner">An object, array or string.</param>
@@ -161,7 +175,7 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
 
     public override string ToString() => Kind switch
     {
-        MirTypeKind.Struct or MirTypeKind.Owner => $"{Kind}({Class.Index})",
+        MirTypeKind.Struct or MirTypeKind.Owner or MirTypeKind.Shared => $"{Kind}({Class.Index})",
         _ => Element is null ? Kind.ToString() : $"{(IsLent ? "Lent" : "")}{Kind}({Element})",
     };
 }
@@ -182,7 +196,15 @@ public sealed record MirField(string Name, MirType Type);
 /// reaches through a shared reference. The backend adds what the lock itself needs.
 /// </param>
 /// <param name="CanBeShared">For a resource: whether several threads can use it at once.</param>
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false);
+/// <param name="IsShared">
+/// Whether an object can have several owners, see ADR-0054. Its only field is the content. Every value of the class has the kind
+/// <see cref="MirTypeKind.Shared"/>, and never <see cref="MirTypeKind.Owner"/>. The backend adds the number of the shares.
+/// </param>
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, bool IsShared = false)
+{
+    /// <summary>The type of a value of the class or struct.</summary>
+    public MirType Type => IsStruct ? MirType.Struct(Id) : IsShared ? MirType.Shared(Id) : MirType.Owner(Id);
+}
 
 public enum MirLocalKind
 {
@@ -326,8 +348,8 @@ public abstract record MirOperand
     private MirOperand() { }
 
     /// <summary>
-    /// Reads a value that can be copied. For a string, only as an operand of an operation that reads the characters and is then
-    /// done, because the copy is not a share.
+    /// Reads a value that can be copied. For a string or shared object, only as an operand of an operation that reads the characters or
+    /// compares the object and is then done, because the copy is not a share.
     /// </summary>
     public sealed record Copy(Place Place) : MirOperand;
 
@@ -479,7 +501,7 @@ public abstract record MirRvalue
 
     public sealed record Use(MirOperand Operand) : MirRvalue;
 
-    /// <summary>Another share of the string in a place, which keeps its own. Every copy of a string in C# is one.</summary>
+    /// <summary>Another share of the string or shared object in a place, which keeps its own. Every copy of one in C# is one.</summary>
     public sealed record Share(Place Place) : MirRvalue;
 
     /// <summary>

@@ -201,6 +201,11 @@ internal sealed class Verifier
                 Error($"{name}: a lock with a struct that moves");
             }
 
+            if (type.IsShared && (type.IsStruct || type.IsResource || type.IsLock || type.FieldCount != 1))
+            {
+                Error($"{name}: a shared class without exactly one field, its content");
+            }
+
             for (int n = 0; n < type.FieldCount; n++)
             {
                 var field = Code.Fields[type.FirstField + n];
@@ -277,7 +282,7 @@ internal sealed class Verifier
         }
 
         var info = Code.Types[type];
-        if ((info.Class != 0 && info.Kind is not (TypeKind.Struct or TypeKind.Owner))
+        if ((info.Class != 0 && info.Kind is not (TypeKind.Struct or TypeKind.Owner or TypeKind.Shared))
             || (info.Element >= 0 && info.Kind is not (TypeKind.Array or TypeKind.Nullable)))
         {
             return false;
@@ -291,7 +296,7 @@ internal sealed class Verifier
         return info.Kind switch
         {
             TypeKind.Struct => IsClass(info.Class, true),
-            TypeKind.Owner => IsClass(info.Class, false),
+            TypeKind.Owner or TypeKind.Shared => IsClass(info.Class, false) && Code.Classes[info.Class].IsShared == (info.Kind == TypeKind.Shared),
             TypeKind.Array => IsElement(info.Element),
             TypeKind.Nullable => CanGetNull(info.Element) && IsValue(info.Element),
             _ => false,
@@ -307,7 +312,7 @@ internal sealed class Verifier
 
     private bool CanBeUnknown(int type) => type >= 0 && Code.KindOf(type) == TypeKind.Owner && Code.Classes[Code.Types[type].Class].TypeParameter >= 0;
 
-    private bool CanGetNull(int type) => type >= 0 && ((Code.IsOwner(type) && !Code.IsNullable(type)) || type == String);
+    private bool CanGetNull(int type) => type >= 0 && !Code.IsNullable(type) && (Code.IsOwner(type) || Code.IsCounted(type));
 
     private bool IsVariable(int type) => IsValue(type) || type == Mir.HoldType || IsReturnedReference(type);
 
@@ -714,7 +719,25 @@ internal sealed class Verifier
 
     // Requires a valid place.
     private bool IsMutable(Place place) =>
-        !(Code.IsReferent(place) && Code.KindOf(TypeOfLocal(place.Root)) == TypeKind.SharedReference) && !IsCharacter(place);
+        !(Code.IsReferent(place) && Code.KindOf(TypeOfLocal(place.Root)) == TypeKind.SharedReference)
+        && !IsCharacter(place)
+        && !IsInSharedObject(place);
+
+    // Whether the place is behind a share, so that nothing changes it.
+    private bool IsInSharedObject(Place place)
+    {
+        for (int i = place.Count - 1; i >= 0; i--)
+        {
+            place.Count = i;
+            int type = Project(place);
+            if (Code.Projections[place.First + i].Kind == ProjectionKind.Field && type >= 0 && Code.KindOf(type) == TypeKind.Shared)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private bool IsCharacter(Place place)
     {
@@ -783,7 +806,7 @@ internal sealed class Verifier
 
                     break;
                 case ProjectionKind.Field:
-                    if (info.Kind is TypeKind.Owner or TypeKind.Struct && projection.Id >= 0 && projection.Id < Code.Classes[info.Class].FieldCount)
+                    if (info.Kind is TypeKind.Owner or TypeKind.Struct or TypeKind.Shared && projection.Id >= 0 && projection.Id < Code.Classes[info.Class].FieldCount)
                     {
                         type = Code.Fields[Code.Classes[info.Class].FirstField + projection.Id].Type;
                     }
@@ -816,7 +839,7 @@ internal sealed class Verifier
         {
             case OperandKind.Copy:
                 int copied = TypeOf(operand.Place);
-                if (copied >= 0 && !Code.IsCopied(copied) && !(use == Use.Read && Code.IsText(copied)))
+                if (copied >= 0 && !Code.IsCopied(copied) && !(use == Use.Read && Code.IsCounted(copied)))
                 {
                     Report($"copies {PlaceText(operand.Place)} of type {TypeText(copied)}");
                 }
@@ -866,9 +889,9 @@ internal sealed class Verifier
 
     private int TypeOfMove(int source, Use use)
     {
-        if (use == Use.Read && IsLocal(source) && Code.IsText(TypeOfLocal(source)))
+        if (use == Use.Read && IsLocal(source) && Code.IsCounted(TypeOfLocal(source)))
         {
-            Report($"moves the string _{source} into an operation that only reads it, so nothing releases it");
+            Report($"moves the share _{source} into an operation that only reads it, so nothing releases it");
             return -1;
         }
 
@@ -1041,7 +1064,7 @@ internal sealed class Verifier
 
             case RvalueKind.Take:
                 int taken = TypeOf(value.Place);
-                bool canBeTaken = taken >= 0 && ((Code.IsNullable(taken) && !Code.IsText(taken)) || Code.IsMovedStruct(taken));
+                bool canBeTaken = taken >= 0 && ((Code.IsNullable(taken) && !Code.IsCounted(taken)) || Code.IsMovedStruct(taken));
                 if (taken >= 0
                     && (!canBeTaken || value.Place.Count == 0 || !IsMutable(value.Place) || IsLentObject(value.Place) || HasIndex(value.Place)))
                 {
@@ -1225,7 +1248,7 @@ internal sealed class Verifier
             }
         }
 
-        return Code.TypeOfClass(isStruct ? TypeKind.Struct : TypeKind.Owner, type.Id);
+        return Code.TypeOfClass(isStruct ? TypeKind.Struct : type.IsShared ? TypeKind.Shared : TypeKind.Owner, type.Id);
     }
 
     private bool IsValid(UnaryOperator kind, int type) => kind switch
@@ -1239,14 +1262,21 @@ internal sealed class Verifier
     // C# converts smaller integers to int first.
     private bool IsArithmetic(int type) => Code.IsFloating(type) || (Code.IsInteger(type) && Code.BitsOf(type) >= 32);
 
+    // Whether two strings, or two shares of the same class, are compared. Each can be null.
+    private bool AreComparable(int left, int right)
+    {
+        int first = Code.IsNullable(left) ? Code.ElementOf(left) : left;
+        int second = Code.IsNullable(right) ? Code.ElementOf(right) : right;
+        return Code.IsCounted(left) && Code.IsCounted(right) && first == second;
+    }
+
     private int TypeOfBinary(Rvalue binary)
     {
         var kind = (BinaryOperator)binary.Code;
         int left = TypeOfOperand(binary.FirstOperand, Use.Read);
         int right = TypeOfOperand(binary.FirstOperand + 1, Use.Read);
         bool isShift = kind is BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight;
-        bool isText = left >= 0 && right >= 0 && Code.IsText(left) && Code.IsText(right);
-        int expected = isShift ? Int32 : isText ? right : left;
+        int expected = isShift ? Int32 : left >= 0 && right >= 0 && AreComparable(left, right) ? right : left;
         if (IsDifferent(expected, right))
         {
             Expect(isShift ? "shift count" : $"{Names.Of(kind)} operands", expected, right);
@@ -1262,7 +1292,7 @@ internal sealed class Verifier
             BinaryOperator.Add or BinaryOperator.Subtract or BinaryOperator.Multiply or BinaryOperator.Divide or BinaryOperator.Remainder => IsArithmetic(left),
             BinaryOperator.And or BinaryOperator.Or or BinaryOperator.Xor => Code.IsInteger(left) || left == Bool,
             BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight => Code.IsInteger(left) && Code.BitsOf(left) >= 32,
-            BinaryOperator.Equal or BinaryOperator.NotEqual => Code.IsScalar(left) || Code.IsText(left),
+            BinaryOperator.Equal or BinaryOperator.NotEqual => Code.IsScalar(left) || Code.IsCounted(left),
             _ => Code.IsInteger(left) || Code.IsFloating(left),
         };
         if (!isValid)

@@ -17,7 +17,7 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS204 | Like SS200, but the owner or part was only moved on some path to this point. | 1 |
 | SS206 | Use of a method, constructor or property that is neither declared in the program nor listed in [library.md](library.md). | 1 |
 | SS208 | A variable is read or assigned while a reference to it forbids that: a reference that is used later, or the result of a method that can refer to it. A loan ends with the last use of its reference, see [ADR-0025](decisions/ADR-0025-lifetimes.md). | 1 |
-| SS209 | Something is changed through a shared reference (`in` or `ref readonly`), or through an object that a method lends only for reading. | 1 |
+| SS209 | Something is changed through a shared reference (`in` or `ref readonly`), or through an object that a method lends only for reading, or something in a `Shared<T>`. Share a `Locked<T>` to change its content. | 1 |
 | SS210 | An owner is moved out of a field or a reference that cannot be `null`, or it is not assigned again before the last use of the reference. An element of an array of objects, or a part of the object in one, is moved out. A lent object is given away, a variable with one is assigned something other than a part of it or passed by `ref`, or a method gives an object on one path and lends one on another. | 1 |
 | SS211 | A constructor does not give a value to a field that has no default value, or uses it before. | 1 |
 | SS212 | `null`, or a value that can be `null`, is used where an object or a string is needed. A field of a struct is a `string`, object, array or collection without `?`, or an array of `string` is created without its elements. The element type of an array of objects or arrays lacks `?`. A type argument has a `?` where another type is needed that lacks it, or the reverse. | 1 |
@@ -31,7 +31,7 @@ For the errors that are most common at first:
 
 | Code | Instead |
 | --- | --- |
-| SS200, SS204 | Pass an object with `in` to a method that only reads it, and with `ref` to one that changes it. Without them, the call takes it. |
+| SS200, SS204 | Pass an object with `in` to a method that only reads it, and with `ref` to one that changes it. Without them, the call takes it. If several places need the same object, put it into a `Shared<T>`. |
 | SS208 | Read what you need from a variable before the call that borrows it: `int n = a.Length; Sort(ref a, n);`. |
 | SS210 | Use `o.Part` in place, or `ref readonly Node? n = ref o.Part;`. To take it, put something back at once: `var n = o.Part; o.Part = null;`. |
 | SS212 | `if (x != null)` before the use, with a variable. For a field of an object that other methods can change, copy a string into a variable first, or write `x!.Member`. |

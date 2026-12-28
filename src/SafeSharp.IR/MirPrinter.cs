@@ -45,6 +45,7 @@ public static class MirPrinter
         MirTypeKind.String => "str",
         MirTypeKind.Struct => $"Val<{classes[type.Class.Index].Name}>", // Distinct from scalars: a type can be named i32.
         MirTypeKind.Owner => $"Own<{classes[type.Class.Index].Name}>",
+        MirTypeKind.Shared => classes[type.Class.Index].Name,
         MirTypeKind.Array => $"Own<{TypeName(classes, type.Element!)}[]>",
         MirTypeKind.Nullable => $"{TypeName(classes, type.Element!)}?",
         MirTypeKind.SharedReference => $"{(type.IsLent ? "lent " : "")}in {TypeName(classes, type.Referent)}",

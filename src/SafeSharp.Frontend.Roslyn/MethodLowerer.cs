@@ -325,7 +325,7 @@ internal sealed partial class MethodLowerer
         MirType? type = _locals[place.Root.Index].Type;
         foreach (var projection in place.Path)
         {
-            type = projection is MirProjection.Field field && type is { Kind: MirTypeKind.Struct or MirTypeKind.Owner }
+            type = projection is MirProjection.Field field && type is { Kind: MirTypeKind.Struct or MirTypeKind.Owner or MirTypeKind.Shared }
                 ? _symbols.Classes[type.Class.Index].Fields[field.Id.Index].Type
                 : type == MirType.String ? MirType.Char : type?.Element;
         }

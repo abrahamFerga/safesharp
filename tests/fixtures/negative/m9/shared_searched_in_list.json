@@ -1,0 +1,10 @@
+{
+  "id": "shared_searched_in_list",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "'System.Collections.Generic.List<SafeSharp.Shared<Item>>.Contains(SafeSharp.Shared<Item>)', because the elements are not numbers, bools, chars, enums, strings or structs of these",
+  "expectedReason": "elements are compared by value, and shared objects are not"
+}

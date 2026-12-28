@@ -82,7 +82,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 IPropertySymbol { IsStatic: false } property when SubsetTypes.BackingField(property) is not null => property.Type,
                 _ => null,
             };
-            if ((SubsetTypes.IsString(inStruct) || (SubsetTypes.IsOwner(inStruct) && inStruct is not ITypeParameterSymbol && !IsForbiddenInStruct(inStruct))) && !SubsetTypes.CanBeNull(inStruct))
+            if ((SubsetTypes.IsCounted(inStruct) || (SubsetTypes.IsOwner(inStruct) && inStruct is not ITypeParameterSymbol && !IsForbiddenInStruct(inStruct))) && !SubsetTypes.CanBeNull(inStruct))
             {
                 sink.Error(
                     DiagnosticCodes.MayBeNull,
@@ -134,7 +134,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         // Each of them works only for the types that it is for.
         static string WayOut(ITypeSymbol type) =>
             SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsCaseWithObject(type) ? "; this struct has no value to start with"
-            : SubsetTypes.IsString(type) || SubsetTypes.IsArray(type) || SubsetTypes.LacksQuestionMark(type) || IsCollection(type) ? "; put it into a struct, in a field with '?'"
+            : SubsetTypes.IsCounted(type) || SubsetTypes.IsArray(type) || SubsetTypes.LacksQuestionMark(type) || IsCollection(type) ? "; put it into a struct, in a field with '?'"
             : SubsetTypes.IsObjectCase(type) ? "; null would make an empty union, so add a case of its own for 'nothing'"
             : "";
 
@@ -207,7 +207,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         if (operation.ConstantValue is { HasValue: true, Value: var constant } && operation is not IDeclarationExpressionOperation)
         {
             // Constants have no effects, so it does not matter how they are written.
-            if (constant is null ? !SubsetTypes.IsOwner(operation.Type) && !SubsetTypes.IsString(operation.Type) : !SubsetTypes.IsCopy(operation.Type))
+            if (constant is null ? !SubsetTypes.IsOwner(operation.Type) && !SubsetTypes.IsCounted(operation.Type) : !SubsetTypes.IsCopy(operation.Type))
             {
                 string what = constant is null ? "null" : "a constant";
                 Unsupported(operation.Type is { } type ? $"{what} of type '{type.ToDisplayString()}'" : what, operation.Syntax.GetLocation());
@@ -398,6 +398,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         IInterpolationOperation { Expression: var value } when NullTest.IsNull(value) => [],
         IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts } => TextOperands.PartsOf(parts).Where(p => !NullTest.IsNull(p)),
         _ when NullTest.Find(operation) is { Owner: var owner } => [owner],
+        _ when SharedComparison.Find(operation) is { } comparison => [comparison.Left, comparison.Right],
         _ => operation.ChildOperations,
     };
 
@@ -494,7 +495,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IObjectCreationOperation creation:
                 return creation.Constructor is { } constructor
                     && (SubsetTypes.IsDeclaredHere(constructor.ContainingType) || StandardLibrary.FindMethod(constructor) is not null)
-                    && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsStruct(creation.Type) || (SubsetTypes.IsLibraryStructWithText(creation.Type) && !creation.Arguments.IsEmpty))
+                    && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsSharedObject(creation.Type) || SubsetTypes.IsStruct(creation.Type) || (SubsetTypes.IsLibraryStructWithText(creation.Type) && !creation.Arguments.IsEmpty))
                     || PlatformMethods.IsVerified(creation.Constructor!)
                         ? null
                         : $"this form of creating '{creation.Type?.ToDisplayString()}'";
@@ -556,9 +557,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return conditional.IsRef ? "conditional references" : null;
 
             case ICoalesceOperation coalesce:
-                return SubsetTypes.IsString(coalesce.Value.Type) && SubsetTypes.IsString(coalesce.Type) && coalesce.ValueConversion.IsIdentity
+                return SubsetTypes.IsCounted(coalesce.Value.Type) && SubsetTypes.IsCounted(coalesce.Type) && coalesce.ValueConversion.IsIdentity
                     ? null
-                    : "'??' for anything but strings";
+                    : "'??' for anything but strings and shared objects";
 
             case IWhileLoopOperation loop:
                 return loop is { ConditionIsUntil: false, IgnoredCondition: null, Condition: not null } ? null : "this loop form";
@@ -566,6 +567,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case IForEachLoopOperation loop:
                 return RejectForEach(loop);
 
+            case IBinaryOperation when SharedComparison.Find(operation) is not null:
             case IBinaryOperation or IIsPatternOperation when NullTest.Find(operation) is not null:
                 return null;
 
@@ -982,7 +984,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static string? RejectParameter(IParameterSymbol parameter) =>
         parameter.RefKind is RefKind.None or RefKind.Out && SubsetTypes.IsResource(parameter.Type)
             ? $"parameter '{parameter.Name}' without 'in' or 'ref', because {ResourceReason}" :
-        parameter is { RefKind: RefKind.Out, Type: var type } && SubsetTypes.IsOwner(type) && !SubsetTypes.IsNullableOwner(type)
+        parameter is { RefKind: RefKind.Out, Type: var type } && (SubsetTypes.IsOwner(type) || SubsetTypes.IsSharedObject(type)) && !SubsetTypes.CanBeNull(type)
             ? $"an 'out' parameter of type '{type.ToDisplayString()}'; an object needs a type with '?' there, because the variable of the caller has none before the call" :
         parameter is { IsParams: false }
             && IsVariable(parameter.Type, parameter.RefKind, parameter.ScopedKind)

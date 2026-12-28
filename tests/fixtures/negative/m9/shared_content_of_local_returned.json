@@ -1,0 +1,10 @@
+{
+  "id": "shared_content_of_local_returned",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "the content can be freed with the last share, which is a local variable"
+}
