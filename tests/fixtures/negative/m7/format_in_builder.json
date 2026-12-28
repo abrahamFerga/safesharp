@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 9,
-  "diagnosticConstruct": "the format '0.0'",
+  "diagnosticConstruct": "the format '0.0'; an integer can have 'D', 'X', 'x' and 'B', each also with the least number of digits, as in 'D3'",
   "expectedReason": "custom formats are a language of their own"
 }

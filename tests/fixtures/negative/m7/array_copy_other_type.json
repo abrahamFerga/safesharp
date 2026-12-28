@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 10,
-  "diagnosticConstruct": "they must have the same type",
+  "diagnosticConstruct": "'System.Array.Copy(System.Array, System.Array, int)' from elements of type 'int' to elements of type 'long'; they must have the same type",
   "expectedReason": ".NET converts each element"
 }

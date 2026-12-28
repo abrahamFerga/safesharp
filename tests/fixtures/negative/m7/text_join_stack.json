@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 10,
-  "diagnosticConstruct": "it must be an array or List of strings",
+  "diagnosticConstruct": "'string.Join(string?, System.Collections.Generic.IEnumerable<string?>)' for a value of type 'System.Collections.Generic.Stack<string>'; it must be an array or List of strings",
   "expectedReason": "only arrays and lists are lent"
 }

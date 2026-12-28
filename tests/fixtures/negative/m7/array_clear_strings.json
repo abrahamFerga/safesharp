@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 9,
-  "diagnosticConstruct": "they would be null; use 'string?[]'",
+  "diagnosticConstruct": "'System.Array.Clear(System.Array)' for elements of type 'string'; they would be null; use 'string?[]'",
   "expectedReason": "strings without ? are never null"
 }

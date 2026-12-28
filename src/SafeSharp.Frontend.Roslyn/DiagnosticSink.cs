@@ -35,6 +35,7 @@ internal sealed class DiagnosticSink(params string[] files)
         $"'{member.ToDisplayString()}' is not one of the members of the .NET library that SafeSharp supports"
             + (IsOfLinq(member) ? "; LINQ is not supported, so write a loop" : "")
             + (NeedsCulture(member) ? "; use the one without a culture or format provider, which gives the same on every machine" : "")
+            + (member is IMethodSymbol { Name: "Sort", Parameters: [.., { Type.Name: "IComparer" }] } ? "; use the one without a comparer, which compares strings by their UTF-16 units" : "")
             + (member is IMethodSymbol { Parameters: [.., { Type: INamedTypeSymbol { Name: "ReadOnlySpan" } } values] } && values.IsParams ? "; pass one value, or an array" : "")
             + (member.Name == nameof(IDisposable.Dispose) && SubsetTypes.IsResource(member.ContainingType) ? "; only 'using' closes a resource, so that nothing can use it afterwards" : ""),
         location);
