@@ -163,7 +163,7 @@ internal sealed class StandardLibrary
         {
             ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
                 (SubsetTypes.CanBeCompared(type.TypeArguments[0]), "numbers, bools, chars, enums, strings or structs of these"),
-            ("List", "Sort") => (SubsetTypes.CanBeSorted(type.TypeArguments[0]), "integers, bools, chars or enums"),
+            ("List", "Sort") when method.Parameters.IsEmpty => (SubsetTypes.CanBeSorted(type.TypeArguments[0]), "integers, bools, chars or enums; give 'Sort' a comparison, as in 'Sort((a, b) => a - b)'"),
             _ => (true, ""),
         };
         return isSupported ? null : $"'{method.ToDisplayString()}', because the elements are not {needed}";
@@ -177,7 +177,8 @@ internal sealed class StandardLibrary
     {
         ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
             "it compares objects by identity, and no object that can be passed is in the collection; compare their values in a loop",
-        ("List", "Sort") => "they have no order",
+        ("List", "Sort") when method.Parameters.IsEmpty => "they have no order; give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'",
+        ("List", "ForEach") => "each call would take its object out of the list; write a 'foreach' loop",
         ("List" or "Stack" or "Queue", "ToArray") => "it would copy every object",
         ("Stack" or "Queue", "TryPeek") => "it would have to lend an object through 'out'; use 'Count' and 'Peek'",
         ("Dictionary", "TryGetValue") => "it would have to lend an object through 'out'; use 'ContainsKey' and the indexer",

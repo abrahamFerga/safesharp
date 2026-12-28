@@ -202,6 +202,9 @@ internal sealed partial class MethodLowerer
                 var right = LowerValue(binary.RightOperand);
                 return Evaluate(TypeOf(binary), new MirRvalue.Binary(ToMirOperator(binary.OperatorKind), left, right));
 
+            case IInvocationOperation called when Delegates.IsCall(called):
+                return LowerDelegateCall(called);
+
             case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) is { } platform:
                 return LowerPlatformCall(platform, invocation);
 

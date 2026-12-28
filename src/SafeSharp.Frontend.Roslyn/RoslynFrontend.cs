@@ -321,7 +321,8 @@ public static class RoslynFrontend
         {
             while (methods.Count < symbols.Methods.Count)
             {
-                var (method, lendsExclusively, use, receiver) = symbols.Methods[methods.Count];
+                var instance = symbols.Methods[methods.Count];
+                var (method, lendsExclusively, use, receiver) = instance;
                 var own = sink.Empty();
                 if (use != InstanceUse.Native)
                 {
@@ -331,8 +332,8 @@ public static class RoslynFrontend
                 var id = new MethodId(methods.Count);
                 bool isComplete = symbols.IsWithinLimits(() => methods.Add(StandardLibrary.IsForThreads(method) && use == InstanceUse.Native ? MethodLowerer.LowerForThreads(method, symbols, own)
                     : use == InstanceUse.Signature
-                    ? MethodLowerer.Declare(method, symbols, own, lendsExclusively, receiver)
-                    : MethodLowerer.Lower(method, symbols, own, lendsExclusively)));
+                    ? MethodLowerer.Declare(instance, symbols, own)
+                    : MethodLowerer.Lower(instance, symbols, own)));
                 found.AddRange(own.ToSorted().Select(d => d with { Method = id }));
                 if (!isComplete)
                 {
@@ -361,7 +362,7 @@ public static class RoslynFrontend
     {
         var known = new HashSet<(string, SourceSpan?)>();
         var invalid = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        foreach (var group in diagnostics.Select(Explain).GroupBy(d => symbols.StandsForItself(MethodOf(d))).OrderByDescending(g => g.Key))
+        foreach (var group in diagnostics.Select(Explain).GroupBy(d => symbols.StandsForItself(InstanceOf(d))).OrderByDescending(g => g.Key))
         {
             foreach (var diagnostic in group)
             {
@@ -385,8 +386,10 @@ public static class RoslynFrontend
             ? diagnostic with { Message = effects.Explain(diagnostic.Code, diagnostic.Message, movedAt, o => sink.ToSpan(o.Syntax.GetLocation())), MovedAt = null }
             : diagnostic;
 
-        IMethodSymbol MethodOf(CompilerDiagnostic diagnostic) =>
-            symbols.Methods[(diagnostic.Method ?? throw new InvalidOperationException($"No method for {diagnostic}.")).Index].Method;
+        IMethodSymbol MethodOf(CompilerDiagnostic diagnostic) => InstanceOf(diagnostic).Method;
+
+        MethodInstance InstanceOf(CompilerDiagnostic diagnostic) =>
+            symbols.Methods[(diagnostic.Method ?? throw new InvalidOperationException($"No method for {diagnostic}.")).Index];
     }
 
     /// <summary>

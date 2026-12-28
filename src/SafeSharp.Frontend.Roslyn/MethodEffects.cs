@@ -57,6 +57,9 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                 case IInvocationOperation invocation:
                     yield return invocation.TargetMethod;
                     break;
+                case IMethodReferenceOperation { Method: var named }:
+                    yield return named;
+                    break;
                 case IObjectCreationOperation { Constructor: { } constructor }:
                     yield return constructor;
                     break;
@@ -120,7 +123,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// method.
     /// </param>
     public bool MayReplaceOwner(IOperation expression, Func<ITypeSymbol, bool> canContain) =>
-        expression.DescendantsAndSelf().SelectMany(Called).Any(c => Find(c.Callee) is { Replaced: var replaced }
+        expression.DescendantsAndSelf().Any(Delegates.IsCall) || expression.DescendantsAndSelf().SelectMany(Called).Any(c => Find(c.Callee) is { Replaced: var replaced }
             && (replaced.IsAny || replaced.In(_program.Compilation, ProgramSymbols.Implementation(c.Callee)).Any(canContain)));
 
     private MethodEffects? Find(IMethodSymbol callee) => _program.Find(callee, this);
@@ -190,10 +193,15 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         bool isConstructor = _method.MethodKind == MethodKind.Constructor;
         foreach (var operation in _operations)
         {
+            if (Delegates.IsCall(operation))
+            {
+                replacing.AddAny(this); // Whatever its lambda captured, see ADR-0049.
+            }
+
             bool isMoved = IsMoved(operation);
 
             // A returned reference that allows changes lends what it refers to exclusively, see ADR-0025.
-            var changed = operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref ? returned : Changed(operation);
+            var changed = operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref && IsReturn(operation) ? returned : Changed(operation);
             if ((isMoved ? operation : changed) is { } place)
             {
                 if (!isConstructor && IsPartOfThis(place) && Setter(place) is null)
@@ -248,7 +256,8 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         {
             IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
             IInvocationOperation invocation => invocation.Instance != operation || IsTaken(invocation, operation),
-            IArgumentOperation argument when PlatformMethods.ReadsElements(argument) => false,
+            IArgumentOperation argument when PlatformMethods.ReadsElements(argument) || Delegates.IsLentTo(argument) => false,
+            IMethodReferenceOperation => false, // A delegate for a method of the object borrows it.
             IArgumentOperation { Parameter.RefKind: not RefKind.None } or IDeclarationExpressionOperation => false,
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
             ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,
@@ -258,7 +267,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
             IIsPatternOperation or IIsTypeOperation or ISwitchOperation or ISwitchExpressionOperation => VariablesOf(operation).Any(v => !IsLentLocal(v)),
-            IReturnOperation => _method.RefKind == RefKind.None, // A reference to the place, which stays as it is.
+            IReturnOperation => _method.RefKind == RefKind.None || !IsReturn(operation.Parent), // A reference to the place, which stays as it is.
             _ => true,
         };
 
@@ -303,6 +312,9 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         {
             case IInvocationOperation invocation:
                 yield return (invocation.TargetMethod, invocation.Instance);
+                break;
+            case IMethodReferenceOperation named: // Only creates a delegate, but what it calls can then change the object.
+                yield return (named.Method, named.Instance);
                 break;
             case IObjectCreationOperation { Constructor: { } constructor }:
                 yield return (constructor, null);

@@ -23,7 +23,14 @@ internal enum InstanceUse
 /// For a method that lends an object: whether the caller can change it. The two are lowered separately, see ADR-0025.
 /// </param>
 /// <param name="Receiver">For a method of an interface: the type of <c>this</c>, see <see cref="ProgramSymbols.GetDeclaration"/>.</param>
-internal readonly record struct MethodInstance(IMethodSymbol Method, bool LendsExclusively, InstanceUse Use, ITypeSymbol? Receiver = null);
+internal readonly record struct MethodInstance(IMethodSymbol Method, bool LendsExclusively, InstanceUse Use, ITypeSymbol? Receiver = null)
+{
+    /// <summary>What each parameter gets that is a delegate, in their order. Then the method is compiled once for each lambda, see ADR-0049.</summary>
+    public ImmutableArray<DelegateShape> Delegates { get; init; } = [];
+
+    /// <summary>For the code of a lambda, which <see cref="Method"/> contains, or for the code of a delegate that is not known.</summary>
+    public DelegateShape? Lambda { get; init; }
+}
 
 /// <summary>
 /// MIR identifiers of the types, fields and methods of one validated program. A generic type or method gets one
@@ -45,6 +52,12 @@ internal sealed class ProgramSymbols
     /// times as many, which must fit into the memory as well.
     /// </summary>
     public const int MaxTypeSize = 1_000;
+
+    /// <summary>
+    /// How many variables one delegate can borrow. Lambdas around two delegates each double them, and a method would need as many
+    /// parameters.
+    /// </summary>
+    public const int MaxCaptured = 1_000;
 
     private readonly Compilation _compilation;
     private readonly Dictionary<ISymbol, MethodBody> _bodies;
@@ -76,6 +89,11 @@ internal sealed class ProgramSymbols
 
     /// <summary>The generic methods of which something uses the version that lends exclusively.</summary>
     private readonly HashSet<IMethodSymbol> _lentExclusively = new(SymbolEqualityComparer.Default);
+    /// <summary>The instances of the methods with delegates as parameters.</summary>
+    private readonly Dictionary<IMethodSymbol, List<(bool LendsExclusively, ImmutableArray<DelegateShape> Delegates, MethodId Id)>> _withDelegates = new(InstanceComparer.Instance);
+
+    /// <summary>By the source of the lambda, or the name of the method or type.</summary>
+    private readonly Dictionary<object, List<DelegateShape>> _shapes = [];
     private int _instances;
     private (int Methods, int Classes)? _native;
 
@@ -92,7 +110,7 @@ internal sealed class ProgramSymbols
                 ToMirType(type);
             }
 
-            foreach (var body in bodies.Where(b => !MethodEffects.IsDeclaration(b.Symbol) && b.Symbol is { IsGenericMethod: false, ContainingType.IsGenericType: false }))
+            foreach (var body in bodies.Where(b => !MethodEffects.IsDeclaration(b.Symbol) && !HasInstances(b.Symbol)))
             {
                 GetMethod(body.Symbol);
             }
@@ -181,10 +199,16 @@ internal sealed class ProgramSymbols
 
     /// <param name="method">With type arguments, not type parameters.</param>
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller wants to change it.</param>
-    public MethodId GetMethod(IMethodSymbol method, bool lendsExclusively = false)
+    /// <param name="delegates">See <see cref="MethodInstance.Delegates"/>.</param>
+    public MethodId GetMethod(IMethodSymbol method, bool lendsExclusively = false, ImmutableArray<DelegateShape> delegates = default)
     {
         method = Implementation(method);
         lendsExclusively = LendsExclusively(method, lendsExclusively);
+        if (Delegates.ParametersOf(method).Any())
+        {
+            return GetMethodWithDelegates(method, lendsExclusively, delegates);
+        }
+
         var ids = lendsExclusively ? _exclusiveIds : _methodIds;
         if (ids.TryGetValue(method, out var id))
         {
@@ -212,6 +236,122 @@ internal sealed class ProgramSymbols
 
         return id;
     }
+
+    /// <summary>Whether the method is compiled more than once, and checked once on its own.</summary>
+    private static bool HasInstances(IMethodSymbol definition) =>
+        definition.IsGenericMethod || definition.ContainingType.IsGenericType || Delegates.ParametersOf(definition).Any();
+
+    private MethodId GetMethodWithDelegates(IMethodSymbol method, bool lendsExclusively, ImmutableArray<DelegateShape> delegates)
+    {
+        if (delegates.IsDefault || delegates.Length != Delegates.ParametersOf(method).Count())
+        {
+            throw new InvalidOperationException($"'{method}' needs to know its delegates.");
+        }
+
+        if (!_withDelegates.TryGetValue(method, out var known))
+        {
+            _withDelegates.Add(method, known = []);
+        }
+
+        foreach (var (isExclusive, shapes, found) in known)
+        {
+            if (isExclusive == lendsExclusively && shapes.AsSpan().SequenceEqual(delegates.AsSpan(), ReferenceEqualityComparer.Instance))
+            {
+                return found;
+            }
+        }
+
+        CheckLimits(method.ContainingType.TypeArguments.AddRange(method.TypeArguments), isCounted: _native is null, isForDelegate: true);
+        var id = new MethodId(_methods.Count);
+        known.Add((lendsExclusively, delegates, id));
+        bool isOwnCode = StandsForItself(method) && delegates.All(d => d.Method is null);
+        _methods.Add(new MethodInstance(method, lendsExclusively, _native is null ? InstanceUse.Native
+            : isOwnCode && !StandardLibrary.Contains(method) ? InstanceUse.Checked
+            : InstanceUse.Signature) { Delegates = delegates });
+        if (lendsExclusively && !StandardLibrary.Contains(method) && _lentExclusively.Add(method.OriginalDefinition) && _native is not null)
+        {
+            var own = WithItself(method.OriginalDefinition);
+            GetMethod(own, lendsExclusively: true, UnknownDelegatesOf(own));
+        }
+
+        return id;
+    }
+
+    /// <summary>The method of MIR that a delegate calls, except for one with the name of a method. Its first parameters are the references.</summary>
+    public MethodId GetCode(DelegateShape shape)
+    {
+        if (shape.Id is not { } id)
+        {
+            if (shape.Method is { } container)
+            {
+                CheckLimits([], isCounted: _native is null && (HasInstances(container.OriginalDefinition) || !shape.Delegates.IsEmpty), isForDelegate: true);
+            }
+
+            shape.Id = id = new MethodId(_methods.Count);
+            _methods.Add(new MethodInstance(shape.Method ?? shape.Type.DelegateInvokeMethod!, LendsExclusively: false, shape.Method is null ? InstanceUse.Signature
+                : _native is null ? InstanceUse.Native
+                : StandardLibrary.Contains(shape.Method) ? InstanceUse.Signature
+                : InstanceUse.Checked) { Lambda = shape });
+        }
+
+        return id;
+    }
+
+    /// <summary>The one object for all shapes that are equal to a new one.</summary>
+    public DelegateShape Intern(DelegateShape shape)
+    {
+        if (shape.Environment.Length > MaxCaptured)
+        {
+            throw new LimitException($"a delegate that captures more than {MaxCaptured} variables, counting those of the delegates that it captures");
+        }
+
+        object key = (object?)shape.Lambda?.Syntax ?? (shape.Method ?? (ISymbol)shape.Type).OriginalDefinition.MetadataName;
+        if (!_shapes.TryGetValue(key, out var known))
+        {
+            _shapes.Add(key, known = []);
+        }
+
+        if (known.Find(shape.IsSameAs) is { } found)
+        {
+            found.StandsForItself |= shape.StandsForItself;
+            return found;
+        }
+
+        known.Add(shape);
+        return shape;
+    }
+
+    /// <summary>
+    /// Delegates of which nothing is known, for the instance of a method that decides whether its code is valid. A call can change
+    /// everything behind one exclusive reference, which stands for all captured variables.
+    /// </summary>
+    private ImmutableArray<DelegateShape> UnknownDelegatesOf(IMethodSymbol method) => [.. Delegates.ParametersOf(method).Select(p =>
+    {
+        var type = (INamedTypeSymbol)p.Type;
+        var invoke = type.DelegateInvokeMethod!;
+        return Intern(new DelegateShape
+        {
+            Type = type,
+            Parameters = [.. invoke.Parameters.Select(q => ToParameterType(q.Type, q.RefKind, Delegates.Lends(type)))],
+            ReturnType = ToMirType(invoke.ReturnType),
+            Environment = [MirType.Reference(MirType.Int32, isExclusive: true)],
+            StandsForItself = true,
+        });
+    })];
+
+    /// <param name="type">With type arguments, not type parameters.</param>
+    /// <param name="isLent">Whether an object that is passed by value only gets borrowed, see <see cref="Delegates.Lends"/>.</param>
+    public MirType ToParameterType(ITypeSymbol type, RefKind kind, bool isLent)
+    {
+        var declared = ToMirType(type);
+        return kind != RefKind.None ? MirType.Reference(declared, isExclusive: kind != RefKind.In)
+            : isLent && declared.IsOwner ? MirType.Reference(declared, isExclusive: false, isLent: true)
+            : declared;
+    }
+
+    /// <summary>Whether the errors in a method of MIR are those of its own code, see <see cref="StandsForItself(IMethodSymbol)"/>.</summary>
+    public bool StandsForItself(MethodInstance instance) =>
+        instance.Lambda is { } lambda ? lambda.StandsForItself : StandsForItself(instance.Method) && instance.Delegates.All(d => d.Method is null);
 
     /// <summary>
     /// What a call of an interface method calls: the method of the type that implements it, or the declaration itself if the type is
@@ -263,13 +403,13 @@ internal sealed class ProgramSymbols
     public void AddCheckedMethods()
     {
         _native = (_methods.Count, _classes.Count);
-        foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => (m.IsGenericMethod || m.ContainingType.IsGenericType) && !MethodEffects.IsDeclaration(m)).OrderBy(m => m.Locations[0].SourceSpan.Start))
+        foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => HasInstances(m) && !MethodEffects.IsDeclaration(m)).OrderBy(m => m.Locations[0].SourceSpan.Start))
         {
             var method = WithItself(definition);
-            GetMethod(method);
+            GetMethod(method, lendsExclusively: false, UnknownDelegatesOf(method));
             if (_lentExclusively.Contains(definition))
             {
-                GetMethod(method, lendsExclusively: true);
+                GetMethod(method, lendsExclusively: true, UnknownDelegatesOf(method));
             }
         }
     }
@@ -530,11 +670,12 @@ internal sealed class ProgramSymbols
 
     /// <summary>For a new generic type or method.</summary>
     /// <param name="isCounted">Whether it is one of the instances that <see cref="MaxInstances"/> limits.</param>
-    private void CheckLimits(ImmutableArray<ITypeSymbol> arguments, bool isCounted)
+    /// <param name="isForDelegate">Whether it is the code of a lambda, or a method that gets one.</param>
+    private void CheckLimits(ImmutableArray<ITypeSymbol> arguments, bool isCounted, bool isForDelegate = false)
     {
         if (isCounted && ++_instances > MaxInstances)
         {
-            throw new LimitException($"generic types and methods with more than {MaxInstances} combinations of type arguments");
+            throw new LimitException(isForDelegate ? $"generic code and methods with delegates in more than {MaxInstances} ways; a method that calls itself with a new lambda needs a copy for each of them, so pass the same delegate on" : $"generic types and methods with more than {MaxInstances} combinations of type arguments");
         }
 
         if (SubsetTypes.IsLargerThan(arguments, MaxTypeSize))

@@ -93,6 +93,12 @@ internal sealed partial class MethodLowerer
     {
         var symbol = declarator.Symbol;
         var value = declarator.Initializer?.Value;
+        if (Delegates.IsDelegate(symbol.Type))
+        {
+            LowerDelegateVariable(symbol, value!);
+            return;
+        }
+
         var type = TypeOf(symbol, value);
         bool isLent = _effects.IsLentLocal(symbol);
         if (symbol.IsUsing && isLent)

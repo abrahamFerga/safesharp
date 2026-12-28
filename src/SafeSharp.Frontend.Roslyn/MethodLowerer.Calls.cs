@@ -51,14 +51,14 @@ internal sealed partial class MethodLowerer
         }
 
         Place? receiver = instance is null ? null : LowerReceiver(instance, method, arguments);
-        var values = LowerArguments(arguments, method);
+        var values = LowerArguments(arguments, method, out var delegates);
         EndGuards(mark);
         if (receiver is { } place)
         {
             values = values.Insert(0, BorrowReceiver(place, method, instance!, lendsExclusively, type));
         }
 
-        var result = Call(operation, method, values, lendsExclusively, type);
+        var result = Call(operation, method, values, lendsExclusively, type, delegates);
         if (!keepsTemporaries)
         {
             EndTemporaries(mark);
@@ -154,7 +154,7 @@ internal sealed partial class MethodLowerer
         var accessor = (value is null ? property.GetMethod : property.SetMethod) ?? property.SetMethod!;
         IEnumerable<IOperation> following = value is null ? reference.Arguments : [.. reference.Arguments, value];
         var place = LowerReceiver(instance, accessor, following);
-        return new PropertyAccess(property, instance, place, LowerArguments(reference.Arguments, accessor));
+        return new PropertyAccess(property, instance, place, LowerArguments(reference.Arguments, accessor, out _));
     }
 
     /// <param name="assigned">For a set accessor, the new value.</param>
@@ -163,11 +163,16 @@ internal sealed partial class MethodLowerer
 
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
     /// <param name="receiver">For a method of an interface: the type of the object or struct.</param>
-    private MirOperand? Call(IOperation operation, IMethodSymbol method, ImmutableArray<MirOperand> arguments, bool lendsExclusively = false, ITypeSymbol? receiver = null)
+    private MirOperand? Call(IOperation operation, IMethodSymbol method, ImmutableArray<MirOperand> arguments, bool lendsExclusively = false, ITypeSymbol? receiver = null, ImmutableArray<DelegateShape> delegates = default) =>
+        Call(
+            operation,
+            MethodEffects.IsDeclaration(method) ? _symbols.GetDeclaration(method, receiver!) : _symbols.GetMethod(method, lendsExclusively, delegates),
+            ReturnTypeOf(_symbols, method, lendsExclusively),
+            arguments);
+
+    private MirOperand? Call(IOperation operation, MethodId id, MirType returnType, ImmutableArray<MirOperand> arguments)
     {
-        var returnType = ReturnTypeOf(_symbols, method, lendsExclusively);
         Place? destination = returnType == MirType.Void ? null : NewTemporary(returnType);
-        var id = MethodEffects.IsDeclaration(method) ? _symbols.GetDeclaration(method, receiver!) : _symbols.GetMethod(method, lendsExclusively);
         var next = NewBlock();
         Terminate(new MirTerminator.Call(id, arguments, destination, next.Id, SpanOf(operation)));
         _current = next;
@@ -286,19 +291,32 @@ internal sealed partial class MethodLowerer
 
     /// <summary>Evaluates arguments in the order of the source, and returns them in the order of the parameters.</summary>
     /// <param name="method">With type arguments, not type parameters.</param>
-    private ImmutableArray<MirOperand> LowerArguments(ImmutableArray<IArgumentOperation> arguments, IMethodSymbol method)
+    /// <param name="delegates">What the method calls through its parameters. In MIR, each of them is any number of references.</param>
+    private ImmutableArray<MirOperand> LowerArguments(ImmutableArray<IArgumentOperation> arguments, IMethodSymbol method, out ImmutableArray<DelegateShape> delegates)
     {
-        var values = new MirOperand[arguments.Length];
+        var values = new MirOperand[arguments.Length][];
+        var shapes = new DelegateShape?[arguments.Length];
         foreach (var argument in arguments)
         {
             int position = (argument.Parameter ?? throw Unexpected("an argument without a parameter")).Ordinal;
             var parameter = method.Parameters[position];
-            values[position] = parameter.RefKind == RefKind.Out
-                ? LowerOutArgument(argument.Value, OutTypeOf(argument))
-                : LowerArgument(argument.Value, ToMirType(parameter.Type, parameter.RefKind));
+            if (Delegates.IsDelegate(parameter.Type))
+            {
+                (shapes[position], var loans) = LowerDelegate(argument.Value);
+                values[position] = [.. Evaluate(loans, argument.Value)];
+                continue;
+            }
+
+            values[position] =
+            [
+                parameter.RefKind == RefKind.Out
+                    ? LowerOutArgument(argument.Value, OutTypeOf(argument))
+                    : LowerArgument(argument.Value, ToMirType(parameter.Type, parameter.RefKind)),
+            ];
         }
 
-        return [.. values];
+        delegates = [.. shapes.OfType<DelegateShape>()];
+        return [.. values.SelectMany(v => v)];
     }
 
     private MirOperand LowerArgument(IOperation value, MirType type)
