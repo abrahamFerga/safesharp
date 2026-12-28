@@ -36,3 +36,6 @@ Not planned: `unsafe`, macros, inheritance of classes, reflection. Exceptions st
 3. L11, L12, L13, L14, L15.
 
 A package is done when its probes are accepted, its programs give the same output on .NET and natively without and with optimization, wrong programs are rejected for the intended reason, a reviewer who did not write it found nothing that is open, and CI is green on both hosts.
+
+## State
+- L2 is merged. Its independent review and CI on Windows are open.
