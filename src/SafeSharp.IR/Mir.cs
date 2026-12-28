@@ -665,6 +665,9 @@ public enum MirFailure
 
     /// <summary>A <c>switch</c> expression over an empty union, see ADR-0039.</summary>
     UnmatchedValue,
+
+    /// <summary>A text that is not a number, see ADR-0044.</summary>
+    InvalidFormat,
 }
 
 public abstract record MirTerminator

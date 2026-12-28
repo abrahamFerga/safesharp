@@ -170,6 +170,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         Message("no_result_error", "result has no error"),
         Message("no_option_value", "option has no value"),
         Message("unmatched_value", "unmatched value"),
+        Message("invalid_format", "invalid format"),
 
         // ADR-0038: starts all threads and then waits for each. The slots stay where they are until the last one has ended.
         Message(WorkerNotStarted, "cannot start a thread"),
@@ -1110,6 +1111,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
             MirFailure.NoResultError => "no_result_error",
             MirFailure.NoOptionValue => "no_option_value",
             MirFailure.UnmatchedValue => "unmatched_value",
+            MirFailure.InvalidFormat => "invalid_format",
             _ => throw new InvalidOperationException($"Unknown failure {reason}."),
         };
         Use(name);
