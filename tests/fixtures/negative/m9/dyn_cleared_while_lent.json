@@ -1,0 +1,10 @@
+{
+  "id": "dyn_cleared_while_lent",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 35,
+  "rustExpected": "reject",
+  "expectedReason": "the list frees the object that is still lent"
+}

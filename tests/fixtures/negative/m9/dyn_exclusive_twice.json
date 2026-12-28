@@ -1,0 +1,10 @@
+{
+  "id": "dyn_exclusive_twice",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 36,
+  "rustExpected": "reject",
+  "expectedReason": "both would change the same object"
+}

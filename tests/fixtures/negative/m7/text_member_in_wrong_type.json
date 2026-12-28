@@ -1,0 +1,9 @@
+{
+  "id": "text_member_in_wrong_type",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 9,
+  "expectedReason": "the library does not have it"
+}

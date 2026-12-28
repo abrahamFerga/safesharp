@@ -1,0 +1,10 @@
+{
+  "id": "dyn_moved_while_lent_as_class",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 38,
+  "rustExpected": "reject",
+  "expectedReason": "the variable of the pattern still lends the object"
+}

@@ -95,7 +95,8 @@ internal sealed class Runtime
             Failure.NoResultValue => "no_result_value",
             Failure.NoResultError => "no_result_error",
             Failure.NoOptionValue => "no_option_value",
-            _ => "unmatched_value",
+            Failure.UnmatchedValue => "unmatched_value",
+            _ => "invalid_format",
         };
         Use(name);
         return $"@safesharp_fail_{name}";

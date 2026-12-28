@@ -60,6 +60,8 @@ public static class StringLending
         MirRvalue.Borrow or MirRvalue.Hold or MirRvalue.Take => MirFacts.PlacesOf(value).Any(p => p.Root == root),
         MirRvalue.Wrap wrap => wrap.Source == root,
         MirRvalue.Unwrap unwrap => unwrap.Source == root,
+        MirRvalue.Upcast upcast => upcast.Source == root,
+        MirRvalue.Downcast downcast => downcast.Source == root,
         MirRvalue.Transfer transfer => transfer.Buffer.Root == root || Moves([transfer.Handle, transfer.Start, transfer.Count], root),
         MirRvalue.Use use => Moves([use.Operand], root),
         MirRvalue.Unary unary => Moves([unary.Operand], root),
@@ -71,7 +73,7 @@ public static class StringLending
         MirRvalue.Join join => join.Pieces.Any(p => Moves(p.Operands, root)),
         MirRvalue.Repeat repeat => Moves([repeat.Character, repeat.Count], root),
         MirRvalue.SystemCall call => Moves(call.Arguments, root),
-        MirRvalue.Share or MirRvalue.LengthOf or MirRvalue.IsNull or MirRvalue.OpenFile or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull => false,
+        MirRvalue.Share or MirRvalue.LengthOf or MirRvalue.IsNull or MirRvalue.IsClass or MirRvalue.OpenFile or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull => false,
         _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
     };
 
@@ -251,6 +253,7 @@ public static class StringLending
             MirRvalue.Share share => new MirRvalue.Share(Rewrite(share.Place)),
             MirRvalue.LengthOf length => new MirRvalue.LengthOf(Rewrite(length.Place)),
             MirRvalue.IsNull test => new MirRvalue.IsNull(Rewrite(test.Place)),
+            MirRvalue.IsClass test => test with { Place = Rewrite(test.Place) },
             MirRvalue.Borrow borrow => borrow with { Place = Rewrite(borrow.Place) },
             MirRvalue.Unary unary => unary with { Operand = Rewrite(unary.Operand) },
             MirRvalue.Binary binary => binary with { Left = Rewrite(binary.Left), Right = Rewrite(binary.Right) },

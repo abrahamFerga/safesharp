@@ -117,7 +117,7 @@ internal sealed partial class MethodLowerer
                 return LowerCoalesce(coalesce);
 
             case IIsPatternOperation or IIsTypeOperation:
-            case IInvocationOperation { TargetMethod: var method } when PlatformMethods.Find(method) == PlatformMethod.IsNullOrEmpty:
+            case IInvocationOperation { TargetMethod: var method } when PlatformMethods.Find(method) is PlatformMethod.IsNullOrEmpty or PlatformMethod.IsNullOrWhiteSpace:
                 return LowerShortCircuitValue(operation);
 
             case IFieldReferenceOperation { Field: var field } when PlatformMethods.IsEmptyText(field):
@@ -176,6 +176,9 @@ internal sealed partial class MethodLowerer
             case ISwitchExpressionOperation @switch:
                 return LowerSwitchExpression(@switch);
 
+            case var _ when InterfaceObjects.FindUpcast(operation) is { } upcast:
+                return LowerUpcast(upcast);
+
             case IConversionOperation conversion when conversion.GetConversion().IsUnion:
                 return LowerUnion(conversion.OperatorMethod!, conversion.Operand);
 
@@ -204,6 +207,12 @@ internal sealed partial class MethodLowerer
 
             case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) is { } platform:
                 return LowerPlatformCall(platform, invocation);
+
+            case IInvocationOperation invocation when LendingMember.Find(invocation.TargetMethod) is { } lending:
+                return LowerLendingCall(invocation, lending);
+
+            case IInvocationOperation invocation when StandardLibrary.FindMemberOfValue(invocation.TargetMethod) is { } member:
+                return LowerMemberOfValue(invocation, member);
 
             case IInvocationOperation { Instance: { } taken } invocation when StandardLibrary.FindTaking(_arguments.Apply(invocation.TargetMethod)) is { } taking:
                 int mark = _open.Count;
@@ -718,7 +727,7 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerArrayCreation(IArrayCreationOperation creation)
     {
         var type = TypeOf(creation);
-        if (type.Element == MirType.String)
+        if (type.Element == MirType.String && !(_isOfLibrary && creation.Initializer is null)) // The library gives every element a value, see ADR-0043.
         {
             return LowerTextArrayCreation(creation, type);
         }

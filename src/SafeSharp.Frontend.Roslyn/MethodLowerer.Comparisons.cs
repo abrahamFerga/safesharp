@@ -9,8 +9,7 @@ namespace SafeSharp.Frontend.Roslyn;
 internal sealed partial class MethodLowerer
 {
     /// <summary>
-    /// <c>CompareTo</c>, <c>Equals</c> or <c>GetHashCode</c> of a number, char, bool or string, called on it or, in generic code, through
-    /// the interface.
+    /// <c>CompareTo</c> or <c>Equals</c> of a number, char, bool, enum or string that generic code calls through the interface.
     /// </summary>
     /// <param name="type">The type of the value, never one of the program.</param>
     private MirOperand LowerValueMethod(IOperation operation, IMethodSymbol method, IOperation instance, ImmutableArray<IArgumentOperation> arguments, ITypeSymbol type)
@@ -28,34 +27,26 @@ internal sealed partial class MethodLowerer
             left = LowerReceiver(instance, method, arguments);
         }
 
-        MirOperand result;
-        if (method.Name == nameof(GetHashCode))
+        var value = arguments[0].Value;
+        Place right;
+        if (!valueType.IsText)
         {
-            result = CallForValue(operation, "Hash", type, [left]);
+            right = LowerCopy(value);
+        }
+        else if (IsTextPlace(value) && !NullTest.IsNull(value))
+        {
+            right = LowerPlace(value);
         }
         else
         {
-            var value = arguments[0].Value;
-            Place right;
-            if (!valueType.IsText)
-            {
-                right = LowerCopy(value);
-            }
-            else if (IsTextPlace(value) && !NullTest.IsNull(value))
-            {
-                right = LowerPlace(value);
-            }
-            else
-            {
-                right = new Place(ToLocal(LowerValue(value, MirType.Nullable(MirType.String)), MirType.Nullable(MirType.String)));
-                _open.Add((right.Root, IsGuard: false));
-            }
-
-            EndGuards(mark);
-            result = method.Name == "CompareTo" ? CallForValue(operation, "Compare", type, [left, right])
-                : valueType.IsText ? Compare(MirBinaryOperator.Equal, new Place(Shared(left)), new Place(Shared(right)))
-                : AreEqual(left, right, valueType);
+            right = new Place(ToLocal(LowerValue(value, MirType.Nullable(MirType.String)), MirType.Nullable(MirType.String)));
+            _open.Add((right.Root, IsGuard: false));
         }
+
+        EndGuards(mark);
+        var result = method.Name == "CompareTo" ? CompareValues(operation, type, left, right)
+            : valueType.IsText ? Compare(MirBinaryOperator.Equal, new Place(Shared(left)), new Place(Shared(right)))
+            : AreEqual(left, right, valueType);
 
         EndTemporaries(mark);
         return result;
@@ -63,7 +54,7 @@ internal sealed partial class MethodLowerer
         LocalId Shared(Place text)
         {
             var type = MirType.Nullable(MirType.String);
-            var share = ToLocal(ShareText(text, TypeOf(text)!), type);
+            var share = ToLocal(ShareText(text), type);
             _open.Add((share, IsGuard: false));
             return share;
         }
@@ -100,7 +91,7 @@ internal sealed partial class MethodLowerer
     {
         if (!Comparisons.HasOwn(type, Comparisons.Order))
         {
-            return CallForValue(operation, "Compare", type, [left, right]);
+            return CompareValues(operation, type, left, right);
         }
 
         return CallOwn(operation, Comparisons.DeclarationFor(type, Comparisons.Order), left, right, type);
@@ -175,10 +166,12 @@ internal sealed partial class MethodLowerer
         return Call(operation, method, arguments, receiver: type)!;
     }
 
-    /// <summary>Calls the method of <c>SafeSharp.Library.BuiltIn</c> for a number, char, bool, enum or string.</summary>
-    private MirOperand CallForValue(IOperation operation, string name, ITypeSymbol type, Place[] values)
+    /// <summary>Compares numbers, chars, bools, enums or strings with the method of the library.</summary>
+    private MirOperand CompareValues(IOperation operation, ITypeSymbol type, Place left, Place right)
     {
-        var special = type is INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying } ? underlying.SpecialType : type.SpecialType;
-        return Call(operation, StandardLibrary.FindForValue(name, special), [.. values.Select(v => TypeOf(v) is { IsText: true } text ? ShareText(v, text) : new MirOperand.Copy(v))])!;
+        var method = StandardLibrary.FindOrder(type is INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying } ? underlying : type);
+        return Call(operation, method, [ValueOf(left), ValueOf(right)])!;
+
+        MirOperand ValueOf(Place value) => TypeOf(value) is { IsText: true } ? ShareText(value) : new MirOperand.Copy(value);
     }
 }

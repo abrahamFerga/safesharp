@@ -22,7 +22,10 @@ internal enum InstanceUse
 /// <param name="LendsExclusively">
 /// For a method that lends an object: whether the caller can change it. The two are lowered separately, see ADR-0025.
 /// </param>
-/// <param name="Receiver">For a method of an interface: the type of <c>this</c>, see <see cref="ProgramSymbols.GetDeclaration"/>.</param>
+/// <param name="Receiver">
+/// For a method of an interface: the type of <c>this</c>, see <see cref="ProgramSymbols.GetDeclaration"/>. If that is an interface and the
+/// method is <see cref="InstanceUse.Native"/>, it calls the one of the class of its object, see ADR-0051.
+/// </param>
 internal readonly record struct MethodInstance(IMethodSymbol Method, bool LendsExclusively, InstanceUse Use, ITypeSymbol? Receiver = null);
 
 /// <summary>
@@ -105,6 +108,43 @@ internal sealed class ProgramSymbols
 
     /// <summary>How many of the first methods and classes belong to the native program.</summary>
     public (int Methods, int Classes) Native => _native ?? (_methods.Count, _classes.Count);
+
+    /// <summary>The first classes, with only those behind an interface that the native program puts there. Known after <see cref="AddCheckedMethods"/>.</summary>
+    public ImmutableArray<MirClass> NativeClasses { get; private set; }
+
+    /// <summary>The classes that patterns look for behind an interface, and where.</summary>
+    private readonly List<(ClassId Interface, ITypeSymbol Type, MethodId Method, SourceSpan? Span)> _tests = [];
+
+    /// <summary>Objects of a class can be behind an interface.</summary>
+    public void AddImplementer(ClassId @interface, ClassId type)
+    {
+        var known = _classes[@interface.Index].Implementers!.Value;
+        if (!known.Contains(type))
+        {
+            _classes[@interface.Index] = _classes[@interface.Index] with { Implementers = [.. known.Append(type).OrderBy(i => i.Index)] };
+        }
+    }
+
+    /// <summary>The classes that can be behind an interface, as far as they are known.</summary>
+    public ImmutableArray<(ClassId Id, ITypeSymbol Type)> ImplementersOf(ClassId @interface) =>
+        [.. _classes[@interface.Index].Implementers!.Value.Select(i => (i, _classTypes[i.Index]))];
+
+    public void AddTest(ClassId @interface, ITypeSymbol type, MethodId method, SourceSpan? span) => _tests.Add((@interface, type, method, span));
+
+    /// <summary>
+    /// The patterns that look for a class of which the program puts another version behind the same interface, one that differs in what
+    /// can be null in its type arguments. .NET does not see this difference, so there the pattern would match both.
+    /// </summary>
+    public IEnumerable<CompilerDiagnostic> FindConfusedPatterns() =>
+        from test in _tests
+        let other = ImplementersOf(test.Interface).Select(i => i.Type)
+            .FirstOrDefault(t => SymbolEqualityComparer.Default.Equals(t, test.Type) && !InstanceComparer.Instance.Equals(t, test.Type))
+        where other is not null
+        select new CompilerDiagnostic(
+            DiagnosticCodes.MayBeNull,
+            IR.DiagnosticSeverity.Error,
+            $"this pattern would also find a '{NameOf(other)}', because '?' in a type argument makes no difference when the program runs; use the same '?' for all of them",
+            test.Span) { Method = test.Method };
 
     /// <summary>What the program has more of than supported, or null. Everything that was lowered is then useless.</summary>
     public string? ExceededLimit { get; private set; }
@@ -215,13 +255,13 @@ internal sealed class ProgramSymbols
 
     /// <summary>
     /// What a call of an interface method calls: the method of the type that implements it, or the declaration itself if the type is
-    /// not known, in generic code that is only checked.
+    /// not known, in generic code that is only checked and for an object behind an interface.
     /// </summary>
     /// <param name="method">With type arguments, not type parameters, except those that stand for themselves.</param>
     /// <param name="receiver">The type of the object or struct.</param>
     public static IMethodSymbol FindImplementation(IMethodSymbol method, ITypeSymbol receiver)
     {
-        if (receiver is ITypeParameterSymbol || StandardLibrary.IsAnyValue(receiver))
+        if (receiver is ITypeParameterSymbol or { TypeKind: TypeKind.Interface } || StandardLibrary.IsAnyValue(receiver))
         {
             return method;
         }
@@ -231,8 +271,11 @@ internal sealed class ProgramSymbols
         return MemberOf((INamedTypeSymbol)receiver, found);
     }
 
-    /// <summary>The method of an interface for one type of <c>this</c>. It has no code, and no native program calls it.</summary>
-    /// <param name="receiver">A type parameter that stands for itself, or the type that stands for the ones for values.</param>
+    /// <summary>
+    /// The method of an interface for one type of <c>this</c>. It has no code, and no native program calls it, except for the interface
+    /// itself: then <see cref="MethodLowerer.LowerDispatch"/> makes its code.
+    /// </summary>
+    /// <param name="receiver">A type parameter that stands for itself, the type that stands for the ones for values, or the interface.</param>
     public MethodId GetDeclaration(IMethodSymbol method, ITypeSymbol receiver)
     {
         if (!_declarations.TryGetValue(receiver, out var ids))
@@ -244,7 +287,7 @@ internal sealed class ProgramSymbols
         {
             id = new MethodId(_methods.Count);
             ids.Add(method, id);
-            _methods.Add(new MethodInstance(method, LendsExclusively: false, InstanceUse.Signature, receiver));
+            _methods.Add(new MethodInstance(method, LendsExclusively: false, _native is null && receiver.TypeKind == TypeKind.Interface ? InstanceUse.Native : InstanceUse.Signature, receiver));
         }
 
         return id;
@@ -263,6 +306,7 @@ internal sealed class ProgramSymbols
     public void AddCheckedMethods()
     {
         _native = (_methods.Count, _classes.Count);
+        NativeClasses = [.. _classes];
         foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => (m.IsGenericMethod || m.ContainingType.IsGenericType) && !MethodEffects.IsDeclaration(m)).OrderBy(m => m.Locations[0].SourceSpan.Start))
         {
             var method = WithItself(definition);
@@ -329,7 +373,8 @@ internal sealed class ProgramSymbols
         var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
         while (pending.TryPop(out var next))
         {
-            if (next is ITypeParameterSymbol || visited.Count > MaxInstances || SubsetTypes.IsLargerThan([next], MaxTypeSize) || CanBe(next, owner))
+            // Behind an interface can be any object, also of a class that another version of the program adds.
+            if (next is ITypeParameterSymbol or { TypeKind: TypeKind.Interface } || visited.Count > MaxInstances || SubsetTypes.IsLargerThan([next], MaxTypeSize) || CanBe(next, owner))
             {
                 return true;
             }
@@ -352,6 +397,7 @@ internal sealed class ProgramSymbols
         {
             MirTypeKind.Nullable => CanBe(a, b.Element!),
             MirTypeKind.Array => a is IArrayTypeSymbol { ElementType: var element } && CanBeElement(element, b.Element!),
+            _ when _classTypes[b.Class.Index] is { TypeKind: TypeKind.Interface } type => a.AllInterfaces.Any(i => AreSame(i, type)),
             _ => AreSame(StandardLibrary.FindClass(a) ?? a, _classTypes[b.Class.Index]),
         };
 
@@ -414,6 +460,7 @@ internal sealed class ProgramSymbols
             SpecialType.System_String => MirType.String,
             _ when type is INamedTypeSymbol { TypeKind: TypeKind.Struct } @struct && SubsetTypes.IsDeclaredHere(type) => MirType.Struct(GetClass(@struct)),
             _ when type is INamedTypeSymbol { TypeKind: TypeKind.Class } @class && SubsetTypes.IsDeclaredHere(type) => MirType.Owner(GetClass(@class)),
+            _ when type is INamedTypeSymbol { TypeKind: TypeKind.Interface } @interface && SubsetTypes.IsDeclaredHere(type) => MirType.Owner(GetClass(@interface)),
             _ when StandardLibrary.FindClass(type) is { } implementation => MirType.Owner(GetClass(implementation)),
             _ when StandardLibrary.FindStruct(type) is { } implementation => MirType.Struct(GetClass(implementation)),
             _ => throw new InvalidOperationException($"Validation should have rejected type {type.ToDisplayString()}."),
@@ -468,7 +515,7 @@ internal sealed class ProgramSymbols
         _classIds.Add(type, id);
         _classTypes.Add(type);
         bool isStruct = type.TypeKind == TypeKind.Struct;
-        _classes.Add(new MirClass(id, NameOf(type), [], isStruct, IsResource: SubsetTypes.IsResource(type), IsLock: StandardLibrary.IsLock(type), CanBeShared: SubsetTypes.IsShareableResource(type), IsDisposable: SubsetTypes.IsOwnDisposable(type)));
+        _classes.Add(new MirClass(id, NameOf(type), [], isStruct, IsResource: SubsetTypes.IsResource(type), IsLock: StandardLibrary.IsLock(type), CanBeShared: SubsetTypes.IsShareableResource(type), IsDisposable: SubsetTypes.IsOwnDisposable(type), Implementers: type.TypeKind == TypeKind.Interface ? [] : null));
         _incomplete++;
         MirField[] fields = type.IsUnion
             ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select(c => new MirField(c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), ToCaseType(c)))] // See ADR-0039. Two can have one name, which is only for messages.

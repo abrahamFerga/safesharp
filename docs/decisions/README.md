@@ -43,6 +43,9 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0040](ADR-0040-output-buffer.md) | One system call for each `Console.Write` |
 | [ADR-0041](ADR-0041-middle-end.md) | The middle end in SafeSharp: stage 2 of ADR-0004, and the format of the MIR file |
 | [ADR-0042](ADR-0042-lent-strings.md) | Strings that a method only reads are lent, so that calls do not count them |
+| [ADR-0043](ADR-0043-text-numbers-and-bits.md) | Members of strings, characters, integers and arrays: searching, splitting, parsing, formats, bits, sorting |
+| [ADR-0044](ADR-0044-floating-point-text.md) | Floating-point numbers as text: shortest, with a number of digits, and `Parse` |
+| [ADR-0051](ADR-0051-objects-behind-interfaces.md) | Objects behind an interface: a number in the object, direct calls |
 | [ADR-0052](ADR-0052-own-comparisons.md) | Order, equality and hash of own types; sorted collections and a priority queue |
 | [ADR-0058](ADR-0058-own-disposables.md) | `IDisposable` of the program |
 

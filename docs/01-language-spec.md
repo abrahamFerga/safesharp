@@ -19,6 +19,7 @@ Priority: 1) soundness of supported subset, 2) semantics/compatibility, 3) debug
 - M8 Lifetimes: loans that end at the last use of their reference, references that methods return, objects that methods and indexers lend.
 - M7 Library: collections, strings created at run time, unions of values, programs of several files.
 - After M8: interfaces as constraints, files, sockets and threads (ADR-0034 to ADR-0038).
+- v0.2: objects behind an interface (ADR-0051).
 - No undefined behaviour should be reachable from supported well-defined programs through compiler/runtime defects; this is a design goal, not established guarantee. All of it is experimental.
 
 The sections for M1 to M4 describe what each milestone started with. Where the sections for M5 to M8 say something else, they apply.
@@ -139,7 +140,7 @@ Freeing a structure of any size and shape needs no stack.
 - A case of a union can be a sealed class of the program, or a struct with objects. The union then moves as such a struct does. It can never have `null` for a class (SS212).
 - `u is Good` only looks. The variable of `u is Good g` lends what is in the union, unless the method changes the variable, gives a part of it away, or assigns another union to the same place while it still uses the variable. Then the pattern takes the whole union, because C# has a copy there, and later uses of the union are SS200 or SS204. The message names the use that is the reason.
 - A field of a class with such a union needs no initializer if every constructor assigns it first (SS211).
-- The value and the error of `Result<T, E>` and `Option<T>` can also be objects, arrays, collections, structs with objects, unions and other results: `Result<JsonValue, JsonError>`. They follow the rules of unions. Files, sockets, locks and interfaces are SS100 there, and so is a `T` of a generic method that can be an object.
+- The value and the error of `Result<T, E>` and `Option<T>` can also be objects, arrays, collections, structs with objects, unions and other results: `Result<JsonValue, JsonError>`. They follow the rules of unions. Files, sockets, locks and interfaces of .NET and `SafeSharp.Core` are SS100 there, and so is a `T` of a generic method that can be an object.
 - `Unwrap()` and `UnwrapErr()` take the whole result if what they return moves, because on .NET the result still has the object. Using the result afterwards is SS200. If it does not move, such as the error of a `Result<Node, string>`, they only read. `is Ok<Node> ok` looks without taking.
 
 ### M7 patterns, `switch` expressions and unions
@@ -157,9 +158,17 @@ Freeing a structure of any size and shape needs no stack.
 [ADR-0034](decisions/ADR-0034-interfaces.md) has the rules and the reasons.
 - `interface IShape { [Pure] double Area(); void Scale(double factor); }`: methods without bodies, at the top level. The interface can have type parameters. Properties, static and generic methods, `ref` results, default bodies and interfaces that extend others are rejected.
 - Sealed classes and structs implement interfaces of the program with public methods. Of .NET, they can implement `IComparable<T>` and `IEquatable<T>` for the type itself, and sealed classes `IDisposable`.
-- `where T : IShape`, also several, also after `unmanaged`. `t.Area()` calls the method of the type directly. An interface is no type of a value (SS100), so nothing is boxed.
+- `where T : IShape`, also several, also after `unmanaged`. `t.Area()` calls the method of the type directly.
 - **The interface says what its methods do,** because generic code cannot see them: a call borrows the object exclusively, or shared if the method has `[Pure]` of `System.Diagnostics.Contracts`. The caller owns what is returned. A method that does more than its interface says is rejected: it changes the object despite `[Pure]` (SS209), lends its result (SS210) or differs in what can be null (SS212).
 - The compiler assumes that such a call can replace any object that its caller can see (SS202).
+
+### Objects behind an interface
+[ADR-0051](decisions/ADR-0051-objects-behind-interfaces.md) has the rules and the reasons.
+- `IShape`, also with `?`, is a type of variables, parameters, results, fields, elements of arrays and collections and type arguments, wherever a class of the program is. An object of a **sealed class of the program** that implements the interface can be there: `IShape s = new Square();`. It is owned, moved, lent and freed like any object.
+- The conversion of a variable of a class moves its object: `IShape s = square;` ends `square` (SS200). For a parameter `in IShape`, `F(square)` lends it; C# allows no `in` before this argument. A parameter `ref IShape` needs a variable of type `IShape`.
+- A call `s.Area()` runs the method of the class. For the caller, only what the interface declares counts: without `[Pure]`, the call changes the object (SS209 behind `in`).
+- `s is Square`, `s is Square q`, `is not`, `or`, `null` and `switch` look at the class, and `q` lends the object or takes it out of `s`, as for a [union](#structs-unions-and-results-with-objects). A `switch` expression needs an arm `_` (SS213).
+- Rejected (SS100): structs behind an interface, which C# would copy into an object; objects with `IDisposable`, which nobody would dispose; casts from an interface to a class, `as`, conversions between interfaces and from a type parameter; `==` between two objects; `ToString` and `object`.
 
 ### Order and equality of own types
 [ADR-0052](decisions/ADR-0052-own-comparisons.md) has the rules and the reasons.
@@ -236,11 +245,12 @@ Collections of objects, arrays and collections:
 [ADR-0027](decisions/ADR-0027-runtime-strings.md) has the rules, the reasons and the exact signatures of all members.
 
 - A string is still a value: assigning, passing and storing it copies it, and the source stays usable. The native program counts the places that hold a string that it created, and frees it with the last one. Literals are not counted. Nothing in the program can observe this. All other owners still have exactly one owner.
-- `string` never holds `null`; `string?` can. Using a `string?` needs a proof or `!`, as for an object (SS212). `a ?? b` works if `a` is a `string?`. `string.IsNullOrEmpty(s)` proves that `s` is a string where it is `false`.
-- A string can be in a local, parameter, result, property, and in a field of a class. An array created with all its elements can be a `string[]`; all others are `string?[]`. A field of a struct must be a `string?`, because a struct can exist without its constructor having run (SS212).
-- Strings, and structs that contain them, are type arguments, elements and keys of collections ([ADR-0033](decisions/ADR-0033-collections-of-strings.md)), as in `List<string>`, `Dictionary<string, int>` and `List<string?>`. Keys are compared by their characters. Not supported (SS100): `string?` as a key, `ToArray()` of a `List<string>` (of a `List<string?>` it works), a `KeyValuePair` with a `string` or `string?` as an element, a field or without its two arguments, and strings in unions.
-- `+`, `+=` and interpolated strings take strings, `char`, `bool` and integers; `null` is an empty text. Enums, floating-point numbers, alignments and formats are rejected (SS100).
-- `Length`, the index, `foreach`, `==`, `!=`, `Equals`, `Substring`, `Concat`, `IsNullOrEmpty`, `ToString`, `string.Empty`, `new string(…)` from characters, `ToString()` of integers, `char` and `bool`, and `Environment.NewLine`. Members that depend on the culture are rejected (SS206). Negative numbers have `-`.
+- `string` never holds `null`; `string?` can. Using a `string?` needs a proof or `!`, as for an object (SS212). `a ?? b` works if `a` is a `string?`. `string.IsNullOrEmpty(s)` and `string.IsNullOrWhiteSpace(s)` prove that `s` is a string where they are `false`.
+- A string can be in a local, parameter, result, property, and in a field of a class. An array created with all its elements, or by a member of the library such as `Split`, can be a `string[]`; all others are `string?[]`. A field of a struct must be a `string?`, because a struct can exist without its constructor having run (SS212).
+- Strings, and structs that contain them, are type arguments, elements and keys of collections ([ADR-0033](decisions/ADR-0033-collections-of-strings.md)), as in `List<string>`, `Dictionary<string, int>` and `List<string?>`. Keys are compared by their characters. Not supported (SS100): `string?` as a key, a `KeyValuePair` with a `string` or `string?` as an element, a field or without its two arguments, and strings in unions.
+- `+`, `+=` and interpolated strings take strings, `char`, `bool` and numbers; `null` is an empty text. Enums are rejected (SS100). Integers, `float` and `double` can have a constant format, and everything an alignment ([ADR-0043](decisions/ADR-0043-text-numbers-and-bits.md), [ADR-0044](decisions/ADR-0044-floating-point-text.md)).
+- [library.md](library.md) lists the members of strings, `char`, numbers and arrays. Members that use the culture mean what .NET does without globalization: they compare UTF-16 units. Those with a `CultureInfo` or `IFormatProvider` are rejected (SS206). Negative numbers have `-`.
+- A method of `System.Array`, `string.Join` or `string.Concat` that gets an array or a list only borrows it, although its parameter has no `in` or `ref`. Methods that change the array need it exclusively, as an argument with `ref` does (SS202, SS209). Elements are values or strings.
 - Text is UTF-16 in the program and UTF-8 in its input and output, whatever the environment says. Bytes that are not UTF-8 are read as U+FFFD, and half of a surrogate pair is written as U+FFFD. The reference is .NET in globalization-invariant mode with UTF-8 as the encoding of the console ([ADR-0031](decisions/ADR-0031-environment-contract.md)).
 - Each `Console.Write` and `WriteLine` writes its whole text before the program goes on, as .NET does ([ADR-0040](decisions/ADR-0040-output-buffer.md)).
 - `StringBuilder` of `System.Text` is an owner, like a collection. Its methods that return it lend it, so chains work, but `sb.Append(1).Append(sb.Length)` is SS202 and `sb = sb.Append(1)` is SS210. `Append` with an interpolated string appends part by part, so a hole sees what was appended before it, as in C#. `Capacity` and the overloads for other types are rejected (SS206).

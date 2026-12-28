@@ -216,6 +216,7 @@ internal sealed partial class MethodEffects
                     return false;
 
                 case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }:
+                case IArgumentOperation argument when LendingMember.KindOf(argument) == RefKind.Ref:
                     return true;
 
                 // The variables of the patterns refer to parts of the union.

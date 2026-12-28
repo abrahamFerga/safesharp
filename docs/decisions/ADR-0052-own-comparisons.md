@@ -35,7 +35,7 @@ In Rust, `#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]` or an own `impl` make
 
 - What `dictionary[key]` lends comes from the dictionary and never from the key: in MIR the lent key is `scoped`. So a program can give the key away while it uses the value.
 - Objects can be sorted, and can be keys. Sorting moves them and never copies one.
-- **Sorting uses the algorithm of .NET with the same comparisons in the same order.** So equal elements that can be told apart end up where .NET puts them. This replaces the merge sort of ADR-0024.
+- **Sorting uses the algorithm of .NET with the same comparisons in the same order.** So equal elements that can be told apart end up where .NET puts them. This replaces the merge sort of ADR-0024. `Array.Sort` of [ADR-0043](ADR-0043-text-numbers-and-bits.md) uses it too.
 - A table keeps the hash of a key with an own one and compares it first. So a type whose equal values have different hashes behaves as in .NET.
 - **One difference stays:** .NET grows its tables to prime numbers and SafeSharp to powers of two, so not at the same time. If keys were removed, their positions used again, and different keys have the same hash, then `Equals` can be called for these keys in another order. Results are the same unless `Equals` lies, and the order of loops is always the same.
 - A failure inside a comparison ends the program with its own reason. In `Sort` and `BinarySearch`, .NET puts it into an `InvalidOperationException`.
@@ -49,7 +49,7 @@ Nothing relies on a comparison for safety. Every index is checked, no element is
 
 ### 6. Not supported
 - **`INumber<T>` and generic arithmetic:** operators of a type parameter are static members of interfaces, which need another kind of call in every phase. Rust programs do this with a crate. Later, with an example.
-- `Array.Sort`: its parameter would take the array away. A `List<T>` can be sorted.
+- The methods of `Array` that look for something still need values or strings. `Array.Sort` also takes objects: an array of them is always a `T?[]`, so a place can be empty while its element moves.
 - `Sort(Comparison<T>)` belongs to closures ([ADR-0049](README.md)). `IComparer<T>`, `IEqualityComparer<T>`, `LinkedList<T>`.
 - Records, whose `Equals` C# writes (L6).
 

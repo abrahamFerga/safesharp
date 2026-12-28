@@ -1,0 +1,10 @@
+{
+  "id": "bool_parse_format",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.FormatException",
+  "nativeFailure": "invalid format",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "the text is neither true nor false"
+}

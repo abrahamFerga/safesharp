@@ -14,6 +14,9 @@ internal sealed class Mir
     public List<TypeInfo> Types = new();
     public List<ClassInfo> Classes = new();
     public List<FieldInfo> Fields = new();
+
+    // The classes behind interfaces.
+    public List<int> Implementers = new();
     public List<MethodInfo> Methods = new();
     public List<LocalInfo> Locals = new();
     public List<Block> Blocks = new();
@@ -60,6 +63,10 @@ internal sealed class Mir
     }
 
     public int TypeOfClass(TypeKind kind, int type) => Intern(new TypeInfo { Kind = kind, Class = type, Element = -1 });
+
+    // The type of an owner of a class that can be behind an interface, or -1. The reader has added it.
+    public int BehindInterface(int type) =>
+        _typeIds.TryGetValue(new TypeInfo { Kind = TypeKind.Owner, Class = type, Element = -1 }, out int known) ? known : -1;
 
     public int TypeWith(TypeKind kind, int element) => Intern(new TypeInfo { Kind = kind, Element = element });
 
@@ -203,6 +210,15 @@ internal sealed class Mir
     // The object of an owner that can be null.
     public Place NonNull(Place place) => Rebase(new Place { First = 1, Count = 1 }, 0, place);
 
+    // An object behind an interface as one of its class.
+    public Place As(Place place, int type)
+    {
+        var seen = Rebase(new Place(), 0, place);
+        Projections.Add(new Projection { Kind = ProjectionKind.As, Id = type });
+        seen.Count++;
+        return seen;
+    }
+
     // The place that has the same position in another one as this has in the one of its first projections.
     public Place Rebase(Place place, int count, Place to)
     {
@@ -224,7 +240,7 @@ internal sealed class Mir
 
     public Place WithoutNonNull(Place place)
     {
-        if (place.Count > 0 && Projections[place.First + place.Count - 1].Kind == ProjectionKind.NonNull)
+        while (place.Count > 0 && Projections[place.First + place.Count - 1].Kind is ProjectionKind.NonNull or ProjectionKind.As)
         {
             place.Count--;
         }
@@ -308,6 +324,9 @@ internal struct ClassInfo
     public bool IsLock;
     public bool CanBeShared;
     public bool IsDisposable;
+    public bool IsInterface;
+    public int FirstImplementer;
+    public int ImplementerCount;
     public int FirstField;
     public int FieldCount;
 }
@@ -376,7 +395,7 @@ internal struct Projection
 {
     public ProjectionKind Kind;
 
-    // A field, or the local that has an index.
+    // A field, the local that has an index, or a class.
     public int Id;
     public bool IsAsserted;
     public bool IsReferenced;
@@ -409,7 +428,7 @@ internal struct Rvalue
 {
     public RvalueKind Kind;
 
-    // For Wrap and Unwrap, the root is the source.
+    // For Wrap, Unwrap, Upcast and Downcast, the root is the source.
     public Place Place;
     public int FirstOperand;
     public int OperandCount;
@@ -419,7 +438,7 @@ internal struct Rvalue
     // The type of a conversion, of elements, or of what a reference to nothing refers to.
     public int Type;
 
-    // An operator, a class or a function of the system.
+    // An operator, a class or a function of the system. For a Borrow, the interface as which it lends an object, or -1.
     public int Code;
 
     // IsExclusive, IsPeek, IsNew, IsWrite, or IsTrusted.

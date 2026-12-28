@@ -1,0 +1,9 @@
+{
+  "id": "text_blank_wrong_side",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 13,
+  "expectedReason": "the string can be null there"
+}
