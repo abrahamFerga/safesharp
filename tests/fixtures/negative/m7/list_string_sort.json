@@ -6,5 +6,5 @@
   "diagnostic": "SS100",
   "diagnosticLine": 7,
   "expectedReason": "the order depends on the culture",
-  "diagnosticConstruct": "'System.Collections.Generic.List<string>.Sort()', because the elements are not integers, bools, chars or enums"
+  "diagnosticConstruct": "'System.Collections.Generic.List<string>.Sort()', because the elements are not integers, bools, chars or enums; give 'Sort' a comparison, as in 'Sort((a, b) => a - b)'"
 }

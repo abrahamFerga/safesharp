@@ -32,7 +32,11 @@ The compiler always knows which lambda a delegate is, because of section 1. So a
 
 **Nothing new is trusted.** The analyses, the MIR verifier, the emitter, the MIR file (ADR-0041) and its port see references, borrows and calls that they know already, and check the captured variables with the rules that exist.
 
-Copies count for the limit of 1,000 instances. A method that calls itself with a new lambda around the old one needs a new copy each time, and is SS103. Rust rejects it as well.
+As an argument, a lambda or delegate variable starts its loan after the other arguments, because creating or passing it has no effect. So `F(f, f(1))` works, and `F(() => n, n = 5)` calls the lambda with 5, as in C#. The name of a method takes its object at once, as C# does.
+
+The code of a lambda is checked even if nothing calls it.
+
+Copies count for the limit of 1,000 instances. A method that calls itself with a new lambda around the old one needs a new copy each time, and is SS103.
 
 ### 4. A method with a delegate parameter is checked once, on its own
 As generic code (ADR-0021), it has an instance that is only checked, in which the delegate is unknown: a call of a method without code, with one exclusive reference. So the verdict about a method does not depend on its callers. It follows that a method cannot pass one delegate parameter twice in the same call (SS202), as with `FnMut` in Rust.

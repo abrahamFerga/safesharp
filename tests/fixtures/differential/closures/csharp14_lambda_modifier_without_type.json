@@ -1,0 +1,9 @@
+{
+  "id": "csharp14_lambda_modifier_without_type",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 4,
+  "expectedOutput": "",
+  "expectedReason": "lambda parameters with modifiers but no types (C# 14)"
+}
