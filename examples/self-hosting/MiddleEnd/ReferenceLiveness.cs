@@ -2,17 +2,20 @@ using System.Collections.Generic;
 
 namespace SafeSharp.MiddleEnd;
 
-// What a statement or terminator does with the local references: the one that it binds, or -1, and those that it uses.
+// What a statement or terminator does with the local references: the one that it binds, or -1, the second one that a split
+// binds, and those that it uses.
 // A reference that is moved is also used, but ends there.
 internal sealed class ReferenceEffects
 {
     public int Bound = -1;
+    public int AlsoBound = -1;
     public List<int> Used = new();
     public List<int> Moved = new();
 
     public void Clear()
     {
         Bound = -1;
+        AlsoBound = -1;
         Used.Clear();
         Moved.Clear();
     }
@@ -106,6 +109,12 @@ internal sealed class ReferenceLiveness
             _effects.Bound = _slots[statement.Place.Root];
         }
 
+        if (statement.Kind == StatementKind.Split)
+        {
+            _effects.Bound = _slots[statement.Local];
+            _effects.AlsoBound = _slots[statement.Value.Code];
+        }
+
         AddUsed(isBinding ? _places.Count - 1 : _places.Count);
     }
 
@@ -149,6 +158,11 @@ internal sealed class ReferenceLiveness
         if (_effects.Bound >= 0)
         {
             live[_effects.Bound] = false;
+        }
+
+        if (_effects.AlsoBound >= 0)
+        {
+            live[_effects.AlsoBound] = false;
         }
 
         foreach (int slot in _effects.Used)
@@ -326,7 +340,7 @@ internal sealed class ReferenceLiveness
             FindEffects(statement);
             for (int slot = 0; slot < live.Length; slot++)
             {
-                if (!live[slot] && (slot == _effects.Bound || _effects.Used.Contains(slot)))
+                if (!live[slot] && (slot == _effects.Bound || slot == _effects.AlsoBound || _effects.Used.Contains(slot)))
                 {
                     reversed.Add(-1 - slot);
                 }

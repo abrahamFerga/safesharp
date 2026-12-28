@@ -20,6 +20,10 @@ internal static class Places
                 AddOf(in mir, statement.Value.FirstOperand, 1, ref places);
                 places.Add(statement.Place);
                 break;
+            case StatementKind.Split:
+                AddOf(in mir, statement.Value.FirstOperand, 1, ref places);
+                places.Add(statement.Place);
+                break;
             case StatementKind.Check:
             case StatementKind.Rebind:
                 places.Add(statement.Place);
@@ -69,7 +73,7 @@ internal static class Places
 
     // Whether the value has a place, and not only a local in its field for one.
     public static bool HasPlace(RvalueKind kind) => kind is RvalueKind.Share or RvalueKind.LengthOf or RvalueKind.Borrow or RvalueKind.Hold
-        or RvalueKind.Take or RvalueKind.IsNull or RvalueKind.OpenFile or RvalueKind.Transfer;
+        or RvalueKind.Take or RvalueKind.IsNull or RvalueKind.OpenFile or RvalueKind.Transfer or RvalueKind.BorrowRange;
 
     private static void AddOf(in Mir mir, int firstOperand, int count, ref List<Place> places)
     {

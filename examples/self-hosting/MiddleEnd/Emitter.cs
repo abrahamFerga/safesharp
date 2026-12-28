@@ -47,6 +47,8 @@ internal sealed class Emitter
     private readonly StringBuilder _text = new();
     private readonly Dictionary<string, int> _strings = new();
     private readonly List<string> _stringsInOrder = new();
+    private readonly Dictionary<string, int> _constantElements = new();
+    private readonly List<string> _constantElementsInOrder = new();
 
     // The types of the elements of the arrays that are freed somewhere and whose elements must be freed too.
     private readonly List<int> _arrayDrops = new();
@@ -151,6 +153,11 @@ internal sealed class Emitter
             text.Append("] }\n");
         }
 
+        for (int i = 0; i < _constantElementsInOrder.Count; i++)
+        {
+            text.Append(i == 0 ? "\n" : "").Append($"@elements.{i} = private constant {_constantElementsInOrder[i]}\n");
+        }
+
         if (_lendsNull)
         {
             text.Append($"\n@lent.null = private constant {ArrayType} zeroinitializer\n");
@@ -246,15 +253,16 @@ internal sealed class Emitter
                 return "double";
             case TypeKind.String:
             case TypeKind.Array:
+            case TypeKind.Slice:
                 return ArrayType;
             case TypeKind.Nullable:
                 return TypeName(Code.ElementOf(type)); // Null is an address of zero.
             case TypeKind.Struct:
                 return ClassName(ClassOf(type));
             case TypeKind.SharedReference:
-                return IsLentText(type) ? StringType : "ptr";
-            case TypeKind.Owner:
             case TypeKind.ExclusiveReference:
+                return IsLentText(type) ? StringType : Code.IsSpan(type) ? ArrayType : "ptr";
+            case TypeKind.Owner:
             case TypeKind.Hold:
                 return "ptr";
             default:
@@ -309,6 +317,19 @@ internal sealed class Emitter
         }
 
         return $"{{ ptr getelementptr ({TextBlock(value.Length)}, ptr @text.{id}, i32 0, i32 1), i32 {value.Length} }}";
+    }
+
+    // The slice with these elements, which nothing can change: an LLVM constant with its type.
+    private string ConstantElements(string elements, int length)
+    {
+        if (!_constantElements.TryGetValue(elements, out int id))
+        {
+            id = _constantElementsInOrder.Count;
+            _constantElements.Add(elements, id);
+            _constantElementsInOrder.Add(elements);
+        }
+
+        return $"{{ ptr @elements.{id}, i32 {length} }}";
     }
 
     // Whether freeing an object also frees something that it owns.
@@ -1029,7 +1050,7 @@ internal sealed class Emitter
             switch (projection.Kind)
             {
                 case ProjectionKind.Referent:
-                    address = IsLentText(type) ? address : Compute($"load ptr, ptr {address}");
+                    address = IsLentText(type) || Code.IsSpan(type) ? address : Compute($"load ptr, ptr {address}");
                     break;
 
                 case ProjectionKind.Field:
@@ -1214,6 +1235,10 @@ internal sealed class Emitter
                 EmitDropOf(statement.Local, true);
                 break;
 
+            case StatementKind.Split:
+                EmitSplit(statement);
+                break;
+
             case StatementKind.StorageDead:
                 break; // A reference owns nothing, so the end of its loan needs no code.
         }
@@ -1353,6 +1378,67 @@ internal sealed class Emitter
         return new MeasuredPiece { Copy = PieceCopy.Integer, Length = digits, Value = magnitude, IsNegative = isNegative };
     }
 
+    // The address and number of the elements of a range, after a check that they exist. No address leaves the memory of the
+    // elements, except the one right after them, which a range without elements can have.
+    private string EmitRange(Rvalue range)
+    {
+        string whole = Load(range.Place);
+        if (range.Code == 0)
+        {
+            return whole;
+        }
+
+        string available = Compute($"extractvalue {ArrayType} {whole}, 1");
+        bool hasStart = range.Code % 2 == 1;
+        string first = hasStart ? LoadOperandAt(range.FirstOperand) : "0";
+        string count = range.Code >= 2 ? LoadOperandAt(range.FirstOperand + (hasStart ? 1 : 0)) : Compute($"sub i32 {available}, {first}");
+        CallRuntime("check_slice", $"i32 {available}, i32 {first}, i32 {count}");
+        return Range(range.Place, whole, first, count);
+    }
+
+    private string Range(Place source, string whole, string first, string count)
+    {
+        string elements = Compute($"extractvalue {ArrayType} {whole}, 0");
+        int type = Project(TypeOfOperand(new Operand { Kind = OperandKind.Copy, Place = source }), new Projection { Kind = ProjectionKind.Index });
+        string typeName = StorageTypeName(type);
+        string address = Compute($"getelementptr {typeName}, ptr {elements}, i32 {first}");
+        string range = Compute($"insertvalue {ArrayType} zeroinitializer, ptr {address}, 0");
+        return Compute($"insertvalue {ArrayType} {range}, i32 {count}, 1");
+    }
+
+    private void EmitSplit(Statement split)
+    {
+        string whole = Load(split.Place);
+        string position = LoadOperandAt(split.Value.FirstOperand);
+        string available = Compute($"extractvalue {ArrayType} {whole}, 1");
+        string rest = Compute($"sub i32 {available}, {position}");
+        CallRuntime("check_slice", $"i32 {available}, i32 {position}, i32 {rest}");
+        string first = Range(split.Place, whole, "0", position);
+        StoreAt(Mir.Whole(split.Local), first);
+        string second = Range(split.Place, whole, position, rest);
+        StoreAt(Mir.Whole(split.Value.Code), second);
+    }
+
+    private string EmitConstants(Rvalue constant)
+    {
+        if (constant.OperandCount == 0)
+        {
+            return "zeroinitializer";
+        }
+
+        string typeName = StorageTypeName(constant.Type);
+        var elements = new StringBuilder($"[{constant.OperandCount} x {typeName}] [");
+        for (int i = 0; i < constant.OperandCount; i++)
+        {
+            var element = Code.Operands[constant.FirstOperand + i];
+            string value = element.Kind == OperandKind.Bool ? $"{element.Value}" : LoadOperand(element);
+            elements.Append(i == 0 ? "" : ", ").Append($"{typeName} {value}");
+        }
+
+        string all = elements.Append("]").ToString();
+        return ConstantElements(all, constant.OperandCount);
+    }
+
     private string EmitValue(Rvalue value)
     {
         int first = value.FirstOperand;
@@ -1393,6 +1479,12 @@ internal sealed class Emitter
 
             case RvalueKind.Borrow:
                 return Lend(value.Place, value.Flag);
+
+            case RvalueKind.BorrowRange:
+                return EmitRange(value);
+
+            case RvalueKind.ConstSlice:
+                return EmitConstants(value);
 
             case RvalueKind.Hold:
                 return Locate(value.Place, out _);

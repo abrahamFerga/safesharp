@@ -295,6 +295,12 @@ internal sealed class NullAnalysis
                 MoveKnowledge(statement.Place, Mir.Behind(statement.Local), true, Mir.Whole(statement.Local));
                 break;
 
+            case StatementKind.Split:
+                Forget(statement.Place);
+                Forget(Mir.Whole(statement.Local));
+                Forget(Mir.Whole(statement.Value.Code));
+                break;
+
             case StatementKind.StorageDead:
                 Forget(Mir.Whole(statement.Local));
                 break;
@@ -330,6 +336,15 @@ internal sealed class NullAnalysis
                     Remember(referent);
                 }
 
+                break;
+
+            case RvalueKind.BorrowRange:
+                if (assign.Value.Flag)
+                {
+                    Forget(place); // Of its elements. That there is an array is known about the place of its owner.
+                }
+
+                Forget(assign.Place);
                 break;
 
             default:

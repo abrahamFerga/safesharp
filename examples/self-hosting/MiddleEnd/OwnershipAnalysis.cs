@@ -544,6 +544,12 @@ internal sealed class OwnershipAnalysis
                 Write(statement);
                 break;
 
+            case StatementKind.Split:
+                VisitOperands(statement.Value.FirstOperand, 1, statement.Span);
+                CheckWholeUse(statement.Place, statement.Span);
+                Write(statement);
+                break;
+
             case StatementKind.StorageDead:
                 if (Code.IsLoan(TypeOf(statement.Local)))
                 {
@@ -707,7 +713,7 @@ internal sealed class OwnershipAnalysis
         }
 
         VisitOperands(value.FirstOperand, value.OperandCount, span);
-        if (value.Kind is RvalueKind.Borrow or RvalueKind.Take)
+        if (value.Kind is RvalueKind.Borrow or RvalueKind.BorrowRange or RvalueKind.Take)
         {
             CheckWholeUse(value.Place, span);
             if (value.Kind == RvalueKind.Borrow && value.Flag && value.Place.Count == 0)

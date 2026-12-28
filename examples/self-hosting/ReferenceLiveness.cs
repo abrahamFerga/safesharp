@@ -15,6 +15,7 @@ namespace SelfHosting;
 //   statement:  0 root isWholeLocal isHold uses use*                   an assignment to root or a part of it
 //               1 local                                                the end of the scope of a local
 //               2 uses use*                                            anything else
+//               3 root second uses use*                                a split of a span, which binds two references
 //   terminator: 0 block                                                goto
 //               1 block block uses use*                                a branch
 //               2 block 0 uses use* moves move*                        a call without a result
@@ -75,6 +76,7 @@ internal enum StatementKind
     Assign,
     StorageDead,
     Other,
+    Split,
 }
 
 // The uses are in Method.Uses.
@@ -82,6 +84,7 @@ internal struct Statement
 {
     public StatementKind Kind;
     public int Root;
+    public int Second;
     public bool IsWholeLocal;
     public bool IsHold;
     public int FirstUse;
@@ -159,10 +162,15 @@ internal sealed class Method
 
     private void ReadStatement(ref Input input)
     {
-        var statement = new Statement { Kind = (StatementKind)input.Read(3), FirstUse = Uses.Count };
+        var statement = new Statement { Kind = (StatementKind)input.Read(4), FirstUse = Uses.Count };
         if (statement.Kind != StatementKind.Other)
         {
             statement.Root = input.Read(Locals.Count);
+        }
+
+        if (statement.Kind == StatementKind.Split)
+        {
+            statement.Second = input.Read(Locals.Count);
         }
 
         if (statement.Kind == StatementKind.Assign)
@@ -240,8 +248,9 @@ internal sealed class Method
 // What a statement or terminator does with references.
 internal sealed class Effects
 {
-    // The reference that it binds, or -1.
+    // The reference that it binds, or -1, and the second one of a split.
     public int Bound = -1;
+    public int AlsoBound = -1;
     public readonly List<int> Used = new();
     public readonly List<int> Moved = new();
 }
@@ -518,6 +527,11 @@ internal sealed class MethodAnalysis
             live.Remove(effects.Bound);
         }
 
+        if (effects.AlsoBound >= 0)
+        {
+            live.Remove(effects.AlsoBound);
+        }
+
         foreach (int used in effects.Used)
         {
             live.Add(used);
@@ -587,6 +601,11 @@ internal sealed class MethodAnalysis
             if (effects.Bound >= 0 && !live.Contains(effects.Bound))
             {
                 ended.Add(effects.Bound);
+            }
+
+            if (effects.AlsoBound >= 0 && !live.Contains(effects.AlsoBound))
+            {
+                ended.Add(effects.AlsoBound);
             }
 
             for (int local = 0; local < _locals; local++)
@@ -668,6 +687,12 @@ internal sealed class MethodAnalysis
         }
 
         AddUses(ref effects, statement.FirstUse, statement.UseCount);
+        if (statement.Kind == StatementKind.Split)
+        {
+            effects.Bound = IsTracked(statement.Root) ? statement.Root : -1;
+            effects.AlsoBound = IsTracked(statement.Second) ? statement.Second : -1;
+        }
+
         if (statement.Kind == StatementKind.Assign && IsTracked(statement.Root))
         {
             if (statement.IsWholeLocal)

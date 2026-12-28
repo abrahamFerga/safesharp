@@ -187,24 +187,61 @@ internal sealed class OwnershipState
 
     public bool HasSameLive(in OwnershipState other) => IsSame(in Live, in other.Live);
 
-    public bool HasSameLoans(in OwnershipState other, in Mir mir)
+    // Adds the loans that are active on another edge. Returns whether there was a new one. Holds need no comparison, because one
+    // statement binds each of them.
+    public bool Join(in OwnershipState other, in Mir mir)
     {
-        if (!IsSame(in Holders, in other.Holders) || Loans.Count != other.Loans.Count)
+        bool hasChanged = false;
+        foreach (int holder in other.Holders)
         {
-            return false;
-        }
-
-        for (int i = 0; i < Loans.Count; i++)
-        {
-            var a = Loans[i];
-            var b = other.Loans[i];
-            if (a.Holder != b.Holder || a.IsExclusive != b.IsExclusive || !mir.IsSamePlace(a.Place, b.Place))
+            int position = Find(in Holders, holder);
+            if (position < 0)
             {
-                return false;
+                Holders.Insert(-1 - position, holder);
+                hasChanged = true;
             }
         }
 
+        foreach (var loan in other.Loans)
+        {
+            hasChanged |= Add(loan, in mir);
+        }
+
+        return hasChanged;
+    }
+
+    private bool Add(Loan loan, in Mir mir)
+    {
+        int at = 0;
+        while (at < Loans.Count && Loans[at].Holder <= loan.Holder)
+        {
+            var known = Loans[at];
+            if (known.Holder == loan.Holder && known.IsExclusive == loan.IsExclusive && mir.IsSamePlace(known.Place, loan.Place))
+            {
+                return false;
+            }
+
+            at++;
+        }
+
+        Loans.Insert(at, loan);
         return true;
+    }
+
+    // Removes the loans of a holder and returns them.
+    public List<Loan> TakeLoans(int holder)
+    {
+        var taken = new List<Loan>();
+        foreach (var loan in Loans)
+        {
+            if (loan.Holder == holder)
+            {
+                taken.Add(loan);
+            }
+        }
+
+        RemoveLoans(holder, -1);
+        return taken;
     }
 
     private static bool IsSame(in List<int> a, in List<int> b)
@@ -245,6 +282,9 @@ internal sealed class OwnershipVerifier
     private MethodInfo _method;
     private readonly Stack<Mir> _program = new();
     private int _block;
+
+    // What was reported about this method, because a block can be visited more than once.
+    private readonly HashSet<string> _reported = new();
     private OwnershipState _state = new();
 
     private Mir Code => _program.Peek();
@@ -253,7 +293,14 @@ internal sealed class OwnershipVerifier
 
     public Mir Give() => _program.Pop();
 
-    private void Error(string message) => Errors.Add($"{Code.Strings[_method.Name]} bb{_block}: {message}");
+    private void Error(string message)
+    {
+        string error = $"{Code.Strings[_method.Name]} bb{_block}: {message}";
+        if (_reported.Add(error))
+        {
+            Errors.Add(error);
+        }
+    }
 
     private string PlaceText(Place place)
     {
@@ -269,6 +316,7 @@ internal sealed class OwnershipVerifier
     public void Verify(MethodInfo method)
     {
         _method = method;
+        _reported.Clear();
         bool hasTracked = false;
         for (int i = 0; i < method.LocalCount; i++)
         {
@@ -311,18 +359,18 @@ internal sealed class OwnershipVerifier
                 {
                     Error($"live owners and references [{_state.LiveText()}] do not match [{atEntry[next]!.LiveText()}] expected by bb{next}");
                 }
-                else if (!HasSameLoans(in atEntry[next]))
+                else if (JoinLoans(ref atEntry[next]))
                 {
-                    Error($"loans do not match those expected by bb{next}");
+                    pending.Push(next);
                 }
             }
         }
     }
 
-    private bool HasSameLoans(in OwnershipState? expected)
+    private bool JoinLoans(ref OwnershipState? expected)
     {
         var program = Code;
-        return expected == null || expected.HasSameLoans(in _state, in program);
+        return expected != null && expected.Join(in _state, in program);
     }
 
     private void Visit(Block block)
@@ -368,13 +416,16 @@ internal sealed class OwnershipVerifier
                 switch (statement.Value.Kind)
                 {
                     case RvalueKind.Borrow:
-                        Borrow(statement.Value, statement.Place.Root);
+                    case RvalueKind.BorrowRange:
+                        VisitOperands(statement.Value.FirstOperand, statement.Value.OperandCount);
+                        Borrow(statement.Value.Place, statement.Value.Flag, statement.Place.Root);
                         break;
                     case RvalueKind.Hold:
                         Hold(statement.Value.Place, statement.Place.Root);
                         break;
                     case RvalueKind.LendNull:
-                        // The place that always holds null belongs to nobody.
+                    case RvalueKind.ConstSlice:
+                        // The place that always holds null belongs to nobody, and nobody can change constant elements.
                         RequireNotLive(statement.Place.Root);
                         _state.AddLive(statement.Place.Root);
                         var none = new List<Loan>();
@@ -401,6 +452,15 @@ internal sealed class OwnershipVerifier
                 VisitOperands(statement.Value.FirstOperand, statement.Value.OperandCount);
                 break;
             case StatementKind.WriteLineEnd:
+                break;
+            case StatementKind.Split:
+                VisitOperands(statement.Value.FirstOperand, 1);
+                Borrow(statement.Place, true, statement.Local);
+
+                // The second half has no element of the first one, so only this loan does not matter to it.
+                var first = _state.TakeLoans(statement.Local);
+                Borrow(statement.Place, true, statement.Value.Code);
+                _state.SetLoans(statement.Local, in first);
                 break;
             case StatementKind.StorageDead:
                 // Something can still be borrowed through a reference that ends, because it holds the same loans.
@@ -474,6 +534,12 @@ internal sealed class OwnershipVerifier
                 Read(value.Place, "share of");
                 break;
             case RvalueKind.LengthOf:
+                if (value.Place.Count == 1 && Code.IsReferent(value.Place) && Code.IsSpan(LocalOf(value.Place.Root).Type))
+                {
+                    RequireLive(value.Place.Root, "length of"); // It is in the span, not in what the span lends.
+                    break;
+                }
+
                 Read(value.Place, "length of");
                 break;
             case RvalueKind.Take:
@@ -551,18 +617,18 @@ internal sealed class OwnershipVerifier
         }
     }
 
-    private void Borrow(Rvalue borrow, int reference)
+    private void Borrow(Place place, bool isExclusive, int reference)
     {
-        RequireBorrow(borrow.Place, borrow.Flag);
+        RequireBorrow(place, isExclusive);
         RequireNotLive(reference);
         _state.AddLive(reference);
         var all = new List<Loan>();
-        if (Code.IsReferent(borrow.Place))
+        if (Code.IsReferent(place))
         {
-            AddLoansOf(borrow.Place.Root, true, ref all);
+            AddLoansOf(place.Root, true, ref all);
         }
 
-        all.Add(new Loan { Place = borrow.Place, IsExclusive = borrow.Flag });
+        all.Add(new Loan { Place = place, IsExclusive = isExclusive });
         _state.SetLoans(reference, in all);
         if (reference == 0)
         {

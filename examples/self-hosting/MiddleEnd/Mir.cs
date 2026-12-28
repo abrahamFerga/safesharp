@@ -93,6 +93,11 @@ internal sealed class Mir
 
     public bool IsReference(int type) => KindOf(type) is TypeKind.SharedReference or TypeKind.ExclusiveReference;
 
+    // Whether a value is a reference to a slice, which C# calls a span.
+    public bool IsSpan(int type) => IsReference(type) && ElementOf(type) >= 0 && KindOf(ElementOf(type)) == TypeKind.Slice;
+
+    public int Span(int element, bool isExclusive) => Reference(TypeWith(TypeKind.Slice, element), isExclusive, false);
+
     public bool IsLoan(int type) => IsReference(type) || KindOf(type) == TypeKind.Hold;
 
     public bool IsSigned(int type) => KindOf(type) is TypeKind.SByte or TypeKind.Int16 or TypeKind.Int32 or TypeKind.Int64;
@@ -238,6 +243,19 @@ internal sealed class Mir
 
     // The one of two spans that starts first, if there is one.
     public int First(int a, int b) => a < 0 || (b >= 0 && StartsBefore(b, a)) ? b : a;
+
+    public bool IsSameSpan(int a, int b)
+    {
+        if (a < 0 || b < 0)
+        {
+            return a == b;
+        }
+
+        var first = Spans[a];
+        var second = Spans[b];
+        return first.File == second.File && first.StartLine == second.StartLine && first.StartColumn == second.StartColumn
+            && first.EndLine == second.EndLine && first.EndColumn == second.EndColumn;
+    }
 
     public string Position(int span) => $"line {Spans[span].StartLine}, column {Spans[span].StartColumn}";
 
@@ -414,7 +432,8 @@ internal struct Rvalue
     // The type of a conversion, of elements, or of what a reference to nothing refers to.
     public int Type;
 
-    // An operator, a class or a function of the system.
+    // An operator, a class or a function of the system. For a range, 1 if it has a start and 2 more if it has a length. For a
+    // split, the local that gets the second half.
     public int Code;
 
     // IsExclusive, IsPeek, IsNew, IsWrite, or IsTrusted.
@@ -423,7 +442,7 @@ internal struct Rvalue
     public bool IsLent;
 }
 
-// Of a Replace, the value is a Use. A Write has its operands in the value.
+// Of a Replace, the value is a Use. A Write has its operands in the value, and a Split its position.
 internal struct Statement
 {
     public StatementKind Kind;
@@ -432,7 +451,7 @@ internal struct Statement
     public Place Place;
     public Rvalue Value;
 
-    // The local that ends, is freed, is closed or gets another place.
+    // The local that ends, is freed, is closed, gets another place or gets the first half.
     public int Local;
     public int Span;
 }

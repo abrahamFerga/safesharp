@@ -314,8 +314,24 @@ internal sealed class Verifier
     private bool IsReturnedReference(int type)
     {
         var info = Code.Types[type];
-        return Code.IsReference(type) && info.Class == 0 && IsValue(info.Element) && (!info.IsLent || Code.IsOwner(info.Element));
+        return Code.IsReference(type) && info.Class == 0 && (IsSpan(type) || (IsValue(info.Element) && (!info.IsLent || Code.IsOwner(info.Element))));
     }
+
+    private bool IsSpan(int type)
+    {
+        if (!Code.IsSpan(type) || Code.Types[type].IsLent)
+        {
+            return false;
+        }
+
+        var slice = Code.Types[Code.ElementOf(type)];
+        return !slice.IsLent && slice.Class == 0 && IsElement(slice.Element);
+    }
+
+    // Whether any number of statements can bind a local, as those that hold a span: each has to find it ended, see ADR-0050. Only
+    // the caller binds a parameter.
+    private bool CanBeBoundAgain(int local) =>
+        IsLocal(local) && Code.IsSpan(TypeOfLocal(local)) && Code.Locals[_method.FirstLocal + local].Kind is LocalKind.User or LocalKind.Temporary;
 
     private bool IsLocal(int local) => local >= 0 && local < _method.LocalCount;
 
@@ -536,7 +552,7 @@ internal sealed class Verifier
                 break;
             case StatementKind.Rebind:
                 int part = TypeOf(statement.Place);
-                if (part >= 0 && (statement.Place.Root != statement.Local || !Code.IsReferent(statement.Place) || Code.ElementOf(TypeOfLocal(statement.Local)) != part))
+                if (part >= 0 && (statement.Place.Root != statement.Local || !Code.IsReferent(statement.Place) || Code.KindOf(part) == TypeKind.Slice || Code.ElementOf(TypeOfLocal(statement.Local)) != part))
                 {
                     Report($"_{statement.Local} cannot refer to {PlaceText(statement.Place)}");
                 }
@@ -559,6 +575,9 @@ internal sealed class Verifier
 
                 break;
             case StatementKind.WriteLineEnd:
+                break;
+            case StatementKind.Split:
+                VerifySplit(statement);
                 break;
             case StatementKind.StorageDead:
                 int dead = TypeOf(Mir.Whole(statement.Local));
@@ -593,13 +612,34 @@ internal sealed class Verifier
         }
     }
 
+    private void VerifySplit(Statement split)
+    {
+        Expect("position of a split", Int32, TypeOfOperand(split.Value.FirstOperand, Use.Read));
+        int span = TypeOfRange(new Rvalue { Kind = RvalueKind.BorrowRange, Place = split.Place, Flag = true });
+        VerifyHalf(split.Local, span);
+        VerifyHalf(split.Value.Code, span);
+        if (split.Local == split.Value.Code)
+        {
+            Report($"both halves are _{split.Local}");
+        }
+    }
+
+    private void VerifyHalf(int half, int span)
+    {
+        Expect("half", TypeOf(Mir.Whole(half)), span);
+        if (!CanBeBoundAgain(half))
+        {
+            Report($"a split binds _{half}");
+        }
+    }
+
     private void VerifyAssignment(Place destination, Rvalue value)
     {
         Expect("assignment", TypeOfTarget(destination, false), TypeOfRvalue(value));
-        if (value.Kind is RvalueKind.Borrow or RvalueKind.Hold or RvalueKind.LendNull)
+        if (value.Kind is RvalueKind.Borrow or RvalueKind.Hold or RvalueKind.LendNull or RvalueKind.BorrowRange or RvalueKind.ConstSlice)
         {
             // Each return statement binds the returned reference.
-            if (destination.Root != 0 && !_bound.Add(destination.Root))
+            if (destination.Root != 0 && !_bound.Add(destination.Root) && !CanBeBoundAgain(destination.Root))
             {
                 Report($"{PlaceText(destination)} is bound by more than one statement");
             }
@@ -673,7 +713,7 @@ internal sealed class Verifier
         else
         {
             Expect("call result", TypeOfTarget(call.Destination, false), callee.ReturnType);
-            if (Code.IsReference(callee.ReturnType) && (call.Destination.Count > 0 || call.Destination.Root == 0 || !_bound.Add(call.Destination.Root)))
+            if (Code.IsReference(callee.ReturnType) && (call.Destination.Count > 0 || call.Destination.Root == 0 || (!_bound.Add(call.Destination.Root) && !CanBeBoundAgain(call.Destination.Root))))
             {
                 Report($"the reference that {Code.Strings[callee.Name]} returns needs a local of its own");
             }
@@ -790,9 +830,9 @@ internal sealed class Verifier
 
                     break;
                 case ProjectionKind.Index:
-                    if (info.Kind is TypeKind.Array or TypeKind.String)
+                    if (info.Kind is TypeKind.Array or TypeKind.Slice or TypeKind.String)
                     {
-                        type = info.Kind == TypeKind.Array ? info.Element : Char;
+                        type = info.Kind == TypeKind.String ? Char : info.Element;
                     }
 
                     break;
@@ -986,7 +1026,7 @@ internal sealed class Verifier
 
             case RvalueKind.LengthOf:
                 int measured = TypeOf(value.Place);
-                if (measured >= 0 && Code.KindOf(measured) is not (TypeKind.Array or TypeKind.String))
+                if (measured >= 0 && Code.KindOf(measured) is not (TypeKind.Array or TypeKind.String or TypeKind.Slice))
                 {
                     Report($"length of {PlaceText(value.Place)} of type {TypeText(measured)}");
                 }
@@ -1020,6 +1060,12 @@ internal sealed class Verifier
 
             case RvalueKind.Borrow:
                 return TypeOfBorrow(value);
+
+            case RvalueKind.BorrowRange:
+                return TypeOfRange(value);
+
+            case RvalueKind.ConstSlice:
+                return TypeOfConstants(value);
 
             case RvalueKind.LendNull:
                 if (!Code.IsNullable(value.Type) || !IsValue(value.Type))
@@ -1096,6 +1142,53 @@ internal sealed class Verifier
         }
 
         return -1;
+    }
+
+    private int TypeOfRange(Rvalue range)
+    {
+        for (int i = 0; i < range.OperandCount; i++)
+        {
+            Expect("position or length of a range", Int32, TypeOfOperand(range.FirstOperand + i, Use.Read));
+        }
+
+        int source = TypeOf(range.Place);
+        if (source < 0)
+        {
+            return -1;
+        }
+
+        // Nothing can change the characters of a string.
+        bool isText = source == String;
+        if (!(isText || Code.KindOf(source) is TypeKind.Array or TypeKind.Slice) || (range.Flag && (isText || !IsMutable(range.Place))))
+        {
+            Report($"a range of {PlaceText(range.Place)} of type {TypeText(source)} cannot be borrowed");
+            return -1;
+        }
+
+        int element = isText ? Char : Code.ElementOf(source);
+        return Code.Span(element, range.Flag);
+    }
+
+    private int TypeOfConstants(Rvalue constant)
+    {
+        if (!IsElement(constant.Type) || (constant.Flag && constant.OperandCount > 0))
+        {
+            Report($"a constant slice of {TypeText(constant.Type)} that nothing can have");
+            return -1;
+        }
+
+        for (int i = 0; i < constant.OperandCount; i++)
+        {
+            if (Code.Operands[constant.FirstOperand + i].Kind is not (OperandKind.Integer or OperandKind.Floating or OperandKind.Bool or OperandKind.String))
+            {
+                Report("a constant slice with an element that is not constant");
+                return -1;
+            }
+
+            Expect("element", constant.Type, TypeOfOperand(constant.FirstOperand + i, Use.Read));
+        }
+
+        return Code.Span(constant.Type, constant.Flag);
     }
 
     private int BytesType() => Code.TypeWith(TypeKind.Array, (int)TypeKind.Byte);
@@ -1197,7 +1290,7 @@ internal sealed class Verifier
         }
     }
 
-    private bool IsCharacters(int type) => Code.KindOf(type) == TypeKind.Array && Code.ElementOf(type) == Char;
+    private bool IsCharacters(int type) => Code.KindOf(type) is TypeKind.Array or TypeKind.Slice && Code.ElementOf(type) == Char;
 
     private int TypeOfConstruct(Rvalue construct)
     {
@@ -1411,6 +1504,10 @@ internal sealed class Verifier
                     FindReads(statement.Value.FirstOperand, 1);
                     FindWrites(statement.Place);
                     break;
+                case StatementKind.Split:
+                    FindReads(statement.Value.FirstOperand, 1);
+                    FindReads(statement.Place);
+                    break;
                 case StatementKind.Check:
                 case StatementKind.Rebind:
                     FindReads(statement.Place);
@@ -1456,6 +1553,7 @@ internal sealed class Verifier
             case RvalueKind.IsNull:
             case RvalueKind.OpenFile:
             case RvalueKind.Transfer:
+            case RvalueKind.BorrowRange:
                 FindReads(value.Place);
                 break;
         }

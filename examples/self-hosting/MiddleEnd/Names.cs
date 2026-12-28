@@ -27,6 +27,7 @@ internal static class Names
         TypeKind.Nullable => "Nullable",
         TypeKind.SharedReference => "SharedReference",
         TypeKind.ExclusiveReference => "ExclusiveReference",
+        TypeKind.Slice => "Slice",
         _ => "Hold",
     };
 
