@@ -94,6 +94,26 @@ public class SurroundingsTests
     [InlineData("ä", "\ud83d\ude00", "\uffff", "a\tb", "\"quoted\"", "back\\slash\\", "\\\"", "'", "*", "$HOME", "%PATH%", "--help", "@file")]
     public void Arguments_are_those_of_dotnet(params string[] arguments) => AssertSame(ShowArguments, arguments);
 
+    /// <summary>The text of these numbers comes from a method of the library, before anything is written.</summary>
+    [Fact]
+    public void Floating_point_numbers_on_the_error_stream_are_those_of_dotnet() => AssertSame(
+        """
+        using System;
+
+        static class Program
+        {
+            static void Main()
+            {
+                double third = 1.0 / 3;
+                Console.Error.WriteLine(third);
+                Console.Error.Write(0.1f);
+                Console.Write(third);
+                Console.Error.WriteLine($"{(float)third:F2} {1e300} {third - third}");
+            }
+        }
+        """,
+        []);
+
     [Fact]
     public void Many_and_long_arguments_arrive()
     {

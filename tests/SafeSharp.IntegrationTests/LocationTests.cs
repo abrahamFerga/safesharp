@@ -36,6 +36,10 @@ public class LocationTests
         { "Option<int> none = new None();\nint x = none.Unwrap(); // here", "option has no value" },
         { "throw // here\n    new InvalidOperationException(\"bad\");", "System.InvalidOperationException: bad" },
         { "string? s = null;\nstring t = s\n    ?? throw new ArgumentException(\"none\"); // here", "System.ArgumentException: none" },
+        { "double d = 1;\nd = double.Parse(\"1x\"); // here", "invalid format" },
+        { "float f = 1;\nf = float.Parse(\"\"); // here", "invalid format" },
+        { "INumbers numbers = new Numbers();\nint i = numbers.At(1);\ni = numbers.At(2);", "index out of range" },
+        { "INumbers numbers = new Numbers();\nthrow new InvalidOperationException($\"{numbers.At(1)} {0.5:F2}\"); // here", "System.InvalidOperationException: 7 0.50" },
         { "var work = new Work();\nstring s = \"a\";\nThreads.Run(-1, in work, in s); // here", "argument out of range" },
     };
 
@@ -45,6 +49,8 @@ public class LocationTests
         using System.Text;
         using SafeSharp;
         sealed class Box { public int Value; }
+        interface INumbers { int At(int index); }
+        sealed class Numbers : INumbers { public int At(int index) => new Numbers()._items[index]; private int[] _items = { 6, 7 }; } // inside
         struct Work : IWork<string> { public void Run(int thread, in string shared) { } }
         static class Program
         {
@@ -65,6 +71,11 @@ public class LocationTests
         string path = directory.Write("p.cs", source);
         string[] lines = source.Split('\n');
         int line = Array.FindIndex(lines, l => l.Contains("// here", StringComparison.Ordinal)) + 1;
+        if (line == 0 && !body.Contains("// before", StringComparison.Ordinal))
+        {
+            line = Array.FindIndex(lines, l => l.Contains("// inside", StringComparison.Ordinal)) + 1; // In the method that the interface leads to.
+        }
+
         if (line == 0)
         {
             line = Array.FindIndex(lines, l => l.Contains("// before", StringComparison.Ordinal)); // An operation starts where its first operand does.
@@ -112,13 +123,14 @@ public class LocationTests
             Assert.DoesNotContain(directory.Root, module);
             return Regex.Replace(module, "^source_filename.*$", "", RegexOptions.Multiline);
         })];
-        Assert.Contains("p.cs:13", modules[0]);
+        Assert.Contains("p.cs:15", modules[0]);
         Assert.Equal(modules[0], modules[1]);
     }
 
     /// <summary>
     /// No method of a program calls something that can fail without saying where. "ptr null" is only right in the runtime, for
-    /// failures of the system.
+    /// failures of the system, and where only a bug of SafeSharp can fail: an object of a class that is not behind its interface. The methods that
+    /// choose the class for a call through an interface ("I as I.M") have no line of their own.
     /// </summary>
     [Fact]
     public void Every_operation_of_a_program_that_can_fail_has_its_place()
@@ -135,9 +147,9 @@ public class LocationTests
             }
 
             string module = LlvmEmitter.Emit(compiled.Program, "p.cs", NativeTarget.LinuxX64);
-            foreach (Match method in Regex.Matches(module, @"^define internal [^\n]*@""[^\n]*\{\n.*?^\}$", RegexOptions.Multiline | RegexOptions.Singleline))
+            foreach (Match method in Regex.Matches(module, @"^define internal [^\n]*@""(?!drop |pass on |(?<face>[^\n]+) as \k<face>\.)[^\n]*\{\n.*?^\}$", RegexOptions.Multiline | RegexOptions.Singleline))
             {
-                var missing = Regex.Match(method.Value, @"^.*call (?![^\n]*@""drop )[^\n]*, ptr null\)$|^.*call void @safesharp_fail_\w+\(ptr null\)$", RegexOptions.Multiline);
+                var missing = Regex.Match(method.Value, @"^.*call (?![^\n]*@(""drop |safesharp_check_class\())[^\n]*, ptr null\)$|^.*call void @safesharp_fail_\w+\(ptr null\)$", RegexOptions.Multiline);
                 Assert.True(!missing.Success, $"{source}: {missing.Value} in {method.Value.Split('\n')[0]}");
             }
         });

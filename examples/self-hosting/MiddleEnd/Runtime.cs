@@ -96,6 +96,7 @@ internal sealed class Runtime
             Failure.NoResultError => "no_result_error",
             Failure.NoOptionValue => "no_option_value",
             Failure.UnmatchedValue => "unmatched_value",
+            Failure.InvalidFormat => "invalid_format",
             _ => "thrown",
         };
         Use(name);

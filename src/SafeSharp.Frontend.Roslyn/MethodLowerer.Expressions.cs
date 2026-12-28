@@ -188,6 +188,9 @@ internal sealed partial class MethodLowerer
             case ISwitchExpressionOperation @switch:
                 return LowerSwitchExpression(@switch);
 
+            case var _ when InterfaceObjects.FindUpcast(operation) is { } upcast:
+                return LowerUpcast(upcast);
+
             case IConversionOperation conversion when conversion.GetConversion().IsUnion:
                 return LowerUnion(conversion.OperatorMethod!, conversion.Operand);
 

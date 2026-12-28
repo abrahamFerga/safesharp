@@ -5,9 +5,10 @@ Every member of .NET and of `SafeSharp.Core` that a program can use. Anything el
 `T` and `V` can be values, strings, objects, arrays and other collections, if a member says nothing else. They cannot be unions such as `Option<int>`, structs with objects, files or sockets. "Comparable" means integers, `float`, `double`, `bool`, `char`, enums, strings and structs of these.
 
 ## `System`
-- **`Console`**: `Write(x)` and `WriteLine(x)` for strings, `char`, `bool` and integers; `WriteLine()`, `Read()`, `ReadLine()`. No `float` or `double`. **`Console.Error`** has the same `Write` and `WriteLine`, and **`Console.In`** has `ReadToEnd()`; both only directly in front of such a call, not in a variable.
-- **`string`**: `s[i]`, `Length`, `+`, `==`, `!=`, `Equals`, `Substring`, `ToString`; `string.Concat` with two to four strings, `string.IsNullOrEmpty`, `string.Empty`; `new string(c, count)`, `new string(array)`, `new string(array, start, length)`; `foreach`; interpolation without alignment or format.
-- **`ToString()`** of integers, `char` and `bool`.
+- **`Console`**: `Write(x)` and `WriteLine(x)` for strings, `char`, `bool` and numbers; `WriteLine()`, `Read()`, `ReadLine()`. **`Console.Error`** has the same `Write` and `WriteLine`, and **`Console.In`** has `ReadToEnd()`; both only directly in front of such a call, not in a variable.
+- **`string`**: `s[i]`, `Length`, `+`, `==`, `!=`, `Equals`, `Substring`, `ToString`; `string.Concat` with two to four strings, `string.IsNullOrEmpty`, `string.Empty`; `new string(c, count)`, `new string(array)`, `new string(array, start, length)`; `foreach`; interpolation without alignment, and with a format only for `float` and `double`.
+- **`ToString()`** of numbers, `char` and `bool`.
+- **`double` and `float`**: `Parse(string)` and `TryParse(string, out value)`; `ToString(format)` and `{x:format}` with a constant from `F0` to `F1074`, or `F`, `G` or `R`. The texts are those of the invariant culture, see [ADR-0044](decisions/ADR-0044-floating-point-text.md).
 - **`Math`**: `Abs`, `Min`, `Max`, `Clamp`, `Sign` for numbers; `Sqrt`, `Truncate`, `Floor`, `Ceiling`, `Round` with one `double`.
 - **`Environment`**: `NewLine`, `Exit(status)`, `GetEnvironmentVariable(name)`, `TickCount64`, `ProcessorCount`. `Exit` closes and frees nothing; the system does that. The compiler does not know that it ends the program, so code after it needs its `return`, as in C#.
 - **Exceptions**, only in `throw new X()`, `throw new X("message")` and, where .NET has it, with the name of a parameter: `Exception`, `ArgumentException`, `ArgumentNullException`, `ArgumentOutOfRangeException`, `ArithmeticException`, `DivideByZeroException`, `FormatException`, `IndexOutOfRangeException`, `InvalidCastException`, `InvalidOperationException`, `NotImplementedException`, `NotSupportedException`, `NullReferenceException`, `OverflowException`, `TimeoutException`, `UnauthorizedAccessException`; `KeyNotFoundException` of `System.Collections.Generic`, `UnreachableException` of `System.Diagnostics`, and `IOException`, `EndOfStreamException` and `InvalidDataException` of `System.IO`. Such a `throw` ends the program.
@@ -26,7 +27,7 @@ All have a constructor without arguments and one with a capacity, `Count`, `Clea
 Keys and elements of a set are integers, `bool`, `char`, enums, strings and structs of these, not `float` or `double`.
 
 ## `System.Text`
-- **`StringBuilder`**: constructors without arguments, with a capacity and with a string; `Length` and `builder[i]`, both also to change them, `Append` for strings, `char`, `bool` and integers, `Append(c, count)`, `AppendLine()`, `AppendLine(string)`, `Insert` with a string or `char`, `Remove`, `Clear`, `ToString()`, `ToString(start, length)`.
+- **`StringBuilder`**: constructors without arguments, with a capacity and with a string; `Length` and `builder[i]`, both also to change them, `Append` for strings, `char`, `bool` and numbers, `Append(c, count)`, `AppendLine()`, `AppendLine(string)`, `Insert` with a string or `char`, `Remove`, `Clear`, `ToString()`, `ToString(start, length)`.
 
 ## `System.Diagnostics`
 - **`Stopwatch`**: `StartNew()`, `new Stopwatch()`, `Start`, `Stop`, `Reset`, `Restart`, `IsRunning`, `ElapsedMilliseconds`, `ElapsedTicks`, `GetTimestamp()`, `Frequency`. Not `Elapsed` and `GetElapsedTime`, which give a `TimeSpan`.

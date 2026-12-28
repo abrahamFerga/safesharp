@@ -93,7 +93,8 @@ internal sealed class StandardLibrary
 
     /// <summary>The implementation of a method, constructor or accessor of .NET with the same type arguments, or null.</summary>
     public static IMethodSymbol? FindMethod(IMethodSymbol method) =>
-        !CanHave(method.ContainingType) ? null
+        FindParser(method) is { } parser ? parser
+        : !CanHave(method.ContainingType) ? null
         : method is { ContainingType.Name: "Console", Name: not "ReadLine" } ? null // Without loading the library.
         : IsAppendOfParts(method) ? FindAppend(SpecialType.System_String, method.Name) // Changes and lends the same.
         : method.AssociatedSymbol is IPropertySymbol { IsIndexer: true } indexer // Its accessors have other names in a StringBuilder.
@@ -101,6 +102,25 @@ internal sealed class StandardLibrary
         : Instance.FindMember(method) is not { } found ? null
         : method.IsGenericMethod ? found.Construct(method.TypeArguments, method.TypeArgumentNullableAnnotations)
         : found;
+
+    /// <summary><c>Parse</c> and <c>TryParse</c> of <c>double</c> and <c>float</c> with only a string, see ADR-0044.</summary>
+    private static IMethodSymbol? FindParser(IMethodSymbol method) => method is
+    {
+        Name: "Parse" or "TryParse",
+        Parameters: [{ Type.SpecialType: SpecialType.System_String }, ..],
+        ContainingAssembly: not ISourceAssemblySymbol,
+    } && SubsetTypes.IsFloating(method.ContainingType) && method.Parameters.Length == (method.Name == "Parse" ? 1 : 2) && (method.Name == "Parse" || method.Parameters[1].RefKind == RefKind.Out)
+        ? MethodOf("FloatParser", method.Name, method.ContainingType)
+        : null;
+
+    /// <summary>The method that gives the text of a <c>double</c> or <c>float</c>.</summary>
+    public static IMethodSymbol FloatText(ITypeSymbol type) => MethodOf("FloatText", "Of", type);
+
+    /// <summary>The method that gives the text of a <c>double</c> with a number of digits after the point.</summary>
+    public static IMethodSymbol FixedFloatText => Instance.Types.Single(t => t.Name == "FloatText").GetMembers("Fixed").OfType<IMethodSymbol>().Single();
+
+    private static IMethodSymbol MethodOf(string type, string name, ITypeSymbol number) => Instance.Types.Single(t => t.Name == type)
+        .GetMembers(number.SpecialType == SpecialType.System_Single ? $"{name}Single" : name).OfType<IMethodSymbol>().Single();
 
     public static IPropertySymbol? FindProperty(IPropertySymbol property) =>
         CanHave(property.ContainingType)

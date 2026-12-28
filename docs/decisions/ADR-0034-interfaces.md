@@ -14,7 +14,7 @@ SafeSharp infers from a body whether a method changes its object, what it lends 
 - `interface IName` with methods without bodies, at the top level of a file or namespace. It can have type parameters, with the rules of a class: without a constraint, `unmanaged`, or interfaces.
 - Not supported (SS100): properties, indexers, events and operators in an interface, static members, default bodies, interfaces that extend others, `in` and `out` variance, generic methods in an interface.
 - A sealed class or a struct can implement interfaces of the program. Each method is implemented by a public method of the type. An explicit implementation (`void IShape.Draw()`) is not supported.
-- **An interface is no type of a value** (SS100): no variable, parameter, field, array, type argument or cast. So nothing is boxed, and no call needs a table.
+- **An interface is no type of a value** (SS100): no variable, parameter, field, array, type argument or cast. So nothing is boxed, and no call needs a table. *Replaced by [ADR-0051](ADR-0051-objects-behind-interfaces.md): an object of a sealed class can be behind an interface. A struct still cannot.*
 
 ### 2. Constraints
 - `where T : IShape` and several interfaces, for classes and methods. With `unmanaged` before them, `T` stands for values only. A struct of the program can have type parameters with `unmanaged` and interfaces.
@@ -67,7 +67,7 @@ A type must write each method of its interfaces itself. `GetHashCode()` and `ToS
 - **`in` receivers through extension methods,** `static double Area(this in T shape)`: needs a body, so it cannot be called on an unknown type.
 - **An attribute of `SafeSharp.Core`** in place of `[Pure]`, for example `[Reads]`: free of what `[Pure]` means elsewhere. .NET documents `[Pure]` as "does not make any visible state changes", which is stronger than what is checked here: such a method can write to the console. Accepted, because no tool of .NET acts on it.
 - **Checking generic code only for the types that a program uses,** as C++ templates do: then no contract would be needed. A generic class would be accepted until somebody uses it with another type, and the message would be in the wrong place.
-- **Interfaces as types of variables:** needs tables, and either boxes or references to objects of unknown size. No example needs it.
+- **Interfaces as types of variables:** needs tables, and either boxes or references to objects of unknown size. No example needs it. *Later accepted for objects, see [ADR-0051](ADR-0051-objects-behind-interfaces.md).*
 
 ## Consequences
 - An interface with `[Pure]` missing makes its callers borrow exclusively, so generic code with `in T` cannot call it (SS209). The message says which attribute is missing.

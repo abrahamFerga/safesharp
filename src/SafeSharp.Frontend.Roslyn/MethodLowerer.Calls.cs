@@ -549,7 +549,7 @@ internal sealed partial class MethodLowerer
             case PlatformMethod.SquareRoot:
                 return Evaluate(MirType.Double, new MirRvalue.Unary(MirUnaryOperator.SquareRoot, LowerValue(invocation.Arguments[0].Value)));
 
-            case PlatformMethod.ToText or PlatformMethod.AreTextsEqual or PlatformMethod.Concat or PlatformMethod.Substring:
+            case PlatformMethod.ToText or PlatformMethod.ToFormattedText or PlatformMethod.AreTextsEqual or PlatformMethod.Concat or PlatformMethod.Substring:
                 return LowerTextMethod(method, invocation);
 
             default:

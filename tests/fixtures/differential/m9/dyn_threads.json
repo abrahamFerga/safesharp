@@ -1,0 +1,9 @@
+{
+  "id": "dyn_threads",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4000\n90007\n",
+  "expectedReason": "threads read objects behind an interface, and change one behind a lock"
+}

@@ -263,7 +263,8 @@ internal sealed partial class MethodLowerer
 
     private MirType TypeOf(IOperation operation)
     {
-        var type = ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
+        var type = InterfaceObjects.FindUpcast(operation) is { } upcast ? _symbols.ToMirType(InterfaceOf(upcast))
+            : ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
         return type is { IsReleased: true, IsNullable: false } && CanBeNull(operation) ? MirType.Nullable(type) : type;
     }
 
@@ -337,7 +338,8 @@ internal sealed partial class MethodLowerer
         MirType? type = _locals[place.Root.Index].Type;
         foreach (var projection in place.Path)
         {
-            type = projection is MirProjection.Field field && type is { Kind: MirTypeKind.Struct or MirTypeKind.Owner }
+            type = projection is MirProjection.As { Class: var known } ? MirType.Owner(known)
+                : projection is MirProjection.Field field && type is { Kind: MirTypeKind.Struct or MirTypeKind.Owner }
                 ? _symbols.Classes[type.Class.Index].Fields[field.Id.Index].Type
                 : type == MirType.String ? MirType.Char : type?.Element;
         }

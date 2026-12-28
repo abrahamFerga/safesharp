@@ -1,3 +1,32 @@
+class SafeSharp.Library.BigNumber
+
+  BigNumber(ulong value, int bits)
+
+  bool IsZero { get; }
+    does not change its object
+
+  void Multiply(uint factor, uint added)
+    changes its object
+
+  void MultiplyByPowerOfFive(int exponent)
+    changes its object
+
+  void ShiftLeft(int bits)
+    changes its object
+
+  uint Divide(uint divisor)
+    changes its object
+
+  uint TakeFrom(int position)
+    changes its object
+
+  static int Compare(in SafeSharp.Library.BigNumber left, in SafeSharp.Library.BigNumber right)
+    borrows 'left' shared
+    borrows 'right' shared
+
+  void Trim()
+    changes its object
+
 class SafeSharp.Connection
 
   Connection(long handle)
@@ -275,6 +304,8 @@ class SafeSharp.Library.Failure
 
   static void NotANumber()
 
+  static void InvalidFormat()
+
   static void NoResultValue()
 
   static void NoResultError()
@@ -319,6 +350,85 @@ class SafeSharp.Library.Files
 
   static int WriteFile(long handle, in byte[] buffer, int start, int count)
     borrows 'buffer' shared
+
+class SafeSharp.Library.FloatParser
+
+  static double Parse(string s)
+
+  static float ParseSingle(string s)
+
+  static bool TryParse(string? s, out double result)
+
+  static bool TryParseSingle(string? s, out float result)
+
+  static bool TryRead(string text, int bits, int smallest, int largest, out double result)
+
+  static double ToNumber(string text, ulong digits, long exponent, bool isCut, int next, int bits, int smallest, int largest)
+
+  static int Round(ulong digits, int power, bool isCut, int bits, int smallest, out ulong mantissa, out int exponent)
+
+  static int CompareWithMiddle(string text, ulong digits, int power, bool isCut, int next, ulong mantissa, int exponent)
+
+  static bool TryReadName(string text, out double result)
+
+  static bool IsName(string text, int start, int end, string name)
+
+  static bool IsSpace(char c)
+
+  static bool IsAnySpace(char c)
+
+class SafeSharp.Library.FloatText
+
+  static string Of(double value)
+
+  static string OfSingle(float value)
+
+  static bool IsFinite(double value)
+
+  static string NameOf(double value)
+
+  static int Write(double value, ref char[] text, int start)
+    borrows 'text' exclusively
+
+  static int WriteSingle(float value, ref char[] text, int start)
+    borrows 'text' exclusively
+
+  static string Fixed(double value, int digits)
+
+  static void Split(double value, out ulong mantissa, out int exponent)
+
+  static double PowerOfTwo(int exponent)
+
+  static bool IsNegative(double value)
+
+  static int Write(bool isNegative, ulong mantissa, int exponent, bool isLowerNearer, int maxPoint, ref char[] text, int start)
+    borrows 'text' exclusively
+
+  static ulong FindShortest(ulong mantissa, int exponent, bool isLowerNearer, out int power)
+
+  static ulong Scale(ulong high, ulong low, ulong value)
+
+  static int CountDigits(ulong value)
+
+  static int WriteDigits(ulong value, ref char[] text, int end)
+    borrows 'text' exclusively
+
+  static int DigitsBefore(int exponent)
+
+  static int WriteLarge(ulong mantissa, int exponent, ref char[] text, int end)
+    borrows 'text' exclusively
+
+  static void WriteAll(uint value, int count, ref char[] text, int end)
+    borrows 'text' exclusively
+
+  static int WriteFraction(ulong fraction, int bits, ref char[] text, int start, int end)
+    borrows 'text' exclusively
+
+  static int WriteSmall(ulong mantissa, int bits, ref char[] text, int start, int end)
+    borrows 'text' exclusively
+
+  static int Increment(ref char[] text, int start, int last)
+    borrows 'text' exclusively
 
 class SafeSharp.Library.Growth
 
@@ -753,6 +863,22 @@ class SafeSharp.Library.Paths
 
   static SafeSharp.IoError ErrorOf(long code)
 
+class SafeSharp.Library.PowerOfTen
+
+  static void Get(int exponent, out ulong high, out ulong low)
+
+  static int Log2(int exponent)
+
+  static ulong Multiply(ulong left, ulong right, out ulong low)
+
+  static ulong High(int row)
+
+  static ulong Low(int row)
+
+  static uint Corrections(int row)
+
+  static ulong PowerOfFive(int exponent)
+
 class System.Collections.Generic.Queue<T>
 
   Queue()
@@ -1071,6 +1197,16 @@ class System.Text.StringBuilder
     lends its result from this: exclusively
 
   System.Text.StringBuilder Append(ulong value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(float value)
+    changes its object
+    can replace or take out: char[]
+    lends its result from this: exclusively
+
+  System.Text.StringBuilder Append(double value)
     changes its object
     can replace or take out: char[]
     lends its result from this: exclusively

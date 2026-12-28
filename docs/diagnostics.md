@@ -60,8 +60,9 @@ The path is relative to the folder that all files of the program have in common,
 | `key not found` | A dictionary has no value for this key. See [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). |
 | `unmatched value` | A `switch` expression finds a union without contents. No accepted program can have one; this is a second guard. See [ADR-0039](decisions/ADR-0039-patterns.md). |
 | `result has no value`, `result has no error`, `option has no value` | `Unwrap()` or `UnwrapErr()` of a `Result`, or `Unwrap()` of an `Option`, that has the other case. See [ADR-0028](decisions/ADR-0028-error-handling.md). |
+| `invalid format` | `double.Parse` or `float.Parse` of a text that is not a number. `TryParse` returns `false` instead. See [ADR-0044](decisions/ADR-0044-floating-point-text.md). |
 | `not a number` | `Math.Sign` of NaN. |
-| `unexpected null; this is a bug of SafeSharp` | A proof of the compiler was wrong. |
+| `unexpected null; this is a bug of SafeSharp`, and the same with `unexpected class` | A proof of the compiler was wrong. |
 | `cannot write the output` | The system reports an error when the program writes to standard output or standard error, other than a closed pipe; .NET throws an exception there. The same message follows a `write` of 0 bytes or a `poll` that fails other than with `EINTR` on Linux, and a `_write` of fewer bytes than asked on Windows, where .NET writes again or goes on. See [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md). On Windows, a program without a usable standard output drops its output instead, as .NET does. |
 | `cannot read the input` | The system reports an error when the program reads standard input, other than a closed pipe; on Linux also a non-blocking input that is empty. .NET throws an exception. See ADR-0019. On Windows, a program without a standard input reads the end of the input, as .NET does. |
 | `cannot get random bytes` | The system gives no random number for the hashes of strings, see [ADR-0033](decisions/ADR-0033-collections-of-strings.md). |

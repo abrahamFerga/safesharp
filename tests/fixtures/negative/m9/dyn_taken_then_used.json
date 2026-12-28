@@ -1,0 +1,9 @@
+{
+  "id": "dyn_taken_then_used",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 41,
+  "expectedReason": "the pattern has taken the object"
+}

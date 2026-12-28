@@ -16,6 +16,18 @@ internal static class MirFacts
                 ? test.Place
                 : null;
 
+    /// <summary>
+    /// The place that certainly has an object after the branch at the end of a block, if any. It is not null for the second successor of
+    /// a comparison with null, and for the first one of a test of its class.
+    /// </summary>
+    public static Place? HasObject(MirBlock block, int successor) =>
+        successor == 1 ? ComparedWithNull(block)
+        : block.Terminator is MirTerminator.CondBranch { Condition: MirOperand.Copy condition }
+            && block.Statements is [.., MirStatement.Assign { Value: MirRvalue.IsClass test } assign]
+            && assign.Destination == condition.Place
+                ? test.Place
+                : null;
+
     /// <summary>The places of the owners before and after an assignment that only moves one between locals.</summary>
     public static (Place From, Place To)? Transfer(MirStatement.Assign assign) => assign switch
     {
@@ -23,6 +35,7 @@ internal static class MirFacts
         { Value: MirRvalue.Use { Operand: MirOperand.Move move } } => (new Place(move.Source), assign.Destination),
         { Value: MirRvalue.Wrap wrap } => (new Place(wrap.Source), assign.Destination.NonNull()),
         { Value: MirRvalue.Unwrap unwrap } => (new Place(unwrap.Source).NonNull(), assign.Destination),
+        { Value: MirRvalue.Downcast downcast } => (new Place(downcast.Source).As(downcast.Class), assign.Destination),
         _ => null,
     };
 
@@ -55,10 +68,11 @@ internal static class MirFacts
         MirRvalue.Hold hold => [hold.Place],
         MirRvalue.Take take => [take.Place],
         MirRvalue.IsNull test => [test.Place],
+        MirRvalue.IsClass test => [test.Place],
         MirRvalue.OpenFile open => [open.Path],
         MirRvalue.SystemCall call => PlacesOf(call.Arguments),
         MirRvalue.Transfer transfer => PlacesOf([transfer.Handle, transfer.Start, transfer.Count]).Append(transfer.Buffer),
-        MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull => [],
+        MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.Upcast or MirRvalue.Downcast or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull => [],
         _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
     };
 
@@ -139,7 +153,10 @@ internal static class MirFacts
         place.Path.Aggregate(method.Locals[place.Root.Index].Type, (type, projection) => Step(program, type, projection));
 
     /// <summary>The type of a part of a value.</summary>
-    private static MirType Step(MirProgram program, MirType type, MirProjection projection) => projection is MirProjection.Field { Id: var id }
-        ? program.Classes[type.Class.Index].Fields[id.Index].Type
-        : type.Element ?? MirType.Char; // Of a string, only a character.
+    private static MirType Step(MirProgram program, MirType type, MirProjection projection) => projection switch
+    {
+        MirProjection.Field { Id: var id } => program.Classes[type.Class.Index].Fields[id.Index].Type,
+        MirProjection.As { Class: var known } => MirType.Owner(known),
+        _ => type.Element ?? MirType.Char, // Of a string, only a character.
+    };
 }

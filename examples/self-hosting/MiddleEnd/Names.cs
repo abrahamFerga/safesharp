@@ -109,14 +109,15 @@ internal static class Names
     public static string OfPlace(in Mir mir, Place place)
     {
         var text = new StringBuilder();
-        int referents = 0;
-        for (int i = 0; i < place.Count; i++)
+
+        // These two stand before everything that comes before them, so the last one is the first.
+        for (int i = place.Count - 1; i >= 0; i--)
         {
-            referents += mir.Projections[place.First + i].Kind == ProjectionKind.Referent ? 1 : 0;
+            var kind = mir.Projections[place.First + i].Kind;
+            text.Append(kind == ProjectionKind.Referent ? "*" : kind == ProjectionKind.As ? "(" : "");
         }
 
-        // Each one stands before everything that comes before it.
-        text.Append('*', referents).Append('_').Append(place.Root);
+        text.Append('_').Append(place.Root);
         for (int i = 0; i < place.Count; i++)
         {
             var projection = mir.Projections[place.First + i];
@@ -129,6 +130,9 @@ internal static class Names
                     break;
                 case ProjectionKind.Index:
                     text.Append("[_").Append(projection.Id).Append(']');
+                    break;
+                case ProjectionKind.As:
+                    text.Append(" as ").Append(projection.Id).Append(')');
                     break;
                 case ProjectionKind.NonNull:
                     text.Append(projection.IsAsserted ? "!!" : "!").Append(projection.IsTrusted ? "trusted" : "");

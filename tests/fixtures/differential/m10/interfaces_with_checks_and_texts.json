@@ -1,0 +1,9 @@
+{
+  "id": "interfaces_with_checks_and_texts",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "6.75\r\n6.750 4002\r\n2.252\r\n",
+  "expectedReason": "throw, checked, floating-point text and arguments in methods called through an interface"
+}
