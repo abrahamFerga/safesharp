@@ -76,7 +76,7 @@ internal static class CliApplication
 
         try
         {
-            var result = RoslynFrontend.Compile(files);
+            var result = RoslynFrontend.Compile(files, options.HasPlaces);
             diagnostics = result.Diagnostics;
             if (result.Program is not { } program)
             {

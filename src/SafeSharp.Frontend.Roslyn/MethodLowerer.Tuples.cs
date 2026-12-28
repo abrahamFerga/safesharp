@@ -47,6 +47,14 @@ internal sealed partial class MethodLowerer
         return actual != type && (SmallTypeOf(actual) ?? SmallTypeOf(type)) is not null ? Adapt(LowerValue(operation), actual, type, operation) : null;
     }
 
+    private MirOperand LowerSmallConversion(IConversionOperation conversion)
+    {
+        var (operand, type) = (conversion.Operand, TypeOf(conversion));
+        return NullTest.IsNull(operand) || Deconstruction.TupleOf(operand) is not null || TypeOf(operand) == type
+            ? LowerValue(operand, type)
+            : Adapt(LowerValue(operand), TypeOf(operand), type, operand, conversion);
+    }
+
     private MirOperand LowerTuple(ITupleOperation tuple, MirType type)
     {
         var elements = tuple.Elements.Select((e, i) => LowerValue(e, ElementType(type, i))).ToArray();
@@ -65,7 +73,7 @@ internal sealed partial class MethodLowerer
     {
         if (!IsMoved(type))
         {
-            return Duplicate(part, type);
+            return Duplicate(part, type, operation);
         }
 
         if (part.WithoutNonNull() is var stored && stored == part)
@@ -78,8 +86,9 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>Another copy or share of a value that is not moved.</summary>
-    private MirOperand Duplicate(Place place, MirType type) =>
-        Evaluate(type, _symbols.IsShared(type) ? new MirRvalue.Share(place) : new MirRvalue.Use(new MirOperand.Copy(place)));
+    /// <param name="operation">Names the line if reaching the place can fail.</param>
+    private MirOperand Duplicate(Place place, MirType type, IOperation? operation = null) =>
+        Evaluate(type, _symbols.IsShared(type) ? new MirRvalue.Share(place) : new MirRvalue.Use(new MirOperand.Copy(place)), operation is null ? null : SpanOf(operation));
 
     private void EndIfReleased(Place temporary)
     {
@@ -90,7 +99,8 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>Converts a value as C# does. Validation checked that it can.</summary>
-    private MirOperand Adapt(MirOperand value, MirType from, MirType to, IOperation operation)
+    /// <param name="conversion">The one in the program, if it can lose something.</param>
+    private MirOperand Adapt(MirOperand value, MirType from, MirType to, IOperation operation, IConversionOperation? conversion = null)
     {
         if (from == to)
         {
@@ -102,18 +112,18 @@ internal sealed partial class MethodLowerer
         {
             if (!SmallTypes.IsNullable(source))
             {
-                return WithValue(Adapt(value, from, ElementType(to, 0), operation), to);
+                return WithValue(Adapt(value, from, ElementType(to, 0), operation, conversion), to);
             }
 
             var optional = new Place(ToLocal(value, from));
-            var result = Lift(to, [(optional, from)], v => Adapt(v[0], ElementType(from, 0), ElementType(to, 0), operation));
+            var result = Lift(to, [(optional, from)], v => Adapt(v[0], ElementType(from, 0), ElementType(to, 0), operation, conversion));
             EndIfReleased(optional);
             return result;
         }
 
         if (SmallTypes.IsNullable(source))
         {
-            return Adapt(ValueOf(value, from, operation), ElementType(from, 0), to, operation);
+            return Adapt(ValueOf(value, from, operation), ElementType(from, 0), to, operation, conversion);
         }
 
         if (source is not null && target is not null)
@@ -123,14 +133,14 @@ internal sealed partial class MethodLowerer
             for (int i = 0; i < parts.Length; i++)
             {
                 var type = ElementType(from, i);
-                parts[i] = Adapt(TakePart(ElementOf(whole, i, type), type, operation), type, ElementType(to, i), operation);
+                parts[i] = Adapt(TakePart(ElementOf(whole, i, type), type, operation), type, ElementType(to, i), operation, conversion);
             }
 
             EndIfReleased(whole);
             return MakeTuple(parts, to, operation);
         }
 
-        return from.IsReleased || to.IsReleased || from.Kind == MirTypeKind.Struct || to.Kind == MirTypeKind.Struct ? Fit(value, from, to, operation) : ConvertTo(value, from, to);
+        return from.IsReleased || to.IsReleased || from.Kind == MirTypeKind.Struct || to.Kind == MirTypeKind.Struct ? Fit(value, from, to, operation) : ConvertTo(value, from, to, conversion);
     }
 
     /// <summary>A side of a comparison, or an element of one: a value in a temporary, a tuple expression, or null.</summary>
@@ -167,7 +177,7 @@ internal sealed partial class MethodLowerer
                 (null, { } type) => IsMissing(b.Place, type),
                 ({ } type, null) => IsMissing(a.Place, type),
                 var (type, _) when SmallTypes.IsNullable(SmallTypeOf(type)) => And(Compare(MirBinaryOperator.Equal, HasValue(a.Place), HasValue(b.Place)), Compare(MirBinaryOperator.Equal, StoredValue(a.Place), StoredValue(b.Place))),
-                _ => Compare(MirBinaryOperator.Equal, a.Place, b.Place),
+                _ => Compare(MirBinaryOperator.Equal, a.Place, b.Place, SpanOf(comparison)),
             };
         }
 

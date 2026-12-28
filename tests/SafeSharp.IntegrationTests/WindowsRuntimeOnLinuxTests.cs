@@ -25,7 +25,11 @@ public class WindowsRuntimeOnLinuxTests
         { TwoWrites, "output=-1", "", "", "GetStdHandle -11 -> -1", "", "", 7 },
         { TwoWrites, "probe=fails", "", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 0", "", "", 7 },
         { WriteNothing, "", "", "", "GetStdHandle -11 -> 11|WriteFile 11 0 -> 1", "", "", 7 },
-        { Failure, "", "", "", "_write 2 28 -> 28", "", "safesharp: division by zero\n", 134 },
+        // ADR-0045: standard error has its own handle, and the message of a failure does not ask for one.
+        { ErrorAndFailure, "", "", "", "GetStdHandle -12 -> 12|WriteFile 12 0 -> 1|_write 2 4 -> 4|" + ReaderOutput + "|_write 1 1 -> 1|_write 2 3 -> 3|_write 2 36 -> 36", "o", "e1\r\ne\r\nsafesharp: p.cs:1: division by zero\n", 134 },
+        { ErrorAndFailure, "error=0", "", "", "GetStdHandle -12 -> 0|" + ReaderOutput + "|_write 1 1 -> 1|_write 2 36 -> 36", "o", "safesharp: p.cs:1: division by zero\n", 134 },
+        { ErrorAndFailure, "output=0", "", "", "GetStdHandle -12 -> 12|WriteFile 12 0 -> 1|_write 2 4 -> 4|GetStdHandle -11 -> 0|_write 2 3 -> 3|_write 2 36 -> 36", "", "e1\r\ne\r\nsafesharp: p.cs:1: division by zero\n", 134 },
+        { Failure, "", "", "", "_write 2 36 -> 36", "", "safesharp: p.cs:1: division by zero\n", 134 },
 
         // A closed pipe is ignored, as .NET ignores it, and the next write is tried again. Every other error, and a write of
         // fewer bytes than asked, ends the program; an error while writing the message is ignored.
@@ -68,6 +72,67 @@ public class WindowsRuntimeOnLinuxTests
     private const string WriteNothing = "static class Program { static int Main() { System.Console.Write(\"\"); return 7; } }";
 
     private const string Failure = "static class Program { static int Divide(int a, int b) { return a / b; } static int Main() { return Divide(1, 0); } }";
+
+    private const string ErrorAndFailure = "using System; static class Program { static int Main() { int zero = 0; Console.Error.WriteLine(\"e1\"); Console.Write('o'); Console.Error.WriteLine('e'); return 1 / zero; } }";
+
+    /// <summary>Everything that ADR-0045 asks the system for.</summary>
+    private const string Surroundings = """
+        using System;
+        using System.Diagnostics;
+        static class Program
+        {
+            static void Show(string? text)
+            {
+                if (text == null) { Console.Write("null|"); return; }
+                foreach (char c in text) { Console.Write((int)c); Console.Write(' '); }
+                Console.Write('|');
+            }
+
+            static int Main(string[] args)
+            {
+                foreach (string argument in args) { Show(argument); }
+                Console.WriteLine();
+                Show(Environment.GetEnvironmentVariable("SS_ONE"));
+                Show(Environment.GetEnvironmentVariable("ss_one"));
+                Show(Environment.GetEnvironmentVariable("SS_ÄÖ"));
+                Show(Environment.GetEnvironmentVariable("SS_äö"));
+                Show(Environment.GetEnvironmentVariable("SS_EMPTY"));
+                Show(Environment.GetEnvironmentVariable("SS_ON"));
+                Show(Environment.GetEnvironmentVariable("SS_ONE=1"));
+                Show(Environment.GetEnvironmentVariable("=C:"));
+                Show(Environment.GetEnvironmentVariable(""));
+                Console.WriteLine();
+                Console.WriteLine(Environment.TickCount64);
+                Console.WriteLine(Stopwatch.GetTimestamp());
+                Console.WriteLine(Stopwatch.Frequency);
+                Console.WriteLine(Environment.ProcessorCount);
+                Environment.Exit(args.Length);
+                return 99;
+            }
+        }
+        """;
+
+    /// <summary>The arguments and the environment are UTF-16, and the names of variables have no case.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void The_surroundings_of_a_program_are_read(int level)
+    {
+        HostTarget.RequireLinux("the module of Windows runs on Linux, with a fake of the C runtime and kernel32");
+        using var directory = new TempDirectory();
+        var run = NativeProgram.Run(
+            Executable(Surroundings, level), ["a", "", "ä\ud83d\ude00", "b c"], NativeProgram.TimeLimit, directory.Root,
+            environment =>
+            {
+                environment["FAKE_LOG"] = directory.PathOf("calls.log");
+                environment["SS_ONE"] = "1=2";
+                environment["SS_EMPTY"] = "";
+                environment["SS_Äö"] = "\uffff";
+            });
+        Assert.Equal(
+            (4, "97 ||228 55357 56832 |98 32 99 |\r\n49 61 50 |49 61 50 |65535 |65535 ||null|null|null|null|\r\n123456789012\r\n5000000000\r\n10000000\r\n4\r\n", ""),
+            (run.ExitCode, run.StandardOutput, run.StandardError));
+    }
 
     private const string WriteThenRead = """
         static class Program
@@ -206,20 +271,24 @@ public class WindowsRuntimeOnLinuxTests
     [Fact]
     public void The_fake_replaces_exactly_what_the_module_declares()
     {
-        string[] declared = new[] { WriteThenRead, Hasher }.SelectMany(source =>
+        string[] declared = new[] { WriteThenRead, Hasher, Surroundings }.SelectMany(source =>
         {
             var compiled = RoslynFrontend.Compile("p.cs", source);
             Assert.Empty(compiled.Diagnostics);
             return LlvmEmitter.Emit(compiled.Program!, "p.cs", NativeTarget.WindowsX64).Split('\n').Where(line => line.StartsWith("declare ", StringComparison.Ordinal));
-        }).Except(["declare ptr @calloc(i64, i64)", "declare void @free(ptr)"]).ToArray(); // The same functions in both systems.
+        }).Except(["declare ptr @calloc(i64, i64)", "declare void @free(ptr)"]).Order(StringComparer.Ordinal).ToArray(); // The same functions in both systems.
 
         Assert.Equal(
-            [
+            new[]
+            {
                 "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)",
                 "declare i32 @_setmode(i32, i32)", "declare i32 @SetThreadStackGuarantee(ptr)", "declare ptr @GetStdHandle(i32)",
                 "declare i32 @WriteFile(ptr, ptr, i32, ptr, ptr)", "declare i32 @_get_doserrno(ptr)",
-                "declare i32 @rand_s(ptr)",
-            ],
+                "declare i32 @rand_s(ptr)", "declare ptr @GetEnvironmentStringsW()", "declare i32 @FreeEnvironmentStringsW(ptr)",
+                "declare i32 @CompareStringOrdinal(ptr, i32, ptr, i32, i32)", "declare i64 @GetTickCount64()",
+                "declare i32 @QueryPerformanceCounter(ptr)", "declare i32 @QueryPerformanceFrequency(ptr)",
+                "declare ptr @GetCurrentProcess()", "declare i32 @GetProcessAffinityMask(ptr, ptr, ptr)",
+            }.Order(StringComparer.Ordinal),
             declared);
     }
 
@@ -252,7 +321,7 @@ public class WindowsRuntimeOnLinuxTests
 
         LinuxRuntimeTests.Tool(directory, toolchain.Llc, $"-O{level}", "-filetype=obj", "-relocation-model=pic", module, "-o", directory.PathOf("p.o"));
         string fake = directory.Write("fake.c", FakeWindows);
-        return LinuxRuntimeTests.Gcc(directory, ["-pie", "-Wall", "-Werror", "-o", directory.PathOf("p"), directory.PathOf("p.o"), fake]);
+        return LinuxRuntimeTests.Gcc(directory, ["-pie", "-Wall", "-Werror", .. windows.Contains("@wmain(", StringComparison.Ordinal) ? new[] { "-DWIDE" } : [], "-o", directory.PathOf("p"), directory.PathOf("p.o"), fake]);
     }
 
     private static string Line(string module, string start) =>
@@ -322,7 +391,7 @@ public class WindowsRuntimeOnLinuxTests
 
         void *GetStdHandle(int device)
         {
-            const char *variable = device == -11 ? "FAKE_OUTPUT" : device == -10 ? "FAKE_INPUT" : NULL;
+            const char *variable = device == -11 ? "FAKE_OUTPUT" : device == -10 ? "FAKE_INPUT" : device == -12 ? "FAKE_ERROR" : NULL;
             if (variable == NULL) broken();
             const char *value = getenv(variable);
             long handle = value != NULL ? strtol(value, NULL, 10) : -device;
@@ -360,6 +429,75 @@ public class WindowsRuntimeOnLinuxTests
             return result;
         }
 
+        /* UTF-8, which must be right, to UTF-16 with a zero at its end. Returns what follows. */
+        static unsigned short *widen(const char *text, unsigned short *to)
+        {
+            const unsigned char *at = (const unsigned char *)text;
+            while (*at != 0)
+            {
+                unsigned int first = *at++;
+                int more = first < 0x80 ? 0 : first < 0xE0 ? 1 : first < 0xF0 ? 2 : 3;
+                unsigned int point = more == 0 ? first : first & (0x3Fu >> more);
+                for (; more > 0; more--) point = point << 6 | (*at++ & 0x3Fu);
+                if (point < 0x10000) { *to++ = (unsigned short)point; continue; }
+                *to++ = (unsigned short)(0xD7C0 + (point >> 10));
+                *to++ = (unsigned short)(0xDC00 + (point & 0x3FF));
+            }
+
+            *to++ = 0;
+            return to;
+        }
+
+        /* The variables of the test, after one of those that Windows has for the folder of a drive. */
+        void *GetEnvironmentStringsW(void)
+        {
+            static unsigned short block[4096];
+            unsigned short *to = widen("=C:=C:\\folder", block);
+            for (char **entry = environ; *entry != NULL; entry++)
+            {
+                if (strncmp(*entry, "SS_", 3) == 0) to = widen(*entry, to);
+            }
+
+            *to = 0;
+            return block;
+        }
+
+        int FreeEnvironmentStringsW(void *block) { (void)block; broken(); return 0; }
+
+        static int upper(int c) { return (c >= 'a' && c <= 'z') || (c >= 0xE0 && c <= 0xFE && c != 0xF7) ? c - 32 : c; }
+
+        int CompareStringOrdinal(const unsigned short *left, int left_count, const unsigned short *right, int right_count, int ignore_case)
+        {
+            if (left_count != 1 || right_count != 1 || ignore_case != 1) broken();
+            int difference = upper(*left) - upper(*right);
+            return difference < 0 ? 1 : difference == 0 ? 2 : 3;
+        }
+
+        unsigned long long GetTickCount64(void) { return 123456789012; }
+        int QueryPerformanceCounter(long long *value) { *value = 5000000000; return 1; }
+        int QueryPerformanceFrequency(long long *value) { *value = 10000000; return 1; }
+        void *GetCurrentProcess(void) { return (void *)-1; }
+        int GetProcessAffinityMask(void *process, unsigned long long *own, unsigned long long *all)
+        {
+            if (process != (void *)-1) broken();
+            *own = 0x2D;
+            *all = 0xFF;
+            return 1;
+        }
+
+        #ifdef WIDE
+        int wmain(int count, unsigned short **arguments);
+
+        int main(int count, char **arguments)
+        {
+            static unsigned short text[4096];
+            static unsigned short *wide[64];
+            unsigned short *to = text;
+            for (int i = 0; i < count; i++) { wide[i] = to; to = widen(arguments[i], to); }
+            return wmain(count, wide);
+        }
+        #endif
+
         /* Fails, which the program must ignore (ADR-0010). */
         int SetThreadStackGuarantee(unsigned int *size)
         {
@@ -369,7 +507,7 @@ public class WindowsRuntimeOnLinuxTests
 
         int _setmode(int descriptor, int mode)
         {
-            if ((descriptor != 0 && descriptor != 1) || mode != 0x8000) broken();
+            if (descriptor < 0 || descriptor > 2 || (mode != 0x8000 && (descriptor != 2 || mode != 0x4000))) broken();
             return 0x4000;
         }
 

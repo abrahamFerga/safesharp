@@ -34,12 +34,24 @@ internal sealed partial class MethodLowerer
 
                 break;
 
+            case IExpressionStatementOperation { Operation: IThrowOperation thrown }:
+                LowerThrow(thrown);
+                break;
+
             case IExpressionStatementOperation { Operation: ISimpleAssignmentOperation { Target: IDiscardOperation, Value: var discarded } }:
                 LowerUnused(discarded);
                 break;
 
             case IExpressionStatementOperation statement:
                 LowerUnused(statement.Operation);
+                break;
+
+            case IThrowOperation @throw:
+                LowerThrow(@throw);
+                break;
+
+            case IReturnOperation { ReturnedValue: IConversionOperation { Operand: IThrowOperation thrown } }:
+                LowerThrow(thrown);
                 break;
 
             case IReturnOperation @return:
@@ -79,6 +91,46 @@ internal sealed partial class MethodLowerer
             default:
                 throw Unexpected($"statement {operation.Kind}");
         }
+    }
+
+    /// <summary>
+    /// Nothing can catch an exception, so this writes its text and ends the program, see ADR-0046. As in every failure, nothing is freed
+    /// and no resource is closed.
+    /// </summary>
+    private void LowerThrow(IThrowOperation @throw)
+    {
+        var exception = ThrownException.Of(@throw) ?? throw Unexpected($"'{@throw.Syntax}'");
+        int mark = _open.Count;
+        MirOperand[]? message = null;
+        MirOperand[]? parameter = null;
+        foreach (var argument in exception.Arguments)
+        {
+            var texts = NullTest.IsNull(argument.Value) ? null : LowerTexts(argument.Value);
+            if (argument.Parameter!.Name == "message")
+            {
+                message = texts;
+            }
+            else
+            {
+                parameter = texts;
+            }
+        }
+
+        string place = MirSourceFile.Place(_symbols.Files, SpanOf(@throw));
+        string name = exception.Constructor!.ContainingType.ToDisplayString();
+        string? standard = ThrownException.StandardMessage(exception.Constructor.ContainingType);
+        List<MirOperand> written = [new MirOperand.ConstString($"{MirSourceFile.MessageStart}{place}{name}{(message is null && standard is null ? "" : $": {(message is null ? standard : "")}")}")];
+        written.AddRange(message ?? []);
+        if (parameter is not null)
+        {
+            written.AddRange([new MirOperand.ConstString(" (Parameter '"), .. parameter, new MirOperand.ConstString("')")]);
+        }
+
+        _current.Statements.Add(new MirStatement.Write([.. written]) { IsError = true });
+        _current.Statements.Add(new MirStatement.WriteLineEnd { IsError = true });
+        EndTemporaries(mark);
+        Terminate(new MirTerminator.Fail(MirFailure.Thrown) { Span = SpanOf(@throw) });
+        _current = NewBlock(); // Unreachable.
     }
 
     private void LowerStatements(IEnumerable<IOperation> statements)
@@ -430,7 +482,7 @@ internal sealed partial class MethodLowerer
         if (source.Parts is { } parts)
         {
             var place = members is null ? elements.Element(index.Root) : default;
-            var element = members is null ? Duplicate(place, TypeOf(place)!) : Call(collection, members.ItemsAt[0], [Share(), new MirOperand.Copy(index)])!;
+            var element = members is null ? Duplicate(place, TypeOf(place)!, collection) : Call(collection, members.ItemsAt[0], [Share(), new MirOperand.Copy(index)])!;
             LowerLoopParts(parts, element, members is null ? TypeOf(place)! : _symbols.ToMirType(members.ItemsAt[0].ReturnType), collection);
         }
 

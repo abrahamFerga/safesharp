@@ -434,6 +434,10 @@ The plan is [plan-v0.2.md](../plan-v0.2.md): 16 packages, each built on a branch
 
 **L1, members of text, numbers and arrays (ADR-0043),** merged as 657f196. With L2 and L9 together: 2,730 unit tests passed, and 1,899 of 1,902 integration tests of the classes for fixtures, the middle end, contracts and gates; 2 were skipped, and the one failure was the test that the corrections above had already changed. It passes since. 35 of the 110 probes are accepted. The independent review is open.
 
+**CI for L2, L9 and L1** (7912f18, run 52341310963) passed on both hosts. The run before it (3df942f) had failed on Windows: six new fixtures expected `\n` where the tests need `\r\n`. The programs were right; `FixtureRuleTests` checks this now for all fixtures.
+
+**Reviews of L1 and L2:** no memory error, and no difference to .NET in invariant mode. The most important finding of both: the README lets users create a project without `InvariantGlobalization`, and there sorting, comparing and searching text, and numbers with a point, follow the culture of the computer. Decision, which the owner can reverse: the members stay accepted, the README and the known limits say what to set, and the compiler warns once if a program needs the setting and its project file does not have it. The search for a part of a text took quadratic time and gets another algorithm. The corrections are in progress.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

@@ -1,0 +1,9 @@
+{
+  "id": "small_types_in_arrays",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "False True False True False True 6 True 1 1\r\n7 -5 7\r\nFalse True True False False 1\r\n1 x 2 2\r\nTrue True 1\r\n6 ab True\r\n2\r\n2\r\n2x\r\n7\r\n5\r\n",
+  "expectedReason": "every use of an element in an array checks its index and names the line"
+}

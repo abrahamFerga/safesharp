@@ -28,7 +28,7 @@ public class MirFailureTests
         foreach (var target in Enum.GetValues<NativeTarget>())
         {
             string module = LlvmEmitter.Emit(Verify(result.Program!), "p.cs", target);
-            Assert.Matches($@"\n(\w+):\n(  .*\n)*  call void @safesharp_fail_{name}\(\)\n  br label %\1\n", module);
+            Assert.Matches($@"\n(\w+):\n(  .*\n)*  call void @safesharp_fail_{name}\(ptr null\)\n  br label %\1\n", module);
             string message = reason switch
             {
                 MirFailure.NoResultValue => "result has no value",
@@ -36,7 +36,7 @@ public class MirFailureTests
                 MirFailure.NoOptionValue => "option has no value",
                 _ => name.Replace('_', ' '),
             };
-            Assert.Contains($"safesharp: {message}\\0A", module, StringComparison.Ordinal);
+            Assert.Equal(reason != MirFailure.Thrown, module.Contains($"safesharp: {message}\\0A", StringComparison.Ordinal)); // 'throw' has written its text before.
             Assert.DoesNotContain("unreachable", module, StringComparison.Ordinal);
         }
     }

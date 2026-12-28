@@ -1,0 +1,9 @@
+{
+  "id": "exit_in_the_middle",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 43,
+  "expectedOutput": "ab1",
+  "expectedReason": "the program ends at once, inside a loop over a collection, and what it wrote before is there"
+}

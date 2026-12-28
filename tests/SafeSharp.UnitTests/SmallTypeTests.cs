@@ -37,6 +37,7 @@ public class SmallTypeTests
     [InlineData("return Same((1, 2)).Item2 + Same<int?>(null) ?? 3;")]
     [InlineData("n ??= i; n += null; return n is > 3 and not 7 or null ? 1 : 0;")]
     [InlineData("return n is int x && x > 0 ? x : n.GetValueOrDefault();")]
+    [InlineData("return checked(n + 1) ?? checked((int?)(i * 2L)) ?? throw new InvalidOperationException();")]
     [InlineData("return pair == (1, 2) && new Size(1, 2) == new Size(2, 1) ? 1 : 0;")]
     [InlineData("var s = new HashSet<(int, string)>(); s.Add((1, \"a\")); return s.Count;")]
     public void Accepts(string body)
@@ -75,7 +76,6 @@ public class SmallTypeTests
     [InlineData("Pet? p = null; return 0;", "SS100", "because 'Pet' is a union; add a case for 'nothing' to it")]
     [InlineData("Slot? s = null; return 0;", "SS100", "because 'Slot' is a struct with an object or array")]
     [InlineData("Money? m = null; var x = -m; return 0;", "SS100", "unary operator 'Minus' for a nullable value in this form")]
-    [InlineData("return checked(n + 1) ?? 0;", "SS100", "")]
     [InlineData("return pair.GetHashCode();", "SS206", "")]
     [InlineData("return n.GetHashCode();", "SS206", "")]
     [InlineData("return n.Equals(1) ? 1 : 0;", "SS", "")]

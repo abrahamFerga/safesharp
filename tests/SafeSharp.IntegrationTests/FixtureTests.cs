@@ -189,9 +189,12 @@ public class FailingFixtureTests
         var (managed, native) = Run.Result(id);
 
         Assert.Equal((fixture.ExpectedOutput, fixture.ManagedException), (managed.StandardOutput, managed.StandardError));
+        // Each names a line of the program, see ADR-0046, except when the joining of strings needs too much memory. LocationTests checks which line.
+        bool hasPlace = fixture.Id != "string_sum_of_lengths";
+        Assert.All(native, run => Assert.Equal(hasPlace, run.StandardError != FailurePlace.Remove(run.StandardError)));
         Assert.All(native, run => Assert.Equal(
             (LlvmEmitter.FailureStatus, fixture.ExpectedOutput, $"safesharp: {fixture.NativeFailure}{HostTarget.LineEnd}"),
-            (run.ExitCode, run.StandardOutput, run.StandardError)));
+            (run.ExitCode, run.StandardOutput, FailurePlace.Remove(run.StandardError))));
     }
 
     private static (ProcessResult, ProcessResult[]) Execute(Fixture fixture)

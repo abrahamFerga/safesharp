@@ -27,6 +27,9 @@ internal sealed class Mir
     public List<Span> Spans = new();
     public int EntryPoint;
 
+    // The files that messages of the running program can name.
+    public List<SourceFile> Files = new();
+
     private readonly Dictionary<TypeInfo, int> _typeIds = new();
     private readonly HashSet<int> _structsWithText = new();
     private readonly HashSet<int> _structsWithOwner = new();
@@ -302,6 +305,13 @@ internal sealed class Mir
     }
 }
 
+// The path that the spans have, and what a message calls the file.
+internal struct SourceFile
+{
+    public int Path;
+    public int Name;
+}
+
 internal struct TypeInfo
 {
     public TypeKind Kind;
@@ -338,6 +348,7 @@ internal struct MethodInfo
     public int Name;
     public int ReturnType;
     public int ParameterCount;
+    public bool IsOfLibrary;
     public int FirstLocal;
     public int LocalCount;
     public TrustedKind Trusted;
@@ -436,7 +447,7 @@ internal struct Rvalue
     // An operator, a class or a function of the system. For a Borrow, the interface as which it lends an object, or -1.
     public int Code;
 
-    // IsExclusive, IsPeek, IsNew, IsWrite, or IsTrusted.
+    // IsExclusive, IsPeek, IsNew, IsWrite, IsTrusted, or IsChecked. Of a Write or WriteLineEnd: IsError.
     public bool Flag;
     public bool IsWidened;
     public bool IsLent;

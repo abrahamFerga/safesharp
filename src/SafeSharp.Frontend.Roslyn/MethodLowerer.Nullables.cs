@@ -68,13 +68,14 @@ internal sealed partial class MethodLowerer
                 return And(And(new MirOperand.Copy(HasValue(left)), new MirOperand.Copy(HasValue(right))), Compare(@operator, StoredValue(left), StoredValue(right)));
 
             default:
-                return LowerLifted(@operator, type, (left, leftType), (right, rightType), UnderlyingType(leftType));
+                return LowerLifted(binary, binary.OperatorKind, type, (left, leftType), (right, rightType), UnderlyingType(leftType));
         }
     }
 
     /// <param name="operationType">In which the operation takes place.</param>
-    private MirOperand LowerLifted(MirBinaryOperator @operator, MirType type, (Place Place, MirType Type) left, (Place Place, MirType Type) right, MirType operationType)
+    private MirOperand LowerLifted(IOperation operation, BinaryOperatorKind kind, MirType type, (Place Place, MirType Type) left, (Place Place, MirType Type) right, MirType operationType)
     {
+        var @operator = OperatorOf(operation, kind, operationType);
         if (@operator is MirBinaryOperator.And or MirBinaryOperator.Or && operationType == MirType.Bool)
         {
             return LowerThreeValued(@operator, type, left, right);
@@ -82,8 +83,8 @@ internal sealed partial class MethodLowerer
 
         return Lift(type, [left, right], v =>
         {
-            var result = Evaluate(operationType, new MirRvalue.Binary(@operator, ConvertTo(v[0], UnderlyingType(left.Type), operationType), v[1]));
-            return ConvertTo(result, operationType, UnderlyingType(type));
+            var result = Evaluate(operationType, new MirRvalue.Binary(@operator, ConvertTo(v[0], UnderlyingType(left.Type), operationType, operation), v[1]), SpanOf(operation));
+            return ConvertTo(result, operationType, UnderlyingType(type), operation);
         });
     }
 
@@ -113,13 +114,13 @@ internal sealed partial class MethodLowerer
         var value = ElementType(type, 0);
         MirUnaryOperator? @operator = unary.OperatorKind switch
         {
-            UnaryOperatorKind.Minus => MirUnaryOperator.Negate,
+            UnaryOperatorKind.Minus => value.IsInteger && IsChecked(unary) ? MirUnaryOperator.NegateChecked : MirUnaryOperator.Negate,
             UnaryOperatorKind.BitwiseNegation => MirUnaryOperator.Complement,
             UnaryOperatorKind.Not => MirUnaryOperator.Not,
             UnaryOperatorKind.Plus => null,
             _ => throw Unexpected($"unary operator {unary.OperatorKind}"),
         };
-        return Lift(type, [(operand, type)], v => @operator is { } used ? Evaluate(value, new MirRvalue.Unary(used, v[0])) : v[0]);
+        return Lift(type, [(operand, type)], v => @operator is { } used ? Evaluate(value, new MirRvalue.Unary(used, v[0]), SpanOf(unary)) : v[0]);
     }
 
     private MirOperand LowerLiftedAssignment(ICompoundAssignmentOperation assignment)
@@ -132,7 +133,7 @@ internal sealed partial class MethodLowerer
         {
             var left = new Place(ToLocal(old, type));
             var right = new Place(ToLocal(LowerValue(assignment.Value), valueType));
-            return LowerLifted(ToMirOperator(assignment.OperatorKind), type, (left, type), (right, valueType), operationType);
+            return LowerLifted(assignment, assignment.OperatorKind, type, (left, type), (right, valueType), operationType);
         }).New!;
     }
 
@@ -142,9 +143,9 @@ internal sealed partial class MethodLowerer
         var value = ElementType(type, 0);
         var operationType = Promote(value);
         MirOperand one = operationType.IsFloating ? new MirOperand.ConstFloating(operationType, 1) : new MirOperand.ConstInteger(operationType, 1);
-        var @operator = increment.Kind == OperationKind.Increment ? MirBinaryOperator.Add : MirBinaryOperator.Subtract;
+        var @operator = OperatorOf(increment, increment.Kind == OperationKind.Increment ? BinaryOperatorKind.Add : BinaryOperatorKind.Subtract, operationType);
         var (before, after) = Modify(increment, increment.Target, value: null, old => Lift(type, [(new Place(ToLocal(old, type)), type)], v =>
-            ConvertTo(Evaluate(operationType, new MirRvalue.Binary(@operator, ConvertTo(v[0], value, operationType), one)), operationType, value)));
+            ConvertTo(Evaluate(operationType, new MirRvalue.Binary(@operator, ConvertTo(v[0], value, operationType, increment), one), SpanOf(increment)), operationType, value, increment)));
         return increment.IsPostfix ? before : after!;
     }
 
@@ -199,7 +200,7 @@ internal sealed partial class MethodLowerer
             var place = LowerPlace(assignment.Target);
             RequireWritable(place, assignment.Target);
             Guard(place, assignment.Target, isItself: false, assignment.Value);
-            before = new Place(ToLocal(Duplicate(place, type), type));
+            before = new Place(ToLocal(Duplicate(place, type, assignment.Target), type));
             target = place;
         }
 
@@ -307,7 +308,7 @@ internal sealed partial class MethodLowerer
                     break;
 
                 case IConstantPatternOperation { Value: var constant } when NullTest.IsNull(constant):
-                    Terminate(new MirTerminator.CondBranch(new MirOperand.Copy(HasValue(place)), no, yes));
+                    Terminate(new MirTerminator.CondBranch(IsPresent(), no, yes));
                     break;
 
                 case IConstantPatternOperation { Value: var constant }:
@@ -320,11 +321,11 @@ internal sealed partial class MethodLowerer
 
                 default:
                     var present = NewBlock();
-                    Terminate(new MirTerminator.CondBranch(new MirOperand.Copy(HasValue(place)), present.Id, no));
+                    Terminate(new MirTerminator.CondBranch(IsPresent(), present.Id, no));
                     _current = present;
                     if ((tested as IDeclarationPatternOperation)?.DeclaredSymbol is { } declared || (declared = (tested as IRecursivePatternOperation)?.DeclaredSymbol) is not null)
                     {
-                        Assign(new Place(DeclarePatternVariable(declared, type)), new MirRvalue.Use(Duplicate(StoredValue(place), type)), SpanOf(value));
+                        Assign(new Place(DeclarePatternVariable(declared, type)), new MirRvalue.Use(Duplicate(StoredValue(place), type, value)), SpanOf(value));
                     }
 
                     Terminate(new MirTerminator.Goto(yes));
@@ -332,8 +333,10 @@ internal sealed partial class MethodLowerer
             }
         }
 
+        MirOperand IsPresent() => Evaluate(MirType.Bool, new MirRvalue.Use(new MirOperand.Copy(HasValue(place))), SpanOf(value));
+
         void CompareWith(MirBinaryOperator @operator, IOperation constant, BlockId yes, BlockId no) => Terminate(new MirTerminator.CondBranch(
-            And(new MirOperand.Copy(HasValue(place)), Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(StoredValue(place)), Constant(constant.ConstantValue.Value!, type)))),
+            And(IsPresent(), Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(StoredValue(place)), Constant(constant.ConstantValue.Value!, type)), SpanOf(value))),
             yes,
             no));
     }

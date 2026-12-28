@@ -60,7 +60,7 @@ internal sealed partial class SubsetOperationValidator
                         _ => "the number differs in each run of .NET",
                     }));
 
-            case IConversionOperation { ConstantValue.HasValue: false } conversion when SmallTypes.IsTupleOrNullable(conversion.Type) || SmallTypes.IsTupleOrNullable(conversion.Operand.Type):
+            case IConversionOperation { ConstantValue.HasValue: false, Operand: not IThrowOperation } conversion when SmallTypes.IsTupleOrNullable(conversion.Type) || SmallTypes.IsTupleOrNullable(conversion.Operand.Type):
                 return (true, RejectConversion(conversion));
 
             // An object keeps its type if the names of the elements of a tuple in it change.
@@ -75,19 +75,19 @@ internal sealed partial class SubsetOperationValidator
                 return (true, $"'switch' for a value of type '{chosen!.ToDisplayString()}'; use 'if' and 'is', or a switch for its value");
 
             case IBinaryOperation { IsLifted: true } binary:
-                return (true, binary is { IsChecked: false, OperatorMethod: null }
+                return (true, binary is { OperatorMethod: null }
                     && AreOperands(binary.OperatorKind, SmallTypes.Underlying(binary.LeftOperand.Type), SmallTypes.Underlying(binary.RightOperand.Type), isCompound: false)
                         ? null
                         : $"binary operator '{binary.OperatorKind}' for nullable values in this form; test them for null, and use their values");
 
             case IUnaryOperation { IsLifted: true } unary:
-                return (true, unary is { IsChecked: false, OperatorMethod: null, OperatorKind: UnaryOperatorKind.Minus or UnaryOperatorKind.Plus or UnaryOperatorKind.BitwiseNegation or UnaryOperatorKind.Not }
+                return (true, unary is { OperatorMethod: null, OperatorKind: UnaryOperatorKind.Minus or UnaryOperatorKind.Plus or UnaryOperatorKind.BitwiseNegation or UnaryOperatorKind.Not }
                     && SymbolEqualityComparer.Default.Equals(unary.Type, unary.Operand.Type)
                         ? null
                         : $"unary operator '{unary.OperatorKind}' for a nullable value in this form; test it for null, and use its value");
 
             case ICompoundAssignmentOperation { IsLifted: true } assignment when assignment.Target is not IPropertyReferenceOperation target || CanRepeatArguments(target):
-                return (true, assignment is { IsChecked: false, OperatorMethod: null }
+                return (true, assignment is { OperatorMethod: null }
                     && !assignment.GetInConversion().IsUserDefined
                     && !assignment.GetOutConversion().IsUserDefined
                     && AreOperands(assignment.OperatorKind, SmallTypes.Underlying(assignment.Target.Type), SmallTypes.Underlying(assignment.Value.Type), isCompound: true)
@@ -95,7 +95,7 @@ internal sealed partial class SubsetOperationValidator
                         : $"compound assignment '{assignment.OperatorKind}' for a nullable value in this form; test it for null, and use its value");
 
             case IIncrementOrDecrementOperation { IsLifted: true } increment when increment.Target is not IPropertyReferenceOperation changed || CanRepeatArguments(changed):
-                return (true, increment is { IsChecked: false, OperatorMethod: null } && SubsetTypes.IsNumeric(SmallTypes.Underlying(increment.Target.Type))
+                return (true, increment is { OperatorMethod: null } && SubsetTypes.IsNumeric(SmallTypes.Underlying(increment.Target.Type))
                     ? null
                     : "increment or decrement of a nullable value in this form");
 
@@ -140,7 +140,7 @@ internal sealed partial class SubsetOperationValidator
         var kind = conversion.GetConversion();
         bool isTypeOnly = conversion.Operand is IConditionalOperation or ISwitchExpressionOperation or IDefaultValueOperation or IObjectCreationOperation
             && SymbolEqualityComparer.Default.Equals(conversion.Type, conversion.Operand.Type);
-        return conversion is { IsTryCast: false, IsChecked: false, OperatorMethod: null } && !kind.IsUserDefined && (isTypeOnly || CanAdapt(conversion.Operand.Type, conversion.Type))
+        return conversion is { IsTryCast: false, OperatorMethod: null } && !kind.IsUserDefined && (isTypeOnly || CanAdapt(conversion.Operand.Type, conversion.Type))
             ? null
             : $"conversion from '{conversion.Operand.Type?.ToDisplayString() ?? "null"}' to '{conversion.Type?.ToDisplayString()}'{InterfaceObjects.WayOut(conversion.Operand.Type, conversion.Type)}";
     }
