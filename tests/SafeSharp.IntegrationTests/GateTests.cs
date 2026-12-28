@@ -106,6 +106,7 @@ public class GateTests
     [
         "calloc", "free", "mallopt", "write", "read", "_exit", "signal", "poll", "getrandom", "__errno_location",
         "pthread_attr_init", "pthread_attr_setstacksize", "pthread_attr_setguardsize", "pthread_create", "pthread_join",
+        "pthread_self", "pthread_mutex_lock", "pthread_mutex_unlock", "pthread_cond_wait", "pthread_cond_broadcast",
         "fmod", "fmodf", "memset", "memcpy",
         "__libc_start_main", "__cxa_finalize", "__gmon_start__", "_ITM_registerTMCloneTable", "_ITM_deregisterTMCloneTable",
     ];

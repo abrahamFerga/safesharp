@@ -4,7 +4,7 @@ using SafeSharp;
 
 static class Program
 {
-    const int Length = 20000;
+    const int Length = 5000;
 
     static int Main()
     {

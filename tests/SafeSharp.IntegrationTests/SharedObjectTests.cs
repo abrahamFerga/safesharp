@@ -10,7 +10,7 @@ public class SharedObjectTests
     public void Long_chains_need_no_stack()
     {
         string program = Read("shared_chains.cs");
-        string longer = program.Replace("Length = 20000;", "Length = 1000000;", StringComparison.Ordinal);
+        string longer = program.Replace("Length = 5000;", "Length = 1000000;", StringComparison.Ordinal);
         Assert.NotEqual(program, longer);
         using var directory = new TempDirectory();
 
