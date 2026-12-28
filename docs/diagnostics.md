@@ -43,7 +43,7 @@ A native program that fails at run time writes one line to standard error and en
 safesharp: Program.cs:12: index out of range
 ~~~
 
-The path is relative to the folder that all files of the program have in common, so it is the same on every computer. For a failure inside of the library, it is the line of the program that called the library. Failures of the system, such as an output that cannot be written, have no place. `build --no-locations` leaves out all places, which makes the program smaller. See [ADR-0046](decisions/ADR-0046-failures.md) and [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
+The path is relative to the folder that all files of the program have in common, so it is the same on every computer. For a failure inside of the library, it is the line of the program that called the library. Some failures have no place: an output that cannot be written, and no memory for an object or for joined strings. `build --no-locations` leaves out all places, which makes the program smaller. See [ADR-0046](decisions/ADR-0046-failures.md) and [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
 
 | Message | Cause |
 | --- | --- |
