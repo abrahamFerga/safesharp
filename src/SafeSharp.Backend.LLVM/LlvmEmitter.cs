@@ -1291,7 +1291,9 @@ public static class LlvmEmitter
 
                 case MirRvalue.AllocateArray allocate:
                     string requested = Load(allocate.Length);
-                    return CallRuntime(LlvmRuntime.ArrayType, LlvmRuntime.AllocateArray, $"i32 {requested}, i64 {module.SizeOf(allocate.Element)}");
+                    return allocate.Element == MirType.String
+                        ? CallRuntime(LlvmRuntime.ArrayType, LlvmRuntime.AllocateTexts, $"i32 {requested}, i64 {module.SizeOf(allocate.Element)}, {LlvmRuntime.StringType} {module.StringConstant("")}")
+                        : CallRuntime(LlvmRuntime.ArrayType, LlvmRuntime.AllocateArray, $"i32 {requested}, i64 {module.SizeOf(allocate.Element)}");
 
                 case MirRvalue.NewArray array:
                     return EmitNewArray(array);

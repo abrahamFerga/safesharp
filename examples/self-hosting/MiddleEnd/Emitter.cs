@@ -1490,6 +1490,12 @@ internal sealed class Emitter
             case RvalueKind.AllocateArray:
                 string requested = LoadOperandAt(first);
                 string elementSize = SizeOf(value.Type);
+                if (value.Type == Text)
+                {
+                    string empty = StringConstant("");
+                    return ComputeRuntime(ArrayType, "allocate_texts", $"i32 {requested}, i64 {elementSize}, {StringType} {empty}");
+                }
+
                 return ComputeRuntime(ArrayType, "allocate_array", $"i32 {requested}, i64 {elementSize}");
 
             case RvalueKind.NewArray:

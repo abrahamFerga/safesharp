@@ -396,7 +396,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         IForEachLoopOperation loop => [LoopSource.Of(loop).Collection, loop.Body],
         _ when TextOperands.Find(operation) is { } operands => operands.Where(o => !NullTest.IsNull(o)),
         IInterpolationOperation { Expression: var value } when NullTest.IsNull(value) => [],
-        IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts } => TextOperands.PartsOf(parts).Where(p => !NullTest.IsNull(p)),
+        IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts } => TextOperands.PartsOf(parts).Select(p => p.Value).Where(p => !NullTest.IsNull(p)),
+        IArgumentOperation lent when LendingMember.KindOf(lent) != RefKind.None => [LendingMember.LentBy(lent)],
         _ when NullTest.Find(operation) is { Owner: var owner } => [owner],
         _ => operation.ChildOperations,
     };
@@ -617,7 +618,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts, Parent: IInvocationOperation { TargetMethod: var appending } }
                 when StandardLibrary.IsAppendOfParts(appending):
-                return TextOperands.PartsOf(parts).FirstOrDefault(p => !IsText(p)) is { } wrong ? $"a value of type '{wrong.Type?.ToDisplayString()}' in an interpolated string" : null;
+                return TextOperands.PartsOf(parts).Select(p => p.Reject()).FirstOrDefault(r => r is not null);
+
+            case IArgumentOperation argument when LendingMember.KindOf(argument) != RefKind.None:
+                return null; // The call was checked.
 
             case IArgumentOperation argument:
                 return argument is { ArgumentKind: ArgumentKind.Explicit or ArgumentKind.DefaultValue, Parameter: { } parameterSymbol }
@@ -631,9 +635,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return null;
 
             case IInterpolationOperation interpolation:
-                return interpolation is { Alignment: null } && (interpolation.FormatString is null || SubsetTypes.IsFloating(interpolation.Expression.Type)) && IsText(interpolation.Expression)
-                    ? null
-                    : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string{UseOfFields(interpolation.Expression.Type)}";
+                return new TextPart(interpolation.Expression, interpolation.Alignment, interpolation.FormatString).Reject() is { } rejected
+                    ? $"{rejected}{UseOfFields(interpolation.Expression.Type)}"
+                    : null;
 
             case IExpressionStatementOperation { Operation: IDeconstructionAssignmentOperation }:
                 return "deconstruction into several variables";
@@ -901,6 +905,16 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         }
 
         bool isOfInterface = (SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol) || SubsetTypes.IsInterfaceOfObject(invocation.Instance?.Type);
+        if (LendingMember.Find(method) is { } lending)
+        {
+            return lending.Reject(invocation);
+        }
+
+        if (method is { Name: "ToString", Parameters: [{ Type.SpecialType: SpecialType.System_String }] } && StandardLibrary.FindMemberOfValue(method) is not null)
+        {
+            return IntegerFormat.Reject(method.ContainingType, invocation.Arguments[0].Value);
+        }
+
         bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))

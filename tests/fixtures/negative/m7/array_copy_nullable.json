@@ -1,0 +1,10 @@
+{
+  "id": "array_copy_nullable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "'System.Array.Copy(System.Array, System.Array, int)' from elements of type 'string?' to elements of type 'string'; they must have the same type",
+  "expectedReason": "null would get into an array of strings"
+}

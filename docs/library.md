@@ -6,18 +6,29 @@ Every member of .NET and of `SafeSharp.Core` that a program can use. Anything el
 
 ## `System`
 - **`Console`**: `Write(x)` and `WriteLine(x)` for strings, `char`, `bool` and numbers; `WriteLine()`, `Read()`, `ReadLine()`.
-- **`string`**: `s[i]`, `Length`, `+`, `==`, `!=`, `Equals`, `Substring`, `ToString`; `string.Concat` with two to four strings, `string.IsNullOrEmpty`, `string.Empty`; `new string(c, count)`, `new string(array)`, `new string(array, start, length)`; `foreach`; interpolation without alignment, and with a format only for `float` and `double`.
-- **`ToString()`** of numbers, `char` and `bool`.
+- **`string`**: `s[i]`, `Length`, `+`, `==`, `!=`, `foreach`, `ToString`, `string.Empty`; `new string(c, count)`, `new string(array)`, `new string(array, start, length)`; interpolation with alignment and format (see below).
+  - Search: `StartsWith`, `EndsWith` and `Contains` for a `char` or a string; `IndexOf` with a start and a count, `LastIndexOf` with a start.
+  - Compare: `Equals`, `CompareTo`, `string.Compare`, `string.CompareOrdinal`. Every member that takes a `StringComparison` in .NET takes it here too, except `Replace`, `Compare` with positions and `IndexOf` with a count.
+  - Parts: `Substring`, `Split` with one `char` or string, a maximal count and `StringSplitOptions`; `Trim`, `TrimStart` and `TrimEnd` of white space or one `char`; `Remove`, `ToCharArray`.
+  - New strings: `Replace`, `Insert`, `PadLeft`, `PadRight`, `ToUpper`, `ToLower`, `ToUpperInvariant`, `ToLowerInvariant`; `string.Concat` with two to four strings; `string.Concat(all)` and `string.Join(separator, all)` for an array or `List` of strings, with or without `null`.
+  - `string.IsNullOrEmpty` and `string.IsNullOrWhiteSpace`, which prove that the string is there if they are false.
+- **`char`**: `IsLetter`, `IsDigit`, `IsLetterOrDigit`, `IsWhiteSpace`, `IsUpper`, `IsLower`, `IsNumber`, `IsPunctuation`, `IsSymbol`, `IsControl`, `IsSurrogate`, `IsHighSurrogate`, `IsLowSurrogate`, `IsBetween`, `IsAscii`, `IsAsciiDigit`, `IsAsciiLetter`, `IsAsciiLetterLower`, `IsAsciiLetterUpper`, `IsAsciiLetterOrDigit`, `IsAsciiHexDigit`, `IsAsciiHexDigitLower`, `IsAsciiHexDigitUpper`, `ToUpper`, `ToLower`, `ToUpperInvariant`, `ToLowerInvariant`; all with one `char`, not with a string and a position.
+- **Integers and `bool`**: `Parse(s)` and `TryParse(s, out value)`. **All numbers, `char` and `bool`**: `CompareTo` and `Equals` with a value of the same type.
+- **`ToString()`** of numbers, `char` and `bool`; `ToString(format)` of numbers.
 - **`double` and `float`**: `Parse(string)` and `TryParse(string, out value)`; `ToString(format)` and `{x:format}` with a constant from `F0` to `F1074`, or `F`, `G` or `R`. The texts are those of the invariant culture, see [ADR-0044](decisions/ADR-0044-floating-point-text.md).
+- **Formats** of integers, in `ToString` and in a hole such as `{n,8:X4}`: `D`, `X`, `x`, `B` and `G`, all but `G` also with the least number of digits. The format must be a constant. The alignment is for everything that a hole can contain, up to 32,767 characters.
 - **`Math`**: `Abs`, `Min`, `Max`, `Clamp`, `Sign` for numbers; `Sqrt`, `Truncate`, `Floor`, `Ceiling`, `Round` with one `double`.
 - **`Environment.NewLine`**, and the constants of .NET, such as `int.MaxValue`, `double.NaN` and `Math.PI`.
-- **Arrays**: `a[i]`, `Length`, `foreach`, initializers. No method of `System.Array`.
+- **Arrays**: `a[i]`, `Length`, `foreach`, initializers. For values and strings: `Array.Sort(a)` (integers, `bool`, `char`, enums and strings), `Array.Reverse(a)`, `Array.Fill(a, value)`, `Array.IndexOf(a, value)` and `Array.LastIndexOf(a, value)` (comparable elements), `Array.Clear(a)` (not for `string[]`), `Array.Copy(from, to, length)` and `Array.Copy(from, start, to, start, length)`. They use the whole array, and only during the call.
+
+## `System.Numerics`
+- **`BitOperations`**: `PopCount`, `LeadingZeroCount`, `TrailingZeroCount`, `Log2`, `IsPow2`, `RotateLeft`, `RotateRight`, `RoundUpToPowerOf2` for the 32 and 64-bit integers of .NET's overloads.
 
 ## `System.Collections.Generic`
 All have a constructor without arguments and one with a capacity, `Count`, `Clear()` and `foreach`. `List`, `HashSet` and `Dictionary` can have an initializer, such as `new List<string> { "a" }` or `new Dictionary<int, int> { [1] = 2 }`.
 
-- **`List<T>`**: `list[i]`, `Capacity`, `Add`, `Insert`, `RemoveAt`, `RemoveRange`, `Reverse()`, `EnsureCapacity`, `TrimExcess`. `Contains`, `IndexOf`, `LastIndexOf` and `Remove` for comparable elements. `Sort()` for integers, `bool`, `char` and enums. `ToArray` for values and `string?`.
-- **`Stack<T>`**: `Push`, `Pop`, `Peek`, `TryPop`. `TryPeek` and `ToArray` for values and strings (`ToArray` not for `string`, only for `string?`), `Contains` for comparable elements.
+- **`List<T>`**: `list[i]`, `Capacity`, `Add`, `Insert`, `RemoveAt`, `RemoveRange`, `Reverse()`, `EnsureCapacity`, `TrimExcess`. `Contains`, `IndexOf`, `LastIndexOf` and `Remove` for comparable elements. `Sort()` for integers, `bool`, `char`, enums and strings, which it compares by their UTF-16 units. `ToArray` for values and strings.
+- **`Stack<T>`**: `Push`, `Pop`, `Peek`, `TryPop`. `TryPeek` and `ToArray` for values and strings, `Contains` for comparable elements.
 - **`Queue<T>`**: `Enqueue`, `Dequeue`, `Peek`, `TryDequeue`; `TryPeek`, `ToArray` and `Contains` as for `Stack<T>`.
 - **`Dictionary<K, V>`**: `map[key]`, `Add`, `TryAdd`, `ContainsKey`, `Remove(key)`, `Remove(key, out value)`. `TryGetValue` for values and strings. In `foreach`: `var (key, value)`, `map.Keys`, `map.Values`, and a `KeyValuePair<K, V>` with `Key` and `Value` for values and strings. `new KeyValuePair<K, V>(key, value)` works too.
 - **`HashSet<T>`**: `Add`, `Contains`, `Remove`.
@@ -40,4 +51,4 @@ From `SafeSharp.Core`; see the [README](../README.md#your-first-program) for how
 
 The attribute `[Pure]` of `System.Diagnostics.Contracts` marks a method of an interface that changes nothing. It belongs only on the interface, not on the method that implements it.
 
-The reasons and details are in the decisions: [text and console](decisions/ADR-0011-text-and-console.md), [library](decisions/ADR-0023-library.md), [dictionaries](decisions/ADR-0024-dictionaries-and-sets.md), [strings](decisions/ADR-0027-runtime-strings.md), [errors](decisions/ADR-0028-error-handling.md), [strings in collections](decisions/ADR-0033-collections-of-strings.md), [files](decisions/ADR-0036-resources-and-files.md), [sockets](decisions/ADR-0037-sockets.md), [threads](decisions/ADR-0038-threads.md).
+The reasons and details are in the decisions: [text and console](decisions/ADR-0011-text-and-console.md), [library](decisions/ADR-0023-library.md), [dictionaries](decisions/ADR-0024-dictionaries-and-sets.md), [strings](decisions/ADR-0027-runtime-strings.md), [errors](decisions/ADR-0028-error-handling.md), [strings in collections](decisions/ADR-0033-collections-of-strings.md), [files](decisions/ADR-0036-resources-and-files.md), [sockets](decisions/ADR-0037-sockets.md), [threads](decisions/ADR-0038-threads.md), [members of strings, characters, integers and arrays](decisions/ADR-0043-text-numbers-and-bits.md).

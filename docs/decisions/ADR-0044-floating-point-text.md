@@ -16,7 +16,7 @@ Rust has `Display` and `parse` for `f32` and `f64`. SafeSharp could not write a 
 ## Decision
 ### 1. What a program can write
 - `ToString()`, `Console.Write` and `WriteLine`, `+` and `+=` with a string, `{x}` and `StringBuilder.Append` for `float` and `double`, everywhere where an integer can be.
-- `ToString(format)` and `{x:format}` with the constants `F0` to `F1074`, `f…`, `F`, `G` and `R`. Every `double` is exact with 1,074 digits; more would only be zeros. A format that is not a constant, or another one, is SS100.
+- `ToString(format)` and `{x:format}` with the constants `F0` to `F1074`, `f…`, `F`, `G` and `R`. Every `double` is exact with 1,074 digits; more would only be zeros. A format that is not a constant, or another one, is SS100. The alignment of [ADR-0043](ADR-0043-text-numbers-and-bits.md) works for them, too.
 - `double.Parse(string)`, `float.Parse(string)` and both `TryParse(string?, out …)`. `Parse` of another text is the new failure `invalid format`, where .NET throws a `FormatException`.
 - Members with `NumberStyles`, `CultureInfo` or a span stay SS206.
 
@@ -69,5 +69,5 @@ The subset cannot look at the bits of a `double`. The library multiplies by powe
 - Before this was accepted, larger runs outside the suite, with their seeds in the report of the package.
 
 ## Open questions
-- `E`, `N`, `P` and custom formats, alignment, and formats that are not constants.
+- `E`, `N`, `P` and custom formats, and formats that are not constants.
 - `BitConverter.DoubleToInt64Bits` for programs. The library would use it, too.

@@ -22,6 +22,9 @@ internal enum PlatformMethod
     TextOfElements,
     IsNullOrEmpty,
 
+    /// <summary>The library looks at the characters, but only the compiler can tell that the string is there if the result is false.</summary>
+    IsNullOrWhiteSpace,
+
     /// <summary>Only for the library itself, see <see cref="StandardLibrary.FindFailure"/>.</summary>
     Fail,
 
@@ -101,6 +104,7 @@ internal static class PlatformMethods
             (MethodKind.Ordinary, "Equals", true, [SpecialType.System_String, SpecialType.System_String]) => PlatformMethod.AreTextsEqual,
             (MethodKind.Ordinary, "Concat", true, { Length: >= 2 and <= 4 }) when types.All(t => t == SpecialType.System_String) => PlatformMethod.Concat,
             (MethodKind.Ordinary, "IsNullOrEmpty", true, [SpecialType.System_String]) => PlatformMethod.IsNullOrEmpty,
+            (MethodKind.Ordinary, "IsNullOrWhiteSpace", true, [SpecialType.System_String]) => PlatformMethod.IsNullOrWhiteSpace,
             (MethodKind.Ordinary, "Substring", false, [SpecialType.System_Int32] or [SpecialType.System_Int32, SpecialType.System_Int32]) => PlatformMethod.Substring,
             (MethodKind.Constructor, _, _, [SpecialType.System_Char, SpecialType.System_Int32]) => PlatformMethod.RepeatCharacter,
             (MethodKind.Constructor, _, _, [SpecialType.System_Array] or [SpecialType.System_Array, SpecialType.System_Int32, SpecialType.System_Int32]) => PlatformMethod.TextOfElements,
@@ -127,18 +131,6 @@ internal static class PlatformMethods
     /// </summary>
     public static bool CanBeText(ITypeSymbol? type) =>
         SubsetTypes.IsNumeric(type) || SubsetTypes.IsString(type) || type?.SpecialType == SpecialType.System_Boolean;
-
-    /// <summary>
-    /// Whether the result of a method of .NET depends on the culture of the machine, although its name and parameters do not say
-    /// so. Other overloads with the same names compare the characters themselves.
-    /// </summary>
-    public static bool DependsOnCulture(ISymbol member) => member is IMethodSymbol { ContainingType.SpecialType: SpecialType.System_String } method
-        && method.Name switch
-        {
-            "CompareTo" or "Compare" or "ToUpper" or "ToLower" => true,
-            "StartsWith" or "EndsWith" or "IndexOf" or "LastIndexOf" => method.Parameters.FirstOrDefault()?.Type.SpecialType == SpecialType.System_String,
-            _ => false,
-        };
 
     private static bool IsWritable(ITypeSymbol type) => type.SpecialType is
         SpecialType.System_Boolean or SpecialType.System_Char or SpecialType.System_String or SpecialType.System_Int32

@@ -521,12 +521,12 @@ public abstract record MirRvalue
     /// <summary>A new object or struct with the given value for every field.</summary>
     public sealed record Construct(ClassId Class, ImmutableArray<MirOperand> Fields) : MirRvalue;
 
-    /// <summary>A new array with every element zero. A negative or excessive length ends the program.</summary>
+    /// <summary>A new array with every element zero, or the empty string if the element type is that of strings without null. A negative or excessive length ends the program.</summary>
     public sealed record AllocateArray(MirType Element, MirOperand Length) : MirRvalue;
 
     /// <summary>
-    /// A new array with these elements, possibly none. It is the only way to an array of strings that are never null, so there
-    /// is none without its elements, see ADR-0027.
+    /// A new array with these elements, possibly none. It is the only way in which a program gets an array of strings that are never
+    /// null, see ADR-0027. The library also creates them empty, see ADR-0043.
     /// </summary>
     public sealed record NewArray(MirType Element, ImmutableArray<MirOperand> Elements) : MirRvalue;
 
@@ -695,7 +695,7 @@ public enum MirFailure
     /// <summary>A <c>switch</c> expression over an empty union, see ADR-0039.</summary>
     UnmatchedValue,
 
-    /// <summary>A text that is not a number, see ADR-0044.</summary>
+    /// <summary>A text that is not a number or a bool, see ADR-0043.</summary>
     InvalidFormat,
 }
 
