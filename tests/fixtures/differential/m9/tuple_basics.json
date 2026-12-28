@@ -4,5 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
+  "expectedOutput": "1 a\r\n7 ab 7 5\r\n7 12\r\n5 ab\r\nTrue\r\nTrue\r\n1 xy 0 changed\r\nlate 4\r\n24 ab!\r\n4\r\n3\r\n102 screwdriver screwdriver screwdriver 2\r\n0 True\r\n4 9 r True\r\nTrue 7\r\n1 8\r\nfive7\r\nfirst 1\r\nsecond 2\r\n10 p9\r\n",
   "expectedReason": "tuples are values with names that only the compiler knows"
 }

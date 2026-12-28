@@ -4,5 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
+  "expectedOutput": "True False False True\r\nabcdFalse\r\nTrue False True\r\nFalse True True\r\nTrue False\r\nTrue False\r\nTrue\r\nTrue -1 True 1\r\npr\r\n",
   "expectedReason": "both sides are evaluated completely, then the elements are compared"
 }

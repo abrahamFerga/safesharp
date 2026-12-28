@@ -4,5 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
+  "expectedOutput": "1 s 7 1s 4\r\n21\r\n1 b 6\r\n1122\r\nTrue zero\r\nFalse one\r\nTrue many\r\n2\r\n2\r\ny2x1y2x1x1\r\nx12\r\n1 4 45\r\n5 2 t\r\n11\r\n23\r\n2\r\n4646460\r\ni0i1i2i3s2s3ggs3s2g3\r\n21\r\n3x\r\n3x\r\n3\r\n1\r\n9\r\n2ba2\r\nb2a1b2 a1b2b2a1b2\r\nb2a1b2\r\n2 1\r\n4\r\n6\r\n44\r\n43\r\nTrue 2\r\nb2\r\na\r\nb\r\na\r\nb\r\nxq\r\n1a\r\n7\r\n2\r\n",
   "expectedReason": "fields, constructors, branches, loops, indexers and collections"
 }

@@ -4,5 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
+  "expectedOutput": "5\r\n1\r\n-1\r\n5\r\nTrue\r\nTrue\r\n-5 15 -1 400 -10 -9 null\r\n44\r\n88\r\n-18\r\n2\r\n-18\r\nTrue\r\nTrue\r\n2\r\nTrue\r\nFalse\r\nFalse\r\nTrue\r\n",
   "expectedReason": "shifts, promotion, three values of bool and nested nullable values"
 }
