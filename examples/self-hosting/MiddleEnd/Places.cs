@@ -69,7 +69,7 @@ internal static class Places
 
     // Whether the value has a place, and not only a local in its field for one.
     public static bool HasPlace(RvalueKind kind) => kind is RvalueKind.Share or RvalueKind.LengthOf or RvalueKind.Borrow or RvalueKind.Hold
-        or RvalueKind.Take or RvalueKind.IsNull or RvalueKind.OpenFile or RvalueKind.Transfer;
+        or RvalueKind.Take or RvalueKind.IsNull or RvalueKind.IsClass or RvalueKind.OpenFile or RvalueKind.Transfer;
 
     private static void AddOf(in Mir mir, int firstOperand, int count, ref List<Place> places)
     {
@@ -84,7 +84,14 @@ internal static class Places
     }
 
     // Whether the block ends with a branch on whether a place is null. The branch is taken if it is.
-    public static bool ComparesWithNull(in Mir mir, Block block, out Place tested)
+    public static bool ComparesWithNull(in Mir mir, Block block, out Place tested) => Tests(in mir, block, RvalueKind.IsNull, out tested);
+
+    // Whether a place certainly has an object after the branch at the end of a block: for the second successor of a comparison with
+    // null, and for the first one of a test of its class.
+    public static bool HasObject(in Mir mir, Block block, int successor, out Place tested) =>
+        Tests(in mir, block, successor == 1 ? RvalueKind.IsNull : RvalueKind.IsClass, out tested);
+
+    private static bool Tests(in Mir mir, Block block, RvalueKind kind, out Place tested)
     {
         tested = new Place();
         if (block.Kind != TerminatorKind.CondBranch || block.StatementCount == 0)
@@ -96,7 +103,7 @@ internal static class Places
         var last = mir.Statements[block.FirstStatement + block.StatementCount - 1];
         if (condition.Kind != OperandKind.Copy
             || last.Kind != StatementKind.Assign
-            || last.Value.Kind != RvalueKind.IsNull
+            || last.Value.Kind != kind
             || !mir.IsSamePlace(last.Place, condition.Place))
         {
             return false;
@@ -114,7 +121,7 @@ internal static class Places
             return -1;
         }
 
-        if (assign.Value.Kind is RvalueKind.Wrap or RvalueKind.Unwrap)
+        if (assign.Value.Kind is RvalueKind.Wrap or RvalueKind.Unwrap or RvalueKind.Upcast or RvalueKind.Downcast)
         {
             return assign.Value.Place.Root;
         }
@@ -175,6 +182,11 @@ internal static class Places
         if (projection.Kind == ProjectionKind.Field)
         {
             return mir.Fields[mir.Classes[mir.Types[type].Class].FirstField + projection.Id].Type;
+        }
+
+        if (projection.Kind == ProjectionKind.As)
+        {
+            return mir.BehindInterface(projection.Id);
         }
 
         int element = mir.ElementOf(type);

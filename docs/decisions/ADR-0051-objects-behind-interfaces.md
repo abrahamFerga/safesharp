@@ -71,4 +71,4 @@ Several threads can share an interface as far as they can share a class (ADR-003
 - A method that changes an object through a parameter of an interface type needs `ref IShape`.
 
 ## Test coverage
-The fixtures `dyn_*`, `InterfaceObjectTests` for MIR written by hand (wrong class, wrong conversion, two owners), `StackTests` for freeing long chains, and `examples/v02`.
+The fixtures `dyn_*`, `InterfaceObjectTests` for MIR written by hand (wrong class, wrong conversion, two owners), `StackTests` for freeing long chains, and the example `examples/m9/Formulas.cs`.

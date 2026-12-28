@@ -4,7 +4,7 @@ namespace SafeSharp.MiddleEnd;
 
 // The recursive classes of a program, in groups. Objects of one group can own each other in chains of any length, so freeing
 // them must not need one nested call for each object. A class can also own itself through structs, so these are nodes of the graph
-// as well, but never members of a group. The groups are the strongly connected components of the graph of owner fields
+// as well, but never members of a group. The same is true of interfaces, which lead to every class behind them. The groups are the strongly connected components of the graph of owner fields
 // (Kosaraju), without recursion, as in ClassGroups.cs of the compiler.
 internal sealed class ClassGroups
 {
@@ -12,7 +12,7 @@ internal sealed class ClassGroups
     private readonly int[] _firsts;
     private readonly int[] _nexts;
 
-    // For each struct on a way from a class of a group to a class of the same group: the first class of that group. Otherwise -1.
+    // For each struct or interface on a way from a class of a group to a class of the same group: the first class of that group. Otherwise -1.
     private readonly int[] _between;
 
     public ClassGroups(in Mir mir)
@@ -37,12 +37,12 @@ internal sealed class ClassGroups
             var type = mir.Classes[i];
             for (int f = 0; f < type.FieldCount; f++)
             {
-                int part = Part(in mir, mir.Fields[type.FirstField + f].Type);
-                if (part >= 0 && !owned[i].Contains(part))
-                {
-                    owned[i].Add(part);
-                    owners[part].Add(i);
-                }
+                Connect(i, Part(in mir, mir.Fields[type.FirstField + f].Type), ref owned, ref owners);
+            }
+
+            for (int n = 0; n < type.ImplementerCount; n++)
+            {
+                Connect(i, mir.Implementers[type.FirstImplementer + n], ref owned, ref owners);
             }
         }
 
@@ -66,13 +66,24 @@ internal sealed class ClassGroups
         }
     }
 
+    private static void Connect(int owner, int part, ref List<List<int>> owned, ref List<List<int>> owners)
+    {
+        if (part >= 0 && !owned[owner].Contains(part))
+        {
+            owned[owner].Add(part);
+            owners[part].Add(owner);
+        }
+    }
+
+    private static bool IsBetween(ClassInfo type) => type.IsStruct || type.IsInterface;
+
     private static void AddGroup(in List<int> members, in Mir mir, ref int[] firsts, ref int[] nexts, ref int[] between)
     {
         int first = -1;
         int last = -1;
         foreach (int member in members)
         {
-            if (mir.Classes[member].IsStruct)
+            if (IsBetween(mir.Classes[member]))
             {
                 continue;
             }
@@ -92,7 +103,7 @@ internal sealed class ClassGroups
 
         foreach (int member in members)
         {
-            if (mir.Classes[member].IsStruct)
+            if (IsBetween(mir.Classes[member]))
             {
                 between[member] = first;
             }
@@ -140,12 +151,17 @@ internal sealed class ClassGroups
 
     public int Next(int type) => _nexts[type];
 
-    // The first class of the group that a struct stands between, or -1 if no way through the struct leads back to where it came from.
+    // The first class of the group that a struct or interface stands between, or -1 if no way through it leads back to where it came
+    // from.
     public int FirstAround(int type) => _between[type];
 
-    // Whether a field is a struct that leads back to the group with this first class, so that the objects of the group in it must go
-    // to its lists. From any other struct, no way leads to the group.
-    public bool LeadsBack(in Mir mir, int field, int first) => mir.KindOf(field) == TypeKind.Struct && _between[mir.Types[field].Class] == first;
+    // Whether a field is a struct that leads back to the group with this first class, or has objects behind such an interface, so
+    // that the objects of the group in it must go to its lists. From any other struct or interface, no way leads to the group.
+    public bool LeadsBack(in Mir mir, int field, int first)
+    {
+        int part = Part(in mir, field);
+        return part >= 0 && _between[part] == first;
+    }
 
     private static int Part(in Mir mir, int type) => mir.KindOf(type) == TypeKind.Struct ? mir.Types[type].Class : OwnedClass(in mir, type);
 

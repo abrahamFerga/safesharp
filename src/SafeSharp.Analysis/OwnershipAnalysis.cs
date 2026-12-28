@@ -379,7 +379,7 @@ public static class OwnershipAnalysis
         private void Visit(MirStatement.Assign assign)
         {
             // A value that only moves to another local still says whether its original place is null in C#.
-            var held = assign.Value is MirRvalue.Upcast { Source: var hidden } ? HeldBy(hidden, _parts)
+            var held = assign is { Destination.IsLocal: true, Value: MirRvalue.Upcast { Source: var hidden } } ? HeldBy(hidden, _parts)
                 : MirFacts.Transfer(assign) is { } transfer ? HeldBy(transfer.From.Root, _parts) : [];
             Visit(assign.Value, assign.Span);
             Write(assign.Destination, assign.Span);
