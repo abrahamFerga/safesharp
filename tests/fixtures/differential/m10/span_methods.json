@@ -1,0 +1,9 @@
+{
+  "id": "span_methods",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6\r\n1 2 3 5 7 9 8\r\n9\r\n18\r\n6\r\nTrue\r\n8\r\n<7>1 7 7 6 6\r\n<0><5><1><2><1><2><0><11>5 11\r\nTrue\r\nTrue False True False 9223372036854775807 -1 8364\r\n4\r\nTrue\r\n0\r\n5\r\n-1\r\n-1\r\nbc0\r\n",
+  "expectedReason": "spans that methods lend and return, generic ones, structs as elements, the order of evaluation and splits in a loop"
+}

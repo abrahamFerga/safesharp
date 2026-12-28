@@ -1,0 +1,10 @@
+{
+  "id": "span_index_negative",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "",
+  "expectedReason": "the element before the span"
+}

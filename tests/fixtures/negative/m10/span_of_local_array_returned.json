@@ -1,0 +1,10 @@
+{
+  "id": "span_of_local_array_returned",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 5,
+  "rustExpected": "reject",
+  "expectedReason": "the array ends with the method"
+}

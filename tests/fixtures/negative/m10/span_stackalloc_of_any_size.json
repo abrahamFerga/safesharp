@@ -1,0 +1,9 @@
+{
+  "id": "span_stackalloc_of_any_size",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "expectedReason": "nothing limits the size, and .NET ends the process if the stack is too small"
+}

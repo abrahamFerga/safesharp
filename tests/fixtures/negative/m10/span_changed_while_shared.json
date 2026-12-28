@@ -1,0 +1,10 @@
+{
+  "id": "span_changed_while_shared",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "the shared span shows the element that changes"
+}

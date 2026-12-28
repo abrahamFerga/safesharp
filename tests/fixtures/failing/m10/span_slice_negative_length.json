@@ -1,0 +1,10 @@
+{
+  "id": "span_slice_negative_length",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "",
+  "expectedReason": "the start and the length together are a position in the span"
+}

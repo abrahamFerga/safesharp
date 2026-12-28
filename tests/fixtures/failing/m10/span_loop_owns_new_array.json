@@ -1,0 +1,10 @@
+{
+  "id": "span_loop_owns_new_array",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "1!\r\n",
+  "expectedReason": "the failure is in the second round, in which the array and its string exist"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "span_array_replaced",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 9,
+  "rustExpected": "reject",
+  "expectedReason": "the array would be freed while a span shows it"
+}

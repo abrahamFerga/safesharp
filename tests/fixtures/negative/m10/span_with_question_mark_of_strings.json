@@ -1,0 +1,9 @@
+{
+  "id": "span_with_question_mark_of_strings",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "expectedReason": "null would get into an array of strings without '?'"
+}

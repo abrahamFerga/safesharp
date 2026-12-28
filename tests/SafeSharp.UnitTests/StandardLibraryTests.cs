@@ -122,6 +122,7 @@ public class StandardLibraryTests
             .. StandardLibrary.Instance.Bodies.Select(b => b.Symbol)
                 .Where(m => !PlatformMethods.IsVerified(m) && !StandardLibrary.IsForThreads(m)) // The runtime implements them; ThreadTests has programs.
                 .Where(m => !isOnlyForResults || SubsetTypes.IsCase(m.ContainingType) || m.ContainingType is { IsUnion: true } or { Name: "Contents" })
+                .Where(m => element != "string" || m is not { ContainingType.Name: "SpanMembers", Name: "Clear" or "ToArray" }) // They need elements that can be null.
                 .Select(m => WithElement(m, argument, key))
                 .Where(m => !SubsetTypes.IsMovedStruct(argument) || m is not { AssociatedSymbol: IPropertySymbol property } || !SubsetTypes.IsContentOfCase(property)) // A use of it is the place itself.
                 .Select(m => StandardLibrary.FindTaking(m) ?? m)
@@ -160,10 +161,10 @@ public class StandardLibraryTests
         var types = ((INamespaceSymbol)core.GlobalNamespace.GetMembers("SafeSharp").Single()).GetTypeMembers()
             .Where(t => t.DeclaredAccessibility == Accessibility.Public && t.TypeKind != TypeKind.Interface) // Both sides use the interfaces for threads of SafeSharp.Core.
             .ToArray();
-        Assert.Equal(["Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "Locked", "None", "Ok", "Option", "Result", "Some", "Threads"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "Locked", "None", "Ok", "Option", "Result", "Some", "Spans", "Threads"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
 
-        // The library uses the enum itself. No program can call Dispose, see ADR-0036.
-        var expected = types.Where(t => t.TypeKind != TypeKind.Enum).SelectMany(t => t.GetMembers().Prepend(t))
+        // The library uses the enum itself. No program can call Dispose, see ADR-0036. Spans.Split is a statement of MIR, see ADR-0050.
+        var expected = types.Where(t => t.TypeKind != TypeKind.Enum && t.Name != "Spans").SelectMany(t => t.GetMembers().Prepend(t))
             .Where(s => s.DeclaredAccessibility == Accessibility.Public && s is not ({ Name: "Value" or "get_Value", ContainingType.IsUnion: true } or { Name: "Dispose" }));
         var ours = StandardLibrary.Instance.PublicSymbols.Where(s => (s as INamedTypeSymbol ?? s.ContainingType).ContainingNamespace.Name == "SafeSharp");
         Assert.Equal(expected.Select(DocumentationCommentId.CreateDeclarationId).Order(), ours.Select(DocumentationCommentId.CreateDeclarationId).Order());

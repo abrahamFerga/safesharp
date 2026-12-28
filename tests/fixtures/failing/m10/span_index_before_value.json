@@ -1,0 +1,10 @@
+{
+  "id": "span_index_before_value",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "3\r\n",
+  "expectedReason": "the indexer finds the element before C# evaluates the value"
+}

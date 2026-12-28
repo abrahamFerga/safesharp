@@ -1,0 +1,10 @@
+{
+  "id": "span_of_field_replaced_by_method",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 16,
+  "rustExpected": "reject",
+  "expectedReason": "the method can free the array that the span shows"
+}

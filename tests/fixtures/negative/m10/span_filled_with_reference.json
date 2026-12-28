@@ -1,0 +1,10 @@
+{
+  "id": "span_filled_with_reference",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "the reference still has its element"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "span_split_twice",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 11,
+  "rustExpected": "reject",
+  "expectedReason": "halves of two splits can have common elements"
+}

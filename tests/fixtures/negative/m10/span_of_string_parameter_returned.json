@@ -1,0 +1,10 @@
+{
+  "id": "span_of_string_parameter_returned",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 5,
+  "rustExpected": "reject",
+  "expectedReason": "the method owns its string, so it can only return a span of one that it gets with 'in'"
+}
