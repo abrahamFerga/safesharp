@@ -406,6 +406,19 @@ Decisions that the owner can reverse: the candidate is the state of this branch 
 
 What only the owner can do: publish (the tag `v0.1.0` and the release), check that the name is free, turn on private vulnerability reporting, which `SECURITY.md` refers to, protect `main`, and measure on a quiet computer.
 
+## The check of the name (2026-12-28)
+The owner asked for it. CI for c70c50b on `main` (run 52187741532) and for edf9e47 (run 52188038605) passed on both hosts.
+
+Found under "SafeSharp":
+- `github.com/wieslawsoltes/SafeSharp`: a Roslyn analyzer for ownership, borrowing, disposal and service lifetimes in C#. MIT, version 0.4.0-preview.1, 97 commits, last push on 2026-11-16. Its README prepares the NuGet packages `SafeSharp.Analyzers`, `SafeSharp.Contracts` and `SafeSharp.CodeFixes`; none is published yet.
+- Three small repositories on GitHub, one of them empty of code, none about memory safety as far as they say.
+- No package `SafeSharp` on NuGet, npm, PyPI, crates.io or RubyGems.
+- A web search found no company or product. It found "SAFE-SHARP" of Ruko, LLC in the register of trademarks of the United States; the goods were not shown.
+
+Not checked: whether the domains are registered (the network of the session refuses the registry lookup), and trademarks beyond that web search. This is not legal advice.
+
+Conclusion: the name is free as a package, but it is in use for the same language and the same subject. Recommendation: choose another name before v0.1 is published. ADR-0029 calls a rename before a release a mechanical change; after it, the namespace `SafeSharp` is in the programs of users.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
