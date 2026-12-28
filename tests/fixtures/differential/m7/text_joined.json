@@ -1,0 +1,9 @@
+{
+  "id": "text_joined",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "|++\r\nb1 B|b1+B+\r\n B a1 b1|+B+a1\r\nBa1b14\r\nx1, , yx1yx1;;y\r\n, x1, y\r\n.\r\n-1-1+-1*\r\n-1,+,*\r\n-1,+,*\r\n",
+  "expectedReason": "Join and Concat borrow an array or list"
+}

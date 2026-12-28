@@ -25,9 +25,10 @@ internal static class SubsetTypes
 
     public static bool IsString(ITypeSymbol? type) => type?.SpecialType == SpecialType.System_String;
 
-    /// <summary>An enum of the program, or the one of SafeSharp.Core, which the library uses as well.</summary>
+    /// <summary>An enum of the program, or one that members of the library use: that of SafeSharp.Core, or one of .NET for strings.</summary>
     public static bool IsEnum(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Enum }
-        && (IsDeclaredHere(type) || type is { Name: "IoError", ContainingAssembly.Name: "SafeSharp.Core" });
+        && (IsDeclaredHere(type) || type is { Name: "IoError", ContainingAssembly.Name: "SafeSharp.Core" }
+            || type is { Name: "StringComparison" or "StringSplitOptions", ContainingAssembly.Name: "System.Runtime", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } });
 
     /// <summary>
     /// A struct of the program or the library, whether it is copied or moved. <see cref="HasDefault"/> and <see cref="IsCopy"/> are only
@@ -221,7 +222,7 @@ internal static class SubsetTypes
     private static bool IsPartOfKey(ITypeSymbol? type) => (IsScalar(type) && !IsFloating(type)) || IsString(type);
 
     /// <summary>The result of sorting is only unique if equal values cannot be told apart.</summary>
-    public static bool CanBeSorted(ITypeSymbol? type) => IsScalar(type) && !IsFloating(type);
+    public static bool CanBeSorted(ITypeSymbol? type) => (IsScalar(type) && !IsFloating(type)) || IsString(type);
 
     /// <summary>
     /// Whether a value is of a certain kind, or a struct in which every field is, also in structs inside it. Looks at each type

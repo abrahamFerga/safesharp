@@ -1,6 +1,6 @@
 # Third-party components
 
-No third-party source code or tests have been copied into this repository, and no third-party binaries are redistributed. The components below are restored from NuGet or used from existing installations.
+No third-party source code or tests have been copied into this repository (for data, see below), and no third-party binaries are redistributed. The components below are restored from NuGet or used from existing installations.
 
 | Component | Version | License | Use |
 | --- | --- | --- | --- |
@@ -31,6 +31,11 @@ These are implementations of published algorithms, written for this project. The
 | SipHash-1-3 | Jean-Philippe Aumasson, Daniel J. Bernstein | `src/SafeSharp.Library/TextHash.cs` |
 | The finalizer of MurmurHash3 | Austin Appleby | `src/SafeSharp.Frontend.Roslyn/MethodLowerer.Calls.cs` |
 | FNV-1a | Glenn Fowler, Landon Curt Noll, Kiem-Phong Vo | `examples/m5/WordCount.cs` |
+
+## Data
+| Data | Origin | License | Where |
+| --- | --- | --- | --- |
+| Categories and simple case mapping of characters | Read from the running .NET 11.0.1 by `CharTablesTests`; .NET takes them from the Unicode Character Database | Unicode License v3; .NET is MIT | `src/SafeSharp.Library/CharTables.cs`, and with it every produced executable that uses them |
 
 ## Notes
 Package licenses come from the metadata of the restored packages. Transitive NuGet dependencies are listed in each project's `packages.lock.json` and have not been reviewed individually. Review the Visual Studio and Windows SDK redistribution terms before distributing produced executables. On Linux, which members of `libgcc.a` and `libc_nonshared.a` are linked depends on the program; the list above was read from the link map of `examples/m1/Return42.cs` on 2026-12-21 (`-Wl,-Map`).

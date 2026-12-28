@@ -528,7 +528,7 @@ public class MirVerifierExtensionTests
         Accept(Assign(2, new MirRvalue.NewArray(MirType.String, [])), Drop(1), Drop(2));
         Accept(Assign(3, new MirRvalue.AllocateArray(nullable, MirOperand.ConstInt32(3))), Drop(1), Drop(3));
         Accept(created, Assign(6, new MirRvalue.Share(element)), new MirStatement.Replace(element, Move(6)), Drop(2));
-        Accept(Assign(2, new MirRvalue.AllocateArray(MirType.String, MirOperand.ConstInt32(3))), Drop(1), Drop(2)); // empty strings
+        Accept(Assign(2, new MirRvalue.AllocateArray(MirType.String, MirOperand.ConstInt32(3))), Drop(1), Drop(2)); // Empty strings, see ADR-0043.
         Reject("copies _1 of type String", Assign(2, new MirRvalue.NewArray(MirType.String, [new MirOperand.Copy(new Place(new LocalId(1)))])), Drop(1), Drop(2));
         Reject("move from _1, which is not live", Assign(2, new MirRvalue.NewArray(MirType.String, [Move(1), Move(1)])), Drop(2));
         Reject("element expected String but found Nullable(String)", Assign(2, new MirRvalue.NewArray(MirType.String, [new MirOperand.ConstNull(nullable)])), Drop(1), Drop(2));

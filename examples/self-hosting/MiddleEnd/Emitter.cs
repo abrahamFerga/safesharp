@@ -1583,14 +1583,13 @@ internal sealed class Emitter
                 string requested = LoadOperandAt(first);
                 string elementSize = SizeOf(value.Type);
                 string arrayAt = At();
-                string allocated = ComputeRuntime(ArrayType, "allocate_array", $"i32 {requested}, i64 {elementSize}, ptr {arrayAt}");
                 if (value.Type == Text)
                 {
                     string empty = StringConstant("");
-                    CallRuntime("fill_texts", $"{ArrayType} {allocated}, {StringType} {empty}");
+                    return ComputeRuntime(ArrayType, "allocate_texts", $"i32 {requested}, i64 {elementSize}, {StringType} {empty}, ptr {arrayAt}");
                 }
 
-                return allocated;
+                return ComputeRuntime(ArrayType, "allocate_array", $"i32 {requested}, i64 {elementSize}, ptr {arrayAt}");
 
             case RvalueKind.NewArray:
                 return EmitNewArray(value);

@@ -1,0 +1,10 @@
+{
+  "id": "format_of_bool",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "a format for a value of type 'bool'; only numbers have one",
+  "expectedReason": ".NET ignores it"
+}

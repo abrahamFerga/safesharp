@@ -19,9 +19,6 @@ internal static class Surroundings
     /// <summary>1 if two units of UTF-16 are the same in the name of a variable, and otherwise 0.</summary>
     public static long AreUnitsEqual(int left, int right) => 0;
 
-    /// <summary>An array of empty strings.</summary>
-    public static string[] EmptyTexts(int length) => new string[] { };
-
     public static long Timestamp() => 0;
 
     public static long TimestampFrequency() => 1;

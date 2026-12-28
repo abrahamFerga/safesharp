@@ -1055,7 +1055,7 @@ internal sealed class Verifier
 
             case RvalueKind.AllocateArray:
                 Expect("array length", Int32, TypeOfOperand(first, Use.Read));
-                if ((StartsAsZero(value.Type) || value.Type == String) && IsElement(value.Type))
+                if (IsElement(value.Type))
                 {
                     return Code.TypeWith(TypeKind.Array, value.Type);
                 }

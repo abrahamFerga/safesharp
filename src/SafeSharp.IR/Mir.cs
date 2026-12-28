@@ -575,8 +575,8 @@ public abstract record MirRvalue
     public sealed record AllocateArray(MirType Element, MirOperand Length) : MirRvalue;
 
     /// <summary>
-    /// A new array with these elements, possibly none. It is the only way to an array of strings that are never null, so there
-    /// is none without its elements, see ADR-0027.
+    /// A new array with these elements, possibly none. It is the only way in which a program gets an array of strings that are never
+    /// null, see ADR-0027. The library also creates them empty, see ADR-0043.
     /// </summary>
     public sealed record NewArray(MirType Element, ImmutableArray<MirOperand> Elements) : MirRvalue;
 
@@ -753,7 +753,7 @@ public enum MirFailure
     /// <summary>A <c>switch</c> expression over an empty union, see ADR-0039.</summary>
     UnmatchedValue,
 
-    /// <summary>A text that is not a number, see ADR-0044.</summary>
+    /// <summary>A text that is not a number or a bool, see ADR-0043.</summary>
     InvalidFormat,
 
     /// <summary>A <c>throw</c>, see ADR-0046. The code before has written the whole message, so this adds nothing to it.</summary>

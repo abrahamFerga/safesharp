@@ -52,16 +52,16 @@ The path is relative to the folder that all files of the program have in common,
 | `out of memory` | An allocation failed or is too large, also a string of more than 1,073,741,791 characters. |
 | `division by zero` | `/` or `%` of integers with a zero divisor. |
 | `System.X: message` | `throw new X("message")`. See [ADR-0046](decisions/ADR-0046-failures.md). |
-| `arithmetic overflow` | A result or a converted number that does not fit, inside `checked`. Everywhere, the smallest `int` or `long` divided by -1, or `Math.Abs` of the smallest number of a type. |
+| `arithmetic overflow` | A result or a converted number that does not fit, inside `checked`. Everywhere, the smallest `int` or `long` divided by -1, `Math.Abs` of the smallest number of a type, or `Parse` of a number that its type cannot have. |
 | `null reference` | `x!` followed by a member, an index or a `foreach` loop, and `x` is `null`. See [ADR-0014](decisions/ADR-0014-nullable-owners.md). |
 | `argument out of range` | A collection, string or `StringBuilder` has no such element, position, length or capacity. See [ADR-0023](decisions/ADR-0023-library.md) for this and the next two. |
-| `invalid argument` | A range ends after the last element of a list, the minimum of `Math.Clamp` is larger than the maximum, or `Add` gets a key that the dictionary already has. |
+| `invalid argument` | A range ends after the last element of a list or array, `Replace` looks for the empty string, a `StringComparison` or `StringSplitOptions` has none of its values, the minimum of `Math.Clamp` is larger than the maximum, or `Add` gets a key that the dictionary already has. |
 | `empty collection` | `Pop`, `Dequeue` or `Peek` without an element. |
 | `key not found` | A dictionary has no value for this key. See [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). |
 | `unmatched value` | A `switch` expression finds a union without contents. No accepted program can have one; this is a second guard. See [ADR-0039](decisions/ADR-0039-patterns.md). |
 | `result has no value`, `result has no error`, `option has no value` | `Unwrap()` or `UnwrapErr()` of a `Result`, or `Unwrap()` of an `Option`, that has the other case. See [ADR-0028](decisions/ADR-0028-error-handling.md). |
-| `invalid format` | `double.Parse` or `float.Parse` of a text that is not a number. `TryParse` returns `false` instead. See [ADR-0044](decisions/ADR-0044-floating-point-text.md). |
 | `not a number` | `Math.Sign` of NaN. |
+| `invalid format` | `Parse` of a text that is not a number or not a `bool`. `TryParse` returns `false` instead. |
 | `unexpected null; this is a bug of SafeSharp`, and the same with `unexpected class` | A proof of the compiler was wrong. |
 | `cannot write the output` | The system reports an error when the program writes to standard output or standard error, other than a closed pipe; .NET throws an exception there. The same message follows a `write` of 0 bytes or a `poll` that fails other than with `EINTR` on Linux, and a `_write` of fewer bytes than asked on Windows, where .NET writes again or goes on. See [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md). On Windows, a program without a usable standard output drops its output instead, as .NET does. |
 | `cannot read the input` | The system reports an error when the program reads standard input, other than a closed pipe; on Linux also a non-blocking input that is empty. .NET throws an exception. See ADR-0019. On Windows, a program without a standard input reads the end of the input, as .NET does. |

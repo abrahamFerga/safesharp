@@ -37,15 +37,16 @@ public sealed class MiddleEndInterfaceTests(Port port) : IClassFixture<Port>
 
         string all = _both.CompareErrors(VerifyLowered, lowered) + _both.CompareErrors(VerifyElaborated, elaborated);
         Assert.All(
-            ["cannot be behind interface", "looks for class", " as "],
+            ["looks for class", " as "],
             part => Assert.Contains(part, all, StringComparison.Ordinal));
 
         string rare = _both.CompareErrors(VerifyLowered, [.. Fixtures.Value.SelectMany(p => WrongClasses(p.Program).Select((program, i) => ($"{p.Name} {i}", program)))]);
-        Assert.All(["cannot be of class", "an interface that has fields"], part => Assert.Contains(part, rare, StringComparison.Ordinal));
+        Assert.All(["cannot be of class", "cannot be behind interface", "an interface that has fields"], part => Assert.Contains(part, rare, StringComparison.Ordinal));
 
         // What the verifiers accept has another meaning now, and both must agree about that, too.
+        var accepted = lowered.Where(p => MirVerifier.CheckLowered(p.Item2).IsEmpty).Select(p => (Name: p.Item1, Program: WithSource(p.Item2))).ToArray();
         var analyzed = new List<(string, string, string)>();
-        foreach (var (name, program) in lowered.Where(p => MirVerifier.CheckLowered(p.Item2).IsEmpty))
+        foreach (var (name, program) in accepted)
         {
             try
             {
@@ -53,15 +54,44 @@ public sealed class MiddleEndInterfaceTests(Port port) : IClassFixture<Port>
             }
             catch (InvalidOperationException e) when (e.Message.Contains("without a source location", StringComparison.Ordinal))
             {
-                // A diagnostic would have no place in the source.
+                // For example a return value that never gets a value: no source has this error, so the analysis stops instead of reporting it.
             }
         }
 
-        Assert.True(analyzed.Count > 10, $"only {analyzed.Count} programs");
+        Assert.True(analyzed.Count > accepted.Length * 9 / 10, $"only {analyzed.Count} of {accepted.Length} programs");
         _both.Compare(Analyze, analyzed);
     }
 
-    /// <summary>What random damage seldom hits: the lists of the interfaces, and the class that an object is taken out as.</summary>
+    /// <summary>
+    /// Damage makes errors where the compiler never has one, for example in the calls that it generates. Such code has no place
+    /// in the source, and the analyses refuse an error without a place, or about a temporary that has no value.
+    /// </summary>
+    private static MirProgram WithSource(MirProgram program)
+    {
+        int line = 0;
+        return program with
+        {
+            Methods = [.. program.Methods.Select(m => m with
+            {
+                Locals = [.. m.Locals.Select(l => l.Kind == MirLocalKind.Temporary ? l with { Kind = MirLocalKind.User, Name = $"v{l.Id.Index}" } : l)],
+                Blocks = [.. m.Blocks.Select(b => new MirBlock(
+                    [.. b.Statements.Select(s => s switch
+                    {
+                        MirStatement.Assign assign => assign with { Span = assign.Span ?? Next() },
+                        MirStatement.Replace replace => replace with { Span = replace.Span ?? Next() },
+                        MirStatement.Check check => check with { Span = check.Span ?? Next() },
+                        MirStatement.Rebind rebind => rebind with { Span = rebind.Span ?? Next() },
+                        MirStatement.Close close => close with { Span = close.Span ?? Next() },
+                        _ => s,
+                    })],
+                    b.Terminator is MirTerminator.Call call ? call with { Span = call.Span ?? Next() } : b.Terminator))],
+            })],
+        };
+
+        SourceSpan Next() => new("Damaged.cs", ++line, 1, line, 20);
+    }
+
+    /// <summary>What random damage seldom hits: the lists of the interfaces, and the class or interface that an object is taken out as or put behind.</summary>
     private static IEnumerable<MirProgram> WrongClasses(MirProgram program)
     {
         foreach (var type in program.Classes.Where(c => c.IsInterface))
@@ -83,11 +113,14 @@ public sealed class MiddleEndInterfaceTests(Port port) : IClassFixture<Port>
             {
                 foreach (var (s, statement) in block.Statements.Index())
                 {
-                    if (statement is MirStatement.Assign { Value: MirRvalue.Downcast downcast } assign)
+                    if (statement is MirStatement.Assign { Value: MirRvalue.Downcast or MirRvalue.Upcast } assign)
                     {
                         for (int id = -1; id <= program.Classes.Length; id++)
                         {
-                            var changed = block with { Statements = block.Statements.SetItem(s, assign with { Value = downcast with { Class = new ClassId(id) } }) };
+                            MirRvalue value = assign.Value is MirRvalue.Upcast upcast
+                                ? upcast with { Interface = new ClassId(id) }
+                                : (MirRvalue.Downcast)assign.Value with { Class = new ClassId(id) };
+                            var changed = block with { Statements = block.Statements.SetItem(s, assign with { Value = value }) };
                             yield return program with { Methods = program.Methods.SetItem(method.Id.Index, method with { Blocks = method.Blocks.SetItem(b, changed) }) };
                         }
                     }

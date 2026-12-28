@@ -7,7 +7,7 @@ internal static class Streams
 {
     public static string[] Arguments()
     {
-        string[] all = Surroundings.EmptyTexts((int)Surroundings.ArgumentCount());
+        string[] all = new string[(int)Surroundings.ArgumentCount()];
         for (int i = 0; i < all.Length; i++)
         {
             var text = new StringBuilder();

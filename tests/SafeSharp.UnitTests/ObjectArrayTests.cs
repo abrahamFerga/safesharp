@@ -113,7 +113,7 @@ public class ObjectArrayTests
     [InlineData("foreach (var p in a) { a[0] = null; } return 0;", "SS208 a[0]")]
 
     // Library methods that would copy or move elements are not supported for objects.
-    [InlineData("System.Array.Reverse(a); return 0;", "SS206 System.Array.Reverse(a)")]
+    [InlineData("System.Array.Reverse(a); return 0;", "SS100 System.Array.Reverse(a)")]
     [InlineData("System.Array.Resize(ref a, 3); return 0;", "SS206 System.Array.Resize(ref a, 3)")]
 
     // A loop that changes objects needs exclusive access to the array.

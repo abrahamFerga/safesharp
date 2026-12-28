@@ -4,6 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
-  "expectedOutput": "4000\n90007\n",
+  "expectedOutput": "4000\r\n90007\r\n",
   "expectedReason": "threads read objects behind an interface, and change one behind a lock"
 }

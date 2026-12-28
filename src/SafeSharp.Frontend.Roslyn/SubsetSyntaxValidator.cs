@@ -154,6 +154,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.InterpolatedStringExpression,
         SyntaxKind.InterpolatedStringText,
         SyntaxKind.Interpolation,
+        SyntaxKind.InterpolationAlignmentClause,
         SyntaxKind.InterpolationFormatClause,
         SyntaxKind.AddExpression,
         SyntaxKind.SubtractExpression,
@@ -374,7 +375,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             SyntaxKind.CharacterLiteralToken => false,
             SyntaxKind.StringLiteralToken => token.Text.StartsWith('@'),
             SyntaxKind.InterpolatedStringTextToken =>
-                token.Parent?.Parent is not InterpolatedStringExpressionSyntax text
+                (token.Parent is InterpolationFormatClauseSyntax { Parent: var hole } ? hole : token.Parent)?.Parent is not InterpolatedStringExpressionSyntax text
                 || !text.StringStartToken.IsKind(SyntaxKind.InterpolatedStringStartToken),
             _ => true,
         };
@@ -443,7 +444,6 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             LocalDeclarationStatementSyntax local => VisitLocalDeclaration(local),
             UsingStatementSyntax @using => VisitUsing(@using),
             CommonForEachStatementSyntax loop => VisitForEach(loop),
-            InterpolationSyntax interpolation => VisitInterpolation(interpolation),
             InvocationExpressionSyntax invocation => VisitInvocation(invocation),
             _ => true,
         };
@@ -818,29 +818,6 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return false;
     }
 
-    private bool VisitInterpolation(InterpolationSyntax interpolation)
-    {
-        if (interpolation is { AlignmentClause: null, FormatClause: { FormatStringToken.ValueText: var text } clause }
-            && model.GetTypeInfo(interpolation.Expression).Type is { } type && SubsetTypes.IsFloating(type))
-        {
-            if (FloatFormats.DigitsOf(text) is null)
-            {
-                Unsupported(FloatFormats.Reject(type, text), clause.GetLocation());
-                return false;
-            }
-
-            return true;
-        }
-
-        if (((SyntaxNode?)interpolation.AlignmentClause ?? interpolation.FormatClause) is { } format)
-        {
-            Unsupported("alignment or format in an interpolated string", format.GetLocation());
-            return false;
-        }
-
-        return true;
-    }
-
     private bool VisitInvocation(InvocationExpressionSyntax invocation)
     {
         if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary } target)
@@ -861,6 +838,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly)
             && !StandardLibrary.IsInterfaceForThreads(target.ContainingType)
             && !PlatformMethods.IsVerified(target)
+            && LendingMember.Find(target) is null
             && StandardLibrary.FindMethod(target) is null)
         {
             sink.UnverifiedCall(target, invocation.GetLocation());

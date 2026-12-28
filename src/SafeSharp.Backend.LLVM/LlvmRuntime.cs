@@ -28,6 +28,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
 
     public const string Allocate = "allocate";
     public const string AllocateArray = "allocate_array";
+    public const string AllocateTexts = "allocate_texts";
     public const string Free = "free";
     public const string CheckIndex = "check_index";
     public const string CheckAsserted = "check_asserted";
@@ -102,7 +103,6 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
     private const string InvalidPath = "invalid_path";
     private const string CRandom = "c_random";
     private const string NoRandomBytes = "no_random_bytes";
-    public const string FillTexts = "fill_texts";
     private const string SwitchMode = "switch_mode";
     private const string CopyBytes = "copy_bytes";
     private const string AddPlace = "add_place";
@@ -440,25 +440,25 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
             }
             """),
 
-        // ADR-0045: an array of strings that are never null cannot stay all zero. The string is a literal, so nothing counts it.
-        new(FillTexts, [], $$"""
-            define internal void @safesharp_fill_texts({{ArrayType}} %array, {{StringType}} %text) {
+        // Every element is the empty string, which is a constant, so nothing counts its owners.
+        new(AllocateTexts, [AllocateArray], $$"""
+            define internal {{ArrayType}} @safesharp_allocate_texts(i32 %length, i64 %element_size, {{StringType}} %empty, ptr %at) {
             entry:
+              %array = call {{ArrayType}} @safesharp_allocate_array(i32 %length, i64 %element_size, ptr %at)
               %elements = extractvalue {{ArrayType}} %array, 0
-              %length = extractvalue {{ArrayType}} %array, 1
               %count = zext i32 %length to i64
-              br label %next
-            next:
-              %index = phi i64 [ 0, %entry ], [ %following, %fill ]
+              br label %check
+            check:
+              %index = phi i64 [ 0, %entry ], [ %next, %store ]
               %done = icmp eq i64 %index, %count
-              br i1 %done, label %finish, label %fill
-            fill:
+              br i1 %done, label %finish, label %store
+            store:
               %element = getelementptr {{StringType}}, ptr %elements, i64 %index
-              store {{StringType}} %text, ptr %element
-              %following = add i64 %index, 1
-              br label %next
+              store {{StringType}} %empty, ptr %element
+              %next = add i64 %index, 1
+              br label %check
             finish:
-              ret void
+              ret {{ArrayType}} %array
             }
             """),
 

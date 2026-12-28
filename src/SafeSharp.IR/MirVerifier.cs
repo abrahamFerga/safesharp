@@ -787,7 +787,7 @@ public static class MirVerifier
 
                 case MirRvalue.AllocateArray allocate:
                     Expect(where, "array length", MirType.Int32, TypeOf(method, where, allocate.Length, Use.Read));
-                    if ((StartsAsZero(allocate.Element) || allocate.Element == MirType.String) && IsElement(allocate.Element))
+                    if (IsElement(allocate.Element))
                     {
                         return MirType.Array(allocate.Element);
                     }
