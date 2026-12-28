@@ -23,7 +23,7 @@ A local function, `static` or not, is a method that only the code around it can 
 - **How often a property is read is not specified by C#**; .NET reads each at most once. A property in a pattern must therefore be a field, an automatic property, one of the library, or have a body that only calculates (SS100).
 - **`when` is evaluated in the order of the source.** .NET does not read a part again after a condition: with `{ Value: 1 } when Change(node)`, the next pattern still sees 1. SafeSharp holds a shared loan of the value while a condition with calls runs, if patterns follow. A condition that changes the value is an error (SS202), as in Rust, so there is no difference to see.
 - A variable that takes its object cannot have a condition (SS100): if the condition is false, the object is already out of its place. Rust had the same rule for years.
-- A pattern that looks inside, or has a condition, does not count for SS213: such a `switch` expression needs an arm with `_` or `var x`, also where C# can prove that one matches.
+- For a `switch` expression with such a pattern or a condition, the official compiler decides whether it covers every value: SS213 where it warns (CS8509, CS8524, CS8655, CS8846). A rule of our own could ask for an arm that C# rejects because nothing reaches it (CS8510). If no arm matches after all, the program ends as in .NET.
 
 ### 4. `^1` and ranges
 - `x[^n]` for arrays, strings and collections with an indexer. As in .NET, first `x`, then `n`, then the length. An index outside fails as before.

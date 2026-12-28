@@ -1,0 +1,10 @@
+{
+  "id": "pattern_result_after_replace",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "'n' cannot be assigned; the shared loan from line 8, column 26 is still needed, because 'other' is used at line 9, column 26",
+  "expectedReason": "The object that the pattern lends would be freed."
+}

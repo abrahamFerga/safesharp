@@ -1,0 +1,10 @@
+{
+  "id": "pattern_result_given_away",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "'other' cannot be given away, because its object is only lent to this method; use it here, or pass it on with 'in'",
+  "expectedReason": "The object that the pattern lends would have two owners."
+}

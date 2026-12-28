@@ -1,0 +1,9 @@
+{
+  "id": "forms_of_types",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5004 -191\r\n3 z none\r\nx\r\n5 14 6\r\nb 2\r\n3\r\nzero\r\nne\r\n2 \"raw\" \r\n",
+  "expectedReason": "Interfaces with code, primary constructors and extension methods combined."
+}

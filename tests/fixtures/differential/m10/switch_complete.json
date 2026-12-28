@@ -1,0 +1,9 @@
+{
+  "id": "switch_complete",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-1 4 60\r\n3 2 1 0\r\n1 2 3\r\n1 20 0 7\r\n",
+  "expectedReason": "C# proves that every value is covered, and an arm with '_' would be an error."
+}

@@ -1,0 +1,9 @@
+{
+  "id": "forms_together",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6 6 5\r\n6 7 5\r\nu:5\r\n3\r\n-1 1\r\n3\r\n10 8\r\nnull\r\nempty\r\nlong a\r\na to z\r\none\r\nword\r\nother\r\none\r\n-1 0 7 102 103\r\n2 -1\r\nmake 1\r\n1\r\nmake 2\r\n0\r\nmake 3\r\n3\r\nmake 5\r\nlast\r\n",
+  "expectedReason": "Everyday forms combined, with objects that move, null and early exits."
+}

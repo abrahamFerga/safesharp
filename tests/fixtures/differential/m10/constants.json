@@ -4,6 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
-  "expectedOutput": "1022\r\n2147483652\r\nTrue\r\n6limits\r\nTrue\r\nfirst5\r\nq\r\n0\r\n8\r\n1\r\nchangedfirst5\r\nhello you\r\n3\r\nlimits!limits\r\n",
+  "expectedOutput": "1022\r\n2147483652\r\nTrue\r\n6limits\r\nTrue\r\nfirst5\r\nq\r\n0\r\n8\r\n1\r\nchangedfirst5\r\nhello you\r\n3\r\nlimits!limits0\r\n",
   "expectedReason": "Fields with static readonly have the values of .NET, also those that depend on each other."
 }

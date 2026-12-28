@@ -39,6 +39,7 @@ static class Limits
     public static readonly long Wide = (long)int.MaxValue + Small;
     public static readonly double Half = 0.5 * Small;
     public static readonly string Name = "limits";
+    public static readonly string Nothing = string.Empty;
     public static readonly bool IsBig = Twice > 100 && Small != 0;
     public static readonly Color Favorite = IsBig ? Color.Green : Color.Red;
     public static readonly Entry First = new Entry { Name = "first", Value = Small };
@@ -86,6 +87,6 @@ static class Program
 
         string kept = Limits.Name;
         kept += "!";
-        Console.WriteLine(kept + Limits.Name);
+        Console.WriteLine(kept + Limits.Name + Limits.Nothing.Length);
     }
 }

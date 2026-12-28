@@ -21,7 +21,8 @@ internal static class ConstantFields
 
     /// <summary>Why a field is not supported, apart from its initializer, or null.</summary>
     public static string? Reject(IFieldSymbol field) =>
-        !field.IsReadOnly ? $"field '{field.Name}' that is 'static' and can change; pass the value to the methods that need it, or put it into a 'Locked<T>' for several threads"
+        !SubsetTypes.IsDeclaredHere(field) ? $"field '{field.ToDisplayString()}'"
+        : !field.IsReadOnly ? $"field '{field.Name}' that is 'static' and can change; pass the value to the methods that need it, or put it into a 'Locked<T>' for several threads"
         : SubsetTypes.IsArray(field.Type) || SubsetTypes.IsOwner(field.Type) ? $"field '{field.Name}' with 'static readonly' of type '{field.Type.ToDisplayString()}', because anyone could change what is in it; use a method that returns a new one, or pass one to the methods that need it"
         : field.ContainingType.IsGenericType ? $"field '{field.Name}' with 'static readonly' in a generic type"
         : !SubsetTypes.IsCopy(field.Type) || SubsetTypes.IsUnion(field.Type) || SubsetTypes.CanBeNull(field.Type) ? $"field '{field.Name}' with 'static readonly' of type '{field.Type.ToDisplayString()}'"

@@ -768,25 +768,22 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return null; // Reported for the arm.
         }
 
-        if (!TestedValue.IsSupported(@switch.Value.Type))
+        // For patterns that look into the value, and conditions, the official compiler knows best: it also rejects an arm that nothing reaches.
+        // If a value comes that it did not think of, the program ends as in .NET.
+        if (!TestedValue.IsSupported(@switch.Value.Type) || @switch.Arms.Any(a => a.Guard is not null || !PatternForms.IsSet(a.Pattern, @switch.Value.Type)))
         {
-            if (!@switch.Arms.Any(a => a.Guard is null && PatternForms.IsAlways(a.Pattern)))
+            var keyword = ((SwitchExpressionSyntax)@switch.Syntax).SwitchKeyword;
+            if (compilation.GetSemanticModel(@switch.Syntax.SyntaxTree).GetDiagnostics(@switch.Syntax.Span)
+                .Any(d => d.Id is "CS8509" or "CS8524" or "CS8655" or "CS8846" or "CS8847" && d.Location.SourceSpan == keyword.Span))
             {
-                sink.Error(DiagnosticCodes.IncompleteSwitch, "this 'switch' expression does not cover every value; add an arm with '_'", ((SwitchExpressionSyntax)@switch.Syntax).SwitchKeyword.GetLocation());
+                sink.Error(DiagnosticCodes.IncompleteSwitch, "this 'switch' expression does not cover every value; add an arm with '_'", keyword.GetLocation());
             }
 
             return null;
         }
 
-        if (@switch.Arms.Any(a => a.Guard is null && PatternForms.IsAlways(a.Pattern)))
-        {
-            return null;
-        }
-
-        // What looks into the value or has a condition can fail for every value.
-        var sure = @switch.Arms.Where(a => a.Guard is null && PatternForms.IsSet(a.Pattern, @switch.Value.Type)).ToArray();
-        var tested = new TestedValue(@switch.Value, sure.Select(a => a.Pattern));
-        var rest = sure.Aggregate(tested.Possible, (rest, arm) => rest.Except(tested.Match(arm.Pattern)));
+        var tested = new TestedValue(@switch.Value, @switch.Arms.Select(a => a.Pattern));
+        var rest = @switch.Arms.Aggregate(tested.Possible, (rest, arm) => rest.Except(tested.Match(arm.Pattern)));
         string? missing = null;
         if (@switch.Value.Type is INamedTypeSymbol { IsUnion: true } union)
         {

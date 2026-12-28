@@ -36,9 +36,6 @@ internal static class PatternForms
         };
     }
 
-    /// <summary>Whether a pattern matches every value: <c>_</c> or <c>var x</c>.</summary>
-    public static bool IsAlways(IPatternOperation pattern) => pattern is IDiscardPatternOperation or IDeclarationPatternOperation { MatchesNull: true };
-
     /// <summary>The variable that a pattern declares itself, not one of its parts.</summary>
     public static ILocalSymbol? VariableOf(IOperation pattern) => pattern switch
     {

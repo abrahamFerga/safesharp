@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS213",
-  "diagnosticLine": 8,
+  "diagnosticLine": 9,
   "diagnosticConstruct": "this 'switch' expression does not cover every value; add an arm with '_'",
-  "expectedReason": "An arm with properties covers no value for sure."
+  "expectedReason": "A point that is not set and has X = 0 is not covered."
 }
