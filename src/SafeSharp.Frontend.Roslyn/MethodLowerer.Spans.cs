@@ -17,10 +17,7 @@ internal sealed partial class MethodLowerer
     /// The slice that the value of an expression refers to. The caller ends the temporaries after the last use of it, or keeps them if
     /// the span stays.
     /// </summary>
-    /// <param name="isShared">
-    /// The value becomes a <c>ReadOnlySpan</c>. So <c>AsSpan</c> of an array and <c>Slice</c>, which give a <c>Span</c>, only need a shared loan.
-    /// </param>
-    private Place LowerSpan(IOperation operation, bool isShared = false)
+    private Place LowerSpan(IOperation operation)
     {
         switch (operation)
         {
@@ -31,20 +28,17 @@ internal sealed partial class MethodLowerer
                 return LowerVariable(parameter, operation);
 
             case IConversionOperation { Operand: var operand } when SpanTypes.HasForm(operand.Type):
-                return LowerSpan(operand, isShared || !SpanTypes.IsExclusive(operation.Type!));
+                return LowerSpan(operand);
 
-            case IConversionOperation { Operand: IConditionalOperation { WhenFalse: { } other } sources, Type: { } chosen } when SpanTypes.IsConditionalSource(sources):
-                return LowerConditionalSpan(sources, other, ToMirType(chosen)); // Each way can be constant, or lend a variable.
-
-            case IConversionOperation { Operand: var source, Type: { } type }:
-                return LowerRange(source, [], SpanTypes.IsExclusive(type), operation);
+            case IConversionOperation { Operand: var source }:
+                return LowerRange(source, [], SpanTypes.NeedsExclusive(operation), operation);
 
             case IInvocationOperation { TargetMethod: var method } call when SpanTypes.Find(method) is SpanMethod.AsSpan or SpanMethod.Slice:
                 IOperation[] operands = [.. call.Instance is { } instance ? [instance] : Array.Empty<IOperation>(), .. call.Arguments.Select(a => a.Value)];
-                return LowerRange(operands[0], operands[1..], !isShared && SpanTypes.IsExclusive(call.Type!), operation);
+                return LowerRange(operands[0], operands[1..], SpanTypes.NeedsExclusive(call), operation);
 
             case IObjectCreationOperation { Arguments: [{ Value: var array }, .. var bounds] }:
-                return LowerRange(array, [.. bounds.Select(b => b.Value)], !isShared && SpanTypes.IsExclusive(operation.Type!), operation);
+                return LowerRange(array, [.. bounds.Select(b => b.Value)], SpanTypes.NeedsExclusive(operation), operation);
 
             case IObjectCreationOperation or IDefaultValueOperation:
             case IPropertyReferenceOperation { Property: { Name: "Empty", ContainingType: var container } } when SpanTypes.HasForm(container):
@@ -60,7 +54,7 @@ internal sealed partial class MethodLowerer
                 return LowerNewElements([.. operation.ChildOperations.Skip(1)], (int)operation.ChildOperations.First().ConstantValue.Value!, operation.Type!, operation);
 
             case IConditionalOperation { WhenFalse: { } whenFalse } conditional:
-                return LowerConditionalSpan(conditional, whenFalse, ToMirType(conditional.Type!));
+                return LowerConditionalSpan(conditional, whenFalse, MirType.Span(ToMirType(SpanTypes.ElementOf(conditional.Type!)), SpanTypes.NeedsExclusive(conditional)));
 
             case IPropertyReferenceOperation { Property: { IsStatic: true, GetMethod: { } getter } }:
                 return Result(Call(operation, getter, []));
@@ -85,7 +79,18 @@ internal sealed partial class MethodLowerer
         Place place;
         if (SpanTypes.HasForm(source.Type))
         {
-            place = LowerSpan(source, !isExclusive);
+            place = LowerSpan(source);
+        }
+        else if (source is IConditionalOperation { WhenFalse: { } other } conditional)
+        {
+            // Each way can be constant, or lend a variable.
+            var chosen = TypeOf(source);
+            var element = chosen.IsText ? MirType.Char : (chosen.IsNullable ? chosen.Element! : chosen).Element!;
+            place = LowerConditionalSpan(conditional, other, MirType.Span(element, isExclusive));
+            if (bounds.Length == 0)
+            {
+                return place;
+            }
         }
         else if (!isExclusive && ConstantsOf(source) is var (element, constants))
         {
@@ -213,7 +218,7 @@ internal sealed partial class MethodLowerer
         {
             _ when SpanTypes.HasForm(value.Type) => LowerSpan(value),
             IConditionalOperation { WhenFalse: { } other } inner => LowerConditionalSpan(inner, other, type),
-            _ => LowerRange(value, [], isExclusive: false, value),
+            _ => LowerRange(value, [], type.Kind == MirTypeKind.ExclusiveReference, value),
         };
 
         void CreateEmpty(LocalId[] owners, IOperation way)

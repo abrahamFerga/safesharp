@@ -595,12 +595,27 @@ internal sealed class BorrowAnalysis
             position++;
         }
 
-        if (!_isReporting || Code.IsLoan(local.Type) || position == _active.Loans.Count)
+        if (Code.IsLoan(local.Type) || position == _active.Loans.Count)
         {
             return;
         }
 
+        // This is the error. The next round of a loop has a new owner, which would give another one.
         var loan = _active.Loans[position];
+        for (int i = _active.Loans.Count - 1; i >= position; i--)
+        {
+            var other = _active.Loans[i];
+            if (other.Holder != 0 && Code.IsSpan(LocalOf(other.Holder).Type) && Overlaps(other, Mir.Whole(ended)))
+            {
+                _active.Loans.RemoveAt(i);
+            }
+        }
+
+        if (!_isReporting)
+        {
+            return;
+        }
+
         foreach (var known in Diagnostics)
         {
             if (known.Code == Codes.EscapingReference && known.Method == _method.Id && Code.IsSameSpan(known.Span, loan.Span))

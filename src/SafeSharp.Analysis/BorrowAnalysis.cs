@@ -488,7 +488,13 @@ public static class BorrowAnalysis
         {
             var local = _method.Locals[ended.Index];
             var whole = new Place(ended);
-            if (!_isReporting || local.Type.IsLoan || _active.FirstOrDefault(l => l.Holder != LocalId.Return && _method.Locals[l.Holder.Index].Type.IsSpan && l.Overlaps(whole)) is not { } loan)
+            if (local.Type.IsLoan || _active.Where(l => l.Holder != LocalId.Return && _method.Locals[l.Holder.Index].Type.IsSpan && l.Overlaps(whole)).ToArray() is not [var loan, ..] lost)
+            {
+                return;
+            }
+
+            _active = _active.Except(lost); // This is the error. The next round of a loop has a new owner, which would give another one.
+            if (!_isReporting)
             {
                 return;
             }

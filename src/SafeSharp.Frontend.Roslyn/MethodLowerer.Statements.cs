@@ -89,6 +89,12 @@ internal sealed partial class MethodLowerer
         }
     }
 
+    /// <summary>
+    /// A statement that belongs to another one. C# gives it a scope also without braces, for the variables of its patterns and <c>out</c>
+    /// arguments. What a statement keeps until the end of its scope must not stay for the ways that do not get here.
+    /// </summary>
+    private void LowerEmbedded(params IEnumerable<IOperation> statements) => InScope(() => LowerStatements(statements));
+
     private void LowerDeclarator(IVariableDeclaratorOperation declarator)
     {
         var symbol = declarator.Symbol;
@@ -262,13 +268,13 @@ internal sealed partial class MethodLowerer
         LowerCondition(conditional.Condition, whenTrue.Id, whenFalse.Id);
 
         _current = whenTrue;
-        LowerStatement(conditional.WhenTrue);
+        LowerEmbedded(conditional.WhenTrue);
         GoTo(join);
 
         if (conditional.WhenFalse is { } otherwise)
         {
             _current = whenFalse;
-            LowerStatement(otherwise);
+            LowerEmbedded(otherwise);
             GoTo(join);
         }
 
@@ -298,7 +304,7 @@ internal sealed partial class MethodLowerer
         LowerLoopBody(body, exit, next);
 
         _current = next;
-        LowerStatements(update);
+        LowerEmbedded(update);
         GoTo(test);
 
         _current = exit;
@@ -307,7 +313,7 @@ internal sealed partial class MethodLowerer
     private void LowerLoopBody(IOperation body, BlockBuilder exit, BlockBuilder next)
     {
         _jumpTargets.Add(new JumpTarget(exit, next, _scopes.Count));
-        LowerStatement(body);
+        LowerEmbedded(body);
         GoTo(next);
         _jumpTargets.RemoveAt(_jumpTargets.Count - 1);
     }

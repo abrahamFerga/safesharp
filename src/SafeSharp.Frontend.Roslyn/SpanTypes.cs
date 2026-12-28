@@ -98,24 +98,41 @@ internal static class SpanTypes
     public static bool IsStackAllocation(IOperation operation) =>
         operation.Kind == OperationKind.None && operation.Syntax is StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax;
 
-    /// <summary>Whether an expression chooses an array or string of which C# then makes a <c>ReadOnlySpan</c>. Then each way borrows its own.</summary>
-    public static bool IsConditionalSource(IOperation operation) => operation is IConditionalOperation { WhenFalse: not null, Parent: var parent } conditional
-        && (parent is IConditionalOperation ? IsConditionalSource(parent) : parent is not null && FindBorrow(parent) is { IsExclusive: false } && parent is IConversionOperation { Operand: var source } && source == conditional);
+    /// <summary>
+    /// Whether a span only serves to read: it becomes a <c>ReadOnlySpan</c> at once, also after more slices, or a member or loop reads it. Then
+    /// a shared loan is enough, although <c>AsSpan</c> of an array and <c>Slice</c> have the type <c>Span</c>.
+    /// </summary>
+    /// <param name="span">An expression that makes a span.</param>
+    public static bool IsOnlyRead(IOperation span) => span.Parent switch
+    {
+        IConversionOperation { Type: { } type } conversion when HasForm(type) => !IsExclusive(type) || IsOnlyRead(conversion),
+        IInvocationOperation { TargetMethod: var method } call when call.Instance == span => Find(method) switch
+        {
+            SpanMethod.Slice => IsOnlyRead(call),
+            SpanMethod.ToText => true,
+            SpanMethod.Library => method.Name is "ToArray" or "CopyTo" or "TryCopyTo",
+            _ => false,
+        },
+        IArgumentOperation { Parameter.Ordinal: 0, Parent: IInvocationOperation { TargetMethod: var method } } => Find(method) == SpanMethod.Library && method.Name is "SequenceEqual" or "IndexOf" or "Contains",
+        IPropertyReferenceOperation { Property.IsIndexer: false } => true,
+        IConditionalOperation conditional when conditional.Condition != span => IsOnlyRead(conditional),
+        IForEachLoopOperation { LoopControlVariable: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.Ref } } loop => loop.Collection == span,
+        _ => false,
+    };
+
+    /// <summary>Whether an expression needs an exclusive loan of what its span refers to.</summary>
+    public static bool NeedsExclusive(IOperation span) => IsExclusive(span.Type!) && !IsOnlyRead(span);
 
     /// <summary>
-    /// The array or string of which an operation makes a span, or null. It is borrowed and not moved, although C# writes it like an
-    /// argument or a value.
+    /// Whether a span is made of this array or string, and whether its loan is exclusive. Null if not. The array is borrowed and not moved,
+    /// although C# writes it like an argument or a value. Each way of a conditional expression borrows its own.
     /// </summary>
-    /// <param name="operation">A conversion or an argument.</param>
-    public static (IOperation Source, bool IsExclusive)? FindBorrow(IOperation operation) => operation switch
+    public static bool? FindLoan(IOperation source) => source.Type is not (IArrayTypeSymbol or { SpecialType: SpecialType.System_String }) ? null : source.Parent switch
     {
-        IConversionOperation { Operand: { Type: IArrayTypeSymbol or { SpecialType: SpecialType.System_String } } source, Type: { } span } when HasForm(span) => (source, IsExclusive(span)),
-        IArgumentOperation { Parameter.Ordinal: 0, Value: { Type: IArrayTypeSymbol or { SpecialType: SpecialType.System_String } } source } argument => argument.Parent switch
-        {
-            IInvocationOperation { TargetMethod: var method } call when Find(method) is not null => (source, HasForm(call.Type) && IsExclusive(call.Type!)),
-            IObjectCreationOperation { Type: { } span } when HasForm(span) => (source, IsExclusive(span)),
-            _ => null,
-        },
+        IConditionalOperation conditional when conditional.Condition != source => FindLoan(conditional),
+        IConversionOperation { Type: { } type } conversion when HasForm(type) => NeedsExclusive(conversion),
+        IArgumentOperation { Parameter.Ordinal: 0, Parent: IInvocationOperation { TargetMethod: var method } call } when Find(method) is not null => HasForm(call.Type) && NeedsExclusive(call),
+        IArgumentOperation { Parameter.Ordinal: 0, Parent: IObjectCreationOperation { Type: { } type } created } when HasForm(type) => NeedsExclusive(created),
         _ => null,
     };
 }

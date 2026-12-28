@@ -39,9 +39,9 @@ The size must be a constant of at most 16,384 elements. The memory comes from th
 - The target of `span[i] = value` is checked before the value is evaluated, as in .NET. For arrays C# does it after.
 - A method that gets a `string` or an array by value cannot return a span of it, because it owns its parameter. It needs `in`.
 
-`AsSpan` of an array and `Slice` of a `Span` have the type `Span`. If a conversion makes a `ReadOnlySpan` of the result at once, the loan is shared, as with `&a[1..]` in Rust. `s = s` ends the old span before it binds the variable again.
+`AsSpan` of an array and `Slice` of a `Span` have the type `Span`. If the result becomes a `ReadOnlySpan` at once, or only a member or a loop that reads gets it, the loan is shared, as with `&a[1..]` in Rust. So a property such as `ReadOnlySpan<int> Used => _items.AsSpan(0, _count);` only reads its object. A conditional expression lends the array of each way, also for a `Span`. `s = s` ends the old span before it binds the variable again.
 
-Random functions with assignments, slices, splits, loops and inner blocks were compared with rustc 1.92 and its new borrow checker (`-Zpolonius=next`). In ten runs of 200, SafeSharp accepted every function that rustc accepted, and accepted more in two ways that are sound: the length of a lent span can be read, because it is in the span itself, and a method that returns a `ReadOnlySpan` turns an exclusive loan of its argument into a shared one (ADR-0025). In a few functions, rustc also mixes the loans of different paths.
+Random functions with assignments, slices, splits, loops and inner blocks were compared with rustc 1.92 and its new borrow checker (`-Zpolonius=next`). In ten runs of 200, SafeSharp accepted every function that rustc accepted, and accepted more in two ways that are sound: the length of a lent span can be read, because it is in the span itself, and a call that passes a `Span` to a `ReadOnlySpan` parameter turns the exclusive loan that its result keeps into a shared one (ADR-0025). A `ReadOnlySpan` that a method returns for a `Span` parameter keeps the exclusive loan, as in Rust. In a few functions, rustc also mixes the loans of different paths.
 
 A loan is kept for every statement that binds a span, with its place, because the statements can lead to different fields of one object.
 

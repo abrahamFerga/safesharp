@@ -10,7 +10,14 @@ public class SpanTests
     private const string Prelude = """
         using System; using SafeSharp;
         sealed class Box { public int[] First = new int[2]; public int[] Second = new int[2]; public Span<int> Part() => First; public ReadOnlySpan<int> View => First; }
+        sealed class Used {
+        private int[] _items = new int[4]; private int[] _others = new int[4]; private int _count = 1;
+        public ReadOnlySpan<int> Some => _items.AsSpan(0, _count);
+        public ReadOnlySpan<int> More { get { return _items.AsSpan().Slice(1).Slice(1); } }
+        public ReadOnlySpan<int> Chosen => _count > 1 ? _items.AsSpan(1) : _others.AsSpan();
+        }
         static class Program {
+        static int Read(in Used g) => Sum(g.Some) + Sum(g.More) + Sum(g.Chosen);
         static Span<int> Rest(Span<int> s) => s.Slice(1);
         static ReadOnlySpan<int> Longer(ReadOnlySpan<int> s, ReadOnlySpan<int> t) => s.Length > t.Length ? s : t;
         static ReadOnlySpan<int> Second(scoped ReadOnlySpan<int> s, ReadOnlySpan<int> t) => t;
@@ -50,6 +57,12 @@ public class SpanTests
     // AsSpan of an array and Slice give a Span. If it becomes a ReadOnlySpan at once, the loan is shared.
     [InlineData("ReadOnlySpan<int> s = a.AsSpan(1); ReadOnlySpan<int> t = a.AsSpan(1).Slice(1); return a[0] + s[0] + t[0];")]
     [InlineData("Span<int> m = a; ReadOnlySpan<int> s = m.Slice(1); int x = m[0]; x += s[0]; m[0] = x; return x;")]
+    [InlineData("var g = new Used(); ReadOnlySpan<int> s = g.Some; ReadOnlySpan<int> t = g.More; ReadOnlySpan<int> u = g.Chosen; return s.Length + t.Length + u.Length + Read(in g);")]
+    [InlineData("ReadOnlySpan<int> s = a; int[] x = a.AsSpan(1).ToArray(); a.AsSpan(1).CopyTo(b); int l = a.AsSpan(1).Slice(1).Length; foreach (int y in a.AsSpan()) { l += a[0] + y; } return s[0] + x[0] + l;")]
+    [InlineData("Span<int> s = c ? a : b; s[0] = 1; Span<int> t = (c ? a : b).AsSpan(1); t[0] = 2; Span<int> u = new Span<int>(c ? a : n > 1 ? b : new int[3], 0, 1); u[0] = 3; return a[0] + b[0];")]
+
+    // A statement without braces has a scope as well.
+    [InlineData("int t = 0; if (c) t = Sum(new int[n]); else t = Sum(new int[2]); while (t < 3) t += Sum(new int[] { n, n }); for (int i = 0; i < 2; i++, t += Sum(new int[n])) t++; return t;")]
 
     // Parts without a common element.
     [InlineData("Spans.Split(a, 1, out var s, out var t); s[0] = t[0]; t[0] = s[0]; return a[0];")]
@@ -90,6 +103,19 @@ public class SpanTests
     [InlineData("ReadOnlySpan<int> s = default; if (c) { s = new int[n]; } return s.Length;", "SS203")]
     [InlineData("Span<int> s = default; ref int r = ref a[0]; if (c) { int[] i = new int[1]; s = i; r = ref s[0]; } return r;", "SS100")] // Only the way along a list can be assigned.
     [InlineData("ReadOnlySpan<char> s = default; while (c) { s = n.ToString(); c = false; } return s.Length;", "SS203")]
+    [InlineData("ReadOnlySpan<char> s = \"none\"; if (c) s = n.ToString(); return s.Length;", "SS203")]
+    [InlineData("ReadOnlySpan<char> s = \"none\"; if (c) n = 2; else s = n.ToString(); return s.Length;", "SS203")]
+    [InlineData("ReadOnlySpan<char> s = \"none\"; while (n < 3) s = (n++).ToString(); return s.Length;", "SS203")]
+    [InlineData("ReadOnlySpan<char> s = \"none\"; for (int i = 0; i < 3; i++, s = i.ToString()) n++; return s.Length;", "SS203")]
+    [InlineData("ReadOnlySpan<char> s = \"none\"; foreach (int x in a) s = x.ToString(); return s.Length;", "SS203")]
+
+    // In a loop, the owner of the round before was reported already.
+    [InlineData("ReadOnlySpan<char> s = default; for (int i = 0; i < 3; i++) { ReadOnlySpan<char> t = i.ToString(); if (t.Length > s.Length) { s = t; } } return s.Length;", "SS203")]
+    [InlineData("Span<int> s = default; for (int i = 0; i < 2; i++) { Span<int> t = new int[3]; if (i == 1) { s[0] = 1; } s = t; } return 0;", "SS203")]
+    [InlineData("Span<int> s = default; for (int i = 0; i < 3; i++) { s = i > 0 ? s : new int[2].AsSpan(); } return s.Length;", "SS203")]
+    [InlineData("ReadOnlySpan<int> s = a; while (n < 2) { ReadOnlySpan<int> t = new Box().View; n += s.Length; s = t; } return 0;", "SS203")]
+    [InlineData("Span<int> s = c ? a : b; b[0] = 1; s[0] = 1; return 0;", "SS208")]
+    [InlineData("Span<int> s = (c ? a : b).AsSpan(1); a[0] = 1; s[0] = 1; return 0;", "SS208")]
 
     // Null, and changes through a shared span.
     [InlineData("int[]? m = c ? null : a; ReadOnlySpan<int> s = m; return s.Length;", "SS212")]

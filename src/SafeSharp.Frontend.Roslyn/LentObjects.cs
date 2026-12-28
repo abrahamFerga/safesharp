@@ -153,9 +153,9 @@ internal sealed partial class MethodEffects
         var current = lent;
         while (true)
         {
-            if (current.Parent is { } user && SpanTypes.FindBorrow(user) is { IsExclusive: var isExclusiveSpan } shown && shown.Source == current)
+            if (SpanTypes.FindLoan(current) is { } isExclusiveLoan)
             {
-                return isExclusiveSpan;
+                return isExclusiveLoan;
             }
 
             while (LoopOver(current) is null && current.Parent is IConversionOperation { IsImplicit: true } or IParenthesizedOperation)
