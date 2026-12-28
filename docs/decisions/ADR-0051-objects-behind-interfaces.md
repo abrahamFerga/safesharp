@@ -70,5 +70,7 @@ Several threads can share an interface as far as they can share a class (ADR-003
 - A loop cannot walk down a chain of interfaces (`e = add.L;`), because a variable with a lent object only moves on to a part of itself. Recursion does it.
 - A method that changes an object through a parameter of an interface type needs `ref IShape`.
 
+A rough measurement on a noisy machine that ten other jobs shared (processor time, three runs each, best): 60 evaluations of a tree of depth 20 took 0.26 s, `Box<dyn Trait>` of Rust 0.20 s, .NET 0.27 s with its start. Building and freeing 40 trees of depth 17 took 0.13 s, Rust 0.07 s, .NET 0.07 s. Rust allocates nothing for the node without fields there; how much of the difference that is, and how much the freeing without recursion, was not measured.
+
 ## Test coverage
-The fixtures `dyn_*`, `InterfaceObjectTests` for MIR written by hand (wrong class, wrong conversion, two owners), `StackTests` for freeing long chains, and the example `examples/m9/Formulas.cs`.
+The fixtures `dyn_*`, `InterfaceObjectTests` for MIR written by hand (wrong class, wrong conversion, two owners), `MiddleEndInterfaceTests` for damaged programs and random classes, `StackTests` for freeing long chains, and the example `examples/m9/Formulas.cs`.
