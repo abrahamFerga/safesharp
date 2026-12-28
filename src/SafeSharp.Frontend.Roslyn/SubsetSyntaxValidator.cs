@@ -110,7 +110,12 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.DiscardDesignation,
         SyntaxKind.ParenthesizedExpression,
         SyntaxKind.CastExpression,
+        SyntaxKind.CheckedExpression,
         SyntaxKind.UncheckedExpression,
+        SyntaxKind.CheckedStatement,
+        SyntaxKind.ThrowStatement,
+        SyntaxKind.ThrowExpression,
+        SyntaxKind.UncheckedStatement,
         SyntaxKind.ConditionalExpression,
         SyntaxKind.DefaultExpression,
         SyntaxKind.DefaultLiteralExpression,
@@ -154,6 +159,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.InterpolatedStringExpression,
         SyntaxKind.InterpolatedStringText,
         SyntaxKind.Interpolation,
+        SyntaxKind.InterpolationAlignmentClause,
+        SyntaxKind.InterpolationFormatClause,
         SyntaxKind.AddExpression,
         SyntaxKind.SubtractExpression,
         SyntaxKind.MultiplyExpression,
@@ -214,6 +221,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.OperatorKeyword,
         SyntaxKind.ThisKeyword,
         SyntaxKind.DefaultKeyword,
+        SyntaxKind.CheckedKeyword,
+        SyntaxKind.ThrowKeyword,
         SyntaxKind.UncheckedKeyword,
         SyntaxKind.RefKeyword,
         SyntaxKind.InKeyword,
@@ -339,9 +348,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return; // Tokens of rejected nodes would only repeat the same errors.
         }
 
-        foreach (var token in root.DescendantTokens())
+        foreach (var token in root.DescendantTokens(n => !IsUnused(n)))
         {
-            if (!AllowedTokens.Contains(token.Kind()) && !IsOverrideOfLibrary(token))
+            if (!AllowedTokens.Contains(token.Kind()) && !IsSupportedOverride(token))
             {
                 Unsupported(NameOf(token), token.GetLocation());
             }
@@ -373,7 +382,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             SyntaxKind.CharacterLiteralToken => false,
             SyntaxKind.StringLiteralToken => token.Text.StartsWith('@'),
             SyntaxKind.InterpolatedStringTextToken =>
-                token.Parent?.Parent is not InterpolatedStringExpressionSyntax text
+                (token.Parent is InterpolationFormatClauseSyntax { Parent: var hole } ? hole : token.Parent)?.Parent is not InterpolatedStringExpressionSyntax text
                 || !text.StringStartToken.IsKind(SyntaxKind.InterpolatedStringStartToken),
             _ => true,
         };
@@ -442,7 +451,6 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             LocalDeclarationStatementSyntax local => VisitLocalDeclaration(local),
             UsingStatementSyntax @using => VisitUsing(@using),
             CommonForEachStatementSyntax loop => VisitForEach(loop),
-            InterpolationSyntax interpolation => VisitInterpolation(interpolation),
             InvocationExpressionSyntax invocation => VisitInvocation(invocation),
             _ => true,
         };
@@ -502,7 +510,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             Unsupported(
                 type is InterfaceDeclarationSyntax ? "an interface that extends others"
                     : type is UnionDeclarationSyntax ? "a union that implements an interface"
-                    : "base classes and interfaces other than those of the program",
+                    : type is StructDeclarationSyntax && bases.Types.Any(b => model.GetTypeInfo(b.Type).Type?.SpecialType == SpecialType.System_IDisposable) ? "'IDisposable' for a struct, because each copy of it could be disposed; use a class"
+                    : "base classes and interfaces other than those of the program, 'IDisposable', and 'IComparable<T>' and 'IEquatable<T>' for the type itself",
                 bases.GetLocation());
             return false;
         }
@@ -544,13 +553,23 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     }
 
     /// <summary>A method can return a reference, see ADR-0025. Classes of the library replace <c>ToString</c>, as those of .NET do.</summary>
-    private bool VisitMethod(MethodDeclarationSyntax method) => CheckModifiers(
-        "method",
-        method.Modifiers.Where(m => !IsOverrideOfLibrary(m)),
-        MethodModifiers);
+    private bool VisitMethod(MethodDeclarationSyntax method)
+    {
+        if (model.GetDeclaredSymbol(method) is { } symbol && (Comparisons.IsHash(symbol) || Comparisons.IsUnusedEquals(symbol)) && !Comparisons.CanReplace(symbol))
+        {
+            Unsupported($"'{symbol.Name}' in a type without 'IEquatable<{symbol.ContainingType.Name}>', which is what SafeSharp compares with; implement that as well", method.Identifier.GetLocation());
+            return false;
+        }
 
-    private bool IsOverrideOfLibrary(SyntaxToken token) =>
-        token.IsKind(SyntaxKind.OverrideKeyword) && token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol && StandardLibrary.IsTextOf(symbol);
+        return !IsUnused(method) && CheckModifiers("method", method.Modifiers.Where(m => !IsSupportedOverride(m)), MethodModifiers);
+    }
+
+    private bool IsSupportedOverride(SyntaxToken token) =>
+        token.IsKind(SyntaxKind.OverrideKeyword) && token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol
+            && (StandardLibrary.IsTextOf(symbol) || Comparisons.IsHash(symbol));
+
+    /// <summary>Whether a part of the source does not belong to the program, see <see cref="Comparisons.IsUnusedEquals"/>.</summary>
+    private bool IsUnused(SyntaxNode node) => node is MethodDeclarationSyntax { Identifier.ValueText: "Equals" } method && model.GetDeclaredSymbol(method) is { } symbol && Comparisons.IsUnusedEquals(symbol);
 
     private bool VisitConstructor(ConstructorDeclarationSyntax constructor)
     {
@@ -739,13 +758,16 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         {
             string reason = implementation.TypeKind == TypeKind.Struct && implementation.ContainingNamespace.Name == "SafeSharp" ? ReasonOfContent(implementation)
                 : SubsetTypes.ReasonOf(type) is { Length: > 0 } moved ? moved
-                : "; " + (!SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums, strings or structs of these"
+                : "; " + (!SubsetTypes.HasSupportedKeys(implementation) ? ReasonOfKey(implementation)
                 : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
                 : "the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these");
             Unsupported($"type '{name}'{reason}", name.GetLocation());
         }
 
         return false;
+
+        static string ReasonOfKey(INamedTypeSymbol type) => type.Name is "Dictionary" or "HashSet" ? Comparisons.WayOutForKey(type.TypeArguments[0])
+            : $"'{(type.Name == "PriorityQueue" ? type.TypeArguments[1] : type.TypeArguments[0]).ToDisplayString()}' has no order; it must be a number, bool, char, enum, string or a type with 'IComparable<T>', and never null";
 
         // The first type argument that a result, an option or a case of one cannot have.
         static string ReasonOfContent(INamedTypeSymbol type)
@@ -757,7 +779,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                 _ when SubsetTypes.ReasonOf(content) is { Length: > 0 } moved => moved,
                 _ when SubsetTypes.IsLibraryStructWithText(content) => $"; '{ProgramSymbols.NameOf(content!)}' has no value to start with, so it cannot be the value or the error of a result or an option",
                 _ when content?.TypeKind == TypeKind.Interface || SubsetTypes.IsResource(content) || (StandardLibrary.FindClass(content) is { } found && StandardLibrary.IsLock(found)) =>
-                    "; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface",
+                    "; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface of .NET or SafeSharp.Core",
                 _ => "; the value and the error of a result or an option must be numbers, bools, chars, enums, strings, arrays, collections or structs, unions or sealed classes of the program",
             };
         }
@@ -817,17 +839,6 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return false;
     }
 
-    private bool VisitInterpolation(InterpolationSyntax interpolation)
-    {
-        if (((SyntaxNode?)interpolation.AlignmentClause ?? interpolation.FormatClause) is { } format)
-        {
-            Unsupported("alignment or format in an interpolated string", format.GetLocation());
-            return false;
-        }
-
-        return true;
-    }
-
     private bool VisitInvocation(InvocationExpressionSyntax invocation)
     {
         if (SpanTypes.Find(model.GetSymbolInfo(invocation).Symbol as IMethodSymbol) is not null)
@@ -852,7 +863,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly)
             && !StandardLibrary.IsInterfaceForThreads(target.ContainingType)
+            && !Comparisons.IsInterface(target.ContainingType)
             && !PlatformMethods.IsVerified(target)
+            && LendingMember.Find(target) is null
             && StandardLibrary.FindMethod(target) is null)
         {
             sink.UnverifiedCall(target, invocation.GetLocation());

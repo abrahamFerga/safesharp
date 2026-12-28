@@ -74,6 +74,7 @@ internal static class SpanTypes
             (_, ITypeParameterSymbol) => "value",
             (_, { SpecialType: SpecialType.System_String }) => "string",
             (_, { SpecialType: SpecialType.System_Int32 }) => "int",
+            (_, INamedTypeSymbol { Name: "IEqualityComparer", Arity: 1 }) => "comparer",
             _ => "?",
         }));
         return HasForm(method.ContainingType)
@@ -87,7 +88,7 @@ internal static class SpanTypes
             : method.ContainingType.Name == "MemoryExtensions" && IsInSystem(method.ContainingType) ? (method.Name, parameters) switch
             {
                 ("AsSpan", "array" or "array,int" or "array,int,int" or "string" or "string,int" or "string,int,int") => SpanMethod.AsSpan,
-                ("CopyTo", "array,span") or ("SequenceEqual", "span,span") or ("IndexOf" or "Contains", "span,value") => SpanMethod.Library,
+                ("CopyTo", "array,span") or ("SequenceEqual", "span,span" or "span,span,comparer") or ("IndexOf" or "Contains", "span,value" or "span,value,comparer") => SpanMethod.Library,
                 _ => null,
             }
             : method.ContainingAssembly.Name == "SafeSharp.Core" && method.ContainingType.Name == "Spans" && (method.Name, parameters) is ("Split", "span,int,out span,out span") ? SpanMethod.Split

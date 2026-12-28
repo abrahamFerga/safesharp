@@ -547,11 +547,14 @@ internal sealed class OwnershipVerifier
                 RequireNoLoan(value.Place, "move from");
                 break;
             case RvalueKind.IsNull:
+            case RvalueKind.IsClass:
             case RvalueKind.OpenFile:
                 Read(value.Place, "read of");
                 break;
             case RvalueKind.Wrap:
             case RvalueKind.Unwrap:
+            case RvalueKind.Upcast:
+            case RvalueKind.Downcast:
                 Consume(value.Place.Root, "move from");
                 break;
             case RvalueKind.Transfer:

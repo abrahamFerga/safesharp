@@ -98,7 +98,7 @@ internal sealed partial class MethodEffects
     public Handover Classify(IOperation value)
     {
         value = WithoutConversions(value);
-        if (NullTest.IsNull(value) || value is IDefaultValueOperation)
+        if (NullTest.IsNull(value) || value is IDefaultValueOperation or IThrowOperation)
         {
             return Handover.Null;
         }
@@ -115,6 +115,7 @@ internal sealed partial class MethodEffects
                 _bindings.GetValueOrDefault(local) is { } bound && Classify(bound) == Handover.LendsShared ? Handover.LendsShared : Handover.Lends,
             ILocalReferenceOperation { Local: var local } when IsLentLocal(local) && SourceOf(local) is { } source => Classify(source),
             IParameterReferenceOperation { Parameter.RefKind: RefKind.In or RefKind.RefReadOnlyParameter } => Handover.LendsShared,
+            IParameterReferenceOperation { Parameter: var parameter } when Comparisons.IsLent(parameter) => Handover.LendsShared,
             IParameterReferenceOperation { Parameter.RefKind: not RefKind.None } => Handover.Lends,
             IFieldReferenceOperation { Instance: { } container } => Behind(container),
             IPropertyReferenceOperation { Instance: { } container, Property: var property }
@@ -220,6 +221,7 @@ internal sealed partial class MethodEffects
                     return false;
 
                 case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }:
+                case IArgumentOperation argument when LendingMember.KindOf(argument) == RefKind.Ref:
                     return true;
 
                 // The variables of the patterns refer to parts of the union.

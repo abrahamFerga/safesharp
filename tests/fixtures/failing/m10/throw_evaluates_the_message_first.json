@@ -1,0 +1,10 @@
+{
+  "id": "throw_evaluates_the_message_first",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "",
+  "expectedReason": "the text of the message fails before the exception is thrown"
+}

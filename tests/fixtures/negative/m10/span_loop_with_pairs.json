@@ -1,0 +1,10 @@
+{
+  "id": "span_loop_with_pairs",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "this form of foreach over a span",
+  "expectedReason": "the loop would call Deconstruct"
+}

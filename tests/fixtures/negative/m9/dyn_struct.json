@@ -1,0 +1,10 @@
+{
+  "id": "dyn_struct",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 34,
+  "diagnosticConstruct": "conversion from 'Tiny' to 'IShape', because C# would copy the struct into a new object; make 'Tiny' a sealed class",
+  "expectedReason": "a struct behind an interface is a copy in a new object"
+}

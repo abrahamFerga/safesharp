@@ -1,0 +1,10 @@
+{
+  "id": "dispose_lent_as_interface",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 17,
+  "diagnosticConstruct": "'Guard' as a pattern for 'IWork'; it must be a sealed class of the program that implements the interface and not 'IDisposable'",
+  "expectedReason": "no object of the class can be behind the interface"
+}

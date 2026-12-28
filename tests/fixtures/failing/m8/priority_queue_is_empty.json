@@ -1,0 +1,10 @@
+{
+  "id": "priority_queue_is_empty",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "empty collection",
+  "expectedOutput": "a\r\n",
+  "expectedReason": "there is no element"
+}

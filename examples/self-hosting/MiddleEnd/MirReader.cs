@@ -47,6 +47,13 @@ internal sealed class MirReader
 
         int entryPoint = _input.ReadInt();
         Program.EntryPoint = entryPoint;
+        int files = Count();
+        for (int i = 0; i < files && !_input.HasFailed; i++)
+        {
+            int path = ReadString();
+            int name = ReadString();
+            Program.Files.Add(new SourceFile { Path = path, Name = name });
+        }
     }
 
     // Nothing is created for a count, so one that is too high ends at the end of the input.
@@ -128,6 +135,17 @@ internal sealed class MirReader
         type.IsResource = _input.ReadBool();
         type.IsLock = _input.ReadBool();
         type.CanBeShared = _input.ReadBool();
+        type.IsDisposable = _input.ReadBool();
+        type.IsInterface = _input.ReadBool();
+        type.FirstImplementer = Program.Implementers.Count;
+        type.ImplementerCount = type.IsInterface ? Count() : 0;
+        for (int i = 0; i < type.ImplementerCount && !_input.HasFailed; i++)
+        {
+            int implementer = _input.ReadInt();
+            Program.Implementers.Add(implementer);
+            Program.TypeOfClass(TypeKind.Owner, implementer);
+        }
+
         type.FirstField = Program.Fields.Count;
         type.FieldCount = Count();
         for (int i = 0; i < type.FieldCount && !_input.HasFailed; i++)
@@ -141,7 +159,7 @@ internal sealed class MirReader
 
     private void ReadMethod()
     {
-        var method = new MethodInfo { Id = _input.ReadInt(), Name = ReadString(), ReturnType = ReadType(), ParameterCount = _input.ReadInt() };
+        var method = new MethodInfo { Id = _input.ReadInt(), Name = ReadString(), ReturnType = ReadType(), ParameterCount = _input.ReadInt(), IsOfLibrary = _input.ReadBool() };
         method.FirstLocal = Program.Locals.Count;
         method.LocalCount = Count();
         for (int i = 0; i < method.LocalCount && !_input.HasFailed; i++)
@@ -202,6 +220,7 @@ internal sealed class MirReader
                 break;
             case TerminatorKind.Fail:
                 block.Failure = (Failure)_input.ReadBelow(Kinds.Failures);
+                block.Span = ReadSpan();
                 break;
         }
 
@@ -236,8 +255,10 @@ internal sealed class MirReader
             case StatementKind.Write:
                 statement.Value.FirstOperand = Program.Operands.Count;
                 statement.Value.OperandCount = ReadOperands(Count());
+                statement.Value.Flag = _input.ReadBool();
                 break;
             case StatementKind.WriteLineEnd:
+                statement.Value.Flag = _input.ReadBool();
                 break;
             case StatementKind.StorageDead:
             case StatementKind.Drop:
@@ -298,6 +319,7 @@ internal sealed class MirReader
             case RvalueKind.Convert:
                 value.OperandCount = ReadOperands(1);
                 value.Type = ReadType();
+                value.Flag = _input.ReadBool();
                 break;
             case RvalueKind.Construct:
                 value.Code = _input.ReadInt();
@@ -316,6 +338,7 @@ internal sealed class MirReader
                 value.Flag = _input.ReadBool();
                 value.IsWidened = _input.ReadBool();
                 value.IsLent = _input.ReadBool();
+                value.Code = _input.ReadBool() ? _input.ReadInt() : -1;
                 break;
             case RvalueKind.LendNull:
                 value.Type = ReadType();
@@ -327,6 +350,15 @@ internal sealed class MirReader
             case RvalueKind.Unwrap:
                 value.Place = new Place { Root = _input.ReadInt() };
                 value.Flag = _input.ReadBool();
+                break;
+            case RvalueKind.IsClass:
+                value.Place = ReadPlace();
+                value.Code = _input.ReadInt();
+                break;
+            case RvalueKind.Upcast:
+            case RvalueKind.Downcast:
+                value.Place = new Place { Root = _input.ReadInt() };
+                value.Code = _input.ReadInt();
                 break;
             case RvalueKind.ReadInput:
                 value.Flag = _input.ReadBool();
@@ -432,7 +464,7 @@ internal sealed class MirReader
         for (int i = 0; i < place.Count && !_input.HasFailed; i++)
         {
             var projection = new Projection { Kind = (ProjectionKind)_input.ReadBelow(Kinds.Projections) };
-            if (projection.Kind is ProjectionKind.Field or ProjectionKind.Index)
+            if (projection.Kind is ProjectionKind.Field or ProjectionKind.Index or ProjectionKind.As)
             {
                 projection.Id = _input.ReadInt();
             }

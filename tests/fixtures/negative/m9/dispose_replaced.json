@@ -1,0 +1,9 @@
+{
+  "id": "dispose_replaced",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS214",
+  "diagnosticLine": 17,
+  "expectedReason": "the old object would be lost without Dispose"
+}

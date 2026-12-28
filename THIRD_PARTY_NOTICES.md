@@ -1,6 +1,6 @@
 # Third-party components
 
-No third-party source code or tests have been copied into this repository, and no third-party binaries are redistributed. The components below are restored from NuGet or used from existing installations.
+No third-party source code or tests have been copied into this repository (for data, see below), and no third-party binaries are redistributed. The components below are restored from NuGet or used from existing installations.
 
 | Component | Version | License | Use |
 | --- | --- | --- | --- |
@@ -30,7 +30,60 @@ These are implementations of published algorithms, written for this project. The
 | --- | --- | --- |
 | SipHash-1-3 | Jean-Philippe Aumasson, Daniel J. Bernstein | `src/SafeSharp.Library/TextHash.cs` |
 | The finalizer of MurmurHash3 | Austin Appleby | `src/SafeSharp.Frontend.Roslyn/MethodLowerer.Calls.cs` |
+| Two-way string matching | Maxime Crochemore, Dominique Perrin | `src/SafeSharp.Library/TwoWay.cs` |
 | FNV-1a | Glenn Fowler, Landon Curt Noll, Kiem-Phong Vo | `examples/m5/WordCount.cs` |
+
+## Data
+| Data | Origin | License | Where |
+| --- | --- | --- | --- |
+| Categories and simple case mapping of characters | Read from the running .NET 11.0.1 by `CharTablesTests`; .NET takes them from the Unicode Character Database | Unicode License v3, see below; .NET is MIT | `src/SafeSharp.Library/CharTables.cs`, and with it every produced executable that uses them |
+
+### Unicode License v3
+The text is copied from the section about ICU in the `LICENSE` file of Node.js 22.24.0, not from unicode.org, so its years are those of ICU. The notices of .NET 11.0.1 have an older version of these terms under "License notice for Unicode data".
+
+~~~text
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2016-2025 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0
+~~~
 
 ## Notes
 Package licenses come from the metadata of the restored packages. Transitive NuGet dependencies are listed in each project's `packages.lock.json` and have not been reviewed individually. Review the Visual Studio and Windows SDK redistribution terms before distributing produced executables. On Linux, which members of `libgcc.a` and `libc_nonshared.a` are linked depends on the program; the list above was read from the link map of `examples/m1/Return42.cs` on 2026-12-21 (`-Wl,-Map`).

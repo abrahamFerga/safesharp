@@ -1,0 +1,10 @@
+{
+  "id": "span_of_temporary_in_embedded_statement",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "the string ends with the statement, which has a scope although it has no braces"
+}

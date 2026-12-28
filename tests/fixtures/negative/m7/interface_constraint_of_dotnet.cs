@@ -12,8 +12,8 @@ sealed class Square : IShape
 
 static class Program
 {
-    static bool Is<T>(T a, T b)
-        where T : System.IComparable<T> => a.CompareTo(b) < 0;
+    static bool Is<T>(T a)
+        where T : System.IComparable<int> => a.CompareTo(2) < 0;
 
-    static int Main() => Is(1, 2) ? 1 : 0;
+    static int Main() => Is(1) ? 1 : 0;
 }

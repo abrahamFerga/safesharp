@@ -1,0 +1,10 @@
+{
+  "id": "span_of_one_of_two_arrays_written",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "the span can refer to each of them"
+}

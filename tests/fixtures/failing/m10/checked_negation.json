@@ -1,0 +1,10 @@
+{
+  "id": "checked_negation",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "arithmetic overflow",
+  "expectedOutput": "-9223372036854775808\r\n",
+  "expectedReason": "the smallest number has no positive counterpart"
+}

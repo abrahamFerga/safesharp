@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 2,
-  "diagnosticConstruct": "base classes and interfaces other than those of the program",
-  "expectedReason": "interfaces"
+  "diagnosticConstruct": "'IDisposable' for a struct, because each copy of it could be disposed; use a class",
+  "expectedReason": "each copy of a struct could be disposed"
 }

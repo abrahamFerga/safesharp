@@ -1,0 +1,10 @@
+{
+  "id": "sorted_dictionary_has_key_twice",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentException",
+  "nativeFailure": "invalid argument",
+  "expectedOutput": "2\r\n",
+  "expectedReason": "Add does not replace a value"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "dyn_as",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 32,
+  "diagnosticConstruct": "C# syntax 'AsExpression'",
+  "expectedReason": "a pattern does the same"
+}

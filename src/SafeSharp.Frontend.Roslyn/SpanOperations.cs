@@ -41,6 +41,9 @@ internal static class SpanOperations
                 reason = SubsetTypes.IsDeclaredHere(property) ? RejectType(property.Type) : $"property '{property.ToDisplayString()}'";
                 return true;
 
+            case IArgumentOperation argument when IsMissingComparer(argument):
+                return true;
+
             case IInvocationOperation { TargetMethod: var method } call when SpanTypes.Find(method) is { } known:
                 reason = RejectCall(call, method, known);
                 return true;
@@ -116,6 +119,12 @@ internal static class SpanOperations
         }
     }
 
+    private static bool IsComparer(IArgumentOperation argument) =>
+        argument is { Parameter.Ordinal: 2, Parent: IInvocationOperation { TargetMethod: var method } } && SpanTypes.Find(method) == SpanMethod.Library;
+
+    /// <summary>Whether an argument is a comparer that the source leaves out. Its value is null.</summary>
+    public static bool IsMissingComparer(IArgumentOperation argument) => argument.ArgumentKind == ArgumentKind.DefaultValue && IsComparer(argument);
+
     private static string? RejectType(ITypeSymbol span) => SpanTypes.IsSpan(span) ? null
         : $"type '{span.ToDisplayString()}'{SpanTypes.ReasonOf(span)}";
 
@@ -132,13 +141,21 @@ internal static class SpanOperations
             return $"named arguments of '{method.Name}' in another order";
         }
 
+        // C# takes the methods with a comparer for elements without IEquatable<T>, such as enums. Without an argument, .NET uses the same
+        // comparison as a collection.
+        if (call.Arguments.Any(a => IsComparer(a) && !IsMissingComparer(a)))
+        {
+            return $"a comparer for '{method.Name}'; leave it out, or compare the elements in a loop";
+        }
+
         bool isText = SubsetTypes.IsString(element) && !SubsetTypes.CanBeNull(element);
         return (known, method.Name) switch
         {
             (SpanMethod.ToText, _) when element!.SpecialType != SpecialType.System_Char => "'ToString' of a span with elements other than characters",
             (SpanMethod.Library, "ToArray") when isText => "'ToArray' for strings, because a new array has null in every element; use 'string?'",
             (SpanMethod.Library, "Clear") when isText => "'Clear' for strings, because every element would be null; use 'Fill(\"\")' or 'string?'",
-            (SpanMethod.Library, "SequenceEqual" or "IndexOf" or "Contains") when !SubsetTypes.CanBeCompared(element) => $"'{method.Name}' for elements of type '{element!.ToDisplayString()}'; compare them in a loop",
+            (SpanMethod.Library, "SequenceEqual" or "IndexOf" or "Contains") when !Comparisons.CanBeCompared(element) =>
+                $"'{method.Name}', because the elements are not numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'; compare them in a loop",
             _ => null,
         };
     }

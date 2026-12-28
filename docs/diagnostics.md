@@ -8,8 +8,9 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS001 | A source file cannot be read. A folder has no source file, or has a link to a folder in it, see [ADR-0032](decisions/ADR-0032-several-files.md). | 3 |
 | SS002 | A source file is not valid UTF-8, or UTF-16 with a byte order mark. | 1 |
 | SS100 | Valid C# that is outside the supported subset. | 1 |
-| SS101 | The entry point is not `static int Main()` or `static void Main()` in a class named `Program`. | 1 |
+| SS101 | The entry point is not `static int Main()` or `static void Main()`, both also with the parameter `string[] args`, in a class named `Program`. | 1 |
 | SS103 | The program exceeds a size limit: 250 nested syntax levels, 5 arrays inside each other in one type that the source writes, 1,024 fields in a type including those of structs inside it, 1,024 parameters per method, 1,000 combinations of type arguments in the native program, in one generic method that is checked on its own or in the keys of a collection, or 1,000 types inside the type arguments of one type or method. | 1 |
+| SS104 | A warning, at most one for each compilation: the program uses something that depends on the culture on .NET, such as `CompareTo`, `ToUpper()`, sorting strings or the text of a `double`, and its project file does not set `InvariantGlobalization` to `true`. A native program always has the invariant culture. The compiler looks for the nearest `.csproj` at or above the file with `Main` and for a `Directory.Build.props` above it. It only reads their XML, without conditions and other imports; if it finds no project or cannot read it, there is no warning. See [ADR-0043](decisions/ADR-0043-text-numbers-and-bits.md). | 0 |
 | SS200 | An owner is used after it was moved, or an object from which a part was moved. In generic code, a value of a type parameter without a constraint is an owner. | 1 |
 | SS201 | An owner is moved while it is borrowed. | 1 |
 | SS202 | A new reference conflicts with an existing one to the same place, or could replace an object that the statement still uses. | 1 |
@@ -22,7 +23,7 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS211 | A constructor does not give a value to a field that has no default value, or uses it before. | 1 |
 | SS212 | `null`, or a value that can be `null`, is used where an object or a string is needed. A field of a struct is a `string`, object, array or collection without `?`, or an array of `string` is created without its elements. The element type of an array of objects or arrays lacks `?`. A type argument has a `?` where another type is needed that lacks it, or the reverse. | 1 |
 | SS213 | A `switch` expression has no arm for some value. The official compiler only warns, and .NET throws an exception. An enum always needs `_`, because it can have values without a name. See [ADR-0039](decisions/ADR-0039-patterns.md). | 1 |
-| SS214 | A resource, such as an open file, is not closed on every path. Only `using` closes one, and .NET would leave it open until the garbage collector finds it. Declare a variable for it with `using var`, or return it. See [ADR-0036](decisions/ADR-0036-resources-and-files.md). | 1 |
+| SS214 | A resource, such as an open file or an object of a class with `IDisposable`, is not closed on every path. Only `using` closes one, and .NET would leave it open until the garbage collector finds it. Declare a variable for it with `using var`, or return it. See [ADR-0036](decisions/ADR-0036-resources-and-files.md) and [ADR-0058](decisions/ADR-0058-own-disposables.md). | 1 |
 | SS300 | The native toolchain is missing, has the wrong version or failed, or the output cannot be written, also the standard output with `-o -`. Also: the output path names the source, on Linux, or an existing file that is not a regular file, such as a device, a named pipe, a FIFO, a socket or a folder, or the output path cannot be checked ([ADR-0015](decisions/ADR-0015-linux-x64-target.md)). Also: the program needs a runtime function that the host's target does not have ([ADR-0015](decisions/ADR-0015-linux-x64-target.md)); since step 4, every function that a program can use exists on both targets. | 3 |
 | SS900 | Internal compiler error. Always a SafeSharp bug. | 3 |
 
@@ -38,7 +39,13 @@ For the errors that are most common at first:
 | SS212 | `if (x != null)` before the use, with a variable. For a field of an object that other methods can change, copy a string into a variable first, or write `x!.Member`. |
 
 ## Failures of a program
-A native program that fails at run time writes `safesharp: ` and the reason to standard error and ends with exit status 134. See [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
+A native program that fails at run time writes one line to standard error and ends with exit status 134:
+
+~~~text
+safesharp: Program.cs:12: index out of range
+~~~
+
+The path is relative to the folder that all files of the program have in common, so it is the same on every computer. For a failure inside of the library, it is the line of the program that called the library. Some failures have no place: an output that cannot be written, and no memory for an object or for joined strings. `build --no-locations` leaves out all places, which makes the program smaller. See [ADR-0046](decisions/ADR-0046-failures.md) and [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
 
 | Message | Cause |
 | --- | --- |
@@ -46,17 +53,19 @@ A native program that fails at run time writes `safesharp: ` and the reason to s
 | `negative array length` | `new T[n]` with a negative `n`. |
 | `out of memory` | An allocation failed or is too large, also a string of more than 1,073,741,791 characters. |
 | `division by zero` | `/` or `%` of integers with a zero divisor. |
-| `arithmetic overflow` | The smallest `int` or `long` divided by -1, or `Math.Abs` of the smallest number of a type. |
+| `System.X: message` | `throw new X("message")`. See [ADR-0046](decisions/ADR-0046-failures.md). |
+| `arithmetic overflow` | A result or a converted number that does not fit, inside `checked`. Everywhere, the smallest `int` or `long` divided by -1, `Math.Abs` of the smallest number of a type, or `Parse` of a number that its type cannot have. |
 | `null reference` | `x!` followed by a member, an index or a `foreach` loop, and `x` is `null`. See [ADR-0014](decisions/ADR-0014-nullable-owners.md). |
 | `argument out of range` | A collection, string, span or `StringBuilder` has no such element, position, length or capacity. See [ADR-0023](decisions/ADR-0023-library.md) for this and the next two. |
-| `invalid argument` | A range ends after the last element of a list, `CopyTo` has a destination that is too short, the minimum of `Math.Clamp` is larger than the maximum, or `Add` gets a key that the dictionary already has. |
+| `invalid argument` | A range ends after the last element of a list or array, `CopyTo` has a destination that is too short, `Replace` looks for the empty string, a `StringComparison` or `StringSplitOptions` has none of its values, the minimum of `Math.Clamp` is larger than the maximum, or `Add` gets a key that the dictionary or sorted dictionary already has. |
 | `empty collection` | `Pop`, `Dequeue` or `Peek` without an element. |
 | `key not found` | A dictionary has no value for this key. See [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). |
 | `unmatched value` | A `switch` expression finds a union without contents. No accepted program can have one; this is a second guard. See [ADR-0039](decisions/ADR-0039-patterns.md). |
 | `result has no value`, `result has no error`, `option has no value` | `Unwrap()` or `UnwrapErr()` of a `Result`, or `Unwrap()` of an `Option`, that has the other case. See [ADR-0028](decisions/ADR-0028-error-handling.md). |
 | `not a number` | `Math.Sign` of NaN. |
-| `unexpected null; this is a bug of SafeSharp` | A proof of the compiler was wrong. |
-| `cannot write the output` | The system reports an error when the program writes to standard output, other than a closed pipe; .NET throws an exception there. The same message follows a `write` of 0 bytes or a `poll` that fails other than with `EINTR` on Linux, and a `_write` of fewer bytes than asked on Windows, where .NET writes again or goes on. See [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md). On Windows, a program without a usable standard output drops its output instead, as .NET does. |
+| `invalid format` | `Parse` of a text that is not a number or not a `bool`. `TryParse` returns `false` instead. |
+| `unexpected null; this is a bug of SafeSharp`, and the same with `unexpected class` | A proof of the compiler was wrong. |
+| `cannot write the output` | The system reports an error when the program writes to standard output or standard error, other than a closed pipe; .NET throws an exception there. The same message follows a `write` of 0 bytes or a `poll` that fails other than with `EINTR` on Linux, and a `_write` of fewer bytes than asked on Windows, where .NET writes again or goes on. See [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md). On Windows, a program without a usable standard output drops its output instead, as .NET does. |
 | `cannot read the input` | The system reports an error when the program reads standard input, other than a closed pipe; on Linux also a non-blocking input that is empty. .NET throws an exception. See ADR-0019. On Windows, a program without a standard input reads the end of the input, as .NET does. |
 | `cannot get random bytes` | The system gives no random number for the hashes of strings, see [ADR-0033](decisions/ADR-0033-collections-of-strings.md). |
 | `cannot start the main thread` | Linux: the thread with a stack of 64 MiB cannot be set up, for example because the address space is limited. No code of the program has run then. If waiting for that thread failed, which cannot happen for a thread that was just created, the program would end with the same message, possibly before its thread has finished. See [ADR-0015](decisions/ADR-0015-linux-x64-target.md). |

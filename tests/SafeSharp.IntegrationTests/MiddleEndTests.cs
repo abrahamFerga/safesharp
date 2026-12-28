@@ -51,7 +51,7 @@ public class MiddleEndTests
         string[] lines = MirFile.Write(LoweredPrograms.All.Value.Lowered.First(p => p.Name.EndsWith("/m7/Route.cs", StringComparison.Ordinal)).Program).Split('\n');
         string[] replacements = ["", "x", "-", "-0", "01", "+1", " 1", "1 ", "0", "1", "2", "-1", "4", "99", "2147483647", "2147483648", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "0\0", "1\0\0"];
         var random = new Random(41);
-        var files = new List<string> { "", "safesharp-mir 2", "safesharp-mir 2\n", "safesharp-mir 3\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0", "safesharp-mir 2\r\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\0\n" };
+        var files = new List<string> { "", "safesharp-mir 2", "safesharp-mir 2\n", "safesharp-mir 1\n0\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n0", "safesharp-mir 2\r\n0\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n0\n0\n", "safesharp-mir 2\n0\n0\n0\n0\0\n" };
         for (int i = 0; i < 300; i++)
         {
             int line = random.Next(lines.Length - 1);
@@ -92,7 +92,8 @@ public class MiddleEndTests
                 Assert.Equal(expected, result.StandardOutput);
             });
         });
-        Assert.InRange(malformed, 150, files.Count - 10);
+        // Some must stay right, so that writing them again is tested too. How many of them do depends on the format.
+        Assert.InRange(malformed, 150, files.Count - 5);
     }
 
     /// <summary>What the compiler itself verifies: every program as it is lowered, and as it goes to the backend.</summary>

@@ -117,15 +117,18 @@ internal sealed class NullAnalysis
             Visit(block);
             for (int i = 0; i < Mir.SuccessorCount(block); i++)
             {
-                if (i == 1)
-                {
-                    RememberTested(block);
-                }
-
+                int before = _objects.Count;
+                RememberTested(block, i);
                 int next = Mir.Successor(block, i);
                 if (Merge(ref atEntry[next]))
                 {
                     pending.Add(next);
+                }
+
+                // The other successor does not know it.
+                if (_objects.Count > before)
+                {
+                    _objects.RemoveAt(before);
                 }
             }
         }
@@ -137,11 +140,11 @@ internal sealed class NullAnalysis
         return new WorkList(in program, _method);
     }
 
-    // The second successor of a block follows if what the block compares with null is an object.
-    private void RememberTested(Block block)
+    // What the end of a block tests has an object if this successor follows.
+    private void RememberTested(Block block, int successor)
     {
         var program = _program.Peek();
-        if (Places.ComparesWithNull(in program, block, out var tested))
+        if (Places.HasObject(in program, block, successor, out var tested))
         {
             Remember(tested);
         }
@@ -231,6 +234,23 @@ internal sealed class NullAnalysis
         }
     }
 
+    // Like MoveKnowledge for an object that gets behind an interface: only whether there is one stays known, because the parts of an
+    // object are only seen with its class.
+    private void MoveObject(Place from, Place to, bool isLost)
+    {
+        bool isObject = IsKnown(from);
+        if (isLost)
+        {
+            Forget(from);
+        }
+
+        Forget(to);
+        if (isObject)
+        {
+            Remember(to);
+        }
+    }
+
     private void Visit(Block block)
     {
         for (int i = 0; i < block.StatementCount; i++)
@@ -312,6 +332,12 @@ internal sealed class NullAnalysis
         var program = _program.Peek();
         int moved = Places.MovedLocal(in program, assign);
         var place = assign.Value.Place;
+        if (assign.Value.Kind == RvalueKind.Upcast)
+        {
+            MoveObject(Mir.Whole(place.Root), assign.Place, true);
+            return;
+        }
+
         if (moved >= 0)
         {
             VisitMove(assign, Mir.Whole(moved));
@@ -330,7 +356,15 @@ internal sealed class NullAnalysis
 
             case RvalueKind.Borrow:
                 var referent = Mir.Behind(assign.Place.Root);
-                MoveKnowledge(place, assign.Value.IsWidened ? Code.NonNull(referent) : referent, assign.Value.Flag, place);
+                if (assign.Value.Code >= 0)
+                {
+                    MoveObject(place, referent, assign.Value.Flag);
+                }
+                else
+                {
+                    MoveKnowledge(place, assign.Value.IsWidened ? Code.NonNull(referent) : referent, assign.Value.Flag, place);
+                }
+
                 if (assign.Value.IsWidened)
                 {
                     Remember(referent);
@@ -373,7 +407,8 @@ internal sealed class NullAnalysis
         }
 
         bool isWrapped = assign.Value.Kind == RvalueKind.Wrap;
-        MoveKnowledge(isUnwrapped ? Code.NonNull(source) : source, isWrapped ? Code.NonNull(assign.Place) : assign.Place, true, source);
+        var from = isUnwrapped ? Code.NonNull(source) : assign.Value.Kind == RvalueKind.Downcast ? Code.As(source, assign.Value.Code) : source;
+        MoveKnowledge(from, isWrapped ? Code.NonNull(assign.Place) : assign.Place, true, source);
         if (isWrapped)
         {
             Remember(assign.Place);

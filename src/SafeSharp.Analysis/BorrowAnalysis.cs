@@ -310,6 +310,15 @@ public static class BorrowAnalysis
                 case MirRvalue.Take take:
                     Move(take.Place, span);
                     break;
+                case MirRvalue.IsClass test:
+                    Read(test.Place, span);
+                    break;
+                case MirRvalue.Upcast upcast:
+                    Move(new Place(upcast.Source), span);
+                    break;
+                case MirRvalue.Downcast downcast:
+                    Move(new Place(downcast.Source), span);
+                    break;
                 case MirRvalue.Wrap wrap:
                     Move(new Place(wrap.Source), span);
                     break;

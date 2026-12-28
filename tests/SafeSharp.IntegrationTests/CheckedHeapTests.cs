@@ -41,6 +41,37 @@ public class CheckedHeapTests
         Assert.Equal((42, 1, 1), (run.Process.ExitCode, run.Allocated, run.Freed));
     }
 
+    /// <summary>The strings of the arguments and of the environment belong to the program, also those that it takes out or replaces.</summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Arguments_and_variables_are_freed(OptimizationLevel level)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", """
+            using System;
+            static class Program
+            {
+                static int Main(string[] args)
+                {
+                    string first = args[0];
+                    args[1] = args[1] + "!";
+                    string? variable = Environment.GetEnvironmentVariable("SAFESHARP_TEST");
+                    Console.WriteLine(first + args[1] + args[2] + (variable ?? "none") + (Environment.GetEnvironmentVariable("SAFESHARP_NONE") == null));
+                    return args.Length;
+                }
+            }
+            """);
+        string executable = directory.PathOf("program.exe");
+        CheckedHeap.Build(CheckedHeap.Instrument(CheckedHeap.EmitModule(source)), level, executable);
+
+        var run = CheckedHeap.Judge(NativeProgram.RequireFinished(executable, NativeProgram.Run(
+            executable, ["one", "zwei\u00e4", ""], NativeProgram.TimeLimit, configureEnvironment: e => e["SAFESHARP_TEST"] = "value")));
+
+        Assert.Equal((3, "onezwei\u00e4!valueTrue"), (run.Process.ExitCode, run.Process.StandardOutput.Trim()));
+        Assert.True(run.Allocated >= 4, $"{run.Allocated} objects");
+        Assert.Equal(run.Allocated, run.Freed);
+    }
+
     [Fact]
     public void The_checked_heap_refuses_programs_with_too_many_objects()
     {
@@ -136,7 +167,7 @@ public class CheckedHeapTests
         string module = CheckedHeap.EmitModule(source);
 
         var run = CheckedHeap.RunModule(module, level);
-        Assert.Equal((LlvmEmitter.FailureStatus, $"safesharp: index out of range{HostTarget.LineEnd}"), (run.Process.ExitCode, run.Process.StandardError));
+        Assert.Equal((LlvmEmitter.FailureStatus, $"safesharp: p.cs:1: index out of range{HostTarget.LineEnd}"), (run.Process.ExitCode, run.Process.StandardError));
         AssertCrashes(ReplaceOnce(module, "%valid = icmp ult i32 %index, %length", "%valid = icmp eq i32 0, 0"), level);
     }
 

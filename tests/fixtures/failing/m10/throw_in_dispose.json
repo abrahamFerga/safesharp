@@ -1,0 +1,10 @@
+{
+  "id": "throw_in_dispose",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "System.InvalidOperationException: dispose",
+  "expectedOutput": "inside\r\nclosed\r\ninside\r\n",
+  "expectedReason": "Dispose is an ordinary method that can fail"
+}

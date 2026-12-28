@@ -323,6 +323,8 @@ public class MirVerifierTests
         AssertRejected("class id 4 does not match its position 0", program with { Classes = [box with { Id = new ClassId(4) }] });
         AssertRejected("empty or duplicate class name", program with { Classes = [box, box with { Id = new ClassId(1) }] });
         AssertRejected("empty or duplicate class name", program with { Classes = [box with { Name = "" }] });
+        AssertRejected("name with a character that LLVM does not accept", program with { Classes = [box with { Name = "B\0x" }] });
+        AssertRejected("name with a character that LLVM does not accept", program with { Classes = [box with { Name = "B\uDC00\uD800" }] });
         AssertRejected("field F has invalid type Void", program with { Classes = [box with { Fields = [new MirField("F", MirType.Void)] }] });
         AssertRejected("field F has invalid type Owner(1)", program with { Classes = [box with { Fields = [new MirField("F", MirType.Owner(new ClassId(1)))] }] });
         AssertRejected("field F has invalid type Struct(0)", program with { Classes = [box with { Fields = [new MirField("F", MirType.Struct(box.Id))] }] });

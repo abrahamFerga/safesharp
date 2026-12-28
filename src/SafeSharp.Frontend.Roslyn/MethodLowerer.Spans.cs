@@ -419,7 +419,7 @@ internal sealed partial class MethodLowerer
         int mark = _open.Count;
         IOperation[] values = [.. call.Instance is { } instance ? [instance] : Array.Empty<IOperation>(), .. call.Arguments.Select(a => a.Value)];
         var called = StandardLibrary.FindSpanMember(method.Name, element);
-        ImmutableArray<MirOperand> arguments = [.. values.Select((v, i) => _symbols.ToMirType(called.Parameters[i].Type) is { IsSpan: true } span
+        ImmutableArray<MirOperand> arguments = [.. values.Take(called.Parameters.Length).Select((v, i) => _symbols.ToMirType(called.Parameters[i].Type) is { IsSpan: true } span
             ? LowerSpanArgument(v, span)
             : LowerValue(v, _symbols.ToMirType(called.Parameters[i].Type)))];
         EndGuards(mark);

@@ -53,5 +53,5 @@ A loan is kept for every statement that binds a span, with its place, because th
 
 ## Consequences
 - MIR files have version 2. The port of the middle end (ADR-0041) knows the new parts.
-- `CopyTo`, `TryCopyTo`, `Fill`, `Clear`, `ToArray`, `SequenceEqual`, `IndexOf` and `Contains` are C# in SafeSharp.Library.
+- `CopyTo`, `TryCopyTo`, `Fill`, `Clear`, `ToArray`, `SequenceEqual`, `IndexOf` and `Contains` are C# in SafeSharp.Library. The last three compare as .NET does without a comparer: values, enums and strings by value, structs of these field by field, and a type with `IEquatable<T>` with its own `Equals` ([ADR-0052](ADR-0052-own-comparisons.md)). Other structs and an own comparer are rejected.
 - Still rejected: `ref` and `out` spans except for `Split`, `params` spans, ranges such as `s[1..]`, `==` for spans, `MemoryMarshal`, `CollectionsMarshal`, and generic code with a span as type argument.

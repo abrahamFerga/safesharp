@@ -1,0 +1,9 @@
+{
+  "id": "dyn_tree",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "(1 + -(2 + 3)) = -4, depth 4\r\n((1 + -(2 + 3)) + sum of 2) = 0\r\n(-4 + sum of 2) = 0, depth 2\r\n-sum of 0\r\n0\r\n",
+  "expectedReason": "a tree of objects behind an interface, looked at, taken apart and freed"
+}

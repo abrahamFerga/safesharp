@@ -1,0 +1,10 @@
+{
+  "id": "throw_other_exception",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "an exception of type 'System.OperationCanceledException'; nothing can catch an exception, so write 'throw new InvalidOperationException(\"...\")' with a text",
+  "expectedReason": "only the exceptions of the list"
+}

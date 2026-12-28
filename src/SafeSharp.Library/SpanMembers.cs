@@ -73,7 +73,7 @@ internal static class SpanMembers
 
         for (int i = 0; i < span.Length; i++)
         {
-            if (!Values.AreEqual(span[i], other[i]))
+            if (!Values.AreEqual(in span[i], in other[i]))
             {
                 return false;
             }
@@ -87,7 +87,8 @@ internal static class SpanMembers
     {
         for (int i = 0; i < span.Length; i++)
         {
-            if (Values.AreEqual(span[i], value))
+            // Here .NET calls Equals of the value and not of the element, unlike in its collections.
+            if (Values.AreEqual(in value, in span[i]))
             {
                 return i;
             }

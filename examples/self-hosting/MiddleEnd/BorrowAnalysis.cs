@@ -413,7 +413,7 @@ internal sealed class BorrowAnalysis
         {
             Move(value.Place, span);
         }
-        else if (value.Kind is RvalueKind.Wrap or RvalueKind.Unwrap)
+        else if (value.Kind is RvalueKind.Wrap or RvalueKind.Unwrap or RvalueKind.Upcast or RvalueKind.Downcast)
         {
             Move(Mir.Whole(value.Place.Root), span);
         }

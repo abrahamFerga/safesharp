@@ -1,0 +1,9 @@
+{
+  "id": "text_parts",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5[ a ][ b][][  ][c1 ]\r\n4[ a ][ b][  ][c1 ]\r\n5[a][b][][][c1]\r\n3[a][b][c1]\r\n0\r\n0\r\n0\r\n1[ a , b,,  ,c1 ]\r\n1[ a , b,,  ,c1 ]\r\n1[a , b,,  ,c1]\r\n2[ a ][ b,,  ,c1 ]\r\n2[ a ][ b,,  ,c1 ]\r\n2[a][b,,  ,c1]\r\n3[ a ][ b][,  ,c1 ]\r\n3[ a ][ b][  ,c1 ]\r\n3[a][b][c1]\r\n4[ a ][ b][][  ,c1 ]\r\n4[ a ][ b][  ][c1 ]\r\n3[a][b][c1]\r\n5[ a ][ b][][  ][c1 ]\r\n4[ a ][ b][  ][c1 ]\r\n3[a][b][c1]\r\n5[ a ][ b][][  ][c1 ]\r\n4[ a ][ b][  ][c1 ]\r\n3[a][b][c1]\r\n1[]\r\n0\r\n3[a][b][]\r\n2[a][b--]\r\n1[a--b--]\r\n1[a]\r\n3[1!][alpha][zeta]\r\n1!-alpha-zeta\r\n1!/alpha/zeta\r\n1!alphazeta\r\nx, y, z\r\n[a b] [a ] [  a] [] [a] [axx] [xxa] []\r\n[       a , b,,  ,c1 ] [ a , b,,  ,c1       ] [**ab] [ab**] [ab]\r\n[he] [ho] [hello] [ahello] [hellob] [hello]\r\n[bonono] [bAN!AN!a] [ba] [bba] [banana]\r\nolleh3\r\n",
+  "expectedReason": "Split, Trim, Remove, Insert, Replace and padding"
+}
