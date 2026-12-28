@@ -85,8 +85,15 @@ public class ContractMirTests
             }
             else if (parameter.Type.IsReference && Moves(parameter.Type.Referent))
             {
-                yield return symbol.RefKind == RefKind.Out ? $"hands out '{parameter.Name}'"
-                    : $"borrows '{parameter.Name}' {(parameter.Type.Kind == MirTypeKind.ExclusiveReference ? "exclusively" : "shared")}";
+                bool isExclusive = parameter.Type.Kind == MirTypeKind.ExclusiveReference;
+                if (isBoth && symbol is { Ordinal: 0, RefKind: RefKind.None })
+                {
+                    // The receiver of an extension method is like 'this'.
+                    Assert.Equal(instance.LendsExclusively, isExclusive);
+                    isExclusive = false;
+                }
+
+                yield return symbol.RefKind == RefKind.Out ? $"hands out '{parameter.Name}'" : $"borrows '{parameter.Name}' {(isExclusive ? "exclusively" : "shared")}";
             }
         }
 

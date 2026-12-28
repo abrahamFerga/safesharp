@@ -168,6 +168,7 @@ public sealed class ProgramContracts
         {
             yield return parameter.RefKind switch
             {
+                RefKind.None when SubsetTypes.IsReceiver(parameter) => $"borrows '{parameter.Name}' {(effects.IsExclusive ? "exclusively" : "shared")}",
                 RefKind.None => $"takes '{parameter.Name}'",
                 RefKind.In => $"borrows '{parameter.Name}' shared",
                 RefKind.Ref => $"borrows '{parameter.Name}' exclusively",
@@ -216,7 +217,7 @@ public sealed class ProgramContracts
         string[] sources =
         [
             .. SubsetTypes.HasThis(method) && (lends || !method.ContainingType.IsValueType) ? ["this"] : Array.Empty<string>(),
-            .. method.Parameters.Where(p => p.RefKind is RefKind.Ref or RefKind.In && p.ScopedKind == ScopedKind.None).Select(p => $"'{p.Name}'"),
+            .. method.Parameters.Where(p => SubsetTypes.IsReceiver(p) ? lends : p.RefKind is RefKind.Ref or RefKind.In && p.ScopedKind == ScopedKind.None).Select(p => $"'{p.Name}'"),
         ];
         return sources.Length == 0 ? "" : $" from {string.Join(", ", sources[..^1])}{(sources.Length > 1 ? " or " : "")}{sources[^1]}";
     }
