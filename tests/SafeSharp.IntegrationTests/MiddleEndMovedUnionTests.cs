@@ -36,7 +36,7 @@ public sealed class MiddleEndMovedUnionTests(Port port) : IClassFixture<Port>
     [Fact]
     public void The_verifiers_report_the_same_errors_about_damaged_programs()
     {
-        var random = new Random(51);
+        var random = new Random(53);
         var lowered = new List<(string, MirProgram)>();
         var elaborated = new List<(string, MirProgram)>();
         while (lowered.Count + elaborated.Count < Count)

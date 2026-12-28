@@ -421,6 +421,19 @@ Conclusion: the name is free as a package, but it is in use for the same languag
 
 The owner decided the same day: "Keep SafeSharp". The release text now says that the two projects are not related, instead of that the name may change. The text at c70c50b still has the old sentence.
 
+## v0.2: the distance to Rust (from 2026-12-28)
+v0.1.0 is published: the tag is on c70c50b, and the files that the release text links exist there. The text of the release page itself is empty, and private vulnerability reporting is still off; both need the owner.
+
+The plan is [plan-v0.2.md](../plan-v0.2.md): 16 packages, each built on a branch of its own and merged here. v0.1.0 accepts 12 of the 110 probes.
+
+**L2, floating-point numbers as text (ADR-0044),** merged as 74e7e54. `float` and `double` can be printed, added to strings, formatted with `F`, `G` and `R`, and parsed. The conversion is C# in the library; the runtime has only a new failure message. Its author reports, on Linux: 40 million random `double` and 40 million `float` bit patterns to text and back without a difference to .NET, further runs with short decimals, exact middles and random texts, 2,482 unit tests passed, and the integration classes that it affects. After the merge the three probes pass. Not done yet: the independent review, the complete suite, and Windows.
+
+**L9, objects behind an interface (ADR-0051),** merged as f6e366a and pushed as 3df942f. With L2 together: 2,524 unit tests passed, and 247 of 248 integration tests of the affected classes. The one failure was the coverage check of `MiddleEndInterfaceTests`, which depended on the seed: a wrong interface is now put in on purpose, and programs that the analysis refuses because no source has such an error are left out. It passes with 1,500 and 4,000 programs. The independent review is open.
+
+**The owner measured v0.1.0 on Windows** with other programs closed. The results and what follows from them are in [benchmarks.md](../benchmarks.md#results-on-windows-2026-12-28). My instructions left out 64 and 1,024 connections, so WP-24 still lacks these.
+
+**L1, members of text, numbers and arrays (ADR-0043),** merged as 657f196. With L2 and L9 together: 2,730 unit tests passed, and 1,899 of 1,902 integration tests of the classes for fixtures, the middle end, contracts and gates; 2 were skipped, and the one failure was the test that the corrections above had already changed. It passes since. 35 of the 110 probes are accepted. The independent review is open.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

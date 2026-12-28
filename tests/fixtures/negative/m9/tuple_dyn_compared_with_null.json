@@ -1,0 +1,10 @@
+{
+  "id": "tuple_dyn_compared_with_null",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "comparison of an object with null in a tuple; compare it alone",
+  "expectedReason": "a comparison of tuples works for values and strings"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "integer_parse_empty",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.FormatException",
+  "nativeFailure": "invalid format",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "there is no digit"
+}

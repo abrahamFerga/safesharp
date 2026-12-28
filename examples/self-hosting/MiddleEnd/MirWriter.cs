@@ -122,6 +122,16 @@ internal sealed class MirWriter
         Flag(type.IsResource);
         Flag(type.IsLock);
         Flag(type.CanBeShared);
+        Flag(type.IsInterface);
+        if (type.IsInterface)
+        {
+            Number(type.ImplementerCount);
+            for (int i = 0; i < type.ImplementerCount; i++)
+            {
+                Number(mir.Implementers[type.FirstImplementer + i]);
+            }
+        }
+
         Number(type.FieldCount);
         for (int i = 0; i < type.FieldCount; i++)
         {
@@ -301,6 +311,12 @@ internal sealed class MirWriter
                 Flag(value.Flag);
                 Flag(value.IsWidened);
                 Flag(value.IsLent);
+                Flag(value.Code >= 0);
+                if (value.Code >= 0)
+                {
+                    Number(value.Code);
+                }
+
                 break;
             case RvalueKind.LendNull:
                 Type(in mir, value.Type);
@@ -312,6 +328,15 @@ internal sealed class MirWriter
             case RvalueKind.Unwrap:
                 Number(value.Place.Root);
                 Flag(value.Flag);
+                break;
+            case RvalueKind.IsClass:
+                Place(in mir, value.Place);
+                Number(value.Code);
+                break;
+            case RvalueKind.Upcast:
+            case RvalueKind.Downcast:
+                Number(value.Place.Root);
+                Number(value.Code);
                 break;
             case RvalueKind.ReadInput:
                 Flag(value.Flag);
@@ -385,7 +410,7 @@ internal sealed class MirWriter
         {
             var projection = mir.Projections[place.First + i];
             Number((int)projection.Kind);
-            if (projection.Kind is ProjectionKind.Field or ProjectionKind.Index)
+            if (projection.Kind is ProjectionKind.Field or ProjectionKind.Index or ProjectionKind.As)
             {
                 Number(projection.Id);
             }

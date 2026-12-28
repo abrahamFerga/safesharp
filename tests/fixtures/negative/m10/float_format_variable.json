@@ -1,0 +1,10 @@
+{
+  "id": "float_format_variable",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "a format of 'double' that is not a constant; use 'F0' to 'F1074' for a number of digits after the point, or no format",
+  "expectedReason": "the compiler has to know the format"
+}

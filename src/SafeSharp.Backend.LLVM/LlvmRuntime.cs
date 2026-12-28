@@ -28,10 +28,14 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
 
     public const string Allocate = "allocate";
     public const string AllocateArray = "allocate_array";
+    public const string AllocateTexts = "allocate_texts";
     public const string Free = "free";
     public const string CheckIndex = "check_index";
     public const string CheckAsserted = "check_asserted";
     public const string CheckProven = "check_proven";
+    public const string IsClass = "is_class";
+    public const string CheckClass = "check_class";
+    public const string UnexpectedClass = "unexpected_class";
     public const string CheckDivisor = "check_divisor";
     public const string CheckDivision32 = "check_division_32";
     public const string CheckDivision64 = "check_division_64";
@@ -159,6 +163,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         Message("index_out_of_range", "index out of range"),
         Message("null_reference", "null reference"),
         Message("unexpected_null", "unexpected null; this is a bug of SafeSharp"),
+        Message(UnexpectedClass, "unexpected class; this is a bug of SafeSharp"),
         Message("division_by_zero", "division by zero"),
         Message("arithmetic_overflow", "arithmetic overflow"),
         Message("argument_out_of_range", "argument out of range"),
@@ -170,6 +175,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         Message("no_result_error", "result has no error"),
         Message("no_option_value", "option has no value"),
         Message("unmatched_value", "unmatched value"),
+        Message("invalid_format", "invalid format"),
 
         // ADR-0038: starts all threads and then waits for each. The slots stay where they are until the last one has ended.
         Message(WorkerNotStarted, "cannot start a thread"),
@@ -325,6 +331,28 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
             }
             """),
 
+        // Every element is the empty string, which is a constant, so nothing counts its owners.
+        new(AllocateTexts, [AllocateArray], $$"""
+            define internal {{ArrayType}} @safesharp_allocate_texts(i32 %length, i64 %element_size, {{StringType}} %empty) {
+            entry:
+              %array = call {{ArrayType}} @safesharp_allocate_array(i32 %length, i64 %element_size)
+              %elements = extractvalue {{ArrayType}} %array, 0
+              %count = zext i32 %length to i64
+              br label %check
+            check:
+              %index = phi i64 [ 0, %entry ], [ %next, %store ]
+              %done = icmp eq i64 %index, %count
+              br i1 %done, label %finish, label %store
+            store:
+              %element = getelementptr {{StringType}}, ptr %elements, i64 %index
+              store {{StringType}} %empty, ptr %element
+              %next = add i64 %index, 1
+              br label %check
+            finish:
+              ret {{ArrayType}} %array
+            }
+            """),
+
         // Compared as unsigned, so that a negative index is above every length.
         new(CheckIndex, ["index_out_of_range"], """
             define internal i64 @safesharp_check_index(i32 %length, i32 %index) {
@@ -346,6 +374,34 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         // For one that the compiler has proven not to be null. It checks nevertheless, because a wrong proof must not lead
         // to an access without an object.
         CheckObject(CheckProven, "unexpected_null"),
+
+        // ADR-0051: an object behind an interface starts with the number of its class.
+        new(IsClass, [], """
+            define internal i1 @safesharp_is_class(ptr %object, i32 %class) {
+            entry:
+              %missing = icmp eq ptr %object, null
+              br i1 %missing, label %done, label %look
+            look:
+              %number = load i32, ptr %object
+              %same = icmp eq i32 %number, %class
+              br label %done
+            done:
+              %result = phi i1 [ false, %entry ], [ %same, %look ]
+              ret i1 %result
+            }
+            """),
+        new(CheckClass, [IsClass, UnexpectedClass], """
+            define internal void @safesharp_check_class(ptr %object, i32 %class) {
+            entry:
+              %same = call i1 @safesharp_is_class(ptr %object, i32 %class)
+              br i1 %same, label %done, label %invalid
+            invalid:
+              call void @safesharp_fail_unexpected_class()
+              br label %invalid
+            done:
+              ret void
+            }
+            """),
         new(CheckDivisor, ["division_by_zero"], """
             define internal void @safesharp_check_divisor(i1 %is_zero) {
             entry:
@@ -1110,6 +1166,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
             MirFailure.NoResultError => "no_result_error",
             MirFailure.NoOptionValue => "no_option_value",
             MirFailure.UnmatchedValue => "unmatched_value",
+            MirFailure.InvalidFormat => "invalid_format",
             _ => throw new InvalidOperationException($"Unknown failure {reason}."),
         };
         Use(name);

@@ -1,0 +1,10 @@
+{
+  "id": "dyn_call_replaces_lent",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 36,
+  "rustExpected": "reject",
+  "expectedReason": "the call can free the object that is still lent"
+}

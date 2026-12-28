@@ -1,0 +1,9 @@
+{
+  "id": "dyn_to_string",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 32,
+  "expectedReason": "it would need the name of the class"
+}

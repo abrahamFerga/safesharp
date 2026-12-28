@@ -89,7 +89,7 @@ public class ResultObjectTests
     [InlineData("Option<FileReader>")]
     [InlineData("Result<int, FileReader>")]
     [InlineData("Option<Locked<int>>")]
-    [InlineData("Option<IThing>")]
+    [InlineData("Option<System.IDisposable>")]
     public void Rejects_what_cannot_be_moved_into_a_result(string type) => AssertError(
         $"interface IThing {{ }} {InProgram($"static void M(in {type} x) {{ }}")}", "SS100",
         $"type '{type}'; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface");

@@ -401,7 +401,8 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         IForEachLoopOperation loop => [LoopSource.Of(loop).Collection, loop.Body],
         _ when TextOperands.Find(operation) is { } operands => operands.Where(o => !NullTest.IsNull(o)),
         IInterpolationOperation { Expression: var value } when NullTest.IsNull(value) => [],
-        IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts } => TextOperands.PartsOf(parts).Where(p => !NullTest.IsNull(p)),
+        IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts } => TextOperands.PartsOf(parts).Select(p => p.Value).Where(p => !NullTest.IsNull(p)),
+        IArgumentOperation lent when LendingMember.KindOf(lent) != RefKind.None => [LendingMember.LentBy(lent)],
         _ when NullTest.Find(operation) is { Owner: var owner } => [owner],
         _ => operation.ChildOperations,
     };
@@ -430,7 +431,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             case IReturnOperation { Kind: OperationKind.Return, ReturnedValue: { Syntax.Parent: RefExpressionSyntax } returned }:
                 return RejectBorrow(returned);
 
-            case ISwitchOperation { Value.Type: var tested } when SubsetTypes.IsOwner(tested):
+            case ISwitchOperation { Value.Type: var tested } when SubsetTypes.IsOwner(tested) && !SubsetTypes.IsInterfaceOfObject(tested):
                 return $"'switch' on an object of type '{ProgramSymbols.NameOf(tested!)}'; use 'if' to compare it with null";
 
             case IBlockOperation or IEmptyOperation:
@@ -583,13 +584,18 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 return RejectTested(@is.Value.Type) ?? RejectVariable(@is.Pattern);
 
             case IIsTypeOperation { ValueOperand.Type: var tested, IsNegated: false }:
-                return SubsetTypes.IsUnion(tested) ? null : "'is' with a type for anything but a union";
+                return SubsetTypes.IsUnion(tested) ? null
+                    : SubsetTypes.IsInterfaceOfObject(tested) ? RejectClass(((IIsTypeOperation)operation).TypeOperand, tested!)
+                    : "'is' with a type for anything but a union or an interface of the program";
 
             case IBinaryOperation binary:
                 return RejectBinary(binary);
 
             case IUnaryOperation unary:
                 return RejectUnary(unary);
+
+            case var _ when InterfaceObjects.FindUpcast(operation) is not null:
+                return null;
 
             case IConversionOperation conversion when KeepsValue(conversion):
                 return null;
@@ -615,14 +621,17 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                         ? null
                     : !conversion.IsImplicit && conversion.OperatorMethod is null && SymbolEqualityComparer.Default.Equals(conversion.Operand.Type, conversion.Type)
                         ? "a cast to the type that the value already has; remove it"
-                        : $"conversion from '{conversion.Operand.Type?.ToDisplayString() ?? "null"}' to '{conversion.Type?.ToDisplayString()}'";
+                        : $"conversion from '{conversion.Operand.Type?.ToDisplayString() ?? "null"}' to '{conversion.Type?.ToDisplayString()}'{InterfaceObjects.WayOut(conversion.Operand.Type, conversion.Type)}";
 
             case IInvocationOperation invocation:
                 return RejectInvocation(invocation);
 
             case IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts, Parent: IInvocationOperation { TargetMethod: var appending } }
                 when StandardLibrary.IsAppendOfParts(appending):
-                return TextOperands.PartsOf(parts).FirstOrDefault(p => !IsText(p)) is { } wrong ? $"a value of type '{wrong.Type?.ToDisplayString()}' in an interpolated string" : null;
+                return TextOperands.PartsOf(parts).Select(p => p.Reject()).FirstOrDefault(r => r is not null);
+
+            case IArgumentOperation argument when LendingMember.KindOf(argument) != RefKind.None:
+                return null; // The call was checked.
 
             case IArgumentOperation argument:
                 return argument is { ArgumentKind: ArgumentKind.Explicit or ArgumentKind.DefaultValue, Parameter: { } parameterSymbol }
@@ -636,9 +645,9 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 return null;
 
             case IInterpolationOperation interpolation:
-                return interpolation is { Alignment: null, FormatString: null } && IsText(interpolation.Expression)
-                    ? null
-                    : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string{UseOfFields(interpolation.Expression.Type)}";
+                return new TextPart(interpolation.Expression, interpolation.Alignment, interpolation.FormatString).Reject() is { } rejected
+                    ? $"{rejected}{UseOfFields(interpolation.Expression.Type)}"
+                    : null;
 
             default:
                 return $"operation '{operation.Kind}'";
@@ -646,7 +655,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     }
 
     private static string? RejectTested(ITypeSymbol? type) => TestedValue.IsSupported(type) ? null
-        : $"a pattern for a value of type '{type?.ToDisplayString()}'; it must be an integer, char, bool, enum, string or union";
+        : $"a pattern for a value of type '{type?.ToDisplayString()}'; it must be an integer, char, bool, enum, string, union or interface of the program";
 
     /// <summary>The type of the tested value is already checked.</summary>
     private static string? RejectPattern(IPatternOperation pattern) => pattern switch
@@ -662,9 +671,13 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     };
 
     private static string? RejectCase(IPatternOperation pattern, ITypeSymbol type) =>
+        WholeOf(pattern).InputType is { TypeKind: TypeKind.Interface } @interface ? RejectClass(type, @interface) :
         WholeOf(pattern).InputType is INamedTypeSymbol union && SubsetTypes.IsUnion(union) && union.UnionCaseTypes.Contains(type, SymbolEqualityComparer.Default)
             ? null
             : "a type as a pattern for anything but a case of a union";
+
+    private static string? RejectClass(ITypeSymbol type, ITypeSymbol @interface) => InterfaceObjects.CanBeBehind(type, @interface) ? null
+        : $"'{type.ToDisplayString()}' as a pattern for '{@interface.ToDisplayString()}'; it must be a sealed class of the program that implements the interface";
 
     /// <summary>Its input is the tested value. That of a part can be narrowed, for example from a union to a case type behind <c>and</c>.</summary>
     private static IPatternOperation WholeOf(IPatternOperation pattern)
@@ -899,7 +912,23 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
-        bool isOfInterface = SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol;
+        if (FloatFormats.IsFormatting(method))
+        {
+            string? format = invocation.Arguments[0].Value.ConstantValue.Value as string;
+            return FloatFormats.DigitsOf(format) is null ? FloatFormats.Reject(method.ContainingType, format) : null;
+        }
+
+        bool isOfInterface = (SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol) || SubsetTypes.IsInterfaceOfObject(invocation.Instance?.Type);
+        if (LendingMember.Find(method) is { } lending)
+        {
+            return lending.Reject(invocation);
+        }
+
+        if (method is { Name: "ToString", Parameters: [{ Type.SpecialType: SpecialType.System_String }] } && StandardLibrary.FindMemberOfValue(method) is not null)
+        {
+            return IntegerFormat.Reject(method.ContainingType, invocation.Arguments[0].Value);
+        }
+
         bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
@@ -950,6 +979,9 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 : SubsetTypes.IsOwner(argument.Value.Type) && argument.Value is not (ILocalReferenceOperation { Local.RefKind: RefKind.None } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None })
                     ? "an 'out' argument for an object that is a field, an element or a reference; pass a new variable, and move the object from there"
                 : RejectBorrow(argument.Value),
+            (RefKind.In, SyntaxKind.None) when InterfaceObjects.IsLentArgument(argument.Value) => null,
+            (RefKind.In, SyntaxKind.None) when InterfaceObjects.FindUpcast(argument.Value) is not null =>
+                "this argument for an 'in' parameter with an interface as its type; put the object into a variable and pass that",
             (RefKind.In, SyntaxKind.None) => "an argument for an 'in' parameter without 'in'",
             var (_, keyword) => $"a '{SyntaxFacts.GetText(keyword)}' argument for an '{SyntaxFacts.GetText(RefKeyword(parameter.RefKind))}' parameter",
         };

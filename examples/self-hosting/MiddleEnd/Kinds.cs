@@ -48,6 +48,7 @@ internal enum ProjectionKind
     Field,
     Index,
     NonNull,
+    As,
 }
 
 internal enum OperandKind
@@ -133,6 +134,9 @@ internal enum RvalueKind
     OpenFile,
     SystemCall,
     Transfer,
+    IsClass,
+    Upcast,
+    Downcast,
 }
 
 internal enum StatementKind
@@ -169,6 +173,7 @@ internal enum Failure
     NoResultError,
     NoOptionValue,
     UnmatchedValue,
+    InvalidFormat,
 }
 
 internal static class Kinds
@@ -176,14 +181,14 @@ internal static class Kinds
     public const int Types = 21;
     public const int Locals = 4;
     public const int Trusted = 4;
-    public const int Projections = 4;
+    public const int Projections = 5;
     public const int Operands = 9;
     public const int Pieces = 3;
     public const int BinaryOperators = 17;
     public const int UnaryOperators = 4;
     public const int SystemFunctions = 5;
-    public const int Rvalues = 23;
+    public const int Rvalues = 26;
     public const int Statements = 9;
     public const int Terminators = 5;
-    public const int Failures = 10;
+    public const int Failures = 11;
 }

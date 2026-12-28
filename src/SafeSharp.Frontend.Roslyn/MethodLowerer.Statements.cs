@@ -525,8 +525,8 @@ internal sealed partial class MethodLowerer
                 LowerCondition(otherwise, whenTrue, whenFalse);
                 break;
 
-            case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) == PlatformMethod.IsNullOrEmpty:
-                LowerIsNullOrEmpty(invocation, whenTrue, whenFalse);
+            case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) is (PlatformMethod.IsNullOrEmpty or PlatformMethod.IsNullOrWhiteSpace) and var test:
+                LowerIsNullOrEmpty(invocation, isWhiteSpace: test == PlatformMethod.IsNullOrWhiteSpace, whenTrue, whenFalse);
                 break;
 
             // The variable has an object if the method returns true. That is checked like every other proof of the library.

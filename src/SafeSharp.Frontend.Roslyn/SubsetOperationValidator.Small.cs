@@ -142,7 +142,7 @@ internal sealed partial class SubsetOperationValidator
             && SymbolEqualityComparer.Default.Equals(conversion.Type, conversion.Operand.Type);
         return conversion is { IsTryCast: false, IsChecked: false, OperatorMethod: null } && !kind.IsUserDefined && (isTypeOnly || CanAdapt(conversion.Operand.Type, conversion.Type))
             ? null
-            : $"conversion from '{conversion.Operand.Type?.ToDisplayString() ?? "null"}' to '{conversion.Type?.ToDisplayString()}'";
+            : $"conversion from '{conversion.Operand.Type?.ToDisplayString() ?? "null"}' to '{conversion.Type?.ToDisplayString()}'{InterfaceObjects.WayOut(conversion.Operand.Type, conversion.Type)}";
     }
 
     /// <summary>Whether SafeSharp can convert a value as C# does, which has a conversion between the two types.</summary>
@@ -196,7 +196,7 @@ internal sealed partial class SubsetOperationValidator
         {
             return (left ?? right) is not { } tested || SubsetTypes.IsString(tested) || SmallTypes.IsNullable(tested)
                 ? null
-                : $"comparison of a '{tested.ToDisplayString()}' with null in a tuple; compare it alone";
+                : $"comparison of {(tested.SpecialType == SpecialType.System_Object ? "an object" : $"a '{tested.ToDisplayString()}'")} with null in a tuple; compare it alone";
         }
 
         return (FindIncomparable(left) ?? FindIncomparable(right)) is { } wrong ? $"comparison of tuples with an element of type '{wrong.ToDisplayString()}'; compare the elements"
@@ -263,7 +263,8 @@ internal sealed partial class SubsetOperationValidator
             {
                 if (part.HasUserConversion || !(part.Target is IDiscardOperation || part.Value is not null || CanAdapt(part.ValueType, part.Target.Type)))
                 {
-                    return $"conversion from '{part.ValueType?.ToDisplayString()}' to '{part.Target.Type?.ToDisplayString()}' in a deconstruction";
+                    return $"conversion from '{part.ValueType?.ToDisplayString()}' to '{part.Target.Type?.ToDisplayString()}' in a deconstruction{(SubsetTypes.IsClassOfProgram(part.ValueType) && SubsetTypes.IsInterfaceOfObject(part.Target.Type)
+                        ? "; use a variable of the class there, and assign it to one of the interface afterwards" : "")}";
                 }
             }
             else if (RejectValue(part) is { } reason)

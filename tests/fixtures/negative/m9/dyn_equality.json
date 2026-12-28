@@ -1,0 +1,10 @@
+{
+  "id": "dyn_equality",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 32,
+  "diagnosticConstruct": "binary operator 'Equals' in this form",
+  "expectedReason": "it would compare references"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "tuple_floats",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "False True True\r\nTrue True True\r\nTrue\r\nTrue True False\r\nFalse True True False False False True\r\n0 True 1\r\n-0 -0 -0.0 NaN -0\r\n0.10000000149011612 1.3 2\r\n0.3333333333333333 1.2999999523162842\r\n2.5 1.5\r\n",
+  "expectedReason": "a tuple compares with ==, a record and a list with Equals, which finds NaN equal"
+}

@@ -193,14 +193,16 @@ internal sealed partial class MethodLowerer
     /// <summary>The caller ends the temporaries of the place after the last use of the reference.</summary>
     private MirRvalue LowerBorrow(IOperation operation, MirType reference)
     {
-        var place = LowerPlace(operation);
+        var upcast = InterfaceObjects.FindUpcast(operation);
+        var place = LowerPlace(upcast?.Operand ?? operation);
+        ClassId? behind = upcast is null ? null : AddImplementer(upcast);
         bool isExclusive = reference.Kind == MirTypeKind.ExclusiveReference;
         if (isExclusive)
         {
             RequireWritable(place, operation);
         }
 
-        if (!KeepsTypeArguments(TypeOf(place), reference.Referent, operation))
+        if (!KeepsTypeArguments(behind is { } known ? MirType.Owner(known) : TypeOf(place), reference.Referent, operation))
         {
             return new MirRvalue.Borrow(NewTemporary(reference.Referent), isExclusive, IsLent: reference.IsLent);
         }
@@ -215,7 +217,7 @@ internal sealed partial class MethodLowerer
                 operation);
         }
 
-        return new MirRvalue.Borrow(ToReferent(place, reference, operation), isExclusive, isWidened, reference.IsLent);
+        return new MirRvalue.Borrow(ToReferent(place, reference, operation), isExclusive, isWidened, reference.IsLent, behind);
     }
 
     /// <summary>
@@ -223,7 +225,7 @@ internal sealed partial class MethodLowerer
     /// ADR-0025.
     /// </summary>
     private bool IsLentObject(Place place) =>
-        place.Path is [MirProjection.Referent] or [MirProjection.Referent, MirProjection.NonNull] && _locals[place.Root.Index].Type.IsLent;
+        place.WithoutNonNull().Path is [MirProjection.Referent] && _locals[place.Root.Index].Type.IsLent;
 
     private void ReportLentVariable(ILocalSymbol local, string restriction, IOperation operation) =>
         Report(DiagnosticCodes.MoveOutOfBorrow, $"'{local.Name}' refers to a lent object, so {restriction}", operation);
