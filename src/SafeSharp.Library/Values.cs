@@ -17,16 +17,4 @@ internal static class Values
 
     /// <summary>Whether the first value comes before the second one for Comparer&lt;T&gt;.Default of .NET.</summary>
     public static bool IsLess<T>(T left, T right) => false;
-
-    /// <summary>An array of empty strings. A program cannot create an array of strings without its elements, see ADR-0043.</summary>
-    public static string[] NewTexts(int length)
-    {
-        var texts = new string[length];
-        for (int i = 0; i < length; i++)
-        {
-            texts[i] = "";
-        }
-
-        return texts;
-    }
 }

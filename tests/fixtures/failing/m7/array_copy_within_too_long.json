@@ -1,0 +1,10 @@
+{
+  "id": "array_copy_within_too_long",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentException",
+  "nativeFailure": "invalid argument",
+  "expectedOutput": "before\r\n3\r\n",
+  "expectedReason": "the elements are not there"
+}

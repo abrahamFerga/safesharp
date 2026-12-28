@@ -169,6 +169,7 @@ internal enum Failure
     NoResultError,
     NoOptionValue,
     UnmatchedValue,
+    InvalidFormat,
 }
 
 internal static class Kinds
@@ -185,5 +186,5 @@ internal static class Kinds
     public const int Rvalues = 23;
     public const int Statements = 9;
     public const int Terminators = 5;
-    public const int Failures = 10;
+    public const int Failures = 11;
 }

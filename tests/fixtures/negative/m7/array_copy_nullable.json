@@ -1,0 +1,10 @@
+{
+  "id": "array_copy_nullable",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "they must have the same type",
+  "expectedReason": "null would get into an array of strings"
+}

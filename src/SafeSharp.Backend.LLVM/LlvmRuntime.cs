@@ -28,6 +28,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
 
     public const string Allocate = "allocate";
     public const string AllocateArray = "allocate_array";
+    public const string AllocateTexts = "allocate_texts";
     public const string Free = "free";
     public const string CheckIndex = "check_index";
     public const string CheckAsserted = "check_asserted";
@@ -170,6 +171,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         Message("no_result_error", "result has no error"),
         Message("no_option_value", "option has no value"),
         Message("unmatched_value", "unmatched value"),
+        Message("invalid_format", "invalid format"),
 
         // ADR-0038: starts all threads and then waits for each. The slots stay where they are until the last one has ended.
         Message(WorkerNotStarted, "cannot start a thread"),
@@ -321,6 +323,28 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               %elements = call ptr @safesharp_allocate(i64 %size)
               %address = insertvalue {{ArrayType}} zeroinitializer, ptr %elements, 0
               %array = insertvalue {{ArrayType}} %address, i32 %length, 1
+              ret {{ArrayType}} %array
+            }
+            """),
+
+        // Every element is the empty string, which is a constant, so nothing counts its owners.
+        new(AllocateTexts, [AllocateArray], $$"""
+            define internal {{ArrayType}} @safesharp_allocate_texts(i32 %length, i64 %element_size, {{StringType}} %empty) {
+            entry:
+              %array = call {{ArrayType}} @safesharp_allocate_array(i32 %length, i64 %element_size)
+              %elements = extractvalue {{ArrayType}} %array, 0
+              %count = zext i32 %length to i64
+              br label %check
+            check:
+              %index = phi i64 [ 0, %entry ], [ %next, %store ]
+              %done = icmp eq i64 %index, %count
+              br i1 %done, label %finish, label %store
+            store:
+              %element = getelementptr {{StringType}}, ptr %elements, i64 %index
+              store {{StringType}} %empty, ptr %element
+              %next = add i64 %index, 1
+              br label %check
+            finish:
               ret {{ArrayType}} %array
             }
             """),
@@ -1110,6 +1134,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
             MirFailure.NoResultError => "no_result_error",
             MirFailure.NoOptionValue => "no_option_value",
             MirFailure.UnmatchedValue => "unmatched_value",
+            MirFailure.InvalidFormat => "invalid_format",
             _ => throw new InvalidOperationException($"Unknown failure {reason}."),
         };
         Use(name);

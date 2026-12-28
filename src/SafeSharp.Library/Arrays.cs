@@ -8,11 +8,14 @@ namespace SafeSharp.Library;
 /// </summary>
 internal static class Arrays
 {
+    /// <summary>An array in which strings are empty, and not null as in .NET. Whoever calls it stores something in every element.</summary>
+    public static T[] New<T>(int length) => new T[length];
+
     /// <summary>Merges ever longer sorted parts. Equal elements cannot be told apart, so their order makes no difference.</summary>
     public static void Sort<T>(ref T[] array)
     {
         int size = array.Length;
-        var merged = new T?[size];
+        var merged = new T[size];
         for (long length = 1; length < size; length *= 2)
         {
             for (long start = 0; start < size; start += 2 * length)
@@ -38,7 +41,7 @@ internal static class Arrays
 
             for (int i = 0; i < size; i++)
             {
-                array[i] = merged[i]!;
+                array[i] = merged[i];
             }
         }
     }
@@ -102,8 +105,12 @@ internal static class Arrays
         }
     }
 
-    /// <summary>In one array, where both parts can overlap.</summary>
-    public static void CopyWithin<T>(ref T[] array, int sourceIndex, int destinationIndex, int length)
+    public static void CopyStart<T>(in T[] sourceArray, ref T[] destinationArray, int length) => Copy(in sourceArray, 0, ref destinationArray, 0, length);
+
+    public static void CopyStartWithin<T>(ref T[] array, int length) => CheckCopy(array.Length, 0, array.Length, 0, length);
+
+    /// <summary>In one array, where both parts can overlap. The parameters are those of <see cref="Copy" /> without the first one.</summary>
+    public static void CopyWithin<T>(int sourceIndex, ref T[] array, int destinationIndex, int length)
     {
         CheckCopy(array.Length, sourceIndex, array.Length, destinationIndex, length);
         if (sourceIndex < destinationIndex)

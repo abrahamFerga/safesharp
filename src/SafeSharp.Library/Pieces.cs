@@ -50,7 +50,7 @@ internal static class Pieces
         }
 
         string between = count == 1 ? "" : separator;
-        var pieces = Values.NewTexts(Read(text, between, count, options, ref none, false));
+        var pieces = Arrays.New<string>(Read(text, between, count, options, ref none, false));
         Read(text, between, count, options, ref pieces, true);
         return pieces;
     }
@@ -103,51 +103,53 @@ internal static class Pieces
         return start == end;
     }
 
-    /// <summary>For an array in which every element is a string. C# has only one method for both.</summary>
-    public static string JoinPresent(string? separator, in string[] value)
+    // Joining: C# has one method for strings with and without null, which are different types here. An array and a list have nothing in
+    // common in the subset either. LendingMember chooses.
+
+    public static string JoinPresent(string? separator, in string[] values)
     {
         string between = separator ?? "";
-        long length = value.Length == 0 ? 0 : (long)between.Length * (value.Length - 1);
-        for (int i = 0; i < value.Length; i++)
+        long length = values.Length == 0 ? 0 : (long)between.Length * (values.Length - 1);
+        for (int i = 0; i < values.Length; i++)
         {
-            length += value[i].Length;
+            length += values[i].Length;
         }
 
         var characters = NewCharacters(length);
         int position = 0;
-        for (int i = 0; i < value.Length; i++)
+        for (int i = 0; i < values.Length; i++)
         {
             if (i > 0)
             {
                 Append(ref characters, ref position, between, 0, between.Length);
             }
 
-            Append(ref characters, ref position, value[i], 0, value[i].Length);
+            Append(ref characters, ref position, values[i], 0, values[i].Length);
         }
 
         return new string(characters);
     }
 
-    public static string Join(string? separator, in string?[] value)
+    public static string Join(string? separator, in string?[] values)
     {
         string between = separator ?? "";
-        long length = value.Length == 0 ? 0 : (long)between.Length * (value.Length - 1);
-        for (int i = 0; i < value.Length; i++)
+        long length = values.Length == 0 ? 0 : (long)between.Length * (values.Length - 1);
+        for (int i = 0; i < values.Length; i++)
         {
-            string text = value[i] ?? "";
+            string text = values[i] ?? "";
             length += text.Length;
         }
 
         var characters = NewCharacters(length);
         int position = 0;
-        for (int i = 0; i < value.Length; i++)
+        for (int i = 0; i < values.Length; i++)
         {
             if (i > 0)
             {
                 Append(ref characters, ref position, between, 0, between.Length);
             }
 
-            string text = value[i] ?? "";
+            string text = values[i] ?? "";
             Append(ref characters, ref position, text, 0, text.Length);
         }
 
@@ -203,4 +205,28 @@ internal static class Pieces
 
         return new string(characters);
     }
+
+    public static string JoinCharPresent(char separator, in string[] values) => JoinPresent(separator.ToString(), in values);
+
+    public static string ConcatPresent(in string[] values) => JoinPresent("", in values);
+
+    public static string JoinChar(char separator, in string?[] values) => Join(separator.ToString(), in values);
+
+    public static string Concat(in string?[] values) => Join("", in values);
+
+    public static string JoinCharPresentList(char separator, in List<string> values) => JoinPresentList(separator.ToString(), in values);
+
+    public static string ConcatPresentList(in List<string> values) => JoinPresentList("", in values);
+
+    public static string JoinCharList(char separator, in List<string?> values) => JoinList(separator.ToString(), in values);
+
+    public static string ConcatList(in List<string?> values) => JoinList("", in values);
+
+    /// <param name="width">The least number of characters. If it is negative, the text is at the left.</param>
+    public static string Align(string text, int width) => width < 0 ? String.PadRight(text, -width) : String.PadLeft(text, width);
+
+    public static bool IsWhiteSpace(string text) => IsEmpty(text, 0, text.Length, true);
+
+    /// <summary>The order in which .NET sorts strings without a culture.</summary>
+    public static int Order(string? left, string? right) => String.Compare(left, right);
 }

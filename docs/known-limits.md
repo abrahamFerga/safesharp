@@ -22,7 +22,7 @@ A variable or a second method helps in most cases.
 - **`var x = o.Part;`** would take the object out of `o`, so it is an error (SS210). Use `o.Part` in place, or pass a field with `in o.Part`; C# itself does not allow `in` for a property `{ get; }`.
 
 ## Library
-- Keys, and elements of a `HashSet`, are integers, `bool`, `char`, strings, enums and structs of these. `Sort` needs integers, `bool`, `char` or enums. `Contains`, `IndexOf`, `Remove(item)`, `ToArray`, `TryPeek` and `TryGetValue` need values or strings, and `ToArray` not `string` but `string?`. [library.md](library.md) lists every member.
+- Keys, and elements of a `HashSet`, are integers, `bool`, `char`, strings, enums and structs of these. `Sort`, also of an array, needs integers, `bool`, `char`, enums or strings, and has no overload with a comparison. `Contains`, `IndexOf`, `Remove(item)`, `ToArray`, `TryPeek` and `TryGetValue` need values or strings. [library.md](library.md) lists every member.
 - No member takes an object out of a `List<T>` at an index, because .NET has none. `Stack`, `Queue` and `Dictionary` give objects out.
 - Changing a collection inside its own loop is always rejected; .NET throws only for some changes.
 - Each `Console.Write` is one system call, as on .NET. A program that writes much should build its text first.

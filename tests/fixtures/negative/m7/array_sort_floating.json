@@ -1,0 +1,10 @@
+{
+  "id": "array_sort_floating",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "they must be integers, bools, chars, enums or strings",
+  "expectedReason": "two equal numbers can look different"
+}

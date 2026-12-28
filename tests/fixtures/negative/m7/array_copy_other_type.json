@@ -1,0 +1,10 @@
+{
+  "id": "array_copy_other_type",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "they must have the same type",
+  "expectedReason": ".NET converts each element"
+}

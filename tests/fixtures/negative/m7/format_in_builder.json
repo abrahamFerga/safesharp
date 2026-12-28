@@ -1,0 +1,10 @@
+{
+  "id": "format_in_builder",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "the format '0.0'",
+  "expectedReason": "custom formats are a language of their own"
+}

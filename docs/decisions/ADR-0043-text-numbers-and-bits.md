@@ -29,8 +29,8 @@ By the measurement, that is `StartsWith`, `EndsWith`, `IndexOf`, `LastIndexOf`, 
 `Array.Sort(a)`, `string.Join(",", a)` and similar calls do not keep the array, so the compiler lends it, exclusively if the method changes it. An ordinary parameter by value would take it. This is a closed table of members, and extends the exception for `new string(array)` of ADR-0027. The loan starts at the call, after all arguments, so `Array.Fill(a, a[0])` works.
 
 - `Array`: `Sort`, `Reverse`, `Fill`, `IndexOf`, `LastIndexOf`, `Copy`, `Clear`, only for values and strings; an object would have to be copied. `Copy` within one array works if both arguments name the same variable or field. If it is the same array by another way, that is an error of borrowing.
-- `string.Join` with a `string` or `char` between and `string.Concat`, for `string[]`, `string?[]`, and (not with a `char`) `List<string>` and `List<string?>`. Other sequences are not supported.
-- Strings can be sorted now, also with `List<string>.Sort()`: equal ones cannot be told apart. `float` and `double` cannot, because `-0.0` and `0.0` are equal and .NET does not say in which order they end up.
+- `string.Join` with a `string` or `char` between and `string.Concat`, for `string[]`, `string?[]`, `List<string>` and `List<string?>`. Other sequences are not supported.
+- Strings can be sorted now, also with `List<string>.Sort()`, and `ToArray()` gives a `string[]`: equal ones cannot be told apart. `float` and `double` cannot, because `-0.0` and `0.0` are equal and .NET does not say in which order they end up.
 
 ### 5. An array of empty strings
 `Split` returns a `string[]` whose length is only known at run time, and `string[]` never has `null`. The MIR instruction `AllocateArray` now accepts the element type `String`; every element is then the empty string. No new instruction is needed, no analysis changes, and nothing has to be trusted. Only the library can create such an array. In the source, `new string[n]` stays SS212, because C# puts `null` there.
@@ -64,7 +64,7 @@ A new failure, `invalid format`, stands for `FormatException`. `OverflowExceptio
 
 ## Test coverage
 - `LibraryTextTests`: the C# code of the library, compiled as it is, against .NET: all characters, all code points, random strings, all start positions, options and comparisons, integers at their limits.
-- Differential fixtures `text_*`, `char_*`, `integer_*`, `bits`, `array_*` compare native programs without and with optimization with .NET. Failing and negative fixtures for each kind of error.
+- Differential fixtures `text_*`, `integer_*`, `bits`, `array_*` compare native programs without and with optimization with .NET. Failing and negative fixtures for each kind of error.
 - `MiddleEndTests` compares the port with the compiler for all of them.
 
 ## Open questions
