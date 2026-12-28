@@ -12,6 +12,9 @@ internal enum PlatformMethod
 
     /// <summary><c>ToString()</c> of a string, number, char or bool. The members of strings are those of ADR-0027.</summary>
     ToText,
+
+    /// <summary><c>ToString(format)</c> of a floating-point number, see <see cref="FloatFormats"/>.</summary>
+    ToFormattedText,
     AreTextsEqual,
     Concat,
     Substring,
@@ -82,6 +85,7 @@ internal static class PlatformMethods
             ("System.Console", "System.Console", "Read") when method.Parameters is [] => PlatformMethod.Read,
             ("System.Runtime", "System.Math", "Sqrt") when method.Parameters is [_] => PlatformMethod.SquareRoot,
             ("System.Runtime", _, "ToString") when method.Parameters is [] && CanBeText(method.ContainingType) => PlatformMethod.ToText,
+            ("System.Runtime", _, "ToString") when FloatFormats.IsFormatting(method) => PlatformMethod.ToFormattedText,
             ("System.Runtime", "string", _) => FindOfString(method),
             _ => null,
         };
@@ -119,10 +123,10 @@ internal static class PlatformMethods
         && property.ContainingType.ToDisplayString() == "System.Environment";
 
     /// <summary>
-    /// The types whose text is the same in every culture, except for the minus sign (ADR-0011). The library declares none.
+    /// The types with a text. That of a number can depend on the culture in .NET; the reference is the invariant one (ADR-0031).
     /// </summary>
     public static bool CanBeText(ITypeSymbol? type) =>
-        SubsetTypes.IsInteger(type) || SubsetTypes.IsString(type) || type?.SpecialType == SpecialType.System_Boolean;
+        SubsetTypes.IsNumeric(type) || SubsetTypes.IsString(type) || type?.SpecialType == SpecialType.System_Boolean;
 
     /// <summary>
     /// Whether the result of a method of .NET depends on the culture of the machine, although its name and parameters do not say
@@ -138,5 +142,6 @@ internal static class PlatformMethods
 
     private static bool IsWritable(ITypeSymbol type) => type.SpecialType is
         SpecialType.System_Boolean or SpecialType.System_Char or SpecialType.System_String or SpecialType.System_Int32
-        or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64;
+        or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64
+        or SpecialType.System_Single or SpecialType.System_Double;
 }

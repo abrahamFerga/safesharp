@@ -1,0 +1,10 @@
+{
+  "id": "float_alignment",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "alignment or format in an interpolated string",
+  "expectedReason": "alignment is not supported"
+}

@@ -626,7 +626,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return null;
 
             case IInterpolationOperation interpolation:
-                return interpolation is { Alignment: null, FormatString: null } && IsText(interpolation.Expression)
+                return interpolation is { Alignment: null } && (interpolation.FormatString is null || SubsetTypes.IsFloating(interpolation.Expression.Type)) && IsText(interpolation.Expression)
                     ? null
                     : $"a value of type '{interpolation.Expression.Type?.ToDisplayString()}' in an interpolated string{UseOfFields(interpolation.Expression.Type)}";
 
@@ -885,6 +885,12 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
+        if (FloatFormats.IsFormatting(method))
+        {
+            string? format = invocation.Arguments[0].Value.ConstantValue.Value as string;
+            return FloatFormats.DigitsOf(format) is null ? FloatFormats.Reject(method.ContainingType, format) : null;
+        }
+
         bool isOfInterface = SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol;
         bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
             && method.MethodKind == MethodKind.Ordinary

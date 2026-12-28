@@ -149,6 +149,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.InterpolatedStringExpression,
         SyntaxKind.InterpolatedStringText,
         SyntaxKind.Interpolation,
+        SyntaxKind.InterpolationFormatClause,
         SyntaxKind.AddExpression,
         SyntaxKind.SubtractExpression,
         SyntaxKind.MultiplyExpression,
@@ -812,6 +813,18 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitInterpolation(InterpolationSyntax interpolation)
     {
+        if (interpolation is { AlignmentClause: null, FormatClause: { FormatStringToken.ValueText: var text } clause }
+            && model.GetTypeInfo(interpolation.Expression).Type is { } type && SubsetTypes.IsFloating(type))
+        {
+            if (FloatFormats.DigitsOf(text) is null)
+            {
+                Unsupported(FloatFormats.Reject(type, text), clause.GetLocation());
+                return false;
+            }
+
+            return true;
+        }
+
         if (((SyntaxNode?)interpolation.AlignmentClause ?? interpolation.FormatClause) is { } format)
         {
             Unsupported("alignment or format in an interpolated string", format.GetLocation());
