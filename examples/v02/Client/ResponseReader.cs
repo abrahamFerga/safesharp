@@ -4,7 +4,8 @@ using SafeSharp;
 namespace Client;
 
 // Reads the answers of one connection. An answer can come in any number of parts, and a part can have the start of the next
-// answer. Every answer needs Content-Length: there are no chunks and no answers that last until the connection ends.
+// answer. Every answer needs Content-Length: there are no chunks and no answers that last until the connection ends. An answer
+// whose length could be understood in two ways is wrong, because the next one would start in the middle of something.
 internal sealed class ResponseReader
 {
     private const int MaxHead = 8 * 1024;
@@ -32,15 +33,26 @@ internal sealed class ResponseReader
         }
 
         // "HTTP/1.1 200 OK", and then a line for each header.
-        int status = Matches(0, "http/1.1 ") ? ParseNumber(9, 3) : -1;
+        int status = Matches(0, "http/1.1 ") && _buffer[12] is (byte)' ' or (byte)'\r' ? ParseNumber(9, 12) : -1;
         int length = -1;
         int line = FindLineEnd(0) + 2;
         while (line < bodyStart - 2)
         {
             int end = FindLineEnd(line);
-            if (Matches(line, "content-length: "))
+            if (Matches(line, "transfer-encoding:"))
             {
-                length = ParseNumber(line + 16, end - line - 16);
+                return null;
+            }
+
+            if (Matches(line, "content-length:"))
+            {
+                int given = ParseLength(line + 15, end);
+                if (given < 0 || (length >= 0 && length != given))
+                {
+                    return null;
+                }
+
+                length = given;
             }
 
             line = end + 2;
@@ -142,16 +154,34 @@ internal sealed class ResponseReader
         return true;
     }
 
-    // -1 if this is no number from 0 to 99,999,999.
-    private int ParseNumber(int start, int count)
+    // The number of a header, with any white space around it.
+    private int ParseLength(int start, int end)
     {
-        if (count < 1 || count > 8)
+        int first = start;
+        int last = end;
+        while (first < last && _buffer[first] is (byte)' ' or (byte)'\t')
+        {
+            first++;
+        }
+
+        while (last > first && _buffer[last - 1] is (byte)' ' or (byte)'\t')
+        {
+            last--;
+        }
+
+        return ParseNumber(first, last);
+    }
+
+    // -1 if this is no number from 0 to 99,999,999.
+    private int ParseNumber(int start, int end)
+    {
+        if (end <= start || end - start > 8)
         {
             return -1;
         }
 
         int number = 0;
-        for (int i = start; i < start + count; i++)
+        for (int i = start; i < end; i++)
         {
             if (_buffer[i] is < (byte)'0' or > (byte)'9')
             {

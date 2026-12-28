@@ -2,7 +2,8 @@ namespace SafeSharp.IntegrationTests;
 
 /// <summary>
 /// The functions of Windows that a program with sockets and threads declares, in C for Linux. It ends the program with 99 if the runtime
-/// passes something that Windows would not take, and writes to the standard error if a socket is still open at the end.
+/// passes something that Windows would not take, and writes to the standard error if a socket is still open at the end. One call of
+/// connecting can fail: <c>FAKE_SOCKETS</c> has its name and the error.
 /// </summary>
 internal static class FakeWinsock
 {
@@ -49,8 +50,19 @@ internal static class FakeWinsock
             return -1;
         }
 
+        /* Whether FAKE_SOCKETS is "name=code", and the code. */
+        static int scripted(const char *name, int *code)
+        {
+            const char *script = getenv("FAKE_SOCKETS");
+            size_t length = strlen(name);
+            if (script == NULL || strncmp(script, name, length) != 0 || script[length] != '=') return 0;
+            *code = atoi(script + length + 1);
+            return 1;
+        }
+        static int fails(const char *name) { return scripted(name, &last_error); }
+
         int f_start(short version, void *information) __asm__("WSAStartup");
-        int f_start(short version, void *information) { REQUIRE(version == 0x0202 && information != NULL); memset(information, 0x55, 408); is_started = 1; return 0; }
+        int f_start(short version, void *information) { REQUIRE(version == 0x0202 && information != NULL); memset(information, 0x55, 408); if (fails("start")) return last_error; is_started = 1; return 0; }
 
         int f_error(void) __asm__("WSAGetLastError");
         int f_error(void) { return last_error; }
@@ -59,6 +71,7 @@ internal static class FakeWinsock
         SOCKET_ f_socket(int family, int type, int protocol, void *information, int group, int flags)
         {
             REQUIRE(is_started && family == 2 && type == 1 && protocol == 6 && information == NULL && group == 0 && flags == 0x81);
+            if (fails("socket")) return -1;
             long descriptor = syscall(SYS_socket, 2, 1 | O_CLOEXEC, 6);
             if (descriptor < 0) return fail(10022);
             open_sockets++;
@@ -75,6 +88,9 @@ internal static class FakeWinsock
             int number;
             REQUIRE(size == 4);
             memcpy(&number, value, 4);
+            char name[40];
+            snprintf(name, sizeof name, "option%d.%d", level, option);
+            if (fails(name)) return -1;
             if (level == 6 && option == 1 && number == 1) return syscall(SYS_setsockopt, descriptor_of(socket), 6, 1, &number, 4) == 0 ? 0 : fail(10022);
             REQUIRE(level == 0xFFFF && (option == 0x1005 || option == 0x1006) && number > 0);
             struct timeval limit = { number / 1000, number % 1000 * 1000 };
@@ -85,6 +101,8 @@ internal static class FakeWinsock
         int f_get(SOCKET_ socket, int level, int option, int *value, int *size)
         {
             REQUIRE(level == 0xFFFF && option == 0x1007 && *size == 4);
+            if (fails("getsockopt")) return -1;
+            if (scripted("pending", value)) return 0;
             int descriptor = descriptor_of(socket);
             int error = pending[descriptor];
             pending[descriptor] = 0;
@@ -99,6 +117,7 @@ internal static class FakeWinsock
         int f_mode(SOCKET_ socket, int command, int *value)
         {
             REQUIRE(command == (int)0x8004667E && (*value == 0 || *value == 1));
+            if (fails(*value ? "nonblocking" : "blocking")) return -1;
             return fcntl(descriptor_of(socket), F_SETFL, *value ? O_NONBLOCK : 0) == 0 ? 0 : fail(10022);
         }
 
@@ -139,6 +158,15 @@ internal static class FakeWinsock
         {
             int descriptor = descriptor_of(socket);
             REQUIRE(size == 16 && (fcntl(descriptor, F_GETFL) & O_NONBLOCK) != 0);
+            int code;
+            if (scripted("connect", &code))
+            {
+                last_error = code;
+                if (code != 0) return -1;
+                REQUIRE(fcntl(descriptor, F_SETFL, 0) == 0 && syscall(SYS_connect, descriptor, address, 16) == 0 && fcntl(descriptor, F_SETFL, O_NONBLOCK) == 0);
+                return 0;
+            }
+
             if (syscall(SYS_connect, descriptor, address, 16) != 0 && errno != EINPROGRESS) pending[descriptor] = errno;
             last_error = 10035;
             return -1;
@@ -154,8 +182,11 @@ internal static class FakeWinsock
             REQUIRE(limit->seconds >= 0 && limit->microseconds >= 0 && limit->microseconds < 1000000);
             int descriptor = descriptor_of(writable->sockets[0]);
             struct pollfd real = { descriptor, POLLOUT, 0 };
-            int result = pending[descriptor] != 0 ? 1 : poll(&real, 1, limit->seconds * 1000 + limit->microseconds / 1000);
-            int failed = pending[descriptor] != 0 || (real.revents & (POLLERR | POLLHUP)) != 0;
+            if (fails("select")) return -1;
+            int code;
+            int is_scripted = scripted("pending", &code);
+            int result = is_scripted || pending[descriptor] != 0 ? 1 : poll(&real, 1, limit->seconds * 1000 + limit->microseconds / 1000);
+            int failed = is_scripted || pending[descriptor] != 0 || (real.revents & (POLLERR | POLLHUP)) != 0;
             writable->count = result > 0 && !failed;
             unusual->count = result > 0 && failed;
             return result < 0 ? fail(10022) : result;

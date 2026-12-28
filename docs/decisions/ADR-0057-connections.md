@@ -22,7 +22,7 @@ public sealed class Listener : IDisposable
 - Both ends of a connection have the same type and the same rules: only `using` closes it, and there is no other `Dispose`. Nothing about ownership is new.
 - The `Socket` and `TcpClient` of .NET stay out, for the reasons of ADR-0037: they report errors as exceptions, `TcpClient.Connect` has no time limit, and a silent peer holds up a program for ever. SS206 for a member of `System.Net` names the types to use instead.
 - `timeout` limits the call of `Open`, and then each `Read` and `Write`, as for the connections of a listener.
-- `FinishWriting` is `shutdown(Shutdown::Write)` of Rust. Without it, a client cannot say "that was all" and still read the answer. The other two forms of `shutdown` add nothing to `using`. It is also `true` if the connection has already ended, because then nothing more comes either. .NET for Linux ignores `ENOTCONN` there (measured), so the library does the same; the next `Write` gives `Disconnected`.
+- `FinishWriting` is `shutdown(Shutdown::Write)` of Rust. Without it, a client cannot say "that was all" and still read the answer. The other two forms of `shutdown` add nothing to `using`. On Linux, it is also `true` if the connection has already ended: .NET ignores `ENOTCONN` there (measured), so the library does the same, and the next `Write` gives `Disconnected`. What Windows reports then has not been measured. Both targets take `WSAENOTCONN` for success there, any other error is reported, and a test compares them.
 - The port of `Connection.Open` is from 1 to 65535. Another one, or a `timeout` below 1, ends the program (`argument out of range`), before anything looks at the address.
 - Listening for other computers needs an address in the source: `"0.0.0.0"`, or one of this computer. The form without an address stays local, so nothing becomes reachable by accident.
 
@@ -44,6 +44,7 @@ Four values are new, at the end of `IoError`, so the numbers of the others stay:
 | `IoError` | .NET (`SocketError`) | Linux | Windows |
 | --- | --- | --- | --- |
 | `Refused` | `ConnectionRefused` | `ECONNREFUSED` | 10061 |
+| `AccessDenied` (as before) | `AccessDenied` | also `EPERM`, from a firewall | |
 | `Unreachable` | `NetworkDown`, `NetworkUnreachable`, `HostDown`, `HostUnreachable` | `ENETDOWN`, `ENETUNREACH`, `EHOSTDOWN`, `EHOSTUNREACH` | 10050, 10051, 10064, 10065 |
 | `InvalidAddress` | | not from the system | not from the system |
 | `AddressNotAvailable` | `AddressNotAvailable` | `EADDRNOTAVAIL` | 10049 |
@@ -72,7 +73,7 @@ Four values are new, at the end of `IoError`, so the numbers of the others stay:
 
 ## Test coverage
 - `connect_both_sides`: a server and its client on two threads of one program; echo in small parts, 3 MB in each direction, the end of one direction, a silent and a closed peer, 300 short connections. `connect_addresses`: 26 texts that are no address, a used port, and a port where nobody listens.
-- `ConnectTests`: the client of `examples/v02` against its server, as two programs; the time limit against a full queue, and a refused port; 400 connections and 400 refusals with at most 16 open files.
+- `ConnectTests`: every error that Linux documents for `connect` and `shutdown`, as .NET understands it; too many open files; the longest time limit; the client of `examples/v02` against its server, as two programs; the time limit against a full queue, and a refused port; 400 connections and 400 refusals with at most 16 open files.
 - Not automatic, because tests stay on loopback: `0.0.0.0`, `AddressNotAvailable` and `Unreachable` were compared with .NET once, in a network namespace without a way out. So was a program that is stopped and continued while it connects, natively only.
-- The runtime of Windows runs the fixtures, the limits and the many connections on Linux, with a fake of its sockets that ends the program if an argument is wrong. The real one runs only in CI, through the fixtures and the client.
+- The runtime of Windows runs the fixtures, the limits and the many connections on Linux, with a fake of its sockets that ends the program if an argument is wrong, and lets each call fail while connecting. The real one runs only in CI, through the fixtures and the client.
 - Rejected: a second owner, `Dispose`, no `using`, no test for `null`, a field, threads that share a connection, `TcpClient` and `Dns`.

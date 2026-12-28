@@ -38,9 +38,10 @@ public sealed class Listener : IDisposable
             return null;
         }
 
-        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        Socket? socket = null;
         try
         {
+            socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp); // Fails if too many files are open.
             socket.Blocking = false; // Another thread can take a connection between Poll and Accept.
             socket.Bind(new IPEndPoint(new IPAddress((uint)number), port));
             socket.Listen();
@@ -49,7 +50,7 @@ public sealed class Listener : IDisposable
         }
         catch (SocketException exception)
         {
-            socket.Dispose();
+            socket?.Dispose();
             error = SocketErrors.From(exception);
             return null;
         }
@@ -63,7 +64,7 @@ public sealed class Listener : IDisposable
             Socket? socket = null;
             while (socket is null)
             {
-                if (!_socket.Poll(TimeSpan.FromMilliseconds(_timeout), SelectMode.SelectRead))
+                if (!WaitForClient())
                 {
                     error = IoError.TimedOut;
                     return null;
@@ -93,6 +94,24 @@ public sealed class Listener : IDisposable
     }
 
     public void Dispose() => _socket.Dispose();
+
+    /// <summary>Poll takes at most as many microseconds as an int has, which is less than the longest time limit.</summary>
+    private bool WaitForClient()
+    {
+        const int Longest = 2_000_000;
+        int rest = _timeout;
+        while (rest > Longest)
+        {
+            if (_socket.Poll(TimeSpan.FromMilliseconds(Longest), SelectMode.SelectRead))
+            {
+                return true;
+            }
+
+            rest -= Longest;
+        }
+
+        return _socket.Poll(TimeSpan.FromMilliseconds(rest), SelectMode.SelectRead);
+    }
 }
 
 /// <summary>A connection with another program.</summary>
@@ -117,9 +136,10 @@ public sealed class Connection : IDisposable
             return null;
         }
 
-        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        Socket? socket = null;
         try
         {
+            socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp); // Fails if too many files are open.
             // Only the asynchronous Connect can be given up.
             using (var limit = new CancellationTokenSource(timeout))
             {
@@ -141,7 +161,7 @@ public sealed class Connection : IDisposable
             error = IoError.TimedOut;
         }
 
-        socket.Dispose();
+        socket?.Dispose();
         return null;
     }
 
@@ -181,7 +201,7 @@ public sealed class Connection : IDisposable
     }
 
     /// <summary>Tells the other side that nothing more comes: its next <see cref="Read"/> after all bytes gives 0. This side can still read.</summary>
-    /// <returns>Also true if the connection has already ended.</returns>
+    /// <returns>On Linux, also true if the connection has already ended.</returns>
     public bool FinishWriting(out IoError error)
     {
         try

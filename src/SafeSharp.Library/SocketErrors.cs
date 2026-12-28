@@ -37,6 +37,7 @@ internal static class SocketErrors
 
         switch (code)
         {
+            case 1: // EPERM: a firewall on this computer
             case 13: // EACCES
                 return IoError.AccessDenied;
             case 98: // EADDRINUSE
