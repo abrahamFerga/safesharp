@@ -1,0 +1,10 @@
+{
+  "id": "throw_in_an_arm",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "System.ArgumentOutOfRangeException: too late (Parameter 'day')",
+  "expectedOutput": "",
+  "expectedReason": "an arm that gives no value"
+}

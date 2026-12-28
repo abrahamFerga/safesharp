@@ -9,7 +9,7 @@ namespace SafeSharp.IntegrationTests;
 public class CliTests
 {
     private const string Valid = "static class Program { static int Main() { return 42; } }";
-    private const string Rejected = "static class Program { static int Main() { throw null!; } }";
+    private const string Rejected = "static class Program { static int Main() { try { return 1; } finally { } } }";
 
     [Fact]
     public void Prints_version_and_help()
@@ -132,7 +132,7 @@ public class CliTests
         var result = SafeSharpCli.RunIn(directory.Root, command, "p.cs", "-o", "-");
 
         Assert.Equal((1, ""), (result.ExitCode, result.StandardOutput));
-        Assert.Equal("p.cs(1,44): error SS100: not supported: C# syntax 'ThrowStatement'", result.StandardError.Trim());
+        Assert.Equal("p.cs(1,44): error SS100: not supported: C# syntax 'TryStatement'", result.StandardError.Trim());
         Assert.Single(Directory.GetFileSystemEntries(directory.Root));
     }
 
@@ -312,7 +312,7 @@ public class CliTests
         var result = SafeSharpCli.Run(command, source, "-o", output);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Equal($"{source}(1,44): error SS100: not supported: C# syntax 'ThrowStatement'", result.StandardError.Trim());
+        Assert.Equal($"{source}(1,44): error SS100: not supported: C# syntax 'TryStatement'", result.StandardError.Trim());
         Assert.Equal("previous", File.ReadAllText(output));
         Assert.Equal(2, Directory.GetFileSystemEntries(directory.Root).Length);
     }
@@ -468,6 +468,75 @@ public class CliTests
         var inside = SafeSharpCli.Run(e => e.Remove(NativeToolchain.LlvmVariable), "build", source, "-o", output);
         Assert.True(inside.Succeeded, inside.AllOutput);
         Assert.Equal(42, NativeProgram.Execute(output).ExitCode);
+    }
+
+    private const string Set = "<InvariantGlobalization>true</InvariantGlobalization>";
+
+    /// <summary>ADR-0043: native programs always have the invariant culture. An ordinary project has that of the machine.</summary>
+    [Theory]
+    [InlineData(true, "a/p.csproj", "")]
+    [InlineData(false, "a/p.csproj", Set)]
+    [InlineData(false, "a/p.csproj", "<invariantglobalization> True </invariantglobalization>")]
+    [InlineData(false, "a/p.csproj", "<InvariantGlobalization>$(Other)</InvariantGlobalization>")]
+    [InlineData(true, "a/p.csproj", "<InvariantGlobalization>false</InvariantGlobalization>")]
+    [InlineData(true, "a/p.csproj", "<!-- " + Set + " -->")]
+    [InlineData(true, "a/p.csproj", Set + "<InvariantGlobalization>false</InvariantGlobalization>")]
+    [InlineData(true, "a/b/p.csproj", "", "a/p.csproj", Set)] // The nearest one.
+    [InlineData(false, "a/b/p.csproj", Set, "a/p.csproj", "")]
+    [InlineData(false, "a/b/p.csproj", "", "a/b/q.csproj", Set)] // Nobody knows which one is meant.
+    [InlineData(false, "a/p.csproj", "", "Directory.Build.props", Set)]
+    [InlineData(false, "a/b/p.csproj", "", "a/b/Directory.Build.props", Set)]
+    [InlineData(true, "a/p.csproj", "<InvariantGlobalization>false</InvariantGlobalization>", "Directory.Build.props", Set)]
+    [InlineData(true, "a/p.csproj", "", "a/Directory.Build.props", "", "Directory.Build.props", Set)] // MSBuild takes only the nearest one.
+    [InlineData(false, "a/p.csproj", "", "a/Directory.Build.props", "</PropertyGroup><Import Project='x' /><PropertyGroup>", "Directory.Build.props", Set)]
+    [InlineData(false, "Directory.Build.props", "")] // No project.
+    [InlineData(false, "a/p.csproj", "<")] // No XML.
+    [InlineData(true, "a/p.csproj", "<PropertyGroup xmlns='http://schemas.microsoft.com/developer/msbuild/2003'></PropertyGroup>")]
+    public void Warns_if_the_project_has_the_culture_of_the_machine(bool warns, params string[] files)
+    {
+        using var directory = new TempDirectory();
+        Directory.CreateDirectory(directory.PathOf(Path.Combine("a", "b", "c")));
+        for (int i = 0; i < files.Length; i += 2)
+        {
+            directory.Write(files[i], $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup>{files[i + 1]}</PropertyGroup></Project>");
+        }
+
+        string source = directory.Write("a/b/c/p.cs", """
+            using System;
+            static class Program
+            {
+                static void Main()
+                {
+                    Console.WriteLine("a".CompareTo("B"));
+                    Console.WriteLine("a".ToUpper());
+                }
+            }
+            """);
+
+        var result = SafeSharpCli.Run("check", source);
+
+        Assert.Equal(0, result.ExitCode);
+        if (warns)
+        {
+            string line = Assert.Single(result.StandardError.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+            Assert.StartsWith($"{source}(6,27): warning SS104: on .NET, 'string.CompareTo(string?)' depends on the culture of the machine", line);
+            Assert.Contains($"add '{Set}' to a 'PropertyGroup' of 'p.csproj'", line);
+        }
+        else
+        {
+            Assert.Equal("", result.AllOutput);
+        }
+    }
+
+    [Fact]
+    public void Warns_about_the_culture_only_where_it_is_used()
+    {
+        using var directory = new TempDirectory();
+        directory.Write("p.csproj", "<Project />");
+        Assert.Equal((0, ""), Check("using System; static class Program { static void Main() { Console.WriteLine(1 + \"a\".Trim()); } }"));
+        Assert.Equal((1, false), Check("using System; static class Program { static void Main() { Console.WriteLine(\"a\".ToUpper()); throw null!; } }") is var (code, text) ? (code, text.Contains("SS104")) : default);
+
+        (int, string) Check(string text) => SafeSharpCli.Run("check", directory.Write("p.cs", text)) is var result ? (result.ExitCode, result.AllOutput) : default;
     }
 
     [Fact]

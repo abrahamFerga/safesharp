@@ -1,0 +1,10 @@
+{
+  "id": "float_parse_text",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.FormatException",
+  "nativeFailure": "invalid format",
+  "expectedOutput": "1.5\r\n",
+  "expectedReason": "double.Parse of a text that is no number"
+}

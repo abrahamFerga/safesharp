@@ -454,7 +454,7 @@ public class OwnerTypeArgumentTests
             var type = Prepare($"{structs} struct Two{levels} {{ }} static class Program {{ static void Main() {{ }} }}").Compilation.GetTypeByMetadataName("Two0");
             long before = GC.GetAllocatedBytesForCurrentThread();
 
-            Assert.True(SubsetTypes.CanBeKey(type) && SubsetTypes.CanBeCompared(type));
+            Assert.True(Comparisons.CanBeKey(type) && Comparisons.CanBeCompared(type));
 
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
@@ -528,7 +528,7 @@ public class OwnerTypeArgumentTests
             var error = Assert.Single(Errors(Compile($"System.Collections.Generic.HashSet<{key}>? s = null; return 0;", types: types)));
 
             Assert.Equal(DiagnosticCodes.UnsupportedFeature, error.Code);
-            Assert.Contains("the keys must be integers", error.Message, StringComparison.Ordinal);
+            Assert.Contains("a key must be an integer", error.Message, StringComparison.Ordinal);
         }
     }
 

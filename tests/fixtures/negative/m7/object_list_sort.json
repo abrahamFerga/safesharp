@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 21,
-  "diagnosticConstruct": "'System.Collections.Generic.List<Item>.Sort()' for objects of class 'Item'; they have no order; give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'",
+  "diagnosticConstruct": "'System.Collections.Generic.List<Item>.Sort()' for objects of class 'Item'; they have no order; implement 'IComparable<T>', or give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'",
   "expectedReason": "the member only works for values"
 }

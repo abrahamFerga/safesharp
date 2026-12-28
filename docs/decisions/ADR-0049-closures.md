@@ -36,7 +36,7 @@ As an argument, a lambda or delegate variable starts its loan after the other ar
 
 The code of a lambda is checked even if nothing calls it.
 
-**Limits (SS103).** Only growth is limited closely. A source has a finite number of lambdas, so copies without end need a lambda that uses a delegate made by the same lambda, as in `Grow(() => f() + 1, n - 1)`. More than 1,000 copies for such lambdas are an error at that call. Separate lambdas count for nothing here: a program can sort in 1,000 places. Methods that pass several delegates on in every order could still need very many copies, so there are at most 20,000 in total. MEASURE
+**Limits (SS103).** Only growth is limited closely. A source has a finite number of lambdas, so copies without end need a lambda that uses a delegate made by the same lambda, as in `Grow(() => f() + 1, n - 1)`. More than 1,000 copies for such lambdas are an error at that call. Separate lambdas count for nothing here: a program can sort in 1,000 places. Methods that pass several delegates on in every order could still need very many copies, so there are at most 20,000 in total. Measured on a shared 4-core Linux machine, with everything else running: a program that sorts a list of objects with 150, 1,000 and 2,500 different lambdas (about seven copies each) takes 12, 28 and 58 seconds to build with `--opt 0` and 14, 70 and 196 seconds with `--opt 3`, and up to 2 GB of memory. The time grows with the number of copies, so the total limit only stops what would take many minutes.
 
 ### 4. A method with a delegate parameter is checked once, on its own
 As generic code (ADR-0021), it has an instance that is only checked, in which the delegate is unknown: a call of a method without code, with one exclusive reference. So the verdict about a method does not depend on its callers. It follows that a method cannot pass one delegate parameter twice in the same call (SS202), as with `FnMut` in Rust.
@@ -51,7 +51,7 @@ The result of a delegate always belongs to the caller. A lambda or method that l
 ### 6. The library
 `List<T>` gets `Sort(Comparison<T>)`, `Exists`, `TrueForAll`, `Find`, `FindIndex`, `FindLastIndex`, `RemoveAll` and `ForEach`. All but `ForEach` work for objects too, and `Find` lends the object that it finds.
 
-`Sort` is not stable in .NET, so the order of equal elements is visible. The library does the same steps as .NET 11: insertion sort for up to 16 elements, otherwise partitions around a median of three, and heap sort below a depth of 2 (log2 n + 1). Checked with a program on .NET: the same order and the same number of comparisons for 1,920 lists of up to 5,000 elements with random, equal, sorted and reversed keys, and for a comparison that chooses its answers to be as slow as possible.
+`Sort` is not stable in .NET, so the order of equal elements is visible. `Sort()` has the same steps for types with an order of their own ([ADR-0052](ADR-0052-own-comparisons.md)). The members of a program's type that only borrow their argument without saying so, such as `Equals(T)`, are no delegates by name; a lambda calls them. The library does the same steps as .NET 11: insertion sort for up to 16 elements, otherwise partitions around a median of three, and heap sort below a depth of 2 (log2 n + 1). Checked with a program on .NET: the same order and the same number of comparisons for 1,920 lists of up to 5,000 elements with random, equal, sorted and reversed keys, and for a comparison that chooses its answers to be as slow as possible.
 
 If a comparison contradicts itself, .NET either gives some order or throws `ArgumentException` when it runs past the end of a part. The library checks every such step, and ends the program there. It only swaps elements, so none gets lost or is there twice.
 
@@ -62,4 +62,4 @@ If a comparison contradicts itself, .NET either gives some order or throws `Argu
 - **Lending the arguments of every delegate:** then `x => list.Add(x)` could not work.
 
 ## Not in this package
-Delegates that own what they capture (`Box<dyn Fn>`, `move`), which could be in fields and results. They need another representation. `Array.Sort(array, comparison)`: its parameter would take the array, so a library method first needs a way to borrow what .NET declares by value.
+Delegates that own what they capture (`Box<dyn Fn>`, `move`), which could be in fields and results. They need another representation. `Array.Sort(array, comparison)`; [ADR-0043](ADR-0043-text-numbers-and-bits.md) has a way to borrow the array that could serve it.

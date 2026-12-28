@@ -18,6 +18,11 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
             foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
             {
                 bool isConstructor = method.MethodKind == MethodKind.Constructor;
+                if (Comparisons.IsUnusedEquals(method))
+                {
+                    continue; // Nothing calls it.
+                }
+
                 if (!method.IsImplicitlyDeclared)
                 {
                     if (type.TypeKind == TypeKind.Interface)

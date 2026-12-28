@@ -1,0 +1,10 @@
+{
+  "id": "dyn_cast_to_class",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 32,
+  "diagnosticConstruct": "conversion from 'IShape' to 'Square'; use a pattern, such as 'if (value is Square found)'",
+  "expectedReason": "a cast throws an exception for another class"
+}

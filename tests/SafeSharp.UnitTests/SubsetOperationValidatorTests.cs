@@ -18,8 +18,6 @@ public class SubsetOperationValidatorTests
     [InlineData("object o = 1; return 0;", "local 'o' of type 'object'")]
     [InlineData("int? x = 1; return 0;", "local 'x' of type 'int?'")]
     [InlineData("int x = 1; ref int y = ref x; y = ref x; return y;", "assignment of a reference")]
-    [InlineData("int x = 4; return checked(x + 1);", "binary operator 'Add'")]
-    [InlineData("int x = 4; return checked(-x);", "unary operator 'Minus'")]
     [InlineData("return System.Math.ILogB(-1);", "this form of call to 'System.Math.ILogB(double)'")]
     [InlineData("return ByIn(1);", "an argument for an 'in' parameter without 'in'")]
     [InlineData("return ByIn((1));", "an argument for an 'in' parameter without 'in'")]
@@ -30,17 +28,14 @@ public class SubsetOperationValidatorTests
     [InlineData("decimal x = 1; return 0;", "conversion from 'int' to 'decimal'|type 'decimal'|constant")]
     [InlineData("var x = (1, 2); return x.Item1;", "type '(int, int)'|local 'x' of type '(int, int)'")]
     [InlineData("int[]? a = null; int[] b = a ?? a!; return 0;", "'??' for anything but strings")]
-    [InlineData("string x = \"a\" + 1.0; return 0;", "a value of type 'double' as an operand of '+' for strings")]
-    [InlineData("string x = \"a\"; x += 1f; return 0;", "a value of type 'float' as an operand of '+' for strings")]
-    [InlineData("string x = \"a\"; return x.IndexOf('a');", "this form of call to 'string.IndexOf(char)'")]
-    [InlineData("string x = $\"{1.0}\"; return 0;", "a value of type 'double' in an interpolated string")]
-    [InlineData("System.Console.Write($\"{1:x}\"); return 0;", "a value of type 'int' in an interpolated string")]
-    [InlineData("System.Console.Write($\"{1.5}\"); return 0;", "a value of type 'double' in an interpolated string")]
-    [InlineData("System.Console.WriteLine(1.5); return 0;", "this form of call to 'System.Console.WriteLine(double)'")]
+    [InlineData("string x = \"a\" + System.DayOfWeek.Monday; return 0;", "a value of type 'System.DayOfWeek' as an operand of '+' for strings")]
+    [InlineData("string x = \"a\"; x += System.DayOfWeek.Monday; return 0;", "a value of type 'System.DayOfWeek' as an operand of '+' for strings")]
+    [InlineData("string x = \"a\"; x.Normalize(); return 0;", "this form of call to 'string.Normalize()'")]
+    [InlineData("string x = 1.5.ToString(\"E3\"); return 0;", "format 'E3' of 'double'; use 'F0' to 'F1074'")]
+    [InlineData("System.Console.Write($\"{1:N2}\"); return 0;", "the format 'N2'; an integer can have 'D', 'X', 'x' and 'B', each also with the least number of digits, as in 'D3'")]
+    [InlineData("System.Console.Write($\"{System.DayOfWeek.Monday}\"); return 0;", "a value of type 'System.DayOfWeek' in an interpolated string")]
+    [InlineData("System.Console.WriteLine(1.5m); return 0;", "this form of call to 'System.Console.WriteLine(decimal)'")]
     [InlineData("return System.Environment.TickCount;", "property 'System.Environment.TickCount'")]
-    [InlineData("int x = 4; checked { x++; } return x;", "increment or decrement in this form")]
-    [InlineData("int x = 4; checked { x += 2; } return x;", "compound assignment 'Add' in this form")]
-    [InlineData("long x = 4; return checked((int)x);", "conversion from 'long' to 'int'")]
     [InlineData("int x = 4; switch (x) { case 4 when x > 1: return 1; default: return 0; }", "operation 'CaseClause'")]
     [InlineData("int x = 4; return x switch { 4 when x > 1 => 2, _ => 3 };", "a condition of an arm")]
     [InlineData("int x = 4; return x is var y ? y : 0;", "this form of pattern")]
@@ -320,7 +315,7 @@ public class SubsetOperationValidatorTests
             class Open { }
             sealed class Derived : Open { }
             interface IFace { }
-            sealed class WithInterface : System.IDisposable { public void Dispose() { } }
+            sealed class WithInterface : System.IComparable<int> { public int CompareTo(int other) => 0; }
             sealed class Generic<T> where T : unmanaged { }
             sealed class AnyGeneric<T> { }
             sealed class ClassGeneric<T> where T : class { }

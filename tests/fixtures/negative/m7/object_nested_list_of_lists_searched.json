@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 22,
-  "diagnosticConstruct": "'System.Collections.Generic.List<System.Collections.Generic.List<int>>.IndexOf(System.Collections.Generic.List<int>)' for objects of class 'System.Collections.Generic.List<int>'; it compares objects by identity, and no object that can be passed is in the collection; compare their values in a loop",
+  "diagnosticConstruct": "'System.Collections.Generic.List<System.Collections.Generic.List<int>>.IndexOf(System.Collections.Generic.List<int>)' for objects of class 'System.Collections.Generic.List<int>'; it compares objects by identity, and no object that can be passed is in the collection; compare their values in a loop, or implement 'IEquatable<T>'",
   "expectedReason": ".NET compares lists by identity"
 }

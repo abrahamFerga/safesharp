@@ -1,0 +1,9 @@
+{
+  "id": "dyn_conversion_other_null",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 34,
+  "expectedReason": "the interface promises strings and the object has null"
+}

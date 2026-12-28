@@ -178,7 +178,7 @@ public sealed class List<T>
     {
         for (int i = 0; i < _size; i++)
         {
-            if (Values.AreEqual(_items[i]!, item))
+            if (Values.AreEqual(in _items[i], in item))
             {
                 return i;
             }
@@ -190,7 +190,7 @@ public sealed class List<T>
     public int LastIndexOf(T item)
     {
         int index = _size - 1;
-        while (index >= 0 && !Values.AreEqual(_items[index]!, item))
+        while (index >= 0 && !Values.AreEqual(in _items[index], in item))
         {
             index--;
         }
@@ -210,41 +210,37 @@ public sealed class List<T>
         return true;
     }
 
-    /// <summary>
-    /// Merges ever longer sorted parts. The order of equal elements makes no difference, because the supported types have no
-    /// equal values that can be told apart.
-    /// </summary>
+    /// <summary>Equal elements end up in the order of .NET, see <see cref="Introsort"/>.</summary>
     public void Sort()
     {
-        var merged = new T[_size];
-        for (long length = 1; length < _size; length *= 2)
+        Introsort.Sort(ref _items, _size);
+    }
+
+    /// <summary>The position of an element that is equal to the item in a sorted list, or the complement of where it belongs.</summary>
+    public int BinarySearch(T item)
+    {
+        int low = 0;
+        int high = _size - 1;
+        while (low <= high)
         {
-            for (long start = 0; start < _size; start += 2 * length)
+            int middle = low + ((high - low) >> 1);
+            int order = Values.IsNull(in _items[middle]) ? (Values.IsNull(in item) ? 0 : -1) : Values.Compare(in _items[middle], in item);
+            if (order == 0)
             {
-                int middle = (int)Math.Min(start + length, _size);
-                int end = (int)Math.Min(start + 2 * length, _size);
-                int left = (int)start;
-                int right = middle;
-                for (int i = left; i < end; i++)
-                {
-                    bool takesRight = left == middle || (right < end && Values.IsLess(_items[right]!, _items[left]!));
-                    merged[i] = _items[takesRight ? right : left]!;
-                    if (takesRight)
-                    {
-                        right++;
-                    }
-                    else
-                    {
-                        left++;
-                    }
-                }
+                return middle;
             }
 
-            for (int i = 0; i < _size; i++)
+            if (order < 0)
             {
-                _items[i] = merged[i];
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
             }
         }
+
+        return ~low;
     }
 
     /// <summary>

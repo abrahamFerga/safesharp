@@ -99,6 +99,8 @@ public sealed class ProgramContracts
             case IMethodSymbol method when _effects.Contains(method):
                 return (method.IsImplicitlyDeclared ? ["is not in the source: gives the fields their values"] : Enumerable.Empty<string>())
                     .Concat(DescribeAll(method, [.. _effects[method].OrderByDescending(e => e.Owners, StringComparer.Ordinal)]));
+            case IMethodSymbol method when Comparisons.IsUnusedEquals(method):
+                return null;
             case IMethodSymbol { IsImplicitlyDeclared: false } method:
                 throw new InvalidOperationException($"Nothing is known about '{method}'.");
             default:
@@ -166,7 +168,7 @@ public sealed class ProgramContracts
 
         foreach (var parameter in method.Parameters.Where(p => effects.IsMoved(p.Type)))
         {
-            yield return parameter.RefKind switch
+            yield return Comparisons.KindOf(parameter) switch
             {
                 RefKind.None => $"takes '{parameter.Name}'",
                 RefKind.In => $"borrows '{parameter.Name}' shared",

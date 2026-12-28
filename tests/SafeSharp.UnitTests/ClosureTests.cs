@@ -11,11 +11,11 @@ public class ClosureTests
         delegate int Key(in Box b);
         """;
 
-    private static FrontendResult Compile(string members, string body) =>
-        RoslynFrontend.Compile("test.cs", $"using System; using System.Collections.Generic; {Types} static class Program {{ {members} static void Main() {{ {body} }} }}");
+    private static FrontendResult Compile(string members, string body, string types = "") =>
+        RoslynFrontend.Compile("test.cs", $"using System; using System.Collections.Generic; {Types} {types} static class Program {{ {members} static void Main() {{ {body} }} }}");
 
-    private static string[] Errors(string members, string body) =>
-        [.. Compile(members, body).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}")];
+    private static string[] Errors(string members, string body, string types = "") =>
+        [.. Compile(members, body, types).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}")];
 
     private static MirProgram Mir(string members, string body)
     {
@@ -135,7 +135,7 @@ public class ClosureTests
         var error = Assert.Single(Compile(members, body).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("SS103", error.Code);
         Assert.Contains("more than 1000 lambdas inside each other", error.Message, StringComparison.Ordinal);
-        string source = $"using System; using System.Collections.Generic; {Types} static class Program {{ {members} static void Main() {{ {body} }} }}";
+        string source = $"using System; using System.Collections.Generic; {Types}  static class Program {{ {members} static void Main() {{ {body} }} }}";
         string at = source.Split('\n')[error.Span!.StartLine - 1][(error.Span.StartColumn - 1)..];
         Assert.True(call is null ? at.StartsWith("A(() =>", StringComparison.Ordinal) || at.StartsWith("B(() =>", StringComparison.Ordinal) : at.StartsWith(call, StringComparison.Ordinal), at);
     }
@@ -148,9 +148,32 @@ public class ClosureTests
     public void A_message_about_a_lambda_says_so(string code, string expected) =>
         Assert.StartsWith(expected, Assert.Single(Errors("static Box? Make(int v) => v > 0 ? new Box() : null;", $"Box? h = Make(1); if (h != null) {{ {code} }}")));
 
+    [Theory]
+    [InlineData("var p = new Pair { A = 1 }; Do(() => p = p with { A = 2 });", "SS100")]
+    [InlineData("var k = new Keyed(); Func<Keyed, bool> f = k.Equals; f(new Keyed());", "SS100 not supported: 'Equals' as a delegate, because it only borrows its object; write a lambda that calls it")]
+    [InlineData("var l = new List<Keyed>(); Predicate<Keyed> f = l.Contains; f(new Keyed());", "SS100 not supported: 'Contains' as a delegate, because it only borrows its object; write a lambda that calls it")]
+    [InlineData("Predicate<IShape> f = s => s.Area() > 1; var q = new Square(); f(q); f(q);", null)]
+    [InlineData("Func<IShape, int> f = s => s.Area(); var q = new Square(); f(q); f(q);", "SS200 'q' no longer owns an object")]
+    public void Delegates_work_with_the_other_types(string body, string? expected)
+    {
+        var errors = Errors(
+            "static void Do(Action a) => a();",
+            body,
+            "struct Pair { public int A; } sealed class Keyed : IEquatable<Keyed> { public bool Equals(Keyed? other) => other != null; } "
+            + "interface IShape { [System.Diagnostics.Contracts.Pure] int Area(); } sealed class Square : IShape { public int Area() => 1; } ");
+        if (expected is null)
+        {
+            Assert.Empty(errors);
+        }
+        else
+        {
+            Assert.StartsWith(expected, Assert.Single(errors));
+        }
+    }
+
     [Fact]
     public void A_field_without_a_value_is_reported_once() => Assert.StartsWith("SS211 '_b' has not been assigned yet", Assert.Single(Errors(
-        "sealed class T { private Box _b; public T() { Action a = () => _b = new Box(); a(); Console.WriteLine(_b.V); } }", "new T();")));
+        "", "new T();", "sealed class T { private Box _b; public T() { Action a = () => _b = new Box(); a(); Console.WriteLine(_b.V); } }")));
 
     [Theory]
     [InlineData("static void Make(out Box? b) => b = null;", "Box? q = new Box(); Do(() => Make(out q));")]

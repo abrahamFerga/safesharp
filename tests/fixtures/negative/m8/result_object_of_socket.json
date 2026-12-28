@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 5,
-  "diagnosticConstruct": "type 'Result<Connection, int>'; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface",
+  "diagnosticConstruct": "type 'Result<Connection, int>'; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface of .NET or SafeSharp.Core",
   "expectedReason": "a resource has one owner that closes it"
 }

@@ -1,0 +1,10 @@
+{
+  "id": "float_parse_empty",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.FormatException",
+  "nativeFailure": "invalid format",
+  "expectedOutput": "",
+  "expectedReason": "float.Parse of an empty text"
+}

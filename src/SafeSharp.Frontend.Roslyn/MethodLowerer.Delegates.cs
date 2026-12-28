@@ -245,6 +245,10 @@ internal sealed partial class MethodLowerer
         {
             _sink.Unsupported($"'{method.Name}' as a delegate, because it lends what it returns and whoever calls a delegate becomes its owner", reference.Syntax.GetLocation());
         }
+        else if (method.Parameters.Any(Comparisons.IsLent))
+        {
+            _sink.Unsupported($"'{method.Name}' as a delegate, because it only borrows its object; write a lambda that calls it", reference.Syntax.GetLocation());
+        }
         else if (Delegates.Lends(delegateType) && method.Parameters.Any(p => p.RefKind == RefKind.None && SubsetTypes.IsOwner(p.Type)))
         {
             _sink.Unsupported($"'{method.Name}' as a '{delegateType.Name}', because it takes its objects and a '{delegateType.Name}' only looks at them; write a lambda that passes them on with 'in'", reference.Syntax.GetLocation());

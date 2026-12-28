@@ -1,7 +1,7 @@
 class Workshop.Program
 
   static int Main()
-    can replace or take out: Workshop.Customer, Workshop.Customer?[], Workshop.Job, Workshop.Job?[], Workshop.Place<Workshop.Job>, Workshop.Place<Workshop.Job>?[], int[]
+    can replace or take out: Workshop.Customer, Workshop.Customer?[], Workshop.Job, Workshop.Job?[], Workshop.Place<Workshop.Job>, Workshop.Place<Workshop.Job>?[], int[], ulong[]
 
 class Workshop.Job
 
@@ -45,7 +45,7 @@ class Workshop.Shop
 
   void Register(int customer)
     changes its object
-    can replace or take out: Workshop.Customer, Workshop.Customer?[], int[]
+    can replace or take out: Workshop.Customer, Workshop.Customer?[], int[], ulong[]
 
   void Bring(int customer, int hours)
     changes its object

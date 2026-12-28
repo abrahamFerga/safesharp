@@ -191,14 +191,16 @@ internal sealed partial class MethodLowerer
     /// <summary>The caller ends the temporaries of the place after the last use of the reference.</summary>
     private MirRvalue LowerBorrow(IOperation operation, MirType reference)
     {
-        var place = LowerPlace(operation);
+        var upcast = InterfaceObjects.FindUpcast(operation);
+        var place = LowerPlace(upcast?.Operand ?? operation);
+        ClassId? behind = upcast is null ? null : AddImplementer(upcast);
         bool isExclusive = reference.Kind == MirTypeKind.ExclusiveReference;
         if (isExclusive)
         {
             RequireWritable(place, operation);
         }
 
-        if (!KeepsTypeArguments(TypeOf(place), reference.Referent, operation))
+        if (!KeepsTypeArguments(behind is { } known ? MirType.Owner(known) : TypeOf(place), reference.Referent, operation))
         {
             return new MirRvalue.Borrow(NewTemporary(reference.Referent), isExclusive, IsLent: reference.IsLent);
         }
@@ -213,7 +215,7 @@ internal sealed partial class MethodLowerer
                 operation);
         }
 
-        return new MirRvalue.Borrow(ToReferent(place, reference, operation), isExclusive, isWidened, reference.IsLent);
+        return new MirRvalue.Borrow(ToReferent(place, reference, operation), isExclusive, isWidened, reference.IsLent, behind);
     }
 
     /// <summary>
@@ -221,7 +223,7 @@ internal sealed partial class MethodLowerer
     /// ADR-0025.
     /// </summary>
     private bool IsLentObject(Place place) =>
-        place.Path is [MirProjection.Referent] or [MirProjection.Referent, MirProjection.NonNull] && _locals[place.Root.Index].Type.IsLent;
+        place.WithoutNonNull().Path is [MirProjection.Referent] && _locals[place.Root.Index].Type.IsLent;
 
     private void ReportLentVariable(ILocalSymbol local, string restriction, IOperation operation) =>
         Report(DiagnosticCodes.MoveOutOfBorrow, $"'{local.Name}' refers to a lent object, so {restriction}", operation);
@@ -338,6 +340,7 @@ internal sealed partial class MethodLowerer
         {
             ({ } name, _) when contract is not null => $"'{name}' is a shared reference, and {contract} can change its object; if it does not, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts, otherwise use 'ref' instead of 'in' or 'ref readonly'",
             ({ } name, _) when root.Type.IsLent && IsLentToLambda(place) => $"'{name}' is a parameter of a '{_lambda!.Type.Name}', which only looks at its objects",
+            ({ } name, _) when root.Kind == MirLocalKind.Parameter && _method.Parameters.Any(p => p.Name == name && IsLentParameter(p)) => $"'{name}' is only lent for the comparison",
             ({ } name, _) => $"'{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
             (_, { } call) when !root.Type.IsLent && change == "moved from" => $"'{call.Syntax}' returns a shared reference; use the value in place, or through a 'ref readonly' variable",
             (_, { } call) when !root.Type.IsLent => $"'{call.Syntax}' returns a shared reference; use 'ref' instead of 'ref readonly'"
