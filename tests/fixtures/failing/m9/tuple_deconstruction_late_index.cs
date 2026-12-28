@@ -7,7 +7,7 @@ static class Program
 {
     static void Main()
     {
-        int[]?[] array = new int[2][];
+        int[]?[] array = new int[]?[2];
         var node = new Node();
         int index = 2;
         Console.WriteLine("before");
