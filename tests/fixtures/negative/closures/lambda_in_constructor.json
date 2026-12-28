@@ -1,0 +1,10 @@
+{
+  "id": "lambda_in_constructor",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "use of an object in a lambda in its own constructor; the object is only complete at the end",
+  "expectedReason": "the fields are variables until the object is complete"
+}

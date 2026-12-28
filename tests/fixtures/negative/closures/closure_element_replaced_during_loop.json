@@ -1,0 +1,10 @@
+{
+  "id": "closure_element_replaced_during_loop",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "the loop lends an object that the delegate would free"
+}

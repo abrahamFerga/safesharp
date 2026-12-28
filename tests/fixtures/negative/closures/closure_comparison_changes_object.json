@@ -1,0 +1,10 @@
+{
+  "id": "closure_comparison_changes_object",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "a comparison only looks at its objects"
+}

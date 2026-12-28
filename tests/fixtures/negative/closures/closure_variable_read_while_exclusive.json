@@ -1,0 +1,10 @@
+{
+  "id": "closure_variable_read_while_exclusive",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "the lambda changes the variable, so nothing else can read it before the last call"
+}

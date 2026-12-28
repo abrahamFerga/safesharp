@@ -1,0 +1,10 @@
+{
+  "id": "delegate_in_list",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "type 'List<Func<int>>'; a delegate can only be the argument of a method or the first value of a local variable, and be called or passed on from there",
+  "expectedReason": "the delegate would outlive what it captures"
+}

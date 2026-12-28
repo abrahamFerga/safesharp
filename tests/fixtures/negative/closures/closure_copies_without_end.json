@@ -1,0 +1,9 @@
+{
+  "id": "closure_copies_without_end",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS103",
+  "diagnosticLine": 8,
+  "expectedReason": "each call needs a copy of the method for one more lambda"
+}

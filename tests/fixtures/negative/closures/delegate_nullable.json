@@ -1,0 +1,10 @@
+{
+  "id": "delegate_nullable",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "type 'Func<int>?'; a delegate cannot be null",
+  "expectedReason": "the code of a delegate is known where it is declared"
+}

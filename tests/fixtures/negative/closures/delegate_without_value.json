@@ -1,0 +1,10 @@
+{
+  "id": "delegate_without_value",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "the delegate 'f' without a value in its declaration; a delegate can only be the argument of a method or the first value of a local variable, and be called or passed on from there",
+  "expectedReason": "the code of a delegate is known where it is declared"
+}
