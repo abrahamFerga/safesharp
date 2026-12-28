@@ -1484,7 +1484,14 @@ internal sealed class Emitter
             arguments.Append(i == 0 ? "" : ", ").Append($"{type} {value}");
         }
 
-        string name = function == SystemFunction.Listen ? "listen" : function == SystemFunction.LocalPort ? "local_port" : "accept";
+        string name = function switch
+        {
+            SystemFunction.Listen => "listen",
+            SystemFunction.LocalPort => "local_port",
+            SystemFunction.Accept => "accept",
+            SystemFunction.Connect => "connect",
+            _ => "finish_writing",
+        };
         return ComputeRuntime("i64", name, arguments.ToString());
     }
 

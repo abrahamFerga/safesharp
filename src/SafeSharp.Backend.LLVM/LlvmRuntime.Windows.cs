@@ -63,6 +63,15 @@ internal sealed partial class LlvmRuntime
     private const string CSend = "c_send";
     private const string CCloseSocket = "c_close_socket";
     private const string SetNonblocking = "set_nonblocking";
+    private const string CSelect = "c_select";
+    private const string CGetOption = "c_get_option";
+
+    /// <summary>The start of an <c>fd_set</c> with one socket: <c>select</c> looks at no more than the number says. And <c>timeval</c>.</summary>
+    internal const string SocketSet = "{ i32, i64 }";
+    internal const string WindowsTimeLimit = "{ i32, i32 }";
+
+    /// <summary><c>SO_ERROR</c>.</summary>
+    internal const int WindowsPendingError = 0x1007;
 
     /// <summary><c>WSAPOLLFD</c>, which ends with four unused bytes, and <c>POLLRDNORM</c>.</summary>
     internal const string SocketPollRequest = "{ i64, i16, i16 }";
@@ -364,6 +373,10 @@ internal sealed partial class LlvmRuntime
         new(CAccept, [], "declare i64 @accept(i64, ptr, ptr)"),
         new(CSetBlocking, [], "declare i32 @ioctlsocket(i64, i32, ptr)"),
         new(CPoll, [], "declare i32 @WSAPoll(ptr, i32, i32)"),
+        new(CConnect, [], "declare i32 @connect(i64, ptr, i32)"),
+        new(CSelect, [], "declare i32 @select(i32, ptr, ptr, ptr, ptr)"),
+        new(CGetOption, [], "declare i32 @getsockopt(i64, i32, i32, ptr, ptr)"),
+        new(CShutDown, [], "declare i32 @shutdown(i64, i32)"),
         new(CReceive, [], "declare i32 @recv(i64, ptr, i32, i32)"),
         new(CSend, [], "declare i32 @send(i64, ptr, i32, i32)"),
         new(CCloseSocket, [], "declare i32 @closesocket(i64)"),
@@ -388,12 +401,12 @@ internal sealed partial class LlvmRuntime
 
         // ADR-0037. The lowest bit of a handle says that it is a socket. Windows never sets it, and this makes sure. The library of
         // Windows counts how often it was started, so each listener can start it.
-        new(Listen, [LocalAddress, SetNonblocking, CStartSockets, CSocket, CBind, CListen, CCloseSocket, CSocketError], $$"""
-            define internal i64 @safesharp_listen(i32 %port, i32 %milliseconds) {
+        new(Listen, [InternetAddress, SetNonblocking, CStartSockets, CSocket, CBind, CListen, CCloseSocket, CSocketError], $$"""
+            define internal i64 @safesharp_listen(i32 %number, i32 %port, i32 %milliseconds) {
             entry:
               %address = alloca {{SocketAddress}}
               %information = alloca [{{SocketInformationSize / 8}} x i64]
-              call void @safesharp_local_address(ptr %address, i32 %port)
+              call void @safesharp_internet_address(ptr %address, i32 %number, i32 %port)
               %start_error = call i32 @WSAStartup(i16 {{SocketVersion}}, ptr %information)
               %started = icmp eq i32 %start_error, 0
               br i1 %started, label %create, label %failed
@@ -528,6 +541,132 @@ internal sealed partial class LlvmRuntime
             done:
               %connection = add i64 %socket, 1
               ret i64 %connection
+            }
+            """),
+
+        // ADR-0057. connect has no time limit, so it does not block, and select waits for one of two sets: the socket can write, or
+        // connecting has failed. WSAPoll does not report the failure before version 2004 of Windows 10. The start is that of a listener,
+        // and the end that of accept.
+        new(Connect, [InternetAddress, SetOption, SetNonblocking, CStartSockets, CSocket, CConnect, CSelect, CGetOption, CCloseSocket, CSocketError], $$"""
+            define internal i64 @safesharp_connect(i32 %number, i32 %port, i32 %milliseconds) {
+            entry:
+              %address = alloca {{SocketAddress}}
+              %information = alloca [{{SocketInformationSize / 8}} x i64]
+              %writable = alloca {{SocketSet}}
+              %unusual = alloca {{SocketSet}}
+              %limit = alloca {{WindowsTimeLimit}}
+              %pending = alloca i32
+              %size = alloca i32
+              call void @safesharp_internet_address(ptr %address, i32 %number, i32 %port)
+              %start_error = call i32 @WSAStartup(i16 {{SocketVersion}}, ptr %information)
+              %started = icmp eq i32 %start_error, 0
+              br i1 %started, label %create, label %failed
+            create:
+              %socket = call i64 @WSASocketW(i32 {{InternetFamily}}, i32 {{StreamSocket}}, i32 {{TcpProtocol}}, ptr null, i32 0, i32 {{PrivateSocket}})
+              %missing = icmp eq i64 %socket, -1
+              br i1 %missing, label %not_created, label %check
+            not_created:
+              %socket_error = call i32 @WSAGetLastError()
+              br label %failed
+            check:
+              %tag = and i64 %socket, 1
+              %has_free_bit = icmp eq i64 %tag, 0
+              br i1 %has_free_bit, label %set, label %unusable
+            unusable:
+              %closed_unusable = call i32 @closesocket(i64 %socket)
+              br label %failed
+            set:
+              %nonblocking = call i32 @safesharp_set_nonblocking(i64 %socket, i32 1)
+              %is_nonblocking = icmp eq i32 %nonblocking, 0
+              br i1 %is_nonblocking, label %connect, label %refused
+            connect:
+              %connecting = call i32 @connect(i64 %socket, ptr %address, i32 16)
+              %is_connected = icmp eq i32 %connecting, 0
+              br i1 %is_connected, label %block, label %not_connected
+            not_connected:
+              %connect_error = call i32 @WSAGetLastError()
+              %is_waiting = icmp eq i32 %connect_error, {{SocketWouldBlock}}
+              br i1 %is_waiting, label %wait, label %close
+            wait:
+              %seconds = udiv i32 %milliseconds, 1000
+              %rest = urem i32 %milliseconds, 1000
+              %microseconds = mul i32 %rest, 1000
+              store i32 %seconds, ptr %limit
+              %second = getelementptr {{WindowsTimeLimit}}, ptr %limit, i32 0, i32 1
+              store i32 %microseconds, ptr %second
+              store {{SocketSet}} { i32 1, i64 0 }, ptr %writable
+              %writable_socket = getelementptr {{SocketSet}}, ptr %writable, i32 0, i32 1
+              store i64 %socket, ptr %writable_socket
+              store {{SocketSet}} { i32 1, i64 0 }, ptr %unusual
+              %unusual_socket = getelementptr {{SocketSet}}, ptr %unusual, i32 0, i32 1
+              store i64 %socket, ptr %unusual_socket
+              %ready = call i32 @select(i32 0, ptr null, ptr %writable, ptr %unusual, ptr %limit)
+              %has_result = icmp sgt i32 %ready, 0
+              br i1 %has_result, label %ask, label %no_result
+            no_result:
+              %timed_out = icmp eq i32 %ready, 0
+              br i1 %timed_out, label %close, label %refused
+            ask:
+              store i32 4, ptr %size
+              store i32 0, ptr %pending
+              %asked = call i32 @getsockopt(i64 %socket, i32 {{WindowsSocketLevel}}, i32 {{WindowsPendingError}}, ptr %pending, ptr %size)
+              %is_answered = icmp eq i32 %asked, 0
+              br i1 %is_answered, label %judge, label %refused
+            judge:
+              %pending_error = load i32, ptr %pending
+              %has_no_error = icmp eq i32 %pending_error, 0
+              br i1 %has_no_error, label %confirm, label %close
+            confirm:
+              %writable_count = load i32, ptr %writable
+              %can_write = icmp eq i32 %writable_count, 1
+              br i1 %can_write, label %block, label %close
+            block:
+              %blocking = call i32 @safesharp_set_nonblocking(i64 %socket, i32 0)
+              %is_blocking = icmp eq i32 %blocking, 0
+              br i1 %is_blocking, label %send_at_once, label %refused
+            send_at_once:
+              %no_delay = call i32 @safesharp_set_option(i64 %socket, i32 {{TcpProtocol}}, i32 {{NoDelay}}, i32 1)
+              %no_delay_set = icmp eq i32 %no_delay, 0
+              br i1 %no_delay_set, label %receive_limit, label %refused
+            receive_limit:
+              %receiving = call i32 @safesharp_set_option(i64 %socket, i32 {{WindowsSocketLevel}}, i32 {{WindowsReceiveTimeLimit}}, i32 %milliseconds)
+              %receiving_set = icmp eq i32 %receiving, 0
+              br i1 %receiving_set, label %send_limit, label %refused
+            send_limit:
+              %sending = call i32 @safesharp_set_option(i64 %socket, i32 {{WindowsSocketLevel}}, i32 {{WindowsSendTimeLimit}}, i32 %milliseconds)
+              %sending_set = icmp eq i32 %sending, 0
+              br i1 %sending_set, label %done, label %refused
+            refused:
+              %refusal = call i32 @WSAGetLastError()
+              br label %close
+            close:
+              %reason = phi i32 [ %connect_error, %not_connected ], [ {{SocketTimedOut}}, %no_result ], [ %pending_error, %judge ], [ {{UnknownSocketError}}, %confirm ], [ %refusal, %refused ]
+              %closed = call i32 @closesocket(i64 %socket)
+              br label %failed
+            failed:
+              %code = phi i32 [ %start_error, %entry ], [ %socket_error, %not_created ], [ {{UnknownSocketError}}, %unusable ], [ %reason, %close ]
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              %connection = add i64 %socket, 1
+              ret i64 %connection
+            }
+            """),
+        new(FinishWriting, [CShutDown, CSocketError], $$"""
+            define internal i64 @safesharp_finish_writing(i64 %handle) {
+            entry:
+              %socket = sub i64 %handle, 1
+              %stopped = call i32 @shutdown(i64 %socket, i32 {{StopWriting}})
+              %succeeded = icmp eq i32 %stopped, 0
+              br i1 %succeeded, label %done, label %failed
+            failed:
+              %code = call i32 @WSAGetLastError()
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              ret i64 0
             }
             """),
         new(CCreateFile, [], "declare ptr @CreateFileW(ptr, i32, i32, ptr, i32, i32, ptr)"),

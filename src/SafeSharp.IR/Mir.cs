@@ -457,7 +457,10 @@ public abstract record MirPiece
 /// <summary>What <see cref="MirRvalue.SystemCall"/> can ask for.</summary>
 public enum MirSystemFunction
 {
-    /// <summary>Port, or 0 for any, and time limit in milliseconds. Gives the handle of a listener on this computer.</summary>
+    /// <summary>
+    /// IPv4 address with its first number in the lowest byte, port, or 0 for any, and time limit in milliseconds. Gives the handle of a
+    /// listener.
+    /// </summary>
     Listen,
 
     /// <summary>Handle of a listener. Gives its port.</summary>
@@ -471,6 +474,12 @@ public enum MirSystemFunction
 
     /// <inheritdoc cref="LockInput"/>
     UnlockInput,
+
+    /// <summary>Address and port of another program, and time limit, as for <see cref="Listen"/>. Gives the handle of the connection.</summary>
+    Connect,
+
+    /// <summary>Handle of a connection. Tells the other side that nothing more comes.</summary>
+    FinishWriting,
 }
 
 public abstract record MirRvalue

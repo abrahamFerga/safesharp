@@ -106,6 +106,8 @@ internal enum SystemFunction
     Accept,
     LockInput,
     UnlockInput,
+    Connect,
+    FinishWriting,
 }
 
 internal enum RvalueKind
@@ -182,7 +184,7 @@ internal static class Kinds
     public const int Pieces = 3;
     public const int BinaryOperators = 17;
     public const int UnaryOperators = 4;
-    public const int SystemFunctions = 5;
+    public const int SystemFunctions = 7;
     public const int Rvalues = 23;
     public const int Statements = 9;
     public const int Terminators = 5;

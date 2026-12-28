@@ -1,6 +1,6 @@
 # ADR-0037: Sockets
 
-Status: accepted on 2026-12-24 under the authority that the owner delegated on 2026-12-16, in the terms of [ADR-0035](ADR-0035-apis-and-benchmarks.md), section 3. It is WP-21 in that ADR. Extends [ADR-0036](ADR-0036-resources-and-files.md).
+Status: accepted on 2026-12-24 under the authority that the owner delegated on 2026-12-16, in the terms of [ADR-0035](ADR-0035-apis-and-benchmarks.md), section 3. It is WP-21 in that ADR. Extends [ADR-0036](ADR-0036-resources-and-files.md). [ADR-0057](ADR-0057-connections.md) adds connections to other programs and other addresses.
 
 ## Decision
 ### 1. Two resources

@@ -73,7 +73,9 @@ internal static class Names
         SystemFunction.LocalPort => "LocalPort",
         SystemFunction.Accept => "Accept",
         SystemFunction.LockInput => "LockInput",
-        _ => "UnlockInput",
+        SystemFunction.UnlockInput => "UnlockInput",
+        SystemFunction.Connect => "Connect",
+        _ => "FinishWriting",
     };
 
     // A type that could not be found has the empty text, like null.

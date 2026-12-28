@@ -95,7 +95,15 @@ public class ResourceTests
 
         Check(null, [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Accept, [wide, one])));
         Check("argument 1 of Accept", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Accept, [one, one])));
-        Check("argument 2 of Listen", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Listen, [one, wide])));
+        Check("argument 2 of Listen", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Listen, [one, wide, one])));
+        Check(null, [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Listen, [one, one, one])));
+        Check("a wrong number of arguments", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Listen, [one, one])));
+        Check(null, [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Connect, [one, one, one])));
+        Check("argument 1 of Connect", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Connect, [wide, one, one])));
+        Check("argument 3 of Connect", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Connect, [one, one, wide])));
+        Check("a wrong number of arguments", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.Connect, [one, one])));
+        Check(null, [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.FinishWriting, [wide])));
+        Check("argument 1 of FinishWriting", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.FinishWriting, [one])));
         Check("a wrong number of arguments", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.LocalPort, [wide, wide])));
         Check("unknown system function", [MirType.Int64], Assign(1, new MirRvalue.SystemCall((MirSystemFunction)9, [wide])));
         Check("assignment", [MirType.Int32], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.LocalPort, [wide])));

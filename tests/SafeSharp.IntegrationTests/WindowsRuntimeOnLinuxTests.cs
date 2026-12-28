@@ -230,7 +230,7 @@ public class WindowsRuntimeOnLinuxTests
         Built.GetOrAdd((source, level), key => new Lazy<string>(() => Build(key.Item1, key.Item2))).Value;
 
     /// <summary>The pipeline of NativeBackend for Linux, on the module of Windows with the header of the Linux module.</summary>
-    private static string Build(string source, int level)
+    internal static string Build(string source, int level, string fakeSystem = FakeWindows)
     {
         var compiled = RoslynFrontend.Compile("p.cs", source);
         Assert.Empty(compiled.Diagnostics);
@@ -251,7 +251,7 @@ public class WindowsRuntimeOnLinuxTests
         }
 
         LinuxRuntimeTests.Tool(directory, toolchain.Llc, $"-O{level}", "-filetype=obj", "-relocation-model=pic", module, "-o", directory.PathOf("p.o"));
-        string fake = directory.Write("fake.c", FakeWindows);
+        string fake = directory.Write("fake.c", fakeSystem);
         return LinuxRuntimeTests.Gcc(directory, ["-pie", "-Wall", "-Werror", "-o", directory.PathOf("p"), directory.PathOf("p.o"), fake]);
     }
 

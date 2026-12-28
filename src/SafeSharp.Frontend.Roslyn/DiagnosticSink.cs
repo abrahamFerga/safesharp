@@ -34,6 +34,8 @@ internal sealed class DiagnosticSink(params string[] files)
         DiagnosticCodes.UnverifiedCall,
         $"'{member.ToDisplayString()}' is not one of the members of the .NET library that SafeSharp supports"
             + (IsOfLinq(member) ? "; LINQ is not supported, so write a loop" : "")
+            + (member.ContainingNamespace?.ToDisplayString().StartsWith("System.Net", StringComparison.Ordinal) == true
+                ? "; use SafeSharp.Connection and SafeSharp.Listener, with an IPv4 address: there are no names of computers and no encryption" : "")
             + (PlatformMethods.DependsOnCulture(member) ? "; its result depends on the culture of the machine" : "")
             + (member.Name == nameof(IDisposable.Dispose) && SubsetTypes.IsResource(member.ContainingType) ? "; only 'using' closes a resource, so that nothing can use it afterwards" : ""),
         location);

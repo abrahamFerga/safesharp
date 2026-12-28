@@ -13,6 +13,31 @@ public sealed class Connection : IDisposable
         _handle = handle;
     }
 
+    public static Connection? Open(string address, int port, int timeout, out IoError error)
+    {
+        if (port < 1 || port > 65535 || timeout < 1)
+        {
+            Failure.ArgumentOutOfRange();
+        }
+
+        // 0.0.0.0 means every address of this computer, and only for a listener. Linux would take it for 127.0.0.1, Windows for an error.
+        if (!Addresses.TryParse(address, out int number) || number == 0)
+        {
+            error = IoError.InvalidAddress;
+            return null;
+        }
+
+        long handle = Network.Connect(number, port, timeout);
+        if (handle < 0)
+        {
+            error = SocketErrors.Of(-handle);
+            return null;
+        }
+
+        error = IoError.None;
+        return new Connection(handle);
+    }
+
     public int Read(ref byte[] buffer, int start, int count, out IoError error)
     {
         if (start < 0 || count < 0 || start > buffer.Length - count)
@@ -58,6 +83,13 @@ public sealed class Connection : IDisposable
 
         error = IoError.None;
         return true;
+    }
+
+    public bool FinishWriting(out IoError error)
+    {
+        long result = Network.FinishWriting(_handle);
+        error = result < 0 ? SocketErrors.Of(-result) : IoError.None;
+        return result >= 0;
     }
 
     public void Dispose() { }

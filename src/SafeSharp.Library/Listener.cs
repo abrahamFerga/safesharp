@@ -17,14 +17,22 @@ public sealed class Listener : IDisposable
 
     public int Port => (int)Network.LocalPort(_handle);
 
-    public static Listener? Open(int port, int timeout, out IoError error)
+    public static Listener? Open(int port, int timeout, out IoError error) => Open("127.0.0.1", port, timeout, out error);
+
+    public static Listener? Open(string address, int port, int timeout, out IoError error)
     {
         if (port < 0 || port > 65535 || timeout < 1)
         {
             Failure.ArgumentOutOfRange();
         }
 
-        long handle = Network.Listen(port, timeout);
+        if (!Addresses.TryParse(address, out int number))
+        {
+            error = IoError.InvalidAddress;
+            return null;
+        }
+
+        long handle = Network.Listen(number, port, timeout);
         if (handle < 0)
         {
             error = SocketErrors.Of(-handle);
