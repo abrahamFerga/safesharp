@@ -2,13 +2,15 @@
 
 Every member of .NET and of `SafeSharp.Core` that a program can use. Anything else is rejected (SS206 or SS100). Results and failures are those of .NET; where .NET throws an exception, a native program ends with a [message](diagnostics.md).
 
+A native program always has the invariant culture. Put `<InvariantGlobalization>true</InvariantGlobalization>` into the project file, so that .NET has it too: otherwise sorting and comparing strings, `ToUpper()`, `ToLower()` and the texts of `double` and `float` depend on the machine. The compiler warns if a program uses one of them and its project does not have the line (SS104). In a program without a project (`dotnet run file.cs`), .NET takes it from the line `#:property InvariantGlobalization=true`; SafeSharp rejects such lines and `#!` with the error of the C# compiler, so set it in a `Directory.Build.props` next to the file.
+
 `T` and `V` can be values, strings, objects, arrays and other collections, if a member says nothing else. They cannot be unions such as `Option<int>`, structs with objects, files or sockets. "Comparable" means integers, `float`, `double`, `bool`, `char`, enums, strings and structs of these.
 
 ## `System`
 - **`Console`**: `Write(x)` and `WriteLine(x)` for strings, `char`, `bool` and numbers; `WriteLine()`, `Read()`, `ReadLine()`. **`Console.Error`** has the same `Write` and `WriteLine`, and **`Console.In`** has `ReadToEnd()`; both only directly in front of such a call, not in a variable.
 - **`string`**: `s[i]`, `Length`, `+`, `==`, `!=`, `foreach`, `ToString`, `string.Empty`; `new string(c, count)`, `new string(array)`, `new string(array, start, length)`; interpolation with alignment and format (see below).
   - Search: `StartsWith`, `EndsWith` and `Contains` for a `char` or a string; `IndexOf` with a start and a count, `LastIndexOf` with a start.
-  - Compare: `Equals`, `CompareTo`, `string.Compare`, `string.CompareOrdinal`. Every member that takes a `StringComparison` in .NET takes it here too, except `Replace`, `Compare` with positions and `IndexOf` with a count.
+  - Compare: `Equals`, `CompareTo`, `string.Compare`, `string.CompareOrdinal`. A `StringComparison` can be the last argument of `Equals`, of `Compare` for two whole strings, and of `StartsWith`, `EndsWith`, `Contains`, `IndexOf` and `LastIndexOf` for a string, also with a start. It cannot be used to search for a `char`, with a count, or in `Replace`, `GetHashCode` and `Compare` with positions.
   - Parts: `Substring`, `Split` with one `char` or string, a maximal count and `StringSplitOptions`; `Trim`, `TrimStart` and `TrimEnd` of white space or one `char`; `Remove`, `ToCharArray`.
   - New strings: `Replace`, `Insert`, `PadLeft`, `PadRight`, `ToUpper`, `ToLower`, `ToUpperInvariant`, `ToLowerInvariant`; `string.Concat` with two to four strings; `string.Concat(all)` and `string.Join(separator, all)` for an array or `List` of strings, with or without `null`.
   - `string.IsNullOrEmpty` and `string.IsNullOrWhiteSpace`, which prove that the string is there if they are false.

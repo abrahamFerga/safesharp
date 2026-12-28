@@ -21,10 +21,14 @@ internal static class FloatFormats
         _ => null,
     };
 
-    /// <summary>Why a format cannot be used, for a message.</summary>
-    public static string Reject(ITypeSymbol type, string? format) => format is null
-        ? $"a format of '{type.ToDisplayString()}' that is not a constant; {WayOut}"
-        : $"format '{format}' of '{type.ToDisplayString()}'; {WayOut}";
+    /// <summary>Why a format cannot be used, for a message, or null if it can.</summary>
+    /// <param name="format">An expression.</param>
+    public static string? Reject(ITypeSymbol type, IOperation format) => format.ConstantValue switch
+    {
+        { HasValue: false } => $"a format of '{type.ToDisplayString()}' that is not a constant; {WayOut}",
+        { Value: string text } => DigitsOf(text) is null ? $"format '{text}' of '{type.ToDisplayString()}'; {WayOut}" : null,
+        _ => $"the format 'null' of '{type.ToDisplayString()}'; {WayOut}",
+    };
 
     private static readonly string WayOut = $"use 'F0' to 'F{MaxDigits}' for a number of digits after the point, or no format";
 

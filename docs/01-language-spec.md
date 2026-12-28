@@ -166,7 +166,7 @@ Freeing a structure of any size and shape needs no stack.
 
 ### Objects behind an interface
 [ADR-0051](decisions/ADR-0051-objects-behind-interfaces.md) has the rules and the reasons.
-- `IShape`, also with `?`, is a type of variables, parameters, results, fields, elements of arrays and collections and type arguments, wherever a class of the program is. An object of a **sealed class of the program** that implements the interface can be there: `IShape s = new Square();`. It is owned, moved, lent and freed like any object.
+- `IShape`, also with `?`, is a type of variables, parameters, results, fields, elements of arrays and collections and type arguments, wherever a class of the program is, except as a case of a union. An object of a **sealed class of the program** that implements the interface can be there: `IShape s = new Square();`. It is owned, moved, lent and freed like any object.
 - The conversion of a variable of a class moves its object: `IShape s = square;` ends `square` (SS200). For a parameter `in IShape`, `F(square)` lends it; C# allows no `in` before this argument. A parameter `ref IShape` needs a variable of type `IShape`.
 - A call `s.Area()` runs the method of the class. For the caller, only what the interface declares counts: without `[Pure]`, the call changes the object (SS209 behind `in`).
 - `s is Square`, `s is Square q`, `is not`, `or`, `null` and `switch` look at the class, and `q` lends the object or takes it out of `s`, as for a [union](#structs-unions-and-results-with-objects). A `switch` expression needs an arm `_` (SS213).

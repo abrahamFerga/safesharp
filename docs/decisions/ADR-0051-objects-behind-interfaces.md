@@ -13,7 +13,7 @@ Facts of .NET 11, checked with small programs:
 
 ## Decision
 ### 1. Where an interface is a type
-An interface of the program is the type of an object, wherever a class of the program can be: variables, parameters, results, fields, elements of arrays (`IShape?[]`), type arguments (`List<IShape>`, `Option<IShape>`, `Locked<IShape>`), also for a parameter with this interface as its constraint. `IShape?` can be null. All rules for owners hold: it moves, it is lent, and it is freed once.
+An interface of the program is the type of an object, wherever a class of the program can be: variables, parameters, results, fields, elements of arrays (`IShape?[]`), type arguments (`List<IShape>`, `Option<IShape>`, `Locked<IShape>`), also for a parameter with this interface as its constraint. `IShape?` can be null. A case of a union is still a sealed class, not an interface. All rules for owners hold: it moves, it is lent, and it is freed once.
 
 Only **sealed classes of the program** get behind one. A struct would be copied into a box, so its conversion stays an error (SS100), like that of a type parameter. Interfaces of .NET and of `SafeSharp.Core` stay constraints. Abstract classes, inheritance, interfaces that extend others, `==` between two objects, `ToString`, `object`, casts to a class and `as` stay errors (SS100); `is` replaces the last two.
 
@@ -67,7 +67,7 @@ Several threads can share an interface as far as they can share a class (ADR-003
 ## Consequences
 - An object of a class that is never behind an interface is as large as before.
 - The code of a drop function for a recursive group grows with its classes, and all classes behind a recursive interface are one group.
-- A loop cannot walk down a chain of interfaces (`e = add.L;`), because a variable with a lent object only moves on to a part of itself. Recursion does it.
+- A loop cannot walk down a chain of interfaces with a lent object (`e = add.L;`), because such a variable only moves on to a part of itself. Recursion does it. A variable that owns the object can walk, and takes the tree apart.
 - A method that changes an object through a parameter of an interface type needs `ref IShape`.
 
 A rough measurement on a noisy machine that ten other jobs shared (processor time, three runs each, best): 60 evaluations of a tree of depth 20 took 0.26 s, `Box<dyn Trait>` of Rust 0.20 s, .NET 0.27 s with its start. Building and freeing 40 trees of depth 17 took 0.13 s, Rust 0.07 s, .NET 0.07 s. Rust allocates nothing for the node without fields there; how much of the difference that is, and how much the freeing without recursion, was not measured.
