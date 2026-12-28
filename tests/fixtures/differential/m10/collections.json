@@ -1,0 +1,9 @@
+{
+  "id": "collections",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6\r\n<4><5><6>15\r\n0\r\n2147483903\r\nab1cd3\r\nnone\r\n3\r\np\r\n0\r\n5 5\r\n6 10\r\n0 0\r\n4\r\nzero b1 three \r\n41\r\n4\r\nsolo3\r\n8\r\n5\r\n3\r\n3x\r\n0\r\n4\r\n",
+  "expectedReason": "Elements are evaluated in order and move in, and a list has the capacity of .NET."
+}

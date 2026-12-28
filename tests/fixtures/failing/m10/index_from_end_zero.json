@@ -1,0 +1,10 @@
+{
+  "id": "index_from_end_zero",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "1\r\n",
+  "expectedReason": "^0 is behind the last element."
+}

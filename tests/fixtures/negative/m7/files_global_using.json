@@ -7,5 +7,5 @@
   "diagnostic": "SS100",
   "diagnosticFile": "Imports.cs",
   "diagnosticLine": 1,
-  "diagnosticConstruct": "this form of using directive"
+  "diagnosticConstruct": "a 'using' directive that is 'global' or 'unsafe'"
 }

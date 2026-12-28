@@ -1,0 +1,10 @@
+{
+  "id": "string_range_backwards",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "bc\r\n",
+  "expectedReason": "The end is before the start."
+}

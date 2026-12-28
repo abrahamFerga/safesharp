@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 7,
-  "diagnosticConstruct": "'is' with a type for anything but a union",
+  "diagnosticConstruct": "'is' with a type for anything but a union, or an object of exactly this type",
   "expectedReason": "type tests need a union"
 }

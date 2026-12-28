@@ -1,0 +1,10 @@
+{
+  "id": "conditional_access_lent_result",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "'.Following()' cannot be given away, because its object is only lent to this method; use it here, or put it into a variable and pass that on with 'in'",
+  "expectedReason": "A variable would borrow an object on only one of two ways."
+}

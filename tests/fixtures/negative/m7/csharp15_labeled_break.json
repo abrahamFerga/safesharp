@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticLine": 6,
-  "diagnosticConstruct": "C# syntax 'LabeledStatement'",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "'break' with a label; use 'goto' and a label behind the loop, or at the end of its body",
   "expectedReason": "labeled break and continue (C# 15) are valid C# 15 but outside the subset (ADR-0020)"
 }

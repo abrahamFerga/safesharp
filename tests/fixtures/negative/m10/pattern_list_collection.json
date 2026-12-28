@@ -1,0 +1,10 @@
+{
+  "id": "pattern_list_collection",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "a list pattern for anything but an array or a string, or with a variable",
+  "expectedReason": "List patterns are only for arrays and strings."
+}

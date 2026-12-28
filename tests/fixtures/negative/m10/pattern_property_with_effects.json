@@ -1,0 +1,10 @@
+{
+  "id": "pattern_property_with_effects",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "the property 'Next' in a pattern, because its code does more than calculate a value; use 'when' or 'if'",
+  "expectedReason": "C# does not say how often a pattern reads a property."
+}

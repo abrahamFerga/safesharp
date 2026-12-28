@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_division",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "a division in the value of 'Value', because it can fail; calculate it in a constant",
+  "expectedReason": "The value could fail, and .NET decides when it runs."
+}

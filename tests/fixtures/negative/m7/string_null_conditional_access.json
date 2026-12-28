@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticConstruct": "C# syntax 'ConditionalAccessExpression'",
+  "diagnosticConstruct": "'?.' for an object that stays in its place; compare with null in an 'if'",
   "diagnosticLine": 19,
   "expectedReason": "the operator ?."
 }

@@ -1,0 +1,10 @@
+{
+  "id": "pattern_condition_changes_value",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 19,
+  "diagnosticConstruct": "'node' cannot be borrowed exclusively; the shared loan from line 17, column 16 lasts until the end of the call, assignment or loop that needs it",
+  "expectedReason": "A condition cannot replace what later patterns look at."
+}

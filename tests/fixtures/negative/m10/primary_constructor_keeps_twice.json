@@ -1,0 +1,10 @@
+{
+  "id": "primary_constructor_keeps_twice",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "the parameter 'start' both in a method and for the value of a field, because the class would keep it twice; declare a field for it, such as 'private readonly int _start = start;', and use only that",
+  "expectedReason": "The class would keep the parameter twice."
+}

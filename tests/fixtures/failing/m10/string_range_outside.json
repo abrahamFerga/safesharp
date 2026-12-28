@@ -1,0 +1,10 @@
+{
+  "id": "string_range_outside",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "0\r\n",
+  "expectedReason": "The end is behind the text."
+}

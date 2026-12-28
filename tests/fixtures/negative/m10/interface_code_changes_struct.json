@@ -1,0 +1,10 @@
+{
+  "id": "interface_code_changes_struct",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "struct 'Counter' without a method 'NextTwo' of its own, because the one of 'ICounter' calls 'Next', which changes the struct, and C# would change a copy",
+  "expectedReason": "For a struct, .NET calls the code of the interface on a copy."
+}

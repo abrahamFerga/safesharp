@@ -1,0 +1,10 @@
+{
+  "id": "pattern_no_arm_reads_list",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "True\r\nFalse\r\n",
+  "expectedReason": "A list pattern does not match null, and what follows fails as in .NET."
+}

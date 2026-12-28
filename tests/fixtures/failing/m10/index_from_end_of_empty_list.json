@@ -1,0 +1,10 @@
+{
+  "id": "index_from_end_of_empty_list",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "0\r\n",
+  "expectedReason": "An empty list has no last element."
+}

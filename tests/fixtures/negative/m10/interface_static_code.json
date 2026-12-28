@@ -1,0 +1,10 @@
+{
+  "id": "interface_static_code",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "method 'Zero' of an interface in this form; it cannot be generic, private or return a reference, and a 'static' one must be 'abstract'",
+  "expectedReason": "Only static abstract methods can be static in an interface."
+}

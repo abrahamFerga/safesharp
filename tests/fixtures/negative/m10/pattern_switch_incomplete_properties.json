@@ -1,0 +1,10 @@
+{
+  "id": "pattern_switch_incomplete_properties",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS213",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "this 'switch' expression does not cover every value; add an arm with '_'",
+  "expectedReason": "An arm with properties covers no value for sure."
+}

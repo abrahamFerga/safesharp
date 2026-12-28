@@ -1,0 +1,10 @@
+{
+  "id": "index_from_end_variable",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "local 'last' of type 'System.Index' in this form",
+  "expectedReason": "Index is no type of a value."
+}

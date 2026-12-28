@@ -1,0 +1,10 @@
+{
+  "id": "collection_of_other_type",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "a collection expression of type 'System.Collections.Generic.HashSet<int>'; it can create an array or a List",
+  "expectedReason": "Collection expressions create arrays and lists."
+}

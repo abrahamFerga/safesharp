@@ -1,0 +1,10 @@
+{
+  "id": "extension_block",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "an 'extension' block; write a static method with a 'this' parameter",
+  "expectedReason": "The extension blocks of C# 14 are not supported."
+}

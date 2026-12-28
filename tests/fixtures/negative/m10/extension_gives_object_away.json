@@ -1,0 +1,10 @@
+{
+  "id": "extension_gives_object_away",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "'node' cannot be given away, because a method only borrows its object, which stays with its owner; use it here",
+  "expectedReason": "an extension method only borrows its object"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "interface_code_uses_moved_argument",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 17,
+  "diagnosticConstruct": "'node' no longer owns an object; it was moved at line 16, column 14; to keep it, let the method take it with 'in' or 'ref'",
+  "expectedReason": "The code of an interface is checked like other code, once for all types."
+}

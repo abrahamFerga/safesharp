@@ -1,0 +1,10 @@
+{
+  "id": "index_from_end_of_array_range",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "a range of an array, which C# copies; copy the elements in a loop",
+  "expectedReason": "A range of an array is a hidden copy."
+}

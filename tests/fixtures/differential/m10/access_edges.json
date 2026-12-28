@@ -1,0 +1,9 @@
+{
+  "id": "access_edges",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2\r\n9\r\nnamed\r\n2\r\n18\r\n9\r\nnamed!\r\nnull\r\n6\r\n12\r\n380\r\n102\r\n104\r\n0 0 -1 101 4 -3 103 \r\nstart0012!\r\n2\r\n7\r\n",
+  "expectedReason": "?. and ??= on parts, lent objects and temporary objects, with extension methods and in loops."
+}

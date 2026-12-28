@@ -1,0 +1,10 @@
+{
+  "id": "pattern_condition_after_take",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "'when' for a pattern whose variable 'some' takes the object, because the condition can still be false; test it inside the section or arm",
+  "expectedReason": "If the condition were false, the object would already be out of its place."
+}

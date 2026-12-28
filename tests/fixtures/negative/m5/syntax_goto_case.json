@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 8,
-  "diagnosticConstruct": "C# syntax 'GotoDefaultStatement'",
+  "diagnosticConstruct": "'goto' to another section of a 'switch'; put the common code into a method",
   "expectedReason": "goto between switch sections"
 }

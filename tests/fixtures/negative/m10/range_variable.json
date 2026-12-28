@@ -1,0 +1,10 @@
+{
+  "id": "range_variable",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "local 'middle' of type 'System.Range' in this form",
+  "expectedReason": "Range is no type of a value."
+}
