@@ -1439,6 +1439,51 @@ class System.Collections.Generic.Stack<T>
     if T is a value:
       does not change its object
 
+class System.Diagnostics.Stopwatch
+
+  Stopwatch()
+
+  bool IsRunning { get; }
+    does not change its object
+
+  long ElapsedTicks { get; }
+    does not change its object
+
+  long ElapsedMilliseconds { get; }
+    does not change its object
+
+  static System.Diagnostics.Stopwatch StartNew()
+    gives its result away
+
+  static long GetTimestamp()
+
+  void Start()
+    changes its object
+
+  void Stop()
+    changes its object
+
+  void Reset()
+    changes its object
+
+  void Restart()
+    changes its object
+
+class SafeSharp.Library.Streams
+
+  static string[] Arguments()
+    can replace or take out: char[]
+    gives its result away
+
+  static string ReadToEnd()
+    can replace or take out: char[]
+
+  static void AppendRest(ref System.Text.StringBuilder text, bool isVariable, int number, int position)
+    borrows 'text' exclusively
+    can replace or take out: char[]
+
+  static long Unit(bool isVariable, int number, int position)
+
 class System.String
 
   static bool StartsWith(string self, char value)
@@ -1708,6 +1753,20 @@ class System.Text.StringBuilder
     changes its object
     can replace or take out: char[]
 
+class SafeSharp.Library.Surroundings
+
+  static long ArgumentCount()
+
+  static long ArgumentUnit(int argument, int position)
+
+  static long VariableUnit(int entry, int position)
+
+  static long AreUnitsEqual(int left, int right)
+
+  static long Timestamp()
+
+  static long TimestampFrequency()
+
 class SafeSharp.Library.Table<T>
 
   Table(int capacity)
@@ -1857,3 +1916,14 @@ class SafeSharp.Library.Values
       takes 'left'
       takes 'right'
     if T is a value: nothing
+
+class SafeSharp.Library.Variables
+
+  static string? Find(string variable)
+    can replace or take out: char[]
+
+  static int MatchUnits(int entry, string name, int length)
+
+  static int MatchBytes(int entry, string name, int length)
+
+  static int End(int entry, int position)

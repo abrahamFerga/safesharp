@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace SafeSharp.IR;
 
@@ -422,6 +423,15 @@ public enum MirBinaryOperator
     LessThanOrEqual,
     GreaterThan,
     GreaterThanOrEqual,
+
+    /// <summary>Addition of integers. A result that does not fit ends the program, see ADR-0046.</summary>
+    AddChecked,
+
+    /// <inheritdoc cref="AddChecked"/>
+    SubtractChecked,
+
+    /// <inheritdoc cref="AddChecked"/>
+    MultiplyChecked,
 }
 
 public enum MirUnaryOperator
@@ -437,6 +447,9 @@ public enum MirUnaryOperator
 
     /// <summary>Correctly rounded, of a double.</summary>
     SquareRoot,
+
+    /// <summary>Negation of a signed integer. A result that does not fit ends the program, see ADR-0046.</summary>
+    NegateChecked,
 }
 
 /// <summary>A part of a string that <see cref="MirRvalue.Join"/> creates. It only reads its source.</summary>
@@ -487,6 +500,39 @@ public enum MirSystemFunction
 
     /// <inheritdoc cref="LockInput"/>
     UnlockInput,
+
+    /// <summary>The number of arguments of the program, without its name, see ADR-0045.</summary>
+    ArgumentCount,
+
+    /// <summary>
+    /// Number of an argument, and a position. Gives the unit there, which is a byte of UTF-8 on Linux and a unit of UTF-16 on Windows,
+    /// or -1 at the end. Nothing may ask for a position after the end: the system only says where it is by a zero there.
+    /// </summary>
+    ArgumentUnit,
+
+    /// <summary>
+    /// An entry of the environment, and a position, as for <see cref="ArgumentUnit"/>. The first entry is 0. The next one is one more on
+    /// Linux, and on Windows the number of units further that the entry has, and one more. Gives -2 if there is no such entry.
+    /// </summary>
+    VariableUnit,
+
+    /// <summary>Two units of UTF-16. Gives 1 if the names of variables of the environment make no difference between them, and otherwise 0.</summary>
+    AreUnitsEqual,
+
+    /// <summary>Exit status. Ends the program at once.</summary>
+    Exit,
+
+    /// <summary>Milliseconds since the computer started.</summary>
+    TickCount,
+
+    /// <summary>A clock that never goes back.</summary>
+    Timestamp,
+
+    /// <summary>The steps of <see cref="Timestamp"/> in a second.</summary>
+    TimestampFrequency,
+
+    /// <summary>The number of processors that the program can use, at least 1.</summary>
+    ProcessorCount,
 }
 
 public abstract record MirRvalue
@@ -516,12 +562,16 @@ public abstract record MirRvalue
     /// Converts between numeric types. Integers are truncated or extended; a floating-point number that is out of the
     /// range of the integer becomes the nearest one, and NaN becomes zero.
     /// </summary>
-    public sealed record Convert(MirOperand Operand, MirType Type) : MirRvalue;
+    /// <param name="IsChecked">Only to an integer: whether a number that does not fit, or NaN, ends the program instead, see ADR-0046.</param>
+    public sealed record Convert(MirOperand Operand, MirType Type, bool IsChecked = false) : MirRvalue;
 
     /// <summary>A new object or struct with the given value for every field.</summary>
     public sealed record Construct(ClassId Class, ImmutableArray<MirOperand> Fields) : MirRvalue;
 
-    /// <summary>A new array with every element zero, or the empty string if the element type is that of strings without null. A negative or excessive length ends the program.</summary>
+    /// <summary>
+    /// A new array with every element zero, or the empty string if its elements are strings that are never null. A negative or excessive
+    /// length ends the program.
+    /// </summary>
     public sealed record AllocateArray(MirType Element, MirOperand Length) : MirRvalue;
 
     /// <summary>
@@ -646,12 +696,20 @@ public abstract record MirStatement
     /// <summary>
     /// Writes values to the standard output as text. Nothing is written if a character of one of them has no representation there.
     /// </summary>
-    public sealed record Write(params ImmutableArray<MirOperand> Values) : MirStatement;
+    public sealed record Write(params ImmutableArray<MirOperand> Values) : MirStatement
+    {
+        /// <summary>Whether to write to the standard error instead, see ADR-0045.</summary>
+        public bool IsError { get; init; }
+    }
 
     /// <summary>
     /// Writes the end of a line to the standard output, see <see cref="MirOperand.LineEnd"/>.
     /// </summary>
-    public sealed record WriteLineEnd : MirStatement;
+    public sealed record WriteLineEnd : MirStatement
+    {
+        /// <inheritdoc cref="Write.IsError"/>
+        public bool IsError { get; init; }
+    }
 
     /// <summary>
     /// The scope of an owner, string or reference ends, and with it the loan of the reference. For owners and strings, it is only present
@@ -697,6 +755,9 @@ public enum MirFailure
 
     /// <summary>A text that is not a number or a bool, see ADR-0043.</summary>
     InvalidFormat,
+
+    /// <summary>A <c>throw</c>, see ADR-0046. The code before has written the whole message, so this adds nothing to it.</summary>
+    Thrown,
 }
 
 public abstract record MirTerminator
@@ -719,7 +780,11 @@ public abstract record MirTerminator
     public sealed record Return : MirTerminator;
 
     /// <summary>Ends the program with a message. Nothing is freed, and no block follows.</summary>
-    public sealed record Fail(MirFailure Reason) : MirTerminator;
+    public sealed record Fail(MirFailure Reason) : MirTerminator
+    {
+        /// <summary>The place in the program that the message names.</summary>
+        public SourceSpan? Span { get; init; }
+    }
 
     public IEnumerable<BlockId> Successors => this switch
     {
@@ -767,6 +832,33 @@ public sealed record MirMethod(
     int ParameterCount,
     ImmutableArray<MirLocal> Locals,
     ImmutableArray<MirBlock> Blocks,
-    MirTrustedBody? Trusted = null);
+    MirTrustedBody? Trusted = null)
+{
+    /// <summary>
+    /// Whether the method belongs to the library. A failure in it names the place in the program that called the library, see ADR-0046.
+    /// </summary>
+    public bool IsOfLibrary { get; init; }
+}
 
-public sealed record MirProgram(ImmutableArray<MirClass> Classes, ImmutableArray<MirMethod> Methods, MethodId EntryPoint);
+/// <param name="Path">As the spans have it.</param>
+/// <param name="Name">What a message calls the file: a path relative to the folder that all files have in common, with '/'.</param>
+public sealed record MirSourceFile(string Path, string Name)
+{
+    /// <summary>Every message of a failure starts with this, and then with the place, if there is one.</summary>
+    public const string MessageStart = "safesharp: ";
+
+    /// <summary>The most bytes of a name in UTF-8. The runtime has a buffer for the whole message.</summary>
+    public const int MaxNameLength = 286;
+
+    /// <summary>What a message says about a place, such as <c>Program.cs:12: </c>, or nothing if it cannot name it.</summary>
+    public static string Place(ImmutableArray<MirSourceFile> files, SourceSpan? span) =>
+        span is not null && files.FirstOrDefault(f => f.Path == span.File) is { } file
+            ? string.Create(CultureInfo.InvariantCulture, $"{file.Name}:{span.StartLine}: ")
+            : "";
+}
+
+public sealed record MirProgram(ImmutableArray<MirClass> Classes, ImmutableArray<MirMethod> Methods, MethodId EntryPoint)
+{
+    /// <summary>The files that messages of the running program can name. A place in another file has no name there.</summary>
+    public ImmutableArray<MirSourceFile> Files { get; init; } = [];
+}

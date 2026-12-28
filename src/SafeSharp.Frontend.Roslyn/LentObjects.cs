@@ -98,7 +98,7 @@ internal sealed partial class MethodEffects
     public Handover Classify(IOperation value)
     {
         value = WithoutConversions(value);
-        if (NullTest.IsNull(value) || value is IDefaultValueOperation)
+        if (NullTest.IsNull(value) || value is IDefaultValueOperation or IThrowOperation)
         {
             return Handover.Null;
         }

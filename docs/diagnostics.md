@@ -8,7 +8,7 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS001 | A source file cannot be read. A folder has no source file, or has a link to a folder in it, see [ADR-0032](decisions/ADR-0032-several-files.md). | 3 |
 | SS002 | A source file is not valid UTF-8, or UTF-16 with a byte order mark. | 1 |
 | SS100 | Valid C# that is outside the supported subset. | 1 |
-| SS101 | The entry point is not `static int Main()` or `static void Main()` in a class named `Program`. | 1 |
+| SS101 | The entry point is not `static int Main()` or `static void Main()`, both also with the parameter `string[] args`, in a class named `Program`. | 1 |
 | SS103 | The program exceeds a size limit: 250 nested syntax levels, 5 arrays inside each other in one type that the source writes, 1,024 fields in a type including those of structs inside it, 1,024 parameters per method, 1,000 combinations of type arguments in the native program, in one generic method that is checked on its own or in the keys of a collection, or 1,000 types inside the type arguments of one type or method. | 1 |
 | SS200 | An owner is used after it was moved, or an object from which a part was moved. In generic code, a value of a type parameter without a constraint is an owner. | 1 |
 | SS201 | An owner is moved while it is borrowed. | 1 |
@@ -37,7 +37,13 @@ For the errors that are most common at first:
 | SS212 | `if (x != null)` before the use, with a variable. For a field of an object that other methods can change, copy a string into a variable first, or write `x!.Member`. |
 
 ## Failures of a program
-A native program that fails at run time writes `safesharp: ` and the reason to standard error and ends with exit status 134. See [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
+A native program that fails at run time writes one line to standard error and ends with exit status 134:
+
+~~~text
+safesharp: Program.cs:12: index out of range
+~~~
+
+The path is relative to the folder that all files of the program have in common, so it is the same on every computer. For a failure inside of the library, it is the line of the program that called the library. Some failures have no place: an output that cannot be written, and no memory for an object or for joined strings. `build --no-locations` leaves out all places, which makes the program smaller. See [ADR-0046](decisions/ADR-0046-failures.md) and [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
 
 | Message | Cause |
 | --- | --- |
@@ -45,7 +51,8 @@ A native program that fails at run time writes `safesharp: ` and the reason to s
 | `negative array length` | `new T[n]` with a negative `n`. |
 | `out of memory` | An allocation failed or is too large, also a string of more than 1,073,741,791 characters. |
 | `division by zero` | `/` or `%` of integers with a zero divisor. |
-| `arithmetic overflow` | The smallest `int` or `long` divided by -1, `Math.Abs` of the smallest number of a type, or `Parse` of a number that its type cannot have. |
+| `System.X: message` | `throw new X("message")`. See [ADR-0046](decisions/ADR-0046-failures.md). |
+| `arithmetic overflow` | A result or a converted number that does not fit, inside `checked`. Everywhere, the smallest `int` or `long` divided by -1, `Math.Abs` of the smallest number of a type, or `Parse` of a number that its type cannot have. |
 | `null reference` | `x!` followed by a member, an index or a `foreach` loop, and `x` is `null`. See [ADR-0014](decisions/ADR-0014-nullable-owners.md). |
 | `argument out of range` | A collection, string or `StringBuilder` has no such element, position, length or capacity. See [ADR-0023](decisions/ADR-0023-library.md) for this and the next two. |
 | `invalid argument` | A range ends after the last element of a list or array, `Replace` looks for the empty string, a `StringComparison` or `StringSplitOptions` has none of its values, the minimum of `Math.Clamp` is larger than the maximum, or `Add` gets a key that the dictionary already has. |
@@ -55,8 +62,8 @@ A native program that fails at run time writes `safesharp: ` and the reason to s
 | `result has no value`, `result has no error`, `option has no value` | `Unwrap()` or `UnwrapErr()` of a `Result`, or `Unwrap()` of an `Option`, that has the other case. See [ADR-0028](decisions/ADR-0028-error-handling.md). |
 | `not a number` | `Math.Sign` of NaN. |
 | `invalid format` | `Parse` of a text that is not a number or not a `bool`. `TryParse` returns `false` instead. |
-| `unexpected null; this is a bug of SafeSharp` | A proof of the compiler was wrong. |
-| `cannot write the output` | The system reports an error when the program writes to standard output, other than a closed pipe; .NET throws an exception there. The same message follows a `write` of 0 bytes or a `poll` that fails other than with `EINTR` on Linux, and a `_write` of fewer bytes than asked on Windows, where .NET writes again or goes on. See [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md). On Windows, a program without a usable standard output drops its output instead, as .NET does. |
+| `unexpected null; this is a bug of SafeSharp`, and the same with `unexpected class` | A proof of the compiler was wrong. |
+| `cannot write the output` | The system reports an error when the program writes to standard output or standard error, other than a closed pipe; .NET throws an exception there. The same message follows a `write` of 0 bytes or a `poll` that fails other than with `EINTR` on Linux, and a `_write` of fewer bytes than asked on Windows, where .NET writes again or goes on. See [ADR-0019](decisions/ADR-0019-errors-of-reading-and-writing.md). On Windows, a program without a usable standard output drops its output instead, as .NET does. |
 | `cannot read the input` | The system reports an error when the program reads standard input, other than a closed pipe; on Linux also a non-blocking input that is empty. .NET throws an exception. See ADR-0019. On Windows, a program without a standard input reads the end of the input, as .NET does. |
 | `cannot get random bytes` | The system gives no random number for the hashes of strings, see [ADR-0033](decisions/ADR-0033-collections-of-strings.md). |
 | `cannot start the main thread` | Linux: the thread with a stack of 64 MiB cannot be set up, for example because the address space is limited. No code of the program has run then. If waiting for that thread failed, which cannot happen for a thread that was just created, the program would end with the same message, possibly before its thread has finished. See [ADR-0015](decisions/ADR-0015-linux-x64-target.md). |

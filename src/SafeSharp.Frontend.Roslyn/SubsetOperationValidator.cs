@@ -241,7 +241,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             StandardLibrary.FindMethod(constructor) is null ? constructor : null,
         IObjectCreationOperation { Constructor: { } constructor } when SubsetTypes.IsString(constructor.ContainingType) =>
             PlatformMethods.IsVerified(constructor) ? null : constructor,
-        IPropertyReferenceOperation { Property: var property } when IsInLibrary(property.ContainingType) =>
+        IPropertyReferenceOperation { Property: var property } when !PlatformMethods.IsLineEnd(property) && PlatformMethods.FindValue(property) is null && IsInLibrary(property.ContainingType) =>
             StandardLibrary.FindProperty(property) is null ? property : null,
         _ => null,
     };
@@ -394,6 +394,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
     {
         IForEachLoopOperation loop => [LoopSource.Of(loop).Collection, loop.Body],
+        IThrowOperation @throw => ThrownException.Of(@throw)?.Arguments.Select(a => a.Value).Where(v => !NullTest.IsNull(v)) ?? [],
+        IInvocationOperation invocation when PlatformMethods.IsOnStream(invocation) => invocation.Arguments,
         _ when TextOperands.Find(operation) is { } operands => operands.Where(o => !NullTest.IsNull(o)),
         IInterpolationOperation { Expression: var value } when NullTest.IsNull(value) => [],
         IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts } => TextOperands.PartsOf(parts).Select(p => p.Value).Where(p => !NullTest.IsNull(p)),
@@ -424,6 +426,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case ISwitchOperation { Value.Type: var tested } when SubsetTypes.IsOwner(tested) && !SubsetTypes.IsInterfaceOfObject(tested):
                 return $"'switch' on an object of type '{ProgramSymbols.NameOf(tested!)}'; use 'if' to compare it with null";
 
+            case IThrowOperation @throw:
+                return ThrownException.Reject(@throw);
+
+            case IExpressionStatementOperation { Operation: IThrowOperation }:
+            case IConversionOperation { IsImplicit: true, Operand: IThrowOperation }:
             case IBlockOperation or IEmptyOperation:
             case IExpressionStatementOperation
             {
@@ -522,7 +529,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return RejectPropertyReference(property);
 
             case IFieldReferenceOperation field:
-                return field is { IsDeclaration: false, Instance: not null } && SubsetTypes.IsDeclaredHere(field.Field) || PlatformMethods.IsEmptyText(field.Field)
+                return field is { IsDeclaration: false, Instance: not null } && SubsetTypes.IsDeclaredHere(field.Field) || PlatformMethods.IsEmptyText(field.Field) || PlatformMethods.FindValue(field.Field) is not null
                     ? null
                     : $"field '{field.Field.ToDisplayString()}'";
 
@@ -539,7 +546,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                     : null;
 
             case ICompoundAssignmentOperation assignment:
-                return assignment is { IsChecked: false, IsLifted: false }
+                return assignment is { IsLifted: false }
                     && IsNumeric(assignment.GetInConversion())
                     && IsNumeric(assignment.GetOutConversion())
                     && (assignment.OperatorMethod is { } method
@@ -549,7 +556,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                         : $"compound assignment '{assignment.OperatorKind}' in this form{UseOfEnum(assignment.OperatorKind, assignment.Target.Type, assignment.Value.Type)}{(SubsetTypes.IsMovedStruct(assignment.Target.Type) ? $"; use 'a = a + b', which moves the {(SubsetTypes.IsUnion(assignment.Target.Type) ? "union" : "struct")}" : "")}";
 
             case IIncrementOrDecrementOperation increment:
-                return increment is { IsChecked: false, IsLifted: false, OperatorMethod: null } && SubsetTypes.IsNumeric(increment.Target.Type)
+                return increment is { IsLifted: false, OperatorMethod: null } && SubsetTypes.IsNumeric(increment.Target.Type)
                     ? null
                     : $"increment or decrement in this form{UseOfEnum(BinaryOperatorKind.Add, increment.Target.Type)}";
 
@@ -557,9 +564,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return conditional.IsRef ? "conditional references" : null;
 
             case ICoalesceOperation coalesce:
-                return SubsetTypes.IsString(coalesce.Value.Type) && SubsetTypes.IsString(coalesce.Type) && coalesce.ValueConversion.IsIdentity
-                    ? null
-                    : "'??' for anything but strings";
+                return coalesce.ValueConversion.IsIdentity
+                    && ((SubsetTypes.IsString(coalesce.Value.Type) && SubsetTypes.IsString(coalesce.Type)) || (SubsetTypes.IsOwner(coalesce.Type) && ThrownException.IsThrow(coalesce.WhenNull)))
+                        ? null
+                        : "'??' for anything but strings, or objects with a 'throw' behind it";
 
             case IWhileLoopOperation loop:
                 return loop is { ConditionIsUntil: false, IgnoredCondition: null, Condition: not null } ? null : "this loop form";
@@ -606,7 +614,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return $"a conditional expression that gets its type '{conversion.Type?.ToDisplayString()}' from where it is used; give the type in one of its values";
 
             case IConversionOperation conversion:
-                return conversion is { IsTryCast: false, IsChecked: false } && IsNumeric(conversion.GetConversion())
+                return conversion is { IsTryCast: false } && IsNumeric(conversion.GetConversion())
                     && IsConvertible(conversion.Operand.Type) && IsConvertible(conversion.Type)
                         ? null
                     : !conversion.IsImplicit && conversion.OperatorMethod is null && SymbolEqualityComparer.Default.Equals(conversion.Operand.Type, conversion.Type)
@@ -617,7 +625,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return RejectInvocation(invocation);
 
             case IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts, Parent: IInvocationOperation { TargetMethod: var appending } }
-                when StandardLibrary.IsAppendOfParts(appending):
+                when StandardLibrary.IsAppendOfParts(appending) || PlatformMethods.Find(appending) == PlatformMethod.Assert:
                 return TextOperands.PartsOf(parts).Select(p => p.Reject()).FirstOrDefault(r => r is not null);
 
             case IArgumentOperation argument when LendingMember.KindOf(argument) != RefKind.None:
@@ -732,7 +740,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// owner to its own type is not supported, because it would look like an access without a move.
     /// </summary>
     private static bool KeepsValue(IConversionOperation conversion) =>
-        conversion is { IsTryCast: false, IsChecked: false, OperatorMethod: null }
+        conversion is { IsTryCast: false, OperatorMethod: null }
         && SymbolEqualityComparer.Default.Equals(conversion.Type, conversion.Operand.Type)
         && conversion.GetConversion() is { Exists: true, IsUserDefined: false } kind
         && (kind.IsObjectCreation || kind.IsDefaultLiteral || (kind.IsIdentity && SubsetTypes.IsCopy(conversion.Type)));
@@ -782,7 +790,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static string? RejectPropertyReference(IPropertyReferenceOperation reference)
     {
         var property = reference.Property;
-        bool supported = PlatformMethods.IsLineEnd(property) || reference.Instance is not null && (property switch
+        bool supported = PlatformMethods.IsLineEnd(property) || PlatformMethods.FindValue(property) is not null || reference.Instance is not null && (property switch
         {
             { Name: "Length", IsIndexer: false, ContainingType.SpecialType: SpecialType.System_Array or SpecialType.System_String } => true,
             { IsIndexer: true, ContainingType.SpecialType: SpecialType.System_String } => reference.Arguments is [{ Value: var index }] && IsInt(index),
@@ -831,7 +839,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     private static string? RejectUnary(IUnaryOperation unary)
     {
-        bool isPlain = unary is { IsChecked: false, IsLifted: false };
+        bool isPlain = unary is { IsLifted: false };
         bool supported = isPlain && unary.OperatorKind switch
         {
             UnaryOperatorKind.True or UnaryOperatorKind.False => false,
@@ -852,7 +860,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             && binary.OperatorMethod is null or { ContainingType.SpecialType: SpecialType.System_String };
         bool calls = SubsetTypes.IsOperator(binary.OperatorMethod)
             && binary.OperatorKind is not (BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr);
-        bool supported = binary is { IsChecked: false, IsLifted: false, IsCompareText: false }
+        bool supported = binary is { IsLifted: false, IsCompareText: false }
             && (strings || calls || (binary.OperatorMethod is null && AreOperands(binary.OperatorKind, binary.LeftOperand.Type, binary.RightOperand.Type, isCompound: false)));
         return supported ? null : $"binary operator '{binary.OperatorKind}' in this form{UseOfEnum(binary.OperatorKind, binary.LeftOperand.Type, binary.RightOperand.Type)}";
     }
@@ -898,6 +906,16 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
+        if (PlatformMethods.StreamOf(method) is { } stream && !PlatformMethods.IsOnStream(invocation))
+        {
+            return $"'{method.Name}' on '{invocation.Instance?.Syntax}'; it must be directly on 'Console.{stream}'{(stream == "Error" ? ", or on 'Console' for the standard output" : "")}";
+        }
+
+        if (method.Parameters.Length > 0 && SymbolEqualityComparer.Default.Equals(method, compilation.GetEntryPoint(CancellationToken.None)))
+        {
+            return "a call of the entry point with arguments; put its code into another method";
+        }
+
         if (FloatFormats.IsFormatting(method))
         {
             string? format = invocation.Arguments[0].Value.ConstantValue.Value as string;
@@ -915,7 +933,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return IntegerFormat.Reject(method.ContainingType, invocation.Arguments[0].Value);
         }
 
-        bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
+        bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || PlatformMethods.StreamOf(method) is not null || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
             && method.MethodKind == MethodKind.Ordinary
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || isOfInterface || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))

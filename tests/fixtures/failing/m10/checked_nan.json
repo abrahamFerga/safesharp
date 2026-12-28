@@ -1,0 +1,10 @@
+{
+  "id": "checked_nan",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "arithmetic overflow",
+  "expectedOutput": "0\r\n",
+  "expectedReason": "what is not a number is no integer"
+}

@@ -257,7 +257,7 @@ internal sealed class StandardLibrary
 
     /// <summary>What the compiler does instead of calling a method of the library itself, or null.</summary>
     public static PlatformMethod? FindIntrinsic(IMethodSymbol method) =>
-        Contains(method) && (method.ContainingType.Name is "Values" or "Input" or "Files" or "Network" || method is { Name: "Seed", ContainingType.Name: "TextHash" })
+        Contains(method) && (method.ContainingType.Name is "Values" or "Input" or "Files" or "Network" or "Surroundings" || method is { Name: "Seed", ContainingType.Name: "TextHash" })
             ? Enum.Parse<PlatformMethod>(method.Name)
             : null;
 
@@ -288,6 +288,15 @@ internal sealed class StandardLibrary
         .Select(n => compilation.GetTypeByMetadataName($"SafeSharp.{n}`1"))
         .Where(t => t is not null && IsInterfaceForThreads(t))
         .SelectMany(t => t!.GetMembers().OfType<IMethodSymbol>());
+
+    /// <summary>The method that <c>Environment.GetEnvironmentVariable</c> is.</summary>
+    public static IMethodSymbol FindVariable => Instance.Types.Single(t => t.Name == "Variables").GetMembers("Find").OfType<IMethodSymbol>().Single();
+
+    /// <summary>The method that <c>Console.In.ReadToEnd()</c> is.</summary>
+    public static IMethodSymbol ReadToEnd => Instance.Types.Single(t => t.Name == "Streams").GetMembers("ReadToEnd").OfType<IMethodSymbol>().Single();
+
+    /// <summary>The method that gives the arguments of the program.</summary>
+    public static IMethodSymbol ProgramArguments => Instance.Types.Single(t => t.Name == "Streams").GetMembers("Arguments").OfType<IMethodSymbol>().Single();
 
     /// <summary>The method that hashes a <c>string?</c>.</summary>
     public static IMethodSymbol TextHash => Instance.Types.Single(t => t.Name == "TextHash").GetMembers("Of").OfType<IMethodSymbol>().Single();
