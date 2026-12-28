@@ -1,122 +1,3 @@
-class SafeSharp.AtomicLong
-
-  AtomicLong(long value)
-
-  long Read()
-    does not change its object
-    can replace or take out any object
-
-  long Add(long amount)
-    does not change its object
-    can replace or take out any object
-
-  long Exchange(long value)
-    does not change its object
-    can replace or take out any object
-
-  long CompareExchange(long value, long expected)
-    does not change its object
-    can replace or take out any object
-
-  long Change(SafeSharp.Library.AtomicKind kind, long operand, long expected)
-    does not change its object
-    can replace or take out any object
-
-struct SafeSharp.Library.AtomicChange
-
-  AtomicChange(SafeSharp.Library.AtomicKind kind, long operand, long expected)
-
-  long Before { get; set; }
-    is a field
-
-  void Change(ref long value)
-    changes its struct
-
-class SafeSharp.Channel<T>
-
-  Channel(int capacity)
-
-  bool Send(T item)
-    if T is an object:
-      does not change its object
-      takes 'item'
-      can replace or take out any object
-    if T is a value:
-      does not change its object
-      can replace or take out any object
-
-  bool Receive(out T? item)
-    if T is an object:
-      does not change its object
-      hands out 'item'
-      can replace or take out any object
-    if T is a value:
-      does not change its object
-      can replace or take out any object
-
-  void Complete()
-    does not change its object
-    can replace or take out any object
-
-class SafeSharp.Library.ChannelContent<T>
-
-  ChannelContent(int capacity)
-
-class SafeSharp.Library.ChannelSend<T>
-
-  ChannelSend(T item)
-    if T is an object:
-      takes 'item'
-    if T is a value: nothing
-
-  bool IsSent { get; set; }
-    is a field
-
-  bool CanChange(in SafeSharp.Library.ChannelContent<T> content)
-    does not change its object
-    borrows 'content' shared
-
-  void Change(ref SafeSharp.Library.ChannelContent<T> content)
-    if T is an object:
-      changes its object
-      borrows 'content' exclusively
-      can replace or take out: T, T?[]
-    if T is a value:
-      changes its object
-      borrows 'content' exclusively
-      can replace or take out: T?[]
-
-class SafeSharp.Library.ChannelReceive<T>
-
-  bool IsReceived { get; set; }
-    is a field
-
-  bool CanChange(in SafeSharp.Library.ChannelContent<T> content)
-    does not change its object
-    borrows 'content' shared
-
-  void Change(ref SafeSharp.Library.ChannelContent<T> content)
-    if T is an object:
-      changes its object
-      borrows 'content' exclusively
-      can replace or take out: T
-    if T is a value:
-      changes its object
-      borrows 'content' exclusively
-
-  T? Take()
-    if T is an object:
-      changes its object
-      can replace or take out: T
-      gives its result away
-    if T is a value:
-      changes its object
-
-class SafeSharp.Library.ChannelComplete<T>
-
-  void Change(ref SafeSharp.Library.ChannelContent<T> content)
-    does not change its object
-    borrows 'content' exclusively
 class SafeSharp.Library.Arrays
 
   static T[] New<T>(int length)
@@ -194,6 +75,40 @@ class SafeSharp.Library.Arrays
       borrows 'array' exclusively
 
   static void CheckCopy(int sourceLength, int sourceIndex, int destinationLength, int destinationIndex, int length)
+
+class SafeSharp.AtomicLong
+
+  AtomicLong(long value)
+
+  long Read()
+    does not change its object
+    can replace or take out any object
+
+  long Add(long amount)
+    does not change its object
+    can replace or take out any object
+
+  long Exchange(long value)
+    does not change its object
+    can replace or take out any object
+
+  long CompareExchange(long value, long expected)
+    does not change its object
+    can replace or take out any object
+
+  long Change(SafeSharp.Library.AtomicKind kind, long operand, long expected)
+    does not change its object
+    can replace or take out any object
+
+struct SafeSharp.Library.AtomicChange
+
+  AtomicChange(SafeSharp.Library.AtomicKind kind, long operand, long expected)
+
+  long Before { get; set; }
+    is a field
+
+  void Change(ref long value)
+    changes its struct
 
 class SafeSharp.Library.BigNumber
 
@@ -315,6 +230,92 @@ class SafeSharp.Library.Casing
   static int CodeAt(string text, int position, int end)
 
   static int Of(int code, bool isUpper)
+
+class SafeSharp.Channel<T>
+
+  Channel(int capacity)
+
+  bool Send(T item)
+    if T is an object:
+      does not change its object
+      takes 'item'
+      can replace or take out any object
+    if T is a value:
+      does not change its object
+      can replace or take out any object
+
+  bool Receive(out T? item)
+    if T is an object:
+      does not change its object
+      hands out 'item'
+      can replace or take out any object
+    if T is a value:
+      does not change its object
+      can replace or take out any object
+
+  void Complete()
+    does not change its object
+    can replace or take out any object
+
+class SafeSharp.Library.ChannelContent<T>
+
+  ChannelContent(int capacity)
+
+class SafeSharp.Library.ChannelSend<T>
+
+  ChannelSend(T item)
+    if T is an object:
+      takes 'item'
+    if T is a value: nothing
+
+  bool IsSent { get; set; }
+    is a field
+
+  bool CanChange(in SafeSharp.Library.ChannelContent<T> content)
+    does not change its object
+    borrows 'content' shared
+
+  void Change(ref SafeSharp.Library.ChannelContent<T> content)
+    if T is an object:
+      changes its object
+      borrows 'content' exclusively
+      can replace or take out: T, T?[]
+    if T is a value:
+      changes its object
+      borrows 'content' exclusively
+      can replace or take out: T?[]
+
+class SafeSharp.Library.ChannelReceive<T>
+
+  bool IsReceived { get; set; }
+    is a field
+
+  bool CanChange(in SafeSharp.Library.ChannelContent<T> content)
+    does not change its object
+    borrows 'content' shared
+
+  void Change(ref SafeSharp.Library.ChannelContent<T> content)
+    if T is an object:
+      changes its object
+      borrows 'content' exclusively
+      can replace or take out: T
+    if T is a value:
+      changes its object
+      borrows 'content' exclusively
+
+  T? Take()
+    if T is an object:
+      changes its object
+      can replace or take out: T
+      gives its result away
+    if T is a value:
+      changes its object
+
+class SafeSharp.Library.ChannelComplete<T>
+
+  void Change(ref SafeSharp.Library.ChannelContent<T> content)
+    does not change its object
+    borrows 'content' exclusively
 
 class System.Char
 
@@ -1444,6 +1445,18 @@ union SafeSharp.Result<T, E>
     if T is a value and E is a value:
       does not change its struct
 
+class System.SByte
+
+  static sbyte Parse(string s)
+
+  static bool TryParse(string? s, out sbyte result)
+
+  static int CompareTo(sbyte self, sbyte value)
+
+  static bool Equals(sbyte self, sbyte obj)
+
+  static string ToString(sbyte self, string? format)
+
 class SafeSharp.Shared<T>
 
   Shared(T value)
@@ -1457,17 +1470,6 @@ class SafeSharp.Shared<T>
       lends its result from this: shared
     if T is a value:
       does not change its object
-class System.SByte
-
-  static sbyte Parse(string s)
-
-  static bool TryParse(string? s, out sbyte result)
-
-  static int CompareTo(sbyte self, sbyte value)
-
-  static bool Equals(sbyte self, sbyte obj)
-
-  static string ToString(sbyte self, string? format)
 
 class System.Single
 
@@ -2000,6 +2002,7 @@ class SafeSharp.Threads
       gives its result away
     if TJob is a value:
       gives its result away
+
 class SafeSharp.Library.TwoWay
 
   static int Find(string text, int start, int count, string value, bool ignoresCase, bool isLast)
@@ -2071,6 +2074,17 @@ class SafeSharp.Library.Values
       takes 'right'
     if T is a value: nothing
 
+class SafeSharp.Library.Variables
+
+  static string? Find(string variable)
+    can replace or take out: char[]
+
+  static int MatchUnits(int entry, string name, int length)
+
+  static int MatchBytes(int entry, string name, int length)
+
+  static int End(int entry, int position)
+
 class SafeSharp.Worker
 
   Worker(long handle)
@@ -2091,19 +2105,10 @@ class SafeSharp.Library.StartedJob<TJob> where TJob : SafeSharp.IJob
 
 class SafeSharp.Library.StartedJobs
 
-  static long Begin<TJob>(SafeSharp.Library.StartedJob<TJob> job) where TJob : SafeSharp.IJob
+  static SafeSharp.Worker Begin<TJob>(SafeSharp.Library.StartedJob<TJob> job) where TJob : SafeSharp.IJob
     takes 'job'
+    gives its result away
 
   static void Execute<TJob>(SafeSharp.Library.StartedJob<TJob> job) where TJob : SafeSharp.IJob
     takes 'job'
     can replace or take out any object
-class SafeSharp.Library.Variables
-
-  static string? Find(string variable)
-    can replace or take out: char[]
-
-  static int MatchUnits(int entry, string name, int length)
-
-  static int MatchBytes(int entry, string name, int length)
-
-  static int End(int entry, int position)

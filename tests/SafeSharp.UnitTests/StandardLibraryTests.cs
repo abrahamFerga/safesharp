@@ -153,6 +153,7 @@ public class StandardLibraryTests
         [
             .. StandardLibrary.Instance.Bodies.Select(b => b.Symbol)
                 .Where(m => !PlatformMethods.IsVerified(m) && !StandardLibrary.IsForThreads(m)) // The runtime implements them; ThreadTests has programs.
+                .Where(m => m.MethodKind != MethodKind.Constructor || !StandardLibrary.IsThread(m.ContainingType)) // No program has it: only the runtime creates a worker.
                 .Where(m => !m.TypeParameters.Concat(m.ContainingType.TypeParameters).Any(p => p.ConstraintTypes.Any(c => c.Name == "IJob"))) // The elements are no jobs; the fixtures started_* have some.
                 .Where(m => !isOnlyForResults || SubsetTypes.IsCase(m.ContainingType) || m.ContainingType is { IsUnion: true } or { Name: "Contents" })
                 .Select(m => WithElement(m, argument, key))
