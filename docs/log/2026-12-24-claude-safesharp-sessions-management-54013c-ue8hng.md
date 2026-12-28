@@ -432,6 +432,8 @@ The plan is [plan-v0.2.md](../plan-v0.2.md): 16 packages, each built on a branch
 
 **The owner measured v0.1.0 on Windows** with other programs closed. The results and what follows from them are in [benchmarks.md](../benchmarks.md#results-on-windows-2026-12-28). My instructions left out 64 and 1,024 connections, so WP-24 still lacks these.
 
+**L1, members of text, numbers and arrays (ADR-0043),** merged as 657f196. With L2 and L9 together: 2,730 unit tests passed, and 1,899 of 1,902 integration tests of the classes for fixtures, the middle end, contracts and gates; 2 were skipped, and the one failure was the test that the corrections above had already changed. It passes since. 35 of the 110 probes are accepted. The independent review is open.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
