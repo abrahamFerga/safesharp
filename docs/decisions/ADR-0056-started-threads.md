@@ -13,10 +13,11 @@ using var worker = Threads.Start(new Producer(numbers));
 while (numbers.Value.Receive(out int number)) { ... }
 ```
 - `Start(job)` takes an object or struct with `IJob`, whose only method is `void Run()`. **The job moves to the thread**, which is its only owner and frees it at the end. It refers to nothing of the caller, because no field in SafeSharp can hold a reference. What both sides need is a `Shared<T>` in the job.
-- The result is a `Worker`, a **resource** as a file is (ADR-0036). `using` waits for the thread at the end of the block. A program that forgets it is rejected (SS214), so no thread outlives the variable, and none is cut off when `Main` ends. There is no `Detach`.
+- The result is a `Worker`, a **resource** as a file is (ADR-0036). `using` waits for the thread at the end of the block. A program that forgets it is rejected (SS214), so no thread outlives the variable, and none is cut off when `Main` returns. There is no `Detach`.
 - There is no `Join()` that gives a result: only `using` closes a resource. A job reports through a `Channel<T>` or a `Shared<Locked<T>>`. To wait at a certain place, put a block around the `using`.
 - Resources close in the reverse order of their variables. A worker that waits for an item needs a `Complete()` before the end of its block, or the program waits for ever. The compiler does not report that.
 - An error on the thread ends the program, as in ADR-0038.
+- **An error in the block of the `using` also ends the program, and there the targets differ.** A native program ends at once, with the message and status 134, and cuts the thread off. On .NET, the message comes first too, but then `finally` runs, and that waits for the thread: what the thread still writes appears after the message, and if it never ends, the program does not end either. Natively nothing runs after an error anywhere, neither `finally` nor `Dispose`, and this is no exception. The owner can change that.
 
 ### 2. `Channel<T>` hands objects over
 - `new Channel<T>(capacity)` keeps at most that many items. `Send(item)` waits for room and moves the item. `Receive(out item)` waits for one. After `Complete()`, `Send` does nothing and gives `false`, and `Receive` gives what is left and then `false`.
@@ -30,8 +31,8 @@ while (numbers.Value.Receive(out int number)) { ... }
 - `Interlocked`, `Volatile` and `volatile` stay rejected: they work on every field, and then an ordinary access to the same field would be a data race.
 
 ### 4. What is new to trust
-- One more trusted body in the MIR, `MirStartedCall`: a method that takes an object and gives an `Int64`. On a new thread, it calls a target that takes the same object. The verifier compares the two signatures, so exactly one side owns the object.
-- `MirClass.IsThread`, for a resource whose handle is a thread. `Close` then waits for the thread instead of closing a file.
+- One more trusted body in the MIR, `MirStartedCall`: a method that takes an object and gives a new worker. On a new thread, it calls a target that takes the same object. The verifier compares the two signatures, so exactly one side owns the object.
+- `MirClass.IsThread`, for a resource whose only field is the handle of a thread. The runtime takes the handle for an address. So the verifier lets nothing else create such an object, and refuses every place that goes through it to the handle. `Close` then waits for the thread instead of closing a file.
 - Two functions of the runtime, `start_thread` and `join_thread`, the same on both systems. They use what `Threads.Run` uses to create a thread and to wait for it.
 - A program with `Threads.Start` is one with threads: its counts are atomic, and its console takes locks.
 

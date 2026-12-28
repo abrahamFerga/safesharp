@@ -29,7 +29,8 @@ public sealed class Locked<T>
 - `WaitFor` asks `attempt.CanChange` first. If that gives `false`, it lets go of the lock and sleeps until another thread has changed the content, then asks again. As soon as it gives `true`, `attempt.Change` gets the content, without another thread in between. The test can change neither the content nor the attempt. With one method that does both, an attempt could change the content and then say that it had not; nobody would be woken.
 - A queue between threads is a `Locked<Queue<T>>` with an attempt that takes an element. So there is no type for queues.
 - An error on any thread ends the program with the status of that error, as an unhandled exception does on .NET. No other thread sees a content that is only half changed: the lock stays taken until the process ends.
-- Not supported: a thread that outlives the call, `async`, `lock`, `volatile`, `Interlocked`, `Monitor`, time limits for a lock, and names, priorities or numbers of threads.
+- A thread that outlives the call exists since [ADR-0056](ADR-0056-started-threads.md): `Threads.Start`.
+- Not supported: `async`, `lock`, `volatile`, `Interlocked`, `Monitor`, time limits for a lock, and names, priorities or numbers of threads.
 
 ### 2. What threads can share
 - `TWork` and `TShared` are lent with `in`, and `[Pure]` on `Run` means that `Run` does not change `work` (SS209).
@@ -38,11 +39,12 @@ public sealed class Locked<T>
 - `T` of a `Locked<T>` is any type that can be a type argument, except a resource. A `Locked<T>` can itself be a field, an element, or the content of another one.
 
 ### 3. Why there is no data race
-1. While the threads run, the thread that called `Threads.Run` waits. All that the others got from it is behind `in`.
-2. A location that is reached through `in` is never written, except: the counts of strings, which are atomic; the lock; and the content of a `Locked<T>`, which is only reached with the lock.
+1. While the threads of `Threads.Run` run, the thread that called it waits. All that the others got from it is behind `in`. A thread of `Threads.Start` ([ADR-0056](ADR-0056-started-threads.md)) runs beside its caller. It gets one object, which moves to it and in which nothing can refer to something of the caller. What both can reach is only what is behind a `Shared<T>` in that object, and nothing but `in` leads there.
+2. A location that is reached through `in` or through a `Shared<T>` is never written, except: the counts of strings and of shared objects ([ADR-0054](ADR-0054-shared-objects.md)), which are atomic in every program with threads; the lock; and the content of a `Locked<T>`, which is only reached with the lock.
 3. The content is only lent as `ref T` during the call of `Change`, and as `in T` during `CanChange`. No reference can be kept: not in a field, not in the result, which is `void` or `bool`.
 4. What a thread allocates, it owns alone, until it moves it into the content of a lock. Whoever takes it out later has taken the same lock, so it sees all that was written before.
-5. When `Threads.Run` returns, all threads have ended, and joining them makes all that they wrote visible.
+5. The last one who gives up a share frees the object. It has then seen the end of every other use, because the count goes down with `release`, and the last one takes an `acquire` fence before it frees.
+6. When `Threads.Run` returns, or the block of a `Worker` ends, the threads have ended, and joining them makes all that they wrote visible.
 
 **No lock is taken twice by one thread.** (Since [ADR-0054](ADR-0054-shared-objects.md) that is no longer true: a `Shared<T>` can lead back to the lock, and then the program ends with an error on both targets.) `change` can only own objects, so it cannot refer to the lock whose content it gets, and the content cannot contain its own lock, because ownership has no cycles. Locks inside a content are always taken after the one around them. So `Change` alone cannot deadlock either. `WaitFor` can sleep for ever, if nobody makes the attempt possible. That includes a `WaitFor` on a lock inside a content: it lets go only of its own lock, and the one around it stays taken. That is not a memory error, and the compiler does not report it.
 
@@ -86,7 +88,7 @@ The two console locks are never taken together, and no code of a program runs wh
 - `ApiTests` sends every request to the API of `examples/v02`, natively at -O0 and -O3, with one thread and with four.
 - The checked heap (ADR-0017) runs the two positive fixtures. It has a lock of its own, and rounds the sizes up to 8 in programs with threads, because an atomic access needs that alignment.
 - `LinuxRuntimeTests` compares the sizes, and the meaning of zero, with the headers of the system.
-- By hand on Linux, not in the suite, because CI has no valgrind: DRD and Helgrind report nothing for `thread_shapes` and the ring. With the atomic counts replaced by ordinary ones, they report 84 and 26 places in the ring; with the locks removed, 62 and 29 in `thread_shapes`. So they do see such mistakes. That answers the question of ADR-0029, 2.22, for threads: DRD and Helgrind need no other build and no second LLVM, so there are still no sanitizer builds.
+- By hand on Linux, not in the suite, because CI has no valgrind: DRD and Helgrind report nothing for `thread_shapes` and the ring. With the atomic counts replaced by ordinary ones, they report 84 and 26 places in the ring; with the locks removed, 62 and 29 in `thread_shapes`. So they do see such mistakes. Since [ADR-0054](ADR-0054-shared-objects.md) a lock knows its thread, and both tools report that word in `enter_lock`, `leave_lock` and `wait_for_change`. Every access to it is atomic in the LLVM IR, but on x64 that is an ordinary instruction, so these reports are false. `tools/linux/valgrind.supp` suppresses races in exactly these three functions, in programs built with `--opt 0`. With it, DRD reports nothing for `thread_shapes`, `started_threads`, `atomic_numbers` and a program with channels. Helgrind reports nothing for the first three. For the channels it calls a signal without its lock "dubious", which glibc sends inside `pthread_cond_wait`, and no race. That answers the question of ADR-0029, 2.22, for threads: DRD and Helgrind need no other build and no second LLVM, so there are still no sanitizer builds.
 
 ## Alternatives
 - **Counted handles, as `Arc<Mutex<T>>`.** Threads could outlive the call. It needs cycles, weak references or leaks, and hides where an object ends.

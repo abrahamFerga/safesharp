@@ -37,7 +37,7 @@ The ownership and borrow analyses need no change: a share is a value that must b
 - The object is one allocation: the content, a link if its class can contain itself (ADR-0014), and the number of shares as an `i64`. A `Shared<T>` is its address.
 - **The count is atomic only in programs with threads**, as for strings (ADR-0038). There is no second type as `Rc` and `Arc`: a program does not have to know, and nothing has to check which one crosses to a thread.
 - The count cannot overflow: each share takes at least 8 bytes of memory.
-- **Long chains are freed without recursion.** The function that frees a group of recursive classes keeps a list of what is still to be freed (ADR-0014). A share adds its object to that list only if it was the last. Rust's `Rc` overflows its stack for such chains unless the program writes its own `Drop`.
+- **Long chains are freed without recursion.** The function that frees a group of recursive classes keeps a list of what is still to be freed (ADR-0014). A share adds its object to that list only if it was the last. This also holds when the share is in a struct and the struct is an element of an array or a collection, as the edges of a graph are: `List<Edge>` with `struct Edge { public Shared<Node>? To; public int Weight; }`. Rust's `Rc` overflows its stack for such chains unless the program writes its own `Drop`.
 - The runtime has two new functions, `share_object` and `release_object`, the same on both systems. Freeing is emitted code, as for all classes.
 
 ### 4. Circles are never freed
@@ -58,7 +58,7 @@ ADR-0038 said that no thread takes a lock twice, because nothing inside `Change`
 - **A counter of 32 bits with a check.** Saves nothing, because the object is aligned to 8 bytes.
 
 ## Tests
-- `shared_*` in `tests/fixtures`: the positive programs with .NET as the judge, and the negative ones with the code for each rule. Eight of them exist in Rust with `Arc`, and rustc rejects them all. Chains have 300,000 objects.
+- `shared_*` in `tests/fixtures`: the positive programs with .NET as the judge, and the negative ones with the code for each rule. Eight of them exist in Rust with `Arc`, and rustc rejects them all. `StackTests` and `SharedObjectTests` free chains of 1,000,000 objects.
 - `SharedObjectTests`: MIR by hand for each rule of the verifier.
 - The checked heap finds no leak and no use after the end in the positive programs, except in the circle that is made for it.
 - `examples/m9/Symbols.cs`: names that exist once, a tree with common subtrees, a configuration, a graph and observers.
