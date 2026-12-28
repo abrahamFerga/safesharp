@@ -170,7 +170,13 @@ internal static class Comparisons
 
     private static bool IsPlain(ITypeSymbol type) => !ReplacesAny(type) && !HasOwn(type, Equality);
 
-    public static bool CanBeSorted(ITypeSymbol? type) => SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type) || HasOwn(type, Order);
+    /// <summary>Null comes first, and the elements of a tuple decide from left to right.</summary>
+    public static bool CanBeSorted(ITypeSymbol? type) => SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type) || HasOwn(type, Order)
+        || (SmallTypes.IsNullable(type) ? CanBeSorted(SmallTypes.Underlying(type)) : SmallTypes.KindOf(type) != TupleKind.None && ((INamedTypeSymbol)type!).TypeArguments.All(CanBeSorted));
+
+    /// <summary>Whether a method is <c>CompareTo</c> or <c>Equals</c> of a tuple with another one.</summary>
+    public static bool IsOfTuple(IMethodSymbol method) => method is { IsStatic: false, Name: "CompareTo" or "Equals", ContainingType: var type, Parameters: [{ Type: var compared }] }
+        && SmallTypes.IsTuple(type) && InstanceComparer.AreSame(type, compared);
 
     /// <summary>Whether generic code can compare values of a type with the method of one of the two interfaces.</summary>
     public static bool CanUse(ITypeSymbol constraint, ITypeSymbol type) =>

@@ -212,8 +212,8 @@ internal static class SubsetTypes
     public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name switch
     {
         "Dictionary" or "HashSet" => Comparisons.CanBeKey(type.TypeArguments[0]),
-        "SortedDictionary" or "SortedSet" => !CanBeNull(type.TypeArguments[0]) && Comparisons.CanBeSorted(type.TypeArguments[0]),
-        "PriorityQueue" => !CanBeNull(type.TypeArguments[1]) && Comparisons.CanBeSorted(type.TypeArguments[1]),
+        "SortedDictionary" or "SortedSet" => !CanBeNull(type.TypeArguments[0]) && !SmallTypes.IsNullable(type.TypeArguments[0]) && Comparisons.CanBeSorted(type.TypeArguments[0]),
+        "PriorityQueue" => !CanBeNull(type.TypeArguments[1]) && !SmallTypes.IsNullable(type.TypeArguments[1]) && Comparisons.CanBeSorted(type.TypeArguments[1]),
         _ => true,
     };
 

@@ -24,7 +24,7 @@ A native program always has the invariant culture. Put `<InvariantGlobalization>
 - **Exceptions**, only in `throw new X()`, `throw new X("message")` and, where .NET has it, with the name of a parameter: `Exception`, `ArgumentException`, `ArgumentNullException`, `ArgumentOutOfRangeException`, `ArithmeticException`, `DivideByZeroException`, `FormatException`, `IndexOutOfRangeException`, `InvalidCastException`, `InvalidOperationException`, `NotImplementedException`, `NotSupportedException`, `NullReferenceException`, `OverflowException`, `TimeoutException`, `UnauthorizedAccessException`; `KeyNotFoundException` of `System.Collections.Generic`, `UnreachableException` of `System.Diagnostics`, and `IOException`, `EndOfStreamException` and `InvalidDataException` of `System.IO`. Such a `throw` ends the program, and no `Dispose` of an open `using` block runs.
 - The constants of .NET, such as `int.MaxValue`, `double.NaN` and `Math.PI`.
 - **`Nullable<T>`**, written `T?`, for values: `HasValue`, `Value`, `GetValueOrDefault()`, `GetValueOrDefault(other)`.
-- **`ValueTuple`**, written `(T1, T2)`, with two to seven elements: `Item1` to `Item7` and names. No other member. Tuples can be keys and be looked for, but they have no order, so a list of tuples cannot be sorted.
+- **`ValueTuple`**, written `(T1, T2)`, with two to seven elements: `Item1` to `Item7` and names. `CompareTo` and `Equals` with a tuple of the same type. Tuples can be keys, be looked for and be sorted, if their elements can.
 - **Arrays**: `a[i]`, `Length`, `foreach`, initializers. `Array.Sort(a)` for elements with an order, also objects. For values and strings: `Array.Reverse(a)`, `Array.Fill(a, value)`, `Array.IndexOf(a, value)` and `Array.LastIndexOf(a, value)` (elements with equality), `Array.Clear(a)` (not for `string[]`), `Array.Copy(from, to, length)` and `Array.Copy(from, start, to, start, length)`. They use the whole array, and only during the call.
 
 ## `System.Numerics`
@@ -44,7 +44,7 @@ All have a constructor without arguments and one with a capacity, `Count`, `Clea
 
 - **With equality:** numbers, `bool`, `char`, enums, strings, structs of these, and types of the program with `IEquatable<T>`.
 - **Keys** of a `Dictionary` and elements of a `HashSet`: the same without `float` and `double`. A type with `IEquatable<T>` also needs `override int GetHashCode()`, and `HashCode.Combine` with up to six values helps to write it, or a `HashCode` with `Add` and `ToHashCode()`.
-- **With an order:** numbers, `bool`, `char`, enums, strings and types of the program with `IComparable<T>`. Sorted keys and priorities are never `null`.
+- **With an order:** numbers, `bool`, `char`, enums, strings, types of the program with `IComparable<T>`, and tuples of these. A list or array of nullable ones can be sorted, with `null` first. Sorted keys and priorities are never `null`.
 - Where .NET takes a comparer for strings as the last argument, `StringComparer.Ordinal` is possible. It is what SafeSharp does without it.
 
 ## `System.Text`

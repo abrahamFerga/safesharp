@@ -86,6 +86,8 @@ internal sealed partial class MethodLowerer
 
         string Name(MirType type) => type.Kind switch
         {
+            // The fields of the library's tuples can always be null, which its own name says.
+            MirTypeKind.Struct when SmallTypeOf(type) is { IsTupleType: true } tuple => $"({string.Join(", ", tuple.TypeArguments.Select(a => a.ToDisplayString()))})",
             MirTypeKind.Owner or MirTypeKind.Struct => _symbols.Classes[type.Class.Index].Name,
             MirTypeKind.Nullable => $"{Name(type.Element!)}?",
             MirTypeKind.Array => $"{Name(type.Element!)}[]",
@@ -141,6 +143,9 @@ internal sealed partial class MethodLowerer
             case ITupleOperation tuple:
                 return LowerTuple(tuple, TypeOf(tuple));
 
+            case IInvocationOperation { Instance: { } instance } call when Comparisons.IsOfTuple(call.TargetMethod):
+                return LowerValueMethod(call, call.TargetMethod, instance, call.Arguments, _arguments.Apply(instance.Type!));
+
             case ITupleBinaryOperation comparison:
                 return LowerTupleComparison(comparison);
 
@@ -148,7 +153,7 @@ internal sealed partial class MethodLowerer
                 return LowerWith(with);
 
             case var _ when SmallTypes.FindEquality(operation) is { } equality:
-                return LowerRecordEquality(equality.Left, equality.Right, equality.IsEqual);
+                return LowerRecordEquality(equality.Left, equality.Right, equality.IsEqual, (operation as IInvocationOperation)?.TargetMethod);
 
             case IBinaryOperation { IsLifted: true } binary:
                 return LowerLifted(binary);
@@ -477,7 +482,7 @@ internal sealed partial class MethodLowerer
         int mark = _open.Count;
         var place = LowerPlace(owner);
         var span = SpanOf(owner);
-        if (SmallTypes.IsNullable(owner.Type))
+        if (TypeOf(place) is { } type && IsNullable(type)) // Also if the program says T.
         {
             var isMissing = Evaluate(MirType.Bool, new MirRvalue.Unary(MirUnaryOperator.Not, new MirOperand.Copy(HasValue(place))), span);
             EndTemporaries(mark);
@@ -877,11 +882,13 @@ internal sealed partial class MethodLowerer
         var whenNull = NewBlock();
         var whenPresent = NewBlock();
         var join = NewBlock();
-        var isNull = testedType.IsNullable ? Evaluate(MirType.Bool, new MirRvalue.IsNull(tested), SpanOf(coalesce.Value)) : new MirOperand.ConstBool(false);
+        var isNull = testedType.IsNullable ? Evaluate(MirType.Bool, new MirRvalue.IsNull(tested), SpanOf(coalesce.Value))
+            : IsNullable(testedType) ? Not(new MirOperand.Copy(HasValue(tested))) // For a type parameter that stands for it.
+            : new MirOperand.ConstBool(false);
         Terminate(new MirTerminator.CondBranch(isNull, whenNull.Id, whenPresent.Id));
 
         _current = whenNull;
-        End(tested.Root);
+        EndIfReleased(tested);
         Assign(result, new MirRvalue.Use(LowerValue(coalesce.WhenNull, type)), SpanOf(coalesce.WhenNull));
         GoTo(join);
 

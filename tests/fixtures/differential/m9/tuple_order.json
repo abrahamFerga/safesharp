@@ -1,0 +1,9 @@
+{
+  "id": "tuple_order",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "09 11 12 21 2\r\n-null -2 a3 bnull b1 \r\nnull null 1 2 3 3 True\r\n21 22 12 \r\n4231\r\n-1 -3 1 True True 3\r\n321\r\n-1 False\r\n2 1\r\n1\r\nFalse\r\n",
+  "expectedReason": "tuples and nullable values are ordered as Comparer<T>.Default does"
+}

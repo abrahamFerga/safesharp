@@ -51,7 +51,7 @@ internal static class SmallTypes
 
     /// <summary>For a tuple or a nullable value: whether it can be where a struct can be.</summary>
     public static bool IsStruct(ITypeSymbol type) => IsNullable(type)
-        ? Underlying(type) is var value && !IsNullable(value) && (SubsetTypes.HasDefault(value) || KindOf(value) == TupleKind.Text)
+        ? Underlying(type) is var value && !IsNullable(value) && (IsTuple(value) ? KindOf(value) is TupleKind.Default or TupleKind.Text : SubsetTypes.HasDefault(value))
         : KindOf(type) is TupleKind.Default or TupleKind.MovedDefault;
 
     public static TupleKind KindOf(ITypeSymbol? type)
@@ -68,16 +68,13 @@ internal static class SmallTypes
         {
             switch (element)
             {
-                case var _ when SubsetTypes.HasDefault(element) || (SubsetTypes.IsString(element) && SubsetTypes.CanBeNull(element)):
-                    break;
-                case var _ when SubsetTypes.IsString(element):
-                    lacksText = true;
-                    break;
-                case var _ when IsTuple(element):
+                case var _ when IsTuple(element): // First, because looking at each level more than once takes too long for a deep one.
                     switch (KindOf(element))
                     {
                         case TupleKind.None:
                             return TupleKind.None;
+                        case TupleKind.Default:
+                            break;
                         case TupleKind.Text:
                             lacksText = true;
                             break;
@@ -90,6 +87,11 @@ internal static class SmallTypes
                             break;
                     }
 
+                    break;
+                case var _ when SubsetTypes.HasDefault(element) || (SubsetTypes.IsString(element) && SubsetTypes.CanBeNull(element)):
+                    break;
+                case var _ when SubsetTypes.IsString(element):
+                    lacksText = true;
                     break;
                 case var _ when !SubsetTypes.IsContent(element) || element is ITypeParameterSymbol:
                     return TupleKind.None;

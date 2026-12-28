@@ -1,0 +1,9 @@
+{
+  "id": "deconstructed_struct_changed",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 22,
+  "expectedReason": "C# takes the copy before the other part changes the struct"
+}

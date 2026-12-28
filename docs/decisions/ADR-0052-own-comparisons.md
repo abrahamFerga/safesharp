@@ -70,5 +70,5 @@ Nothing relies on a comparison for safety. Every index is checked, no element is
 
 ## Together with tuples and records (2026-12-28)
 - Tuples, nullable values and record structs have the two interfaces on .NET, but not as methods of the program. They are compared field by field, as `EqualityComparer<T>.Default` does. So they can be looked for, and tuples and record structs can be keys. A nullable value alone is no key.
-- Generic code with `where T : IEquatable<T>` can compare them. The order of a tuple is not implemented: `List<(int, int)>.Sort()` and a type argument for `IComparable<T>` are SS100. A record struct can have its own `CompareTo`, but not its own `Equals` ([ADR-0048](ADR-0048-tuples-and-small-data-types.md)).
+- Generic code with `where T : IEquatable<T>` can compare them. Tuples have an order, element by element with null first, if all their elements have one; so has a nullable value in a list or array that is sorted. A record struct can have its own `CompareTo`, but not its own `Equals` ([ADR-0048](ADR-0048-tuples-and-small-data-types.md)).
 - A field with an own `Equals` inside a tuple or record makes that one incomparable, as in every struct.

@@ -36,15 +36,24 @@ An object in an element can be taken out (`t.Item1`), which leaves the tuple wit
 
 `(a, b) = value`, `var (a, b) = value`, `(int a, var b) = value`, discards and nested forms are statements. As a value they are rejected. The order is that of C#: first everything that the targets on the left need (objects, arrays, indexes) from left to right, then the value, then the assignments from left to right. The index of an array is checked with the target, or only when its element is assigned if the elements are arrays, collections or of a type parameter, whose type is not sealed for C#. A list checks its index when it is assigned.
 
+The parts of the value have an order of their own if the left side is nested, measured on .NET 11 with Roslyn 5.12.0:
+
+1. From left to right, looking into nested tuple expressions: every single part, and the value of every nested part that has a `Deconstruct`, which includes record structs and `KeyValuePair`. A struct is copied here; for a class it is the reference.
+2. From left to right: every nested part that is a tuple but not a tuple expression is evaluated only now, as a whole, and every `Deconstruct` is called, an outer one before those of its parts.
+
+So in `var ((a, b), c) = (F(), G())`, `G` runs before `F` if `F` returns a tuple, and after it if `F` returns a class, whose `Deconstruct` then runs after `G`. A variable that such a late tuple declares or assigns first, and that another part uses, is SS100: C# accepts it, but reads the variable before it has a value.
+
 - A value that is a tuple expression is not built: its elements go to the targets. So `(a, b) = (b, a)` swaps two variables, also with objects, because each one is moved out before the other is assigned. That is `mem::swap`. Fields and references of a type with `?` are swapped in the same way. Elements of an array of objects cannot be moved out, as everywhere (SS210), with one exception: `(a[i], a[j]) = (a[j], a[i])` for an array or a `List<T>` calls a method of the library that exchanges them, like `swap` of a slice in Rust. The array and the indexes must be expressions without an effect, because C# evaluates each of them twice. It is also right if both are the same element.
 - An assignment can replace the object that a later target needs, as in `(n, n.Value) = (m, 1)`. C# still uses the old object then, which would be gone here. That is SS202 or SS208.
 - An object that goes to a discard is freed.
 - `foreach (var (a, b) in list)` works for collections and arrays of tuples and of record structs, and for dictionaries also with other types and nested parts.
-- A type of the program is deconstructed by its instance method `Deconstruct`, if this is not generic and gives only values that are copied. A positional record struct gives its parts, also objects. A `KeyValuePair` gives its key and value.
+- A type of the program is deconstructed by its instance method `Deconstruct`, if this is not generic and gives only values that are copied. A positional record struct gives its parts, also objects. A `KeyValuePair` gives its key and value. The method of a struct works on a copy. A struct with an object cannot be copied, so its `Deconstruct` must be `readonly` if it changes anything, and nothing may change the struct before the call (SS202). What the method replaces in an object cannot be a target of the same deconstruction (SS202).
 
 ### 4. Equality of tuples
 
 `==` and `!=` evaluate all of the left side, then all of the right side, and then compare element by element with the `==` of the elements until one decides. So a tuple with NaN is not equal to itself, while `List<(double, int)>.Contains` finds it, as .NET does. Elements are numbers, bools, chars, enums, strings, nullable values and tuples of these. Everything else is rejected, with advice.
+
+`CompareTo` and `Equals` of a tuple, `Sort`, `BinarySearch`, sorted keys and priorities use the order of .NET, which is that of Rust as well: the first elements that differ decide, and null comes before every value. All elements need an order, and a record struct has none unless it implements `IComparable<T>`.
 
 ### 5. Nullable values
 
@@ -53,7 +62,9 @@ An object in an element can be taken out (`t.Item1`), which leaves the tuple wit
 - `Value`, and a cast to `T`, of null ends the program with `option has no value`, the message of `Option<T>.Unwrap()`. On .NET it is an `InvalidOperationException`. There is no new failure, because it is the same mistake.
 - Lifted operators have the results of C#: arithmetic with null is null, and an integer division by zero only fails if both sides are there; `<`, `<=`, `>` and `>=` with null are false; `null == null` is true. `&` and `|` for `bool?` have three values. Compound assignment, `++` and `--` are lifted as well. A lifted operator of the program is rejected: take the values out first.
 - `??`, `??=`, comparison with null, and `is` with a type, `{ }`, constants, relations, `not`, `and` and `or` work, also with a variable. `switch` on a nullable value is rejected; use `if`.
-- `T?` itself is not a key of a dictionary or set, where .NET throws for null. It can be a part of a key.
+- A comparison with the constant `-0.0` is SS100. The official compiler leaves out the test for null there, so for it null is equal to `-0.0`.
+- `T?` itself is not a key of a dictionary or set. `Dictionary<int?, V>` throws for null on .NET, but `HashSet<int?>.Add(null)` works there, so rejecting it is a limit of SafeSharp. It can be a part of a key.
+- In generic code, a type parameter can stand for `T?`. `== null`, `is null` and `??` then test the value. Every other pattern on a type parameter is rejected.
 - The text of a nullable value is rejected.
 
 ### 6. Record structs and `with`

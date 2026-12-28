@@ -668,7 +668,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     }
 
     private static string? RejectTested(ITypeSymbol? type) => TestedValue.IsSupported(type) ? null
-        : $"a pattern for a value of type '{type?.ToDisplayString()}'; it must be an integer, char, bool, enum, string, union or interface of the program";
+        : $"a pattern for a value of type '{type?.ToDisplayString()}'; {(type is ITypeParameterSymbol ? "compare it with null with '== null' or '!= null'" : "it must be an integer, char, bool, enum, string, union or interface of the program")}";
 
     /// <summary>The type of the tested value is already checked.</summary>
     private static string? RejectPattern(IPatternOperation pattern) => pattern switch
@@ -843,7 +843,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
         if (source.Parts is { } parts)
         {
-            return parts.Methods().FirstOrDefault() is { } method ? $"a loop that calls '{method.Name}' for each element; use one variable, and deconstruct it in the loop"
+            return parts.Calls().Select(c => c.Method).FirstOrDefault() is { } method ? $"a loop that calls '{method.Name}' for each element; use one variable, and deconstruct it in the loop"
                 : RejectValue(parts) ?? parts.Leaves().Select(p => p.Target).OfType<ILocalReferenceOperation>().Select(l => RejectLocal(l.Local)).FirstOrDefault(r => r is not null);
         }
 

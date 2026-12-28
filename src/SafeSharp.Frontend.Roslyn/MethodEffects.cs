@@ -58,7 +58,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                     yield return invocation.TargetMethod;
                     break;
                 case IDeconstructionAssignmentOperation deconstruction:
-                    foreach (var method in Deconstruction.Of(deconstruction).Methods())
+                    foreach (var (method, _) in Deconstruction.Of(deconstruction).Calls())
                     {
                         yield return method;
                     }
@@ -127,8 +127,11 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// method.
     /// </param>
     public bool MayReplaceOwner(IOperation expression, Func<ITypeSymbol, bool> canContain) =>
-        expression.DescendantsAndSelf().SelectMany(Called).Any(c => Find(c.Callee) is { Replaced: var replaced }
-            && (replaced.IsAny || replaced.In(_program.Compilation, ProgramSymbols.Implementation(c.Callee)).Any(canContain)));
+        expression.DescendantsAndSelf().SelectMany(Called).Any(c => MayReplaceOwner(c.Callee, canContain));
+
+    /// <param name="callee">What the code of this method calls.</param>
+    public bool MayReplaceOwner(IMethodSymbol callee, Func<ITypeSymbol, bool> canContain) => Find(callee) is { Replaced: var replaced }
+        && (replaced.IsAny || replaced.In(_program.Compilation, ProgramSymbols.Implementation(callee)).Any(canContain));
 
     private MethodEffects? Find(IMethodSymbol callee) => _program.Find(callee, this);
 
@@ -269,7 +272,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IConditionalOperation conditional => !IsDiscarded(conditional),
             IForEachLoopOperation => false,
             ITupleOperation => !Deconstruction.IsPartOfTargets(operation), // The variables of a loop over a dictionary borrow.
-            IDeconstructionAssignmentOperation deconstruction => !Deconstruction.Of(deconstruction).Methods().Any(),
+            IDeconstructionAssignmentOperation deconstruction => !Deconstruction.Of(deconstruction).Calls().Any(),
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: IArgumentOperation { Parameter.RefKind: not RefKind.None } } => false, // Lent, see ADR-0051.
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
@@ -326,9 +329,9 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         }
         else if (operation is IDeconstructionAssignmentOperation deconstruction)
         {
-            foreach (var method in Deconstruction.Of(deconstruction).Methods())
+            foreach (var (method, value) in Deconstruction.Of(deconstruction).Calls())
             {
-                yield return (method, deconstruction.Value);
+                yield return (method, IsCopy(value?.Type) ? null : value); // It gets a copy of a struct.
             }
         }
 

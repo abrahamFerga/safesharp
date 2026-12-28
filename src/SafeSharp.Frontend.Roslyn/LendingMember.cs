@@ -162,7 +162,7 @@ internal sealed class LendingMember
         : _elements switch
         {
             Elements.Compared when !Comparisons.CanBeCompared(element) => "they must be numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'",
-            Elements.Sorted when !Comparisons.CanBeSorted(element) => "they must be numbers, bools, chars, enums, strings or of a type with 'IComparable<T>'",
+            Elements.Sorted when !Comparisons.CanBeSorted(element) => "they must be numbers, bools, chars, enums, strings, tuples of these or of a type with 'IComparable<T>'",
             Elements.Cleared when !SubsetTypes.HasDefault(element) && !SubsetTypes.CanBeNull(element) => "they would be null; use 'string?[]'",
             _ => null,
         };

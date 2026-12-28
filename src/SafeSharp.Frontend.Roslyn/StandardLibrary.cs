@@ -212,7 +212,7 @@ internal sealed class StandardLibrary
         {
             ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
                 (Comparisons.CanBeCompared(type.TypeArguments[0]), "numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'"),
-            ("List", "Sort" or "BinarySearch") => (Comparisons.CanBeSorted(type.TypeArguments[0]), "numbers, bools, chars, enums, strings or of a type with 'IComparable<T>'"),
+            ("List", "Sort" or "BinarySearch") => (Comparisons.CanBeSorted(type.TypeArguments[0]), "numbers, bools, chars, enums, strings, tuples of these or of a type with 'IComparable<T>'"),
             _ => (true, ""),
         };
         return isSupported ? null : $"'{method.ToDisplayString()}', because the elements are not {needed}";

@@ -895,6 +895,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly)
             && !StandardLibrary.IsInterfaceForThreads(target.ContainingType)
             && !Comparisons.IsInterface(target.ContainingType)
+            && !Comparisons.IsOfTuple(target)
             && !PlatformMethods.IsVerified(target)
             && LendingMember.Find(target) is null
             && StandardLibrary.FindMethod(target) is null)

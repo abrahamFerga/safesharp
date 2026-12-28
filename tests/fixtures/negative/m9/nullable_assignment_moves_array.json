@@ -1,0 +1,9 @@
+{
+  "id": "nullable_assignment_moves_array",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 11,
+  "expectedReason": "the method takes the array whose element is assigned"
+}

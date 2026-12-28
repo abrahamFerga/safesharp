@@ -1,0 +1,10 @@
+{
+  "id": "deconstruction_fails_before_late_part",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedOutput": "start\r\n",
+  "expectedReason": "C# evaluates a tuple that is a nested part after the other parts"
+}

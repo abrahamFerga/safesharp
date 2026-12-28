@@ -37,8 +37,11 @@ public class SmallTypeTests
     [InlineData("return Same((1, 2)).Item2 + Same<int?>(null) ?? 3;")]
     [InlineData("n ??= i; n += null; return n is > 3 and not 7 or null ? 1 : 0;")]
     [InlineData("return n is int x && x > 0 ? x : n.GetValueOrDefault();")]
-    [InlineData("return checked(n + 1) ?? checked((int?)(i * 2L)) ?? throw new InvalidOperationException();")]
+    [InlineData("return checked(n + 1) ?? checked((int?)(i * 2L)) ?? throw new System.InvalidOperationException();")]
     [InlineData("return pair == (1, 2) && new Size(1, 2) == new Size(2, 1) ? 1 : 0;")]
+    [InlineData("int?[] c = new int?[1]; c[0] ??= n; int r = c[0] ??= 2; r = c[0] ??= 3; return r;")]
+    [InlineData("int? none = (int?)null; long? l = (int?)null; var s = (byte?)(int?)null; return l == s ? 1 : 0;")]
+    [InlineData("var l = new List<(int, string?)>(); l.Sort(); return (1, i).CompareTo(pair);")]
     [InlineData("var s = new HashSet<(int, string)>(); s.Add((1, \"a\")); return s.Count;")]
     public void Accepts(string body)
     {
@@ -76,6 +79,9 @@ public class SmallTypeTests
     [InlineData("Pet? p = null; return 0;", "SS100", "because 'Pet' is a union; add a case for 'nothing' to it")]
     [InlineData("Slot? s = null; return 0;", "SS100", "because 'Slot' is a struct with an object or array")]
     [InlineData("Money? m = null; var x = -m; return 0;", "SS100", "unary operator 'Minus' for a nullable value in this form")]
+    [InlineData("var l = new List<(Size, int)>(); l.Sort(); return 0;", "SS100", "because the elements are not")]
+    [InlineData("return (new Size(1, 2), 1).CompareTo((new Size(1, 2), 1));", "SS100", "'CompareTo' of the tuple '(Size, int)'")]
+    [InlineData("int q; var ((x, y), z) = (Same((q = 1, 2)), q); return x + y + z;", "SS100", "'q' in a part of a deconstruction")]
     [InlineData("return pair.GetHashCode();", "SS206", "")]
     [InlineData("return n.GetHashCode();", "SS206", "")]
     [InlineData("return n.Equals(1) ? 1 : 0;", "SS", "")]
@@ -91,6 +97,23 @@ public class SmallTypeTests
         Assert.StartsWith(code, errors[0].Code, StringComparison.Ordinal);
         Assert.Contains(errors, e => e.Message.Contains(message, StringComparison.Ordinal));
         Assert.DoesNotContain(errors, e => e.Code is "SS900" || e.Code.StartsWith("CS", StringComparison.Ordinal));
+    }
+
+    /// <summary>Nothing looks at an inner type more than once for each level.</summary>
+    [Theory]
+    [InlineData("string?")]
+    [InlineData("string")]
+    [InlineData("Node")]
+    [InlineData("int?")]
+    public void A_deep_tuple_is_no_problem(string innermost)
+    {
+        const int depth = 40;
+        string type = $"{new string('(', depth)}{innermost}{string.Concat(Enumerable.Repeat(", int)", depth))}";
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = RoslynFrontend.Compile("p.cs", $"sealed class Node {{ }} static class Program {{ static int F({type} t) {{ var u = t; return u.Item2; }} static void Main() {{ }} }}");
+
+        Assert.Empty(result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"It took {watch.Elapsed}.");
     }
 
     /// <summary>The names make no other type, so no code exists twice.</summary>

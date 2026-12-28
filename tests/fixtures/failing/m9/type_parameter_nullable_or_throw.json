@@ -1,0 +1,10 @@
+{
+  "id": "type_parameter_nullable_or_throw",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "System.InvalidOperationException: none",
+  "expectedOutput": "True\r\n",
+  "expectedReason": "a type parameter that stands for a nullable value can be null"
+}

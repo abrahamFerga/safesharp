@@ -60,7 +60,64 @@ internal sealed record Deconstruction(IOperation Target, IOperation? Value, ITyp
     /// <summary>The targets that get a value, from left to right.</summary>
     public IEnumerable<Deconstruction> Leaves() => Parts.IsEmpty ? [this] : Parts.SelectMany(p => p.Leaves());
 
-    public IEnumerable<IMethodSymbol> Methods() => Parts.SelectMany(p => p.Methods()).Concat(Method is null || SmallTypes.HasParts(Method) ? [] : [Method]);
+    /// <summary>The methods of the program that give the parts, from left to right.</summary>
+    /// <param name="value">The expression of which this is a part.</param>
+    /// <returns>With what they are called on, or an expression that has it.</returns>
+    public IEnumerable<(IMethodSymbol Method, IOperation? Value)> Calls(IOperation? value = null) =>
+        (Method is null || SmallTypes.HasParts(Method) ? Enumerable.Empty<(IMethodSymbol, IOperation?)>() : [(Method, Value ?? value)]).Concat(Parts.SelectMany(p => p.Calls(Value ?? value)));
+
+    /// <summary>An expression that gives one or more parts.</summary>
+    /// <param name="IsLate">Whether C# evaluates it after those that are not late.</param>
+    public readonly record struct Part(Deconstruction Of, bool IsLate);
+
+    /// <summary>The expressions that C# evaluates, from left to right, without the tuple expressions around them.</summary>
+    public IEnumerable<Part> Evaluated() => !Parts.IsEmpty && TupleOf(Value!) is not null ? Parts.SelectMany(p => p.Evaluated()) : [new Part(this, IsLate: !Parts.IsEmpty && Method is null)];
+
+    /// <summary>
+    /// A variable that a part uses although C# only gives it a value later. The official compiler accepts that, and the part gets what is in
+    /// the memory of the variable.
+    /// </summary>
+    public IOperation? FindUnassigned()
+    {
+        var unassigned = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        foreach (var (part, isLate) in Evaluated())
+        {
+            foreach (var operation in part.Value!.DescendantsAndSelf())
+            {
+                var symbol = operation switch
+                {
+                    ILocalReferenceOperation { Local: var local } => local,
+                    IParameterReferenceOperation { Parameter: { RefKind: RefKind.Out } parameter } => parameter,
+                    IDeclarationPatternOperation { DeclaredSymbol: var declared } => declared,
+                    IRecursivePatternOperation { DeclaredSymbol: var declared } => declared,
+                    _ => (ISymbol?)null,
+                };
+                if (symbol is null)
+                {
+                    continue;
+                }
+
+                if (!isLate && unassigned.Contains(symbol))
+                {
+                    return operation;
+                }
+
+                if (isLate && (operation is not (ILocalReferenceOperation or IParameterReferenceOperation) || IsAssigned(operation)) && !HasValueBefore(symbol))
+                {
+                    unassigned.Add(symbol);
+                }
+            }
+        }
+
+        return null;
+
+        static bool IsAssigned(IOperation variable) => variable is ILocalReferenceOperation { IsDeclaration: true }
+            || variable.Parent is ISimpleAssignmentOperation { Target: var target } && target == variable
+            || variable.Parent is IArgumentOperation { Parameter.RefKind: RefKind.Out };
+
+        static bool HasValueBefore(ISymbol symbol) => symbol is ILocalSymbol { DeclaringSyntaxReferences: [var declaration, ..] }
+            && declaration.GetSyntax() is VariableDeclaratorSyntax { Initializer: not null };
+    }
 
     private static IOperation WithoutDeclaration(IOperation target) => target is IDeclarationExpressionOperation { Expression: var declared } ? declared : target;
 

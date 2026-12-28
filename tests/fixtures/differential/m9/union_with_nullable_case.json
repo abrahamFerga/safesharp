@@ -1,0 +1,9 @@
+{
+  "id": "union_with_nullable_case",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "False\r\nTrue\r\n2\r\n",
+  "expectedReason": "a case of a union is nullable"
+}

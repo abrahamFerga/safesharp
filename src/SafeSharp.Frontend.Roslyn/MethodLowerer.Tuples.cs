@@ -35,7 +35,7 @@ internal sealed partial class MethodLowerer
     {
         if (NullTest.IsNull(operation))
         {
-            return null;
+            return IsNullable(type) ? MirOperand.DefaultOf(type) : null;
         }
 
         if (Deconstruction.TupleOf(operation) is { } tuple && SmallTypes.IsTuple(SmallTypeOf(type)))
@@ -50,6 +50,11 @@ internal sealed partial class MethodLowerer
     private MirOperand LowerSmallConversion(IConversionOperation conversion)
     {
         var (operand, type) = (conversion.Operand, TypeOf(conversion));
+        if (NullTest.IsNull(operand) && !IsNullable(type) && operand.Type is not null && IsNullable(TypeOf(operand)))
+        {
+            return Adapt(MirOperand.DefaultOf(TypeOf(operand)), TypeOf(operand), type, operand, conversion); // (int)(int?)null
+        }
+
         return NullTest.IsNull(operand) || Deconstruction.TupleOf(operand) is not null || TypeOf(operand) == type
             ? LowerValue(operand, type)
             : Adapt(LowerValue(operand), TypeOf(operand), type, operand, conversion);
@@ -180,28 +185,61 @@ internal sealed partial class MethodLowerer
                 _ => Compare(MirBinaryOperator.Equal, a.Place, b.Place, SpanOf(comparison)),
             };
         }
-
-        MirOperand IsMissing(Place place, MirType type) => type.IsNullable ? Evaluate(MirType.Bool, new MirRvalue.IsNull(place))
-            : SmallTypes.IsNullable(SmallTypeOf(type)) ? Not(new MirOperand.Copy(HasValue(place)))
-            : new MirOperand.ConstBool(false);
     }
 
-    private MirOperand Not(MirOperand value) => Evaluate(MirType.Bool, new MirRvalue.Unary(MirUnaryOperator.Not, value));
+    /// <summary>
+    /// The type of a tuple expression, or null if the official compiler knows it. In a deconstruction and before <c>with</c>, it does not say
+    /// whether an element can be null.
+    /// </summary>
+    private INamedTypeSymbol? TypeOfTuple(ITupleOperation tuple)
+    {
+        if (tuple.Type is not INamedTypeSymbol { TypeArguments.Length: <= SmallTypes.MaxElements } declared)
+        {
+            return null;
+        }
+
+        var elements = ((INamedTypeSymbol)_arguments.Apply(declared)).TypeArguments.ToArray();
+        bool isKnown = true;
+        for (int i = 0; i < elements.Length; i++)
+        {
+            var (element, value) = (elements[i], tuple.Elements[i]);
+            if (SmallTypes.IsTuple(element) && value is ITupleOperation or ILocalReferenceOperation or IWithOperation)
+            {
+                elements[i] = SmallTypeOf(TypeOf(value)) ?? element;
+                isKnown &= SymbolEqualityComparer.IncludeNullability.Equals(element, elements[i]);
+            }
+            else if (element is { NullableAnnotation: NullableAnnotation.None, IsReferenceType: true })
+            {
+                bool canBeNull = !IsTrusted(value) && TypeOf(value).IsNullable;
+                elements[i] = element.WithNullableAnnotation(canBeNull ? NullableAnnotation.Annotated : NullableAnnotation.NotAnnotated);
+                isKnown = false;
+            }
+        }
+
+        return isKnown ? null : _symbols.Compilation.CreateTupleTypeSymbol([.. elements]);
+    }
+
+    private MirOperand IsMissing(Place place, MirType type, SourceSpan? span = null) => type.IsNullable ? Evaluate(MirType.Bool, new MirRvalue.IsNull(place), span)
+        : IsNullable(type) ? Not(new MirOperand.Copy(HasValue(place)), span)
+        : new MirOperand.ConstBool(false);
+
+    private MirOperand Not(MirOperand value, SourceSpan? span = null) => Evaluate(MirType.Bool, new MirRvalue.Unary(MirUnaryOperator.Not, value), span);
 
     private MirOperand And(MirOperand left, MirOperand right) => Evaluate(MirType.Bool, new MirRvalue.Binary(MirBinaryOperator.And, left, right));
 
     /// <summary>What C# generates for <c>==</c>, <c>!=</c> and <c>Equals</c> of a record struct.</summary>
-    private MirOperand LowerRecordEquality(IOperation left, IOperation right, bool isEqual)
+    /// <param name="called">For <c>Equals</c>: the method, which gets the address of the left one. The operators get copies of both.</param>
+    private MirOperand LowerRecordEquality(IOperation left, IOperation right, bool isEqual, IMethodSymbol? called)
     {
         int mark = _open.Count;
-        var first = LowerCopy(left);
-        var result = AreEqual(first, LowerCopy(right), TypeOf(left));
+        var first = called is null ? LowerCopy(left) : LowerReceiver(left, called, [right]);
+        var result = AreEqual(first, LowerCopy(right), TypeOf(left), SpanOf(left));
         EndTemporaries(mark);
         return isEqual ? result : Not(result);
     }
 
     /// <summary>The copy, or the value itself if it moves, gets the new values.</summary>
-    private MirOperand LowerWith(IWithOperation with) => LowerInitializer(LowerValue(with.Operand), TypeOf(with), with.Initializer);
+    private MirOperand LowerWith(IWithOperation with) => LowerInitializer(LowerValue(with.Operand), TypeOf(with.Operand), with.Initializer);
 
     /// <summary>Stores the positional members of a record in the fields behind them.</summary>
     private void LowerPositional(MethodBody constructor, Dictionary<ISymbol, LocalId> fields)
@@ -233,11 +271,10 @@ internal sealed partial class MethodLowerer
         int mark = _open.Count;
         var parts = Deconstruction.Of(operation);
         IOperation[] targets = [.. parts.Leaves().Select(p => p.Target)];
-        PreparedTarget[] prepared = [.. targets.Select((t, i) => Prepare(t, targets[..i], [.. targets, operation.Value])).ToArray()];
+        PreparedTarget[] prepared = [.. targets.Select((t, i) => Prepare(t, targets[..i], [.. targets, operation.Value], [.. parts.Calls().Select(c => c.Method)])).ToArray()];
 
         int valueMark = _open.Count;
-        var values = new List<(MirOperand Value, MirType Type)>();
-        LowerParts(parts, values);
+        var values = LowerParts(parts);
         EndTemporaries(valueMark);
         for (int i = 0; i < prepared.Length; i++)
         {
@@ -281,7 +318,8 @@ internal sealed partial class MethodLowerer
 
     /// <param name="before">The targets that get their values before this one.</param>
     /// <param name="others">Everything that is evaluated or called before this target gets its value.</param>
-    private PreparedTarget Prepare(IOperation target, IOperation[] before, IOperation[] others)
+    /// <param name="methods">What gives the parts of the value.</param>
+    private PreparedTarget Prepare(IOperation target, IOperation[] before, IOperation[] others, IMethodSymbol[] methods)
     {
         int mark = _open.Count;
         switch (target)
@@ -296,7 +334,7 @@ internal sealed partial class MethodLowerer
             case IPropertyReferenceOperation { Property: var property } reference when IsComputed(property):
                 var access = PrepareAccess(reference, others[^1]);
                 Guard(access.Object, access.Instance, isItself: true, IsNeeded);
-                return new PreparedTarget(target, null, access, Guards());
+                return new PreparedTarget(target, null, access, GuardsSince(mark));
 
             default:
                 var place = StoredPlace(LowerPlace(target), target);
@@ -304,19 +342,27 @@ internal sealed partial class MethodLowerer
                 // C# takes the address of an element now if no other type can be in the array, and otherwise looks for the element later.
                 Check(target is IArrayElementReferenceOperation { Type.IsSealed: true } ? place : LoadedBeforeValue(place), target);
                 Guard(place, target, isItself: false, IsNeeded);
-                return new PreparedTarget(target, place, null, Guards());
+                return new PreparedTarget(target, place, null, GuardsSince(mark));
         }
 
         // An earlier target can be where the object of this one is.
         bool IsNeeded(MirType owner) => before.Any(b => b is not IDiscardOperation && IsMoved(TypeOf(b)) && _symbols.CanContain(_arguments.Apply(b.Type!), owner))
-            || others.Any(o => _effects.MayReplaceOwner(o, t => _symbols.CanContain(_arguments.Apply(t), owner)));
+            || CanReplace(others, methods, owner);
+    }
 
-        ImmutableArray<LocalId> Guards()
-        {
-            ImmutableArray<LocalId> guards = [.. _open.Skip(mark).Where(o => o.IsGuard).Select(o => o.Local)];
-            _open.RemoveAll(o => o.IsGuard && guards.Contains(o.Local));
-            return guards;
-        }
+    private bool CanReplace(IEnumerable<IOperation> evaluated, IEnumerable<IMethodSymbol> called, MirType owner)
+    {
+        return evaluated.Any(e => _effects.MayReplaceOwner(e, CanContain)) || called.Any(c => _effects.MayReplaceOwner(c, CanContain));
+
+        bool CanContain(ITypeSymbol type) => _symbols.CanContain(_arguments.Apply(type), owner);
+    }
+
+    /// <summary>Takes the newest guards out of the open temporaries. The caller ends them.</summary>
+    private ImmutableArray<LocalId> GuardsSince(int mark)
+    {
+        ImmutableArray<LocalId> guards = [.. _open.Skip(mark).Where(o => o.IsGuard).Select(o => o.Local)];
+        _open.RemoveAll(o => o.IsGuard && guards.Contains(o.Local));
+        return guards;
     }
 
     private void StorePart(PreparedTarget target, MirOperand value, MirType type)
@@ -348,40 +394,105 @@ internal sealed partial class MethodLowerer
                 break;
 
             case { Operation: ILocalReferenceOperation { Local: var local } }:
-                var variableType = IsVar(local) ? type : ToMirType(local.Type);
+                var variableType = IsInferred(local) ? type : ToMirType(local.Type);
                 var adapted = Adapt(value, type, variableType, target.Operation);
                 Assign(new Place(DeclareVariable(local, variableType, MirLocalKind.User)), new MirRvalue.Use(adapted), span);
                 break;
         }
-
-        static bool IsVar(ILocalSymbol local) => local.DeclaringSyntaxReferences[0].GetSyntax().Parent is ParenthesizedVariableDesignationSyntax or DeclarationExpressionSyntax { Type.IsVar: true };
     }
 
-    /// <summary>Evaluates a value and adds its parts for the targets, each in a temporary of its own.</summary>
-    private void LowerParts(Deconstruction whole, List<(MirOperand Value, MirType Type)> parts)
+    /// <summary>Whether a new variable of a deconstruction gets the type of its value.</summary>
+    private static bool IsInferred(ILocalSymbol local) => local.DeclaringSyntaxReferences[0].GetSyntax().Parent is ParenthesizedVariableDesignationSyntax or DeclarationExpressionSyntax { Type.IsVar: true };
+
+    /// <summary>What a target makes of its value, or null if it takes every type.</summary>
+    private MirType? TypeOfTarget(IOperation target) => target switch
     {
-        var value = whole.Value!;
-        if (whole.Parts.IsEmpty)
+        IDiscardOperation => null,
+        ILocalReferenceOperation { IsDeclaration: true, Local: var local } => IsInferred(local) ? null : ToMirType(local.Type),
+        IPropertyReferenceOperation { Property: { SetMethod: { } setter } property } when IsComputed(property) => ToMirType(setter.Parameters[^1].Type),
+        _ => TypeOf(target),
+    };
+
+    /// <summary>
+    /// Evaluates a value and returns its parts for the targets, each in a temporary of its own. C# first evaluates every single part, and every
+    /// value that has a <c>Deconstruct</c>. Then it calls these methods and evaluates the other tuples, both from left to right.
+    /// </summary>
+    private List<(MirOperand Value, MirType Type)> LowerParts(Deconstruction whole)
+    {
+        Deconstruction.Part[] evaluated = [.. whole.Evaluated()];
+        IMethodSymbol[] methods = [.. whole.Calls().Select(c => c.Method)];
+        var parts = new List<(MirOperand Value, MirType Type)>[evaluated.Length];
+        var later = new List<Action>();
+        for (int i = 0; i < evaluated.Length; i++)
         {
-            parts.Add((LowerValue(value), TypeOf(value)));
-        }
-        else if (Deconstruction.TupleOf(value) is not null)
-        {
-            foreach (var part in whole.Parts)
+            var part = evaluated[i].Of;
+            var value = part.Value!;
+            List<(MirOperand Value, MirType Type)> found = parts[i] = [];
+            if (part.Parts.IsEmpty)
             {
-                LowerParts(part, parts);
+                var type = (Deconstruction.TupleOf(value) is null ? null : TypeOfTarget(part.Target)) ?? TypeOf(value);
+                found.Add((LowerValue(value, type), type));
+            }
+            else if (part.Method is { } method && !SmallTypes.HasParts(method))
+            {
+                IOperation[] others = [.. evaluated.Select(e => e.Of.Value!).Where(v => v != value)];
+                var (receiver, guards) = LowerDeconstructed(value, _arguments.Apply(method), others, methods.Length > 1 ? methods : []);
+                later.Add(() =>
+                {
+                    foreach (var guard in guards.Reverse())
+                    {
+                        End(guard);
+                    }
+
+                    Split(part, receiver, found, value);
+                });
+            }
+            else if (evaluated[i].IsLate)
+            {
+                later.Add(() => SplitTemporary(ToLocal(LowerValue(value), TypeOf(value))));
+            }
+            else
+            {
+                var temporary = ToLocal(LowerValue(value), TypeOf(value));
+                later.Add(() => SplitTemporary(temporary));
+            }
+
+            void SplitTemporary(LocalId temporary)
+            {
+                Split(part, new Place(temporary), found, value);
+                EndIfReleased(new Place(temporary));
             }
         }
-        else if (whole.Method is { } method && !SmallTypes.HasParts(method))
+
+        later.ForEach(split => split());
+        return [.. parts.SelectMany(p => p)];
+    }
+
+    /// <summary>An object, or a copy of a struct, whose <c>Deconstruct</c> is called after the other parts are evaluated.</summary>
+    /// <param name="others">What is evaluated before the call.</param>
+    /// <param name="methods">What is called before it.</param>
+    private (Place Receiver, ImmutableArray<LocalId> Guards) LowerDeconstructed(IOperation value, IMethodSymbol method, IOperation[] others, IMethodSymbol[] methods)
+    {
+        var type = TypeOf(value);
+        if (_symbols.IsMovedStruct(type))
         {
-            Split(whole, LowerReceiver(value, _arguments.Apply(method), []), parts, value);
+            return (LowerMovedReceiver(value, method, others, isCopied: true, isChanged: methods.Length > 0), []);
         }
-        else
+
+        if (type.IsCopy)
         {
-            var temporary = new Place(ToLocal(LowerValue(value), TypeOf(value)));
-            Split(whole, temporary, parts, value);
-            EndIfReleased(temporary);
+            return (LowerCopy(value), []);
         }
+
+        int mark = _open.Count;
+        var place = LowerObject(value);
+        if (others.Length > 0)
+        {
+            Check(place.WithoutNonNull(), value);
+        }
+
+        Guard(place, value, isItself: true, owner => CanReplace(others, methods, owner));
+        return (place, GuardsSince(mark));
     }
 
     /// <summary>Takes the parts out of a value.</summary>

@@ -57,6 +57,8 @@ public class LocationTests
         { "long? big = 1L << 40;\nint n = checked((int)big); // here", "arithmetic overflow" },
         { "(long, int) wide = (1L << 40, 1);\n(int, int) pair = checked(((int, int))wide); // here", "arithmetic overflow" },
         { "int? zero = 0;\nint? n = 5 / zero; // here", "division by zero" },
+        { "(int, int)[] a = { (1, 2) };\nint n = 0;\nn = a[Zero() + 1].CompareTo((1, 2)); // here", "index out of range" },
+        { "int z = Zero();\nvar ((a, b), c) = ((1, 2), 1 / z); // here", "division by zero" },
         { "int? n = 5;\nn %= Zero(); // here", "division by zero" },
         { "int? n = Zero() == 0 ? null : 1;\nint x = n!.Value; // here", "option has no value" },
         { "int? n = Zero() == 0 ? null : 1;\nint x = (int)n!; // here", "option has no value" },

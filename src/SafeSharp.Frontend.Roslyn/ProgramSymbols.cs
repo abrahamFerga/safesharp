@@ -51,6 +51,8 @@ internal sealed class ProgramSymbols
 
     private readonly Compilation _compilation;
 
+    public Compilation Compilation => _compilation;
+
     /// <summary>The files that messages of the running program name, see ADR-0046.</summary>
     public ImmutableArray<MirSourceFile> Files { get; init; } = [];
     private readonly Dictionary<ISymbol, MethodBody> _bodies;

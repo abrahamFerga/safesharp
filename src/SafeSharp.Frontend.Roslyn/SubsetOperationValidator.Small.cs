@@ -40,6 +40,11 @@ internal sealed partial class SubsetOperationValidator
             case ITupleBinaryOperation comparison:
                 return (true, RejectComparison(comparison.LeftOperand, comparison.RightOperand));
 
+            case IInvocationOperation { TargetMethod: var method, Instance.Type: var compared } when Comparisons.IsOfTuple(method):
+                return (true, SubsetTypes.IsMoved(compared) || !(method.Name == "Equals" ? Comparisons.CanBeCompared(compared) : Comparisons.CanBeSorted(compared))
+                    ? $"'{method.Name}' of the tuple '{compared!.ToDisplayString()}', because it contains something that cannot be compared here; compare the elements"
+                    : null);
+
             case IObjectCreationOperation when SmallTypes.IsTuple(operation.Type):
                 return (true, "'new' for a tuple; write '(a, b)'");
 
@@ -73,6 +78,10 @@ internal sealed partial class SubsetOperationValidator
 
             case ISwitchExpressionOperation { Value.Type: var chosen } when SmallTypes.IsTupleOrNullable(chosen):
                 return (true, $"'switch' for a value of type '{chosen!.ToDisplayString()}'; use 'if' and 'is', or a switch for its value");
+
+            case IBinaryOperation { IsLifted: true, OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } binary
+                when (RejectNegativeZero(binary.LeftOperand, binary.RightOperand.Type) ?? RejectNegativeZero(binary.RightOperand, binary.LeftOperand.Type)) is { } negative:
+                return (true, negative);
 
             case IBinaryOperation { IsLifted: true } binary:
                 return (true, binary is { OperatorMethod: null }
@@ -170,7 +179,7 @@ internal sealed partial class SubsetOperationValidator
         var (first, second) = (Deconstruction.TupleOf(left), Deconstruction.TupleOf(right));
         if (first is null && second is null)
         {
-            return RejectComparison(TypeOf(left), TypeOf(right));
+            return RejectNegativeZero(left, right.Type) ?? RejectNegativeZero(right, left.Type) ?? RejectComparison(TypeOf(left), TypeOf(right));
         }
 
         int count = (first ?? second)!.Elements.Length;
@@ -185,7 +194,7 @@ internal sealed partial class SubsetOperationValidator
 
         static ITypeSymbol? ElementOf(IOperation tuple, int index) => tuple.Type is INamedTypeSymbol { TypeArguments: var types } && index < types.Length ? types[index] : null;
 
-        static string? RejectElement(IOperation element, ITypeSymbol? other) => Deconstruction.TupleOf(element) is not { } nested ? RejectComparison(TypeOf(element), other)
+        static string? RejectElement(IOperation element, ITypeSymbol? other) => Deconstruction.TupleOf(element) is not { } nested ? RejectNegativeZero(element, other) ?? RejectComparison(TypeOf(element), other)
             : nested.Elements.Select((e, i) => RejectElement(e, other is INamedTypeSymbol { TypeArguments: var types } && i < types.Length ? types[i] : null)).FirstOrDefault(r => r is not null);
     }
 
@@ -208,6 +217,14 @@ internal sealed partial class SubsetOperationValidator
             : SubsetTypes.IsScalar(SmallTypes.Underlying(type)) || SubsetTypes.IsString(type) ? null : type;
     }
 
+    /// <summary>The official compiler leaves out the test for null in such a comparison, so null would be equal to the constant.</summary>
+    private static string? RejectNegativeZero(IOperation value, ITypeSymbol? other) =>
+        IsNegativeZero(value) && (SmallTypes.IsNullable(value.Type) || SmallTypes.IsNullable(other)) ? "comparison of a nullable number with the constant '-0.0'; write '0.0'" : null;
+
+    private static bool IsNegativeZero(IOperation value) => value.ConstantValue is { HasValue: true, Value: var constant }
+        ? constant is double and 0 and var number && double.IsNegative(number) || constant is float and 0 and var single && float.IsNegative(single)
+        : value is IConversionOperation { OperatorMethod: null, Operand: var operand } && IsNegativeZero(operand);
+
     private static string? RejectDeconstruction(IDeconstructionAssignmentOperation operation)
     {
         var parts = Deconstruction.Of(operation);
@@ -225,7 +242,9 @@ internal sealed partial class SubsetOperationValidator
             }
         }
 
-        return RejectValue(parts);
+        return parts.FindUnassigned() is { } unassigned
+            ? $"'{unassigned.Syntax}' in a part of a deconstruction, because C# evaluates it before the part that gives it a value; assign it in a statement before"
+            : RejectValue(parts);
     }
 
     /// <summary>Whether the parts of a value can be found and converted.</summary>
