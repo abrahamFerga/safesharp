@@ -1,0 +1,10 @@
+{
+  "id": "dyn_argument_ref_of_class",
+  "stage": "M9",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS1503",
+  "diagnosticLine": 37,
+  "rustExpected": "reject",
+  "expectedReason": "the variable cannot have an object of another class"
+}

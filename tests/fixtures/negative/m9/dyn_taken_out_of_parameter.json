@@ -1,0 +1,9 @@
+{
+  "id": "dyn_taken_out_of_parameter",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 36,
+  "expectedReason": "the caller owns the object"
+}
