@@ -36,7 +36,7 @@ for program in "$@"; do
     cp "$source" "$folder/net/Program.cs"
     cat > "$folder/net/app.csproj" <<'PROJECT'
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
 </Project>
 PROJECT
     (cd "$folder/net" && dotnet build -c Release -o out --nologo -v q >/dev/null) || fail "$program does not build with .NET"

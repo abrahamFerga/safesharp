@@ -124,7 +124,7 @@ internal sealed class Series
         Console.WriteLine();
     }
 
-    // A number with two digits after the point. SafeSharp cannot write a double yet.
+    // A number with two digits after the point. The format F2 would round the exact number, not its product with 100.
     private static void Write(double value)
     {
         long hundredths = (long)Math.Round(Math.Abs(value) * 100);
