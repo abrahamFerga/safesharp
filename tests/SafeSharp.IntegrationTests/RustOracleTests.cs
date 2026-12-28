@@ -19,6 +19,7 @@ internal sealed record RustError(int Line, string Code)
         ["E0508"] = ["SS210"], // Move out of an element of an array.
         ["E0515"] = ["SS203"], // Return of a reference to something that the function owns.
         ["E0594"] = ["SS209"], // Assignment through a shared reference.
+        ["E0597"] = ["SS203"], // The end of something that is still borrowed.
         ["E0596"] = ["SS209"], // Mutable borrow through a shared reference.
     };
 

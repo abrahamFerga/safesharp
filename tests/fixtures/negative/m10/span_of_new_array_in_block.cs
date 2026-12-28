@@ -6,7 +6,7 @@ static class Program
     {
         int[] a = { 1, 2, 3 };
         Span<int> span = a;
-        if (a.Length == 3)
+        if (span.Length == 3)
         {
             span = new int[2];
         }

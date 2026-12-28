@@ -7,5 +7,6 @@
   "diagnosticLine": 10,
   "rustExpected": "accept",
   "conservative": true,
+  "diagnosticConstruct": "local 'span' of type 'System.ReadOnlySpan<Item?>'; the elements of a span must be values or strings, so use the array or collection itself with 'in' or 'ref'",
   "expectedReason": "objects as elements are not supported yet"
 }

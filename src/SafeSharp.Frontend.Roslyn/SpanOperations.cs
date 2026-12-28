@@ -67,7 +67,9 @@ internal static class SpanOperations
 
         if (!SpanTypes.HasForm(operation.Type))
         {
-            return false;
+            // The syntax is allowed for spans only.
+            reason = operation is IConversionOperation { Operand: ICollectionExpressionOperation } ? "C# syntax 'CollectionExpression'" : null;
+            return reason is not null;
         }
 
         switch (operation)

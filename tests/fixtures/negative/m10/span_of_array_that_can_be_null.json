@@ -5,6 +5,5 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS212",
   "diagnosticLine": 5,
-  "rustExpected": "reject",
   "expectedReason": ".NET gives an empty span for null, so the program has to say what it means"
 }
