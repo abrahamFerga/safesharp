@@ -23,6 +23,7 @@ A variable or a second method helps in most cases.
 
 ## Library
 - Keys, and elements of a `HashSet`, are integers, `bool`, `char`, strings, enums and structs of these. `Sort`, also of an array, needs integers, `bool`, `char`, enums or strings, and has no overload with a comparison. `Contains`, `IndexOf`, `Remove(item)`, `ToArray`, `TryPeek` and `TryGetValue` need values or strings. [library.md](library.md) lists every member.
+- `Math.Pow`, `Sin`, `Exp`, `Log` and the like are missing: .NET takes them from the C runtime of the host, so their last bits differ between systems. `Array`, `string.Join` and `string.Concat` work with values and strings, not with objects ([ADR-0043](decisions/ADR-0043-text-numbers-and-bits.md)).
 - No member takes an object out of a `List<T>` at an index, because .NET has none. `Stack`, `Queue` and `Dictionary` give objects out.
 - Changing a collection inside its own loop is always rejected; .NET throws only for some changes.
 - Each `Console.Write` is one system call, as on .NET. A program that writes much should build its text first.
