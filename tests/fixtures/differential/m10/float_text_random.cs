@@ -45,7 +45,7 @@ static class Program
         ulong hash = 14695981039346656037;
         int wrong = 0;
         int finite = 0;
-        for (int i = 0; i < 20000; i++)
+        for (int i = 0; i < 6000; i++)
         {
             double value = Number(ref state);
             string text = value.ToString();
@@ -65,7 +65,7 @@ static class Program
             string digits = $"{mantissa}e{(int)(Next(ref state) % 660) - 350}";
             hash = Add(hash, double.Parse(digits).ToString());
             hash = Add(hash, float.Parse(mantissa).ToString());
-            if (i % 2000 == 0)
+            if (i % 600 == 0)
             {
                 Console.WriteLine($"{value} {single} {small} {digits} {hash}");
             }

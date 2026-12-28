@@ -16,7 +16,7 @@ static class Program
     {
         string[] texts =
         {
-            "", " ", "1", " 1 ", "\t\n\v\f\r1\r\n", "+1", "-1", "- 1", "--1", "+-1", "1-", "(1)", "1.", ".1", ".", "-.5", "+.e1", "1..2", "1.2.3",
+            "", " ", "1", " 1 ", "\t\n\v\f1\n", "+1", "-1", "- 1", "--1", "+-1", "1-", "(1)", "1.", ".1", ".", "-.5", "+.e1", "1..2", "1.2.3",
             "1,000", "1,,0,", ",1", "1.0,0", "1,2.5", "1e5", "1E+5", "1e-5", "1e", "1e+", "e1", "1e 5", "1 e5", "1e5.5", "1.e2", "1,e2", "1e5e5",
             "1\0", "1\0\0", "1 \0\0", "1\0 ", "\01", "\0", "1\x0085", "\x00A01", "0x10", "1_000", "1f", "1d", "$1", "1%",
             "NaN", "nan", " NAN ", "-NaN", "+nan", "NaNs", "Na", "NaN\0", "Infinity", "INFINITY", "-infinity", "+Infinity", "--Infinity", "- Infinity", "inf",
@@ -43,6 +43,9 @@ static class Program
         {
             Read(text);
         }
+
+        int carriageReturn = 13;
+        Read($"{(char)carriageReturn}1{(char)carriageReturn}");
 
         // The exact middle of zero and the smallest number has 751 digits. No text of 800 digits or fewer may lose one.
         double smallest = double.Epsilon;

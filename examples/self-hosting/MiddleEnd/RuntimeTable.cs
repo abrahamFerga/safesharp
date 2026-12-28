@@ -157,6 +157,13 @@ internal static class RuntimeTable
             + "  call void @safesharp_fail(ptr @safesharp_message_unmatched_value, i32 27)\n"
             + "  ret void\n"
             + "}");
+        runtime.Add(15, "invalid_format", "fail", "@safesharp_message_invalid_format = private constant [26 x i8] c\"safesharp: invalid format\\0A\"\n"
+            + "\n"
+            + "define internal void @safesharp_fail_invalid_format() {\n"
+            + "entry:\n"
+            + "  call void @safesharp_fail(ptr @safesharp_message_invalid_format, i32 26)\n"
+            + "  ret void\n"
+            + "}");
         runtime.Add(15, "worker_not_started", "fail", "@safesharp_message_worker_not_started = private constant [33 x i8] c\"safesharp: cannot start a thread\\0A\"\n"
             + "\n"
             + "define internal void @safesharp_fail_worker_not_started() {\n"
