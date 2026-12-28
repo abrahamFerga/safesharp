@@ -61,7 +61,7 @@ internal sealed class ProgramSymbols
     /// <summary>How many types are not complete, because their fields are being looked at.</summary>
     private int _incomplete;
 
-    /// <summary>The structs with a string in a field, at any depth.</summary>
+    /// <summary>The structs with a string or shared object in a field, at any depth.</summary>
     private readonly HashSet<ClassId> _sharedStructs = [];
 
     /// <summary>The structs and unions with an object or array, at any depth. None of them is in <see cref="_sharedStructs"/>.</summary>
@@ -486,14 +486,10 @@ internal sealed class ProgramSymbols
         {
             _movedStructs.Add(id);
         }
-        else if (isStruct && fields.Any(f => IsShared(f.Type)))
-        {
-            _sharedStructs.Add(id);
-        }
-
         _uncounted.Add(id);
         if (--_incomplete == 0)
         {
+            FindSharedStructs();
             foreach (var complete in _uncounted)
             {
                 if (SizeOf(complete) > SubsetOperationValidator.MaxFields)
@@ -506,6 +502,24 @@ internal sealed class ProgramSymbols
         }
 
         return id;
+    }
+
+    /// <summary>
+    /// Finds the new structs with a string or shared object. Only once all their fields are known: a struct in a field of another one may
+    /// not be complete when that one is, if a class of a shared object has it in a field.
+    /// </summary>
+    private void FindSharedStructs()
+    {
+        bool isFound = true;
+        while (isFound)
+        {
+            isFound = false;
+            foreach (var id in _uncounted)
+            {
+                var type = _classes[id.Index];
+                isFound |= type.IsStruct && !_movedStructs.Contains(id) && type.Fields.Any(f => IsShared(f.Type)) && _sharedStructs.Add(id);
+            }
+        }
     }
 
     /// <summary>The field for an object is null while the union has another case, see ADR-0030.</summary>

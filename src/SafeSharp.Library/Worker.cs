@@ -8,6 +8,7 @@ namespace SafeSharp
     {
         private readonly long _handle;
 
+        /// <summary>Only for C#: the object of a program comes from the runtime, see <see cref="SafeSharp.Library.StartedJobs"/>.</summary>
         internal Worker(long handle)
         {
             _handle = handle;
@@ -38,12 +39,12 @@ namespace SafeSharp.Library
 
     internal static class StartedJobs
     {
-        /// <summary>The compiler only reads which method the code calls. The runtime calls it on a new thread.</summary>
-        public static long Begin<TJob>(StartedJob<TJob> job)
+        /// <summary>The compiler only reads which method the code calls. The runtime calls it on a new thread, and creates the worker.</summary>
+        public static Worker Begin<TJob>(StartedJob<TJob> job)
             where TJob : IJob
         {
             Execute(job);
-            return 0;
+            return new Worker(0);
         }
 
         /// <summary>The thread is the owner of the job, so it frees it.</summary>

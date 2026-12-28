@@ -496,7 +496,7 @@ internal sealed class Emitter
         {
             for (int f = 0; f < program.Classes[type].FieldCount; f++)
             {
-                hasStructs = hasStructs || _groups.LeadsBack(in program, FieldType(type, f), first);
+                hasStructs = hasStructs || _groups.LeadsBack(in program, ClassGroups.Innermost(in program, FieldType(type, f)), first);
             }
         }
 
@@ -586,7 +586,15 @@ internal sealed class Emitter
                 continue;
             }
 
+            bool isArrayBack = _groups.LeadsBack(in program, ClassGroups.Innermost(in program, field), members[0]);
             string owner = EmitLoadOwner(type, container, f, id);
+            if (isArrayBack)
+            {
+                int whole = Code.IsNullable(field) ? Code.ElementOf(field) : field;
+                EmitPassOnElements(Code.ElementOf(whole), owner, id);
+                continue;
+            }
+
             EmitFreeLater(field, owner, id, isPart, in members);
         }
     }
@@ -657,6 +665,33 @@ internal sealed class Emitter
             _text.Append($"  %first{id} = load ptr, ptr {list}\n");
             _text.Append($"  %link{id} = getelementptr {typeName}, ptr {address}, i32 0, i32 {Code.Classes[type].FieldCount}\n");
             _text.Append($"  store ptr %first{id}, ptr %link{id}\n  store ptr {address}, ptr {list}\n");
+        }
+
+        string free = _runtime.Use("free");
+        _text.Append($"  br label %step{id}\nstep{id}:\n  %following{id} = add i32 %index{id}, 1\n  br label %test{id}\nfreed{id}:\n");
+        _text.Append($"  call void {free}(ptr %elements{id})\n");
+    }
+
+    // Passes on what is in the elements of an array of structs that lead back to the group, and frees the array. If the elements are
+    // arrays themselves, it does the same with each of them. A missing array has no elements.
+    private void EmitPassOnElements(int element, string array, string id)
+    {
+        int type = Code.IsNullable(element) ? Code.ElementOf(element) : element;
+        string slot = TypeName(type);
+        _text.Append($"  %elements{id} = extractvalue {ArrayType} {array}, 0\n  %length{id} = extractvalue {ArrayType} {array}, 1\n");
+        _text.Append($"  br label %start{id}\nstart{id}:\n  br label %test{id}\ntest{id}:\n");
+        _text.Append($"  %index{id} = phi i32 [ 0, %start{id} ], [ %following{id}, %step{id} ]\n");
+        _text.Append($"  %more{id} = icmp slt i32 %index{id}, %length{id}\n  br i1 %more{id}, label %element{id}, label %freed{id}\nelement{id}:\n");
+        _text.Append($"  %slot{id} = getelementptr {slot}, ptr %elements{id}, i32 %index{id}\n");
+        if (Code.KindOf(type) == TypeKind.Array)
+        {
+            _text.Append($"  %item{id} = load {slot}, ptr %slot{id}\n");
+            EmitPassOnElements(Code.ElementOf(type), $"%item{id}", $"{id}.e");
+        }
+        else
+        {
+            string function = PassOnFunction(ClassOf(type));
+            _text.Append($"  call void {function}(ptr %slot{id}, ptr %pending)\n");
         }
 
         string free = _runtime.Use("free");
@@ -968,8 +1003,12 @@ internal sealed class Emitter
         string name = Code.Strings[_method.Name];
         string start = "@" + Quote($"thread {name}");
         string result = _runtime.IsWindows ? "i32" : "ptr";
+        string worker = ClassName(ClassOf(_method.ReturnType));
+        string allocate = _runtime.Use("allocate");
         string begin = _runtime.Use("start_thread");
-        _text.Append($"  %handle = call i64 {begin}(ptr {start}, ptr %arg1)\n  ret i64 %handle\n}}\n");
+        _text.Append($"  %worker = call ptr {allocate}(i64 ptrtoint (ptr getelementptr ({worker}, ptr null, i32 1) to i64))\n");
+        _text.Append($"  %handle = call i64 {begin}(ptr {start}, ptr %arg1)\n");
+        _text.Append($"  %address = getelementptr {worker}, ptr %worker, i32 0, i32 0\n  store i64 %handle, ptr %address\n  ret ptr %worker\n}}\n");
         _text.Append($"\ndefine internal {result} {start}(ptr %start) {{\nentry:\n");
         if (_runtime.IsWindows)
         {

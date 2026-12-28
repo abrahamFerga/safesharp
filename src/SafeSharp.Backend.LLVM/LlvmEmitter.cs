@@ -346,7 +346,7 @@ public static class LlvmEmitter
         /// The invariant: each object that the parameters own, directly or not, is in exactly one place. It is in one list, or an
         /// object in a list owns it, or it is freed. Taking an object out of its list, passing each of its owners on and freeing
         /// it keeps this true. An owner of a class of the group goes to a list, wherever it is in the object: in a field, in an
-        /// array, or in a struct that is a part of the object (ADR-0030). Everything else has a drop function of its own, and
+        /// array, or in a struct that is a part of the object (ADR-0030) or an element of such an array (ADR-0054). Everything else has a drop function of its own, and
         /// none of these leads back to this one, or its class would be in the group. A struct that leads back has a function that
         /// passes on what is in it, and that calls only the functions of the structs in it and of what comes after the group. So
         /// nested calls only go from a group to its structs, from a struct to its parts, and to groups after this one. Their depth
@@ -357,7 +357,7 @@ public static class LlvmEmitter
         {
             string parameters = string.Join(", ", group.Select((_, i) => $"ptr %object{i}"));
             Functions.Append($"\ndefine internal void {DropFunction(group[0])}({parameters}) {{\nentry:\n");
-            bool hasStructs = group.Any(c => c.Fields.Any(f => _groups.LeadsBack(f.Type, group)));
+            bool hasStructs = group.Any(c => c.Fields.Any(f => _groups.LeadsBack(ClassGroups.Innermost(f.Type), group)));
             if (hasStructs)
             {
                 Functions.Append($"  %pending = alloca [{group.Length} x ptr]\n"); // So that one address is enough for all lists.
@@ -432,6 +432,12 @@ public static class LlvmEmitter
                 }
 
                 string owner = EmitLoadOwner(type, container, f, id);
+                if (_groups.LeadsBack(ClassGroups.Innermost(field), group))
+                {
+                    EmitPassOnElements((field.IsNullable ? field.Element! : field).Element!, owner, id);
+                    continue;
+                }
+
                 int member = ClassGroups.OwnedClass(field) is { } part ? group.IndexOf(program.Classes[part.Index]) : -1;
                 if (member < 0)
                 {
@@ -524,6 +530,50 @@ public static class LlvmEmitter
                       store ptr {{address}}, ptr {{list}}
 
                     """.ReplaceLineEndings("\n"));
+            }
+
+            Functions.Append($$"""
+                  br label %step{{id}}
+                step{{id}}:
+                  %following{{id}} = add i32 %index{{id}}, 1
+                  br label %test{{id}}
+                freed{{id}}:
+                  call void {{Runtime.Use(LlvmRuntime.Free)}}(ptr %elements{{id}})
+
+                """.ReplaceLineEndings("\n"));
+        }
+
+        /// <summary>
+        /// Passes on what is in the elements of an array of structs that lead back to the group, and frees the array. The function of
+        /// the struct does the first, and it adds to the lists as for a struct in a field. If the elements are arrays themselves,
+        /// this does the same with each of them. A missing array has no elements.
+        /// </summary>
+        /// <param name="element">The struct, or an array that leads to it.</param>
+        private void EmitPassOnElements(MirType element, string array, string id)
+        {
+            var type = element.IsNullable ? element.Element! : element;
+            Functions.Append($$"""
+                  %elements{{id}} = extractvalue {{LlvmRuntime.ArrayType}} {{array}}, 0
+                  %length{{id}} = extractvalue {{LlvmRuntime.ArrayType}} {{array}}, 1
+                  br label %start{{id}}
+                start{{id}}:
+                  br label %test{{id}}
+                test{{id}}:
+                  %index{{id}} = phi i32 [ 0, %start{{id}} ], [ %following{{id}}, %step{{id}} ]
+                  %more{{id}} = icmp slt i32 %index{{id}}, %length{{id}}
+                  br i1 %more{{id}}, label %element{{id}}, label %freed{{id}}
+                element{{id}}:
+                  %slot{{id}} = getelementptr {{TypeName(type)}}, ptr %elements{{id}}, i32 %index{{id}}
+
+                """.ReplaceLineEndings("\n"));
+            if (type.Kind == MirTypeKind.Array)
+            {
+                Functions.Append($"  %item{id} = load {LlvmRuntime.ArrayType}, ptr %slot{id}\n");
+                EmitPassOnElements(type.Element!, $"%item{id}", $"{id}.e");
+            }
+            else
+            {
+                Functions.Append($"  call void {PassOnFunction(ClassOf(type))}(ptr %slot{id}, ptr %pending)\n");
             }
 
             Functions.Append($$"""
@@ -808,7 +858,10 @@ public static class LlvmEmitter
         {
             string start = "@" + Quote($"thread {method.Name}");
             string result = LlvmRuntime.ThreadResult(module.Target);
-            _text.Append($"  %handle = call i64 {module.Runtime.Use(LlvmRuntime.StartThread)}(ptr {start}, ptr %arg1)\n  ret i64 %handle\n}}\n");
+            var worker = module.ClassOf(method.ReturnType);
+            _text.Append($"  %worker = call ptr {module.Runtime.Use(LlvmRuntime.Allocate)}(i64 {module.SizeOf(worker.Type)})\n");
+            _text.Append($"  %handle = call i64 {module.Runtime.Use(LlvmRuntime.StartThread)}(ptr {start}, ptr %arg1)\n");
+            _text.Append($"  %address = getelementptr {ClassName(worker)}, ptr %worker, i32 0, i32 0\n  store i64 %handle, ptr %address\n  ret ptr %worker\n}}\n");
             _text.Append($"\ndefine internal {result} {start}(ptr %start) {{\nentry:\n");
             foreach (string each in LlvmRuntime.ThreadStartFunctions(module.Target))
             {

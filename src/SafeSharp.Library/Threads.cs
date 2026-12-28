@@ -14,6 +14,6 @@ public static class Threads
     public static Worker Start<TJob>(TJob job)
         where TJob : IJob
     {
-        return new Worker(StartedJobs.Begin(new StartedJob<TJob>(job)));
+        return StartedJobs.Begin(new StartedJob<TJob>(job));
     }
 }

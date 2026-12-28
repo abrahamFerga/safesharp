@@ -206,9 +206,9 @@ internal sealed class Verifier
                 Error($"{name}: a shared class without exactly one field, its content");
             }
 
-            if (type.IsThread && !type.IsResource)
+            if (type.IsThread && (!type.IsResource || type.FieldCount != 1))
             {
-                Error($"{name}: a thread that is not a resource");
+                Error($"{name}: a thread that is not a resource with only a handle");
             }
 
             for (int n = 0; n < type.FieldCount; n++)
@@ -405,7 +405,7 @@ internal sealed class Verifier
         bool isValid = _method.BlockCount == 1
             && Code.Blocks[_method.FirstBlock].StatementCount == 0
             && Code.Blocks[_method.FirstBlock].Kind == TerminatorKind.Fail
-            && _method.ReturnType == (_method.Trusted == TrustedKind.Started ? Int64 : Void)
+            && (_method.Trusted == TrustedKind.Started ? IsThread(_method.ReturnType) : _method.ReturnType == Void)
             && target.ReturnType == Void
             && !HasReferenceToMovedStruct()
             && (_method.Trusted == TrustedKind.Parallel ? IsParallelCall(target) : _method.Trusted == TrustedKind.Started ? IsStartedCall(target) : IsLockedCall(target));
@@ -454,6 +454,8 @@ internal sealed class Verifier
         return !Code.IsResource(ReferentOf(_method, 1))
             && (!Code.IsResource(ReferentOf(_method, 2)) || (shared.Kind == TypeKind.Owner && Code.Classes[shared.Class].CanBeShared));
     }
+
+    private bool IsThread(int type) => Code.KindOf(type) == TypeKind.Owner && IsClass(Code.Types[type].Class, false) && Code.Classes[Code.Types[type].Class].IsThread;
 
     private bool IsStartedCall(MethodInfo target) =>
         _method.ParameterCount == 1
@@ -801,8 +803,8 @@ internal sealed class Verifier
         {
             var projection = Code.Projections[place.First + i];
             var info = Code.Types[type];
-            bool isFieldOfLock = projection.Kind == ProjectionKind.Field && info.Kind == TypeKind.Owner && IsClass(info.Class, false) && Code.Classes[info.Class].IsLock;
-            if (isFieldOfLock)
+            bool isOfRuntime = projection.Kind == ProjectionKind.Field && info.Kind == TypeKind.Owner && IsClass(info.Class, false) && (Code.Classes[info.Class].IsLock || Code.Classes[info.Class].IsThread);
+            if (isOfRuntime)
             {
                 return -1;
             }
@@ -1244,6 +1246,12 @@ internal sealed class Verifier
         }
 
         var type = Code.Classes[construct.Code];
+        if (type.IsThread)
+        {
+            Report($"creates a {Code.Strings[type.Name]} without a thread"); // Only a method that starts one has one.
+            return -1;
+        }
+
         if (construct.OperandCount != type.FieldCount)
         {
             Report($"wrong number of field values for {Code.Strings[type.Name]}");

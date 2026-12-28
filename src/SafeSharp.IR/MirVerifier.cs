@@ -170,9 +170,9 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: a shared class without exactly one field, its content");
                 }
 
-                if (type.IsThread && !type.IsResource)
+                if (type.IsThread && (!type.IsResource || type.Fields.Length != 1))
                 {
-                    Errors.Add($"{type.Name}: a thread that is not a resource");
+                    Errors.Add($"{type.Name}: a thread that is not a resource with only a handle");
                 }
 
                 foreach (var field in type.Fields)
@@ -342,7 +342,7 @@ public static class MirVerifier
             MirType[] own = Parameters(method);
             MirType[] called = Parameters(target);
             bool isValid = method.Blocks is [{ Statements.IsEmpty: true, Terminator: MirTerminator.Fail }]
-                && method.ReturnType == (trusted is MirStartedCall ? MirType.Int64 : MirType.Void)
+                && (trusted is MirStartedCall ? IsThread(method.ReturnType) : method.ReturnType == MirType.Void)
                 && !own.Any(t => t.IsReference && _shares.IsMovedStruct(t.Element!))
                 && trusted switch
                 {
@@ -645,8 +645,9 @@ public static class MirVerifier
             MirType? type = method.Locals[place.Root.Index].Type;
             foreach (var projection in place.Path)
             {
-                // Only the runtime reaches the content of a lock. A loan of it would not stop a change through the lock.
-                if (projection is MirProjection.Field && IsClass(type.Class, isStruct: false) && type.Kind == MirTypeKind.Owner && program.Classes[type.Class.Index].IsLock)
+                // Only the runtime reaches the content of a lock. A loan of it would not stop a change through the lock. The same for the
+                // handle of a thread, because the runtime trusts it.
+                if (projection is MirProjection.Field && IsClass(type.Class, isStruct: false) && type.Kind == MirTypeKind.Owner && program.Classes[type.Class.Index] is { IsLock: true } or { IsThread: true })
                 {
                     return null;
                 }
@@ -983,6 +984,8 @@ public static class MirVerifier
             static bool IsCharacters(MirType type) => type.Kind == MirTypeKind.Array && type.Element == MirType.Char;
         }
 
+        private bool IsThread(MirType type) => type.Kind == MirTypeKind.Owner && IsClass(type.Class, isStruct: false) && program.Classes[type.Class.Index].IsThread;
+
         private MirType? TypeOf(MirMethod method, string where, MirRvalue.Construct construct)
         {
             bool isStruct = IsClass(construct.Class, isStruct: true);
@@ -993,6 +996,12 @@ public static class MirVerifier
             }
 
             var type = program.Classes[construct.Class.Index];
+            if (type.IsThread)
+            {
+                Errors.Add($"{where}: creates a {type.Name} without a thread"); // Only a MirStartedCall has one.
+                return null;
+            }
+
             if (construct.Fields.IsDefault || construct.Fields.Length != type.Fields.Length)
             {
                 Errors.Add($"{where}: wrong number of field values for {type.Name}");

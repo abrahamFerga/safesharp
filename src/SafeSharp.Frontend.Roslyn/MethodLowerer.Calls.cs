@@ -409,6 +409,13 @@ internal sealed partial class MethodLowerer
                 {
                     variable = NewTemporary(type.Referent);
                 }
+                else if (type.Referent.IsSharedObject)
+                {
+                    // Something there can have a share, which this gives up.
+                    RequireWritable(variable, value);
+                    Store(variable, InitialValue(type.Referent), SpanOf(value));
+                    return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
+                }
 
                 break;
         }

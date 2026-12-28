@@ -119,6 +119,31 @@ public class SharedObjectTests
         }
     }
 
+    /// <summary>
+    /// Which structs have shares does not depend on the order in which they are declared or used: a struct in a field of another one may
+    /// not be complete yet when that one is. The verifier would find a copy that counts nothing.
+    /// </summary>
+    [Fact]
+    public void Finds_structs_with_shares_in_every_order()
+    {
+        string[] types = ["struct A { public Shared<Node>? To; }", "struct B { public A Inner; public A Other; }", "sealed class Node { public B Back; public B[]? All; }", "struct C { public B Inner; public int N; }"];
+        string[] uses = ["A a = default; var a2 = a;", "B b = default; var b2 = b;", "Node? n = null; var n2 = n;", "C c = default; var c2 = c;"];
+        foreach (var order in Permutations(4))
+        {
+            foreach (var used in Permutations(4))
+            {
+                string source = "using SafeSharp; " + string.Concat(order.Select(i => types[i])) + $"static class Program {{ static int Main() {{ {string.Concat(used.Select(i => uses[i]))} return 0; }} }}";
+                var result = RoslynFrontend.Compile("p.cs", source);
+                Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+                var shares = new SharedValues(result.Program!.Program.Classes);
+                Assert.Equal(["A", "B", "C"], result.Program.Program.Classes.Where(c => c.IsStruct && shares.IsShared(MirType.Struct(c.Id))).Select(c => c.Name).Order());
+            }
+        }
+
+        static IEnumerable<int[]> Permutations(int count) => count == 0 ? [[]]
+            : Permutations(count - 1).SelectMany(p => Enumerable.Range(0, count).Select(i => (int[])[.. p[..i], count - 1, .. p[i..]]));
+    }
+
     private static Place At(int local, params int[] fields) => new(new LocalId(local), [.. fields.Select(f => (MirProjection)new MirProjection.Field(new FieldId(f)))]);
 
     private static MirOperand Move(int local) => new MirOperand.Move(new LocalId(local));

@@ -164,6 +164,83 @@ public class StackTests
         }
         """;
 
+    /// <summary>
+    /// Builds chains of END nodes in which each node has a share of the next one in a struct, and the structs are elements, see ADR-0054.
+    /// This is how a program writes a graph.
+    /// </summary>
+    private const string DeepStructs = """
+        using System;
+        using System.Collections.Generic;
+        using SafeSharp;
+        struct Edge { public Shared<Node>? To; public int Weight; }
+        struct Pair { public Edge First; public string? Name; public Edge Second; }
+        struct Block { public Edge[]? Edges; public int Count; }
+        sealed class Node
+        {
+            public int Value;
+            public Edge[]? Edges;
+            public List<Edge>? List;
+            public Queue<Edge>? Queue;
+            public Stack<Pair>? Stack;
+            public Dictionary<int, Edge>? Map;
+            public Edge[]?[]? Grid;
+            public List<Pair[]>? Rows;
+            public Block Block;
+        }
+
+        static class Program
+        {
+            static Shared<Node> Build(int count, int shape)
+            {
+                var inner = new Shared<Node>(new Node());
+                for (int i = 0; i < count; i++)
+                {
+                    var outer = new Node { Value = i & 1 };
+                    var edge = new Edge { To = inner, Weight = i };
+                    if (shape == 0) { outer.Edges = new Edge[] { default, edge, edge }; }
+                    else if (shape == 1) { outer.List = new List<Edge> { edge }; }
+                    else if (shape == 2) { outer.Queue = new Queue<Edge>(); outer.Queue.Enqueue(edge); }
+                    else if (shape == 3) { outer.Stack = new Stack<Pair>(); outer.Stack.Push(new Pair { Second = edge, Name = "n" }); }
+                    else if (shape == 4) { outer.Map = new Dictionary<int, Edge> { { i, edge } }; }
+                    else if (shape == 5) { outer.Grid = new Edge[]?[] { null, new Edge[] { edge } }; }
+                    else if (shape == 6) { outer.Rows = new List<Pair[]> { new Pair[1], new Pair[] { new Pair { First = edge } } }; }
+                    else { outer.Block = new Block { Edges = new Edge[] { edge }, Count = 1 }; }
+                    inner = new Shared<Node>(outer);
+                }
+
+                return inner;
+            }
+
+            static int Main()
+            {
+                for (int shape = 0; shape < 8; shape++)
+                {
+                    Shared<Node>? node = Build(END, shape);
+                    Console.WriteLine(node.Value.Value + shape);
+                    if (shape == 1)
+                    {
+                        // The last owner is an element of a list in a variable.
+                        var last = new List<Edge> { new Edge { To = node } };
+                        node = null;
+                        last.Clear();
+                        Console.WriteLine(last.Count);
+                    }
+                    else if (shape == 2)
+                    {
+                        // Here it is an element of an array that is freed as a whole.
+                        var last = new Edge[2];
+                        last[1].To = node;
+                        node = null;
+                        last = new Edge[1];
+                        Console.WriteLine(last[0].To == null);
+                    }
+                }
+
+                return 7;
+            }
+        }
+        """;
+
     /// <summary>Freeing needs no stack, whatever the shape is. There is room for about a hundred bytes per object here.</summary>
     [Theory]
     [MemberData(nameof(Levels))]
@@ -192,9 +269,24 @@ public class StackTests
         Assert.Equal((7, "1\r\n2\r\nTrue\r\n3\r\n4\r\n5\r\n6\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
+    /// <summary>The structs with the shares are elements of arrays and collections.</summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Frees_shared_objects_in_structs_of_any_depth(int level)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", DeepStructs.Replace("END", "1000000", StringComparison.Ordinal));
+        string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
+
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
+
+        Assert.Equal((7, "1\r\n2\r\n0\r\n3\r\nTrue\r\n4\r\n5\r\n6\r\n7\r\n8\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+    }
+
     [Theory]
     [InlineData(Deep)]
     [InlineData(DeepCollections)]
+    [InlineData(DeepStructs)]
     public void Frees_every_object_of_deep_structures(string program)
     {
         using var directory = new TempDirectory();
