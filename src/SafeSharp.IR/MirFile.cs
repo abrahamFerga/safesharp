@@ -55,6 +55,11 @@ public static class MirFile
             List(program.Classes, Class);
             List(program.Methods, Method);
             Number(program.EntryPoint.Index);
+            List(program.Files, f =>
+            {
+                String(f.Path);
+                String(f.Name);
+            });
         }
 
         private void Number(long value) => Text.Append(CultureInfo.InvariantCulture, $"{value}\n");
@@ -160,6 +165,7 @@ public static class MirFile
             String(method.Name);
             Type(method.ReturnType);
             Number(method.ParameterCount);
+            Flag(method.IsOfLibrary);
             List(method.Locals, l =>
             {
                 Number(l.Id.Index);
@@ -336,6 +342,7 @@ public static class MirFile
                     Number(6);
                     Operand(convert.Operand);
                     Type(convert.Type);
+                    Flag(convert.IsChecked);
                     break;
                 case MirRvalue.Construct construct:
                     Number(7);
@@ -470,9 +477,11 @@ public static class MirFile
                 case MirStatement.Write write:
                     Number(4);
                     List(write.Values, Operand);
+                    Flag(write.IsError);
                     break;
-                case MirStatement.WriteLineEnd:
+                case MirStatement.WriteLineEnd end:
                     Number(5);
+                    Flag(end.IsError);
                     break;
                 case MirStatement.StorageDead dead:
                     Number(6);
@@ -525,6 +534,7 @@ public static class MirFile
                 case MirTerminator.Fail fail:
                     Number(4);
                     Number((int)fail.Reason);
+                    Span(fail.Span);
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown terminator {terminator}.");
@@ -541,7 +551,10 @@ public static class MirFile
 
         public bool IsAtEnd => position == text.Length;
 
-        public MirProgram Program() => new(List(Class), List(Method), new(Int32()));
+        public MirProgram Program() => new(List(Class), List(Method), new(Int32()))
+        {
+            Files = List(() => new MirSourceFile(String(), String())),
+        };
 
         private static FormatException Malformed() => new("The MIR file is malformed.");
 
@@ -646,6 +659,7 @@ public static class MirFile
             string name = String();
             var returnType = Type();
             int parameters = Int32();
+            bool isOfLibrary = Flag();
             var locals = List(() => new MirLocal(Local(), Type(), Enum<MirLocalKind>(), Optional(), Flag()));
             MirTrustedBody? trusted = Below(4) switch
             {
@@ -654,7 +668,10 @@ public static class MirFile
                 2 => new MirLockedCall(new(Int32())),
                 _ => new MirLockedCall(new(Int32()), new MethodId(Int32())),
             };
-            return new(id, name, returnType, parameters, locals, List(() => new MirBlock(List(Statement), Terminator())), trusted);
+            return new(id, name, returnType, parameters, locals, List(() => new MirBlock(List(Statement), Terminator())), trusted)
+            {
+                IsOfLibrary = isOfLibrary,
+            };
         }
 
         private LocalId Local() => new(Int32());
@@ -698,7 +715,7 @@ public static class MirFile
             3 => new MirRvalue.Repeat(Operand(), Operand()),
             4 => new MirRvalue.Binary(Enum<MirBinaryOperator>(), Operand(), Operand()),
             5 => new MirRvalue.Unary(Enum<MirUnaryOperator>(), Operand()),
-            6 => new MirRvalue.Convert(Operand(), Type()),
+            6 => new MirRvalue.Convert(Operand(), Type(), Flag()),
             7 => new MirRvalue.Construct(new(Int32()), List(Operand)),
             8 => new MirRvalue.AllocateArray(Type(), Operand()),
             9 => new MirRvalue.NewArray(Type(), List(Operand)),
@@ -726,8 +743,8 @@ public static class MirFile
             1 => new MirStatement.Replace(Place(), Operand(), Span()),
             2 => new MirStatement.Check(Place(), Span()),
             3 => new MirStatement.Rebind(Local(), Place(), Span()),
-            4 => new MirStatement.Write(List(Operand)),
-            5 => new MirStatement.WriteLineEnd(),
+            4 => new MirStatement.Write(List(Operand)) { IsError = Flag() },
+            5 => new MirStatement.WriteLineEnd { IsError = Flag() },
             6 => new MirStatement.StorageDead(Local()),
             7 => new MirStatement.Drop(Local()),
             _ => new MirStatement.Close(Local(), Span()),
@@ -739,7 +756,7 @@ public static class MirFile
             1 => new MirTerminator.CondBranch(Operand(), Block(), Block()),
             2 => new MirTerminator.Call(new(Int32()), List(Operand), Flag() ? Place() : null, Block(), Span()),
             3 => new MirTerminator.Return(),
-            _ => new MirTerminator.Fail(Enum<MirFailure>()),
+            _ => new MirTerminator.Fail(Enum<MirFailure>()) { Span = Span() },
         };
     }
 }

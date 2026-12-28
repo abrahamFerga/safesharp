@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
+using SafeSharp.IR;
 
 namespace SafeSharp.Frontend.Roslyn;
 
@@ -78,6 +79,42 @@ internal enum PlatformMethod
 
     /// <inheritdoc cref="Peek"/>
     UnlockInput,
+
+    /// <summary><c>Console.Error.Write</c>. The method is one of every <c>TextWriter</c>, so its receiver counts, see <see cref="PlatformMethods.StreamOf"/>.</summary>
+    WriteError,
+
+    /// <inheritdoc cref="WriteError"/>
+    WriteErrorLine,
+
+    /// <summary><c>Console.In.ReadToEnd</c>, likewise. The library implements it.</summary>
+    ReadToEnd,
+
+    /// <summary><c>Environment.GetEnvironmentVariable</c>. The library implements it, see ADR-0045.</summary>
+    FindVariable,
+
+    /// <summary><c>Environment.Exit</c>, see ADR-0045.</summary>
+    Exit,
+
+    /// <summary><c>Debug.Assert</c>, which the official compiler leaves out without the symbol DEBUG, see ADR-0046.</summary>
+    Assert,
+
+    /// <summary>Only for the library itself, see <c>SafeSharp.Library.Surroundings</c>.</summary>
+    ArgumentCount,
+
+    /// <inheritdoc cref="ArgumentCount"/>
+    ArgumentUnit,
+
+    /// <inheritdoc cref="ArgumentCount"/>
+    VariableUnit,
+
+    /// <inheritdoc cref="ArgumentCount"/>
+    AreUnitsEqual,
+
+    /// <inheritdoc cref="ArgumentCount"/>
+    Timestamp,
+
+    /// <inheritdoc cref="ArgumentCount"/>
+    TimestampFrequency,
 }
 
 /// <summary>
@@ -95,12 +132,49 @@ internal static class PlatformMethods
             ("System.Console", "System.Console", "WriteLine") when method.Parameters is [] => PlatformMethod.WriteLine,
             ("System.Console", "System.Console", "WriteLine") when method.Parameters is [{ Type: var type }] && IsWritable(type) => PlatformMethod.WriteLine,
             ("System.Console", "System.Console", "Read") when method.Parameters is [] => PlatformMethod.Read,
+            ("System.Runtime", "System.IO.TextWriter", "Write") when method.Parameters is [{ Type: var type }] && IsWritable(type) => PlatformMethod.WriteError,
+            ("System.Runtime", "System.IO.TextWriter", "WriteLine") when method.Parameters is [] => PlatformMethod.WriteErrorLine,
+            ("System.Runtime", "System.IO.TextWriter", "WriteLine") when method.Parameters is [{ Type: var type }] && IsWritable(type) => PlatformMethod.WriteErrorLine,
+            ("System.Runtime", "System.IO.TextReader", "ReadToEnd") when method.Parameters is [] => PlatformMethod.ReadToEnd,
+            ("System.Runtime", "System.Environment", "GetEnvironmentVariable") when method.Parameters is [_] => PlatformMethod.FindVariable,
+            ("System.Runtime", "System.Environment", "Exit") when method.Parameters is [_] => PlatformMethod.Exit,
+            (_, "System.Diagnostics.Debug", "Assert") when IsAssert(method) => PlatformMethod.Assert,
             ("System.Runtime", "System.Math", "Sqrt") when method.Parameters is [_] => PlatformMethod.SquareRoot,
             ("System.Runtime", _, "ToString") when method.Parameters is [] && CanBeText(method.ContainingType) => PlatformMethod.ToText,
             ("System.Runtime", _, "ToString") when FloatFormats.IsFormatting(method) => PlatformMethod.ToFormattedText,
             ("System.Runtime", "string", _) => FindOfString(method),
             _ => null,
         };
+
+    /// <summary>A condition, and up to two texts. The condition can have a handler, which only builds the text if it is false.</summary>
+    private static bool IsAssert(IMethodSymbol method) => method.ContainingAssembly is not ISourceAssemblySymbol
+        && method.Parameters is [{ Type.SpecialType: SpecialType.System_Boolean }, .. var texts]
+        && texts.All(t => SubsetTypes.IsString(t.Type) || t.Type.Name == "AssertInterpolatedStringHandler");
+
+    /// <summary>The property of <c>Console</c> on which a call must be, or null if the method is not one of a stream.</summary>
+    public static string? StreamOf(IMethodSymbol method) => Find(method) switch
+    {
+        PlatformMethod.WriteError or PlatformMethod.WriteErrorLine => "Error",
+        PlatformMethod.ReadToEnd => "In",
+        _ => null,
+    };
+
+    /// <summary>Whether a call of a method of a stream is on the one that it must be on.</summary>
+    public static bool IsOnStream(IInvocationOperation invocation) => StreamOf(invocation.TargetMethod) is { } name
+        && invocation.Instance is IPropertyReferenceOperation { Property: { IsStatic: true, ContainingAssembly.Name: "System.Console", ContainingType.Name: "Console" } property }
+        && property.Name == name;
+
+    /// <summary>What a property or field of .NET that is a number of the system gives, see ADR-0045.</summary>
+    public static MirSystemFunction? FindValue(ISymbol member) =>
+        member is { IsStatic: true, ContainingAssembly: not (null or ISourceAssemblySymbol) } and (IPropertySymbol or IFieldSymbol)
+            ? (member.ContainingType.ToDisplayString(), member.Name) switch
+            {
+                ("System.Environment", "TickCount64") => MirSystemFunction.TickCount,
+                ("System.Environment", "ProcessorCount") => MirSystemFunction.ProcessorCount,
+                ("System.Diagnostics.Stopwatch", "Frequency") => MirSystemFunction.TimestampFrequency,
+                _ => null,
+            }
+            : null;
 
     private static PlatformMethod? FindOfString(IMethodSymbol method)
     {

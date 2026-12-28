@@ -1,0 +1,10 @@
+{
+  "id": "throw_in_compare",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "System.ArgumentException: 19 and 23",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "an element is on its way while the program ends; .NET puts the exception into another one"
+}

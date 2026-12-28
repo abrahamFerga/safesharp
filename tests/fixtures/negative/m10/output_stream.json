@@ -1,0 +1,10 @@
+{
+  "id": "output_stream",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "'WriteLine' on 'Console.Out'; it must be directly on 'Console.Error', or on 'Console' for the standard output",
+  "expectedReason": "the message says to use Console itself"
+}

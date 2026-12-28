@@ -298,7 +298,7 @@ public class LlvmEmitterTests
               %result = load i32, ptr %status
               ret i32 %result
             failed:
-              call void @safesharp_fail_thread_not_started()
+              call void @safesharp_fail_thread_not_started(ptr null)
               br label %failed
             }
 
@@ -355,12 +355,13 @@ public class LlvmEmitterTests
             define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) #0 {
             entry:
               %count = zext i32 %length to i64
-              %written = call i1 @safesharp_write_all(i32 1, ptr %bytes, i64 %count)
+              %descriptor = load i32, ptr @safesharp_descriptor
+              %written = call i1 @safesharp_write_all(i32 %descriptor, ptr %bytes, i64 %count)
               br i1 %written, label %done, label %failed
             done:
               ret void
             failed:
-              call void @safesharp_fail_cannot_write()
+              call void @safesharp_fail_cannot_write(ptr null)
               br label %failed
             }
 
@@ -369,10 +370,12 @@ public class LlvmEmitterTests
         Assert.Contains(
             """
 
-            define internal void @safesharp_fail(ptr %message, i32 %length) noinline #0 {
+            define internal void @safesharp_fail(ptr %message, i32 %length, ptr %at) noinline #0 {
             entry:
-              %count = zext i32 %length to i64
-              %ignored = call i1 @safesharp_write_all(i32 2, ptr %message, i64 %count)
+              %buffer = alloca [512 x i8]
+              %size = call i32 @safesharp_add_place(ptr %buffer, ptr %message, i32 %length, ptr %at)
+              %count = zext i32 %size to i64
+              %ignored = call i1 @safesharp_write_all(i32 2, ptr %buffer, i64 %count)
               br label %exit
             exit:
               call void @_exit(i32 134)
@@ -444,7 +447,7 @@ public class LlvmEmitterTests
             + "  br i1 %any, label %filled, label %nothing\nnothing:\n  %failed = icmp slt i64 %count, 0\n"
             + "  br i1 %failed, label %error, label %end\nerror:\n  %code = call i32 @safesharp_error_number()\n"
             + "  %interrupted = icmp eq i32 %code, 4\n  br i1 %interrupted, label %fill, label %unreadable\n"
-            + "unreadable:\n  call void @safesharp_fail_cannot_read()\n  br label %unreadable\nend:\n  ret i1 false\n",
+            + "unreadable:\n  call void @safesharp_fail_cannot_read(ptr null)\n  br label %unreadable\nend:\n  ret i1 false\n",
             read);
 
         foreach (string message in new[] { "safesharp: cannot write the output\\0A", "safesharp: cannot read the input\\0A" })
@@ -519,7 +522,8 @@ public class LlvmEmitterTests
               %empty = icmp eq i32 %length, 0
               br i1 %empty, label %done, label %write
             write:
-              %written = call i32 @_write(i32 1, ptr %bytes, i32 %length)
+              %descriptor = load i32, ptr @safesharp_descriptor
+              %written = call i32 @_write(i32 %descriptor, ptr %bytes, i32 %length)
               %complete = icmp sge i32 %written, %length
               br i1 %complete, label %done, label %stopped
             stopped:
@@ -534,7 +538,7 @@ public class LlvmEmitterTests
               %closed = or i1 %either, %disconnected
               br i1 %closed, label %done, label %refused
             refused:
-              call void @safesharp_fail_cannot_write()
+              call void @safesharp_fail_cannot_write(ptr null)
               br label %refused
             done:
               ret void
@@ -568,7 +572,7 @@ public class LlvmEmitterTests
               %ended = or i1 %broken, %closing
               br i1 %ended, label %end, label %unreadable
             unreadable:
-              call void @safesharp_fail_cannot_read()
+              call void @safesharp_fail_cannot_read(ptr null)
               br label %unreadable
             filled:
               store i32 %count, ptr @safesharp_input_length
@@ -602,17 +606,21 @@ public class LlvmEmitterTests
               ret ptr %result
             }
 
-            @safesharp_output_state = internal global i32 0
+            @safesharp_output_state = internal global [2 x i32] zeroinitializer
 
             define internal i1 @safesharp_output_usable() {
             entry:
               %probe = alloca i8
               %count = alloca i32
-              %state = load i32, ptr @safesharp_output_state
+              %descriptor = load i32, ptr @safesharp_descriptor
+              %index = sub i32 %descriptor, 1
+              %state_address = getelementptr i32, ptr @safesharp_output_state, i32 %index
+              %state = load i32, ptr %state_address
               %unknown = icmp eq i32 %state, 0
               br i1 %unknown, label %check, label %known
             check:
-              %handle = call ptr @safesharp_standard_handle(i32 -11)
+              %device = sub i32 -10, %descriptor
+              %handle = call ptr @safesharp_standard_handle(i32 %device)
               %missing = icmp eq ptr %handle, null
               br i1 %missing, label %unusable, label %test
             test:
@@ -621,10 +629,10 @@ public class LlvmEmitterTests
               %succeeded = icmp ne i32 %result, 0
               br i1 %succeeded, label %usable, label %unusable
             usable:
-              store i32 1, ptr @safesharp_output_state
+              store i32 1, ptr %state_address
               ret i1 true
             unusable:
-              store i32 2, ptr @safesharp_output_state
+              store i32 2, ptr %state_address
               ret i1 false
             known:
               %ready = icmp eq i32 %state, 1
@@ -657,7 +665,7 @@ public class LlvmEmitterTests
         }
 
         // The message of a failure is still written once, and its errors are ignored.
-        Assert.Contains("  %written = call i32 @_write(i32 2, ptr %message, i32 %length)\n  br label %exit\n", module);
+        Assert.Contains("  %written = call i32 @_write(i32 2, ptr %buffer, i32 %size)\n  br label %exit\n", module);
     }
 
     /// <summary>A program that only fails, and does not write or read, needs nothing of ADR-0019 on Windows.</summary>
@@ -688,7 +696,10 @@ public class LlvmEmitterTests
         string module = text.ToString();
 
         Assert.Equal(
-            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)", StackGuarantee, .. WindowsErrorDeclarations, "declare i32 @rand_s(ptr)",
+            ["declare ptr @calloc(i64, i64)", "declare void @free(ptr)", "declare i32 @_write(i32, ptr, i32)", "declare i32 @_read(i32, ptr, i32)", "declare void @_exit(i32)", "declare i32 @_setmode(i32, i32)", StackGuarantee, .. WindowsErrorDeclarations,
+                "declare ptr @GetEnvironmentStringsW()", "declare i32 @FreeEnvironmentStringsW(ptr)", "declare i32 @CompareStringOrdinal(ptr, i32, ptr, i32, i32)",
+                "declare i64 @GetTickCount64()", "declare i32 @QueryPerformanceCounter(ptr)", "declare i32 @QueryPerformanceFrequency(ptr)",
+                "declare ptr @GetCurrentProcess()", "declare i32 @GetProcessAffinityMask(ptr, ptr, ptr)", "declare i32 @rand_s(ptr)",
                 "declare void @Sleep(i32)", "declare void @AcquireSRWLockExclusive(ptr)", "declare void @ReleaseSRWLockExclusive(ptr)", "declare i32 @SleepConditionVariableSRW(ptr, ptr, i32, i32)",
                 "declare void @WakeAllConditionVariable(ptr)", "declare i64 @_beginthreadex(ptr, i32, ptr, ptr, i32, ptr)", "declare i32 @WaitForSingleObject(ptr, i32)",
                 "declare i32 @WSAStartup(i16, ptr)", "declare i32 @WSAGetLastError()", "declare i64 @WSASocketW(i32, i32, i32, ptr, i32, i32)",
@@ -856,6 +867,7 @@ public class LlvmEmitterTests
         "declare i32 @getsockname(i32, ptr, ptr)", "declare i32 @accept4(i32, ptr, ptr, i32)", "declare i64 @send(i32, ptr, i64, i32)", .. ThreadDeclarations,
         "declare i32 @pause()", "declare i32 @pthread_mutex_lock(ptr)", "declare i32 @pthread_mutex_unlock(ptr)",
         "declare i32 @pthread_cond_wait(ptr, ptr)", "declare i32 @pthread_cond_broadcast(ptr)",
+        "declare i32 @clock_gettime(i32, ptr)", "declare i32 @sched_getaffinity(i32, i64, ptr)",
     ];
 
     private static IEnumerable<string> Declarations(string module) =>
@@ -917,10 +929,10 @@ public class LlvmEmitterTests
         string module = Emit(EveryNumber);
 
         // Every signed division follows its check, on the same operands.
-        Assert.Equal(2, Regex.Count(module, @"call void @safesharp_check_division_64\((i64 %r\d+), i64 (%r\d+)\)\n  %r\d+ = s(div|rem) \1, \2\n"));
+        Assert.Equal(2, Regex.Count(module, @"call void @safesharp_check_division_64\((i64 %r\d+), i64 (%r\d+), ptr @place\.\d+\)\n  %r\d+ = s(div|rem) \1, \2\n"));
         Assert.Equal(2, Regex.Count(module, " s(div|rem) i(32|64) "));
         Assert.Equal(3, Regex.Count(
-            module, @"(%r\d+) = icmp eq i\d+ (%r\d+|7), 0\n  call void @safesharp_check_divisor\(i1 \1\)\n  %r\d+ = u(div|rem) i\d+ %r\d+, \2\n"));
+            module, @"(%r\d+) = icmp eq i\d+ (%r\d+|7), 0\n  call void @safesharp_check_divisor\(i1 \1, ptr @place\.\d+\)\n  %r\d+ = u(div|rem) i\d+ %r\d+, \2\n"));
 
         // Shift counts are masked.
         Assert.Equal(3, Regex.Count(module, @"(%r\d+) = and i32 %r\d+, 63\n  (%r\d+) = zext i32 \1 to i64\n  %r\d+ = (shl|ashr|lshr) i64 %r\d+, \2\n"));
@@ -944,7 +956,7 @@ public class LlvmEmitterTests
 
         Assert.Contains("%\"Point\" = type { double, i8, i8 }\n%\"Segment\" = type { %\"Point\", %\"Point\", i32 }\n", module);
         Assert.Contains("%\"Shape\" = type { { ptr, i32 }, { ptr, i32 }, ptr }\n", module);
-        Assert.Contains("i64 ptrtoint (ptr getelementptr (%\"Segment\", ptr null, i32 1) to i64))", module);
+        Assert.Contains("i64 ptrtoint (ptr getelementptr (%\"Segment\", ptr null, i32 1) to i64), ptr @place.", module);
     }
 
     [Fact]
@@ -987,8 +999,8 @@ public class LlvmEmitterTests
 
         // The source claims that there is an object in t.Left!, and in t.Items! when the loop starts. All other uses are
         // proven.
-        Assert.Equal(2, Regex.Count(module, @"call void @safesharp_check_asserted\(ptr %r\d+\)\n"));
-        Assert.Matches(@"(%r\d+) = load ptr, ptr (%\w+)\n  call void @safesharp_check_proven\(ptr \1\)\n  (%r\d+) = load ptr, ptr \2\n  %r\d+ = getelementptr %""Tree"", ptr \3, i32 0, i32 0\n", module);
+        Assert.Equal(2, Regex.Count(module, @"call void @safesharp_check_asserted\(ptr %r\d+, ptr @place\.\d+\)\n"));
+        Assert.Matches(@"(%r\d+) = load ptr, ptr (%\w+)\n  call void @safesharp_check_proven\(ptr \1, ptr @place\.\d+\)\n  (%r\d+) = load ptr, ptr \2\n  %r\d+ = getelementptr %""Tree"", ptr \3, i32 0, i32 0\n", module);
 
         // Taking an owner out of a field leaves null there.
         Assert.Matches(@"(%r\d+) = getelementptr %""Tree"", ptr %r\d+, i32 0, i32 2\n  %r\d+ = load ptr, ptr \1\n  store ptr zeroinitializer, ptr \1\n", module);
@@ -1040,7 +1052,7 @@ public class LlvmEmitterTests
 
         // One for the store in Fill, one for the loan and one for the last read.
         Assert.Equal(3, Regex.Count(module, "getelementptr i32"));
-        Assert.Equal(3, Regex.Count(module, @"(%r\d+) = call i64 @safesharp_check_index\(i32 %r\d+, i32 %r\d+\)\n  %r\d+ = getelementptr i32, ptr %r\d+, i64 \1\n"));
+        Assert.Equal(3, Regex.Count(module, @"(%r\d+) = call i64 @safesharp_check_index\(i32 %r\d+, i32 %r\d+, ptr @place\.\d+\)\n  %r\d+ = getelementptr i32, ptr %r\d+, i64 \1\n"));
     }
 
     /// <summary>

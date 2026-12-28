@@ -16,7 +16,7 @@ Rust runs `Drop` of a type whenever its owner ends. Programs use it for guards, 
    - `Dispose()` cannot be called, so it never runs twice, and nothing can use the object afterwards.
 2. **A struct cannot** (SS100): C# copies it, and each copy could be disposed.
 3. **`Dispose` can change its object** and call everything else. It cannot give the object away, because it only borrows it.
-4. **It does not run after a failure.** The native program ends at once, like a Rust program with `panic = "abort"`. This is a difference from what .NET did in the measurement, and is listed in the known limits.
+4. **It does not run after a failure**, which includes `throw` ([ADR-0046](ADR-0046-failures.md)). The native program ends at once, like a Rust program with `panic = "abort"`. This is a difference from what .NET did in the measurement, and is listed in the known limits.
 5. **MIR.** `MirClass.IsDisposable` marks a resource whose class has code for closing instead of a handle. The lowerer calls `Dispose` with an exclusive reference, only if the variable is not null, and then emits `close _1`, which for such a class only frees the object. So all analyses of ADR-0036 hold as they are. The MIR file has one more flag for each class. It is a part of version 2 ([ADR-0041](ADR-0041-middle-end.md)), as the interfaces of ADR-0051 are. The verifier cannot see that the call came before `close`: leaving it out would lose an effect of the program, but no memory safety.
 
 ## Compared with Rust

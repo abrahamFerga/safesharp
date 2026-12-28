@@ -1,0 +1,10 @@
+{
+  "id": "throw_without_message",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NotImplementedException",
+  "nativeFailure": "System.NotImplementedException",
+  "expectedOutput": "",
+  "expectedReason": "only the type"
+}

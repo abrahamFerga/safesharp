@@ -50,6 +50,9 @@ internal sealed class ProgramSymbols
     public const int MaxTypeSize = 1_000;
 
     private readonly Compilation _compilation;
+
+    /// <summary>The files that messages of the running program name, see ADR-0046.</summary>
+    public ImmutableArray<MirSourceFile> Files { get; init; } = [];
     private readonly Dictionary<ISymbol, MethodBody> _bodies;
     private readonly Dictionary<ITypeSymbol, ClassId> _classIds = new(InstanceComparer.Instance);
     private readonly List<MirClass> _classes = [];

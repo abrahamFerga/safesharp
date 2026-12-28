@@ -1,0 +1,10 @@
+{
+  "id": "error_stream_in_a_variable",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "local 'error' of type 'System.IO.TextWriter?' in this form",
+  "expectedReason": "a stream is only used where it is named"
+}

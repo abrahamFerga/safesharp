@@ -50,7 +50,8 @@ public static class RoslynFrontend
     /// Decodes like the official compiler, except that it does not fall back to the machine's ANSI code page: the same bytes would
     /// then be different programs on different machines.
     /// </summary>
-    public static FrontendResult Compile(IReadOnlyList<SourceFile> files)
+    /// <param name="hasPlaces">Whether messages of failures of the program name the file and line, see ADR-0046.</param>
+    public static FrontendResult Compile(IReadOnlyList<SourceFile> files, bool hasPlaces = true)
     {
         // With the same separator on every host. Types and methods get their numbers in the order of the declarations.
         files = [.. files.OrderBy(f => f.DisplayPath.Replace(Path.DirectorySeparatorChar, '/'), StringComparer.Ordinal)];
@@ -73,13 +74,39 @@ public static class RoslynFrontend
             }
         }
 
-        return sink.HasErrors ? new FrontendResult(sink.ToSorted(), Program: null) : Compile(texts, sink);
+        return sink.HasErrors ? new FrontendResult(sink.ToSorted(), Program: null) : Compile(texts, sink, hasPlaces);
     }
 
     public static FrontendResult Compile(string displayPath, string source) =>
         Compile([(displayPath, SourceText.From(source))], new DiagnosticSink(displayPath));
 
-    private static FrontendResult Compile((string Path, SourceText Text)[] files, DiagnosticSink sink)
+    /// <summary>
+    /// What messages call the files: their paths from the folder that all of them have in common, so that nothing of the machine is in the
+    /// program. The first folders of a long path are left out.
+    /// </summary>
+    internal static ImmutableArray<MirSourceFile> NamesOf(IEnumerable<string> paths)
+    {
+        (string Path, string[] Parts)[] files = [.. paths.Select(p => (p, Path.GetFullPath(p).Split(Path.DirectorySeparatorChar)))];
+        int common = 0;
+        while (files.All(f => common < f.Parts.Length - 1 && f.Parts[common] == files[0].Parts[common]))
+        {
+            common++;
+        }
+
+        return [.. files.Select(f =>
+        {
+            int start = common == 0 && files.Length > 1 ? f.Parts.Length - 1 : common; // On two drives.
+            while (start < f.Parts.Length - 1 && Encoding.UTF8.GetByteCount(string.Join('/', f.Parts[start..])) > MirSourceFile.MaxNameLength)
+            {
+                start++;
+            }
+
+            string name = string.Join('/', f.Parts[start..]);
+            return new MirSourceFile(f.Path, Encoding.UTF8.GetByteCount(name) <= MirSourceFile.MaxNameLength ? name : "...");
+        })];
+    }
+
+    private static FrontendResult Compile((string Path, SourceText Text)[] files, DiagnosticSink sink, bool hasPlaces = true)
     {
         (VerifiedMirProgram Program, ProgramContracts Contracts, string MainFile)? accepted = null;
         ExceptionDispatchInfo? failure = null;
@@ -88,7 +115,7 @@ public static class RoslynFrontend
             {
                 try
                 {
-                    accepted = Compile(sink, files);
+                    accepted = Compile(sink, files, hasPlaces);
                 }
                 catch (Exception exception)
                 {
@@ -103,7 +130,7 @@ public static class RoslynFrontend
         return new FrontendResult(sink.ToSorted(), program) { Contracts = contracts, MainFile = mainFile };
     }
 
-    private static (VerifiedMirProgram, ProgramContracts, string)? Compile(DiagnosticSink sink, (string Path, SourceText Text)[] files)
+    private static (VerifiedMirProgram, ProgramContracts, string)? Compile(DiagnosticSink sink, (string Path, SourceText Text)[] files, bool hasPlaces)
     {
         SyntaxTree[] trees = [.. files.Select(f => CSharpProgram.Parse(f.Text, f.Path))];
         foreach (var root in trees.Select(t => t.GetRoot()))
@@ -148,7 +175,7 @@ public static class RoslynFrontend
             return null;
         }
 
-        var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
+        var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies) { Files = hasPlaces ? NamesOf(files.Select(f => f.Path)) : [] };
         InterfaceContracts.Check(valid.Types, symbols.Effects, sink);
         if (sink.HasErrors)
         {
@@ -228,11 +255,11 @@ public static class RoslynFrontend
                 $"the entry point must be declared in a class named '{EntryPointClass}', not '{entryPoint.ContainingType.Name}'",
                 entryPoint.ContainingType.Locations[0]);
         }
-        else if (entryPoint.Parameters.Length > 0 || entryPoint.ReturnType.SpecialType is not (SpecialType.System_Int32 or SpecialType.System_Void))
+        else if (entryPoint.Parameters is not ([] or [{ Type: IArrayTypeSymbol { NullableAnnotation: not NullableAnnotation.Annotated, ElementNullableAnnotation: not NullableAnnotation.Annotated } }]) || entryPoint.ReturnType.SpecialType is not (SpecialType.System_Int32 or SpecialType.System_Void))
         {
             sink.Error(
                 DiagnosticCodes.InvalidEntryPoint,
-                "the entry point must be 'static int Main()' or 'static void Main()'",
+                "the entry point must be 'static int Main()', 'static void Main()', or one of these with the parameter 'string[] args'",
                 syntax.Identifier.GetLocation());
         }
     }
@@ -265,7 +292,10 @@ public static class RoslynFrontend
         var lowered = new MirProgram(
             Unique(symbols.Classes, c => c.Name, (c, name) => c with { Name = name }),
             Unique(methods, m => m.Name, (m, name) => m with { Name = name }),
-            symbols.GetMethod(entryPoint));
+            symbols.GetMethod(entryPoint))
+        {
+            Files = symbols.Files,
+        };
         var problems = MirVerifier.CheckLowered(lowered);
         if (!problems.IsEmpty)
         {

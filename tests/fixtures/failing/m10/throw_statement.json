@@ -1,0 +1,10 @@
+{
+  "id": "throw_statement",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "System.InvalidOperationException: bad: two 😀 2",
+  "expectedOutput": "2\r\n",
+  "expectedReason": "the message is built before the program ends, and objects are alive then"
+}

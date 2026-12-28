@@ -4,6 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
-  "expectedOutput": "3 4\n3\n6\n2 True False\n42 False True\n2 True\n2\n-1\nzero\n1\n1\n4\n2\n81\n",
+  "expectedOutput": "3 4\r\n3\r\n6\r\n2 True False\r\n42 False True\r\n2 True\r\n2\r\n-1\r\nzero\r\n1\r\n1\r\n4\r\n2\r\n81\r\n",
   "expectedReason": "generic interfaces, generic classes behind them, type arguments that are interfaces, options and results"
 }

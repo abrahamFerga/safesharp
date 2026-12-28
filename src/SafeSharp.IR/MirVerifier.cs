@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 
 namespace SafeSharp.IR;
 
@@ -88,6 +89,14 @@ public static class MirVerifier
                 }
 
                 VerifySignature(method);
+            }
+
+            foreach (var file in program.Files)
+            {
+                if (Encoding.UTF8.GetByteCount(file.Name) > MirSourceFile.MaxNameLength)
+                {
+                    Errors.Add($"file {file.Name}: its name has more than {MirSourceFile.MaxNameLength} bytes");
+                }
             }
 
             if (!IsMethod(program.EntryPoint))
@@ -825,6 +834,10 @@ public static class MirVerifier
                         MirSystemFunction.LocalPort => [MirType.Int64],
                         MirSystemFunction.Accept => [MirType.Int64, MirType.Int32],
                         MirSystemFunction.LockInput or MirSystemFunction.UnlockInput => [],
+                        MirSystemFunction.ArgumentUnit or MirSystemFunction.VariableUnit or MirSystemFunction.AreUnitsEqual => [MirType.Int32, MirType.Int32],
+                        MirSystemFunction.Exit => [MirType.Int32],
+                        MirSystemFunction.ArgumentCount or MirSystemFunction.TickCount or MirSystemFunction.Timestamp
+                            or MirSystemFunction.TimestampFrequency or MirSystemFunction.ProcessorCount => [],
                         _ => null,
                     };
                     if (expected is null || call.Arguments.IsDefault || call.Arguments.Length != expected.Length)
@@ -972,7 +985,8 @@ public static class MirVerifier
                     var converted = TypeOf(method, where, convert.Operand, Use.Read);
                     if (converted is { IsInteger: false, IsFloating: false }
                         || convert.Type is not ({ IsInteger: true } or { IsFloating: true })
-                        || !IsValue(convert.Type))
+                        || !IsValue(convert.Type)
+                        || (convert.IsChecked && !convert.Type.IsInteger))
                     {
                         Errors.Add($"{where}: converts {converted} to {convert.Type}");
                         return null;
@@ -1082,6 +1096,7 @@ public static class MirVerifier
         private static bool IsValid(MirUnaryOperator @operator, MirType type) => @operator switch
         {
             MirUnaryOperator.Negate => IsArithmetic(type) && type != MirType.UInt64 && type != MirType.UInt32,
+            MirUnaryOperator.NegateChecked => type == MirType.Int32 || type == MirType.Int64,
             MirUnaryOperator.Not => type == MirType.Bool,
             MirUnaryOperator.Complement => type.IsInteger,
             MirUnaryOperator.SquareRoot => type == MirType.Double,
@@ -1106,6 +1121,8 @@ public static class MirVerifier
             {
                 MirBinaryOperator.Add or MirBinaryOperator.Subtract or MirBinaryOperator.Multiply
                     or MirBinaryOperator.Divide or MirBinaryOperator.Remainder => (IsArithmetic(left), left),
+                MirBinaryOperator.AddChecked or MirBinaryOperator.SubtractChecked or MirBinaryOperator.MultiplyChecked =>
+                    (left.IsInteger && left.Bits >= 32, left),
                 MirBinaryOperator.And or MirBinaryOperator.Or or MirBinaryOperator.Xor => (left.IsInteger || left == MirType.Bool, left),
                 MirBinaryOperator.ShiftLeft or MirBinaryOperator.ShiftRight or MirBinaryOperator.UnsignedShiftRight =>
                     (left.IsInteger && left.Bits >= 32, left),

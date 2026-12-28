@@ -1,9 +1,0 @@
-{
-  "id": "syntax_main_arguments",
-  "stage": "M5",
-  "csharpExpected": "accept",
-  "safeSharpExpected": "reject",
-  "diagnostic": "SS101",
-  "diagnosticLine": 3,
-  "expectedReason": "command line arguments"
-}
