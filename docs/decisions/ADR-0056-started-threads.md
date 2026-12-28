@@ -45,5 +45,5 @@ The port of ADR-0041 knows the same, and compares equal.
 
 ## Tests
 - `started_*`, `channel_*` and `atomic_*` in `tests/fixtures`, against .NET, and on the checked heap, which counts what is freed.
-- `StartedThreadTests` of the integration tests: producers and consumers on a small channel, many times at each level; an error on a started thread.
+- `StartedThreadTests` of the integration tests: producers and consumers on a small channel, 30 times at each level; an error on a started thread, for which .NET itself writes the message, so it is not a fixture.
 - MIR by hand for each rule of the verifier.
