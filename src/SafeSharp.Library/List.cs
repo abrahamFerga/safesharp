@@ -283,6 +283,17 @@ public sealed class List<T>
     }
 
     /// <summary>The element that a foreach loop reads in this position.</summary>
+    /// <summary>What the compiler calls for <c>(list[a], list[b]) = (list[b], list[a])</c>, see ADR-0048.</summary>
+    internal void Swap(int first, int second)
+    {
+        if ((uint)first >= (uint)_size || (uint)second >= (uint)_size)
+        {
+            Failure.ArgumentOutOfRange();
+        }
+
+        Slot.Swap(ref _items, first, second);
+    }
+
     internal T ItemAt(int position) => _items[position]!;
 
     private void Grow(int capacity)

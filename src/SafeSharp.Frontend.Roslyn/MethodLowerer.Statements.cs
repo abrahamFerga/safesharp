@@ -157,7 +157,7 @@ internal sealed partial class MethodLowerer
             var type = ToMirType(field.Type);
             var local = NewVariable(type, MirLocalKind.User, field.AssociatedSymbol?.Name ?? field.Name);
             fields.Add(field, local);
-            if (type.HasDefault && !(SubsetTypes.IsUnion(field.Type) && _symbols.IsMovedStruct(type)))
+            if (type.HasDefault && !(SubsetTypes.IsUnion(field.Type) && _symbols.IsMovedStruct(type)) && SmallTypes.KindOf(field.Type) != TupleKind.Text)
             {
                 Assign(new Place(local), new MirRvalue.Use(MirOperand.DefaultOf(type)));
             }

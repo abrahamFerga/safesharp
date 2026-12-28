@@ -10,6 +10,8 @@ Every member of .NET and of `SafeSharp.Core` that a program can use. Anything el
 - **`ToString()`** of integers, `char` and `bool`.
 - **`Math`**: `Abs`, `Min`, `Max`, `Clamp`, `Sign` for numbers; `Sqrt`, `Truncate`, `Floor`, `Ceiling`, `Round` with one `double`.
 - **`Environment.NewLine`**, and the constants of .NET, such as `int.MaxValue`, `double.NaN` and `Math.PI`.
+- **`Nullable<T>`**, written `T?`, for values: `HasValue`, `Value`, `GetValueOrDefault()`, `GetValueOrDefault(other)`.
+- **`ValueTuple`**, written `(T1, T2)`, with two to seven elements: `Item1` to `Item7` and names. No other member.
 - **Arrays**: `a[i]`, `Length`, `foreach`, initializers. No method of `System.Array`.
 
 ## `System.Collections.Generic`
@@ -18,7 +20,7 @@ All have a constructor without arguments and one with a capacity, `Count`, `Clea
 - **`List<T>`**: `list[i]`, `Capacity`, `Add`, `Insert`, `RemoveAt`, `RemoveRange`, `Reverse()`, `EnsureCapacity`, `TrimExcess`. `Contains`, `IndexOf`, `LastIndexOf` and `Remove` for comparable elements. `Sort()` for integers, `bool`, `char` and enums. `ToArray` for values and `string?`.
 - **`Stack<T>`**: `Push`, `Pop`, `Peek`, `TryPop`. `TryPeek` and `ToArray` for values and strings (`ToArray` not for `string`, only for `string?`), `Contains` for comparable elements.
 - **`Queue<T>`**: `Enqueue`, `Dequeue`, `Peek`, `TryDequeue`; `TryPeek`, `ToArray` and `Contains` as for `Stack<T>`.
-- **`Dictionary<K, V>`**: `map[key]`, `Add`, `TryAdd`, `ContainsKey`, `Remove(key)`, `Remove(key, out value)`. `TryGetValue` for values and strings. In `foreach`: `var (key, value)`, `map.Keys`, `map.Values`, and a `KeyValuePair<K, V>` with `Key` and `Value` for values and strings. `new KeyValuePair<K, V>(key, value)` works too.
+- **`Dictionary<K, V>`**: `map[key]`, `Add`, `TryAdd`, `ContainsKey`, `Remove(key)`, `Remove(key, out value)`. `TryGetValue` for values and strings. In `foreach`: `var (key, value)`, `map.Keys`, `map.Values`, and a `KeyValuePair<K, V>` with `Key` and `Value` for values and strings. `new KeyValuePair<K, V>(key, value)` and `var (key, value) = pair` work too.
 - **`HashSet<T>`**: `Add`, `Contains`, `Remove`.
 
 Keys and elements of a set are integers, `bool`, `char`, enums, strings and structs of these, not `float` or `double`.

@@ -1,0 +1,10 @@
+{
+  "id": "record_class_positional",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "a record class, because it compares objects by their values",
+  "expectedReason": "equality and with would copy objects"
+}

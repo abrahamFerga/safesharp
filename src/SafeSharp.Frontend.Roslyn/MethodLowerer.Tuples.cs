@@ -215,6 +215,11 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void LowerDeconstruction(IDeconstructionAssignmentOperation operation)
     {
+        if (ElementSwap.Find(operation) is { } swap && LowerSwap(swap, operation))
+        {
+            return;
+        }
+
         int mark = _open.Count;
         var parts = Deconstruction.Of(operation);
         IOperation[] targets = [.. parts.Leaves().Select(p => p.Target)];
@@ -230,6 +235,38 @@ internal sealed partial class MethodLowerer
         }
 
         EndTemporaries(mark);
+    }
+
+    /// <returns>False for elements that are copied, which need nothing special.</returns>
+    private bool LowerSwap(ElementSwap swap, IOperation operation)
+    {
+        int mark = _open.Count;
+        var type = TypeOf(swap.Collection);
+        var collection = _arguments.Apply(swap.Collection.Type!);
+        var element = collection is IArrayTypeSymbol array ? array.ElementType : ((INamedTypeSymbol)collection).TypeArguments[0];
+        if (!IsMoved(_symbols.ToMirType(element)))
+        {
+            return false;
+        }
+
+        if (collection is IArrayTypeSymbol)
+        {
+            var place = LowerPlace(swap.Collection);
+            RequireWritable(place, swap.Collection);
+            var (first, second) = (LowerValue(swap.First, MirType.Int32), LowerValue(swap.Second, MirType.Int32));
+            var borrowed = Evaluate(MirType.Reference(type, isExclusive: true), new MirRvalue.Borrow(place, IsExclusive: true), SpanOf(swap.Collection));
+            Call(operation, StandardLibrary.SwapInArray(element.WithNullableAnnotation(NullableAnnotation.NotAnnotated)), [borrowed, first, second]);
+        }
+        else
+        {
+            var method = StandardLibrary.SwapInList(StandardLibrary.FindClass(collection)!);
+            var list = LowerReceiver(swap.Collection, method, []);
+            var (first, second) = (LowerValue(swap.First, MirType.Int32), LowerValue(swap.Second, MirType.Int32));
+            Call(operation, method, [BorrowReceiver(list, method, swap.Collection), first, second]);
+        }
+
+        EndTemporaries(mark);
+        return true;
     }
 
     /// <param name="before">The targets that get their values before this one.</param>
@@ -260,7 +297,7 @@ internal sealed partial class MethodLowerer
         }
 
         // An earlier target can be where the object of this one is.
-        bool IsNeeded(MirType owner) => before.Any(b => b is not IDiscardOperation && IsMoved(TypeOf(b)))
+        bool IsNeeded(MirType owner) => before.Any(b => b is not IDiscardOperation && IsMoved(TypeOf(b)) && _symbols.CanContain(_arguments.Apply(b.Type!), owner))
             || others.Any(o => _effects.MayReplaceOwner(o, t => _symbols.CanContain(_arguments.Apply(t), owner)));
 
         ImmutableArray<LocalId> Guards()
@@ -324,7 +361,7 @@ internal sealed partial class MethodLowerer
                 LowerParts(part, parts);
             }
         }
-        else if (whole.Method is { } method && !SmallTypes.IsGenerated(method))
+        else if (whole.Method is { } method && !SmallTypes.HasParts(method))
         {
             Split(whole, LowerReceiver(value, _arguments.Apply(method), []), parts, value);
         }
@@ -342,7 +379,7 @@ internal sealed partial class MethodLowerer
     {
         var type = TypeOf(value)!;
         var values = new List<(MirOperand Value, MirType Type)>();
-        if (whole.Method is { } method && !SmallTypes.IsGenerated(method))
+        if (whole.Method is { } method && !SmallTypes.HasParts(method))
         {
             var called = _arguments.Apply(method);
             Place[] results = [.. called.Parameters.Select(p => NewTemporary(_symbols.ToMirType(p.Type)))];
@@ -360,9 +397,9 @@ internal sealed partial class MethodLowerer
         {
             for (int i = 0; i < whole.Parts.Length; i++)
             {
-                var part = whole.Method is { } generated
-                    ? value.Field(ProgramSymbols.GetField(SmallTypes.PositionalField(generated.ContainingType.OriginalDefinition, generated.Parameters[i].Name)!))
-                    : ElementOf(value, i, ElementType(type, i));
+                var part = whole.Method is not { } generated ? ElementOf(value, i, ElementType(type, i))
+                    : generated.ContainingType.IsRecord ? value.Field(ProgramSymbols.GetField(SmallTypes.PositionalField(generated.ContainingType.OriginalDefinition, generated.Parameters[i].Name)!))
+                    : ElementOf(value, i, ToMirType(generated.Parameters[i].Type));
                 values.Add((TakePart(part, TypeOf(part)!, operation), TypeOf(part)!));
             }
         }

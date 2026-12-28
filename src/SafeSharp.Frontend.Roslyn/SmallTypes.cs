@@ -156,6 +156,11 @@ internal static class SmallTypes
         && SymbolEqualityComparer.Default.Equals(compared, type);
 
     /// <summary>The methods that C# generates for a record. None of them has code to look at.</summary>
+    public static bool HasParts(IMethodSymbol deconstruct) => IsGenerated(deconstruct) || IsOfPair(deconstruct);
+
+    /// <summary>The <c>Deconstruct</c> of a <c>KeyValuePair</c>, which has two fields like a tuple.</summary>
+    public static bool IsOfPair(IMethodSymbol deconstruct) => StandardLibrary.FindStruct(deconstruct.ContainingType) is { Name: "KeyValuePair" };
+
     public static bool IsGenerated(IMethodSymbol method) => method is { IsImplicitlyDeclared: true, ContainingType.IsRecord: true, MethodKind: MethodKind.Ordinary or MethodKind.UserDefinedOperator };
 
     /// <summary>The operands of <c>==</c>, <c>!=</c> or <c>Equals</c> that C# generates for a record.</summary>

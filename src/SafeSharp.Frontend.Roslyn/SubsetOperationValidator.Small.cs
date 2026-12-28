@@ -60,6 +60,17 @@ internal sealed partial class SubsetOperationValidator
             case IConversionOperation { ConstantValue.HasValue: false } conversion when SmallTypes.IsTupleOrNullable(conversion.Type) || SmallTypes.IsTupleOrNullable(conversion.Operand.Type):
                 return (true, RejectConversion(conversion));
 
+            // An object keeps its type if the names of the elements of a tuple in it change.
+            case IConversionOperation { IsTryCast: false, OperatorMethod: null, Operand.Type: var before } conversion when SubsetTypes.IsOwner(before)
+                && !SymbolEqualityComparer.Default.Equals(before, conversion.Type) && InstanceComparer.AreSame(before, conversion.Type):
+                return (true, null);
+
+            case ISwitchOperation { Value.Type: var chosen } when SmallTypes.IsNullable(chosen):
+                return (true, $"'switch' for a value of type '{chosen!.ToDisplayString()}'; use 'if' and 'is', or 'is {{ }} x' and a switch for 'x'");
+
+            case ISwitchExpressionOperation { Value.Type: var chosen } when SmallTypes.IsTupleOrNullable(chosen):
+                return (true, $"'switch' for a value of type '{chosen!.ToDisplayString()}'; use 'if' and 'is', or a switch for its value");
+
             case IBinaryOperation { IsLifted: true } binary:
                 return (true, binary is { IsChecked: false, OperatorMethod: null }
                     && AreOperands(binary.OperatorKind, SmallTypes.Underlying(binary.LeftOperand.Type), SmallTypes.Underlying(binary.RightOperand.Type), isCompound: false)
@@ -224,6 +235,13 @@ internal sealed partial class SubsetOperationValidator
                 if (method.Parameters.FirstOrDefault(p => SmallTypes.PositionalField(method.ContainingType, p.Name) is null) is { } replaced)
                 {
                     return $"deconstruction of a record struct that declares '{replaced.Name}' itself; use its members";
+                }
+            }
+            else if (SmallTypes.IsOfPair(method))
+            {
+                if (method.Parameters.FirstOrDefault(p => SubsetTypes.IsMoved(p.Type)) is not null)
+                {
+                    return "deconstruction of a pair with an object; use 'var (key, value)' for the whole dictionary";
                 }
             }
             else if (method is not { IsStatic: false, IsExtensionMethod: false, IsGenericMethod: false } || !SubsetTypes.IsDeclaredHere(method))

@@ -207,7 +207,7 @@ public class ObjectCollectionTests
     [InlineData("var x = new int[]?[2]; return x[0].Length;", "SS212")]
     [InlineData("var x = new HashSet<List<int>>();", "SS100")]
     [InlineData("var x = new List<int[,]>();", "SS100")]
-    [InlineData("var x = new List<List<int?>>();", "SS100")]
+    [InlineData("var x = new List<List<System.DateTime?>>();", "SS100")]
     [InlineData("var x = new List<IEnumerable<int>>();", "SS100")]
     [InlineData("rows.Contains(rows[0]);", "SS100")]
     public void Rejects_wrong_uses_of_collections_in_collections(string body, string code, string members = "")

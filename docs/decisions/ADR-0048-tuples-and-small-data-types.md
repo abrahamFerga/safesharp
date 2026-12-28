@@ -23,7 +23,7 @@ Each element is a value with a default, a string, an object, an array, a collect
 | the elements | the tuple | where it can be |
 |---|---|---|
 | all have a default, or are `string?` | is copied and has a default | everywhere: field, array, type argument, key |
-| also `string`, but no object | is copied and has no default | like the first row, but no field of a struct, and as a field of a class only with an initializer; no `default`; a new array needs all its elements; no member of a collection that would give null (`TryPop`, `TryDequeue`, `TryPeek`, `TryGetValue`, `Remove` with `out`, `ToArray`) |
+| also `string`, but no object | is copied and has no default | like the first row, but no field of a struct, and as a field of a class only with an initializer or a value in every constructor; no `default`; a new array needs all its elements; a type argument only of a collection, because other generic code can make a `T?` without a value; no member that would give null (`TryPop`, `TryDequeue`, `TryPeek`, `TryGetValue`, `Remove` with `out`, `GetValueOrDefault()`) |
 | also a union, but no object | is copied and has no default | variable, parameter, result |
 | an object, and every object has `?` | moves, starts as null | like a struct with an object: also a field |
 | an object without `?`, or a union with an object | moves, has no default | variable, parameter, result, value of a `Result` or an `Option` |
@@ -36,11 +36,11 @@ An object in an element can be taken out (`t.Item1`), which leaves the tuple wit
 
 `(a, b) = value`, `var (a, b) = value`, `(int a, var b) = value`, discards and nested forms are statements. As a value they are rejected. The order is that of C#: first everything that the targets on the left need (objects, arrays, indexes) from left to right, then the value, then the assignments from left to right. An index is checked when its element is assigned.
 
-- A value that is a tuple expression is not built: its elements go to the targets. So `(a, b) = (b, a)` swaps two variables, also with objects, because each one is moved out before the other is assigned. That is `mem::swap`. Fields and references of a type with `?` are swapped in the same way. Elements of an array of objects cannot be moved out, as everywhere (SS210).
-- An assignment can replace the object that a later target needs, as in `(n, n.Value) = (m, 1)`. C# still uses the old object then, which would be gone here. That is SS202.
+- A value that is a tuple expression is not built: its elements go to the targets. So `(a, b) = (b, a)` swaps two variables, also with objects, because each one is moved out before the other is assigned. That is `mem::swap`. Fields and references of a type with `?` are swapped in the same way. Elements of an array of objects cannot be moved out, as everywhere (SS210), with one exception: `(a[i], a[j]) = (a[j], a[i])` for an array or a `List<T>` calls a method of the library that exchanges them, like `swap` of a slice in Rust. The array and the indexes must be expressions without an effect, because C# evaluates each of them twice. It is also right if both are the same element.
+- An assignment can replace the object that a later target needs, as in `(n, n.Value) = (m, 1)`. C# still uses the old object then, which would be gone here. That is SS202 or SS208.
 - An object that goes to a discard is freed.
-- `foreach (var (a, b) in list)` works for collections and arrays of tuples and of record structs.
-- A type of the program is deconstructed by its instance method `Deconstruct`, if this is not generic and gives only values that are copied. A positional record struct gives its parts, also objects.
+- `foreach (var (a, b) in list)` works for collections and arrays of tuples and of record structs, and for dictionaries also with other types and nested parts.
+- A type of the program is deconstructed by its instance method `Deconstruct`, if this is not generic and gives only values that are copied. A positional record struct gives its parts, also objects. A `KeyValuePair` gives its key and value.
 
 ### 4. Equality of tuples
 

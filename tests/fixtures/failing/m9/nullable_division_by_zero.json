@@ -1,0 +1,10 @@
+{
+  "id": "nullable_division_by_zero",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedOutput": "False\r\n",
+  "expectedReason": "only a division with both values divides"
+}

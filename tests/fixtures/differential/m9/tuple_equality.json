@@ -1,0 +1,8 @@
+{
+  "id": "tuple_equality",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "both sides are evaluated completely, then the elements are compared"
+}

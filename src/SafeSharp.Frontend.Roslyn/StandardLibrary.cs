@@ -159,6 +159,12 @@ internal sealed class StandardLibrary
             return $"'{method.ToDisplayString()}', because a new array of strings has null in every element; use the collection itself";
         }
 
+        if (SmallTypes.KindOf(type.TypeArguments.LastOrDefault()) == TupleKind.Text
+            && (method.Parameters.Any(p => p.RefKind == RefKind.Out) || (type.Name, method.Name, method.Parameters.Length) is ("Nullable", "GetValueOrDefault", 0)))
+        {
+            return $"'{method.ToDisplayString()}', because it can give '{type.TypeArguments[^1].ToDisplayString()}' without a value, and the string in it is null then; declare the string as 'string?' in the tuple";
+        }
+
         (bool isSupported, string needed) = (type.Name, method.Name) switch
         {
             ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
@@ -262,6 +268,14 @@ internal sealed class StandardLibrary
         .Select(n => compilation.GetTypeByMetadataName($"SafeSharp.{n}`1"))
         .Where(t => t is not null && IsInterfaceForThreads(t))
         .SelectMany(t => t!.GetMembers().OfType<IMethodSymbol>());
+
+    /// <summary>What exchanges two objects of an array.</summary>
+    public static IMethodSymbol SwapInArray(ITypeSymbol element) =>
+        ProgramSymbols.Construct(Instance.Types.Single(t => t.Name == "Slot").GetMembers("Swap").OfType<IMethodSymbol>().Single(), [element]);
+
+    /// <summary>What exchanges two objects of a list.</summary>
+    /// <param name="list">A result of <see cref="FindClass"/>.</param>
+    public static IMethodSymbol SwapInList(INamedTypeSymbol list) => list.GetMembers("Swap").OfType<IMethodSymbol>().Single();
 
     /// <summary>The method that hashes a <c>string?</c>.</summary>
     public static IMethodSymbol TextHash => Instance.Types.Single(t => t.Name == "TextHash").GetMembers("Of").OfType<IMethodSymbol>().Single();

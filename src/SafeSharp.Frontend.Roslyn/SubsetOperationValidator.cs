@@ -376,6 +376,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     /// none, because the analysis of what is moved finds a constructor that reads or leaves the field without a value.
     /// </summary>
     private static string? RejectUnion(ISymbol member, ITypeSymbol type) => SmallTypes.KindOf(type) == TupleKind.Text && !member.IsStatic && SubsetTypes.InitializerOf(member) is null
+            && member.ContainingType.InstanceConstructors.Any(c => c.IsImplicitlyDeclared)
         ? $"'{member.Name}' without an initializer, because a string in the tuple would start as null; give it a value in its declaration, or declare the string as 'string?' in the tuple"
         : SubsetTypes.IsUnion(type) && !SubsetTypes.IsMovedStruct(type) && SubsetTypes.InitializerOf(member) is null
         ? $"'{member.Name}' without an initializer; it would start as an empty union, so give it a value in its declaration"
@@ -924,7 +925,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     {
         if (argument.ArgumentKind == ArgumentKind.DefaultValue)
         {
-            return parameter.RefKind == RefKind.None && (argument.Value.ConstantValue.HasValue || argument.Value is IDefaultValueOperation)
+            return parameter.RefKind == RefKind.None && (argument.Value.ConstantValue.HasValue || argument.Value is IDefaultValueOperation || (SmallTypes.IsNullable(argument.Value.Type) && argument.Value is IConversionOperation { Operand.ConstantValue.HasValue: true }))
                 ? null
                 : $"the default value of parameter '{parameter.Name}'";
         }

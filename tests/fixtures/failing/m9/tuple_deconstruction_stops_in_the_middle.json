@@ -1,0 +1,10 @@
+{
+  "id": "tuple_deconstruction_stops_in_the_middle",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "before\r\n2\r\n1\r\n3\r\n",
+  "expectedReason": "C# evaluates all targets before the value"
+}

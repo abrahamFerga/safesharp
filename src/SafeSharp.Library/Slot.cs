@@ -18,4 +18,12 @@ internal static class Slot
 
         return taken;
     }
+
+    /// <summary>Also right if both are the same slot.</summary>
+    public static void Swap<T>(ref T?[] slots, int first, int second)
+    {
+        T? taken = Take(ref slots[first]);
+        slots[first] = Take(ref slots[second]);
+        slots[second] = taken;
+    }
 }

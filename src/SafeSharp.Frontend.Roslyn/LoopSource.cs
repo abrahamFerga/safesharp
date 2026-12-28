@@ -33,11 +33,18 @@ internal sealed record LoopSource(IOperation Collection, ImmutableArray<ILocalSy
         }
         else if (TupleOf(loop.LoopControlVariable) is { Elements: [var key, var value] } && items is ["ItemAt"] && IsDictionary(collection))
         {
-            items = ["KeyAt", "ValueAt"];
-            variables = IsVariable(key) && IsVariable(value) ? [VariableOf(key), VariableOf(value)] : [];
+            var types = ((INamedTypeSymbol)collection.Type!).TypeArguments;
+            if (CanBorrow(key, types[0]) && CanBorrow(value, types[1]))
+            {
+                items = ["KeyAt", "ValueAt"];
+                variables = [VariableOf(key), VariableOf(value)];
+            }
+            else
+            {
+                variables = [null];
+            }
         }
-
-        else if (TupleOf(loop.LoopControlVariable) is not null && (items is not ["ItemAt"] || !IsDictionary(collection)))
+        else if (TupleOf(loop.LoopControlVariable) is not null)
         {
             variables = [null];
         }
@@ -54,9 +61,14 @@ internal sealed record LoopSource(IOperation Collection, ImmutableArray<ILocalSy
     private static ITupleOperation? TupleOf(IOperation variables) =>
         (variables is IDeclarationExpressionOperation declaration ? declaration.Expression : variables) as ITupleOperation;
 
-    /// <summary>A nested deconstruction is not supported.</summary>
-    private static bool IsVariable(IOperation element) =>
-        element is IDiscardOperation or ILocalReferenceOperation or IDeclarationExpressionOperation { Expression: ILocalReferenceOperation or IDiscardOperation };
+    /// <summary>Whether a variable needs no copy of a pair, because it gets the key or the value itself.</summary>
+    private static bool CanBorrow(IOperation variable, ITypeSymbol type) => variable switch
+    {
+        IDiscardOperation => true,
+        IDeclarationExpressionOperation declaration => CanBorrow(declaration.Expression, type),
+        ILocalReferenceOperation { Local.Type: var declared } => InstanceComparer.AreSame(declared, type) || !SubsetTypes.IsCopy(type),
+        _ => false,
+    };
 
     private static ILocalSymbol? VariableOf(IOperation element) => element switch
     {

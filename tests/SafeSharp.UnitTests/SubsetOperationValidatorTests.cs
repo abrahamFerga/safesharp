@@ -16,7 +16,7 @@ public class SubsetOperationValidatorTests
 {
     [Theory]
     [InlineData("object o = 1; return 0;", "local 'o' of type 'object'")]
-    [InlineData("int? x = 1; return 0;", "local 'x' of type 'int?'")]
+    [InlineData("System.DateTime? x = null; return 0;", "local 'x' of type 'System.DateTime?'")]
     [InlineData("int x = 1; ref int y = ref x; y = ref x; return y;", "assignment of a reference")]
     [InlineData("int x = 4; return checked(x + 1);", "binary operator 'Add'")]
     [InlineData("int x = 4; return checked(-x);", "unary operator 'Minus'")]
@@ -28,7 +28,7 @@ public class SubsetOperationValidatorTests
     [InlineData("int F() { return 1; } return F();", "operation 'LocalFunction'")]
     [InlineData("return 1; object o = 1;", "local 'o' of type 'object'")]
     [InlineData("decimal x = 1; return 0;", "conversion from 'int' to 'decimal'|type 'decimal'|constant")]
-    [InlineData("var x = (1, 2); return x.Item1;", "type '(int, int)'|local 'x' of type '(int, int)'")]
+    [InlineData("(object, int) x; return 0;", "local 'x' of type '(object, int)'")]
     [InlineData("int[]? a = null; int[] b = a ?? a!; return 0;", "'??' for anything but strings")]
     [InlineData("string x = \"a\" + 1.0; return 0;", "a value of type 'double' as an operand of '+' for strings")]
     [InlineData("string x = \"a\"; x += 1f; return 0;", "a value of type 'float' as an operand of '+' for strings")]

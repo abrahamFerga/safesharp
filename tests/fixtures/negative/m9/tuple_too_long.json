@@ -1,0 +1,10 @@
+{
+  "id": "tuple_too_long",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "a tuple can have at most 7 elements, so use a struct",
+  "expectedReason": ".NET nests a tuple for the rest"
+}

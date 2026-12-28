@@ -60,7 +60,7 @@ internal sealed record Deconstruction(IOperation Target, IOperation? Value, ITyp
     /// <summary>The targets that get a value, from left to right.</summary>
     public IEnumerable<Deconstruction> Leaves() => Parts.IsEmpty ? [this] : Parts.SelectMany(p => p.Leaves());
 
-    public IEnumerable<IMethodSymbol> Methods() => Parts.SelectMany(p => p.Methods()).Concat(Method is null || SmallTypes.IsGenerated(Method) ? [] : [Method]);
+    public IEnumerable<IMethodSymbol> Methods() => Parts.SelectMany(p => p.Methods()).Concat(Method is null || SmallTypes.HasParts(Method) ? [] : [Method]);
 
     private static IOperation WithoutDeclaration(IOperation target) => target is IDeclarationExpressionOperation { Expression: var declared } ? declared : target;
 

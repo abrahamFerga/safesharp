@@ -1,0 +1,8 @@
+{
+  "id": "nullable_shapes",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedReason": "shifts, promotion, three values of bool and nested nullable values"
+}

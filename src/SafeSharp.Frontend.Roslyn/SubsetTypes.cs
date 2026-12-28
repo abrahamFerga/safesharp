@@ -187,7 +187,7 @@ internal static class SubsetTypes
         [.. type.UnionCaseTypes.Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)];
 
     /// <summary>A class of the program, or one of .NET that the library implements.</summary>
-    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && found.TypeArguments.All(IsTypeArgument) && HasSupportedKeys(found));
+    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && found.TypeArguments.All(a => IsTypeArgument(a) || SmallTypes.KindOf(a) == TupleKind.Text) && HasSupportedKeys(found));
 
     /// <summary>
     /// An object that stands for something open of the system, see ADR-0036. <c>using</c> closes it. It is never a part of
@@ -356,7 +356,7 @@ internal static class SubsetTypes
     /// not fit then (SS212).
     /// </summary>
     public static bool IsTypeArgument(ITypeSymbol? type) =>
-        HasDefault(type) || SmallTypes.KindOf(type) == TupleKind.Text || IsOwnerParameter(type) || ((IsOwner(type) || IsString(type)) && !IsResource(type));
+        HasDefault(type) || IsOwnerParameter(type) || ((IsOwner(type) || IsString(type)) && !IsResource(type));
 
     /// <summary>
     /// The first type argument that a type cannot have, or null. A struct has values only, like a type parameter with the constraint for

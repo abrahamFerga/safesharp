@@ -1,0 +1,10 @@
+{
+  "id": "record_struct_equality_of_objects",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "comparison of values of the record struct 'Link'",
+  "expectedReason": "objects are compared by identity"
+}

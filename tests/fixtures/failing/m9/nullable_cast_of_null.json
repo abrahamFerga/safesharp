@@ -1,0 +1,10 @@
+{
+  "id": "nullable_cast_of_null",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "option has no value",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "a cast reads the value"
+}

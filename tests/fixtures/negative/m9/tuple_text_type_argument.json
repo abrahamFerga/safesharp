@@ -1,0 +1,10 @@
+{
+  "id": "tuple_text_type_argument",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "type argument '(string, int)', because a string in this tuple would start as null",
+  "expectedReason": "generic code can make a value without a string"
+}

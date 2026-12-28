@@ -1,0 +1,10 @@
+{
+  "id": "tuple_text_of_null_value",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "because it can give '(string, int)' without a value",
+  "expectedReason": "the string would be null"
+}
