@@ -5,8 +5,9 @@ namespace SafeSharp.IR;
 /// <summary>
 /// Checks that every owned object, every share of a string and every struct with one of them is released or transferred exactly once, that references are used only while they are
 /// bound, that no access violates a loan, and that a returned reference refers to a place behind a reference parameter
-/// that is not scoped. After ownership elaboration the live owners, live references and loans at
-/// each block are exact, so one visit per block is enough: every further incoming edge must agree with the first. This
+/// that is not scoped. After ownership elaboration the live owners and live references at each block are exact, so every
+/// further incoming edge must agree with the first. A span can come from another place on each edge (ADR-0050). It then holds the
+/// loans of all of them, and the block is visited again until no edge brings a new loan. This
 /// shares no code with the analyses that checked the source program.
 /// </summary>
 internal sealed class MirOwnershipVerifier
@@ -14,6 +15,9 @@ internal sealed class MirOwnershipVerifier
     private readonly MirProgram _program;
     private readonly MirMethod _method;
     private readonly List<string> _errors;
+
+    /// <summary>What was reported about this method, because a block can be visited more than once.</summary>
+    private readonly HashSet<string> _reported = [];
 
     /// <summary>
     /// Owners that own an object, strings that have a share, structs with one of these, and references that are bound. A struct stays
@@ -74,17 +78,34 @@ internal sealed class MirOwnershipVerifier
                 {
                     Error($"live owners and references [{Format(_live)}] do not match [{Format(expected.Live)}] expected by {successor}");
                 }
-                else if (!ReferenceEquals(expected.Loans, _loans) && !HaveSameLoans(expected.Loans, _loans))
+                else if (!ReferenceEquals(expected.Loans, _loans) && Join(expected.Loans, _loans) is var all && !ReferenceEquals(expected.Loans, all))
                 {
-                    Error($"loans do not match those expected by {successor}");
+                    atEntry[successor.Index] = expected with { Loans = all };
+                    pending.Push(successor.Index);
                 }
             }
         }
     }
 
-    /// <summary>Requires the same live references. Holds need no comparison, because one statement binds each of them.</summary>
-    private static bool HaveSameLoans(ImmutableDictionary<int, ImmutableArray<Loan>> a, ImmutableDictionary<int, ImmutableArray<Loan>> b) =>
-        a.Count == b.Count && a.All(r => b.TryGetValue(r.Key, out var loans) && loans.SequenceEqual(r.Value));
+    /// <summary>
+    /// The loans that are active on one of two edges, or the first ones themselves if the second ones have no other. Holds need no
+    /// comparison, because one statement binds each of them.
+    /// </summary>
+    private static ImmutableDictionary<int, ImmutableArray<Loan>> Join(
+        ImmutableDictionary<int, ImmutableArray<Loan>> expected, ImmutableDictionary<int, ImmutableArray<Loan>> incoming)
+    {
+        foreach (var (holder, loans) in incoming)
+        {
+            var known = expected.GetValueOrDefault(holder, []);
+            Loan[] added = [.. loans.Except(known)];
+            if (added.Length > 0 || !expected.ContainsKey(holder))
+            {
+                expected = expected.SetItem(holder, known.AddRange(added));
+            }
+        }
+
+        return expected;
+    }
 
     private void Visit(MirBlock block)
     {
@@ -93,13 +114,31 @@ internal sealed class MirOwnershipVerifier
             switch (statement)
             {
                 case MirStatement.Assign { Value: MirRvalue.Borrow borrow } assign:
-                    Borrow(borrow, assign.Destination.Root);
+                    Borrow(borrow.Place, borrow.IsExclusive, assign.Destination.Root);
+                    break;
+                case MirStatement.Assign { Value: MirRvalue.BorrowRange range } assign:
+                    foreach (var bound in range.Bounds)
+                    {
+                        Visit(bound);
+                    }
+
+                    Borrow(range.Source, range.IsExclusive, assign.Destination.Root);
+                    break;
+                case MirStatement.Split split:
+                    Visit(split.Position);
+                    Borrow(split.Source, isExclusive: true, split.First);
+
+                    // The second half has no element of the first one, so only this loan does not matter to it.
+                    var first = _loans[split.First.Index];
+                    _loans = _loans.Remove(split.First.Index);
+                    Borrow(split.Source, isExclusive: true, split.Second);
+                    _loans = _loans.SetItem(split.First.Index, first);
                     break;
                 case MirStatement.Assign { Value: MirRvalue.Hold hold } assign:
                     Hold(hold, assign.Destination.Root);
                     break;
-                case MirStatement.Assign { Value: MirRvalue.LendNull, Destination.Root: var lent }:
-                    // The place that always holds null belongs to nobody.
+                case MirStatement.Assign { Value: MirRvalue.LendNull or MirRvalue.ConstSlice, Destination.Root: var lent }:
+                    // The place that always holds null belongs to nobody, and nobody can change constant elements.
                     RequireNotLive(lent);
                     _live = _live.Add(lent.Index);
                     _loans = _loans.SetItem(lent.Index, []);
@@ -262,6 +301,9 @@ internal sealed class MirOwnershipVerifier
                 Visit(repeat.Character);
                 Visit(repeat.Count);
                 break;
+            case MirRvalue.LengthOf { Place: { Path: [MirProjection.Referent], Root: var span } } when _method.Locals[span.Index].Type.IsSpan:
+                RequireLive(span, "length of"); // It is in the span, not in what the span lends.
+                break;
             case MirRvalue.LengthOf length:
                 Read(length.Place, "length of");
                 break;
@@ -347,13 +389,13 @@ internal sealed class MirOwnershipVerifier
         }
     }
 
-    private void Borrow(MirRvalue.Borrow borrow, LocalId reference)
+    private void Borrow(Place place, bool isExclusive, LocalId reference)
     {
-        RequireBorrow(borrow.Place, borrow.IsExclusive);
+        RequireBorrow(place, isExclusive);
         RequireNotLive(reference);
         _live = _live.Add(reference.Index);
-        var inherited = borrow.Place.IsReferent && _loans.TryGetValue(borrow.Place.Root.Index, out var loans) ? loans : [];
-        var all = inherited.Add(new Loan(borrow.Place, borrow.IsExclusive));
+        var inherited = place.IsReferent && _loans.TryGetValue(place.Root.Index, out var loans) ? loans : [];
+        var all = inherited.Add(new Loan(place, isExclusive));
         _loans = _loans.SetItem(reference.Index, all);
         if (reference == LocalId.Return)
         {
@@ -516,7 +558,13 @@ internal sealed class MirOwnershipVerifier
         return true;
     }
 
-    private void Error(string message) => _errors.Add($"{_where}: {message}");
+    private void Error(string message)
+    {
+        if (_reported.Add($"{_where}: {message}"))
+        {
+            _errors.Add($"{_where}: {message}");
+        }
+    }
 
     private static string Format(IEnumerable<int> locals) => string.Join(", ", locals.Select(i => new LocalId(i)));
 }

@@ -11,7 +11,7 @@ namespace SafeSharp.IR;
 /// </summary>
 public static class MirFile
 {
-    private const string Header = "safesharp-mir 1\n";
+    private const string Header = "safesharp-mir 2\n";
 
     /// <summary>How deep a type in a file can be nested.</summary>
     private const int MaxTypeDepth = 200;
@@ -266,6 +266,15 @@ public static class MirFile
             }
         }
 
+        private void Optional(MirOperand? operand)
+        {
+            Flag(operand is not null);
+            if (operand is not null)
+            {
+                Operand(operand);
+            }
+        }
+
         private void Piece(MirPiece piece)
         {
             switch (piece)
@@ -403,6 +412,19 @@ public static class MirFile
                     Operand(transfer.Count);
                     Flag(transfer.IsWrite);
                     break;
+                case MirRvalue.BorrowRange range:
+                    Number(23);
+                    Place(range.Source);
+                    Optional(range.Start);
+                    Optional(range.Length);
+                    Flag(range.IsExclusive);
+                    break;
+                case MirRvalue.ConstSlice constant:
+                    Number(24);
+                    Type(constant.Element);
+                    List(constant.Elements, Operand);
+                    Flag(constant.IsExclusive);
+                    break;
                 default:
                     throw new InvalidOperationException($"Unknown rvalue {value}.");
             }
@@ -454,6 +476,14 @@ public static class MirFile
                     Number(8);
                     Number(close.Owner.Index);
                     Span(close.Span);
+                    break;
+                case MirStatement.Split split:
+                    Number(9);
+                    Number(split.First.Index);
+                    Number(split.Second.Index);
+                    Place(split.Source);
+                    Operand(split.Position);
+                    Span(split.Span);
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown statement {statement}.");
@@ -648,6 +678,8 @@ public static class MirFile
             _ => new MirOperand.ConstNull(Type()),
         };
 
+        private MirOperand? OptionalOperand() => Flag() ? Operand() : null;
+
         private MirPiece Piece() => Below(3) switch
         {
             0 => new MirPiece.Value(Operand()),
@@ -655,7 +687,7 @@ public static class MirFile
             _ => new MirPiece.Slice(Place(), Operand(), Operand()),
         };
 
-        private MirRvalue Rvalue() => Below(23) switch
+        private MirRvalue Rvalue() => Below(25) switch
         {
             0 => new MirRvalue.Use(Operand()),
             1 => new MirRvalue.Share(Place()),
@@ -679,10 +711,12 @@ public static class MirFile
             19 => new MirRvalue.RandomSeed(),
             20 => new MirRvalue.OpenFile(Place(), Flag()),
             21 => new MirRvalue.SystemCall(Enum<MirSystemFunction>(), List(Operand)),
-            _ => new MirRvalue.Transfer(Operand(), Place(), Operand(), Operand(), Flag()),
+            22 => new MirRvalue.Transfer(Operand(), Place(), Operand(), Operand(), Flag()),
+            23 => new MirRvalue.BorrowRange(Place(), OptionalOperand(), OptionalOperand(), Flag()),
+            _ => new MirRvalue.ConstSlice(Type(), List(Operand), Flag()),
         };
 
-        private MirStatement Statement() => Below(9) switch
+        private MirStatement Statement() => Below(10) switch
         {
             0 => new MirStatement.Assign(Place(), Rvalue(), Span()),
             1 => new MirStatement.Replace(Place(), Operand(), Span()),
@@ -692,7 +726,8 @@ public static class MirFile
             5 => new MirStatement.WriteLineEnd(),
             6 => new MirStatement.StorageDead(Local()),
             7 => new MirStatement.Drop(Local()),
-            _ => new MirStatement.Close(Local(), Span()),
+            8 => new MirStatement.Close(Local(), Span()),
+            _ => new MirStatement.Split(Local(), Local(), Place(), Operand(), Span()),
         };
 
         private MirTerminator Terminator() => Below(5) switch

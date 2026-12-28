@@ -311,6 +311,12 @@ public static class OwnershipAnalysis
                         _output?.Add(rebind);
                         break;
 
+                    case MirStatement.Split split:
+                        Visit(split.Position, split.Span);
+                        CheckWholeUse(split.Source, split.Span);
+                        _output?.Add(split);
+                        break;
+
                     case MirStatement.Write or MirStatement.WriteLineEnd:
                         _output?.Add(statement); // Reads a value that always exists, and moves nothing.
                         break;
@@ -495,6 +501,14 @@ public static class OwnershipAnalysis
                     }
 
                     break;
+                case MirRvalue.BorrowRange range:
+                    foreach (var bound in range.Bounds)
+                    {
+                        Visit(bound, span);
+                    }
+
+                    CheckWholeUse(range.Source, span);
+                    break;
                 case MirRvalue.Take take:
                     CheckWholeUse(take.Place, span);
                     break;
@@ -520,7 +534,7 @@ public static class OwnershipAnalysis
                     Visit(transfer.Count, span);
                     CheckUse(transfer.Buffer, span);
                     break;
-                case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull:
+                case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull or MirRvalue.ConstSlice:
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}.");

@@ -49,6 +49,7 @@ public static class StringLending
         MirStatement.StorageDead dead => dead.Local == root,
         MirStatement.Drop drop => drop.Owner == root,
         MirStatement.Close close => close.Owner == root,
+        MirStatement.Split split => split.Source.Root == root,
         MirStatement.Rebind rebind => rebind.Reference == root || rebind.Place.Root == root,
         MirStatement.Replace replace => replace.Destination.Root == root || Moves([replace.Value], root),
         _ => throw new InvalidOperationException($"Unexpected statement {statement.GetType().Name}."),
@@ -56,8 +57,8 @@ public static class StringLending
 
     private static bool Changes(MirRvalue value, LocalId root) => value switch
     {
-        MirRvalue.Borrow { IsExclusive: false } => false,
-        MirRvalue.Borrow or MirRvalue.Hold or MirRvalue.Take => MirFacts.PlacesOf(value).Any(p => p.Root == root),
+        MirRvalue.Borrow { IsExclusive: false } or MirRvalue.BorrowRange { IsExclusive: false } => false,
+        MirRvalue.Borrow or MirRvalue.BorrowRange or MirRvalue.Hold or MirRvalue.Take => MirFacts.PlacesOf(value).Any(p => p.Root == root),
         MirRvalue.Wrap wrap => wrap.Source == root,
         MirRvalue.Unwrap unwrap => unwrap.Source == root,
         MirRvalue.Transfer transfer => transfer.Buffer.Root == root || Moves([transfer.Handle, transfer.Start, transfer.Count], root),
@@ -71,7 +72,7 @@ public static class StringLending
         MirRvalue.Join join => join.Pieces.Any(p => Moves(p.Operands, root)),
         MirRvalue.Repeat repeat => Moves([repeat.Character, repeat.Count], root),
         MirRvalue.SystemCall call => Moves(call.Arguments, root),
-        MirRvalue.Share or MirRvalue.LengthOf or MirRvalue.IsNull or MirRvalue.OpenFile or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull => false,
+        MirRvalue.Share or MirRvalue.LengthOf or MirRvalue.IsNull or MirRvalue.OpenFile or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull or MirRvalue.ConstSlice => false,
         _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
     };
 
@@ -242,6 +243,7 @@ public static class StringLending
             MirStatement.Replace replace => replace with { Value = Rewrite(replace.Value) },
             MirStatement.Check check => check with { Place = Rewrite(check.Place) },
             MirStatement.Write write => new MirStatement.Write(Rewrite(write.Values)),
+            MirStatement.Split split => split with { Position = Rewrite(split.Position) },
             _ => statement, // These cannot use a string that is only read.
         };
 
@@ -252,6 +254,12 @@ public static class StringLending
             MirRvalue.LengthOf length => new MirRvalue.LengthOf(Rewrite(length.Place)),
             MirRvalue.IsNull test => new MirRvalue.IsNull(Rewrite(test.Place)),
             MirRvalue.Borrow borrow => borrow with { Place = Rewrite(borrow.Place) },
+            MirRvalue.BorrowRange range => range with
+            {
+                Source = Rewrite(range.Source),
+                Start = range.Start is { } start ? Rewrite(start) : null,
+                Length = range.Length is { } length ? Rewrite(length) : null,
+            },
             MirRvalue.Unary unary => unary with { Operand = Rewrite(unary.Operand) },
             MirRvalue.Binary binary => binary with { Left = Rewrite(binary.Left), Right = Rewrite(binary.Right) },
             MirRvalue.Convert convert => convert with { Operand = Rewrite(convert.Operand) },

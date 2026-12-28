@@ -97,12 +97,32 @@ public static class BorrowAnalysis
                 {
                     case MirStatement.Assign { Value: MirRvalue.Borrow borrow } assign:
                         CheckBorrow(borrow.Place, borrow.IsExclusive, assign.Span);
-                        Bind(assign.Destination.Root, borrow, assign.Span);
+                        Bind(assign.Destination.Root, borrow.Place, borrow.IsExclusive, assign.Span);
                         if (assign.Destination.Root == LocalId.Return)
                         {
                             CheckEscape(borrow.Place, assign.Span);
                         }
 
+                        break;
+                    case MirStatement.Assign { Value: MirRvalue.BorrowRange range } assign:
+                        foreach (var bound in range.Bounds)
+                        {
+                            Read(bound, assign.Span);
+                        }
+
+                        CheckBorrow(range.Source, range.IsExclusive, assign.Span);
+                        Bind(assign.Destination.Root, range.Source, range.IsExclusive, assign.Span);
+                        if (assign.Destination.Root == LocalId.Return)
+                        {
+                            CheckEscape(range.Source, assign.Span);
+                        }
+
+                        break;
+                    case MirStatement.Split split:
+                        Read(split.Position, split.Span);
+                        CheckBorrow(split.Source, isExclusive: true, split.Span);
+                        Bind(split.First, split.Source, isExclusive: true, split.Span);
+                        Bind(split.Second, split.Source, isExclusive: true, split.Span);
                         break;
                     case MirStatement.Assign { Value: MirRvalue.Hold hold } assign:
                         if (_active.FirstOrDefault(l => !l.IsShared && hold.Forbids(l.Place)) is { } exclusive)
@@ -250,6 +270,8 @@ public static class BorrowAnalysis
                     Read(repeat.Character, span);
                     Read(repeat.Count, span);
                     break;
+                case MirRvalue.LengthOf { Place: { Path: [MirProjection.Referent], Root: var lender } } when _method.Locals[lender.Index].Type.IsSpan:
+                    break; // It is in the span, not in what the span lends.
                 case MirRvalue.LengthOf length:
                     Read(length.Place, span);
                     break;
@@ -289,7 +311,7 @@ public static class BorrowAnalysis
                     }
 
                     break;
-                case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull:
+                case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull or MirRvalue.ConstSlice:
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}.");
@@ -364,10 +386,10 @@ public static class BorrowAnalysis
         }
 
         /// <summary>A reference holds the loan of its place, and every loan of the reference that leads there.</summary>
-        private void Bind(LocalId reference, MirRvalue.Borrow borrow, SourceSpan? span)
+        private void Bind(LocalId reference, Place place, bool isExclusive, SourceSpan? span)
         {
-            var inherited = borrow.Place.IsReferent ? _active.Where(l => l.Holder == borrow.Place.Root).Select(l => l with { Holder = reference }) : [];
-            _active = _active.Union(inherited.Append(new Loan(borrow.Place, !borrow.IsExclusive, reference, reference, span)));
+            var inherited = place.IsReferent ? _active.Where(l => l.Holder == place.Root).Select(l => l with { Holder = reference }) : [];
+            _active = _active.Union(inherited.Append(new Loan(place, !isExclusive, reference, reference, span)));
         }
 
         /// <summary>

@@ -43,6 +43,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0040](ADR-0040-output-buffer.md) | One system call for each `Console.Write` |
 | [ADR-0041](ADR-0041-middle-end.md) | The middle end in SafeSharp: stage 2 of ADR-0004, and the format of the MIR file |
 | [ADR-0042](ADR-0042-lent-strings.md) | Strings that a method only reads are lent, so that calls do not count them |
+| [ADR-0050](ADR-0050-spans.md) | `Span<T>` and `ReadOnlySpan<T>` are borrowed slices; `Spans.Split` makes two that do not overlap |
 
 ## Reserved numbers
 Planned ADRs have their numbers, so that sessions that work at the same time do not take the same one ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 9). An ADR that is not planned here takes the next free number after the reserved ones and adds its row to the table above in the same commit. If two branches took one number, the second to be merged takes a new one.
