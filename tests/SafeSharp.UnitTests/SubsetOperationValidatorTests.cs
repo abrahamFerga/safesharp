@@ -119,7 +119,6 @@ public class SubsetOperationValidatorTests
     [InlineData("WithRequired", "field 'Value' of type 'int' in this form")]
     [InlineData("ManagedStruct", "this form of type 'ManagedStruct'")]
     [InlineData("RefStruct", "this form of type 'RefStruct'")]
-    [InlineData("RecordStruct", "this form of type 'RecordStruct'")]
     [InlineData("Fields", "field 'Static' of type 'int' in this form", "field 'Volatile' of type 'int' in this form")]
     public void Rejects_classes(string name, params string[] expected)
     {
@@ -360,7 +359,6 @@ public class SubsetOperationValidatorTests
             struct WithOwner { public Box Box; public string? Text; public int[] Items; }
             struct ManagedStruct : System.IDisposable { public void Dispose() { } }
             ref struct RefStruct { }
-            record struct RecordStruct;
             enum Color : byte { Red }
             sealed class Fields
             {

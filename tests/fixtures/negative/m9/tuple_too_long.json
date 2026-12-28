@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 8,
-  "diagnosticConstruct": "a tuple can have at most 7 elements, so use a struct",
+  "diagnosticConstruct": "local 'numbers' of type '(int, int, int, int, int, int, int, int)'; a tuple can have at most 7 elements, so use a struct",
   "expectedReason": ".NET nests a tuple for the rest"
 }

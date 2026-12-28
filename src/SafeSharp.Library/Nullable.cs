@@ -3,7 +3,7 @@ using SafeSharp.Library;
 namespace System;
 
 /// <summary>A value that can be missing, see ADR-0048. Without one, both fields are zero, so that equal ones have equal fields.</summary>
-public readonly struct Nullable<T>
+public struct Nullable<T>
 {
     private readonly bool _hasValue;
     private readonly T? _value;
@@ -14,9 +14,9 @@ public readonly struct Nullable<T>
         _value = value;
     }
 
-    public bool HasValue => _hasValue;
+    public readonly bool HasValue => _hasValue;
 
-    public T Value
+    public readonly T Value
     {
         get
         {
@@ -29,7 +29,7 @@ public readonly struct Nullable<T>
         }
     }
 
-    public T GetValueOrDefault() => _value!;
+    public readonly T GetValueOrDefault() => _value!;
 
-    public T GetValueOrDefault(T defaultValue) => _hasValue ? _value! : defaultValue;
+    public readonly T GetValueOrDefault(T defaultValue) => _hasValue ? _value! : defaultValue;
 }

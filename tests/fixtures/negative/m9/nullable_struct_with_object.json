@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 10,
-  "diagnosticConstruct": "because '(Node, int)' has an object or array; use a class with '?', or an 'Option'",
+  "diagnosticConstruct": "type '(Node, int)?'; only a class, a string, an array, a type parameter, or a value that is copied can be nullable, because this tuple has an object, an array or a union with one that cannot be null; it can only be a variable, a parameter or a result, so use a class here",
   "expectedReason": "a nullable value is copied"
 }

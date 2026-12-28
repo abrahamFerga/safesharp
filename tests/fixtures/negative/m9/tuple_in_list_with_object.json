@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 10,
-  "diagnosticConstruct": "because this tuple has an object",
+  "diagnosticConstruct": "type 'List<(Node, int)>', because this tuple has an object, an array or a union with one that cannot be null; it can only be a variable, a parameter or a result, so use a class here",
   "expectedReason": "a struct with an object is no element of a collection"
 }

@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 10,
-  "diagnosticConstruct": "type argument '(string, int)', because a string in this tuple would start as null",
+  "diagnosticConstruct": "type argument '(string, int)', because a string in this tuple would start as null; declare it as 'string?' in the tuple",
   "expectedReason": "generic code can make a value without a string"
 }

@@ -116,8 +116,7 @@ internal static class SmallTypes
         {
             var value = Underlying(type)!;
             return IsStruct(type!) ? null
-                : SubsetTypes.IsMoved(value) ? $", because '{ProgramSymbols.NameOf(value)}' has an object or array; use a class with '?', or an 'Option'"
-                : SubsetTypes.IsUnion(value) ? $", because '{ProgramSymbols.NameOf(value)}' is a union; add a case for 'nothing' to it"
+                : SubsetTypes.IsUnion(value) && !SubsetTypes.IsMoved(value) ? $", because '{ProgramSymbols.NameOf(value)}' is a union; add a case for 'nothing' to it"
                 : null;
         }
 

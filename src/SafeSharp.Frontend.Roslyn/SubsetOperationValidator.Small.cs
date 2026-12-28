@@ -16,6 +16,9 @@ internal sealed partial class SubsetOperationValidator
             case IExpressionStatementOperation { Operation: ICoalesceAssignmentOperation { Target.Type: var assigned } } when SmallTypes.IsNullable(assigned):
                 return (true, null);
 
+            case IExpressionStatementOperation { Operation: ICoalesceAssignmentOperation }:
+                return (true, "'??=' for anything but a nullable value; use 'if'");
+
             case IDeconstructionAssignmentOperation deconstruction:
                 return (true, deconstruction.Parent is not IExpressionStatementOperation ? "the value of a deconstruction; use a statement of its own" : RejectDeconstruction(deconstruction));
 

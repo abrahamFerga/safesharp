@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 10,
-  "diagnosticConstruct": "'GetHashCode' of the record struct 'Size'",
+  "diagnosticConstruct": "'GetHashCode' of the record struct 'Size'; the number differs in each run of .NET",
   "expectedReason": "the number is an implementation detail of .NET"
 }

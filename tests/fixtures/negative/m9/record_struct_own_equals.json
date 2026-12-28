@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 6,
-  "diagnosticConstruct": "'Equals' in a record struct, which replaces the generated one",
+  "diagnosticConstruct": "'Equals' in a record struct, which replaces the generated one; give it another name",
   "expectedReason": "== would call it as well"
 }

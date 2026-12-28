@@ -73,7 +73,7 @@ public class SmallTypeTests
     [InlineData("object o = (1, 2); return 0;", "SS100", "type 'object'")]
     [InlineData("return Same((1, \"a\")).Item1;", "SS100", "type argument '(int, string)', because a string in this tuple would start as null")]
     [InlineData("Pet? p = null; return 0;", "SS100", "because 'Pet' is a union; add a case for 'nothing' to it")]
-    [InlineData("Slot? s = null; return 0;", "SS100", "because 'Slot' has an object or array")]
+    [InlineData("Slot? s = null; return 0;", "SS100", "because 'Slot' is a struct with an object or array")]
     [InlineData("Money? m = null; var x = -m; return 0;", "SS100", "unary operator 'Minus' for a nullable value in this form")]
     [InlineData("return checked(n + 1) ?? 0;", "SS100", "")]
     [InlineData("return pair.GetHashCode();", "SS206", "")]

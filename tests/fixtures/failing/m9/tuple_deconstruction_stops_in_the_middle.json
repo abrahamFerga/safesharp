@@ -5,6 +5,6 @@
   "safeSharpExpected": "accept",
   "managedException": "System.IndexOutOfRangeException",
   "nativeFailure": "index out of range",
-  "expectedOutput": "before\r\n2\r\n1\r\n3\r\n",
-  "expectedReason": "C# evaluates all targets before the value"
+  "expectedOutput": "before\r\n2\r\n",
+  "expectedReason": "C# checks the index of an array of numbers with the target"
 }

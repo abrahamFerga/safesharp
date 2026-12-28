@@ -537,6 +537,13 @@ class System.Collections.Generic.List<T>
       changes its object
       can replace or take out: T?[]
 
+  void Swap(int first, int second)
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
   T ItemAt(int position)
     if T is an object:
       does not change its object
@@ -710,6 +717,32 @@ class SafeSharp.Library.Network
 
   static long Accept(long listener, int timeout)
 
+struct System.Nullable<T>
+
+  Nullable(T value)
+    if T is an object: no program can use it
+    if T is a value: nothing
+
+  readonly bool HasValue { get; }
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its struct
+
+  readonly T Value { get; }
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its struct
+
+  readonly T GetValueOrDefault()
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its struct
+
+  readonly T GetValueOrDefault(T defaultValue)
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its struct
+
 readonly struct SafeSharp.Ok<T>
 
   Ok(T value)
@@ -859,6 +892,13 @@ class SafeSharp.Library.Slot
       can replace or take out: T
       gives its result away
     if T is a value: nothing
+
+  static void Swap<T>(ref T?[] slots, int first, int second)
+    if T is an object:
+      borrows 'slots' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'slots' exclusively
 
 class SafeSharp.Library.SocketErrors
 

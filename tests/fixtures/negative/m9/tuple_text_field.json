@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 6,
-  "diagnosticConstruct": "'Pair' without an initializer, because a string in the tuple would start as null",
+  "diagnosticConstruct": "'Pair' without an initializer, because a string in the tuple would start as null; give it a value in its declaration, or declare the string as 'string?' in the tuple",
   "expectedReason": "the string would be null"
 }

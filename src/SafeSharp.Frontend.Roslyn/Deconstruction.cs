@@ -64,11 +64,14 @@ internal sealed record Deconstruction(IOperation Target, IOperation? Value, ITyp
 
     private static IOperation WithoutDeclaration(IOperation target) => target is IDeclarationExpressionOperation { Expression: var declared } ? declared : target;
 
-    /// <summary>Whether an expression is a place that a deconstruction assigns.</summary>
-    public static bool IsTarget(IOperation operation) => operation is not ITupleOperation && IsPartOfTargets(operation);
+    /// <summary>Whether an expression is a place that a deconstruction assigns. The variables of a loop are new, and those over a dictionary borrow.</summary>
+    public static bool IsTarget(IOperation operation) => operation is not ITupleOperation && FindOwner(operation) is IDeconstructionAssignmentOperation;
 
     /// <summary>Whether an expression is a target of a deconstruction or of a loop, or a group of them.</summary>
-    public static bool IsPartOfTargets(IOperation operation)
+    public static bool IsPartOfTargets(IOperation operation) => FindOwner(operation) is not null;
+
+    /// <summary>The deconstruction or loop of which an expression is a target, or null.</summary>
+    private static IOperation? FindOwner(IOperation operation)
     {
         var child = operation;
         bool isInTuple = operation is ITupleOperation;
@@ -78,11 +81,11 @@ internal sealed record Deconstruction(IOperation Target, IOperation? Value, ITyp
             isInTuple |= child is ITupleOperation;
         }
 
-        return isInTuple && child.Parent switch
+        return child.Parent switch
         {
-            IDeconstructionAssignmentOperation deconstruction => deconstruction.Target == child,
-            IForEachLoopOperation loop => loop.LoopControlVariable == child,
-            _ => false,
+            IDeconstructionAssignmentOperation deconstruction when isInTuple && deconstruction.Target == child => deconstruction,
+            IForEachLoopOperation loop when isInTuple && loop.LoopControlVariable == child => loop,
+            _ => null,
         };
     }
 }
