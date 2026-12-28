@@ -255,6 +255,29 @@ public class FixtureRuleTests
         Assert.InRange(fixtures.Length, 285, int.MaxValue); // All of them were read.
         Assert.Empty(found);
     }
+
+    /// <summary>
+    /// A line that <c>WriteLine</c> ends is expected as "\r\n", which the tests turn into the end of a line of Linux there. With
+    /// "\n" alone a fixture passes on Linux and fails on Windows.
+    /// </summary>
+    [Fact]
+    public void Every_line_is_expected_with_the_end_of_windows()
+    {
+        var found = new List<string>();
+        foreach (var fixture in Fixture.Load("differential").Values.Concat(Fixture.Load("failing").Values))
+        {
+            using var metadata = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(fixture.SourcePath, ".json")));
+            bool writesLineFeeds = ManagedOracle.Sources(fixture.SourcePath).Select(File.ReadAllText)
+                .Any(s => s.Contains("\\n", StringComparison.Ordinal) || s.Contains("\"\"\"", StringComparison.Ordinal));
+            if (!writesLineFeeds && metadata.RootElement.TryGetProperty("expectedOutput", out var output)
+                && output.GetString()!.Replace("\r\n", "", StringComparison.Ordinal).Contains('\n'))
+            {
+                found.Add(fixture.Id);
+            }
+        }
+
+        Assert.Empty(found);
+    }
 }
 
 public class NegativeFixtureTests
