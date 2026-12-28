@@ -81,7 +81,7 @@ public static class RoslynFrontend
 
     private static FrontendResult Compile((string Path, SourceText Text)[] files, DiagnosticSink sink)
     {
-        (VerifiedMirProgram Program, ProgramContracts Contracts, string MainFile)? accepted = null;
+        (VerifiedMirProgram Program, ProgramContracts Contracts, string MainFile, CultureUse? CultureUse)? accepted = null;
         ExceptionDispatchInfo? failure = null;
         var thread = new Thread(
             () =>
@@ -99,11 +99,11 @@ public static class RoslynFrontend
         thread.Start();
         thread.Join();
         failure?.Throw();
-        var (program, contracts, mainFile) = sink.HasErrors || accepted is null ? default : accepted.Value;
-        return new FrontendResult(sink.ToSorted(), program) { Contracts = contracts, MainFile = mainFile };
+        var (program, contracts, mainFile, cultureUse) = sink.HasErrors || accepted is null ? default : accepted.Value;
+        return new FrontendResult(sink.ToSorted(), program) { Contracts = contracts, MainFile = mainFile, CultureUse = cultureUse };
     }
 
-    private static (VerifiedMirProgram, ProgramContracts, string)? Compile(DiagnosticSink sink, (string Path, SourceText Text)[] files)
+    private static (VerifiedMirProgram, ProgramContracts, string, CultureUse?)? Compile(DiagnosticSink sink, (string Path, SourceText Text)[] files)
     {
         SyntaxTree[] trees = [.. files.Select(f => CSharpProgram.Parse(f.Text, f.Path))];
         foreach (var root in trees.Select(t => t.GetRoot()))
@@ -156,7 +156,7 @@ public static class RoslynFrontend
         }
 
         return Lower(entryPoint, symbols, sink) is { } program
-            ? (program, new ProgramContracts(symbols.Effects, valid.Types), entryPoint.Locations[0].SourceTree!.FilePath)
+            ? (program, new ProgramContracts(symbols.Effects, valid.Types), entryPoint.Locations[0].SourceTree!.FilePath, CultureUse.FindFirst(valid, trees, sink))
             : null;
     }
 

@@ -83,6 +83,11 @@ internal static class CliApplication
                 return (SourceRejected, diagnostics);
             }
 
+            if (ProjectFile.Check(result.CultureUse, result.MainFile!) is { } warning)
+            {
+                diagnostics = [.. diagnostics, warning];
+            }
+
             Produce(options, program, result, sources.Files, output);
             return (Success, diagnostics);
         }
