@@ -37,11 +37,11 @@ public sealed class MiddleEndInterfaceTests(Port port) : IClassFixture<Port>
 
         string all = _both.CompareErrors(VerifyLowered, lowered) + _both.CompareErrors(VerifyElaborated, elaborated);
         Assert.All(
-            ["cannot be behind interface", "looks for class", " as "],
+            ["looks for class", " as "],
             part => Assert.Contains(part, all, StringComparison.Ordinal));
 
         string rare = _both.CompareErrors(VerifyLowered, [.. Fixtures.Value.SelectMany(p => WrongClasses(p.Program).Select((program, i) => ($"{p.Name} {i}", program)))]);
-        Assert.All(["cannot be of class", "an interface that has fields"], part => Assert.Contains(part, rare, StringComparison.Ordinal));
+        Assert.All(["cannot be of class", "cannot be behind interface", "an interface that has fields"], part => Assert.Contains(part, rare, StringComparison.Ordinal));
 
         // What the verifiers accept has another meaning now, and both must agree about that, too.
         var analyzed = lowered.Where(p => MirVerifier.CheckLowered(p.Item2).IsEmpty).Select(p => (p.Item1, MirFile.Write(p.Item2), AnalysisOf(p.Item2))).ToArray();
@@ -49,7 +49,7 @@ public sealed class MiddleEndInterfaceTests(Port port) : IClassFixture<Port>
         _both.Compare(Analyze, analyzed);
     }
 
-    /// <summary>What random damage seldom hits: the lists of the interfaces, and the class that an object is taken out as.</summary>
+    /// <summary>What random damage seldom hits: the lists of the interfaces, and the class or interface that an object is taken out as or put behind.</summary>
     private static IEnumerable<MirProgram> WrongClasses(MirProgram program)
     {
         foreach (var type in program.Classes.Where(c => c.IsInterface))
@@ -71,11 +71,14 @@ public sealed class MiddleEndInterfaceTests(Port port) : IClassFixture<Port>
             {
                 foreach (var (s, statement) in block.Statements.Index())
                 {
-                    if (statement is MirStatement.Assign { Value: MirRvalue.Downcast downcast } assign)
+                    if (statement is MirStatement.Assign { Value: MirRvalue.Downcast or MirRvalue.Upcast } assign)
                     {
                         for (int id = -1; id <= program.Classes.Length; id++)
                         {
-                            var changed = block with { Statements = block.Statements.SetItem(s, assign with { Value = downcast with { Class = new ClassId(id) } }) };
+                            MirRvalue value = assign.Value is MirRvalue.Upcast upcast
+                                ? upcast with { Interface = new ClassId(id) }
+                                : (MirRvalue.Downcast)assign.Value with { Class = new ClassId(id) };
+                            var changed = block with { Statements = block.Statements.SetItem(s, assign with { Value = value }) };
                             yield return program with { Methods = program.Methods.SetItem(method.Id.Index, method with { Blocks = method.Blocks.SetItem(b, changed) }) };
                         }
                     }
