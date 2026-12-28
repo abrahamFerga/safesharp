@@ -1,6 +1,6 @@
 # ADR-0046: Failures: checked arithmetic, `throw`, and the place of a failure
 
-Status: accepted under the owner's delegated authority of 2026-12-28. Package L4 of [the plan for v0.2](../plan-v0.2.md). Extends [ADR-0007](README.md).
+Status: accepted under the owner's delegated authority of 2026-12-28. Package L4 of [the plan for v0.2](../plan-v0.2.md). Extends [ADR-0007](ADR-0007-arrays.md).
 
 ## Context
 Rust finds an overflow in a debug build or with `checked_add`, ends a program with `panic!("...")` and says in which file and line it failed. SafeSharp had none of these.
@@ -28,3 +28,5 @@ Accepted and left out of the program with its arguments, as C# does without the 
 - A failure in a method of the library names the line of the program that called it, as Rust does with `#[track_caller]`: methods of the library get a hidden last parameter with the place, and pass it on.
 - Failures without a line of the program have no place: memory or input and output that fail, the start of threads.
 - A build option leaves the places out: `--no-locations`.
+- In MIR, the program has the list of its files with their short names, a method of the library is marked, and `Fail` has a span like the other statements. MirFile has version 2 for that. The constants `@place.N` hold the text; each line is there once.
+- Cost: @@COST@@

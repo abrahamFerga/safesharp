@@ -718,7 +718,7 @@ public static class MirFile
             1 => new MirTerminator.CondBranch(Operand(), Block(), Block()),
             2 => new MirTerminator.Call(new(Int32()), List(Operand), Flag() ? Place() : null, Block(), Span()),
             3 => new MirTerminator.Return(),
-            _ => new MirTerminator.Fail(Enum<MirFailure>()),
+            _ => new MirTerminator.Fail(Enum<MirFailure>()) { Span = Span() },
         };
     }
 }

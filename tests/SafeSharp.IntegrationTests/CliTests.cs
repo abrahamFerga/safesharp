@@ -9,7 +9,7 @@ namespace SafeSharp.IntegrationTests;
 public class CliTests
 {
     private const string Valid = "static class Program { static int Main() { return 42; } }";
-    private const string Rejected = "static class Program { static int Main() { throw null!; } }";
+    private const string Rejected = "static class Program { static int Main() { try { return 1; } finally { } } }";
 
     [Fact]
     public void Prints_version_and_help()
@@ -132,7 +132,7 @@ public class CliTests
         var result = SafeSharpCli.RunIn(directory.Root, command, "p.cs", "-o", "-");
 
         Assert.Equal((1, ""), (result.ExitCode, result.StandardOutput));
-        Assert.Equal("p.cs(1,44): error SS100: not supported: C# syntax 'ThrowStatement'", result.StandardError.Trim());
+        Assert.Equal("p.cs(1,44): error SS100: not supported: C# syntax 'TryStatement'", result.StandardError.Trim());
         Assert.Single(Directory.GetFileSystemEntries(directory.Root));
     }
 
@@ -312,7 +312,7 @@ public class CliTests
         var result = SafeSharpCli.Run(command, source, "-o", output);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Equal($"{source}(1,44): error SS100: not supported: C# syntax 'ThrowStatement'", result.StandardError.Trim());
+        Assert.Equal($"{source}(1,44): error SS100: not supported: C# syntax 'TryStatement'", result.StandardError.Trim());
         Assert.Equal("previous", File.ReadAllText(output));
         Assert.Equal(2, Directory.GetFileSystemEntries(directory.Root).Length);
     }

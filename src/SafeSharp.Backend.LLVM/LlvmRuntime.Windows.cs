@@ -250,7 +250,8 @@ internal sealed partial class LlvmRuntime
 
             define internal i64 @safesharp_variable_unit(i32 %entry_index, i32 %position) {
             entry:
-              %known = load atomic ptr, ptr @safesharp_variables acquire, align 8
+              %seen = cmpxchg ptr @safesharp_variables, ptr null, ptr null acquire acquire
+              %known = extractvalue { ptr, i1 } %seen, 0
               %is_unknown = icmp eq ptr %known, null
               br i1 %is_unknown, label %take, label %look
             take:

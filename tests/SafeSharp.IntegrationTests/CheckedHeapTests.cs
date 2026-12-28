@@ -136,7 +136,7 @@ public class CheckedHeapTests
         string module = CheckedHeap.EmitModule(source);
 
         var run = CheckedHeap.RunModule(module, level);
-        Assert.Equal((LlvmEmitter.FailureStatus, $"safesharp: index out of range{HostTarget.LineEnd}"), (run.Process.ExitCode, run.Process.StandardError));
+        Assert.Equal((LlvmEmitter.FailureStatus, $"safesharp: p.cs:1: index out of range{HostTarget.LineEnd}"), (run.Process.ExitCode, run.Process.StandardError));
         AssertCrashes(ReplaceOnce(module, "%valid = icmp ult i32 %index, %length", "%valid = icmp eq i32 0, 0"), level);
     }
 

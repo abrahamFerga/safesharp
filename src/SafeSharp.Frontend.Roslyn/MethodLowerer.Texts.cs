@@ -176,7 +176,7 @@ internal sealed partial class MethodLowerer
         if (method == PlatformMethod.RepeatCharacter)
         {
             var values = LowerByPosition(creation.Arguments);
-            return Evaluate(MirType.String, new MirRvalue.Repeat(values[0], values[1]));
+            return Evaluate(MirType.String, new MirRvalue.Repeat(values[0], values[1]), SpanOf(creation));
         }
 
         if (creation.Arguments is [{ Value: var single }])

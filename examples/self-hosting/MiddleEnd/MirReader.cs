@@ -50,7 +50,9 @@ internal sealed class MirReader
         int files = Count();
         for (int i = 0; i < files && !_input.HasFailed; i++)
         {
-            Program.Files.Add(new SourceFile { Path = ReadString(), Name = ReadString() });
+            int path = ReadString();
+            int name = ReadString();
+            Program.Files.Add(new SourceFile { Path = path, Name = name });
         }
     }
 

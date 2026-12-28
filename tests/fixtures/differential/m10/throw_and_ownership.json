@@ -1,0 +1,9 @@
+{
+  "id": "throw_and_ownership",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 3,
+  "expectedOutput": "6\r\n9\r\neTrue\r\n12\r\nzeroone\r\n9\r\n",
+  "expectedReason": "ways that end with 'throw' while objects, temporaries and loans live, and moves that only happen before one"
+}

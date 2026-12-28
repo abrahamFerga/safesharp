@@ -740,7 +740,7 @@ internal sealed partial class MethodLowerer
         }
 
         var array = NewTemporary(type);
-        Assign(array, new MirRvalue.AllocateArray(type.Element!, LowerValue(creation.DimensionSizes[0])));
+        Assign(array, new MirRvalue.AllocateArray(type.Element!, LowerValue(creation.DimensionSizes[0])), SpanOf(creation));
         if (creation.Initializer is { } initializer)
         {
             var index = NewTemporary(MirType.Int32);
@@ -752,7 +752,7 @@ internal sealed partial class MethodLowerer
                 // An object moves into an element, which is still null, see ADR-0026.
                 _current.Statements.Add(_symbols.IsReleased(type.Element!)
                     ? new MirStatement.Replace(array.Element(index.Root), value, SpanOf(initializer.ElementValues[i]))
-                    : new MirStatement.Assign(array.Element(index.Root), new MirRvalue.Use(value)));
+                    : new MirStatement.Assign(array.Element(index.Root), new MirRvalue.Use(value), SpanOf(initializer.ElementValues[i])));
             }
         }
 

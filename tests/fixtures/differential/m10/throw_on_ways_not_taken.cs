@@ -10,9 +10,9 @@ sealed class Node
 
 static class Program
 {
-    static int Sign(int value) => value > 0 ? 1 : value < 0 ? -1 : throw new ArgumentException("zero", nameof2);
+    static int Sign(int value) => value > 0 ? 1 : value < 0 ? -1 : throw new ArgumentException("zero", Name1);
 
-    const string nameof2 = "value";
+    const string Name1 = "value";
 
     static string Name(int day) => day switch { 1 => 1, 2 => 2, _ => throw new ArgumentOutOfRangeException("day") } == 1 ? "Monday" : "Tuesday";
 
