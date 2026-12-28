@@ -116,6 +116,49 @@ public class ClosureTests
     }
 
     [Fact]
+    public void Separate_lambdas_do_not_reach_a_limit()
+    {
+        Assert.Empty(Errors("static void Do(Action a) => a();", "int s = 0; " + string.Concat(Enumerable.Range(0, 1_200).Select(i => $"Do(() => s += {i}); "))));
+        Assert.Empty(Errors("", "var l = new List<int> { 3, 1, 2 }; " + string.Concat(Enumerable.Range(0, 200).Select(i => $"l.Sort((a, b) => a - b + {i} - {i}); "))));
+
+        // Also if each goes on in another lambda: the source has only so many.
+        Assert.Empty(Errors(
+            "static void Do(Action a) => a(); static void Twice(Action a) { Do(() => a()); Do(() => { a(); a(); }); }",
+            "int s = 0; " + string.Concat(Enumerable.Range(0, 400).Select(i => $"Twice(() => s += {i}); "))));
+    }
+
+    [Theory]
+    [InlineData("static int Grow(Func<int> f, int n) => n == 0 ? f() : Grow(() => f() + 1, n - 1);", "Grow(() => 1, 3);", "Grow(() => f() + 1, n - 1)")]
+    [InlineData("static void A(Action f, int n) { if (n > 0) { B(() => f(), n); } } static void B(Action f, int n) => A(() => f(), n - 1);", "A(() => { }, 3);", null)]
+    public void Lambdas_around_themselves_reach_a_limit_at_the_call(string members, string body, string? call)
+    {
+        var error = Assert.Single(Compile(members, body).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("SS103", error.Code);
+        Assert.Contains("more than 1000 lambdas inside each other", error.Message, StringComparison.Ordinal);
+        string source = $"using System; using System.Collections.Generic; {Types} static class Program {{ {members} static void Main() {{ {body} }} }}";
+        string at = source.Split('\n')[error.Span!.StartLine - 1][(error.Span.StartColumn - 1)..];
+        Assert.True(call is null ? at.StartsWith("A(() =>", StringComparison.Ordinal) || at.StartsWith("B(() =>", StringComparison.Ordinal) : at.StartsWith(call, StringComparison.Ordinal), at);
+    }
+
+    [Theory]
+    [InlineData("Func<int> f = () => h.V;", "SS212 'h' can be null here; compare it with null in the lambda before, because a test outside says nothing about 'h' when the lambda runs, or let")]
+    [InlineData("Func<int> f = () => h!.Next.V;", "SS212 'h.Next' can be null here; compare it with null in the lambda before,")]
+    [InlineData("Func<Box?, int> f = x => x.V;", "SS212 'x' can be null here; compare it with null before, or let")]
+    [InlineData("Func<Box?> f = () => h;", "SS210 'h' is moved here, so it must be assigned again before the lambda returns, on every path")]
+    public void A_message_about_a_lambda_says_so(string code, string expected) =>
+        Assert.StartsWith(expected, Assert.Single(Errors("static Box? Make(int v) => v > 0 ? new Box() : null;", $"Box? h = Make(1); if (h != null) {{ {code} }}")));
+
+    [Fact]
+    public void A_field_without_a_value_is_reported_once() => Assert.StartsWith("SS211 '_b' has not been assigned yet", Assert.Single(Errors(
+        "sealed class T { private Box _b; public T() { Action a = () => _b = new Box(); a(); Console.WriteLine(_b.V); } }", "new T();")));
+
+    [Theory]
+    [InlineData("static void Make(out Box? b) => b = null;", "Box? q = new Box(); Do(() => Make(out q));")]
+    [InlineData("static void Make(out int b) => b = 1;", "int q = 2; Do(() => Make(out q));")]
+    [InlineData("static void Make(out string b) => b = \"s\";", "string q = \"t\" + 1; Do(() => Make(out q)); string? r = q; Do(() => Make(out r));")]
+    public void An_out_argument_can_be_a_captured_variable(string members, string body) => Assert.Empty(Errors("static void Do(Action a) => a(); " + members, body));
+
+    [Fact]
     public void Lambdas_that_double_what_they_capture_reach_a_limit()
     {
         // Each delegate borrows what the two before it borrow, so their sizes grow like Fibonacci numbers.

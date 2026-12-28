@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
 using SafeSharp.IR;
 
 namespace SafeSharp.Frontend.Roslyn;
@@ -59,6 +61,12 @@ internal sealed class ProgramSymbols
     /// </summary>
     public const int MaxCaptured = 1_000;
 
+    /// <summary>
+    /// How many copies of methods the lambdas of a program can need in total. No program with a separate lambda for each call should get
+    /// there, but methods that pass several delegates on in every order could. See ADR-0049.
+    /// </summary>
+    public const int MaxCopies = 20_000;
+
     private readonly Compilation _compilation;
     private readonly Dictionary<ISymbol, MethodBody> _bodies;
     private readonly Dictionary<ITypeSymbol, ClassId> _classIds = new(InstanceComparer.Instance);
@@ -90,11 +98,20 @@ internal sealed class ProgramSymbols
     /// <summary>The generic methods of which something uses the version that lends exclusively.</summary>
     private readonly HashSet<IMethodSymbol> _lentExclusively = new(SymbolEqualityComparer.Default);
     /// <summary>The instances of the methods with delegates as parameters.</summary>
-    private readonly Dictionary<IMethodSymbol, List<(bool LendsExclusively, ImmutableArray<DelegateShape> Delegates, MethodId Id)>> _withDelegates = new(InstanceComparer.Instance);
+    private readonly Dictionary<IMethodSymbol, Dictionary<(bool LendsExclusively, ImmutableArray<DelegateShape> Delegates), MethodId>> _withDelegates = new(InstanceComparer.Instance);
 
     /// <summary>By the source of the lambda, or the name of the method or type.</summary>
     private readonly Dictionary<object, List<DelegateShape>> _shapes = [];
     private int _instances;
+    private int _copies;
+
+    /// <summary>Copies for lambdas around themselves, see <see cref="DelegateShape.IsAroundItself"/>.</summary>
+    private int _nestedCopies;
+
+    /// <summary>For each method of the library, the call in the program that first needs it.</summary>
+    private readonly Dictionary<MethodId, Location> _firstCalls = [];
+    private Location? _call;
+    private MethodId _user;
     private (int Methods, int Classes)? _native;
 
     public ProgramSymbols(Compilation compilation, IReadOnlyCollection<INamedTypeSymbol> types, IReadOnlyCollection<MethodBody> bodies)
@@ -126,6 +143,9 @@ internal sealed class ProgramSymbols
 
     /// <summary>What the program has more of than supported, or null. Everything that was lowered is then useless.</summary>
     public string? ExceededLimit { get; private set; }
+
+    /// <summary>The call that exceeds the limit, if that is known.</summary>
+    public Location? ExceededBy { get; private set; }
 
     /// <summary>Whether the program has more of something than supported. Not everything is lowered then.</summary>
     public bool IsTooComplex => ExceededLimit is not null || _largeTypes.Count > 0;
@@ -180,6 +200,7 @@ internal sealed class ProgramSymbols
         catch (LimitException exception)
         {
             ExceededLimit = exception.Message;
+            ExceededBy = exception.Call;
             return false;
         }
     }
@@ -224,6 +245,7 @@ internal sealed class ProgramSymbols
 
         id = new MethodId(_methods.Count);
         ids.Add(method, id);
+        AddFirstCall(id);
         bool isOwnCode = !isGeneric || StandsForItself(method);
         _methods.Add(new MethodInstance(method, lendsExclusively, _native is null ? InstanceUse.Native
             : isOwnCode && !StandardLibrary.Contains(method) ? InstanceUse.Checked
@@ -250,20 +272,22 @@ internal sealed class ProgramSymbols
 
         if (!_withDelegates.TryGetValue(method, out var known))
         {
-            _withDelegates.Add(method, known = []);
-        }
-
-        foreach (var (isExclusive, shapes, found) in known)
-        {
-            if (isExclusive == lendsExclusively && shapes.AsSpan().SequenceEqual(delegates.AsSpan(), ReferenceEqualityComparer.Instance))
+            _withDelegates.Add(method, known = new(ShapesComparer.Instance));
+            if (method.IsGenericMethod || method.ContainingType.IsGenericType)
             {
-                return found;
+                CheckLimits(method.ContainingType.TypeArguments.AddRange(method.TypeArguments), isCounted: _native is null);
             }
         }
 
-        CheckLimits(method.ContainingType.TypeArguments.AddRange(method.TypeArguments), isCounted: _native is null, isForDelegate: true);
+        if (known.TryGetValue((lendsExclusively, delegates), out var found))
+        {
+            return found;
+        }
+
+        CountCopy(delegates.Any(d => d.IsAroundItself));
         var id = new MethodId(_methods.Count);
-        known.Add((lendsExclusively, delegates, id));
+        known.Add((lendsExclusively, delegates), id);
+        AddFirstCall(id);
         bool isOwnCode = StandsForItself(method) && delegates.All(d => d.Method is null);
         _methods.Add(new MethodInstance(method, lendsExclusively, _native is null ? InstanceUse.Native
             : isOwnCode && !StandardLibrary.Contains(method) ? InstanceUse.Checked
@@ -282,12 +306,13 @@ internal sealed class ProgramSymbols
     {
         if (shape.Id is not { } id)
         {
-            if (shape.Method is { } container)
+            if (shape.Method is not null)
             {
-                CheckLimits([], isCounted: _native is null && (HasInstances(container.OriginalDefinition) || !shape.Delegates.IsEmpty), isForDelegate: true);
+                CountCopy(shape.IsAroundItself);
             }
 
             shape.Id = id = new MethodId(_methods.Count);
+            AddFirstCall(id);
             _methods.Add(new MethodInstance(shape.Method ?? shape.Type.DelegateInvokeMethod!, LendsExclusively: false, shape.Method is null ? InstanceUse.Signature
                 : _native is null ? InstanceUse.Native
                 : StandardLibrary.Contains(shape.Method) ? InstanceUse.Signature
@@ -302,7 +327,7 @@ internal sealed class ProgramSymbols
     {
         if (shape.Environment.Length > MaxCaptured)
         {
-            throw new LimitException($"a delegate that captures more than {MaxCaptured} variables, counting those of the delegates that it captures");
+            throw new LimitException($"a delegate that captures more than {MaxCaptured} variables, counting those of the delegates that it captures", _call);
         }
 
         object key = (object?)shape.Lambda?.Syntax ?? (shape.Method ?? (ISymbol)shape.Type).OriginalDefinition.MetadataName;
@@ -670,12 +695,11 @@ internal sealed class ProgramSymbols
 
     /// <summary>For a new generic type or method.</summary>
     /// <param name="isCounted">Whether it is one of the instances that <see cref="MaxInstances"/> limits.</param>
-    /// <param name="isForDelegate">Whether it is the code of a lambda, or a method that gets one.</param>
-    private void CheckLimits(ImmutableArray<ITypeSymbol> arguments, bool isCounted, bool isForDelegate = false)
+    private void CheckLimits(ImmutableArray<ITypeSymbol> arguments, bool isCounted)
     {
         if (isCounted && ++_instances > MaxInstances)
         {
-            throw new LimitException(isForDelegate ? $"generic code and methods with delegates in more than {MaxInstances} ways; a method that calls itself with a new lambda needs a copy for each of them, so pass the same delegate on" : $"generic types and methods with more than {MaxInstances} combinations of type arguments");
+            throw new LimitException($"generic types and methods with more than {MaxInstances} combinations of type arguments");
         }
 
         if (SubsetTypes.IsLargerThan(arguments, MaxTypeSize))
@@ -684,8 +708,73 @@ internal sealed class ProgramSymbols
         }
     }
 
+    /// <summary>For the code of a lambda, or a method that gets one. The number of those that are only checked is finite.</summary>
+    private void CountCopy(bool isAroundItself)
+    {
+        if (_native is not null)
+        {
+            return;
+        }
+
+        if (isAroundItself && ++_nestedCopies > MaxInstances)
+        {
+            throw new LimitException(
+                $"more than {MaxInstances} lambdas inside each other, because this passes a new lambda around the one from before each time, and every lambda needs its own copy of the method; pass the same delegate on", _call);
+        }
+
+        if (++_copies > MaxCopies)
+        {
+            throw new LimitException(
+                $"more than {MaxCopies} copies of methods for its lambdas, one for each lambda that a method gets; put calls with the same lambda into one method, or pass fewer delegates at once", _call);
+        }
+    }
+
+    /// <summary>Says which method is lowered, and so contains the calls of <see cref="StartCall"/>.</summary>
+    public void StartMethod(MethodId id) => _user = id;
+
+    /// <summary>Says which call needs the next methods, for the message about a limit. In the library, it is the one that came from the program.</summary>
+    public void StartCall(IOperation operation)
+    {
+        if (StandardLibrary.Contains(_methods[_user.Index].Method))
+        {
+            _call = _firstCalls.GetValueOrDefault(_user);
+            return;
+        }
+
+        while (operation is not (IInvocationOperation or IObjectCreationOperation) && operation.Parent is { } parent and not (IBlockOperation or IAnonymousFunctionOperation))
+        {
+            operation = parent;
+        }
+
+        _call = operation.Syntax.GetLocation();
+    }
+
+    /// <summary>Remembers the call for a new method.</summary>
+    private void AddFirstCall(MethodId id)
+    {
+        if (_call is not null)
+        {
+            _firstCalls.Add(id, _call);
+        }
+    }
+
     /// <summary>Leaves the method that is being lowered, which could not use a type without its fields.</summary>
-    private sealed class LimitException(string what) : Exception(what);
+    private sealed class LimitException(string what, Location? call = null) : Exception(what)
+    {
+        public Location? Call => call;
+    }
+
+    /// <summary>Two shapes are the same object if they are equal.</summary>
+    private sealed class ShapesComparer : IEqualityComparer<(bool LendsExclusively, ImmutableArray<DelegateShape> Delegates)>
+    {
+        public static ShapesComparer Instance { get; } = new();
+
+        public bool Equals((bool LendsExclusively, ImmutableArray<DelegateShape> Delegates) x, (bool LendsExclusively, ImmutableArray<DelegateShape> Delegates) y) =>
+            x.LendsExclusively == y.LendsExclusively && x.Delegates.AsSpan().SequenceEqual(y.Delegates.AsSpan(), ReferenceEqualityComparer.Instance);
+
+        public int GetHashCode((bool LendsExclusively, ImmutableArray<DelegateShape> Delegates) key) =>
+            key.Delegates.Aggregate(key.LendsExclusively ? 1 : 0, (hash, d) => HashCode.Combine(hash, RuntimeHelpers.GetHashCode(d)));
+    }
 }
 
 /// <summary>The type arguments of one instance of a generic method or of a method of a generic type.</summary>

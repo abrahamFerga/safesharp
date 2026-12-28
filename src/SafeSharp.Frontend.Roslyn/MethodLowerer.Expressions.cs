@@ -419,7 +419,7 @@ internal sealed partial class MethodLowerer
     /// <summary>Whether a place is in the struct of the method itself, and not in an object that this refers to.</summary>
     private static bool IsPartOfThis(IOperation place) => place switch
     {
-        IInstanceReferenceOperation => true,
+        IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } => true,
         IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsPartOfThis(container),
         IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container } => IsPartOfThis(container),
         _ => false,

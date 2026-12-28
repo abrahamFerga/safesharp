@@ -18,7 +18,7 @@ The types are `Func`, `Action`, `Comparison`, `Predicate` and the delegates that
 ### 2. A captured variable is borrowed
 From the lambda to the last use of the delegate, each captured variable is borrowed: exclusively if the lambda changes it, shared if it only reads it. A lambda that uses only fields of `this` borrows each of these fields on its own, as in Rust 2021, so `_items.RemoveAll(i => i.Age < _limit)` works. If it calls a method of `this`, it borrows the whole object. These are Rust's rules for `Fn` and `FnMut`, and the errors are those of every other borrow (SS201, SS202, SS208).
 
-An object can be used and changed through the lambda, but not moved out of its variable (SS210), because the delegate can be called again. That would be `FnOnce`. A variable that can be null follows the rule of a `ref` parameter.
+An object can be used and changed through the lambda, but not moved out of its variable (SS210), because the delegate can be called again. That would be `FnOnce`. A variable that can be null follows the rule of a `ref` parameter. So a test before the lambda says nothing about the variable inside, because something can assign it before the lambda runs: test in the lambda, or use `h!.Value`.
 
 Not supported (SS100), because a borrow would not mean what C# means: capturing a variable that moves on to other objects (`n = n.Next`), since C# would see the new object; an object that a pattern found in a union; and a method of `this` in a constructor, where the object is not complete. Its fields can be captured.
 
@@ -36,7 +36,7 @@ As an argument, a lambda or delegate variable starts its loan after the other ar
 
 The code of a lambda is checked even if nothing calls it.
 
-Copies count for the limit of 1,000 instances. A method that calls itself with a new lambda around the old one needs a new copy each time, and is SS103.
+**Limits (SS103).** Only growth is limited closely. A source has a finite number of lambdas, so copies without end need a lambda that uses a delegate made by the same lambda, as in `Grow(() => f() + 1, n - 1)`. More than 1,000 copies for such lambdas are an error at that call. Separate lambdas count for nothing here: a program can sort in 1,000 places. Methods that pass several delegates on in every order could still need very many copies, so there are at most 20,000 in total. MEASURE
 
 ### 4. A method with a delegate parameter is checked once, on its own
 As generic code (ADR-0021), it has an instance that is only checked, in which the delegate is unknown: a call of a method without code, with one exclusive reference. So the verdict about a method does not depend on its callers. It follows that a method cannot pass one delegate parameter twice in the same call (SS202), as with `FnMut` in Rust.
@@ -44,7 +44,7 @@ As generic code (ADR-0021), it has an instance that is only checked, in which th
 A call of an unknown delegate can change everything that the lambda captured exclusively. Whoever holds the captured variables has lent them, so nothing else can be affected. For the objects that C# loads early in a statement (ADR-0009), the call counts as one that can replace any object, like a call through an interface (ADR-0034).
 
 ### 5. Objects as arguments
-A parameter by value takes its object, as in every method. So `Action<Person>` gets the person for good. For `Comparison<T>` and `Predicate<T>` this would make no sense: nobody could sort a list. Their contract in .NET is to look at their arguments. So **the parameters of these two only lend an object, shared**, as `in` does. For a program's own delegate, `in` says the same: `delegate int Key(in Person p)`. A method whose name is given to one of the two must not take objects; write a lambda.
+A parameter by value takes its object, as in every method. So `Action<Person>` gets the person for good. For `Comparison<T>` and `Predicate<T>` this would make no sense: nobody could sort a list. Their contract in .NET is to look at their arguments. So **the parameters of these two only lend an object, shared**, as `in` does. This is only for objects and arrays. A struct with an object is taken, as by every parameter without `in`: C# gives the lambda a copy of it, and what a predicate does with a copy must not reach the caller. For a program's own delegate, `in` says the same: `delegate int Key(in Person p)`. A method whose name is given to one of the two must not take objects; write a lambda.
 
 The result of a delegate always belongs to the caller. A lambda or method that lends its result is rejected.
 

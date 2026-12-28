@@ -163,12 +163,15 @@ internal sealed partial class MethodLowerer
 
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
     /// <param name="receiver">For a method of an interface: the type of the object or struct.</param>
-    private MirOperand? Call(IOperation operation, IMethodSymbol method, ImmutableArray<MirOperand> arguments, bool lendsExclusively = false, ITypeSymbol? receiver = null, ImmutableArray<DelegateShape> delegates = default) =>
-        Call(
+    private MirOperand? Call(IOperation operation, IMethodSymbol method, ImmutableArray<MirOperand> arguments, bool lendsExclusively = false, ITypeSymbol? receiver = null, ImmutableArray<DelegateShape> delegates = default)
+    {
+        _symbols.StartCall(operation);
+        return Call(
             operation,
             MethodEffects.IsDeclaration(method) ? _symbols.GetDeclaration(method, receiver!) : _symbols.GetMethod(method, lendsExclusively, delegates),
             ReturnTypeOf(_symbols, method, lendsExclusively),
             arguments);
+    }
 
     private MirOperand? Call(IOperation operation, MethodId id, MirType returnType, ImmutableArray<MirOperand> arguments)
     {
@@ -281,13 +284,18 @@ internal sealed partial class MethodLowerer
 
         // Only matters for a struct with an object, which is used in its place. For C# it is a copy, as the value of every property.
         IPropertyReferenceOperation { Property.RefKind: RefKind.None } => true,
-        IInstanceReferenceOperation => _method is { IsReadOnly: true, ContainingType.TypeKind: TypeKind.Struct },
+        IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } => _method is { IsReadOnly: true, ContainingType.TypeKind: TypeKind.Struct },
         IFieldReferenceOperation { Instance: { } container, Field: var field } =>
-            (field.IsReadOnly && !(_method is { MethodKind: MethodKind.Constructor } or { IsInitOnly: true } && container is IInstanceReferenceOperation))
+            (field.IsReadOnly && !IsInitialized(container))
                 || (container.Type?.TypeKind == TypeKind.Struct
                     && (IsReadOnly(container) || container is ILocalReferenceOperation { Local.IsForEach: true })),
         _ => false,
     };
+
+    /// <summary>Whether this is the object whose readonly fields the code can still change. A lambda in a constructor cannot.</summary>
+    private bool IsInitialized(IOperation container) => _lambda is null
+        && _method is { MethodKind: MethodKind.Constructor } or { IsInitOnly: true }
+        && container is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance };
 
     /// <summary>Evaluates arguments in the order of the source, and returns them in the order of the parameters.</summary>
     /// <param name="method">With type arguments, not type parameters.</param>
@@ -450,7 +458,7 @@ internal sealed partial class MethodLowerer
             return Evaluate(type, new MirRvalue.Borrow(variable.NonNull(), IsExclusive: true), SpanOf(value));
         }
 
-        Assign(variable, new MirRvalue.Use(InitialValue(type.Referent)), SpanOf(value));
+        Store(variable, InitialValue(type.Referent), SpanOf(value)); // Not always a local: a lambda only has a reference to what it captured.
         return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
 
         bool CanTakeNull(MirType declared, string name)

@@ -343,18 +343,24 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         }
     }
 
-    /// <summary>A new object is not visible to the caller, so its constructor can store owners in it.</summary>
-    private bool IsVisibleToCaller(IOperation place, bool isConstructor) => place switch
+    /// <summary>A new object is not visible to the caller, so its constructor or initializer can store owners in it.</summary>
+    private bool IsVisibleToCaller(IOperation place, bool isConstructor)
     {
-        ILocalReferenceOperation { Local.RefKind: RefKind.None } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None } => false,
-        IFieldReferenceOperation { Instance: IInstanceReferenceOperation } or IPropertyReferenceOperation { Instance: IInstanceReferenceOperation } => !isConstructor,
+        return place switch
+        {
+            ILocalReferenceOperation { Local.RefKind: RefKind.None } or IParameterReferenceOperation { Parameter.RefKind: RefKind.None } => false,
+            IFieldReferenceOperation { Instance: IInstanceReferenceOperation self } => IsOldObject(self),
+            IPropertyReferenceOperation { Instance: IInstanceReferenceOperation self } => IsOldObject(self),
 
-        // A part of a struct is where the struct is.
-        IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsVisibleToCaller(container, isConstructor),
-        IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container, Property: var property } when FieldOf(property) is not null =>
-            IsVisibleToCaller(container, isConstructor),
-        _ => true,
-    };
+            // A part of a struct is where the struct is.
+            IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsVisibleToCaller(container, isConstructor),
+            IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container, Property: var property } when FieldOf(property) is not null =>
+                IsVisibleToCaller(container, isConstructor),
+            _ => true,
+        };
+
+        bool IsOldObject(IInstanceReferenceOperation self) => self.ReferenceKind == InstanceReferenceKind.ContainingTypeInstance && !isConstructor;
+    }
 
     /// <summary>Also a part of an object that something on the way lends, see ADR-0025.</summary>
     private bool IsPartOfThis(IOperation place) => place switch

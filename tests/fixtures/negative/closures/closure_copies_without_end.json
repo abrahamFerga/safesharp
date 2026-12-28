@@ -4,6 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS103",
-  "diagnosticLine": 8,
-  "expectedReason": "each call needs a copy of the method for one more lambda"
+  "diagnosticLine": 6,
+  "expectedReason": "each call passes a new lambda around the one before, and needs a copy of the method for it"
 }

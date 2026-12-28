@@ -163,6 +163,7 @@ internal sealed partial class MethodLowerer
             return (NewShape(delegateType, method: null, [.. all.Select(l => l.Type)], _symbols.ToMirType(delegateType.DelegateInvokeMethod!.ReturnType)), all);
         }
 
+        _symbols.StartCall(creation);
         var created = _symbols.Intern(new DelegateShape
         {
             Type = delegateType,
@@ -276,6 +277,7 @@ internal sealed partial class MethodLowerer
 
         EndGuards(mark);
         MirOperand[] environment = [.. Evaluate(references.Select(Reborrow), invocation)];
+        _symbols.StartCall(invocation);
         var id = shape is { Lambda: null, Method: { } method } ? _symbols.GetMethod(method) : _symbols.GetCode(shape);
         var result = Call(invocation, id, shape.ReturnType, [.. environment, .. arguments]);
         EndTemporaries(mark);

@@ -90,6 +90,29 @@ internal sealed class DelegateShape
     /// <summary>The method of MIR for a lambda or unknown code, as soon as something calls it.</summary>
     public MethodId? Id { get; set; }
 
+    /// <summary>The source of the lambda and of all lambdas that it uses, at any depth.</summary>
+    private ImmutableHashSet<SyntaxNode> Sources => _sources ??= Delegates.Aggregate(
+        Lambda is null ? [] : ImmutableHashSet.Create(Lambda.Syntax), (all, d) => all.Union(d.Shape.Sources));
+
+    private ImmutableHashSet<SyntaxNode>? _sources;
+
+    /// <summary>
+    /// Whether a lambda uses a delegate that the same lambda made before. Only such ones can need copies without end, because there are
+    /// only so many lambdas in the source.
+    /// </summary>
+    public bool IsAroundItself => _isAroundItself ??= Delegates.Any(d => d.Shape.IsAroundItself || (Lambda is not null && d.Shape.Sources.Contains(Lambda.Syntax)));
+
+    private bool? _isAroundItself;
+
+    /// <summary>The captured variable or field at the start of a message such as <c>'a.B' can be null here</c>, or null for anything else.</summary>
+    public string? NameOfCaptured(string message)
+    {
+        string name = message.StartsWith('\'') ? message[1..message.IndexOf('\'', 1)] : "";
+        string start = name.Split('.', '[')[0];
+        return start.Length > 0 && Captured.Any(c => c.Variable is null ? start == "this" || c.Type.Referent is { Kind: MirTypeKind.Owner } && Method!.ContainingType.GetMembers(start).Length > 0
+            : start == ((c.Variable as IFieldSymbol)?.AssociatedSymbol ?? c.Variable).Name) ? name : null;
+    }
+
     public bool IsSameAs(DelegateShape other) => InstanceComparer.Instance.Equals(Type, other.Type)
         && InstanceComparer.Instance.Equals(Method, other.Method)
         && Lambda?.Syntax == other.Lambda?.Syntax

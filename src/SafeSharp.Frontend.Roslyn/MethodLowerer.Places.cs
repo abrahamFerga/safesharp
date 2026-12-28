@@ -73,10 +73,10 @@ internal sealed partial class MethodLowerer
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver }:
                 return _initialized;
 
-            case IInstanceReferenceOperation when _this is { } self:
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } when _this is { } self:
                 return self;
 
-            case IInstanceReferenceOperation:
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }:
                 _sink.Unsupported("use of an object in its own constructor, other than of its fields", operation.Syntax.GetLocation());
                 return NewTemporary(TypeOf(operation));
 
@@ -144,9 +144,9 @@ internal sealed partial class MethodLowerer
     }
 
     private Place LowerField(IOperation container, IFieldSymbol field) =>
-        _fields is { } fields && container is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }
-            ? new Place(fields[field])
-            : _lambda is not null && container is IInstanceReferenceOperation && _variables.TryGetValue(field, out var captured) ? Variable(captured)
+        container is not IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } ? LowerObject(container).Field(ProgramSymbols.GetField(field)) // Also of an object that an initializer fills.
+            : _fields is { } fields ? new Place(fields[field])
+            : _lambda is not null && _variables.TryGetValue(field, out var captured) ? Variable(captured)
             : LowerObject(container).Field(ProgramSymbols.GetField(field));
 
     private Place LowerElement(Place elements, IOperation operation, IOperation index)
