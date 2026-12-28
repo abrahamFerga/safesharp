@@ -6,7 +6,7 @@ namespace SafeSharp.MiddleEnd;
 // Reads what MirFile.Write of the compiler has written (ADR-0041). The program has a meaning only if the input has not failed.
 internal sealed class MirReader
 {
-    public const string Version = "safesharp-mir 1";
+    public const string Version = "safesharp-mir 2";
     private const int MaxTypeDepth = 200;
 
     private readonly Stack<Mir> _program = new();
@@ -47,6 +47,11 @@ internal sealed class MirReader
 
         int entryPoint = _input.ReadInt();
         Program.EntryPoint = entryPoint;
+        int files = Count();
+        for (int i = 0; i < files && !_input.HasFailed; i++)
+        {
+            Program.Files.Add(new SourceFile { Path = ReadString(), Name = ReadString() });
+        }
     }
 
     // Nothing is created for a count, so one that is too high ends at the end of the input.
@@ -141,7 +146,7 @@ internal sealed class MirReader
 
     private void ReadMethod()
     {
-        var method = new MethodInfo { Id = _input.ReadInt(), Name = ReadString(), ReturnType = ReadType(), ParameterCount = _input.ReadInt() };
+        var method = new MethodInfo { Id = _input.ReadInt(), Name = ReadString(), ReturnType = ReadType(), ParameterCount = _input.ReadInt(), IsOfLibrary = _input.ReadBool() };
         method.FirstLocal = Program.Locals.Count;
         method.LocalCount = Count();
         for (int i = 0; i < method.LocalCount && !_input.HasFailed; i++)
@@ -202,6 +207,7 @@ internal sealed class MirReader
                 break;
             case TerminatorKind.Fail:
                 block.Failure = (Failure)_input.ReadBelow(Kinds.Failures);
+                block.Span = ReadSpan();
                 break;
         }
 
@@ -236,8 +242,10 @@ internal sealed class MirReader
             case StatementKind.Write:
                 statement.Value.FirstOperand = Program.Operands.Count;
                 statement.Value.OperandCount = ReadOperands(Count());
+                statement.Value.Flag = _input.ReadBool();
                 break;
             case StatementKind.WriteLineEnd:
+                statement.Value.Flag = _input.ReadBool();
                 break;
             case StatementKind.StorageDead:
             case StatementKind.Drop:
@@ -290,6 +298,7 @@ internal sealed class MirReader
             case RvalueKind.Convert:
                 value.OperandCount = ReadOperands(1);
                 value.Type = ReadType();
+                value.Flag = _input.ReadBool();
                 break;
             case RvalueKind.Construct:
                 value.Code = _input.ReadInt();

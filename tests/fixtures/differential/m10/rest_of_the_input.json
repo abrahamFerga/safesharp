@@ -1,0 +1,10 @@
+{
+  "id": "rest_of_the_input",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "input": "first\nsecond\r\nä😀\n\nx",
+  "expectedOutput": "first\r\ns\r\n13\r\n101 99 111 110 100 13 10 228 55357 56832 10 10 120 -1\r\n",
+  "expectedReason": "all characters after those that were read, line ends included, and then nothing"
+}

@@ -191,7 +191,7 @@ public class FailingFixtureTests
         Assert.Equal((fixture.ExpectedOutput, fixture.ManagedException), (managed.StandardOutput, managed.StandardError));
         Assert.All(native, run => Assert.Equal(
             (LlvmEmitter.FailureStatus, fixture.ExpectedOutput, $"safesharp: {fixture.NativeFailure}{HostTarget.LineEnd}"),
-            (run.ExitCode, run.StandardOutput, run.StandardError)));
+            (run.ExitCode, run.StandardOutput, FailurePlace.Remove(run.StandardError))));
     }
 
     private static (ProcessResult, ProcessResult[]) Execute(Fixture fixture)

@@ -1,0 +1,9 @@
+{
+  "id": "clocks",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "False\r\n0\r\nFalse\r\nTrue\r\nTrue\r\nTrue\r\nTrue\r\nTrue\r\nTrue\r\nFalse\r\nTrue\r\nTrue\r\n",
+  "expectedReason": "clocks never go back, and a stopwatch only counts while it runs"
+}

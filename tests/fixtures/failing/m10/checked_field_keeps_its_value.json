@@ -1,0 +1,10 @@
+{
+  "id": "checked_field_keeps_its_value",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "arithmetic overflow",
+  "expectedOutput": "255\r\n",
+  "expectedReason": "the increment of a byte is an addition of int and a conversion, which fails"
+}

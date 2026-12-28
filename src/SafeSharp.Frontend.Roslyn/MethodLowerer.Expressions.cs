@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using SafeSharp.IR;
 
@@ -106,6 +107,17 @@ internal sealed partial class MethodLowerer
 
         switch (operation)
         {
+            case IConversionOperation { Operand: IThrowOperation thrown }:
+                LowerThrow(thrown);
+                return Read(NewTemporary(TypeOf(operation)), TypeOf(operation)); // Unreachable.
+
+            case IPropertyReferenceOperation { Property: var property } when PlatformMethods.FindValue(property) is { } function:
+                var number = Evaluate(MirType.Int64, new MirRvalue.SystemCall(function, []));
+                return ConvertTo(number, MirType.Int64, TypeOf(operation));
+
+            case IFieldReferenceOperation { Field: var field } when PlatformMethods.FindValue(field) is { } function:
+                return Evaluate(MirType.Int64, new MirRvalue.SystemCall(function, []));
+
             case var _ when NullTest.IsNull(operation):
                 return new MirOperand.ConstNull(TypeOf(operation));
 
@@ -183,7 +195,7 @@ internal sealed partial class MethodLowerer
                 return LowerValue(conversion.Operand, type);
 
             case IConversionOperation conversion:
-                return ConvertTo(LowerValue(conversion.Operand), TypeOf(conversion.Operand), TypeOf(conversion));
+                return ConvertTo(LowerValue(conversion.Operand), TypeOf(conversion.Operand), TypeOf(conversion), conversion);
 
             case IUnaryOperation unary:
                 return LowerUnary(unary);
@@ -200,7 +212,7 @@ internal sealed partial class MethodLowerer
             case IBinaryOperation binary:
                 var left = LowerValue(binary.LeftOperand);
                 var right = LowerValue(binary.RightOperand);
-                return Evaluate(TypeOf(binary), new MirRvalue.Binary(ToMirOperator(binary.OperatorKind), left, right));
+                return Evaluate(TypeOf(binary), new MirRvalue.Binary(OperatorOf(binary, binary.OperatorKind, TypeOf(binary)), left, right), SpanOf(binary));
 
             case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) is { } platform:
                 return LowerPlatformCall(platform, invocation);
@@ -598,7 +610,7 @@ internal sealed partial class MethodLowerer
                 var result = Call(assignment, @operator, [left, right])!;
                 return Convert(result, _symbols.ToMirType(@operator.ReturnType), type);
 
-                MirOperand Convert(MirOperand operand, MirType from, MirType to) => to.IsText ? Fit(operand, from, to, assignment) : ConvertTo(operand, from, to);
+                MirOperand Convert(MirOperand operand, MirType from, MirType to) => to.IsText ? Fit(operand, from, to, assignment) : ConvertTo(operand, from, to, assignment);
             }).New;
         }
 
@@ -606,10 +618,10 @@ internal sealed partial class MethodLowerer
         var operationType = isShift ? Promote(type) : TypeOf(assignment.Value);
         return Modify(assignment, assignment.Target, assignment.Value, old =>
         {
-            var left = ConvertTo(old, type, operationType);
+            var left = ConvertTo(old, type, operationType, assignment);
             var right = LowerValue(assignment.Value);
-            var result = Evaluate(operationType, new MirRvalue.Binary(ToMirOperator(assignment.OperatorKind), left, right));
-            return ConvertTo(result, operationType, type);
+            var result = Evaluate(operationType, new MirRvalue.Binary(OperatorOf(assignment, assignment.OperatorKind, operationType), left, right), SpanOf(assignment));
+            return ConvertTo(result, operationType, type, assignment);
         }).New;
     }
 
@@ -618,9 +630,13 @@ internal sealed partial class MethodLowerer
         var type = TypeOf(increment.Target);
         var operationType = Promote(type);
         MirOperand one = operationType.IsFloating ? new MirOperand.ConstFloating(operationType, 1) : new MirOperand.ConstInteger(operationType, 1);
-        var @operator = increment.Kind == OperationKind.Increment ? MirBinaryOperator.Add : MirBinaryOperator.Subtract;
+        var @operator = OperatorOf(increment, increment.Kind == OperationKind.Increment ? BinaryOperatorKind.Add : BinaryOperatorKind.Subtract, operationType);
         var (before, after) = Modify(increment, increment.Target, value: null, old =>
-            ConvertTo(Evaluate(operationType, new MirRvalue.Binary(@operator, ConvertTo(old, type, operationType), one)), operationType, type));
+            ConvertTo(
+                Evaluate(operationType, new MirRvalue.Binary(@operator, ConvertTo(old, type, operationType, increment), one), SpanOf(increment)),
+                operationType,
+                type,
+                increment));
         return increment.IsPostfix ? before : after!;
     }
 
@@ -844,7 +860,10 @@ internal sealed partial class MethodLowerer
         return unary.OperatorKind switch
         {
             UnaryOperatorKind.Plus => operand,
-            UnaryOperatorKind.Minus => Evaluate(type, new MirRvalue.Unary(MirUnaryOperator.Negate, operand)),
+            UnaryOperatorKind.Minus => Evaluate(
+                type,
+                new MirRvalue.Unary(type.IsInteger && IsChecked(unary) ? MirUnaryOperator.NegateChecked : MirUnaryOperator.Negate, operand),
+                SpanOf(unary)),
             UnaryOperatorKind.BitwiseNegation => Evaluate(type, new MirRvalue.Unary(MirUnaryOperator.Complement, operand)),
             UnaryOperatorKind.Not => Evaluate(type, new MirRvalue.Unary(MirUnaryOperator.Not, operand)),
             _ => throw Unexpected($"unary operator {unary.OperatorKind}"),
@@ -854,13 +873,39 @@ internal sealed partial class MethodLowerer
     /// <summary>The type in which C# calculates with a single value of a type.</summary>
     private static MirType Promote(MirType type) => type is { IsInteger: true, Bits: < 32 } ? MirType.Int32 : type;
 
-    private MirOperand ConvertTo(MirOperand value, MirType from, MirType to)
+    /// <param name="source">What converts, if it can lose something.</param>
+    private MirOperand ConvertTo(MirOperand value, MirType from, MirType to, IOperation? source = null)
     {
         // C# leaves the result open if a floating-point number is out of the range of the integer. .NET 11 gives the
         // nearest value of the integer type itself, also for types smaller than int, and zero for NaN, which is what
         // the conversion of MIR does (ADR-0008). .NET 9 and 10 went through int and kept its lowest bits.
-        return from == to ? value : Evaluate(to, new MirRvalue.Convert(value, to));
+        return from == to ? value
+            : Evaluate(to, new MirRvalue.Convert(value, to, source is not null && IsChecked(source) && CanOverflow(from, to)), source is null ? null : SpanOf(source));
     }
+
+    /// <summary>Whether an integer of one type may not fit into the other, or a number at all.</summary>
+    private static bool CanOverflow(MirType from, MirType to) => to.IsInteger
+        && (from.IsFloating || (from.IsSigned ? !to.IsSigned || to.Bits < from.Bits : to.Bits - (to.IsSigned ? 1 : 0) < from.Bits));
+
+    /// <summary>
+    /// Whether C# checks the operation for overflow: the nearest <c>checked</c> or <c>unchecked</c> around it decides, see ADR-0046.
+    /// </summary>
+    private static bool IsChecked(IOperation operation)
+    {
+        bool isChecked = operation.Syntax.Ancestors().FirstOrDefault(n => n is CheckedExpressionSyntax or CheckedStatementSyntax)
+            is { RawKind: (int)SyntaxKind.CheckedExpression or (int)SyntaxKind.CheckedStatement };
+        bool isKnown = operation is IBinaryOperation { IsChecked: true } or IUnaryOperation { IsChecked: true } or IConversionOperation { IsChecked: true }
+            or ICompoundAssignmentOperation { IsChecked: true } or IIncrementOrDecrementOperation { IsChecked: true };
+        return isChecked || !isKnown ? isChecked : throw Unexpected("a checked operation without 'checked'");
+    }
+
+    private static MirBinaryOperator OperatorOf(IOperation operation, BinaryOperatorKind kind, MirType type) => ToMirOperator(kind) switch
+    {
+        MirBinaryOperator.Add when type.IsInteger && IsChecked(operation) => MirBinaryOperator.AddChecked,
+        MirBinaryOperator.Subtract when type.IsInteger && IsChecked(operation) => MirBinaryOperator.SubtractChecked,
+        MirBinaryOperator.Multiply when type.IsInteger && IsChecked(operation) => MirBinaryOperator.MultiplyChecked,
+        var plain => plain,
+    };
 
     private static MirBinaryOperator ToMirOperator(BinaryOperatorKind kind) => kind switch
     {

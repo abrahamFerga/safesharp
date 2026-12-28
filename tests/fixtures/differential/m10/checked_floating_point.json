@@ -1,0 +1,9 @@
+{
+  "id": "checked_floating_point",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "255\r\n0\r\n-128\r\n32767\r\n2147483647\r\n-2147483648\r\n4294967295\r\n-9223372036854775808\r\n9223372036854774784\r\n18446744073709549568\r\n0\r\n16777216\r\nTrue\r\nTrue\r\n2147483647\r\n",
+  "expectedReason": "the fraction is cut off before the comparison, and floating-point numbers themselves never overflow"
+}

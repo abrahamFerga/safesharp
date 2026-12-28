@@ -27,6 +27,7 @@ internal sealed class Verifier
     private const int Void = (int)TypeKind.Void;
     private const int Bool = (int)TypeKind.Bool;
     private const int Char = (int)TypeKind.Char;
+    private const int MaxFileName = 286;
     private const int Int32 = (int)TypeKind.Int32;
     private const int Int64 = (int)TypeKind.Int64;
     private const int UInt64 = (int)TypeKind.UInt64;
@@ -110,6 +111,15 @@ internal sealed class Verifier
             }
 
             VerifySignature();
+        }
+
+        for (int i = 0; i < Code.Files.Count; i++)
+        {
+            string name = Code.Strings[Code.Files[i].Name];
+            if (Bytes(name) > MaxFileName)
+            {
+                Error($"file {name}: its name has more than {MaxFileName} bytes");
+            }
         }
 
         int entry = Code.EntryPoint;
@@ -962,7 +972,7 @@ internal sealed class Verifier
 
             case RvalueKind.AllocateArray:
                 Expect("array length", Int32, TypeOfOperand(first, Use.Read));
-                if (StartsAsZero(value.Type) && IsElement(value.Type))
+                if ((StartsAsZero(value.Type) || value.Type == String) && IsElement(value.Type))
                 {
                     return Code.TypeWith(TypeKind.Array, value.Type);
                 }
@@ -1073,7 +1083,8 @@ internal sealed class Verifier
                 int converted = TypeOfOperand(first, Use.Read);
                 if ((converted >= 0 && !Code.IsInteger(converted) && !Code.IsFloating(converted))
                     || (!Code.IsInteger(value.Type) && !Code.IsFloating(value.Type))
-                    || !IsValue(value.Type))
+                    || !IsValue(value.Type)
+                    || (value.Flag && !Code.IsInteger(value.Type)))
                 {
                     Report($"converts {TypeText(converted)} to {TypeText(value.Type)}");
                     return -1;
@@ -1096,6 +1107,27 @@ internal sealed class Verifier
         }
 
         return -1;
+    }
+
+    // How long a text is in UTF-8. Half of a surrogate pair becomes a character of three bytes.
+    public static int Bytes(string text)
+    {
+        int count = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            int unit = text[i];
+            if (unit is >= 0xD800 and < 0xDC00 && i + 1 < text.Length && text[i + 1] >= 0xDC00 && text[i + 1] < 0xE000)
+            {
+                count += 4;
+                i++;
+            }
+            else
+            {
+                count += unit < 0x80 ? 1 : unit < 0x800 ? 2 : 3;
+            }
+        }
+
+        return count;
     }
 
     private int BytesType() => Code.TypeWith(TypeKind.Array, (int)TypeKind.Byte);
@@ -1142,8 +1174,8 @@ internal sealed class Verifier
         var function = (SystemFunction)call.Code;
         int count = function switch
         {
-            SystemFunction.Listen or SystemFunction.Accept => 2,
-            SystemFunction.LocalPort => 1,
+            SystemFunction.Listen or SystemFunction.Accept or SystemFunction.ArgumentUnit or SystemFunction.VariableUnit or SystemFunction.AreUnitsEqual => 2,
+            SystemFunction.LocalPort or SystemFunction.Exit => 1,
             _ => 0,
         };
         if (call.OperandCount != count)
@@ -1154,7 +1186,7 @@ internal sealed class Verifier
 
         for (int i = 0; i < count; i++)
         {
-            int expected = i == 0 && function != SystemFunction.Listen ? Int64 : Int32;
+            int expected = i == 0 && function is SystemFunction.LocalPort or SystemFunction.Accept ? Int64 : Int32;
             int actual = TypeOfOperand(call.FirstOperand + i, Use.Read);
             if (IsDifferent(expected, actual))
             {
@@ -1231,6 +1263,7 @@ internal sealed class Verifier
     private bool IsValid(UnaryOperator kind, int type) => kind switch
     {
         UnaryOperator.Negate => IsArithmetic(type) && type != UInt64 && type != (int)TypeKind.UInt32,
+        UnaryOperator.NegateChecked => type == Int32 || type == Int64,
         UnaryOperator.Not => type == Bool,
         UnaryOperator.Complement => Code.IsInteger(type),
         _ => type == (int)TypeKind.Double,
@@ -1260,6 +1293,7 @@ internal sealed class Verifier
         bool isValid = kind switch
         {
             BinaryOperator.Add or BinaryOperator.Subtract or BinaryOperator.Multiply or BinaryOperator.Divide or BinaryOperator.Remainder => IsArithmetic(left),
+            BinaryOperator.AddChecked or BinaryOperator.SubtractChecked or BinaryOperator.MultiplyChecked => Code.IsInteger(left) && Code.BitsOf(left) >= 32,
             BinaryOperator.And or BinaryOperator.Or or BinaryOperator.Xor => Code.IsInteger(left) || left == Bool,
             BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight => Code.IsInteger(left) && Code.BitsOf(left) >= 32,
             BinaryOperator.Equal or BinaryOperator.NotEqual => Code.IsScalar(left) || Code.IsText(left),
@@ -1271,7 +1305,7 @@ internal sealed class Verifier
             return -1;
         }
 
-        return kind >= BinaryOperator.Equal ? Bool : left;
+        return kind is >= BinaryOperator.Equal and <= BinaryOperator.GreaterThanOrEqual ? Bool : left;
     }
 
     // Every local that can be copied is only read if it is initialized on every path. Only locals that some block reads

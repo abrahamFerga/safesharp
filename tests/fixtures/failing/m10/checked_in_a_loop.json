@@ -1,0 +1,10 @@
+{
+  "id": "checked_in_a_loop",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "arithmetic overflow",
+  "expectedOutput": "1\r\n2\r\n6\r\n24\r\n120\r\n720\r\n5040\r\n40320\r\n362880\r\n3628800\r\n39916800\r\n479001600\r\n",
+  "expectedReason": "13! does not fit into an int"
+}

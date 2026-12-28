@@ -56,7 +56,10 @@ internal static class Names
         BinaryOperator.LessThan => "LessThan",
         BinaryOperator.LessThanOrEqual => "LessThanOrEqual",
         BinaryOperator.GreaterThan => "GreaterThan",
-        _ => "GreaterThanOrEqual",
+        BinaryOperator.GreaterThanOrEqual => "GreaterThanOrEqual",
+        BinaryOperator.AddChecked => "AddChecked",
+        BinaryOperator.SubtractChecked => "SubtractChecked",
+        _ => "MultiplyChecked",
     };
 
     public static string Of(UnaryOperator kind) => kind switch
@@ -64,7 +67,8 @@ internal static class Names
         UnaryOperator.Negate => "Negate",
         UnaryOperator.Not => "Not",
         UnaryOperator.Complement => "Complement",
-        _ => "SquareRoot",
+        UnaryOperator.SquareRoot => "SquareRoot",
+        _ => "NegateChecked",
     };
 
     public static string Of(SystemFunction function) => function switch
@@ -73,7 +77,16 @@ internal static class Names
         SystemFunction.LocalPort => "LocalPort",
         SystemFunction.Accept => "Accept",
         SystemFunction.LockInput => "LockInput",
-        _ => "UnlockInput",
+        SystemFunction.UnlockInput => "UnlockInput",
+        SystemFunction.ArgumentCount => "ArgumentCount",
+        SystemFunction.ArgumentUnit => "ArgumentUnit",
+        SystemFunction.VariableUnit => "VariableUnit",
+        SystemFunction.AreUnitsEqual => "AreUnitsEqual",
+        SystemFunction.Exit => "Exit",
+        SystemFunction.TickCount => "TickCount",
+        SystemFunction.Timestamp => "Timestamp",
+        SystemFunction.TimestampFrequency => "TimestampFrequency",
+        _ => "ProcessorCount",
     };
 
     // A type that could not be found has the empty text, like null.

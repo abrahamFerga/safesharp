@@ -241,7 +241,7 @@ public static class StringLending
             MirStatement.Assign assign => assign with { Value = Rewrite(assign.Value) },
             MirStatement.Replace replace => replace with { Value = Rewrite(replace.Value) },
             MirStatement.Check check => check with { Place = Rewrite(check.Place) },
-            MirStatement.Write write => new MirStatement.Write(Rewrite(write.Values)),
+            MirStatement.Write write => write with { Values = Rewrite(write.Values) },
             _ => statement, // These cannot use a string that is only read.
         };
 

@@ -1,0 +1,10 @@
+{
+  "id": "throw_inner_exception",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "an exception with anything but a message and the name of a parameter",
+  "expectedReason": "there are no objects of exceptions"
+}

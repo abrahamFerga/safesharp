@@ -1,0 +1,10 @@
+{
+  "id": "entry_point_called_with_arguments",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "a call of the entry point with arguments",
+  "expectedReason": "only the start of the program calls it"
+}

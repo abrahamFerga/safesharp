@@ -50,7 +50,7 @@ public class RandomLibraryTests
                     var checkedRun = CheckedHeap.Run(path, level);
                     foreach (var native in new[] { checkedRun.Process, CheckedHeap.Execute(CheckedHeap.EmitModule(path), level) })
                     {
-                        if ((exitCode, managed.StandardOutput, message) != (native.ExitCode, native.StandardOutput, native.StandardError))
+                        if ((exitCode, managed.StandardOutput, message) != (native.ExitCode, native.StandardOutput, FailurePlace.Remove(native.StandardError)))
                         {
                             failures.Add($"seed {seed} at {level}: {native.ExitCode} '{native.StandardError}' instead of {exitCode} '{message}'\n"
                                 + $"{Difference(managed.StandardOutput, native.StandardOutput)}\n{source}");
@@ -123,7 +123,7 @@ public class RandomLibraryTests
                     var plainRun = CheckedHeap.Execute(module, level);
                     foreach (var native in new[] { checkedRun.Process, plainRun with { StandardOutput = CheckedHeap.WithoutMarkers(plainRun.StandardOutput) } })
                     {
-                        if ((exitCode, output, message) != (native.ExitCode, native.StandardOutput, native.StandardError))
+                        if ((exitCode, output, message) != (native.ExitCode, native.StandardOutput, FailurePlace.Remove(native.StandardError)))
                         {
                             failures.Add($"seed {seed} at {level}: {native.ExitCode} '{native.StandardError}' instead of {exitCode} '{message}'\n"
                                 + $"{Difference(output, native.StandardOutput)}\n{source}");
@@ -201,7 +201,7 @@ public class RandomLibraryTests
                     var checkedRun = CheckedHeap.RunModule(module, level);
                     foreach (var native in new[] { checkedRun.Process, CheckedHeap.Execute(module, level) })
                     {
-                        if ((exitCode, managed.StandardOutput, message) != (native.ExitCode, native.StandardOutput, native.StandardError))
+                        if ((exitCode, managed.StandardOutput, message) != (native.ExitCode, native.StandardOutput, FailurePlace.Remove(native.StandardError)))
                         {
                             failures.Add($"seed {seed} at {level}: {native.ExitCode} '{native.StandardError}' instead of {exitCode} '{message}'\n"
                                 + $"{Difference(managed.StandardOutput, native.StandardOutput)}\n{source}");

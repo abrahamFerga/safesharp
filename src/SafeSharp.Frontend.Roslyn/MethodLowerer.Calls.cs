@@ -453,20 +453,21 @@ internal sealed partial class MethodLowerer
     {
         switch (method)
         {
-            case PlatformMethod.Write or PlatformMethod.WriteLine:
+            case PlatformMethod.Write or PlatformMethod.WriteLine or PlatformMethod.WriteError or PlatformMethod.WriteErrorLine:
+                bool isError = method is PlatformMethod.WriteError or PlatformMethod.WriteErrorLine;
                 // C# builds the whole text before it writes any of it.
                 int mark = _open.Count;
                 if (invocation.Arguments is [var written])
                 {
                     var texts = LowerTexts(written.Value); // Can end the block, with a call.
-                    _current.Statements.Add(new MirStatement.Write([.. texts]));
+                    _current.Statements.Add(new MirStatement.Write([.. texts]) { IsError = isError });
                 }
 
                 EndTemporaries(mark);
 
-                if (method == PlatformMethod.WriteLine)
+                if (method is PlatformMethod.WriteLine or PlatformMethod.WriteErrorLine)
                 {
-                    _current.Statements.Add(new MirStatement.WriteLineEnd());
+                    _current.Statements.Add(new MirStatement.WriteLineEnd { IsError = isError });
                 }
 
                 return null;
@@ -485,9 +486,25 @@ internal sealed partial class MethodLowerer
                 return null;
 
             case PlatformMethod.Fail:
-                Terminate(new MirTerminator.Fail(StandardLibrary.FindFailure(invocation.TargetMethod)!.Value));
+                Terminate(new MirTerminator.Fail(StandardLibrary.FindFailure(invocation.TargetMethod)!.Value) { Span = SpanOf(invocation) });
                 _current = NewBlock(); // Unreachable.
                 return null;
+
+            case PlatformMethod.FindVariable:
+                return Call(invocation, StandardLibrary.FindVariable, [LowerValue(invocation.Arguments[0].Value, MirType.String)]);
+
+            case PlatformMethod.ReadToEnd:
+                return Call(invocation, StandardLibrary.ReadToEnd, []);
+
+            case PlatformMethod.Exit:
+                Evaluate(MirType.Int64, new MirRvalue.SystemCall(MirSystemFunction.Exit, [LowerValue(invocation.Arguments[0].Value)]));
+                return null;
+
+            case PlatformMethod.Assert:
+                return null; // Without its arguments, as the official compiler does.
+
+            case PlatformMethod.EmptyTexts:
+                return Evaluate(MirType.Array(MirType.String), new MirRvalue.AllocateArray(MirType.String, LowerValue(invocation.Arguments[0].Value)), SpanOf(invocation));
 
             case PlatformMethod.Seed:
                 return Evaluate(MirType.UInt64, new MirRvalue.RandomSeed());
@@ -495,6 +512,8 @@ internal sealed partial class MethodLowerer
             case PlatformMethod.OpenFile when LowerValue(invocation.Arguments[1].Value) is MirOperand.ConstBool { Value: var isNew }:
                 return Evaluate(MirType.Int64, new MirRvalue.OpenFile(LowerElements(invocation.Arguments[0].Value), isNew));
 
+            case PlatformMethod.ArgumentCount or PlatformMethod.ArgumentUnit or PlatformMethod.VariableUnit or PlatformMethod.AreUnitsEqual
+                or PlatformMethod.Timestamp or PlatformMethod.TimestampFrequency:
             case PlatformMethod.Listen or PlatformMethod.LocalPort or PlatformMethod.Accept:
                 return Evaluate(MirType.Int64, new MirRvalue.SystemCall(
                     Enum.Parse<MirSystemFunction>($"{method}"),
@@ -508,7 +527,7 @@ internal sealed partial class MethodLowerer
                     buffer,
                     LowerValue(invocation.Arguments[2].Value),
                     LowerValue(invocation.Arguments[3].Value),
-                    IsWrite: method == PlatformMethod.WriteFile));
+                    IsWrite: method == PlatformMethod.WriteFile), SpanOf(invocation));
 
             case PlatformMethod.IsOwner:
                 return new MirOperand.ConstBool(_symbols.IsReleased(ToMirType(invocation.TargetMethod.TypeArguments[0])));
