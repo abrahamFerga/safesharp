@@ -8,9 +8,9 @@ sealed class Node
 
     public int Count()
     {
-        var at = this;
-        Func<int> f = () => at.Value;
-        while (at.Next != null)
+        Node? at = this;
+        Func<int> f = () => at == null ? 0 : 1;
+        while (at != null)
         {
             at = at.Next;
         }

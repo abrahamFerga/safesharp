@@ -515,6 +515,76 @@ class System.Collections.Generic.List<T>
     if T is a value:
       changes its object
 
+  void Sort(System.Comparison<T> comparison)
+    changes its object
+    can replace or take out any object
+
+  void SortPart(int start, int count, int depth, System.Comparison<T> comparison)
+    changes its object
+    can replace or take out any object
+
+  int Divide(int start, int count, System.Comparison<T> comparison)
+    changes its object
+    can replace or take out any object
+
+  void InsertEach(int start, int count, System.Comparison<T> comparison)
+    changes its object
+    can replace or take out any object
+
+  void SortAsHeap(int start, int count, System.Comparison<T> comparison)
+    changes its object
+    can replace or take out any object
+
+  void SinkInHeap(int start, int node, int count, System.Comparison<T> comparison)
+    changes its object
+    can replace or take out any object
+
+  void SwapIfGreater(int i, int j, System.Comparison<T> comparison)
+    changes its object
+    can replace or take out any object
+
+  void Swap(int i, int j)
+    if T is an object:
+      changes its object
+      can replace or take out: T
+    if T is a value:
+      changes its object
+
+  void ForEach(System.Action<T> action)
+    if T is an object: no program can use it
+    if T is a value:
+      does not change its object
+      can replace or take out any object
+
+  bool Exists(System.Predicate<T> match)
+    does not change its object
+    can replace or take out any object
+
+  bool TrueForAll(System.Predicate<T> match)
+    does not change its object
+    can replace or take out any object
+
+  T? Find(System.Predicate<T> match)
+    if T is an object:
+      does not change its object
+      can replace or take out any object
+      lends its result from this: exclusively if the caller changes it, otherwise shared
+    if T is a value:
+      does not change its object
+      can replace or take out any object
+
+  int FindIndex(System.Predicate<T> match)
+    does not change its object
+    can replace or take out any object
+
+  int FindLastIndex(System.Predicate<T> match)
+    does not change its object
+    can replace or take out any object
+
+  int RemoveAll(System.Predicate<T> match)
+    changes its object
+    can replace or take out any object
+
   T[] ToArray()
     if T is an object: no program can use it
     if T is a value:

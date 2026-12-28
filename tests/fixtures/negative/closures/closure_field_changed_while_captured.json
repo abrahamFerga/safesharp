@@ -1,0 +1,10 @@
+{
+  "id": "closure_field_changed_while_captured",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 11,
+  "rustExpected": "reject",
+  "expectedReason": "the lambda and the method use the same field"
+}

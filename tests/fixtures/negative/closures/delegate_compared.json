@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 9,
-  "diagnosticConstruct": "a 'System.Action' here; a delegate can only be the argument of a method or the first value of a local variable, and be called or passed on from there",
+  "diagnosticConstruct": "comparison of delegates; one is never null, and two are only equal if they are the same method",
   "expectedReason": "a delegate is no value"
 }

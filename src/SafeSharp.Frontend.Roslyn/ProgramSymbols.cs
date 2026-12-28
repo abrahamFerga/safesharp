@@ -325,7 +325,7 @@ internal sealed class ProgramSymbols
     /// Delegates of which nothing is known, for the instance of a method that decides whether its code is valid. A call can change
     /// everything behind one exclusive reference, which stands for all captured variables.
     /// </summary>
-    private ImmutableArray<DelegateShape> UnknownDelegatesOf(IMethodSymbol method) => [.. Delegates.ParametersOf(method).Select(p =>
+    public ImmutableArray<DelegateShape> UnknownDelegatesOf(IMethodSymbol method) => [.. Delegates.ParametersOf(method).Select(p =>
     {
         var type = (INamedTypeSymbol)p.Type;
         var invoke = type.DelegateInvokeMethod!;

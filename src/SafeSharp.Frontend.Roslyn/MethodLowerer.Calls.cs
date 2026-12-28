@@ -296,6 +296,7 @@ internal sealed partial class MethodLowerer
     {
         var values = new MirOperand[arguments.Length][];
         var shapes = new DelegateShape?[arguments.Length];
+        var later = new List<(int Position, ImmutableArray<Loan> Loans, IOperation Value)>();
         foreach (var argument in arguments)
         {
             int position = (argument.Parameter ?? throw Unexpected("an argument without a parameter")).Ordinal;
@@ -303,7 +304,15 @@ internal sealed partial class MethodLowerer
             if (Delegates.IsDelegate(parameter.Type))
             {
                 (shapes[position], var loans) = LowerDelegate(argument.Value);
-                values[position] = [.. Evaluate(loans, argument.Value)];
+                if (argument.Value is IDelegateCreationOperation { Target: IMethodReferenceOperation })
+                {
+                    values[position] = [.. Evaluate(loans, argument.Value)]; // C# takes the object now, whatever the next arguments assign.
+                }
+                else
+                {
+                    later.Add((position, loans, argument.Value));
+                }
+
                 continue;
             }
 
@@ -313,6 +322,12 @@ internal sealed partial class MethodLowerer
                     ? LowerOutArgument(argument.Value, OutTypeOf(argument))
                     : LowerArgument(argument.Value, ToMirType(parameter.Type, parameter.RefKind)),
             ];
+        }
+
+        // Creating a lambda or passing a delegate on has no effect, so an argument after it can still use what it captured, as in 'F(f, f(1))'.
+        foreach (var (position, loans, value) in later)
+        {
+            values[position] = [.. Evaluate(loans, value)];
         }
 
         delegates = [.. shapes.OfType<DelegateShape>()];

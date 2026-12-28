@@ -16,9 +16,11 @@ A value is a lambda (also `static`, nested, or with `ref`, `in` and `out` parame
 The types are `Func`, `Action`, `Comparison`, `Predicate` and the delegates that the program declares at the top level, if every parameter and the result could be those of a method. No parameter or result can be a delegate itself.
 
 ### 2. A captured variable is borrowed
-From the lambda to the last use of the delegate, each captured variable is borrowed: exclusively if the lambda changes it, shared if it only reads it. `this` of a class is borrowed in the same way. These are Rust's rules for `Fn` and `FnMut`, and the errors are those of every other borrow (SS201, SS202, SS208).
+From the lambda to the last use of the delegate, each captured variable is borrowed: exclusively if the lambda changes it, shared if it only reads it. A lambda that uses only fields of `this` borrows each of these fields on its own, as in Rust 2021, so `_items.RemoveAll(i => i.Age < _limit)` works. If it calls a method of `this`, it borrows the whole object. These are Rust's rules for `Fn` and `FnMut`, and the errors are those of every other borrow (SS201, SS202, SS208).
 
 An object can be used and changed through the lambda, but not moved out of its variable (SS210), because the delegate can be called again. That would be `FnOnce`. A variable that can be null follows the rule of a `ref` parameter.
+
+Not supported (SS100), because a borrow would not mean what C# means: capturing a variable that moves on to other objects (`n = n.Next`), since C# would see the new object; an object that a pattern found in a union; and a method of `this` in a constructor, where the object is not complete. Its fields can be captured.
 
 C# itself forbids to capture `ref`, `in` and `out` parameters, `ref` locals, and `this` of a struct.
 
@@ -43,7 +45,7 @@ A parameter by value takes its object, as in every method. So `Action<Person>` g
 The result of a delegate always belongs to the caller. A lambda or method that lends its result is rejected.
 
 ### 6. The library
-`List<T>` gets `Sort(Comparison<T>)`, `Exists`, `TrueForAll`, `FindIndex`, `FindLastIndex`, `RemoveAll` and `ForEach`. All but `ForEach` work for objects too.
+`List<T>` gets `Sort(Comparison<T>)`, `Exists`, `TrueForAll`, `Find`, `FindIndex`, `FindLastIndex`, `RemoveAll` and `ForEach`. All but `ForEach` work for objects too, and `Find` lends the object that it finds.
 
 `Sort` is not stable in .NET, so the order of equal elements is visible. The library does the same steps as .NET 11: insertion sort for up to 16 elements, otherwise partitions around a median of three, and heap sort below a depth of 2 (log2 n + 1). Checked with a program on .NET: the same order and the same number of comparisons for 1,920 lists of up to 5,000 elements with random, equal, sorted and reversed keys, and for a comparison that chooses its answers to be as slow as possible.
 

@@ -7,8 +7,13 @@ sealed class Holder
 
     public Holder()
     {
-        Action f = () => Value++;
+        Action f = () => Step();
         f();
+    }
+
+    private void Step()
+    {
+        Value++;
     }
 }
 

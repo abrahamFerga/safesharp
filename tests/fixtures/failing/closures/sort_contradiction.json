@@ -1,0 +1,10 @@
+{
+  "id": "sort_contradiction",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentException",
+  "nativeFailure": "invalid argument",
+  "expectedOutput": "start\r\n",
+  "expectedReason": "the comparison is never satisfied, so a step would leave the part"
+}

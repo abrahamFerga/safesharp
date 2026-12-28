@@ -145,7 +145,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     {
         if (CheckTypeParameters(type.TypeParameters) && !Delegates.IsSupported(type))
         {
-            Unsupported($"this form of delegate '{type.Name}'; its parameters and its result must be possible for a method, and none can be a delegate", syntax.Identifier.GetLocation());
+            Unsupported(type.DelegateInvokeMethod!.Parameters.Where(p => !Delegates.IsDelegate(p.Type)).Select(RejectParameter).FirstOrDefault(r => r is not null)
+                ?? $"this form of delegate '{type.Name}'; its parameters and its result must be possible for a method, and none can be a delegate", syntax.Identifier.GetLocation());
         }
     }
 
@@ -426,6 +427,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return RejectMethodName(reference);
         }
 
+        if (operation is IBinaryOperation { LeftOperand: var left, RightOperand: var right } && (Delegates.IsDelegate(left.Type) || Delegates.IsDelegate(right.Type)))
+        {
+            return "comparison of delegates; one is never null, and two are only equal if they are the same method";
+        }
+
         if (Delegates.IsDelegate(operation.Type))
         {
             return RejectDelegate(operation);
@@ -686,7 +692,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             || value.Parent is IInvocationOperation call && Delegates.IsCall(call) && call.Instance == value;
         return !Delegates.IsSupported(value.Type) ? $"type '{type}'"
             : value is not (IDelegateCreationOperation { Target: IAnonymousFunctionOperation or IMethodReferenceOperation } or ILocalReferenceOperation or IParameterReferenceOperation) || !isPlace
-                ? $"a '{type}' here{Delegates.Places}"
+                ? $"{(value is IAssignmentOperation ? "assignment of a delegate" : $"a '{type}' here")}{Delegates.Places}"
             : null;
     }
 

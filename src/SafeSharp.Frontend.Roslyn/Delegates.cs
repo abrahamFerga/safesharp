@@ -49,7 +49,7 @@ internal static class Delegates
 }
 
 /// <summary>A variable of the surrounding code that a lambda uses.</summary>
-/// <param name="Variable">Null for <c>this</c>.</param>
+/// <param name="Variable">Null for <c>this</c>. Also a field of <c>this</c>, if the lambda uses only those.</param>
 /// <param name="Type">The type of the reference to it. The lambda gets one for each captured variable.</param>
 internal readonly record struct CapturedVariable(ISymbol? Variable, MirType Type);
 

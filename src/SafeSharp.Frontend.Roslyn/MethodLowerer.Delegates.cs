@@ -40,7 +40,8 @@ internal sealed partial class MethodLowerer
 
         foreach (var (variable, type) in shape.Captured.Where(c => c.Variable is not null))
         {
-            DeclareVariable(variable!, type, MirLocalKind.Parameter, isScoped: true);
+            string name = (variable as IFieldSymbol)?.AssociatedSymbol?.Name ?? variable!.Name;
+            _variables.Add(variable!, NewVariable(type, MirLocalKind.Parameter, name, isScoped: true));
         }
 
         foreach (var (variable, captured) in shape.Delegates)
@@ -125,7 +126,8 @@ internal sealed partial class MethodLowerer
         var delegates = ImmutableArray.CreateBuilder<(ISymbol, DelegateShape)>();
         var loans = ImmutableArray.CreateBuilder<Loan>();
         var others = ImmutableArray.CreateBuilder<Loan>();
-        foreach (var (variable, uses) in MethodEffects.CapturedBy(lambda))
+        bool isValid = true;
+        foreach (var (variable, uses) in _effects.CapturedBy(lambda))
         {
             if (variable is not null && Delegates.IsDelegate(uses[0].Type))
             {
@@ -137,12 +139,12 @@ internal sealed partial class MethodLowerer
 
             if (Capture(variable, uses, creation) is not { } place)
             {
-                continue; // Reported. The code of the lambda has no such variable and reports nothing more than its use.
+                isValid = false;
+                continue;
             }
 
             bool isExclusive = _effects.IsChangedBy(uses, _exclusiveLentLocals.Contains);
-            var owner = _locals[place.Root.Index].Type;
-            var type = MirType.Reference(TypeOf(place)!, isExclusive, isLent: owner.IsReference && owner.IsLent);
+            var type = MirType.Reference(TypeOf(place)!, isExclusive, isLent: IsLentObject(place));
             if (isExclusive)
             {
                 RequireWritable(place, uses[0]);
@@ -155,6 +157,12 @@ internal sealed partial class MethodLowerer
         var delegateType = (INamedTypeSymbol)_arguments.Apply(creation.Type!);
         bool isLent = Delegates.Lends(delegateType);
         ImmutableArray<Loan> all = [.. loans, .. others];
+        if (!isValid)
+        {
+            // Its code would report the same variable again.
+            return (NewShape(delegateType, method: null, [.. all.Select(l => l.Type)], _symbols.ToMirType(delegateType.DelegateInvokeMethod!.ReturnType)), all);
+        }
+
         var created = _symbols.Intern(new DelegateShape
         {
             Type = delegateType,
@@ -167,10 +175,15 @@ internal sealed partial class MethodLowerer
             Environment = [.. all.Select(l => l.Type)],
             StandsForItself = _standsForItself,
         });
+        _symbols.GetCode(created); // Also if nothing calls it, so that its errors are found.
         return (created, all);
     }
 
-    /// <summary>The place of a captured variable, or null after an error.</summary>
+    /// <summary>Whether the place is an object that this lambda got from a delegate that only lends it, or a part of one.</summary>
+    private bool IsLentToLambda(Place place) => _lambda is { Lambda: { } lambda } && Delegates.Lends(_lambda.Type)
+        && lambda.Symbol.Parameters.Any(p => p.RefKind == RefKind.None && _variables.TryGetValue(p, out var local) && local == place.Root);
+
+    /// <summary>The place of a captured variable or field, or null after an error.</summary>
     /// <param name="variable">Null for <c>this</c>.</param>
     private Place? Capture(ISymbol? variable, ImmutableArray<IOperation> uses, IOperation creation)
     {
@@ -182,6 +195,11 @@ internal sealed partial class MethodLowerer
             }
 
             return _this;
+        }
+
+        if (variable is IFieldSymbol)
+        {
+            return LowerPlace(uses[0]);
         }
 
         if (!_variables.TryGetValue(variable, out var local))

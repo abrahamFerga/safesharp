@@ -131,7 +131,7 @@ public class StandardLibraryTests
         ];
         foreach (var method in methods)
         {
-            symbols.GetMethod(method);
+            symbols.GetMethod(method, lendsExclusively: false, symbols.UnknownDelegatesOf(method));
         }
 
         var result = RoslynFrontend.Lower(compilation.GetEntryPoint(TestContext.Current.CancellationToken)!, symbols, sink);

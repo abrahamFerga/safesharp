@@ -31,9 +31,10 @@ internal sealed partial class MethodEffects
 
     /// <summary>
     /// The uses of each variable around a lambda in its code and in the lambdas in it, in the order of the first use. The key is null for
-    /// <c>this</c>. A constant is no variable.
+    /// <c>this</c>, which is always the first, as in every method. A lambda that only names fields of <c>this</c> uses each of them on its
+    /// own, as in Rust, so that <c>_items.RemoveAll(i =&gt; i.Age &lt; _limit)</c> is possible. A constant is no variable.
     /// </summary>
-    public static ImmutableArray<(ISymbol? Variable, ImmutableArray<IOperation> Uses)> CapturedBy(IAnonymousFunctionOperation lambda)
+    public ImmutableArray<(ISymbol? Variable, ImmutableArray<IOperation> Uses)> CapturedBy(IAnonymousFunctionOperation lambda)
     {
         var uses = new List<(ISymbol? Variable, IOperation Use)>();
         foreach (var operation in lambda.Body.Descendants())
@@ -54,7 +55,19 @@ internal sealed partial class MethodEffects
             }
         }
 
-        return [.. uses.GroupBy(u => u.Variable, u => u.Use, SymbolEqualityComparer.Default).Select(g => (g.Key, g.ToImmutableArray()))];
+        if (uses.All(u => u.Variable is not null || NamedField(u.Use) is not null))
+        {
+            uses = [.. uses.Select(u => u.Variable is null ? (NamedField(u.Use), u.Use.Parent!) : u)];
+        }
+
+        return [.. uses.GroupBy(u => u.Variable, u => u.Use, SymbolEqualityComparer.Default).OrderBy(g => g.Key is not null).Select(g => (g.Key, g.ToImmutableArray()))];
+
+        ISymbol? NamedField(IOperation self) => self.Parent switch
+        {
+            IFieldReferenceOperation { Field.IsConst: false } field => field.Field.OriginalDefinition,
+            IPropertyReferenceOperation { Property: { IsIndexer: false } property } => FieldOf(property),
+            _ => null,
+        };
 
         bool IsInside(ISymbol variable) => variable.DeclaringSyntaxReferences is [var declaration]
             && declaration.SyntaxTree == lambda.Syntax.SyntaxTree

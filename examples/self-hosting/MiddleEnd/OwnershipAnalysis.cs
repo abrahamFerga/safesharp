@@ -969,7 +969,7 @@ internal sealed class OwnershipAnalysis
             // The official compiler reports this for locals, but only warns about fields.
             Report(
                 Codes.UnassignedField,
-                $"the field '{name}' has not been assigned {(state.IsPartial ? "on every path" : "yet")}",
+                $"'{name}' has not been assigned {(state.IsPartial ? "on every path" : "yet")}",
                 at);
             return;
         }

@@ -146,6 +146,7 @@ internal sealed partial class MethodLowerer
     private Place LowerField(IOperation container, IFieldSymbol field) =>
         _fields is { } fields && container is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }
             ? new Place(fields[field])
+            : _lambda is not null && container is IInstanceReferenceOperation && _variables.TryGetValue(field, out var captured) ? Variable(captured)
             : LowerObject(container).Field(ProgramSymbols.GetField(field));
 
     private Place LowerElement(Place elements, IOperation operation, IOperation index)
@@ -336,6 +337,7 @@ internal sealed partial class MethodLowerer
         string reason = (root.Name, _sharedResults.GetValueOrDefault(place.Root)) switch
         {
             ({ } name, _) when contract is not null => $"'{name}' is a shared reference, and {contract} can change its object; if it does not, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts, otherwise use 'ref' instead of 'in' or 'ref readonly'",
+            ({ } name, _) when root.Type.IsLent && IsLentToLambda(place) => $"'{name}' is a parameter of a '{_lambda!.Type.Name}', which only looks at its objects",
             ({ } name, _) => $"'{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
             (_, { } call) when !root.Type.IsLent && change == "moved from" => $"'{call.Syntax}' returns a shared reference; use the value in place, or through a 'ref readonly' variable",
             (_, { } call) when !root.Type.IsLent => $"'{call.Syntax}' returns a shared reference; use 'ref' instead of 'ref readonly'"

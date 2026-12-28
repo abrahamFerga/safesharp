@@ -298,7 +298,8 @@ internal sealed partial class MethodLowerer
         MirRvalue read;
         if (IsLentObject(place))
         {
-            string borrowed = operation is ILocalReferenceOperation { Local: var borrower } && _effects.BorrowsFromArray(borrower)
+            string borrowed = IsLentToLambda(place) ? $"it is a parameter of a '{_lambda!.Type.Name}', which only looks at its objects"
+                : operation is ILocalReferenceOperation { Local: var borrower } && _effects.BorrowsFromArray(borrower)
                 ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
                 : operation is IInstanceReferenceOperation ? "a method only borrows its object, which stays with its owner; use it here"
                 : _effects.CollectionOf(operation) is not { } collection ? $"its object is only lent to this method; use it here, or {(operation is IPropertyReferenceOperation or IInvocationOperation ? "put it into a variable and pass that" : "pass it")} on with 'in'"
@@ -322,7 +323,7 @@ internal sealed partial class MethodLowerer
             return Read(NewTemporary(type), type);
         }
 
-        if (isStruct && place.IsReferent && operation.Parent is IReturnOperation)
+        if (isStruct && place.IsReferent && _lambda is null && operation.Parent is IReturnOperation)
         {
             // The analysis would find it as well, but it cannot say what to do. C# allows a reference to neither a part of a struct's
             // 'this' nor a property.
@@ -340,6 +341,17 @@ internal sealed partial class MethodLowerer
             Report(
                 DiagnosticCodes.MoveOutOfBorrow,
                 $"'{operation.Syntax}' cannot be given away, because C# would copy the object in the struct; {advice}",
+                operation);
+            EndTemporaries(mark);
+            return Read(NewTemporary(type), type);
+        }
+
+        if (IsMoved(type) && !(type.IsOwner && type.IsNullable) && _lambda is not null && place.IsReferent
+            && place.Path.Length == 1 && _lambda.Captured.Any(c => c.Variable is { } captured && _variables[captured] == place.Root))
+        {
+            Report(
+                DiagnosticCodes.MoveOutOfBorrow,
+                $"'{operation.Syntax}' cannot be given away in a lambda, because the lambda can be called again; pass it on with 'in' or 'ref', or declare it with a type that can be null{reason}",
                 operation);
             EndTemporaries(mark);
             return Read(NewTemporary(type), type);
