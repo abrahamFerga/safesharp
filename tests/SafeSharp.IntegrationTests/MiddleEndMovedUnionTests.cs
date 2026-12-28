@@ -50,6 +50,18 @@ public sealed class MiddleEndMovedUnionTests(Port port) : IClassFixture<Port>
             }
         }
 
+        // Damage rarely gives this error, so draw until one program has it. If none has, the test fails below.
+        bool Takes(MirProgram program) => MirVerifier.CheckLowered(program).Any(e => e.Contains("takes _", StringComparison.Ordinal));
+        bool isFound = lowered.Exists(p => Takes(p.Item2));
+        for (int i = 0; i < 20 * Count && !isFound; i++)
+        {
+            if (Damage(MirFile.Write(new MovedUnionPrograms(random, hasWrongTags: false).WithSource()), random) is { } damaged && Takes(damaged))
+            {
+                lowered.Add(($"extra program {i}", damaged));
+                isFound = true;
+            }
+        }
+
         string all = _both.CompareErrors(VerifyLowered, lowered) + _both.CompareErrors(VerifyElaborated, elaborated);
         Assert.All(["takes _", "copies _", "which is not live", "returns without ending"], part => Assert.Contains(part, all, StringComparison.Ordinal));
     }
