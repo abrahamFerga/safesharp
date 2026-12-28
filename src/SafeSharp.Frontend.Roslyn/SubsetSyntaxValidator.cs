@@ -37,6 +37,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.GenericName,
         SyntaxKind.TypeArgumentList,
         SyntaxKind.MethodDeclaration,
+        SyntaxKind.LocalFunctionStatement,
         SyntaxKind.ConstructorDeclaration,
         SyntaxKind.OperatorDeclaration,
         SyntaxKind.FieldDeclaration,
@@ -306,6 +307,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private static readonly FrozenSet<SyntaxKind> MethodModifiers = With(SyntaxKind.StaticKeyword, SyntaxKind.ReadOnlyKeyword);
 
+    private static readonly FrozenSet<SyntaxKind> LocalFunctionModifiers = new[] { SyntaxKind.StaticKeyword }.ToFrozenSet();
+
     private static readonly FrozenSet<SyntaxKind> PropertyModifiers = With(SyntaxKind.ReadOnlyKeyword);
 
     private static readonly FrozenSet<SyntaxKind> LocalModifiers = new[] { SyntaxKind.ConstKeyword }.ToFrozenSet();
@@ -420,6 +423,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             InterfaceDeclarationSyntax type => VisitType("interface", type, null, Accessibility),
             AttributeListSyntax attributes => VisitAttributes(attributes),
             MethodDeclarationSyntax method => VisitMethod(method),
+            LocalFunctionStatementSyntax function => CheckModifiers("local function", function.Modifiers, LocalFunctionModifiers),
             ConstructorDeclarationSyntax constructor => VisitConstructor(constructor),
             OperatorDeclarationSyntax @operator => VisitOperator(@operator),
             FieldDeclarationSyntax field => CheckModifiers("field", field.Modifiers, FieldModifiers),
@@ -823,14 +827,13 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitInvocation(InvocationExpressionSyntax invocation)
     {
-        if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary } target)
+        if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction } target)
         {
             Unsupported(model.GetSymbolInfo(invocation).Symbol switch
             {
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method when DiagnosticSink.IsOfLinq(method) => $"the LINQ method '{method.Name}'; write a loop",
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension, Name: "GetValueOrDefault", ContainingType.DeclaringSyntaxReferences.IsEmpty: true } => "the extension method 'GetValueOrDefault'; use 'TryGetValue'",
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method => $"the extension method '{method.Name}'",
-                IMethodSymbol { MethodKind: MethodKind.LocalFunction } method => $"the local function '{method.Name}'; write a method",
                 IMethodSymbol { MethodKind: MethodKind.DelegateInvoke } => "a call of a delegate",
                 null when invocation.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" } => "'nameof'; write the name as a string",
                 _ => "invocation of anything other than an ordinary method",

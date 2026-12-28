@@ -92,7 +92,7 @@ internal sealed class ProgramSymbols
                 ToMirType(type);
             }
 
-            foreach (var body in bodies.Where(b => !MethodEffects.IsDeclaration(b.Symbol) && b.Symbol is { IsGenericMethod: false, ContainingType.IsGenericType: false }))
+            foreach (var body in bodies.Where(b => !MethodEffects.IsDeclaration(b.Symbol) && !SubsetTypes.IsGeneric(b.Symbol)))
             {
                 GetMethod(body.Symbol);
             }
@@ -191,11 +191,11 @@ internal sealed class ProgramSymbols
             return id;
         }
 
-        bool isGeneric = method.IsGenericMethod || method.ContainingType.IsGenericType;
+        bool isGeneric = SubsetTypes.IsGeneric(method);
         if (isGeneric)
         {
             // The number of calls in generic code that is only checked is finite.
-            CheckLimits(method.ContainingType.TypeArguments.AddRange(method.TypeArguments), isCounted: _native is null);
+            CheckLimits(SubsetTypes.TypeArgumentsAround(method).AddRange(method.TypeArguments), isCounted: _native is null);
         }
 
         id = new MethodId(_methods.Count);
@@ -263,7 +263,7 @@ internal sealed class ProgramSymbols
     public void AddCheckedMethods()
     {
         _native = (_methods.Count, _classes.Count);
-        foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => (m.IsGenericMethod || m.ContainingType.IsGenericType) && !MethodEffects.IsDeclaration(m)).OrderBy(m => m.Locations[0].SourceSpan.Start))
+        foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => SubsetTypes.IsGeneric(m) && !MethodEffects.IsDeclaration(m)).OrderBy(m => m.Locations[0].SourceSpan.Start))
         {
             var method = WithItself(definition);
             GetMethod(method);
@@ -289,7 +289,7 @@ internal sealed class ProgramSymbols
     {
         var type = definition.ContainingType;
         var container = type.IsGenericType ? Construct(type, Arguments(type.TypeParameters)) : type;
-        var method = MemberOf(container, definition);
+        var method = definition.MethodKind == MethodKind.LocalFunction ? definition : MemberOf(container, definition);
         return method.IsGenericMethod ? Construct(method, Arguments(method.TypeParameters)) : method;
 
         IEnumerable<ITypeSymbol> Arguments(ImmutableArray<ITypeParameterSymbol> parameters) =>
@@ -554,7 +554,15 @@ internal sealed class TypeArguments
     private readonly Dictionary<ITypeSymbol, ITypeSymbol> _arguments = new(SymbolEqualityComparer.Default);
 
     public TypeArguments(Compilation compilation, IMethodSymbol method)
-        : this(compilation, method.ContainingType) => Add(method.OriginalDefinition.TypeParameters, method.TypeArguments);
+    {
+        _compilation = compilation;
+        if (method.MethodKind != MethodKind.LocalFunction)
+        {
+            Add(method.ContainingType.OriginalDefinition.TypeParameters, method.ContainingType.TypeArguments);
+        }
+
+        Add(method.OriginalDefinition.TypeParameters, method.TypeArguments);
+    }
 
     public TypeArguments(Compilation compilation, INamedTypeSymbol type)
     {
@@ -588,12 +596,12 @@ internal sealed class TypeArguments
 
     public IMethodSymbol Apply(IMethodSymbol method)
     {
-        if (method is { IsGenericMethod: false, ContainingType.IsGenericType: false })
+        if (!SubsetTypes.IsGeneric(method))
         {
             return method;
         }
 
-        var member = ProgramSymbols.MemberOf((INamedTypeSymbol)Apply(method.ContainingType), method);
+        var member = method.MethodKind == MethodKind.LocalFunction ? method.OriginalDefinition : ProgramSymbols.MemberOf((INamedTypeSymbol)Apply(method.ContainingType), method);
         return method.IsGenericMethod ? ProgramSymbols.Construct(member, method.TypeArguments.Select(Apply)) : member;
     }
 

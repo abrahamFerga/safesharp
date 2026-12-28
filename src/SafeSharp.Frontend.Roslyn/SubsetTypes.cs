@@ -521,5 +521,20 @@ internal static class SubsetTypes
         && method.Name is not (WellKnownMemberNames.TrueOperatorName or WellKnownMemberNames.FalseOperatorName
             or WellKnownMemberNames.IncrementOperatorName or WellKnownMemberNames.DecrementOperatorName);
 
+    /// <summary>
+    /// Whether a method has an object or struct as <c>this</c>. The official compiler calls a local function without <c>static</c> an
+    /// instance method, but none of the subset uses anything of the method around it, see ADR-0047.
+    /// </summary>
+    public static bool HasThis(IMethodSymbol method) => method is { IsStatic: false, MethodKind: not MethodKind.LocalFunction };
+
+    /// <summary>
+    /// The type arguments of the type of a method that its code can use. A local function uses none, see ADR-0047.
+    /// </summary>
+    public static ImmutableArray<ITypeSymbol> TypeArgumentsAround(IMethodSymbol method) =>
+        method.MethodKind == MethodKind.LocalFunction ? [] : method.ContainingType.TypeArguments;
+
+    /// <summary>Whether a method, or the type that it belongs to, has type arguments.</summary>
+    public static bool IsGeneric(IMethodSymbol method) => method.IsGenericMethod || !TypeArgumentsAround(method).IsEmpty;
+
     public static bool IsDeclaredHere(ISymbol symbol) => symbol.OriginalDefinition.DeclaringSyntaxReferences.Length == 1;
 }

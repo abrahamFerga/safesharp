@@ -27,6 +27,7 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
                     else if (ReadBody(method) is { } body)
                     {
                         bodies.Add(new MethodBody(method, body, isConstructor ? initializers : []));
+                        AddLocalFunctions(body);
                     }
                 }
                 else if (isConstructor && type.TypeKind == TypeKind.Class && (!initializers.IsEmpty || NeedsValues(type)))
@@ -37,6 +38,9 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
         }
 
         return bodies.ToImmutable();
+
+        // Also those inside others.
+        void AddLocalFunctions(IOperation code) => bodies.AddRange(code.Descendants().OfType<ILocalFunctionOperation>().Select(f => new MethodBody(f.Symbol, f.Body, [])));
     }
 
     /// <summary>Whether a field would start as null or as an empty union and must not, which the analysis of the constructor reports.</summary>

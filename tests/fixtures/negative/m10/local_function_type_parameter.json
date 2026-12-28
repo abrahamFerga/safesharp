@@ -1,0 +1,10 @@
+{
+  "id": "local_function_type_parameter",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "the type parameter 'T' in the local function 'Inner', which belongs to the code around it; declare a type parameter for the function itself",
+  "expectedReason": "a local function uses nothing of the code around it"
+}

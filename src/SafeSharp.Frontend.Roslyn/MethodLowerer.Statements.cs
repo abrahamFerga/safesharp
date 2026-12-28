@@ -15,7 +15,7 @@ internal sealed partial class MethodLowerer
                 InScope(() => LowerStatements(block.Operations));
                 break;
 
-            case IEmptyOperation:
+            case IEmptyOperation or ILocalFunctionOperation:
                 break;
 
             case IUsingDeclarationOperation @using:

@@ -1,0 +1,9 @@
+{
+  "id": "local_functions",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "120 True True 12 s 4\r\n2 b\r\n10\r\n2\r\n20\r\n1\r\n2\r\n101\r\n8\r\n",
+  "expectedReason": "local functions are methods: recursion in both directions, nested, generic, by reference, in loops and in generic types"
+}

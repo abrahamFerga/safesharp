@@ -331,7 +331,7 @@ internal sealed partial class MethodEffects
 
     /// <summary>Whether the method lends or gives an object, which are the only methods that can lend.</summary>
     private bool CanLend =>
-        _method is { MethodKind: MethodKind.Ordinary or MethodKind.PropertyGet, RefKind: RefKind.None } && IsOwner(_method.ReturnType);
+        _method is { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction or MethodKind.PropertyGet, RefKind: RefKind.None } && IsOwner(_method.ReturnType);
 
     private IOperation[] ReturnedValues() => [.. _operations.OfType<IReturnOperation>().Select(r => r.ReturnedValue).OfType<IOperation>()];
 

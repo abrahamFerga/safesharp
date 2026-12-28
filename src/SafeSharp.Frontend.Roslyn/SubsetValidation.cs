@@ -40,6 +40,16 @@ internal sealed record SubsetValidation(ImmutableArray<INamedTypeSymbol> Types, 
                 continue;
             }
 
+            if (method.MethodKind == MethodKind.LocalFunction && LocalFunctions.FindCaptured(method, body!).ToArray() is { Length: > 0 } captured)
+            {
+                foreach (var (what, location) in captured)
+                {
+                    sink.Unsupported($"{what} in the local function '{method.Name}', which belongs to the code around it; {(what.StartsWith("the type", StringComparison.Ordinal) ? "declare a type parameter for the function itself" : "pass it as an argument")}", location);
+                }
+
+                continue;
+            }
+
             foreach (var code in initializers.Select(i => i.Value).Append(body).OfType<IOperation>())
             {
                 operations.Validate(code);

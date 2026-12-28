@@ -81,7 +81,7 @@ internal sealed partial class MethodEffects
     /// <summary>The method of the program that takes a value as an argument, or null. Only its author can let it borrow instead.</summary>
     /// <remarks>Not if the value is converted for it, such as to a union, because C# has no reference to a converted value.</remarks>
     private static IMethodSymbol? TakerOf(IOperation value) =>
-        value is not IConversionOperation && value.Parent is IArgumentOperation { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation { TargetMethod: { MethodKind: MethodKind.Ordinary } method } }
+        value is not IConversionOperation && value.Parent is IArgumentOperation { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation { TargetMethod: { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction } method } }
             && SubsetTypes.IsDeclaredHere(method)
                 ? method
                 : null;
@@ -160,7 +160,7 @@ internal sealed partial class MethodEffects
             method._changesStruct = LacksPure(method._method);
         }
 
-        MethodEffects[] ofStructs = [.. methods.Where(m => m._method is { IsStatic: false, IsReadOnly: false, ContainingType.IsValueType: true })];
+        MethodEffects[] ofStructs = [.. methods.Where(m => SubsetTypes.HasThis(m._method) && m._method is { IsReadOnly: false, ContainingType.IsValueType: true })];
         bool isChanged;
         do
         {

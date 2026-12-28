@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 6,
-  "diagnosticConstruct": "C# syntax 'LocalFunctionStatement'",
-  "expectedReason": "closures"
+  "diagnosticConstruct": "the variable 'x' in the local function 'F', which belongs to the code around it; pass it as an argument",
+  "expectedReason": "captured variables"
 }

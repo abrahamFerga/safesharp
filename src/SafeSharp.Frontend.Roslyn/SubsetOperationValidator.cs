@@ -174,7 +174,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             || (method.IsAbstract && !isDeclaration)
             || (method.IsOverride && !StandardLibrary.IsTextOf(method))
             || (method.MethodKind == MethodKind.Constructor && method.IsStatic)
-            || (method.RefKind != RefKind.None && method.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet)))
+            || (method.RefKind != RefKind.None && method.MethodKind is not (MethodKind.Ordinary or MethodKind.LocalFunction or MethodKind.PropertyGet)))
         {
             Unsupported($"this form of method '{method.Name}'", location);
         }
@@ -393,6 +393,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>The children to validate. Skips conversions that only exist in the operation tree.</summary>
     private static IEnumerable<IOperation> Children(IOperation operation) => operation switch
     {
+        ILocalFunctionOperation => [], // Has code of its own.
         IForEachLoopOperation loop => [LoopSource.Of(loop).Collection, loop.Body],
         _ when TextOperands.Find(operation) is { } operands => operands.Where(o => !NullTest.IsNull(o)),
         IInterpolationOperation { Expression: var value } when NullTest.IsNull(value) => [],
@@ -423,7 +424,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             case ISwitchOperation { Value.Type: var tested } when SubsetTypes.IsOwner(tested):
                 return $"'switch' on an object of type '{ProgramSymbols.NameOf(tested!)}'; use 'if' to compare it with null";
 
-            case IBlockOperation or IEmptyOperation:
+            case IBlockOperation or IEmptyOperation or ILocalFunctionOperation:
             case IExpressionStatementOperation
             {
                 Operation: IInvocationOperation or ISimpleAssignmentOperation or ICompoundAssignmentOperation
@@ -887,7 +888,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         var method = invocation.TargetMethod;
         bool isOfInterface = SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol;
         bool supported = (invocation is { IsVirtual: false } || isOfInterface || PlatformMethods.Find(method) == PlatformMethod.ToText || StandardLibrary.FindMethod(method) is { IsOverride: true }) && invocation.ConstrainedToType is null
-            && method.MethodKind == MethodKind.Ordinary
+            && method.MethodKind is MethodKind.Ordinary or MethodKind.LocalFunction
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || isOfInterface || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && invocation.Arguments.Length == method.Parameters.Length;

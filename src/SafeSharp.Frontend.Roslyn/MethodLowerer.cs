@@ -89,7 +89,7 @@ internal sealed partial class MethodLowerer
         {
             _fields = new(SymbolEqualityComparer.Default);
         }
-        else if (!method.IsStatic)
+        else if (SubsetTypes.HasThis(method))
         {
             // C# does not let a struct return a reference to itself, so its methods only borrow it for the call. It can return an object in
             // itself, which a method then lends.
@@ -240,8 +240,12 @@ internal sealed partial class MethodLowerer
 
         string arguments = _method.IsGenericMethod ? $"<{string.Join(",", _method.TypeArguments.Select(a => a.ToDisplayString()))}>" : "";
         string lending = !_symbols.HasBothWaysOfLending(_method) ? "" : _lendsExclusively ? " lending exclusively" : " lending shared";
-        return $"{(_receiver is null ? "" : $"{ProgramSymbols.NameOf(_receiver)} as ")}{ProgramSymbols.NameOf(_method.ContainingType)}.{_method.Name}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}";
+        return $"{(_receiver is null ? "" : $"{ProgramSymbols.NameOf(_receiver)} as ")}{ProgramSymbols.NameOf(_method.ContainingType)}.{NameOf(_method)}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}";
     }
+
+    /// <summary>With the names of the methods around a local function.</summary>
+    private static string NameOf(ISymbol method) =>
+        method is IMethodSymbol { MethodKind: MethodKind.LocalFunction, ContainingSymbol: IMethodSymbol container } ? $"{NameOf(container)}.{method.Name}" : method.Name;
 
     private static InvalidOperationException Unexpected(string what) =>
         new($"Lowering reached {what}, which validation should have rejected.");

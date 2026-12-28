@@ -17,8 +17,8 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>Also those of the initializers that a constructor runs first.</summary>
     private readonly IOperation[] _operations =
     [
-        .. body.Initializers.SelectMany(i => i.Value.DescendantsAndSelf()),
-        .. body.Body is { } block ? block.DescendantsAndSelf() : [],
+        .. body.Initializers.SelectMany(i => MethodBody.OperationsIn(i.Value)),
+        .. body.Body is { } block ? MethodBody.OperationsIn(block) : [],
     ];
 
 
@@ -126,7 +126,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     private MethodEffects? Find(IMethodSymbol callee) => _program.Find(callee, this);
 
     private bool StandsForOwner(ITypeParameterSymbol parameter) =>
-        owners[parameter.Ordinal + (parameter.TypeParameterKind == TypeParameterKind.Method ? _method.ContainingType.TypeParameters.Length : 0)] == '1';
+        owners[parameter.Ordinal + (parameter.TypeParameterKind == TypeParameterKind.Method ? SubsetTypes.TypeArgumentsAround(_method).Length : 0)] == '1';
 
     private bool IsCopy(ITypeSymbol? type) => type is ITypeParameterSymbol parameter ? !StandsForOwner(parameter) : SubsetTypes.IsCopy(type);
 
