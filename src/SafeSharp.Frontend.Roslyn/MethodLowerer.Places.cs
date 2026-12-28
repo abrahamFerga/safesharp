@@ -166,10 +166,14 @@ internal sealed partial class MethodLowerer
             return elements.Element(ToLocal(LowerValue(index), MirType.Int32));
         }
 
+        // C# reads the length of an array first, which fails for null. For a string or a collection it is a call after the number.
         Guard(elements, operation, isItself: true, fromEnd);
+        var early = TypeOf(elements)!.IsText ? null : LengthOf();
         var number = LowerValue(fromEnd);
-        var length = Evaluate(MirType.Int32, new MirRvalue.LengthOf(elements), SpanOf(operation));
+        var length = early ?? LengthOf();
         return elements.Element(ToLocal(Evaluate(MirType.Int32, new MirRvalue.Binary(MirBinaryOperator.Subtract, length, number)), MirType.Int32));
+
+        MirOperand LengthOf() => Evaluate(MirType.Int32, new MirRvalue.LengthOf(elements), SpanOf(operation));
     }
 
     /// <summary>

@@ -625,8 +625,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return RejectTested(@is.Value.Type) ?? RejectVariable(@is.Pattern);
 
             case IIsTypeOperation { ValueOperand.Type: var tested, IsNegated: false }:
-                return SubsetTypes.IsUnion(tested) || (SubsetTypes.IsOwner(tested) && tested is not ITypeParameterSymbol && SymbolEqualityComparer.Default.Equals(tested, ((IIsTypeOperation)operation).TypeOperand)) ? null
-                    : "'is' with a type for anything but a union, or an object of exactly this type";
+                return SubsetTypes.IsUnion(tested) || ((SubsetTypes.IsString(tested) || (SubsetTypes.IsOwner(tested) && tested is not ITypeParameterSymbol)) && SymbolEqualityComparer.Default.Equals(tested, ((IIsTypeOperation)operation).TypeOperand)) ? null
+                    : "'is' with a type for anything but a union, or a string or an object of exactly this type";
 
             case IBinaryOperation binary:
                 return RejectBinary(binary);
@@ -702,6 +702,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private static string? RejectPattern(IPatternOperation pattern) => pattern switch
     {
         IDiscardPatternOperation or INegatedPatternOperation or IBinaryPatternOperation => null,
+        IConstantPatternOperation or IRelationalPatternOperation when SubsetTypes.IsFloating(pattern.InputType) => "a pattern for a floating-point number; use 'when' or 'if'",
         IConstantPatternOperation { Value.ConstantValue.HasValue: true } or IRelationalPatternOperation { Value.ConstantValue.HasValue: true } =>
             SubsetTypes.IsUnion(WholeOf(pattern).InputType) ? "a constant as a pattern for a union; use a case type"
             : SymbolEqualityComparer.Default.Equals(pattern.InputType, pattern.NarrowedType) ? null
@@ -711,7 +712,8 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         IDeclarationPatternOperation { MatchedType: { } type, MatchesNull: false, DeclaredSymbol: null or ILocalSymbol } => RejectCase(pattern, type),
         IRecursivePatternOperation { DeconstructSymbol: not null } or IRecursivePatternOperation { DeconstructionSubpatterns.IsEmpty: false } => "a pattern with positions; use the names of the fields or properties",
         IRecursivePatternOperation { MatchedType: { } type, DeclaredSymbol: null or ILocalSymbol } => RejectCase(pattern, type),
-        IListPatternOperation { DeclaredSymbol: null } when SubsetTypes.IsArray(pattern.InputType) || SubsetTypes.IsString(pattern.InputType) => null,
+        IListPatternOperation { DeclaredSymbol: null } list when SubsetTypes.IsArray(pattern.InputType) || SubsetTypes.IsString(pattern.InputType) =>
+            list.Patterns.Where(p => p is not ISlicePatternOperation).Select(p => RejectTestedPart(p.InputType)).FirstOrDefault(r => r is not null),
         IListPatternOperation => "a list pattern for anything but an array or a string, or with a variable",
         ISlicePatternOperation { Pattern: null } => null,
         ISlicePatternOperation => "a pattern after '..'",
@@ -727,22 +729,24 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
     private string? RejectPart(IPropertySubpatternOperation part) => part.Member switch
     {
-        _ when SubsetTypes.IsFloating(part.Pattern.InputType) => "a pattern for a floating-point number; use 'when' or 'if'",
-        IFieldReferenceOperation => RejectTested(part.Pattern.InputType),
+        IFieldReferenceOperation => RejectTestedPart(part.Pattern.InputType),
         IPropertyReferenceOperation { Property: { RefKind: RefKind.None, IsStatic: false } property } =>
             !PatternForms.OnlyCalculates(property, compilation) ? $"the property '{property.Name}' in a pattern, because its code does more than calculate a value; use 'when' or 'if'"
-            : SubsetTypes.IsDeclaredHere(property) && SubsetTypes.BackingField(property) is null && (!SubsetTypes.IsCopy(property.Type) || SubsetTypes.IsString(property.Type))
+            : SubsetTypes.IsDeclaredHere(property) && SubsetTypes.BackingField(property) is null && (!SubsetTypes.IsCopy(property.Type) || SubsetTypes.HasText(property.Type))
                 ? $"the property '{property.Name}' of type '{property.Type.ToDisplayString()}' with a body in a pattern; use 'when' or 'if'"
-            : RejectTested(part.Pattern.InputType),
+            : RejectTestedPart(part.Pattern.InputType),
         _ => "this form of pattern",
     };
+
+    /// <summary>A part can also be a floating-point number, for a variable.</summary>
+    private static string? RejectTestedPart(ITypeSymbol? type) => SubsetTypes.IsFloating(type) ? null : RejectTested(type);
 
     /// <summary>Its input is the tested value. That of a part can be narrowed, for example from a union to a case type behind <c>and</c>.</summary>
     private static IPatternOperation WholeOf(IPatternOperation pattern)
     {
-        while (pattern.Parent is IPatternOperation whole)
+        while (pattern.Parent is IPatternOperation and not IListPatternOperation)
         {
-            pattern = whole;
+            pattern = (IPatternOperation)pattern.Parent;
         }
 
         return pattern;
@@ -1013,7 +1017,10 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             && binary.OperatorKind is not (BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr);
         bool supported = binary is { IsChecked: false, IsLifted: false, IsCompareText: false }
             && (strings || calls || (binary.OperatorMethod is null && AreOperands(binary.OperatorKind, binary.LeftOperand.Type, binary.RightOperand.Type, isCompound: false)));
-        return supported ? null : $"binary operator '{binary.OperatorKind}' in this form{UseOfEnum(binary.OperatorKind, binary.LeftOperand.Type, binary.RightOperand.Type)}";
+        return supported ? null
+            : new[] { binary.LeftOperand, binary.RightOperand }.Select(o => o is IConversionOperation { Operand: var converted } ? converted : o).OfType<IConditionalAccessOperation>().FirstOrDefault() is { } access
+                ? $"'{access.Syntax}' in '{binary.OperatorKind}', because it can be null; say what it is then, as in '({access.Syntax} ?? 0)'"
+            : $"binary operator '{binary.OperatorKind}' in this form{UseOfEnum(binary.OperatorKind, binary.LeftOperand.Type, binary.RightOperand.Type)}";
     }
 
     /// <summary>What to do instead of adding to an enum or subtracting from it. Empty for anything else.</summary>

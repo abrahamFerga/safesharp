@@ -36,27 +36,71 @@ internal static class ConstantFields
     public static (IOperation Part, string Reason)? FindEffect(IFieldSymbol field, Compilation compilation) =>
         FindEffect(ValueOf(field, compilation), field, compilation, new(SymbolEqualityComparer.Default));
 
-    /// <summary>How many operations a value has, counting those of the fields that it uses, up to a little more than <see cref="MaxSize"/>.</summary>
+    /// <summary>
+    /// How many operations a value has, counting those of the fields and constructors that it uses, up to a little more than
+    /// <see cref="MaxSize"/>.
+    /// </summary>
     /// <param name="known">The sizes that were found before.</param>
-    public static int SizeOf(IFieldSymbol field, Compilation compilation, Dictionary<ISymbol, int> known)
+    public static int SizeOf(IFieldSymbol field, Compilation compilation, Dictionary<ISymbol, int> known) => SizeOf(field, [ValueOf(field, compilation)], compilation, known);
+
+    private static int SizeOf(ISymbol member, IEnumerable<IOperation> codes, Compilation compilation, Dictionary<ISymbol, int> known)
     {
-        if (known.TryGetValue(field, out int size))
+        if (known.TryGetValue(member, out int size))
         {
             return size;
         }
 
-        known.Add(field, 0); // For a circle, which is an error.
+        known.Add(member, 0); // For a circle, which is an error.
         long sum = 0;
-        foreach (var operation in ValueOf(field, compilation).DescendantsAndSelf())
+        foreach (var operation in codes.SelectMany(c => c.DescendantsAndSelf()))
         {
-            sum += operation is IFieldReferenceOperation { Instance: null, Field: { IsConst: false } used } && SubsetTypes.IsDeclaredHere(used) && Reject(used) is null ? SizeOf(used, compilation, known) + 1 : 1;
+            sum += 1 + operation switch
+            {
+                IFieldReferenceOperation { Instance: null, Field: { IsConst: false } used } when Reject(used) is null => SizeOf(used, compilation, known),
+                IObjectCreationOperation { Type.IsValueType: true, Constructor: { } constructor } => SizeOf(constructor, CodeOf(constructor, compilation) ?? [], compilation, known),
+                IInvocationOperation { TargetMethod: { MethodKind: MethodKind.Constructor } constructor } => SizeOf(constructor, CodeOf(constructor, compilation) ?? [], compilation, known),
+                _ => 0,
+            };
         }
 
-        return known[field] = (int)Math.Min(sum, MaxSize + 1);
+        return known[member] = (int)Math.Min(sum, MaxSize + 1);
+    }
+
+    /// <summary>
+    /// Everything that a constructor of a struct runs: the values in the declarations of its fields and properties, the call of another
+    /// constructor and its own statements. Null if it is not in the source.
+    /// </summary>
+    private static IOperation[]? CodeOf(IMethodSymbol constructor, Compilation compilation)
+    {
+        constructor = constructor.OriginalDefinition;
+        if (constructor.IsImplicitlyDeclared)
+        {
+            return []; // Every field is zero: a struct with values in its declaration must declare a constructor.
+        }
+
+        if (!SubsetTypes.IsDeclaredHere(constructor))
+        {
+            return null;
+        }
+
+        var codes = SubsetTypes.InstanceFields(constructor.ContainingType)
+            .Select(f => SubsetTypes.InitializerOf(f.AssociatedSymbol ?? f))
+            .OfType<EqualsValueClauseSyntax>()
+            .Select(s => compilation.GetSemanticModel(s.SyntaxTree).GetOperation(s))
+            .ToList();
+        var syntax = constructor.DeclaringSyntaxReferences[0].GetSyntax();
+        if (syntax is not TypeDeclarationSyntax)
+        {
+            codes.Add(compilation.GetSemanticModel(syntax.SyntaxTree).GetOperation(syntax));
+        }
+
+        return codes.Contains(null) ? null : [.. codes.OfType<IOperation>()];
     }
 
     /// <param name="constructors">Those that were looked at, and whether that is still going on.</param>
-    private static (IOperation, string)? FindEffect(IOperation code, IFieldSymbol user, Compilation compilation, Dictionary<ISymbol, bool> constructors)
+    /// <param name="isInConstructor">Whether the code belongs to a constructor. That can run for other values as well, so it reads no static field at all.</param>
+    private static (IOperation, string)? FindEffect(
+        IOperation code, IFieldSymbol user, Compilation compilation, Dictionary<ISymbol, bool> constructors, bool isInConstructor = false)
     {
         if (code.ConstantValue.HasValue)
         {
@@ -66,6 +110,11 @@ internal static class ConstantFields
         switch (code)
         {
             case IFieldReferenceOperation { Instance: null, Field: var used } when !PlatformMethods.IsEmptyText(used):
+                if (isInConstructor)
+                {
+                    return (code, $"'{code.Syntax}' in a constructor or a field that '{user.Name}' uses, because .NET could still have 0 there; pass it as an argument");
+                }
+
                 if (Reject(used) is not null)
                 {
                     return null; // Reported there.
@@ -81,54 +130,82 @@ internal static class ConstantFields
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.Divide or BinaryOperatorKind.Remainder, Type: var type } when !SubsetTypes.IsFloating(type):
                 return (code, $"a division in the value of '{user.Name}', because it can fail; calculate it in a constant");
 
-            case IBinaryOperation { OperatorMethod: null or { ContainingType.SpecialType: SpecialType.System_String } } binary when !SubsetTypes.IsString(binary.Type):
-            case IUnaryOperation { OperatorMethod: null }:
-            case IConversionOperation { OperatorMethod: null }:
+            case IBinaryOperation { IsChecked: false, OperatorMethod: null or { ContainingType.SpecialType: SpecialType.System_String } } binary when !SubsetTypes.IsString(binary.Type):
+            case IUnaryOperation { IsChecked: false, OperatorMethod: null }:
+            case IConversionOperation { IsChecked: false, OperatorMethod: null }:
             case IConditionalOperation or IDefaultValueOperation or IParenthesizedOperation or ILiteralOperation:
             case IFieldReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IArgumentOperation:
-            case IObjectOrCollectionInitializerOperation or ISimpleAssignmentOperation:
-            case IPropertyReferenceOperation { Property: var property } when SubsetTypes.BackingField(property.OriginalDefinition) is not null:
-            case IBlockOperation or IExpressionStatementOperation:
+            case IObjectOrCollectionInitializerOperation or ISimpleAssignmentOperation or ISymbolInitializerOperation:
+            case IPropertyReferenceOperation { Instance: not null, Property: var property } when SubsetTypes.IsDeclaredHere(property) && SubsetTypes.BackingField(property.OriginalDefinition) is not null:
+            case IConstructorBodyOperation or IBlockOperation or IExpressionStatementOperation:
             case IReturnOperation { ReturnedValue: null }:
                 break;
 
             case IObjectCreationOperation { Type.IsValueType: true, Constructor: { } constructor }:
-                if (constructors.TryGetValue(constructor, out bool isOpen) ? isOpen : !constructor.IsImplicitlyDeclared)
+                if (FindEffectOf(constructor) is { } effect)
                 {
-                    constructors[constructor] = true;
-                    var syntax = constructor.DeclaringSyntaxReferences[0].GetSyntax();
-                    if (isOpen
-                        || syntax is TypeDeclarationSyntax
-                        || compilation.GetSemanticModel(syntax.SyntaxTree).GetOperation(syntax) is not IConstructorBodyOperation body
-                        || (body.BlockBody ?? body.ExpressionBody) is not { } statements
-                        || FindEffect(statements, user, compilation, constructors) is not null)
-                    {
-                        return (code, $"'{code.Syntax}' in the value of '{user.Name}', because the constructor does more than assign its parameters");
-                    }
+                    return isInConstructor ? effect : (code, effect.Item2);
+                }
 
-                    constructors[constructor] = false;
+                break;
+
+            case IInvocationOperation { TargetMethod: { MethodKind: MethodKind.Constructor } constructor }:
+                if (FindEffectOf(constructor) is { } other)
+                {
+                    return other;
                 }
 
                 break;
 
             default:
-                return (code, $"'{code.Syntax}' in the value of '{user.Name}'; it can only calculate with constants, fields declared before it and new structs");
+                return (code, isInConstructor
+                    ? $"'{code.Syntax}' in a constructor or a field that '{user.Name}' uses; the constructor can only calculate with its parameters and constants"
+                    : $"'{code.Syntax}' in the value of '{user.Name}'; it can only calculate with constants, fields declared before it and new structs");
         }
 
         foreach (var child in code.ChildOperations)
         {
-            if (FindEffect(child, user, compilation, constructors) is { } found)
+            if (FindEffect(child, user, compilation, constructors, isInConstructor) is { } found)
             {
                 return found;
             }
         }
 
         return null;
+
+        (IOperation, string)? FindEffectOf(IMethodSymbol constructor)
+        {
+            constructor = constructor.OriginalDefinition;
+            if (constructors.TryGetValue(constructor, out bool isOpen))
+            {
+                return isOpen ? (code, $"'{code.Syntax}' in the value of '{user.Name}', because it creates itself again") : null;
+            }
+
+            if (CodeOf(constructor, compilation) is not { } codes)
+            {
+                return (code, $"'{code.Syntax}' in the value of '{user.Name}'; it can only create structs of the program");
+            }
+
+            constructors.Add(constructor, true);
+            foreach (var part in codes)
+            {
+                if (FindEffect(part, user, compilation, constructors, isInConstructor: true) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            constructors[constructor] = false;
+            return null;
+        }
     }
 
     private static bool IsBefore(IFieldSymbol used, IFieldSymbol user) => used.Locations[0].SourceSpan.Start < user.Locations[0].SourceSpan.Start;
 
-    /// <summary>Whether the values of a type need another type, directly or through others.</summary>
+    /// <summary>
+    /// Whether the values of a type need another type, directly or through others. .NET gives a type its values before another reads one,
+    /// except in a circle. Constructors do not matter: those that are allowed read no static fields.
+    /// </summary>
     private static bool DependsOn(INamedTypeSymbol type, INamedTypeSymbol other, Compilation compilation)
     {
         var visited = new HashSet<INamedTypeSymbol>([type], SymbolEqualityComparer.Default);

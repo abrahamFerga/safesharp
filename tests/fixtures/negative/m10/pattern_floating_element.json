@@ -1,0 +1,10 @@
+{
+  "id": "pattern_floating_element",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "a pattern for a floating-point number; use 'when' or 'if'",
+  "expectedReason": "A pattern does not compare floating-point numbers."
+}

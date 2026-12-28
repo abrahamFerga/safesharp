@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_class_circle",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "'Second.Value' in the value of 'First.Value', because .NET could still have 0 there; declare it before, in the same type",
+  "expectedReason": "Which of the two types .NET gives its values first depends on the program."
+}

@@ -478,6 +478,11 @@ internal static class SubsetTypes
     /// <summary>Whether an assignment copies a value or shares its strings, and leaves the original as it is.</summary>
     public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type) || (IsUnion(type) && !IsMovedStruct(type)) || IsLibraryStructWithText(type);
 
+    /// <summary>Whether a value that is copied is or has a string.</summary>
+    public static bool HasText(ITypeSymbol? type) => IsString(type)
+        || (type is INamedTypeSymbol { IsValueType: true, TypeKind: TypeKind.Struct, SpecialType: SpecialType.None } parts
+            && (parts.TypeArguments.Any(HasText) || (parts.IsUnion ? CasesOf(parts).Any(HasText) : InstanceFields(parts).Any(f => HasText(f.Type)))));
+
     /// <summary>A type of by-value variables, return values and expressions.</summary>
     public static bool IsValue(ITypeSymbol? type) => IsCopy(type) || IsMoved(type);
 
