@@ -900,8 +900,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         var method = invocation.TargetMethod;
         if (FloatFormats.IsFormatting(method))
         {
-            string? format = invocation.Arguments[0].Value.ConstantValue.Value as string;
-            return FloatFormats.DigitsOf(format) is null ? FloatFormats.Reject(method.ContainingType, format) : null;
+            return FloatFormats.Reject(method.ContainingType, invocation.Arguments[0].Value);
         }
 
         bool isOfInterface = (SubsetTypes.IsInterface(method.ContainingType) && invocation.Instance?.Type is ITypeParameterSymbol) || SubsetTypes.IsInterfaceOfObject(invocation.Instance?.Type);
