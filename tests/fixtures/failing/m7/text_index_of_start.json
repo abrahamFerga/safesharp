@@ -1,0 +1,10 @@
+{
+  "id": "text_index_of_start",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "the start is behind the end"
+}

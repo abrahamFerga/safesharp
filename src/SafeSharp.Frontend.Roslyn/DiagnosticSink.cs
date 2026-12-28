@@ -36,9 +36,13 @@ internal sealed class DiagnosticSink(params string[] files)
             + (IsOfLinq(member) ? "; LINQ is not supported, so write a loop" : "")
             + (member.ContainingNamespace?.ToDisplayString().StartsWith("System.Net", StringComparison.Ordinal) == true
                 ? "; use SafeSharp.Connection and SafeSharp.Listener, with an IPv4 address: there are no names of computers and no encryption" : "")
-            + (PlatformMethods.DependsOnCulture(member) ? "; its result depends on the culture of the machine" : "")
+            + (NeedsCulture(member) ? "; use the one without a culture or format provider, which gives the same on every machine" : "")
+            + (member is IMethodSymbol { Name: "Sort", Parameters: [.., { Type.Name: "IComparer" }] } ? "; use the one without a comparer, which compares strings by their UTF-16 units" : "")
+            + (member is IMethodSymbol { Parameters: [.., { Type: INamedTypeSymbol { Name: "ReadOnlySpan" } } values] } && values.IsParams ? "; pass one value, or an array" : "")
             + (member.Name == nameof(IDisposable.Dispose) && SubsetTypes.IsResource(member.ContainingType) ? "; only 'using' closes a resource, so that nothing can use it afterwards" : ""),
         location);
+
+    private static bool NeedsCulture(ISymbol member) => member is IMethodSymbol method && method.Parameters.Any(p => p.Type.Name is "CultureInfo" or "IFormatProvider");
 
     public static bool IsOfLinq(ISymbol member) => member.ContainingNamespace?.ToDisplayString() == "System.Linq";
 

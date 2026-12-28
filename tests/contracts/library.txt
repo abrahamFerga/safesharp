@@ -2,6 +2,84 @@ class SafeSharp.Library.Addresses
 
   static bool TryParse(string text, out int address)
 
+class SafeSharp.Library.Arrays
+
+  static T[] New<T>(int length)
+    gives its result away
+
+  static void Sort<T>(ref T[] array)
+    if T is an object:
+      borrows 'array' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'array' exclusively
+
+  static void Reverse<T>(ref T[] array)
+    if T is an object:
+      borrows 'array' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'array' exclusively
+
+  static void Fill<T>(ref T[] array, T value)
+    if T is an object:
+      borrows 'array' exclusively
+      takes 'value'
+      can replace or take out: T
+    if T is a value:
+      borrows 'array' exclusively
+
+  static void Clear<T>(ref T?[] array)
+    if T is an object:
+      borrows 'array' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'array' exclusively
+
+  static int IndexOf<T>(in T[] array, T value)
+    if T is an object:
+      borrows 'array' shared
+      takes 'value'
+    if T is a value:
+      borrows 'array' shared
+
+  static int LastIndexOf<T>(in T[] array, T value)
+    if T is an object:
+      borrows 'array' shared
+      takes 'value'
+    if T is a value:
+      borrows 'array' shared
+
+  static void Copy<T>(in T[] sourceArray, int sourceIndex, ref T[] destinationArray, int destinationIndex, int length)
+    if T is an object:
+      borrows 'sourceArray' shared
+      borrows 'destinationArray' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'sourceArray' shared
+      borrows 'destinationArray' exclusively
+
+  static void CopyStart<T>(in T[] sourceArray, ref T[] destinationArray, int length)
+    if T is an object:
+      borrows 'sourceArray' shared
+      borrows 'destinationArray' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'sourceArray' shared
+      borrows 'destinationArray' exclusively
+
+  static void CopyStartWithin<T>(ref T[] array, int length)
+    borrows 'array' exclusively
+
+  static void CopyWithin<T>(int sourceIndex, ref T[] array, int destinationIndex, int length)
+    if T is an object:
+      borrows 'array' exclusively
+      can replace or take out: T
+    if T is a value:
+      borrows 'array' exclusively
+
+  static void CheckCopy(int sourceLength, int sourceIndex, int destinationLength, int destinationIndex, int length)
+
 class SafeSharp.Library.BigNumber
 
   BigNumber(ulong value, int bits)
@@ -30,6 +108,156 @@ class SafeSharp.Library.BigNumber
 
   void Trim()
     changes its object
+
+class System.Numerics.BitOperations
+
+  static int PopCount(uint value)
+
+  static int PopCount(ulong value)
+
+  static int LeadingZeroCount(uint value)
+
+  static int LeadingZeroCount(ulong value)
+
+  static int TrailingZeroCount(int value)
+
+  static int TrailingZeroCount(uint value)
+
+  static int TrailingZeroCount(long value)
+
+  static int TrailingZeroCount(ulong value)
+
+  static int Log2(uint value)
+
+  static int Log2(ulong value)
+
+  static bool IsPow2(int value)
+
+  static bool IsPow2(uint value)
+
+  static bool IsPow2(long value)
+
+  static bool IsPow2(ulong value)
+
+  static uint RotateLeft(uint value, int offset)
+
+  static ulong RotateLeft(ulong value, int offset)
+
+  static uint RotateRight(uint value, int offset)
+
+  static ulong RotateRight(ulong value, int offset)
+
+  static uint RoundUpToPowerOf2(uint value)
+
+  static ulong RoundUpToPowerOf2(ulong value)
+
+  static uint Fill(uint value)
+
+  static ulong Fill(ulong value)
+
+class System.Boolean
+
+  static bool Parse(string value)
+
+  static bool TryParse(string? value, out bool result)
+
+  static int CompareTo(bool self, bool value)
+
+  static bool Equals(bool self, bool obj)
+
+  static int Read(string text)
+
+  static bool IsNothing(char value)
+
+  static bool Is(string text, int start, int end, string word)
+
+class System.Byte
+
+  static byte Parse(string s)
+
+  static bool TryParse(string? s, out byte result)
+
+  static int CompareTo(byte self, byte value)
+
+  static bool Equals(byte self, byte obj)
+
+  static string ToString(byte self, string? format)
+
+class SafeSharp.Library.Casing
+
+  static string Convert(string text, bool isUpper)
+
+  static bool AreEqual(string text, int position, string value)
+
+  static int Compare(string? left, string? right)
+
+  static char Of(char value, bool isUpper)
+
+  static char OfAscii(char value, bool isUpper)
+
+  static int CodeAt(string text, int position, int end)
+
+  static int Of(int code, bool isUpper)
+
+class System.Char
+
+  static bool IsAscii(char c)
+
+  static bool IsAsciiDigit(char c)
+
+  static bool IsAsciiLetter(char c)
+
+  static bool IsAsciiLetterLower(char c)
+
+  static bool IsAsciiLetterUpper(char c)
+
+  static bool IsAsciiLetterOrDigit(char c)
+
+  static bool IsAsciiHexDigit(char c)
+
+  static bool IsAsciiHexDigitLower(char c)
+
+  static bool IsAsciiHexDigitUpper(char c)
+
+  static bool IsBetween(char c, char minInclusive, char maxInclusive)
+
+  static bool IsControl(char c)
+
+  static bool IsDigit(char c)
+
+  static bool IsHighSurrogate(char c)
+
+  static bool IsLetter(char c)
+
+  static bool IsLetterOrDigit(char c)
+
+  static bool IsLower(char c)
+
+  static bool IsLowSurrogate(char c)
+
+  static bool IsNumber(char c)
+
+  static bool IsPunctuation(char c)
+
+  static bool IsSurrogate(char c)
+
+  static bool IsSymbol(char c)
+
+  static bool IsUpper(char c)
+
+  static bool IsWhiteSpace(char c)
+
+  static char ToLower(char c)
+
+  static char ToLowerInvariant(char c)
+
+  static char ToUpper(char c)
+
+  static char ToUpperInvariant(char c)
+
+  static int CompareTo(char self, char value)
+
+  static bool Equals(char self, char obj)
 
 class SafeSharp.Connection
 
@@ -286,6 +514,12 @@ class System.Collections.Generic.Dictionary<TKey, TValue>
       changes its object
       can replace or take out: TKey?[], TValue?[], int[]
 
+class System.Double
+
+  static int CompareTo(double self, double value)
+
+  static bool Equals(double self, double obj)
+
 readonly struct SafeSharp.Err<E>
 
   Err(E error)
@@ -314,13 +548,13 @@ class SafeSharp.Library.Failure
 
   static void NotANumber()
 
-  static void InvalidFormat()
-
   static void NoResultValue()
 
   static void NoResultError()
 
   static void NoOptionValue()
+
+  static void InvalidFormat()
 
 class SafeSharp.FileReader
 
@@ -506,6 +740,54 @@ class SafeSharp.Library.Input
   static void LockInput()
 
   static void UnlockInput()
+
+class System.Int16
+
+  static short Parse(string s)
+
+  static bool TryParse(string? s, out short result)
+
+  static int CompareTo(short self, short value)
+
+  static bool Equals(short self, short obj)
+
+  static string ToString(short self, string? format)
+
+class System.Int32
+
+  static int Parse(string s)
+
+  static bool TryParse(string? s, out int result)
+
+  static int CompareTo(int self, int value)
+
+  static bool Equals(int self, int obj)
+
+  static string ToString(int self, string? format)
+
+class System.Int64
+
+  static long Parse(string s)
+
+  static bool TryParse(string? s, out long result)
+
+  static int CompareTo(long self, long value)
+
+  static bool Equals(long self, long obj)
+
+  static string ToString(long self, string? format)
+
+class SafeSharp.Library.IntegerText
+
+  static int Read(string text, ulong largest, ulong smallest, out ulong magnitude, out bool isNegative)
+
+  static void Fail(int result)
+
+  static bool IsSpace(char value)
+
+  static string Format(bool isNegative, ulong magnitude, ulong bits, int size, string? format)
+
+  static string Digits(ulong value, uint radix, int width, bool isNegative, char ten)
 
 readonly struct System.Collections.Generic.KeyValuePair<TKey, TValue>
 
@@ -880,6 +1162,64 @@ class SafeSharp.Library.Paths
 
   static SafeSharp.IoError ErrorOf(long code)
 
+class SafeSharp.Library.Pieces
+
+  static char[] NewCharacters(long length)
+    gives its result away
+
+  static void Append(ref char[] characters, ref int position, string text, int start, int count)
+    borrows 'characters' exclusively
+
+  static string[] Split(string text, string separator, int count, System.StringSplitOptions options)
+    gives its result away
+
+  static int Read(string text, string separator, int count, System.StringSplitOptions options, ref string[] pieces, bool stores)
+    borrows 'pieces' exclusively
+
+  static bool IsEmpty(string text, int start, int end, bool trims)
+
+  static string JoinPresent(string? separator, in string[] values)
+    borrows 'values' shared
+
+  static string Join(string? separator, in string?[] values)
+    borrows 'values' shared
+
+  static string JoinPresentList(string? separator, in System.Collections.Generic.List<string> values)
+    borrows 'values' shared
+
+  static string JoinList(string? separator, in System.Collections.Generic.List<string?> values)
+    borrows 'values' shared
+
+  static string JoinCharPresent(char separator, in string[] values)
+    borrows 'values' shared
+
+  static string ConcatPresent(in string[] values)
+    borrows 'values' shared
+
+  static string JoinChar(char separator, in string?[] values)
+    borrows 'values' shared
+
+  static string Concat(in string?[] values)
+    borrows 'values' shared
+
+  static string JoinCharPresentList(char separator, in System.Collections.Generic.List<string> values)
+    borrows 'values' shared
+
+  static string ConcatPresentList(in System.Collections.Generic.List<string> values)
+    borrows 'values' shared
+
+  static string JoinCharList(char separator, in System.Collections.Generic.List<string?> values)
+    borrows 'values' shared
+
+  static string ConcatList(in System.Collections.Generic.List<string?> values)
+    borrows 'values' shared
+
+  static string Align(string text, int width)
+
+  static bool IsWhiteSpace(string text)
+
+  static int Order(string? left, string? right)
+
 class SafeSharp.Library.PowerOfTen
 
   static void Get(int exponent, out ulong high, out ulong low)
@@ -970,6 +1310,12 @@ class System.Collections.Generic.Queue<T>
   int IndexOf(int position)
     does not change its object
 
+class SafeSharp.Library.Ranges
+
+  static int Find(string table, char value, int width)
+
+  static bool Has(string table, char value)
+
 union SafeSharp.Result<T, E>
 
   readonly bool IsOk { get; }
@@ -993,6 +1339,24 @@ union SafeSharp.Result<T, E>
     if T is a value and E is an object: no program can use it
     if T is a value and E is a value:
       does not change its struct
+
+class System.SByte
+
+  static sbyte Parse(string s)
+
+  static bool TryParse(string? s, out sbyte result)
+
+  static int CompareTo(sbyte self, sbyte value)
+
+  static bool Equals(sbyte self, sbyte obj)
+
+  static string ToString(sbyte self, string? format)
+
+class System.Single
+
+  static int CompareTo(float self, float value)
+
+  static bool Equals(float self, float obj)
 
 class SafeSharp.Library.Slot
 
@@ -1091,6 +1455,179 @@ class System.Collections.Generic.Stack<T>
       lends its result from this: exclusively if the caller changes it, otherwise shared
     if T is a value:
       does not change its object
+
+class System.Diagnostics.Stopwatch
+
+  Stopwatch()
+
+  bool IsRunning { get; }
+    does not change its object
+
+  long ElapsedTicks { get; }
+    does not change its object
+
+  long ElapsedMilliseconds { get; }
+    does not change its object
+
+  static System.Diagnostics.Stopwatch StartNew()
+    gives its result away
+
+  static long GetTimestamp()
+
+  void Start()
+    changes its object
+
+  void Stop()
+    changes its object
+
+  void Reset()
+    changes its object
+
+  void Restart()
+    changes its object
+
+class SafeSharp.Library.Streams
+
+  static string[] Arguments()
+    can replace or take out: char[]
+    gives its result away
+
+  static string ReadToEnd()
+    can replace or take out: char[]
+
+  static void AppendRest(ref System.Text.StringBuilder text, bool isVariable, int number, int position)
+    borrows 'text' exclusively
+    can replace or take out: char[]
+
+  static long Unit(bool isVariable, int number, int position)
+
+class System.String
+
+  static bool StartsWith(string self, char value)
+
+  static bool StartsWith(string self, string value)
+
+  static bool StartsWith(string self, string value, System.StringComparison comparisonType)
+
+  static bool EndsWith(string self, char value)
+
+  static bool EndsWith(string self, string value)
+
+  static bool EndsWith(string self, string value, System.StringComparison comparisonType)
+
+  static bool Contains(string self, char value)
+
+  static bool Contains(string self, string value)
+
+  static bool Contains(string self, string value, System.StringComparison comparisonType)
+
+  static int IndexOf(string self, char value)
+
+  static int IndexOf(string self, char value, int startIndex)
+
+  static int IndexOf(string self, char value, int startIndex, int count)
+
+  static int IndexOf(string self, string value)
+
+  static int IndexOf(string self, string value, int startIndex)
+
+  static int IndexOf(string self, string value, int startIndex, int count)
+
+  static int IndexOf(string self, string value, System.StringComparison comparisonType)
+
+  static int IndexOf(string self, string value, int startIndex, System.StringComparison comparisonType)
+
+  static int LastIndexOf(string self, char value)
+
+  static int LastIndexOf(string self, char value, int startIndex)
+
+  static int LastIndexOf(string self, string value)
+
+  static int LastIndexOf(string self, string value, int startIndex)
+
+  static int LastIndexOf(string self, string value, System.StringComparison comparisonType)
+
+  static int LastIndexOf(string self, string value, int startIndex, System.StringComparison comparisonType)
+
+  static string Trim(string self)
+
+  static string Trim(string self, char trimChar)
+
+  static string TrimStart(string self)
+
+  static string TrimStart(string self, char trimChar)
+
+  static string TrimEnd(string self)
+
+  static string TrimEnd(string self, char trimChar)
+
+  static string[] Split(string self, char separator, System.StringSplitOptions options)
+    gives its result away
+
+  static string[] Split(string self, char separator, int count, System.StringSplitOptions options)
+    gives its result away
+
+  static string[] Split(string self, string? separator, System.StringSplitOptions options)
+    gives its result away
+
+  static string[] Split(string self, string? separator, int count, System.StringSplitOptions options)
+    gives its result away
+
+  static string Replace(string self, char oldChar, char newChar)
+
+  static string Replace(string self, string oldValue, string? newValue)
+
+  static string ToUpper(string self)
+
+  static string ToUpperInvariant(string self)
+
+  static string ToLower(string self)
+
+  static string ToLowerInvariant(string self)
+
+  static int CompareTo(string self, string? strB)
+
+  static int Compare(string? strA, string? strB)
+
+  static int Compare(string? strA, string? strB, bool ignoreCase)
+
+  static int Compare(string? strA, string? strB, System.StringComparison comparisonType)
+
+  static int CompareOrdinal(string? strA, string? strB)
+
+  static bool Equals(string? a, string? b, System.StringComparison comparisonType)
+
+  static string PadLeft(string self, int totalWidth)
+
+  static string PadLeft(string self, int totalWidth, char paddingChar)
+
+  static string PadRight(string self, int totalWidth)
+
+  static string PadRight(string self, int totalWidth, char paddingChar)
+
+  static string Remove(string self, int startIndex)
+
+  static string Remove(string self, int startIndex, int count)
+
+  static string Insert(string self, int startIndex, string value)
+
+  static char[] ToCharArray(string self)
+    gives its result away
+
+  static char[] ToCharArray(string self, int startIndex, int length)
+    gives its result away
+
+  static void CheckRange(string text, int start, int count)
+
+  static bool IgnoresCase(System.StringComparison comparison)
+
+  static bool HasAt(string text, string value, int position)
+
+  static bool HasAt(string text, string value, int position, bool ignoresCase)
+
+  static int Find(string text, string value, int start, int count, bool ignoresCase)
+
+  static int FindLast(string text, string value, int start, bool ignoresCase)
 
 class System.Text.StringBuilder
 
@@ -1233,6 +1770,20 @@ class System.Text.StringBuilder
     changes its object
     can replace or take out: char[]
 
+class SafeSharp.Library.Surroundings
+
+  static long ArgumentCount()
+
+  static long ArgumentUnit(int argument, int position)
+
+  static long VariableUnit(int entry, int position)
+
+  static long AreUnitsEqual(int left, int right)
+
+  static long Timestamp()
+
+  static long TimestampFrequency()
+
 class SafeSharp.Library.Table<T>
 
   Table(int capacity)
@@ -1326,6 +1877,42 @@ class SafeSharp.Threads
       borrows 'shared' shared
     if TWork is a value and TShared is a value: nothing
 
+class System.UInt16
+
+  static ushort Parse(string s)
+
+  static bool TryParse(string? s, out ushort result)
+
+  static int CompareTo(ushort self, ushort value)
+
+  static bool Equals(ushort self, ushort obj)
+
+  static string ToString(ushort self, string? format)
+
+class System.UInt32
+
+  static uint Parse(string s)
+
+  static bool TryParse(string? s, out uint result)
+
+  static int CompareTo(uint self, uint value)
+
+  static bool Equals(uint self, uint obj)
+
+  static string ToString(uint self, string? format)
+
+class System.UInt64
+
+  static ulong Parse(string s)
+
+  static bool TryParse(string? s, out ulong result)
+
+  static int CompareTo(ulong self, ulong value)
+
+  static bool Equals(ulong self, ulong obj)
+
+  static string ToString(ulong self, string? format)
+
 class SafeSharp.Library.Values
 
   static bool IsOwner<T>()
@@ -1346,3 +1933,14 @@ class SafeSharp.Library.Values
       takes 'left'
       takes 'right'
     if T is a value: nothing
+
+class SafeSharp.Library.Variables
+
+  static string? Find(string variable)
+    can replace or take out: char[]
+
+  static int MatchUnits(int entry, string name, int length)
+
+  static int MatchBytes(int entry, string name, int length)
+
+  static int End(int entry, int position)

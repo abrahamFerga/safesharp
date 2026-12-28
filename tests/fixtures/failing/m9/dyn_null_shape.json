@@ -1,0 +1,10 @@
+{
+  "id": "dyn_null_shape",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "before ",
+  "expectedReason": "the assertion of the program is wrong for the object inside"
+}

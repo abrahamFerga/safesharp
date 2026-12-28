@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SafeSharp.Backend.LLVM;
 using SafeSharp.Cli;
 
@@ -200,7 +201,7 @@ internal static class ManagedOracle
                     try
                     {
                         var program = Assembly.LoadFrom(arguments[0]).EntryPoint!;
-                        return program.Invoke(null, BindingFlags.DoNotWrapExceptions, null, null, null) as int? ?? 0;
+                        return program.Invoke(null, BindingFlags.DoNotWrapExceptions, null, program.GetParameters().Length == 0 ? null : [arguments[1..]], null) as int? ?? 0;
                     }
                     catch (Exception exception)
                     {
@@ -217,6 +218,16 @@ internal static class ManagedOracle
 
     private static string Metadata(string key) =>
         typeof(ManagedOracle).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == key).Value!;
+}
+
+/// <summary>The place in the source that the message of a failure names, see ADR-0046.</summary>
+internal static partial class FailurePlace
+{
+    /// <summary>The message without the place, for a test of something else. A message without one stays as it is.</summary>
+    public static string Remove(string error) => Place().Replace(error, "safesharp: ", 1);
+
+    [GeneratedRegex(@"\Asafesharp: [^:\r\n]+\.cs:[1-9][0-9]*: ", RegexOptions.CultureInvariant)]
+    private static partial Regex Place();
 }
 
 internal static class NativeProgram

@@ -1,0 +1,10 @@
+{
+  "id": "dyn_fails_in_the_middle",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedOutput": "16 100 ",
+  "expectedReason": "the method of the class fails while the list lends the object"
+}

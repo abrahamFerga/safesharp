@@ -1,0 +1,10 @@
+{
+  "id": "alignment_too_large",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "an alignment of more than 32767 characters",
+  "expectedReason": "the official compiler warns as well"
+}

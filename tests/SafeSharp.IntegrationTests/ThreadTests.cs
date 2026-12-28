@@ -218,7 +218,7 @@ public class ThreadTests
         for (int i = 0; i < Rounds; i++)
         {
             var result = NativeProgram.Execute(executable);
-            Assert.Equal((LlvmEmitter.FailureStatus, "before\n", "safesharp: index out of range\n"), (result.ExitCode, result.StandardOutput.ReplaceLineEndings("\n"), result.StandardError.ReplaceLineEndings("\n")));
+            Assert.Equal((LlvmEmitter.FailureStatus, "before\n", "safesharp: index out of range\n"), (result.ExitCode, result.StandardOutput.ReplaceLineEndings("\n"), FailurePlace.Remove(result.StandardError).ReplaceLineEndings("\n")));
         }
     }
 
@@ -243,7 +243,7 @@ public class ThreadTests
             """;
         using var directory = new TempDirectory();
         var result = NativeProgram.Execute(Build(directory, Source, level));
-        Assert.Equal((LlvmEmitter.FailureStatus, "", "safesharp: argument out of range"), (result.ExitCode, result.StandardOutput, result.StandardError.Trim()));
+        Assert.Equal((LlvmEmitter.FailureStatus, "", "safesharp: argument out of range"), (result.ExitCode, result.StandardOutput, FailurePlace.Remove(result.StandardError).Trim()));
     }
 
     /// <summary>A thread that uses up its stack ends the program in the same way as the first one, and never writes behind the stack.</summary>

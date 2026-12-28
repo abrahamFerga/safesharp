@@ -1,0 +1,9 @@
+{
+  "id": "checked_at_the_limits",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "expectedOutput": "2147483647\r\n-2147483648\r\n-2147483648\r\n2147483647\r\n4294934527\r\n9223372036854775807\r\n18446744073709551615\r\n4294967295\r\n-2147483648\r\n-128\r\n255\r\n65535\r\n-32768\r\n65535\r\n4294967295\r\n9223372036854775807\r\n255\r\n255\r\n-2147483648\r\n-2147483648\r\n-2147483648\r\n2147483647\r\n44\r\n-2\r\n-2147483648\r\n1073741824\r\n-128\r\n4\r\nz\r\n",
+  "expectedReason": "results that just fit, also next to code that wraps, and shifts, which never fail"
+}

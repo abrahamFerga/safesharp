@@ -1,0 +1,9 @@
+{
+  "id": "integer_compare",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-255 -199 -10 8 -1 0 -1 1 1 1 -1\r\n-1 1 0 0 True -1 True True\r\nTrue False True False True\r\n0\r\n1 0 0\r\n1 -1 1\r\n",
+  "expectedReason": "CompareTo and Equals of numbers, char and bool"
+}

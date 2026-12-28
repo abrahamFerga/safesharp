@@ -123,6 +123,7 @@ public class ConnectTests
                     return 1;
                 }
 
+                Console.WriteLine("start"); // The console of .NET opens files of its own for the first line.
                 Console.WriteLine((int)Open(listener.Port, 0));
                 return 0;
             }
@@ -255,10 +256,10 @@ public class ConnectTests
         string file = directory.Write("Program.cs", Exhaust);
         string assembly = directory.PathOf("program.dll");
         Assert.Equal("", ManagedOracle.Compile(file, assembly).AllOutput);
-        Assert.Equal((0, "True 6\nTrue 6\n6\n", ""), Run(ManagedOracle.DotNet, "exec", assembly));
+        Assert.Equal((0, "start\nTrue 6\nTrue 6\n6\n", ""), Run(ManagedOracle.DotNet, "exec", assembly));
         foreach (int level in new[] { 0, 3 })
         {
-            Assert.Equal((0, "True 6\nTrue 6\n6\n", ""), Run(SafeSharpCli.Build(file, directory.PathOf($"program{level}"), level)));
+            Assert.Equal((0, "start\nTrue 6\nTrue 6\n6\n", ""), Run(SafeSharpCli.Build(file, directory.PathOf($"program{level}"), level)));
         }
 
         static (int?, string, string) Run(params string[] command)

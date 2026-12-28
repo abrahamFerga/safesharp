@@ -1,0 +1,10 @@
+{
+  "id": "dyn_other_interface",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 34,
+  "diagnosticConstruct": "conversion from 'IShape' to 'INamed'; an object keeps the interface that it got first, so put it behind the other one where it is created",
+  "expectedReason": "the classes behind one interface need not implement the other"
+}

@@ -719,7 +719,7 @@ internal sealed class OwnershipAnalysis
         {
             CheckUse(value.Place, span);
         }
-        else if (value.Kind is RvalueKind.Wrap or RvalueKind.Unwrap)
+        else if (value.Kind is RvalueKind.Wrap or RvalueKind.Unwrap or RvalueKind.Upcast or RvalueKind.Downcast)
         {
             Move(value.Place.Root, span);
         }

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 
 namespace SafeSharp.IR;
 
@@ -90,6 +91,14 @@ public static class MirVerifier
                 VerifySignature(method);
             }
 
+            foreach (var file in program.Files)
+            {
+                if (Encoding.UTF8.GetByteCount(file.Name) > MirSourceFile.MaxNameLength)
+                {
+                    Errors.Add($"file {file.Name}: its name has more than {MirSourceFile.MaxNameLength} bytes");
+                }
+            }
+
             if (!IsMethod(program.EntryPoint))
             {
                 Errors.Add($"entry point {program.EntryPoint.Index} does not exist");
@@ -165,6 +174,13 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: a lock with a struct that moves");
                 }
 
+                if (type.Implementers is { } implementers
+                    && (!type.Fields.IsEmpty || type is not { IsStruct: false, IsResource: false, IsLock: false, TypeParameter: null }
+                        || implementers.IsDefault || implementers.Distinct().Count() != implementers.Length || !implementers.All(CanImplement)))
+                {
+                    Errors.Add($"{type.Name}: an interface that has fields, or something other than classes behind it");
+                }
+
                 foreach (var field in type.Fields)
                 {
                     if (type.IsStruct ? !IsField(field.Type) : !IsValue(field.Type))
@@ -205,6 +221,21 @@ public static class MirVerifier
 
         private bool IsClass(ClassId id, bool isStruct) =>
             id.Index >= 0 && id.Index < program.Classes.Length && program.Classes[id.Index].IsStruct == isStruct;
+
+        private bool CanImplement(ClassId id) => IsClass(id, isStruct: false)
+            && program.Classes[id.Index] is { IsInterface: false, IsResource: false, IsLock: false, TypeParameter: null };
+
+        /// <summary>Whether an object behind an owner of this type, which is an interface, can be one of a class.</summary>
+        private bool CanBe(MirType? type, ClassId id) =>
+            type is { Kind: MirTypeKind.Owner, Class: var known } && program.Classes[known.Index].Implementers is { } implementers && implementers.Contains(id);
+
+        /// <summary>The type of an owner of a class as one of an interface, or null if the class cannot be behind it. Keeps whether it can be null.</summary>
+        private MirType? AsInterface(MirType type, ClassId id) => type switch
+        {
+            { IsNullable: true, Element: { } element } => AsInterface(element, id) is { } seen ? MirType.Nullable(seen) : null,
+            { Kind: MirTypeKind.Owner } when IsClass(id, isStruct: false) && CanBe(MirType.Owner(id), type.Class) => MirType.Owner(id),
+            _ => null,
+        };
 
         /// <summary>A type of fields, elements, return values and by-value variables.</summary>
         private bool IsValue(MirType? type) => type switch
@@ -253,11 +284,15 @@ public static class MirVerifier
         private bool IsReturnedReference(MirType type) =>
             type.IsReference && type.Class == default && IsValue(type.Element) && (!type.IsLent || type.Element!.IsOwner);
 
-        /// <summary>The object of a lent reference, which nothing can replace, move or take. Its parts are ordinary places.</summary>
+        /// <summary>
+        /// The object of a lent reference, which nothing can replace, move or take. Its parts are ordinary places. The same is true of an
+        /// object of a known class behind an interface: only the owner of the interface type is replaced, as a whole.
+        /// </summary>
         private static bool IsLentObject(MirMethod method, Place place) =>
-            place.Path is [MirProjection.Referent] or [MirProjection.Referent, MirProjection.NonNull]
-            && place.Root.Index >= 0 && place.Root.Index < method.Locals.Length
-            && method.Locals[place.Root.Index].Type.IsLent;
+            place.Path is [.., MirProjection.As]
+            || (place.WithoutNonNull().Path is [MirProjection.Referent]
+                && place.Root.Index >= 0 && place.Root.Index < method.Locals.Length
+                && method.Locals[place.Root.Index].Type.IsLent);
 
         private bool IsMethod(MethodId id) => id.Index >= 0 && id.Index < program.Methods.Length;
 
@@ -635,6 +670,7 @@ public static class MirVerifier
                     (MirProjection.Index, MirTypeKind.Array) => type.Element,
                     (MirProjection.Index, MirTypeKind.String) => MirType.Char,
                     (MirProjection.NonNull, MirTypeKind.Nullable) => type.Element,
+                    (MirProjection.As { Class: var known }, MirTypeKind.Owner) when CanBe(type, known) => MirType.Owner(known),
                     _ => null,
                 };
                 if (type is null)
@@ -751,7 +787,7 @@ public static class MirVerifier
 
                 case MirRvalue.AllocateArray allocate:
                     Expect(where, "array length", MirType.Int32, TypeOf(method, where, allocate.Length, Use.Read));
-                    if (StartsAsZero(allocate.Element) && IsElement(allocate.Element))
+                    if (IsElement(allocate.Element))
                     {
                         return MirType.Array(allocate.Element);
                     }
@@ -794,6 +830,10 @@ public static class MirVerifier
                         MirSystemFunction.LocalPort or MirSystemFunction.FinishWriting => [MirType.Int64],
                         MirSystemFunction.Accept => [MirType.Int64, MirType.Int32],
                         MirSystemFunction.LockInput or MirSystemFunction.UnlockInput => [],
+                        MirSystemFunction.ArgumentUnit or MirSystemFunction.VariableUnit or MirSystemFunction.AreUnitsEqual => [MirType.Int32, MirType.Int32],
+                        MirSystemFunction.Exit => [MirType.Int32],
+                        MirSystemFunction.ArgumentCount or MirSystemFunction.TickCount or MirSystemFunction.Timestamp
+                            or MirSystemFunction.TimestampFrequency or MirSystemFunction.ProcessorCount => [],
                         _ => null,
                     };
                     if (expected is null || call.Arguments.IsDefault || call.Arguments.Length != expected.Length)
@@ -844,6 +884,17 @@ public static class MirVerifier
                         return null;
                     }
 
+                    if (borrow.Interface is { } id)
+                    {
+                        if ((borrow.IsExclusive && !borrow.IsLent) || AsInterface(referent, id) is not { } seen)
+                        {
+                            Errors.Add($"{where}: {borrow.Place} of type {referent} cannot be borrowed as interface {id.Index}");
+                            return null;
+                        }
+
+                        referent = seen;
+                    }
+
                     return MirType.Reference(borrow.IsWidened ? MirType.Nullable(referent) : referent, borrow.IsExclusive, borrow.IsLent);
 
                 case MirRvalue.LendNull lent:
@@ -890,11 +941,48 @@ public static class MirVerifier
                     Require(method, where, unwrap.Source, t => t.IsNullable, "an owner or a string that can be null");
                     return TypeOf(method, where, new Place(unwrap.Source)) is { IsNullable: true } nullable ? nullable.Element : null;
 
+                case MirRvalue.IsClass test:
+                    if (TypeOf(method, where, test.Place) is { } looked && !CanBe(looked.IsNullable ? looked.Element : looked, test.Class))
+                    {
+                        Errors.Add($"{where}: looks for class {test.Class.Index} in {test.Place} of type {looked}");
+                    }
+
+                    return MirType.Bool;
+
+                case MirRvalue.Upcast upcast:
+                    if (TypeOf(method, where, new Place(upcast.Source)) is not { } own)
+                    {
+                        return null;
+                    }
+
+                    if (AsInterface(own, upcast.Interface) is not { } hidden)
+                    {
+                        Errors.Add($"{where}: {upcast.Source} of type {own} cannot be behind interface {upcast.Interface.Index}");
+                        return null;
+                    }
+
+                    return hidden;
+
+                case MirRvalue.Downcast downcast:
+                    if (TypeOf(method, where, new Place(downcast.Source)) is not { } behind)
+                    {
+                        return null;
+                    }
+
+                    if (!CanBe(behind, downcast.Class))
+                    {
+                        Errors.Add($"{where}: {downcast.Source} of type {behind} cannot be of class {downcast.Class.Index}");
+                        return null;
+                    }
+
+                    return MirType.Owner(downcast.Class);
+
                 case MirRvalue.Convert convert:
                     var converted = TypeOf(method, where, convert.Operand, Use.Read);
                     if (converted is { IsInteger: false, IsFloating: false }
                         || convert.Type is not ({ IsInteger: true } or { IsFloating: true })
-                        || !IsValue(convert.Type))
+                        || !IsValue(convert.Type)
+                        || (convert.IsChecked && !convert.Type.IsInteger))
                     {
                         Errors.Add($"{where}: converts {converted} to {convert.Type}");
                         return null;
@@ -970,6 +1058,12 @@ public static class MirVerifier
             }
 
             var type = program.Classes[construct.Class.Index];
+            if (type.IsInterface)
+            {
+                Errors.Add($"{where}: creation of an object of the interface {type.Name}");
+                return null;
+            }
+
             if (construct.Fields.IsDefault || construct.Fields.Length != type.Fields.Length)
             {
                 Errors.Add($"{where}: wrong number of field values for {type.Name}");
@@ -998,6 +1092,7 @@ public static class MirVerifier
         private static bool IsValid(MirUnaryOperator @operator, MirType type) => @operator switch
         {
             MirUnaryOperator.Negate => IsArithmetic(type) && type != MirType.UInt64 && type != MirType.UInt32,
+            MirUnaryOperator.NegateChecked => type == MirType.Int32 || type == MirType.Int64,
             MirUnaryOperator.Not => type == MirType.Bool,
             MirUnaryOperator.Complement => type.IsInteger,
             MirUnaryOperator.SquareRoot => type == MirType.Double,
@@ -1022,6 +1117,8 @@ public static class MirVerifier
             {
                 MirBinaryOperator.Add or MirBinaryOperator.Subtract or MirBinaryOperator.Multiply
                     or MirBinaryOperator.Divide or MirBinaryOperator.Remainder => (IsArithmetic(left), left),
+                MirBinaryOperator.AddChecked or MirBinaryOperator.SubtractChecked or MirBinaryOperator.MultiplyChecked =>
+                    (left.IsInteger && left.Bits >= 32, left),
                 MirBinaryOperator.And or MirBinaryOperator.Or or MirBinaryOperator.Xor => (left.IsInteger || left == MirType.Bool, left),
                 MirBinaryOperator.ShiftLeft or MirBinaryOperator.ShiftRight or MirBinaryOperator.UnsignedShiftRight =>
                     (left.IsInteger && left.Bits >= 32, left),
@@ -1179,10 +1276,11 @@ public static class MirVerifier
                 MirRvalue.Hold hold => Read(hold.Place),
                 MirRvalue.Take take => Read(take.Place),
                 MirRvalue.IsNull test => Read(test.Place),
+                MirRvalue.IsClass test => Read(test.Place),
                 MirRvalue.OpenFile open => Read(open.Path),
                 MirRvalue.SystemCall call => ReadAll(call.Arguments),
                 MirRvalue.Transfer transfer => ReadAll([transfer.Handle, transfer.Start, transfer.Count]).Concat(Read(transfer.Buffer)),
-                MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.LendNull => [],
+                MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.Upcast or MirRvalue.Downcast or MirRvalue.LendNull => [],
                 _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
             };
 

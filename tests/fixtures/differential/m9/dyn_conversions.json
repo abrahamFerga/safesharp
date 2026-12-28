@@ -1,0 +1,9 @@
+{
+  "id": "dyn_conversions",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "grown to 16, 16\r\ngrown to 25, 25\r\n25\r\ngrown to 49, 49\r\n7\r\narea 81\r\nnone\r\nnone\r\narea 4\r\n2 square of 2\r\nnone\r\narea 1\r\n404\r\n403\r\ngrown to 9, 9\r\nsquare of 77\r\nnone\r\narea 121\r\n7\r\n5\r\n",
+  "expectedReason": "a class becomes an interface by moving or lending, also with null and for the same object twice"
+}

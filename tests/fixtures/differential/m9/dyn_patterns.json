@@ -1,0 +1,9 @@
+{
+  "id": "dyn_patterns",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 -1 -1\r\n1 1 2 4\r\n2 1\r\nTrue False True False True\r\n102 4 0\r\n49\r\n3\r\na3\r\n7\r\nTrue\r\nFalse\r\nTrue\r\n2\r\n0\r\n1 3 2\r\n1 0 True\r\n4 3 True\r\n25\r\n",
+  "expectedReason": "tests for the class behind an interface that look, change, take and leave the object"
+}

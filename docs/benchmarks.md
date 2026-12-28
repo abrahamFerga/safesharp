@@ -32,7 +32,50 @@ Small programs and one tool, compared with .NET, Native AOT and Rust. They show 
 - Native allocations are counted in the optimized program. .NET reports allocated bytes instead.
 - Process times include creating the process and loading its libraries.
 
+## Results on Windows, 2026-12-28
+Measured by the owner on their laptop, with instructions for the tag v0.1.0 to use mains and to close other programs. All tables: [benchmarks-windows-2026-12-28.md](benchmarks-windows-2026-12-28.md). **These are the numbers to use for Windows.** The medians of the five rounds of SafeSharp differ by at most 1.18 times (`Primes`), by 1.05 times or less in the others. On 2026-12-24, with other programs open, it was 1.2 to 4 times.
+
+It is one run on one computer. A difference of a few percent says nothing.
+
+### Where SafeSharp is slower
+Times of SafeSharp divided by those of the other side, medians; for the API, requests per second of the other side divided by those of SafeSharp.
+
+| What | Slower than | How much | Remark |
+| --- | --- | ---: | --- |
+| Many small objects: 20,000,000 objects and arrays, 1 to 16 threads | .NET | 4.8, 3.1, 2.7, 1.4, 1.3 times | Rust is as slow as SafeSharp (0.9 to 1.1). Probably the price of `malloc`, which both use |
+| | Native AOT | 6.2, 3.7, 2.9, 1.7, 1.8 times | |
+| 5,000 small files | .NET | 3.3 times | Rust and Native AOT are as slow as SafeSharp. Not investigated |
+| `TextJoins` | .NET, Native AOT | 2.7 and 1.6 times | Rust is 1.1 times slower than SafeSharp |
+| `POST /format`, 10 KB of JSON, 1 connection | Rust, .NET, ASP.NET Core | 1.8, 2.1 and 2.9 times | SafeSharp is the slowest of the seven servers |
+| The same with 16 connections | Rust, ASP.NET Core | 2.1 and 1.8 times | 1.4 times as fast as the same source on .NET with the workstation collector, 2.2 times as fast as Native AOT |
+| JSON tool, 7 MB | Rust | 2.0 times | also 1.7 times the memory. The Rust version keeps text as UTF-8, SafeSharp as UTF-16 |
+| Threads that take turns, 4, 8 and 16 threads | Rust | 1.2, 1.7 and 1.4 times | equal with 2 threads |
+| `TextBuilder` | .NET, Rust | 1.5 and 1.2 times | |
+| `Primes` | idiomatic C# with `bool[]` | 1.4 times | the array of SafeSharp is an `int[]` in this program |
+| `Arithmetic` | Rust | 1.3 times | the same in every measurement |
+| `Allocations` | .NET, Native AOT | 1.3 and 1.2 times | |
+| `Collections` | .NET, Rust | 1.3 and 1.2 times | the slowest 5% of the calls take 36 ms or more on .NET and 20 ms here |
+| `TextCopies` | .NET | 1.2 times | equal to Rust |
+
+### Where SafeSharp is faster
+- **One lock that 2 to 16 threads want:** 2.0 to 3.8 times as fast as Rust, 4.5 to 6.4 times as fast as .NET. With one thread, Rust is 1.2 times faster.
+- **Objects through a queue, 2 to 16 threads:** 1.9 to 2.4 times as fast as Rust, 2.0 to 2.9 times as fast as .NET.
+- **A sum in parts:** 2.2 to 2.4 times as fast as Rust, 2.9 to 3.2 times as fast as .NET. Not investigated.
+- **`Arithmetic`:** 3.7 times as fast as .NET. **`Allocations`:** 1.8 times as fast as Rust.
+- **JSON tool, 7 MB:** 1.8 times as fast as .NET, 1.4 times as fast as Native AOT, as whole processes.
+- **Start:** about as fast as Rust (4.6 and 4.3 ms), half of the time of Native AOT, a sixth of that of .NET.
+- **Memory of the server:** 5 to 14 MB, Rust 5 to 12 MB, Native AOT 25 to 34 MB, .NET and ASP.NET Core 32 to 111 MB.
+
+`GET /health`, `GET /items/7` and `PUT /items/8` differ little: with one connection the fastest server answers 1.1 to 1.2 times as many as the slowest. With 16 connections all are between 118,000 and 124,000 requests per second. So these requests say little about the languages; the client and the system probably set the limit.
+
+### What follows
+1. JSON is the clearest gap to Rust, about 2 times in the tool and in the server. It is the first candidate for a profile.
+2. The gap to .NET for small objects and joined strings is probably the price of `malloc`; Rust has the same gap.
+3. Not measured yet: 64 and 1,024 connections, which WP-24 asks for.
+
 ## Results on Windows, 2026-12-24
+**Replaced by the results of 2026-12-28 above,** which come from a quiet computer.
+
 Measured on f1c2059, on the laptop of the owner.
 
 **Other programs were open, at the owner's decision, so this is not the quiet computer that ADR-0035 asks for.** The main run took 58 minutes and the API run 34. Other programs used about a third of all processor time:

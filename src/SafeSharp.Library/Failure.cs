@@ -15,11 +15,11 @@ internal static class Failure
 
     public static void NotANumber() { }
 
-    public static void InvalidFormat() { }
-
     public static void NoResultValue() { }
 
     public static void NoResultError() { }
 
     public static void NoOptionValue() { }
+
+    public static void InvalidFormat() { }
 }

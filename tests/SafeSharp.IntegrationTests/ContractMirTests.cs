@@ -46,6 +46,16 @@ public class ContractMirTests
                     .. ProgramContracts.Describe(instance.Method.OriginalDefinition, symbols.Effects.Of(instance.Method))
                         .Where(l => !l.StartsWith("can replace", StringComparison.Ordinal)),
                 ];
+                bool isEntryPoint = SymbolEqualityComparer.Default.Equals(instance.Method, compilation.GetEntryPoint(TestContext.Current.CancellationToken));
+                if (isEntryPoint && instance.Method.Parameters is [var arguments])
+                {
+                    // It gets its arguments itself, so in MIR they are a variable that it owns, see ADR-0045.
+                    Assert.Equal(0, mir.ParameterCount);
+                    Assert.Equal([$"takes '{arguments.Name}'"], printed);
+                    Assert.Contains(mir.Locals, l => l.Name == arguments.Name && l is { Kind: MirLocalKind.User, Type.IsOwner: true });
+                    continue;
+                }
+
                 string[] expected = [.. FromMir(instance, mir, shares, isBoth: printed.Any(l => l.EndsWith(Both, StringComparison.Ordinal)))];
                 Assert.True(expected.SequenceEqual(printed), $"{source}, {mir.Name}:\nMIR: {string.Join("; ", expected)}\ncontract: {string.Join("; ", printed)}");
                 Interlocked.Increment(ref methods);

@@ -21,7 +21,9 @@ internal sealed partial class LlvmRuntime
     /// <summary><c>STD_INPUT_HANDLE</c>, <c>(DWORD)-10</c>.</summary>
     internal const int StandardInputDevice = -10;
 
-    /// <summary><c>STD_OUTPUT_HANDLE</c>, <c>(DWORD)-11</c>.</summary>
+    /// <summary>
+    /// <c>STD_OUTPUT_HANDLE</c>, <c>(DWORD)-11</c>. <c>STD_ERROR_HANDLE</c> is -12, so each is the input less the number of the descriptor.
+    /// </summary>
     internal const int StandardOutputDevice = -11;
 
     /// <summary><c>ERROR_BROKEN_PIPE</c>: the other end of the pipe is closed. .NET ignores it when writing and reads the end.</summary>
@@ -175,20 +177,24 @@ internal sealed partial class LlvmRuntime
             """),
 
         // Whether the program writes its output at all. .NET decides it when Console.Out is created, before the first
-        // write: without a handle, or if the handle refuses a WriteFile of zero bytes, Console.Out is TextWriter.Null and
+        // write, and the same for Console.Error: without a handle, or if the handle refuses a WriteFile of zero bytes, Console.Out is TextWriter.Null and
         // drops everything. 0: not decided yet; 1: written; 2: dropped. A program cannot change its handles.
         new(OutputUsable, [StandardHandle, CWriteFile], $$"""
-            @safesharp_output_state = internal global i32 0
+            @safesharp_output_state = internal global [2 x i32] zeroinitializer
 
             define internal i1 @safesharp_output_usable() {
             entry:
               %probe = alloca i8
               %count = alloca i32
-              %state = load i32, ptr @safesharp_output_state
+              %descriptor = load i32, ptr @safesharp_descriptor
+              %index = sub i32 %descriptor, 1
+              %state_address = getelementptr i32, ptr @safesharp_output_state, i32 %index
+              %state = load i32, ptr %state_address
               %unknown = icmp eq i32 %state, 0
               br i1 %unknown, label %check, label %known
             check:
-              %handle = call ptr @safesharp_standard_handle(i32 {{StandardOutputDevice}})
+              %device = sub i32 {{StandardOutputDevice + 1}}, %descriptor
+              %handle = call ptr @safesharp_standard_handle(i32 %device)
               %missing = icmp eq ptr %handle, null
               br i1 %missing, label %unusable, label %test
             test:
@@ -197,14 +203,165 @@ internal sealed partial class LlvmRuntime
               %succeeded = icmp ne i32 %result, 0
               br i1 %succeeded, label %usable, label %unusable
             usable:
-              store i32 1, ptr @safesharp_output_state
+              store i32 1, ptr %state_address
               ret i1 true
             unusable:
-              store i32 2, ptr @safesharp_output_state
+              store i32 2, ptr %state_address
               ret i1 false
             known:
               %ready = icmp eq i32 %state, 1
               ret i1 %ready
+            }
+            """),
+
+        // ADR-0045: the C runtime changes line ends for the standard error, as the messages of failures need it. Only what Console.Error
+        // writes stays as it is. 0x8000 is _O_BINARY, and 0x4000 is _O_TEXT.
+        new(SwitchMode, [SetBinaryMode], """
+            define internal void @safesharp_switch_mode(i32 %descriptor) {
+            entry:
+              %is_error = icmp eq i32 %descriptor, 2
+              %mode = select i1 %is_error, i32 32768, i32 16384
+              %previous = call i32 @_setmode(i32 2, i32 %mode)
+              ret void
+            }
+            """),
+
+        // ADR-0045. Main stores the arguments. The environment is one text for each variable, each with a zero at its end, and then
+        // another zero. The program takes one copy and keeps it. If two threads take one at the same time, both use the first.
+        new(ArgumentUnit, [Arguments, TextUnit], """
+            define internal i64 @safesharp_argument_unit(i32 %argument, i32 %position) {
+            entry:
+              %arguments = load ptr, ptr @safesharp_arguments
+              %index = zext i32 %argument to i64
+              %following = add i64 %index, 1
+              %address = getelementptr ptr, ptr %arguments, i64 %following
+              %text = load ptr, ptr %address
+              %unit = call i64 @safesharp_text_unit(ptr %text, i32 %position)
+              ret i64 %unit
+            }
+            """),
+        new(TextUnit, [], """
+            define internal i64 @safesharp_text_unit(ptr %text, i32 %position) {
+            entry:
+              %offset = zext i32 %position to i64
+              %address = getelementptr i16, ptr %text, i64 %offset
+              %character = load i16, ptr %address
+              %wide = zext i16 %character to i64
+              %ended = icmp eq i16 %character, 0
+              %unit = select i1 %ended, i64 -1, i64 %wide
+              ret i64 %unit
+            }
+            """),
+        new(VariableUnit, [TextUnit], """
+            declare ptr @GetEnvironmentStringsW()
+            declare i32 @FreeEnvironmentStringsW(ptr)
+            @safesharp_variables = internal global ptr null
+
+            define internal i64 @safesharp_variable_unit(i32 %entry_index, i32 %position) {
+            entry:
+              %seen = cmpxchg ptr @safesharp_variables, ptr null, ptr null acquire acquire
+              %known = extractvalue { ptr, i1 } %seen, 0
+              %is_unknown = icmp eq ptr %known, null
+              br i1 %is_unknown, label %take, label %look
+            take:
+              %copy = call ptr @GetEnvironmentStringsW()
+              %failed = icmp eq ptr %copy, null
+              br i1 %failed, label %end, label %keep
+            keep:
+              %exchange = cmpxchg ptr @safesharp_variables, ptr null, ptr %copy acq_rel acquire
+              %is_first = extractvalue { ptr, i1 } %exchange, 1
+              %earlier = extractvalue { ptr, i1 } %exchange, 0
+              br i1 %is_first, label %look, label %free
+            free:
+              %ignored = call i32 @FreeEnvironmentStringsW(ptr %copy)
+              br label %look
+            look:
+              %variables = phi ptr [ %known, %entry ], [ %copy, %keep ], [ %earlier, %free ]
+              %index = zext i32 %entry_index to i64
+              %text = getelementptr i16, ptr %variables, i64 %index
+              %unit = call i64 @safesharp_text_unit(ptr %text, i32 %position)
+              %at_start = icmp eq i32 %position, 0
+              %ended = icmp eq i64 %unit, -1
+              %no_entry = and i1 %at_start, %ended
+              br i1 %no_entry, label %end, label %done
+            end:
+              ret i64 -2
+            done:
+              ret i64 %unit
+            }
+            """),
+
+        // As the system compares names of variables: 2 is CSTR_EQUAL.
+        new(AreUnitsEqual, [], """
+            declare i32 @CompareStringOrdinal(ptr, i32, ptr, i32, i32)
+
+            define internal i64 @safesharp_are_units_equal(i32 %left, i32 %right) {
+            entry:
+              %left_place = alloca i16
+              %right_place = alloca i16
+              %left_character = trunc i32 %left to i16
+              %right_character = trunc i32 %right to i16
+              store i16 %left_character, ptr %left_place
+              store i16 %right_character, ptr %right_place
+              %order = call i32 @CompareStringOrdinal(ptr %left_place, i32 1, ptr %right_place, i32 1, i32 1)
+              %equal = icmp eq i32 %order, 2
+              %wide = zext i1 %equal to i64
+              ret i64 %wide
+            }
+            """),
+
+        // None of these can fail on a system that .NET supports.
+        new(TickCount, [], """
+            declare i64 @GetTickCount64()
+
+            define internal i64 @safesharp_tick_count() {
+            entry:
+              %milliseconds = call i64 @GetTickCount64()
+              ret i64 %milliseconds
+            }
+            """),
+        new(Timestamp, [], """
+            declare i32 @QueryPerformanceCounter(ptr)
+
+            define internal i64 @safesharp_timestamp() {
+            entry:
+              %place = alloca i64
+              store i64 0, ptr %place
+              %ignored = call i32 @QueryPerformanceCounter(ptr %place)
+              %value = load i64, ptr %place
+              ret i64 %value
+            }
+            """),
+        new(TimestampFrequency, [], """
+            declare i32 @QueryPerformanceFrequency(ptr)
+
+            define internal i64 @safesharp_timestamp_frequency() {
+            entry:
+              %place = alloca i64
+              store i64 10000000, ptr %place
+              %ignored = call i32 @QueryPerformanceFrequency(ptr %place)
+              %value = load i64, ptr %place
+              ret i64 %value
+            }
+            """),
+
+        // The processors that the process can use, at most 64: those of its group. At least 1, also if the call fails.
+        new(ProcessorCount, [], """
+            declare ptr @GetCurrentProcess()
+            declare i32 @GetProcessAffinityMask(ptr, ptr, ptr)
+
+            define internal i64 @safesharp_processor_count() {
+            entry:
+              %own = alloca i64
+              %all = alloca i64
+              store i64 0, ptr %own
+              %process = call ptr @GetCurrentProcess()
+              %ignored = call i32 @GetProcessAffinityMask(ptr %process, ptr %own, ptr %all)
+              %bits = load i64, ptr %own
+              %count = call i64 @llvm.ctpop.i64(i64 %bits)
+              %none = icmp eq i64 %count, 0
+              %result = select i1 %none, i64 1, i64 %count
+              ret i64 %result
             }
             """),
 
@@ -269,7 +426,7 @@ internal sealed partial class LlvmRuntime
               %chosen = select i1 %is_first, i64 %seed, i64 %earlier
               ret i64 %chosen
             failed:
-              call void @safesharp_fail_no_random_bytes()
+              call void @safesharp_fail_no_random_bytes(ptr null)
               br label %failed
             }
             """),
@@ -340,7 +497,7 @@ internal sealed partial class LlvmRuntime
               %missing = icmp eq i64 %handle, 0
               br i1 %missing, label %failed, label %done
             failed:
-              call void @safesharp_fail_{{WorkerNotStarted}}()
+              call void @safesharp_fail_{{WorkerNotStarted}}(ptr null)
               br label %failed
             done:
               ret void
@@ -356,7 +513,7 @@ internal sealed partial class LlvmRuntime
               %ended = icmp eq i32 %waited, 0
               br i1 %ended, label %close, label %failed
             failed:
-              call void @safesharp_fail_{{WorkerNotStarted}}()
+              call void @safesharp_fail_{{WorkerNotStarted}}(ptr null)
               br label %failed
             close:
               %closed = call i32 @CloseHandle(ptr %handle)
@@ -752,13 +909,13 @@ internal sealed partial class LlvmRuntime
 
         // A pipe whose other end is closed is at its end, and what is written into it is lost, as on .NET.
         new(ReadFile, [CheckSlice, CReadFile, CLastError, CReceive, CSocketError], $$"""
-            define internal i32 @safesharp_read_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
+            define internal i32 @safesharp_read_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count, ptr %at) {
             entry:
               %received = alloca i32
               store i32 0, ptr %received
               %bytes = extractvalue {{ArrayType}} %buffer, 0
               %length = extractvalue {{ArrayType}} %buffer, 1
-              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
+              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count, ptr %at)
               %target = getelementptr i8, ptr %bytes, i32 %start
               %tag = and i64 %handle, 1
               %is_socket = icmp eq i64 %tag, 1
@@ -796,13 +953,13 @@ internal sealed partial class LlvmRuntime
             }
             """),
         new(WriteFile, [CheckSlice, CWriteFile, CLastError, CSend, CSocketError], $$"""
-            define internal i32 @safesharp_write_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
+            define internal i32 @safesharp_write_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count, ptr %at) {
             entry:
               %written = alloca i32
               store i32 0, ptr %written
               %bytes = extractvalue {{ArrayType}} %buffer, 0
               %length = extractvalue {{ArrayType}} %buffer, 1
-              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
+              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count, ptr %at)
               %source = getelementptr i8, ptr %bytes, i32 %start
               %tag = and i64 %handle, 1
               %is_socket = icmp eq i64 %tag, 1

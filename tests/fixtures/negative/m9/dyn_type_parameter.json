@@ -1,0 +1,10 @@
+{
+  "id": "dyn_type_parameter",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 35,
+  "diagnosticConstruct": "conversion from 'T' to 'IShape', because 'T' can stand for a struct; use 'IShape' instead of the type parameter",
+  "expectedReason": "the type can be a struct"
+}

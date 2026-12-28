@@ -87,6 +87,13 @@ internal sealed partial class LlvmRuntime
     internal const int DoNotWait = 0x40;
     internal const int NoSocket = 88;
 
+    private const string TextUnit = "text_unit";
+    private const string ReadClock = "read_clock";
+
+    /// <summary><c>CLOCK_MONOTONIC</c>, and <c>CLOCK_MONOTONIC_COARSE</c>, which is only as exact as the ticks of the system.</summary>
+    internal const int SteadyClock = 1;
+    internal const int CoarseClock = 6;
+
     private const string ReserveStandard = "reserve_standard";
 
     /// <summary><c>SOCK_CLOEXEC</c>, and with <c>SOCK_STREAM</c>.</summary>
@@ -233,11 +240,13 @@ internal sealed partial class LlvmRuntime
         // An error while writing the message is ignored: nothing could report it, and the status still tells the failure.
         // The loop keeps the block terminated without assuming that _exit does not return. Not inlined: a method that always
         // fails would then have no way out, for which some passes of LLVM need time that grows with the square of its size.
-        new(Fail, [WriteAll, CExit], $$"""
-            define internal void @safesharp_fail(ptr %message, i32 %length) noinline {
+        new(Fail, [WriteAll, CExit, AddPlace], $$"""
+            define internal void @safesharp_fail(ptr %message, i32 %length, ptr %at) noinline {
             entry:
-              %count = zext i32 %length to i64
-              %ignored = call i1 @safesharp_write_all(i32 2, ptr %message, i64 %count)
+              %buffer = alloca [{{FailureSize}} x i8]
+              %size = call i32 @safesharp_add_place(ptr %buffer, ptr %message, i32 %length, ptr %at)
+              %count = zext i32 %size to i64
+              %ignored = call i1 @safesharp_write_all(i32 2, ptr %buffer, i64 %count)
               br label %exit
             exit:
               call void @_exit(i32 {{LlvmEmitter.FailureStatus}})
@@ -246,16 +255,149 @@ internal sealed partial class LlvmRuntime
             """),
         Message(CannotWrite, "cannot write the output"),
         new(WriteBytes, [WriteAll, CannotWrite], $$"""
+            @safesharp_descriptor = internal global i32 1
+
             define internal void @safesharp_write_bytes(ptr %bytes, i32 %length) {
             entry:
               %count = zext i32 %length to i64
-              %written = call i1 @safesharp_write_all(i32 1, ptr %bytes, i64 %count)
+              %descriptor = load i32, ptr @safesharp_descriptor
+              %written = call i1 @safesharp_write_all(i32 %descriptor, ptr %bytes, i64 %count)
               br i1 %written, label %done, label %failed
             done:
               ret void
             failed:
-              call void @safesharp_fail_{{CannotWrite}}()
+              call void @safesharp_fail_{{CannotWrite}}(ptr null)
               br label %failed
+            }
+            """),
+
+        new(SwitchMode, [], """
+            define internal void @safesharp_switch_mode(i32 %descriptor) {
+            entry:
+              ret void
+            }
+            """),
+
+        // ADR-0045. Main stores the arguments, and the C library has the environment. Both are lists of addresses of text that ends with a
+        // zero; that of the environment ends with null. Nothing in a program can change them.
+        new(ArgumentUnit, [Arguments, TextUnit], """
+            define internal i64 @safesharp_argument_unit(i32 %argument, i32 %position) {
+            entry:
+              %arguments = load ptr, ptr @safesharp_arguments
+              %index = zext i32 %argument to i64
+              %following = add i64 %index, 1
+              %address = getelementptr ptr, ptr %arguments, i64 %following
+              %text = load ptr, ptr %address
+              %unit = call i64 @safesharp_text_unit(ptr %text, i32 %position)
+              ret i64 %unit
+            }
+            """),
+        new(VariableUnit, [TextUnit], """
+            @environ = external global ptr
+
+            define internal i64 @safesharp_variable_unit(i32 %entry_index, i32 %position) {
+            entry:
+              %variables = load ptr, ptr @environ
+              %missing = icmp eq ptr %variables, null
+              br i1 %missing, label %end, label %look
+            look:
+              %index = zext i32 %entry_index to i64
+              %address = getelementptr ptr, ptr %variables, i64 %index
+              %text = load ptr, ptr %address
+              %last = icmp eq ptr %text, null
+              br i1 %last, label %end, label %read
+            end:
+              ret i64 -2
+            read:
+              %unit = call i64 @safesharp_text_unit(ptr %text, i32 %position)
+              ret i64 %unit
+            }
+            """),
+        new(TextUnit, [], """
+            define internal i64 @safesharp_text_unit(ptr %text, i32 %position) {
+            entry:
+              %offset = zext i32 %position to i64
+              %address = getelementptr i8, ptr %text, i64 %offset
+              %byte = load i8, ptr %address
+              %wide = zext i8 %byte to i64
+              %ended = icmp eq i8 %byte, 0
+              %unit = select i1 %ended, i64 -1, i64 %wide
+              ret i64 %unit
+            }
+            """),
+        new(AreUnitsEqual, [], """
+            define internal i64 @safesharp_are_units_equal(i32 %left, i32 %right) {
+            entry:
+              %equal = icmp eq i32 %left, %right
+              %wide = zext i1 %equal to i64
+              ret i64 %wide
+            }
+            """),
+
+        // clock_gettime cannot fail for these clocks and a valid address. .NET asks the same clocks.
+        new(ReadClock, [], """
+            declare i32 @clock_gettime(i32, ptr)
+
+            define internal i64 @safesharp_read_clock(i32 %clock) {
+            entry:
+              %time = alloca { i64, i64 }
+              store { i64, i64 } zeroinitializer, ptr %time
+              %ignored = call i32 @clock_gettime(i32 %clock, ptr %time)
+              %seconds = load i64, ptr %time
+              %rest_address = getelementptr { i64, i64 }, ptr %time, i32 0, i32 1
+              %rest = load i64, ptr %rest_address
+              %whole = mul i64 %seconds, 1000000000
+              %nanoseconds = add i64 %whole, %rest
+              ret i64 %nanoseconds
+            }
+            """),
+        new(TickCount, [ReadClock], $$"""
+            define internal i64 @safesharp_tick_count() {
+            entry:
+              %nanoseconds = call i64 @safesharp_read_clock(i32 {{CoarseClock}})
+              %milliseconds = sdiv i64 %nanoseconds, 1000000
+              ret i64 %milliseconds
+            }
+            """),
+        new(Timestamp, [ReadClock], $$"""
+            define internal i64 @safesharp_timestamp() {
+            entry:
+              %nanoseconds = call i64 @safesharp_read_clock(i32 {{SteadyClock}})
+              ret i64 %nanoseconds
+            }
+            """),
+        new(TimestampFrequency, [], """
+            define internal i64 @safesharp_timestamp_frequency() {
+            entry:
+              ret i64 1000000000
+            }
+            """),
+
+        // The processors that the system lets the thread use: the bits of a cpu_set_t of 1,024 bytes, which is larger than glibc's own.
+        // At least 1, also if the call fails.
+        new(ProcessorCount, [], """
+            declare i32 @sched_getaffinity(i32, i64, ptr)
+
+            define internal i64 @safesharp_processor_count() {
+            entry:
+              %set = alloca [128 x i64]
+              store [128 x i64] zeroinitializer, ptr %set
+              %ignored = call i32 @sched_getaffinity(i32 0, i64 1024, ptr %set)
+              br label %next
+            next:
+              %index = phi i64 [ 0, %entry ], [ %following, %next ]
+              %total = phi i64 [ 0, %entry ], [ %sum, %next ]
+              %address = getelementptr i64, ptr %set, i64 %index
+              %bits = load i64, ptr %address
+              %count = call i64 @llvm.ctpop.i64(i64 %bits)
+              %sum = add i64 %total, %count
+              %following = add i64 %index, 1
+              %done = icmp eq i64 %following, 128
+              br i1 %done, label %finish, label %next
+            finish:
+              %none = icmp eq i64 %sum, 0
+              %result = select i1 %none, i64 1, i64 %sum
+              ret i64 %result
             }
             """),
 
@@ -296,7 +438,7 @@ internal sealed partial class LlvmRuntime
               %chosen = select i1 %is_first, i64 %seed, i64 %earlier
               ret i64 %chosen
             failed:
-              call void @safesharp_fail_no_random_bytes()
+              call void @safesharp_fail_no_random_bytes(ptr null)
               br label %failed
             }
             """),
@@ -327,7 +469,7 @@ internal sealed partial class LlvmRuntime
               %interrupted = icmp eq i32 %code, {{Interrupted}}
               br i1 %interrupted, label %fill, label %unreadable
             unreadable:
-              call void @safesharp_fail_{{CannotRead}}()
+              call void @safesharp_fail_{{CannotRead}}(ptr null)
               br label %unreadable
             end:
               ret i1 false
@@ -429,11 +571,11 @@ internal sealed partial class LlvmRuntime
             }
             """),
         new(ReadFile, [CheckSlice, CRead, ErrorNumber], $$"""
-            define internal i32 @safesharp_read_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
+            define internal i32 @safesharp_read_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count, ptr %at) {
             entry:
               %bytes = extractvalue {{ArrayType}} %buffer, 0
               %length = extractvalue {{ArrayType}} %buffer, 1
-              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
+              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count, ptr %at)
               %target = getelementptr i8, ptr %bytes, i32 %start
               %size = zext i32 %count to i64
               %position = sub i64 %handle, 1
@@ -461,11 +603,11 @@ internal sealed partial class LlvmRuntime
         // the most that one call takes.
         new(CSend, [], "declare i64 @send(i32, ptr, i64, i32)"),
         new(WriteFile, [CheckSlice, CWrite, CSend, ErrorNumber], $$"""
-            define internal i32 @safesharp_write_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count) {
+            define internal i32 @safesharp_write_file(i64 %handle, {{ArrayType}} %buffer, i32 %start, i32 %count, ptr %at) {
             entry:
               %bytes = extractvalue {{ArrayType}} %buffer, 0
               %length = extractvalue {{ArrayType}} %buffer, 1
-              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count)
+              call void @safesharp_check_slice(i32 %length, i32 %start, i32 %count, ptr %at)
               %source = getelementptr i8, ptr %bytes, i32 %start
               %is_large = icmp ugt i32 %count, {{MostWritten}}
               %most = select i1 %is_large, i32 {{MostWritten}}, i32 %count
@@ -588,7 +730,7 @@ internal sealed partial class LlvmRuntime
               %succeeded = icmp eq i32 %created, 0
               br i1 %succeeded, label %done, label %failed
             failed:
-              call void @safesharp_fail_{{WorkerNotStarted}}()
+              call void @safesharp_fail_{{WorkerNotStarted}}(ptr null)
               br label %failed
             done:
               ret void
@@ -603,7 +745,7 @@ internal sealed partial class LlvmRuntime
               %succeeded = icmp eq i32 %joined, 0
               br i1 %succeeded, label %done, label %failed
             failed:
-              call void @safesharp_fail_{{WorkerNotStarted}}()
+              call void @safesharp_fail_{{WorkerNotStarted}}(ptr null)
               br label %failed
             done:
               ret void
@@ -888,7 +1030,7 @@ internal sealed partial class LlvmRuntime
               %result = load i32, ptr %status
               ret i32 %result
             failed:
-              call void @safesharp_fail_{{ThreadNotStarted}}()
+              call void @safesharp_fail_{{ThreadNotStarted}}(ptr null)
               br label %failed
             }
             """),

@@ -105,7 +105,7 @@ public class ResourceTests
         Check(null, [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.FinishWriting, [wide])));
         Check("argument 1 of FinishWriting", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.FinishWriting, [one])));
         Check("a wrong number of arguments", [MirType.Int64], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.LocalPort, [wide, wide])));
-        Check("unknown system function", [MirType.Int64], Assign(1, new MirRvalue.SystemCall((MirSystemFunction)9, [wide])));
+        Check("unknown system function", [MirType.Int64], Assign(1, new MirRvalue.SystemCall((MirSystemFunction)99, [wide])));
         Check("assignment", [MirType.Int32], Assign(1, new MirRvalue.SystemCall(MirSystemFunction.LocalPort, [wide])));
 
         var shared = MirType.Reference(Bytes, isExclusive: false);

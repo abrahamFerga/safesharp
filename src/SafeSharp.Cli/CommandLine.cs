@@ -13,7 +13,7 @@ internal enum Command
 
 internal sealed class UsageException(string message) : Exception(message);
 
-internal sealed record CommandLine(Command Command, IReadOnlyList<string> Sources, string? Output, OptimizationLevel Optimization, bool JsonDiagnostics)
+internal sealed record CommandLine(Command Command, IReadOnlyList<string> Sources, string? Output, OptimizationLevel Optimization, bool JsonDiagnostics, bool HasPlaces = true)
 {
     /// <summary>The output that is the standard output and not a file (ADR-0029, 2.9); <c>./-</c> names a file.</summary>
     private const string Dash = "-";
@@ -39,6 +39,8 @@ internal sealed record CommandLine(Command Command, IReadOnlyList<string> Source
                                             emit-llvm write to standard output, without JSON diagnostics;
                                             contracts does so also without -o
           --opt 0|3                         Optimization level (default: 0)
+          --no-locations                    Failures of the program do not name the file and line, which makes
+                                            it smaller
           --diagnostics-format text|json    Text on standard error (default) or JSON on standard output
 
         Exit codes: 0 success, 1 source rejected, 2 invalid usage, 3 toolchain or internal failure
@@ -62,6 +64,7 @@ internal sealed record CommandLine(Command Command, IReadOnlyList<string> Source
         string? output = null;
         string? optimization = null;
         string? format = null;
+        bool hasPlaces = true;
         for (int i = 1; i < args.Count; i++)
         {
             switch (args[i])
@@ -74,6 +77,9 @@ internal sealed record CommandLine(Command Command, IReadOnlyList<string> Source
                     break;
                 case "--diagnostics-format":
                     SetOnce(ref format, args, ref i);
+                    break;
+                case "--no-locations":
+                    hasPlaces = false;
                     break;
                 case ['-', ..]:
                     throw new UsageException($"unknown option '{args[i]}'");
@@ -122,6 +128,11 @@ internal sealed record CommandLine(Command Command, IReadOnlyList<string> Source
             throw new UsageException("--opt is only valid for 'build'");
         }
 
+        if (!hasPlaces && command is Command.Check or Command.Contracts)
+        {
+            throw new UsageException("--no-locations is only valid for 'build', 'emit-mir' and 'emit-llvm'");
+        }
+
         return new CommandLine(
             command,
             sources,
@@ -137,7 +148,8 @@ internal sealed record CommandLine(Command Command, IReadOnlyList<string> Source
                 null or "text" => false,
                 "json" => true,
                 _ => throw new UsageException("--diagnostics-format must be text or json"),
-            });
+            },
+            hasPlaces);
     }
 
     /// <summary>Also for the files in a folder, which <see cref="SourcePaths"/> finds later.</summary>

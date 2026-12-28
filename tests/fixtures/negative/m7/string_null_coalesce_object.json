@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticConstruct": "'??' for anything but strings",
+  "diagnosticConstruct": "'??' for anything but strings, or objects with a 'throw' behind it",
   "diagnosticLine": 19,
   "expectedReason": "the operator ?? for objects"
 }
