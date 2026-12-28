@@ -1,0 +1,10 @@
+{
+  "id": "dyn_added_to_two_lists",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 38,
+  "rustExpected": "reject",
+  "expectedReason": "both lists would own the object"
+}

@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 5,
-  "diagnosticConstruct": "type 'Result<FileReader, int>'; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface",
+  "diagnosticConstruct": "type 'Result<FileReader, int>'; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface of .NET or SafeSharp.Core",
   "expectedReason": "a result can have an object since ADR-0030, step 4, but no resource"
 }

@@ -1,0 +1,9 @@
+{
+  "id": "dyn_shapes",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "9\ngrown square 5\n- square 8: 64\n- square 1: 1\n- rect r1: 6\n- dot: 0\n- square 4: 16\n- rect r4: 15\n- dot: 0\n- square 7: 49\n156\n50\n34\n25\n25\n8\n-1\n81\n29\n56\nfirst square 6\n10201\n",
+  "expectedReason": "objects behind an interface in every kind of place"
+}

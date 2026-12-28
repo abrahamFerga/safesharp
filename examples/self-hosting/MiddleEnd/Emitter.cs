@@ -43,6 +43,9 @@ internal sealed class Emitter
     private Runtime _runtime;
     private ClassGroups _groups;
 
+    // The classes whose objects can be behind an interface. These start with the number of their class.
+    private readonly HashSet<int> _numbered = new();
+
     // The functions of the module.
     private readonly StringBuilder _text = new();
     private readonly Dictionary<string, int> _strings = new();
@@ -68,6 +71,11 @@ internal sealed class Emitter
         _sourceName = sourceName;
         _runtime = new Runtime(isWindows, hasThreads);
         _groups = new ClassGroups(in program);
+        foreach (int type in program.Implementers)
+        {
+            _numbered.Add(type);
+        }
+
         _program.Push(program);
         RuntimeTable.Fill(ref _runtime);
     }
@@ -229,7 +237,16 @@ internal sealed class Emitter
     private int FieldType(int type, int field) => Code.Fields[Code.Classes[type].FirstField + field].Type;
 
     // The position of what the lock of an object needs, after its fields.
-    private int LockIndex(int type) => Code.Classes[type].FieldCount + (_groups.IsRecursive(type) ? 1 : 0);
+    private int LockIndex(int type) => LinkIndex(type) + (_groups.IsRecursive(type) ? 1 : 0);
+
+    // The number of a class in its objects. Never zero, as memory is where nothing was stored.
+    private static int NumberOf(int type) => type + 1;
+
+    // The position of a field in the memory of an object or struct.
+    private int FieldIndex(int type, int field) => field + (_numbered.Contains(type) ? 1 : 0);
+
+    // The position of what links the objects of a recursive class, after its fields.
+    private int LinkIndex(int type) => FieldIndex(type, Code.Classes[type].FieldCount);
 
     // The type of a value in a register.
     private string TypeName(int type)
@@ -271,15 +288,16 @@ internal sealed class Emitter
     private string FieldTypeNames(int type)
     {
         var info = Code.Classes[type];
-        if (info.FieldCount == 0)
+        bool hasNumber = _numbered.Contains(type);
+        if (info.FieldCount == 0 && !hasNumber)
         {
             return "i8"; // Objects without fields still need an allocation of their own.
         }
 
-        var names = new StringBuilder();
+        var names = new StringBuilder(hasNumber ? "i32" : "");
         for (int i = 0; i < info.FieldCount; i++)
         {
-            names.Append(i == 0 ? "" : ", ").Append(StorageTypeName(FieldType(type, i)));
+            names.Append(i == 0 && !hasNumber ? "" : ", ").Append(StorageTypeName(FieldType(type, i)));
         }
 
         // The link is for the objects that a drop function still has to free.
@@ -358,7 +376,15 @@ internal sealed class Emitter
     {
         for (int type = 0; type < Code.Classes.Count; type++)
         {
-            if (Code.Classes[type].IsStruct)
+            if (Code.Classes[type].IsInterface)
+            {
+                EmitInterfaceFunction(type, false);
+                if (_groups.FirstAround(type) >= 0)
+                {
+                    EmitInterfaceFunction(type, true);
+                }
+            }
+            else if (Code.Classes[type].IsStruct)
             {
                 int value = Code.TypeOfClass(TypeKind.Struct, type);
                 if (Code.IsShared(value))
@@ -484,10 +510,10 @@ internal sealed class Emitter
         {
             int type = members[i];
             string typeName = ClassName(type);
-            int fields = Code.Classes[type].FieldCount;
+            int link = LinkIndex(type);
             _text.Append($"next{i}:\n  %current{i} = load ptr, ptr %pending{i}\n  %empty{i} = icmp eq ptr %current{i}, null\n");
             _text.Append($"  br i1 %empty{i}, label %next{i + 1}, label %free{i}\nfree{i}:\n");
-            _text.Append($"  %link{i} = getelementptr {typeName}, ptr %current{i}, i32 0, i32 {fields}\n");
+            _text.Append($"  %link{i} = getelementptr {typeName}, ptr %current{i}, i32 0, i32 {link}\n");
             _text.Append($"  %rest{i} = load ptr, ptr %link{i}\n  store ptr %rest{i}, ptr %pending{i}\n");
             EmitPassOn(type, $"%current{i}", $"{i}.", false, in members);
             string free = _runtime.Use("free");
@@ -495,6 +521,48 @@ internal sealed class Emitter
         }
 
         _text.Append($"next{members.Count}:\n  ret void\n}}\n");
+    }
+
+    // A function that does something for each class behind an interface, nothing for null, and fails for any other object. It frees
+    // the object, or it gets the lists of the group to which the interface leads back and adds an object of the group to the one of
+    // its class. No way leads from the other classes to the group, so their objects are freed at once.
+    private void EmitInterfaceFunction(int type, bool isPassOn)
+    {
+        string name = isPassOn ? PassOnFunction(type) : DropFunction(type);
+        var info = Code.Classes[type];
+        var members = isPassOn ? MembersOf(_groups.FirstAround(type)) : new List<int>();
+        _runtime.Use("unexpected_class");
+        _text.Append($"\ndefine internal void {name}(ptr %object{(isPassOn ? ", ptr %pending" : "")}) {{\nentry:\n");
+        _text.Append("  %missing = icmp eq ptr %object, null\n  br i1 %missing, label %done, label %look\nlook:\n");
+        _text.Append("  %number = load i32, ptr %object\n  switch i32 %number, label %unknown [");
+        for (int i = 0; i < info.ImplementerCount; i++)
+        {
+            int behind = Code.Implementers[info.FirstImplementer + i];
+            _text.Append($"\n    i32 {NumberOf(behind)}, label %class{behind}");
+        }
+
+        _text.Append("\n  ]\nunknown:\n  call void @safesharp_fail_unexpected_class()\n  br label %unknown\n");
+        for (int i = 0; i < info.ImplementerCount; i++)
+        {
+            int behind = Code.Implementers[info.FirstImplementer + i];
+            int member = members.IndexOf(behind);
+            _text.Append($"class{behind}:\n");
+            if (member < 0)
+            {
+                EmitDrop(Code.TypeOfClass(TypeKind.Owner, behind), "%object", $"%unused{behind}");
+            }
+            else
+            {
+                string typeName = ClassName(behind);
+                _text.Append($"  %list{member} = getelementptr ptr, ptr %pending, i32 {member}\n  %first{member} = load ptr, ptr %list{member}\n");
+                _text.Append($"  %link{member} = getelementptr {typeName}, ptr %object, i32 0, i32 {LinkIndex(behind)}\n");
+                _text.Append($"  store ptr %first{member}, ptr %link{member}\n  store ptr %object, ptr %list{member}\n");
+            }
+
+            _text.Append("  br label %done\n");
+        }
+
+        _text.Append("done:\n  ret void\n}\n");
     }
 
     // The classes of a group.
@@ -537,10 +605,30 @@ internal sealed class Emitter
 
             string id = $"{prefix}{f}";
             var program = _program.Peek();
-            if (_groups.LeadsBack(in program, field, members[0]))
+            bool leadsBack = _groups.LeadsBack(in program, field, members[0]);
+            if (leadsBack && Code.KindOf(field) != TypeKind.Struct)
+            {
+                // Objects behind an interface. Each goes to the list of its class.
+                int part = ClassGroups.OwnedClass(in program, field);
+                string hidden = EmitLoadOwner(type, container, f, id);
+                int known = Code.IsNullable(field) ? Code.ElementOf(field) : field;
+                if (Code.KindOf(known) == TypeKind.Array)
+                {
+                    EmitAddElements(Code.ElementOf(Code.ElementOf(known)), part, "%pending", hidden, id);
+                }
+                else
+                {
+                    string passOn = PassOnFunction(ClassOf(known));
+                    _text.Append($"  call void {passOn}(ptr {hidden}, ptr %pending)\n");
+                }
+
+                continue;
+            }
+
+            if (leadsBack)
             {
                 string function = PassOnFunction(ClassOf(field));
-                _text.Append($"  %address{id} = getelementptr {typeName}, ptr {container}, i32 0, i32 {f}\n");
+                _text.Append($"  %address{id} = getelementptr {typeName}, ptr {container}, i32 0, i32 {FieldIndex(type, f)}\n");
                 _text.Append($"  call void {function}(ptr %address{id}, ptr %pending)\n");
                 continue;
             }
@@ -579,7 +667,7 @@ internal sealed class Emitter
         string typeName = ClassName(part);
         _text.Append($"  %missing{id} = icmp eq ptr {owner}, null\n  br i1 %missing{id}, label %added{id}, label %add{id}\nadd{id}:\n");
         _text.Append($"  %first{id} = load ptr, ptr {list}\n");
-        _text.Append($"  %link{id} = getelementptr {typeName}, ptr {owner}, i32 0, i32 {Code.Classes[part].FieldCount}\n");
+        _text.Append($"  %link{id} = getelementptr {typeName}, ptr {owner}, i32 0, i32 {LinkIndex(part)}\n");
         _text.Append($"  store ptr %first{id}, ptr %link{id}\n  store ptr {owner}, ptr {list}\n  br label %added{id}\nadded{id}:\n");
     }
 
@@ -605,11 +693,16 @@ internal sealed class Emitter
         {
             EmitAddElements(Code.ElementOf(Code.ElementOf(element)), type, list, $"%item{id}", $"{id}.e");
         }
+        else if (Code.Classes[type].IsInterface)
+        {
+            string passOn = PassOnFunction(type);
+            _text.Append($"  call void {passOn}(ptr %item{id}, ptr {list})\n");
+        }
         else
         {
             string typeName = ClassName(type);
             _text.Append($"  %first{id} = load ptr, ptr {list}\n");
-            _text.Append($"  %link{id} = getelementptr {typeName}, ptr %item{id}, i32 0, i32 {Code.Classes[type].FieldCount}\n");
+            _text.Append($"  %link{id} = getelementptr {typeName}, ptr %item{id}, i32 0, i32 {LinkIndex(type)}\n");
             _text.Append($"  store ptr %first{id}, ptr %link{id}\n  store ptr %item{id}, ptr {list}\n");
         }
 
@@ -699,7 +792,7 @@ internal sealed class Emitter
     {
         string typeName = ClassName(type);
         string fieldName = TypeName(FieldType(type, field));
-        _text.Append($"  %address{suffix} = getelementptr {typeName}, ptr {container}, i32 0, i32 {field}\n");
+        _text.Append($"  %address{suffix} = getelementptr {typeName}, ptr {container}, i32 0, i32 {FieldIndex(type, field)}\n");
         _text.Append($"  %owner{suffix} = load {fieldName}, ptr %address{suffix}\n");
         return $"%owner{suffix}";
     }
@@ -747,6 +840,12 @@ internal sealed class Emitter
             }
 
             owner = register;
+        }
+        else if (Code.Classes[ClassOf(type)].IsInterface)
+        {
+            string dropHidden = DropFunction(ClassOf(type));
+            _text.Append($"  call void {dropHidden}(ptr {owner})\n");
+            return;
         }
         else if (OwnsMore(ClassOf(type)))
         {
@@ -1012,7 +1111,9 @@ internal sealed class Emitter
             return FieldType(ClassOf(type), projection.Id);
         }
 
-        return type == Text ? (int)TypeKind.Char : Code.ElementOf(type);
+        return projection.Kind == ProjectionKind.As ? Code.BehindInterface(projection.Id)
+            : type == Text ? (int)TypeKind.Char
+            : Code.ElementOf(type);
     }
 
     // Computes the address of a place. Checks its indexes and owners on the way, so there is no address of a part that does not
@@ -1035,7 +1136,7 @@ internal sealed class Emitter
                 case ProjectionKind.Field:
                     string container = Code.KindOf(type) == TypeKind.Owner ? Compute($"load ptr, ptr {address}") : address;
                     string className = ClassName(ClassOf(type));
-                    address = Compute($"getelementptr {className}, ptr {container}, i32 0, i32 {projection.Id}");
+                    address = Compute($"getelementptr {className}, ptr {container}, i32 0, i32 {FieldIndex(ClassOf(type), projection.Id)}");
                     break;
 
                 case ProjectionKind.Index:
@@ -1052,6 +1153,11 @@ internal sealed class Emitter
                     // The owner stays where it is. Only its type changes.
                     string owner = Compute($"load {typeName}, ptr {address}");
                     RequireObject(type, owner, projection.IsAsserted);
+                    break;
+
+                case ProjectionKind.As:
+                    string hidden = Compute($"load ptr, ptr {address}");
+                    RequireClass(hidden, projection.Id);
                     break;
             }
 
@@ -1086,6 +1192,8 @@ internal sealed class Emitter
         string address = AddressOf(type, value);
         CallRuntime(isAsserted ? "check_asserted" : "check_proven", $"ptr {address}");
     }
+
+    private void RequireClass(string value, int type) => CallRuntime("check_class", $"ptr {value}, i32 {NumberOf(type)}");
 
     // Returns a register or constant, without its type.
     private string LoadOperand(Operand operand)
@@ -1420,6 +1528,16 @@ internal sealed class Emitter
                 string address = AddressOf(testedType, owner);
                 return Compute($"icmp eq ptr {address}, null");
 
+            case RvalueKind.IsClass:
+                string looked = Load(value.Place);
+                return ComputeRuntime("i1", "is_class", $"ptr {looked}, i32 {NumberOf(value.Code)}");
+
+            case RvalueKind.Downcast:
+                string known = Load(Mir.Whole(value.Place.Root));
+                RequireClass(known, value.Code);
+                return known;
+
+            case RvalueKind.Upcast:
             case RvalueKind.Wrap:
                 return Load(Mir.Whole(value.Place.Root));
 
@@ -1517,6 +1635,11 @@ internal sealed class Emitter
         string typeName = ClassName(type);
         var values = LoadOperands(construct.FirstOperand, construct.OperandCount);
         string result = isStruct ? "zeroinitializer" : ComputeRuntime("ptr", "allocate", $"i64 ptrtoint (ptr getelementptr ({typeName}, ptr null, i32 1) to i64)");
+        if (_numbered.Contains(type))
+        {
+            _text.Append($"  store i32 {NumberOf(type)}, ptr {result}\n");
+        }
+
         for (int i = 0; i < values.Count; i++)
         {
             int field = FieldType(type, i);
@@ -1528,7 +1651,7 @@ internal sealed class Emitter
             }
             else
             {
-                string address = Compute($"getelementptr {typeName}, ptr {result}, i32 0, i32 {i}");
+                string address = Compute($"getelementptr {typeName}, ptr {result}, i32 0, i32 {FieldIndex(type, i)}");
                 Store(field, address, values[i]);
             }
         }

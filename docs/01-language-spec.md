@@ -19,6 +19,7 @@ Priority: 1) soundness of supported subset, 2) semantics/compatibility, 3) debug
 - M8 Lifetimes: loans that end at the last use of their reference, references that methods return, objects that methods and indexers lend.
 - M7 Library: collections, strings created at run time, unions of values, programs of several files.
 - After M8: interfaces as constraints, files, sockets and threads (ADR-0034 to ADR-0038).
+- v0.2: objects behind an interface (ADR-0051).
 - No undefined behaviour should be reachable from supported well-defined programs through compiler/runtime defects; this is a design goal, not established guarantee. All of it is experimental.
 
 The sections for M1 to M4 describe what each milestone started with. Where the sections for M5 to M8 say something else, they apply.
@@ -139,7 +140,7 @@ Freeing a structure of any size and shape needs no stack.
 - A case of a union can be a sealed class of the program, or a struct with objects. The union then moves as such a struct does. It can never have `null` for a class (SS212).
 - `u is Good` only looks. The variable of `u is Good g` lends what is in the union, unless the method changes the variable, gives a part of it away, or assigns another union to the same place while it still uses the variable. Then the pattern takes the whole union, because C# has a copy there, and later uses of the union are SS200 or SS204. The message names the use that is the reason.
 - A field of a class with such a union needs no initializer if every constructor assigns it first (SS211).
-- The value and the error of `Result<T, E>` and `Option<T>` can also be objects, arrays, collections, structs with objects, unions and other results: `Result<JsonValue, JsonError>`. They follow the rules of unions. Files, sockets, locks and interfaces are SS100 there, and so is a `T` of a generic method that can be an object.
+- The value and the error of `Result<T, E>` and `Option<T>` can also be objects, arrays, collections, structs with objects, unions and other results: `Result<JsonValue, JsonError>`. They follow the rules of unions. Files, sockets, locks and interfaces of .NET and `SafeSharp.Core` are SS100 there, and so is a `T` of a generic method that can be an object.
 - `Unwrap()` and `UnwrapErr()` take the whole result if what they return moves, because on .NET the result still has the object. Using the result afterwards is SS200. If it does not move, such as the error of a `Result<Node, string>`, they only read. `is Ok<Node> ok` looks without taking.
 
 ### M7 patterns, `switch` expressions and unions
@@ -157,9 +158,17 @@ Freeing a structure of any size and shape needs no stack.
 [ADR-0034](decisions/ADR-0034-interfaces.md) has the rules and the reasons.
 - `interface IShape { [Pure] double Area(); void Scale(double factor); }`: methods without bodies, at the top level. The interface can have type parameters. Properties, static and generic methods, `ref` results, default bodies and interfaces that extend others are rejected.
 - Sealed classes and structs implement interfaces of the program with public methods. No interface of .NET can be implemented yet.
-- `where T : IShape`, also several, also after `unmanaged`. `t.Area()` calls the method of the type directly. An interface is no type of a value (SS100), so nothing is boxed.
+- `where T : IShape`, also several, also after `unmanaged`. `t.Area()` calls the method of the type directly.
 - **The interface says what its methods do,** because generic code cannot see them: a call borrows the object exclusively, or shared if the method has `[Pure]` of `System.Diagnostics.Contracts`. The caller owns what is returned. A method that does more than its interface says is rejected: it changes the object despite `[Pure]` (SS209), lends its result (SS210) or differs in what can be null (SS212).
 - The compiler assumes that such a call can replace any object that its caller can see (SS202).
+
+### Objects behind an interface
+[ADR-0051](decisions/ADR-0051-objects-behind-interfaces.md) has the rules and the reasons.
+- `IShape`, also with `?`, is a type of variables, parameters, results, fields, elements of arrays and collections and type arguments, wherever a class of the program is. An object of a **sealed class of the program** that implements the interface can be there: `IShape s = new Square();`. It is owned, moved, lent and freed like any object.
+- The conversion of a variable of a class moves its object: `IShape s = square;` ends `square` (SS200). For a parameter `in IShape`, `F(square)` lends it; C# allows no `in` before this argument. A parameter `ref IShape` needs a variable of type `IShape`.
+- A call `s.Area()` runs the method of the class. For the caller, only what the interface declares counts: without `[Pure]`, the call changes the object (SS209 behind `in`).
+- `s is Square`, `s is Square q`, `is not`, `or`, `null` and `switch` look at the class, and `q` lends the object or takes it out of `s`, as for a [union](#structs-unions-and-results-with-objects). A `switch` expression needs an arm `_` (SS213).
+- Rejected (SS100): structs behind an interface, which C# would copy into an object; casts from an interface to a class, `as`, conversions between interfaces and from a type parameter; `==` between two objects; `ToString` and `object`.
 
 ### Resources and files
 [ADR-0036](decisions/ADR-0036-resources-and-files.md) has the rules and the reasons.

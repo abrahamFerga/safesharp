@@ -182,8 +182,8 @@ internal static class SubsetTypes
     public static ImmutableArray<ITypeSymbol> CasesOf(INamedTypeSymbol type) =>
         [.. type.UnionCaseTypes.Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)];
 
-    /// <summary>A class of the program, or one of .NET that the library implements.</summary>
-    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || (StandardLibrary.FindClass(type) is { } found && found.TypeArguments.All(IsTypeArgument) && HasSupportedKeys(found));
+    /// <summary>A class of the program, one of .NET that the library implements, or an interface of the program, see ADR-0051.</summary>
+    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || IsInterfaceOfObject(type) || (StandardLibrary.FindClass(type) is { } found && found.TypeArguments.All(IsTypeArgument) && HasSupportedKeys(found));
 
     /// <summary>
     /// An object that stands for something open of the system, see ADR-0036. <c>using</c> closes it. It is never a part of
@@ -281,7 +281,13 @@ internal static class SubsetTypes
             BaseType.SpecialType: SpecialType.System_Object,
         } && HasSupportedInterfaces(type) && IsDeclaredHere(type) && FindUnsupportedArgument((INamedTypeSymbol)type) is null;
 
-    /// <summary>An interface of the program. It is a constraint and never the type of a value, see ADR-0034.</summary>
+    /// <summary>
+    /// An interface of the program as the type of an object. The object is of one of its classes, see ADR-0051. Those for threads are
+    /// only constraints.
+    /// </summary>
+    public static bool IsInterfaceOfObject(ITypeSymbol? type) => type?.TypeKind == TypeKind.Interface && IsDeclaredHere(type) && IsInterface(type);
+
+    /// <summary>An interface that can be a constraint, see ADR-0034.</summary>
     public static bool IsInterface(ITypeSymbol? type) => HasFormOfInterface(type) && FindUnsupportedArgument((INamedTypeSymbol)type!) is null;
 
     /// <summary>
@@ -326,7 +332,9 @@ internal static class SubsetTypes
         };
         foreach (var (parameter, argument) in parameters.Zip(given))
         {
-            var implemented = argument is ITypeParameterSymbol other ? other.ConstraintTypes : ImmutableArray<ITypeSymbol>.CastUp(argument.AllInterfaces);
+            var implemented = argument is ITypeParameterSymbol other ? other.ConstraintTypes
+                : argument.TypeKind == TypeKind.Interface ? [argument]
+                : ImmutableArray<ITypeSymbol>.CastUp(argument.AllInterfaces);
             foreach (var constraint in parameter.ConstraintTypes.Select(arguments.Apply))
             {
                 if (!implemented.Contains(constraint, InstanceComparer.Instance))

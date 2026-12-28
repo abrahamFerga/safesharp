@@ -284,7 +284,7 @@ public static class RoslynFrontend
         // The methods that were only checked come last, and nothing before them refers to them.
         var native = ReferenceLiveness.Run(StringLending.Run(lowered with
         {
-            Classes = lowered.Classes[..symbols.Native.Classes],
+            Classes = [.. lowered.Classes[..symbols.Native.Classes].Select(c => c with { Implementers = symbols.NativeClasses[c.Id.Index].Implementers })],
             Methods = lowered.Methods[..symbols.Native.Methods],
         }));
         var lent = OwnershipAnalysis.Run(native);
@@ -311,11 +311,38 @@ public static class RoslynFrontend
         var methods = new List<MirMethod>();
         var found = new List<CompilerDiagnostic>();
         LowerRemaining();
+        CompleteDispatch();
         symbols.IsWithinLimits(symbols.AddCheckedMethods);
         LowerRemaining();
+        found.AddRange(symbols.FindConfusedPatterns());
 
         Report(found, symbols, sink);
         return methods;
+
+        // What a call through an interface calls depends on the classes behind it, and their methods can put others there.
+        void CompleteDispatch()
+        {
+            var known = new Dictionary<int, int>();
+            bool isChanged;
+            do
+            {
+                isChanged = false;
+                for (int i = 0; i < methods.Count && methods.Count == symbols.Methods.Count; i++)
+                {
+                    if (symbols.Methods[i] is { Use: InstanceUse.Native, Receiver: { } type } instance
+                        && symbols.ImplementersOf(methods[i].Locals[1].Type.Referent.Class).Length is var count && known.GetValueOrDefault(i) != count)
+                    {
+                        known[i] = count;
+                        isChanged = true;
+                        int position = i;
+                        symbols.IsWithinLimits(() => methods[position] = MethodLowerer.LowerDispatch(instance.Method, symbols, sink.Empty(), type));
+                    }
+                }
+
+                LowerRemaining();
+            }
+            while (isChanged);
+        }
 
         void LowerRemaining()
         {
@@ -331,6 +358,7 @@ public static class RoslynFrontend
                 var id = new MethodId(methods.Count);
                 bool isComplete = symbols.IsWithinLimits(() => methods.Add(StandardLibrary.IsForThreads(method) && use == InstanceUse.Native ? MethodLowerer.LowerForThreads(method, symbols, own)
                     : use == InstanceUse.Signature
+                        || receiver is not null // Its code is made later.
                     ? MethodLowerer.Declare(method, symbols, own, lendsExclusively, receiver)
                     : MethodLowerer.Lower(method, symbols, own, lendsExclusively)));
                 found.AddRange(own.ToSorted().Select(d => d with { Method = id }));

@@ -1,0 +1,10 @@
+{
+  "id": "dyn_moved_in_branch",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 41,
+  "rustExpected": "reject",
+  "expectedReason": "one way has given the object away"
+}

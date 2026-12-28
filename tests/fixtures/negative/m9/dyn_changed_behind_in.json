@@ -1,0 +1,10 @@
+{
+  "id": "dyn_changed_behind_in",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 34,
+  "rustExpected": "reject",
+  "expectedReason": "the interface does not declare the method as one that only reads"
+}
