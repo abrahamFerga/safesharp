@@ -29,4 +29,4 @@ Accepted and left out of the program with its arguments, as C# does without the 
 - Failures without a line of the program have no place: memory or input and output that fail, the start of threads.
 - A build option leaves the places out: `--no-locations`.
 - In MIR, the program has the list of its files with their short names, a method of the library is marked, and `Fail` has a span like the other statements. MirFile has version 2 for that. The constants `@place.N` hold the text; each line is there once.
-- Cost: @@COST@@
+- Cost: measured on Linux with `--opt 3` against the compiler before this change, on a computer that other work used at the same time. A small program grows by 0.5 to 0.7 KB, the JSON tool from 22.5 to 24.7 KB (23.1 KB without places), and the middle end in SafeSharp has 783 KB, 720 KB without places. No difference in time was larger than 2 %, which is within the noise of that computer. So places are on by default.

@@ -14,6 +14,7 @@ An experimental compiler that turns a strict subset of standard C# into native e
 - **Errors as values:** `Result<T, E>` and `Option<T>` in `SafeSharp.Core`, for values, strings, objects and collections, such as `Result<JsonValue, JsonError>` in [examples/m8/Settings.cs](examples/m8/Settings.cs) ([ADR-0028](docs/decisions/ADR-0028-error-handling.md), [ADR-0030](docs/decisions/ADR-0030-kinds.md)).
 - **References:** `ref`, `in`, `out`, `ref` and `ref readonly` locals. A loan ends at the last use of its reference, methods can return references, and methods, properties and indexers can lend an object without giving it away, such as `people[0]` ([ADR-0025](docs/decisions/ADR-0025-lifetimes.md)).
 - **Console:** reading characters and lines, and writing text, numbers and interpolated strings, as UTF-8 ([ADR-0031](docs/decisions/ADR-0031-environment-contract.md)).
+- **The program and its surroundings:** `Main(string[] args)`, `Environment.Exit`, environment variables, `Console.Error`, `Stopwatch` ([ADR-0045](docs/decisions/ADR-0045-program-and-surroundings.md)).
 - **Library:** `List<T>`, `Stack<T>`, `Queue<T>`, `Dictionary<K, V>` and `HashSet<T>` for values and strings, the first four also for objects, arrays and other collections, such as `List<Person>` ([ADR-0021](docs/decisions/ADR-0021-owners-as-type-arguments.md)), `StringBuilder` and parts of `Math`, with the results and failures of .NET. Keys and elements of a set cannot be `float` or `double`. [The library](docs/library.md) lists every member.
 - **Interfaces** of the program as constraints of generic code, without boxing ([ADR-0034](docs/decisions/ADR-0034-interfaces.md)).
 - **Files and sockets,** in `SafeSharp.Core`. The compiler rejects a program that forgets to close one ([ADR-0036](docs/decisions/ADR-0036-resources-and-files.md), [ADR-0037](docs/decisions/ADR-0037-sockets.md)).
@@ -21,7 +22,7 @@ An experimental compiler that turns a strict subset of standard C# into native e
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) says what the language has, and [the library](docs/library.md) which members of .NET.
 
-Not supported yet: top-level statements, inheritance, interfaces except as constraints of generic code, exceptions, delegates, lambdas, local functions, LINQ, `async`, tuples, records, `int?`, `?.`, extension methods, static fields and properties (`const` works), arrays with several dimensions, collection expressions, enums and floating-point numbers as text, and most of the .NET library, such as `int.Parse`, `string.Split`, `Array.Sort`, `Random` and `DateTime`. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
+Not supported yet: top-level statements, inheritance, interfaces except as constraints of generic code, `catch` and `finally`, delegates, lambdas, local functions, LINQ, `async`, tuples, records, `int?`, `?.`, extension methods, static fields and properties (`const` works), arrays with several dimensions, collection expressions, enums and floating-point numbers as text, and most of the .NET library, such as `int.Parse`, `string.Split`, `Array.Sort`, `Random` and `DateTime`. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.
@@ -118,7 +119,7 @@ Node node = parsed.Unwrap();                                    // parsed.IsOk a
 [examples/m8/Settings.cs](examples/m8/Settings.cs) is a whole program that handles errors like this.
 
 ### Failures
-Every index, division and array length is checked, and so is every `!`. Where .NET would throw an exception, the native program writes a message such as `safesharp: index out of range` and ends with exit status 134.
+Every index, division and array length is checked, and so is every `!`. Where .NET would throw an exception, the native program writes a message such as `safesharp: Program.cs:12: index out of range` and ends with exit status 134. In `checked`, an overflow is such a failure, and `throw new InvalidOperationException("...")` makes one with a text of your own. Nothing can catch it ([ADR-0046](docs/decisions/ADR-0046-failures.md)).
 
 ## Requirements
 On Windows x64:
@@ -174,7 +175,7 @@ using System;                       // always needed; there are no implicit usin
 
 static class Program                // this name; every class is 'static' or 'sealed'
 {
-    static void Main()              // no 'args'
+    static void Main()              // or 'int', and with 'string[] args'
     {
         while (true)
         {
