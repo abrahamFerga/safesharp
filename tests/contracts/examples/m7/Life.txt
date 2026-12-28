@@ -9,18 +9,18 @@ class World
 
   void Add(int x, int y)
     changes its object
-    can replace or take out: Cell[], int[]
+    can replace or take out: Cell[], int[], ulong[]
 
   void Advance()
     changes its object
-    can replace or take out: Cell[], System.Collections.Generic.HashSet<Cell>, int[]
+    can replace or take out: Cell[], System.Collections.Generic.HashSet<Cell>, int[], ulong[]
 
   void Print(int left, int top, int width, int height)
     does not change its object
 
   System.Collections.Generic.List<int> Rows()
     does not change its object
-    can replace or take out: int[]
+    can replace or take out: int[], ulong[]
     gives its result away
 
   World()
@@ -29,4 +29,4 @@ class World
 class Program
 
   static void Main()
-    can replace or take out: Cell[], System.Collections.Generic.HashSet<Cell>, int[]
+    can replace or take out: Cell[], System.Collections.Generic.HashSet<Cell>, int[], ulong[]

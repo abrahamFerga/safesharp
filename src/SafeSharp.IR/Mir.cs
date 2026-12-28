@@ -182,7 +182,11 @@ public sealed record MirField(string Name, MirType Type);
 /// reaches through a shared reference. The backend adds what the lock itself needs.
 /// </param>
 /// <param name="CanBeShared">For a resource: whether several threads can use it at once.</param>
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false);
+/// <param name="IsDisposable">
+/// For a resource: whether it has a method of the program for closing instead of a handle, see ADR-0058. Whoever closes it calls that
+/// method before, so closing only frees the object.
+/// </param>
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, bool IsDisposable = false);
 
 public enum MirLocalKind
 {

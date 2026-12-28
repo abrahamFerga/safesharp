@@ -1219,11 +1219,12 @@ internal sealed class Emitter
         }
     }
 
-    // The verifier ensures that the first field of what is closed is the handle. The runtime does nothing for null.
+    // The verifier ensures that the first field of what is closed is the handle, unless the program has already disposed the object. The
+    // runtime does nothing for null.
     private void EmitDropOf(int local, bool isClosed)
     {
         string owner = Load(Mir.Whole(local));
-        if (isClosed)
+        if (isClosed && !Code.Classes[ClassOf(TypeOf(local))].IsDisposable)
         {
             CallRuntime("close_file", $"ptr {owner}");
         }

@@ -468,7 +468,7 @@ internal sealed class ProgramSymbols
         _classIds.Add(type, id);
         _classTypes.Add(type);
         bool isStruct = type.TypeKind == TypeKind.Struct;
-        _classes.Add(new MirClass(id, NameOf(type), [], isStruct, IsResource: SubsetTypes.IsResource(type), IsLock: StandardLibrary.IsLock(type), CanBeShared: SubsetTypes.IsShareableResource(type)));
+        _classes.Add(new MirClass(id, NameOf(type), [], isStruct, IsResource: SubsetTypes.IsResource(type), IsLock: StandardLibrary.IsLock(type), CanBeShared: SubsetTypes.IsShareableResource(type), IsDisposable: SubsetTypes.IsOwnDisposable(type)));
         _incomplete++;
         MirField[] fields = type.IsUnion
             ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select(c => new MirField(c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), ToCaseType(c)))] // See ADR-0039. Two can have one name, which is only for messages.

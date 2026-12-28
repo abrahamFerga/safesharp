@@ -98,7 +98,7 @@ internal sealed class StandardLibrary
         : IsAppendOfParts(method) ? FindAppend(SpecialType.System_String, method.Name) // Changes and lends the same.
         : method.AssociatedSymbol is IPropertySymbol { IsIndexer: true } indexer // Its accessors have other names in a StringBuilder.
             ? method.MethodKind == MethodKind.PropertyGet ? FindProperty(indexer)?.GetMethod : FindProperty(indexer)?.SetMethod
-        : Instance.FindMember(method) is not { } found ? null
+        : Instance.FindMember(Comparisons.WithoutComparer(method)) is not { } found ? null
         : method.IsGenericMethod ? found.Construct(method.TypeArguments, method.TypeArgumentNullableAnnotations)
         : found;
 
@@ -166,9 +166,9 @@ internal sealed class StandardLibrary
             return "foreach with a KeyValuePair for keys that are objects, because a struct cannot contain an object; use 'var (key, value)' as the variables";
         }
 
-        if (method is { ContainingType.Name: "HashCode", Name: "Combine" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.CanBeKey(a) || SubsetTypes.IsOwner(a)) is { } hashed)
+        if (method is { ContainingType.Name: "HashCode", Name: "Combine" or "Add" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.CanBeKey(a) || SubsetTypes.IsOwner(a)) is { } hashed)
         {
-            return $"'HashCode.Combine' for a value of type '{hashed.ToDisplayString()}'; it must be an integer, bool, char, enum, string or a struct that can be a key";
+            return $"'HashCode.{method.Name}' for a value of type '{hashed.ToDisplayString()}'; it must be an integer, bool, char, enum, string or a struct that can be a key";
         }
 
         if (method.Name == "ToArray" && type.TypeArguments is [var text] && SubsetTypes.IsString(text) && !SubsetTypes.CanBeNull(text))

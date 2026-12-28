@@ -22,7 +22,11 @@ A variable or a second method helps in most cases.
 - **`var x = o.Part;`** would take the object out of `o`, so it is an error (SS210). Use `o.Part` in place, or pass a field with `in o.Part`; C# itself does not allow `in` for a property `{ get; }`.
 
 ## Library
-- Keys, and elements of a `HashSet`, are integers, `bool`, `char`, strings, enums and structs of these. `Sort` needs integers, `bool`, `char` or enums. `Contains`, `IndexOf`, `Remove(item)`, `ToArray`, `TryPeek` and `TryGetValue` need values or strings, and `ToArray` not `string` but `string?`. [library.md](library.md) lists every member.
+- Keys, and elements of a `HashSet`, are integers, `bool`, `char`, strings, enums, structs of these, and types of the program with `IEquatable<T>` and `GetHashCode()`. `ToArray`, `TryPeek` and `TryGetValue` need values or strings, and `ToArray` not `string` but `string?`. `Array.Sort` does not exist; use a `List<T>`. [library.md](library.md) lists every member.
+- **A failure inside `CompareTo` during `Sort` or `BinarySearch`** ends the program with its own reason. .NET puts it into an `InvalidOperationException`.
+- If different keys have the same hash, `Dictionary` and `HashSet` can call `Equals` for them in another order than .NET after keys were removed. Only an `Equals` with an output of its own, or one that lies, shows this ([ADR-0052](decisions/ADR-0052-own-comparisons.md)).
+- **After a failure, `Dispose` of the program does not run.** .NET writes the message of an unhandled exception and then still disposed what was open when we measured it ([ADR-0058](decisions/ADR-0058-own-disposables.md)).
+- A class with `IDisposable` cannot be in a field or collection, and cannot own a file.
 - No member takes an object out of a `List<T>` at an index, because .NET has none. `Stack`, `Queue` and `Dictionary` give objects out.
 - Changing a collection inside its own loop is always rejected; .NET throws only for some changes.
 - Each `Console.Write` is one system call, as on .NET. A program that writes much should build its text first.

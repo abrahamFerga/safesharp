@@ -1,0 +1,10 @@
+{
+  "id": "dispose_fails",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "closing 0\r\n0\r\nclosing 1\r\n1\r\nclosing 2\r\n",
+  "expectedReason": "a failure in Dispose is like any other"
+}

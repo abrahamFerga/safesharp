@@ -1,0 +1,10 @@
+{
+  "id": "compare_changes_other",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 11,
+  "rustExpected": "reject",
+  "expectedReason": "the other object is only lent for the comparison"
+}

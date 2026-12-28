@@ -187,7 +187,11 @@ internal sealed class Verifier
                 Error($"{name}: type parameter in a program that is not generic");
             }
 
-            if (type.IsResource && (type.IsStruct || type.FieldCount == 0 || Code.KindOf(Code.Fields[type.FirstField].Type) != TypeKind.Int64))
+            if (type.IsDisposable && (type.IsStruct || !type.IsResource || type.CanBeShared))
+            {
+                Error($"{name}: disposable without being an ordinary resource");
+            }
+            else if (type.IsResource && !type.IsDisposable && (type.IsStruct || type.FieldCount == 0 || Code.KindOf(Code.Fields[type.FirstField].Type) != TypeKind.Int64))
             {
                 Error($"{name}: a resource without a handle as its first field");
             }
@@ -212,7 +216,7 @@ internal sealed class Verifier
                 {
                     Error($"{name}: field {Code.Strings[field.Name]} is a resource");
                 }
-                else if (type.IsResource && Code.IsMovedStruct(field.Type))
+                else if (type.IsResource && !type.IsDisposable && Code.IsMovedStruct(field.Type))
                 {
                     Error($"{name}: field {Code.Strings[field.Name]} is a struct that moves");
                 }

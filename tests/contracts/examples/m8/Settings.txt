@@ -1,7 +1,7 @@
 class Settings.Program
 
   static int Main()
-    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], char[], int[], string?[]
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], char[], int[], string?[], ulong[]
 
   static string Describe(in SafeSharp.Result<Settings.JsonValue, Settings.JsonError> parsed)
     borrows 'parsed' shared
@@ -102,12 +102,12 @@ class Settings.Parser
 
   SafeSharp.Result<Settings.JsonValue, Settings.JsonError> Parse()
     changes its object
-    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[]
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[], ulong[]
     gives its result away
 
   SafeSharp.Result<Settings.JsonValue, Settings.JsonError> ParseValue(int depth)
     changes its object
-    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[]
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[], ulong[]
     gives its result away
 
   SafeSharp.Result<Settings.JsonValue, Settings.JsonError> ParseText()
@@ -116,12 +116,12 @@ class Settings.Parser
 
   SafeSharp.Result<Settings.JsonValue, Settings.JsonError> ParseArray(int depth)
     changes its object
-    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[]
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[], ulong[]
     gives its result away
 
   SafeSharp.Result<Settings.JsonValue, Settings.JsonError> ParseObject(int depth)
     changes its object
-    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[]
+    can replace or take out: Settings.JsonValue, Settings.JsonValue?[], Settings.Member, Settings.Member?[], int[], string?[], ulong[]
     gives its result away
 
   SafeSharp.Result<string, Settings.JsonError> ParseString()

@@ -15,13 +15,19 @@ Every member of .NET and of `SafeSharp.Core` that a program can use. Anything el
 ## `System.Collections.Generic`
 All have a constructor without arguments and one with a capacity, `Count`, `Clear()` and `foreach`. `List`, `HashSet` and `Dictionary` can have an initializer, such as `new List<string> { "a" }` or `new Dictionary<int, int> { [1] = 2 }`.
 
-- **`List<T>`**: `list[i]`, `Capacity`, `Add`, `Insert`, `RemoveAt`, `RemoveRange`, `Reverse()`, `EnsureCapacity`, `TrimExcess`. `Contains`, `IndexOf`, `LastIndexOf` and `Remove` for comparable elements. `Sort()` for integers, `bool`, `char` and enums. `ToArray` for values and `string?`.
-- **`Stack<T>`**: `Push`, `Pop`, `Peek`, `TryPop`. `TryPeek` and `ToArray` for values and strings (`ToArray` not for `string`, only for `string?`), `Contains` for comparable elements.
+- **`List<T>`**: `list[i]`, `Capacity`, `Add`, `Insert`, `RemoveAt`, `RemoveRange`, `Reverse()`, `EnsureCapacity`, `TrimExcess`. `Contains`, `IndexOf`, `LastIndexOf` and `Remove` for elements with equality. `Sort()` and `BinarySearch(item)` for elements with an order. `ToArray` for values and `string?`.
+- **`Stack<T>`**: `Push`, `Pop`, `Peek`, `TryPop`. `TryPeek` and `ToArray` for values and strings (`ToArray` not for `string`, only for `string?`), `Contains` for elements with equality.
 - **`Queue<T>`**: `Enqueue`, `Dequeue`, `Peek`, `TryDequeue`; `TryPeek`, `ToArray` and `Contains` as for `Stack<T>`.
 - **`Dictionary<K, V>`**: `map[key]`, `Add`, `TryAdd`, `ContainsKey`, `Remove(key)`, `Remove(key, out value)`. `TryGetValue` for values and strings. In `foreach`: `var (key, value)`, `map.Keys`, `map.Values`, and a `KeyValuePair<K, V>` with `Key` and `Value` for values and strings. `new KeyValuePair<K, V>(key, value)` works too.
 - **`HashSet<T>`**: `Add`, `Contains`, `Remove`.
+- **`SortedDictionary<K, V>`**: `map[key]`, `Add`, `ContainsKey`, `Remove(key)`, `TryGetValue` for values and strings, and `foreach` as for `Dictionary<K, V>`. No capacity.
+- **`SortedSet<T>`**: `Add`, `Contains`, `Remove`, `Min`, `Max`. No capacity.
+- **`PriorityQueue<TElement, TPriority>`**: `Enqueue`, `Dequeue`, `Peek`, `TryDequeue`, `EnqueueDequeue`, `DequeueEnqueue`, `EnsureCapacity`; `TryPeek` for values and strings. No `foreach`. Elements with equal priorities come out in the order of .NET.
 
-Keys and elements of a set are integers, `bool`, `char`, enums, strings and structs of these, not `float` or `double`.
+- **With equality:** numbers, `bool`, `char`, enums, strings, structs of these, and types of the program with `IEquatable<T>`.
+- **Keys** of a `Dictionary` and elements of a `HashSet`: the same without `float` and `double`. A type with `IEquatable<T>` also needs `override int GetHashCode()`, and `HashCode.Combine` with up to six values helps to write it, or a `HashCode` with `Add` and `ToHashCode()`.
+- **With an order:** numbers, `bool`, `char`, enums, strings and types of the program with `IComparable<T>`. Sorted keys and priorities are never `null`.
+- Where .NET takes a comparer for strings as the last argument, `StringComparer.Ordinal` is possible. It is what SafeSharp does without it.
 
 ## `System.Text`
 - **`StringBuilder`**: constructors without arguments, with a capacity and with a string; `Length` and `builder[i]`, both also to change them, `Append` for strings, `char`, `bool` and integers, `Append(c, count)`, `AppendLine()`, `AppendLine(string)`, `Insert` with a string or `char`, `Remove`, `Clear`, `ToString()`, `ToString(start, length)`.

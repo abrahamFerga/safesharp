@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using SafeSharp.Analysis;
 using SafeSharp.IR;
 
@@ -72,6 +73,24 @@ public class ResourceTests
         Check("a resource without a handle", [], [File with { Fields = [] }]);
         Check("a resource without a handle", [], [File with { Fields = [new MirField("Handle", MirType.Int32)] }]);
         Check("a resource without a handle", [], [File with { IsStruct = true }]);
+    }
+
+    /// <summary>ADR-0058: a class of the program, whose own method does what closing a handle does.</summary>
+    [Fact]
+    public void A_disposable_class_needs_no_handle_but_has_the_same_rules()
+    {
+        var guard = new MirClass(new ClassId(0), "Guard", [], IsResource: true, IsDisposable: true);
+        Check(null, [Resource], [guard], Open(1, []), Close(1));
+        Check("not a resource", [Resource], [guard], Open(1, []), Drop(1));
+        Check("close of _1, which is not live", [Resource], [guard], Open(1, []), Close(1), Close(1));
+        Check("_1", [Resource], [guard], Open(1, []));
+        Check("field Part is a resource", [], [guard, new MirClass(new ClassId(1), "Log", [new MirField("Part", Maybe)])]);
+        Check("disposable without being an ordinary resource", [], [guard with { IsResource = false }]);
+        Check("disposable without being an ordinary resource", [], [guard with { IsStruct = true }]);
+        Check("disposable without being an ordinary resource", [], [guard with { CanBeShared = true }]);
+
+        static MirStatement Open(int local, ImmutableArray<MirOperand> values) =>
+            new MirStatement.Assign(At(local), new MirRvalue.Construct(new ClassId(0), values), new SourceSpan("a.cs", ++_line, 1, _line, 2));
     }
 
     [Fact]

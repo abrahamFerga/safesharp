@@ -36,6 +36,8 @@ What the declaration says, holds: `ref`, `in`, `out` and by-value parameters, an
 - The contracts that `safesharp contracts` prints include interfaces.
 
 ### 4. `IComparable<T>` of .NET is not supported
+> Replaced by [ADR-0052](ADR-0052-own-comparisons.md): the argument is lent.
+
 docs/DIRECTION.md expected it from this package. In C#, `CompareTo(T? other)` takes its argument by value. For an object that would move `other` into the comparison, and the list would lose it. For values it would work, but an interface of the program does the same without a second set of rules, and nothing needs it: `List<T>.Sort()` already sorts numbers.
 
 ### 5. Comparing objects
@@ -48,6 +50,8 @@ interface IOrder<T> { [Pure] bool IsBefore(in T a, in T b); }
 A sort that takes objects and such an order is a generic method of the program. It can become a member of `SafeSharp.Core` when a program needs it. .NET's `Sort` is not stable, and which of two equal objects comes first can be seen. A sort of our own is the same source on both targets, so the question does not arise. Keys of a program's own classes are not supported either; a key is still a value or a string.
 
 ### 6. `IDisposable`
+> Replaced by [ADR-0058](ADR-0058-own-disposables.md): sealed classes of a program can implement it.
+
 [ADR-0036](ADR-0036-resources-and-files.md) decides what `using` means. Classes of a program cannot implement `IDisposable`; it is rejected like every other interface of .NET.
 
 ### 7. Methods that every type has

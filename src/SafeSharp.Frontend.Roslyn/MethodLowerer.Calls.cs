@@ -42,7 +42,8 @@ internal sealed partial class MethodLowerer
             return last;
         }
 
-        var method = _arguments.Apply(target);
+        arguments = Comparisons.WithoutComparer(arguments);
+        var method = Comparisons.WithoutComparer(_arguments.Apply(target));
         ITypeSymbol? type = null;
         if (MethodEffects.IsDeclaration(method))
         {

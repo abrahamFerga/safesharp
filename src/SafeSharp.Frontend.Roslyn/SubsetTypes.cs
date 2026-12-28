@@ -191,14 +191,17 @@ internal static class SubsetTypes
     /// </summary>
     public static bool IsResource(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class }
         && (StandardLibrary.FindClass(type) ?? type) is var implementation
-        && StandardLibrary.IsDeclaredIn(implementation)
+        && IsDeclaredHere(implementation)
         && implementation.AllInterfaces.Any(IsDisposable);
+
+    /// <summary>Whether <c>using</c> calls a method of the program, see ADR-0058.</summary>
+    public static bool IsOwnDisposable(ITypeSymbol? type) => IsResource(type) && StandardLibrary.FindClass(type) is null && !StandardLibrary.IsDeclaredIn((INamedTypeSymbol)type!);
 
     private static bool IsDisposable(INamedTypeSymbol type) => type.SpecialType == SpecialType.System_IDisposable;
 
     /// <summary>Whether a type can have an interface after its name. The library says with one that a class is a resource.</summary>
     public static bool CanImplement(INamedTypeSymbol declared, ITypeSymbol? type) =>
-        IsInterface(type) || Comparisons.IsInterfaceOf(type, declared) || (type is INamedTypeSymbol named && IsDisposable(named) && StandardLibrary.IsDeclaredIn(declared));
+        IsInterface(type) || Comparisons.IsInterfaceOf(type, declared) || (declared.TypeKind == TypeKind.Class && type is INamedTypeSymbol named && IsDisposable(named));
 
     /// <summary>Whether a class of the library needs no keys, or has some that can be compared and hashed.</summary>
     public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name switch
@@ -294,11 +297,11 @@ internal static class SubsetTypes
         || (IsShareableResource(type) && type!.NullableAnnotation == NullableAnnotation.NotAnnotated);
 
     /// <inheritdoc cref="CanBeShared"/>
-    public static bool IsShareableResource(ITypeSymbol? type) => type?.Name == "Listener" && IsResource(type);
+    public static bool IsShareableResource(ITypeSymbol? type) => type?.Name == "Listener" && IsResource(type) && !IsOwnDisposable(type);
 
     /// <summary>A union implements the interface <c>IUnion</c>, which has nothing to do with this.</summary>
     private static bool HasSupportedInterfaces(ITypeSymbol type) => type is INamedTypeSymbol { IsUnion: false }
-        && type.AllInterfaces.All(i => HasFormOfInterface(i) || Comparisons.IsInterfaceOf(i, type) || (IsDisposable(i) && StandardLibrary.IsDeclaredIn(type)));
+        && type.AllInterfaces.All(i => HasFormOfInterface(i) || Comparisons.IsInterfaceOf(i, type) || (IsDisposable(i) && type.TypeKind == TypeKind.Class));
 
     /// <summary>
     /// Whether a type parameter has no constraint for a type but interfaces of the program. The operation validator checks their type

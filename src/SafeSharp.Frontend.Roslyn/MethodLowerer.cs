@@ -387,8 +387,11 @@ internal sealed partial class MethodLowerer
     /// <summary>The variables of <c>using</c>, whose objects are closed at the end of their scope, and where they are declared.</summary>
     private readonly Dictionary<LocalId, SourceSpan?> _closed = [];
 
-    private void End(LocalId local) =>
+    private void End(LocalId local)
+    {
+        Dispose(local);
         _current.Statements.Add(_closed.TryGetValue(local, out var span) ? new MirStatement.Close(local, span) : new MirStatement.StorageDead(local));
+    }
 
     private Place NewTemporary(MirType type) => new(NewLocal(type, MirLocalKind.Temporary, name: null));
 

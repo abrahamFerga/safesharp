@@ -1,0 +1,10 @@
+{
+  "id": "sorted_set_without_order",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "type 'SortedSet<Item>'; 'Item' has no order; it must be a number, bool, char, enum, string or a type with 'IComparable<T>', and never null",
+  "expectedReason": ".NET throws an exception for the second element"
+}

@@ -151,7 +151,11 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: type parameter in a program that is not generic");
                 }
 
-                if (type.IsResource && (type.IsStruct || type.Fields is not [{ Type.Kind: MirTypeKind.Int64 }, ..]))
+                if (type.IsDisposable && (type.IsStruct || !type.IsResource || type.CanBeShared))
+                {
+                    Errors.Add($"{type.Name}: disposable without being an ordinary resource");
+                }
+                else if (type.IsResource && !type.IsDisposable && (type.IsStruct || type.Fields is not [{ Type.Kind: MirTypeKind.Int64 }, ..]))
                 {
                     Errors.Add($"{type.Name}: a resource without a handle as its first field");
                 }
@@ -175,7 +179,7 @@ public static class MirVerifier
                     {
                         Errors.Add($"{type.Name}: field {field.Name} is a resource");
                     }
-                    else if (type.IsResource && _shares.IsMovedStruct(field.Type))
+                    else if (type.IsResource && !type.IsDisposable && _shares.IsMovedStruct(field.Type))
                     {
                         Errors.Add($"{type.Name}: field {field.Name} is a struct that moves");
                     }

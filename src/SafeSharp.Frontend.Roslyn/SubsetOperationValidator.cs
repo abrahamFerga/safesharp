@@ -408,6 +408,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     /// <summary>Returns why the operation itself is unsupported, or null. Children are validated separately.</summary>
     private string? Reject(IOperation operation)
     {
+        if (Comparisons.IsOrdinal(operation))
+        {
+            return null;
+        }
+
         // For the declaration of a variable, C# sometimes does not say whether objects inside its type can be null.
         var variable = (operation is IDeclarationExpressionOperation { Expression: var expression } ? expression : operation) as ILocalReferenceOperation;
         if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
@@ -885,6 +890,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
     private string? RejectInvocation(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
+        if (method is { Name: nameof(IDisposable.Dispose), Parameters.IsEmpty: true } && SubsetTypes.IsOwnDisposable(method.ContainingType))
+        {
+            return $"a call of '{method.ToDisplayString()}'; only 'using' disposes an object, so that nothing can use it afterwards";
+        }
+
         bool isOfInterface = (SubsetTypes.IsInterface(method.ContainingType) || Comparisons.IsInterface(method.ContainingType)) && invocation.Instance?.Type is ITypeParameterSymbol;
         bool supported = (invocation is { IsVirtual: false } || isOfInterface || Comparisons.IsHash(method) || PlatformMethods.Find(method) is PlatformMethod.ToText or PlatformMethod.MethodOfValue || StandardLibrary.FindMethod(method) is not null) && invocation.ConstrainedToType is null
             && method.MethodKind == MethodKind.Ordinary

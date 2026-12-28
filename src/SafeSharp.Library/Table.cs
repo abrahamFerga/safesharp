@@ -21,7 +21,7 @@ internal sealed class Table<T>
     /// The hashes of the keys if they come from the program, or else nothing. As in .NET, a key is only found with the hash that it had when it
     /// was added, and it is not asked for it again.
     /// </summary>
-    private ulong[] _hashes;
+    private ulong[]? _hashes;
 
     /// <summary>The first position of each chain plus one, so that zero means none. The length is a power of two, or zero.</summary>
     private int[] _chains;
@@ -35,7 +35,11 @@ internal sealed class Table<T>
     {
         _keys = new T?[capacity];
         _next = new int[capacity];
-        _hashes = new ulong[Values.HasOwnHash<T>() ? capacity : 0];
+        if (Values.HasOwnHash<T>())
+        {
+            _hashes = new ulong[capacity];
+        }
+
         _chains = new int[ChainsFor(capacity)];
     }
 
@@ -89,7 +93,7 @@ internal sealed class Table<T>
         _next[position] = _chains[chain] - 1;
         if (Values.HasOwnHash<T>())
         {
-            _hashes[position] = hash;
+            _hashes![position] = hash;
         }
 
         _chains[chain] = position + 1;
@@ -178,7 +182,7 @@ internal sealed class Table<T>
     private int Find(in T key, ulong hash)
     {
         int position = _chains[ChainOf(hash)] - 1;
-        while (position >= 0 && !((!Values.HasOwnHash<T>() || _hashes[position] == hash) && Values.AreEqual(in _keys[position], in key)))
+        while (position >= 0 && !((!Values.HasOwnHash<T>() || _hashes![position] == hash) && Values.AreEqual(in _keys[position], in key)))
         {
             position = _next[position];
         }
@@ -191,16 +195,21 @@ internal sealed class Table<T>
         int capacity = Growth.Next(_keys.Length, _used + 1);
         var keys = new T?[capacity];
         var next = new int[capacity];
-        var hashes = new ulong[Values.HasOwnHash<T>() ? capacity : 0];
+        ulong[]? hashes = null;
+        if (Values.HasOwnHash<T>())
+        {
+            hashes = new ulong[capacity];
+        }
+
         var chains = new int[ChainsFor(capacity)];
         _chains = chains;
         for (int i = 0; i < _used; i++)
         {
-            ulong hash = Values.HasOwnHash<T>() ? _hashes[i] : Values.Hash(in _keys[i]);
+            ulong hash = Values.HasOwnHash<T>() ? _hashes![i] : Values.Hash(in _keys[i]);
             int chain = ChainOf(hash);
             if (Values.HasOwnHash<T>())
             {
-                hashes[i] = hash;
+                hashes![i] = hash;
             }
 
             keys[i] = Slot.Take(ref _keys[i]);

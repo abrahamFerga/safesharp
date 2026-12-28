@@ -24,7 +24,7 @@ In Rust, `#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]` or an own `impl` make
 
 ### 2. `Equals(object)` and `GetHashCode()`
 - C# programmers write `override bool Equals(object? o)` next to `Equals(T)`, and the official compiler asks for it when there is an operator `==`. It is accepted in a type that implements `IEquatable<T>`, with any code. **Nothing calls it and it is not a part of the native program**: no value of the subset has the type `object`, .NET prefers `Equals(T)` everywhere, and the one place where it does not (the inner struct above) is an error. So it does not matter whether the two agree. Requiring that they do would need a proof, or a fixed form.
-- `override int GetHashCode()` is an ordinary method that programs can call. A type that is a key needs it. `GetHashCode()` of numbers, `char`, `bool` and strings, and `HashCode.Combine` are supported, so that one can be written. As in .NET, the hash of a string and `Combine` differ between runs.
+- `override int GetHashCode()` is an ordinary method that programs can call. A type that is a key needs it. `GetHashCode()` of numbers, `char`, `bool` and strings, `HashCode.Combine` with up to six values, and `HashCode` with `Add` and `ToHashCode` are supported, so that one can be written. As in .NET, the hash of a string and `Combine` differ between runs.
 
 ### 3. What uses them
 | Members | What the type needs |
@@ -35,7 +35,10 @@ In Rust, `#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]` or an own `impl` make
 
 - Objects can be sorted, and can be keys. Sorting moves them and never copies one.
 - **Sorting uses the algorithm of .NET with the same comparisons in the same order.** So equal elements that can be told apart end up where .NET puts them. This replaces the merge sort of ADR-0024.
-- A table keeps the 32 bits of an own hash and compares them first. So a type whose equal values have different hashes behaves as in .NET.
+- A table keeps the hash of a key with an own one and compares it first. So a type whose equal values have different hashes behaves as in .NET.
+- **One difference stays:** .NET grows its tables to prime numbers and SafeSharp to powers of two, so not at the same time. If keys were removed, their positions used again, and different keys have the same hash, then `Equals` can be called for these keys in another order. Results are the same unless `Equals` lies, and the order of loops is always the same.
+- A failure inside a comparison ends the program with its own reason. In `Sort` and `BinarySearch`, .NET puts it into an `InvalidOperationException`.
+- **`StringComparer.Ordinal`** is accepted as the last argument wherever .NET takes a comparer of strings, such as `names.Sort(StringComparer.Ordinal)` and `new SortedDictionary<string, int>(StringComparer.Ordinal)`. It is what SafeSharp does anyway, so the compiler leaves it out. No other comparer is accepted.
 
 ### 4. A comparison that lies
 Nothing relies on a comparison for safety. Every index is checked, no element is ever in two places, and the tables only follow their own links. A wrong comparison gives a wrong order or misses a key. As the algorithms are those of .NET, it is even the same wrong order.
@@ -45,6 +48,7 @@ Nothing relies on a comparison for safety. Every index is checked, no element is
 
 ### 6. Not supported
 - **`INumber<T>` and generic arithmetic:** operators of a type parameter are static members of interfaces, which need another kind of call in every phase. Rust programs do this with a crate. Later, with an example.
+- `Array.Sort`: its parameter would take the array away. A `List<T>` can be sorted.
 - `Sort(Comparison<T>)` belongs to closures ([ADR-0049](README.md)). `IComparer<T>`, `IEqualityComparer<T>`, `LinkedList<T>`.
 - Records, whose `Equals` C# writes (L6).
 
@@ -56,9 +60,9 @@ Nothing relies on a comparison for safety. Every index is checked, no element is
 - **A sorted array for `SortedDictionary`:** shorter, but adding would take linear time.
 
 ## Consequences
-- `Values` has `Equal`, `Compare` and `Hash`, which the lowerer turns into calls of the program's methods. The library calls the program only there, and those methods change nothing, so the effects of the library stay the same for every program.
+- `Values` has `AreEqual`, `Compare` and `Hash`, which the lowerer turns into calls of the program's methods. The library calls the program only there, and those methods change nothing, so the effects of the library stay the same for every program.
 - The library is checked with its own type parameters as before; nothing new is trusted.
 - A comparison that writes something shows that the calls are those of .NET. The tests use this.
 
 ## Test coverage
-`compare_*`, `sort_*`, `sorted_*`, `priority_queue_*` in the fixtures; `ComparisonTests` runs the collections of the library as managed code against .NET with random input and lying comparisons, and compares every call.
+`compare_*`, `sort_*`, `sorted_*`, `priority_queue_*` in the fixtures; `ComparisonTests` runs programs with random input, whose comparisons write every call and lie in five ways, on .NET and natively with a checked heap, and compares the whole output.

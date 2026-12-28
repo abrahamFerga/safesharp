@@ -129,6 +129,35 @@ internal static class Comparisons
     }
 
     /// <summary>
+    /// The same member without its last parameter, if that is a comparer of strings. The only one is <c>StringComparer.Ordinal</c>, which is
+    /// how SafeSharp compares strings anyway.
+    /// </summary>
+    public static IMethodSymbol WithoutComparer(IMethodSymbol method) =>
+        method.Parameters is [.. var others, { } last] && IsComparer(last)
+            && method.ContainingType.GetMembers(method.Name).OfType<IMethodSymbol>().FirstOrDefault(m => m.IsStatic == method.IsStatic && !m.IsGenericMethod
+                && m.Parameters.Select(p => p.Type).SequenceEqual(others.Select(p => p.Type), SymbolEqualityComparer.Default)) is { } without
+            ? without
+            : method;
+
+    /// <inheritdoc cref="WithoutComparer(IMethodSymbol)"/>
+    public static ImmutableArray<IArgumentOperation> WithoutComparer(ImmutableArray<IArgumentOperation> arguments) => arguments.Any(IsOrdinal) ? arguments.RemoveAll(IsOrdinal) : arguments;
+
+    /// <summary>Whether an argument, or a part of it, is <c>StringComparer.Ordinal</c> for a parameter that takes a comparer of strings.</summary>
+    public static bool IsOrdinal(IOperation? operation) => operation switch
+    {
+        IArgumentOperation { Parameter: { } parameter, Value: IConversionOperation { Operand: var value } } => IsComparer(parameter) && IsOrdinalComparer(value),
+        IConversionOperation { Parent: IArgumentOperation argument } => IsOrdinal(argument),
+        IPropertyReferenceOperation { Parent: IConversionOperation conversion } => IsOrdinal(conversion),
+        _ => false,
+    };
+
+    private static bool IsOrdinalComparer(IOperation value) =>
+        value is IPropertyReferenceOperation { Property: { Name: nameof(StringComparer.Ordinal), IsStatic: true, ContainingType: { Name: nameof(StringComparer), ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } } };
+
+    private static bool IsComparer(IParameterSymbol parameter) =>
+        parameter.Type is INamedTypeSymbol { Name: "IComparer" or "IEqualityComparer", TypeArguments: [{ SpecialType: SpecialType.System_String }] } && StandardLibrary.FindClass(parameter.ContainingType) is not null;
+
+    /// <summary>
     /// Whether SafeSharp knows how .NET compares two values: with their own <c>Equals</c>, or field by field. .NET calls
     /// <c>Equals(object)</c> of a struct inside one without <c>IEquatable&lt;T&gt;</c>, so such a struct has none.
     /// </summary>

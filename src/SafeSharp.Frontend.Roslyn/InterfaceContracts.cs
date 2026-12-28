@@ -31,7 +31,7 @@ internal static class InterfaceContracts
                     continue;
                 }
 
-                Check(declaration, method, [.. known[method].Select(e => e.Effects)], effects.IsExclusive(declaration.OriginalDefinition), sink);
+                Check(declaration, method, [.. known[method].Select(e => e.Effects)], declaration.ContainingType.SpecialType == SpecialType.System_IDisposable || effects.IsExclusive(declaration.OriginalDefinition), sink);
             }
 
             if (Comparisons.OwnHash(type) is { } hash && known[hash].Any(e => e.Effects.IsExclusive))

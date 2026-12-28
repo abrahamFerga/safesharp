@@ -1,0 +1,9 @@
+{
+  "id": "compare_with_ordinal_comparer",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "B\r\na\r\nb\r\n1\r\nQ2\r\nq1\r\n1\r\n4\r\n2\r\n",
+  "expectedReason": "strings are ordered by their code units"
+}

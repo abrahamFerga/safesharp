@@ -3,8 +3,17 @@ using SafeSharp.Library;
 namespace System;
 
 /// <summary>As in .NET, the result is another one each time the program runs, so no program can depend on it. See ADR-0052.</summary>
-public static class HashCode
+public struct HashCode
 {
+    private ulong _hash;
+
+    public void Add<T>(T value)
+    {
+        _hash = Add(in value, _hash);
+    }
+
+    public int ToHashCode() => End(_hash ^ TextHash.Seed());
+
     public static int Combine<T1>(T1 value1) => End(Add(in value1, TextHash.Seed()));
 
     public static int Combine<T1, T2>(T1 value1, T2 value2) => End(Add(in value2, Add(in value1, TextHash.Seed())));

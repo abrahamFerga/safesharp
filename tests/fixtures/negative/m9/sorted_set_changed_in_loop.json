@@ -1,0 +1,10 @@
+{
+  "id": "sorted_set_changed_in_loop",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": ".NET ends the loop with an exception"
+}

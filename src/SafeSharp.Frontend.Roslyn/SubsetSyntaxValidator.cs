@@ -495,7 +495,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             Unsupported(
                 type is InterfaceDeclarationSyntax ? "an interface that extends others"
                     : type is UnionDeclarationSyntax ? "a union that implements an interface"
-                    : "base classes and interfaces other than those of the program, and 'IComparable<T>' and 'IEquatable<T>' for the type itself",
+                    : type is StructDeclarationSyntax && bases.Types.Any(b => model.GetTypeInfo(b.Type).Type?.SpecialType == SpecialType.System_IDisposable) ? "'IDisposable' for a struct, because each copy of it could be disposed; use a class"
+                    : "base classes and interfaces other than those of the program, 'IDisposable', and 'IComparable<T>' and 'IEquatable<T>' for the type itself",
                 bases.GetLocation());
             return false;
         }

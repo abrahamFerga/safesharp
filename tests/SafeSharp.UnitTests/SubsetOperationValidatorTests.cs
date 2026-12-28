@@ -320,7 +320,7 @@ public class SubsetOperationValidatorTests
             class Open { }
             sealed class Derived : Open { }
             interface IFace { }
-            sealed class WithInterface : System.IDisposable { public void Dispose() { } }
+            sealed class WithInterface : System.IComparable<int> { public int CompareTo(int other) => 0; }
             sealed class Generic<T> where T : unmanaged { }
             sealed class AnyGeneric<T> { }
             sealed class ClassGeneric<T> where T : class { }

@@ -137,6 +137,7 @@ internal sealed partial class MethodLowerer
         if (symbol.IsUsing)
         {
             _closed.Add(local.Root, SpanOf(declarator));
+            AddDisposed(local.Root, _arguments.Apply(symbol.Type));
         }
     }
 
