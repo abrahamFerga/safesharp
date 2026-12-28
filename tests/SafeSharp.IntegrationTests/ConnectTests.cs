@@ -86,6 +86,75 @@ public class ConnectTests
         }
         """;
 
+    /// <summary>The other side goes first: once without reading what was sent, which resets the connection.</summary>
+    private const string Finish = """
+        using System;
+        using SafeSharp;
+
+        static class Program
+        {
+            static int Main()
+            {
+                using var listener = Listener.Open(0, 2000, out _);
+                if (listener == null)
+                {
+                    return 1;
+                }
+
+                Reset(in listener);
+                Both(in listener);
+                return 0;
+            }
+
+            static void Reset(in Listener listener)
+            {
+                var bytes = new byte[10];
+                using var client = Connection.Open("127.0.0.1", listener.Port, 2000, out _);
+                if (client == null)
+                {
+                    return;
+                }
+
+                client.Write(in bytes, 0, 10, out _);
+                Close(in listener); // Unread bytes: the system resets the connection.
+                Console.WriteLine($"read {client.Read(ref bytes, 0, 10, out var error)} {(int)error}");
+                Console.WriteLine($"finish {client.FinishWriting(out error)} {(int)error}");
+                Console.WriteLine($"write {client.Write(in bytes, 0, 1, out error)} {(int)error}");
+                Console.WriteLine($"read {client.Read(ref bytes, 0, 10, out error)} {(int)error}");
+            }
+
+            static void Close(in Listener listener)
+            {
+                using var server = listener.Accept(out _);
+            }
+            static void Both(in Listener listener)
+            {
+                var bytes = new byte[10];
+                using var client = Connection.Open("127.0.0.1", listener.Port, 2000, out _);
+                if (client == null)
+                {
+                    return;
+                }
+
+                Close(in listener);
+                Console.WriteLine($"read {client.Read(ref bytes, 0, 10, out var error)} {(int)error}");
+                Console.WriteLine($"finish {client.FinishWriting(out error)} {(int)error}");
+                Console.WriteLine($"finish again {client.FinishWriting(out error)} {(int)error}");
+            }
+        }
+        """;
+
+    /// <summary>.NET for Linux ignores that a connection has already ended. What Windows says then is not known.</summary>
+    [Fact]
+    public void Finishing_a_connection_that_has_ended_is_no_error()
+    {
+        HostTarget.RequireLinux("the error of Windows is another one");
+        using var directory = new TempDirectory();
+        var result = DifferentialResult.Run(directory.Write("Program.cs", Finish));
+        Assert.Contains("read 0 5\nfinish True 0\nwrite False 5\nread 0 0\nread 0 0\nfinish True 0\nfinish again True 0\n", result.Managed);
+        Assert.Equal((result.Managed, result.Managed), (result.NativeO0, result.NativeO3));
+    }
+
     /// <summary>The client of <c>examples/v02</c> and its server, each as a program of its own.</summary>
     [Fact]
     public void The_client_of_the_examples_talks_to_its_server()

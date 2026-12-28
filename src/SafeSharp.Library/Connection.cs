@@ -88,6 +88,11 @@ public sealed class Connection : IDisposable
     public bool FinishWriting(out IoError error)
     {
         long result = Network.FinishWriting(_handle);
+        if (result == (Paths.IsWindows() ? -10057 : -107)) // Not connected any more. .NET for Linux ignores that, too.
+        {
+            result = 0;
+        }
+
         error = result < 0 ? SocketErrors.Of(-result) : IoError.None;
         return result >= 0;
     }

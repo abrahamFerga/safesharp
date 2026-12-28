@@ -181,12 +181,18 @@ public sealed class Connection : IDisposable
     }
 
     /// <summary>Tells the other side that nothing more comes: its next <see cref="Read"/> after all bytes gives 0. This side can still read.</summary>
+    /// <returns>Also true if the connection has already ended.</returns>
     public bool FinishWriting(out IoError error)
     {
         try
         {
             _socket.Shutdown(SocketShutdown.Send);
             error = IoError.None;
+            return true;
+        }
+        catch (SocketException exception) when (exception.SocketErrorCode == SocketError.NotConnected)
+        {
+            error = IoError.None; // .NET for Linux ignores it already.
             return true;
         }
         catch (SocketException exception)
