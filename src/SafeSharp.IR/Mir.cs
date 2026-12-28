@@ -182,7 +182,14 @@ public sealed record MirField(string Name, MirType Type);
 /// reaches through a shared reference. The backend adds what the lock itself needs.
 /// </param>
 /// <param name="CanBeShared">For a resource: whether several threads can use it at once.</param>
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false);
+/// <param name="Implementers">
+/// Null for a class or struct. Otherwise this is an interface, and these are the classes of which its objects can be, see ADR-0051.
+/// Every object of one of them has the number of its class.
+/// </param>
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, ImmutableArray<ClassId>? Implementers = null)
+{
+    public bool IsInterface => Implementers is not null;
+}
 
 public enum MirLocalKind
 {
@@ -242,6 +249,12 @@ public abstract record MirProjection
 
         public override int GetHashCode() => 1;
     }
+
+    /// <summary>
+    /// From an owner of an interface type to the same object as one of its class, see ADR-0051. Every use of the place compares the
+    /// class of the object, so no MIR can express an unchecked access.
+    /// </summary>
+    public sealed record As(ClassId Class) : MirProjection;
 }
 
 /// <summary>A storage location: a local, or a part of what the local holds, owns or refers to.</summary>
@@ -265,8 +278,8 @@ public readonly struct Place(LocalId root, ImmutableArray<MirProjection> path) :
 
     public IEnumerable<LocalId> Indexes => Path.OfType<MirProjection.Index>().Select(i => i.Local);
 
-    /// <summary>Whether an access can end the program, because of an index or of null.</summary>
-    public bool IsChecked => Path.Any(p => p is MirProjection.Index or MirProjection.NonNull);
+    /// <summary>Whether an access can end the program, because of an index, of null or of the class of an object.</summary>
+    public bool IsChecked => Path.Any(p => p is MirProjection.Index or MirProjection.NonNull or MirProjection.As);
 
     public Place Referent() => new(Root, Path.Add(MirProjection.Referent.Instance));
 
@@ -277,11 +290,13 @@ public readonly struct Place(LocalId root, ImmutableArray<MirProjection> path) :
     public Place NonNull(bool isAsserted = false, bool isReferenced = false, bool isTrusted = false) =>
         new(Root, Path.Add(new MirProjection.NonNull(isAsserted, isReferenced, isTrusted)));
 
+    public Place As(ClassId type) => new(Root, Path.Add(new MirProjection.As(type)));
+
     /// <summary>The place that the first projections lead to.</summary>
     public Place Prefix(int length) => new(Root, Path[..length]);
 
-    /// <summary>The place of the owner, if this is the object of an owner that can be null.</summary>
-    public Place WithoutNonNull() => Path is [.., MirProjection.NonNull] ? Prefix(Path.Length - 1) : this;
+    /// <summary>The place of the owner, if this is the object of an owner that can be null or that has an interface as its type.</summary>
+    public Place WithoutNonNull() => Path is [.., MirProjection.NonNull or MirProjection.As] ? Prefix(Path.Length - 1).WithoutNonNull() : this;
 
     /// <summary>Whether this is the other place or a part of it. Elements are only the same if the index local is.</summary>
     public bool IsWithin(Place container) =>
@@ -317,6 +332,7 @@ public readonly struct Place(LocalId root, ImmutableArray<MirProjection> path) :
         MirProjection.Field field => $"{text}.{field.Id.Index}",
         MirProjection.Index index => $"{text}[{index.Local}]",
         MirProjection.NonNull nonNull => $"{text}{(nonNull.IsAsserted ? "!!" : "!")}{(nonNull.IsTrusted ? "trusted" : "")}",
+        MirProjection.As { Class: var type } => $"({text} as {type.Index})",
         _ => throw new InvalidOperationException($"Unknown projection {projection}."),
     });
 }
@@ -526,7 +542,11 @@ public abstract record MirRvalue
     /// reference can be, because nothing can store null through it.
     /// </param>
     /// <param name="IsLent">Whether the reference stands for the object, see <see cref="MirType.IsLent"/>.</param>
-    public sealed record Borrow(Place Place, bool IsExclusive, bool IsWidened = false, bool IsLent = false) : MirRvalue;
+    /// <param name="Interface">
+    /// If not null, the reference is one to an owner of this interface, although the place has one of a class. Only a shared or lent
+    /// reference can be, because nothing can store an object of another class through it, see ADR-0051.
+    /// </param>
+    public sealed record Borrow(Place Place, bool IsExclusive, bool IsWidened = false, bool IsLent = false, ClassId? Interface = null) : MirRvalue;
 
     /// <summary>
     /// A lent reference to a place that always holds null, for a method that lends an object or null, see ADR-0025. It
@@ -560,6 +580,15 @@ public abstract record MirRvalue
     /// <summary>The same owner with a type that cannot be null. Null ends the program.</summary>
     /// <param name="IsTrusted">See <see cref="MirProjection.NonNull"/>.</param>
     public sealed record Unwrap(LocalId Source, bool IsTrusted = false) : MirRvalue;
+
+    /// <summary>Whether an owner of an interface type has an object of a class. False for null, see ADR-0051.</summary>
+    public sealed record IsClass(Place Place, ClassId Class) : MirRvalue;
+
+    /// <summary>The same owner with an interface as its type. It can be null if the source can.</summary>
+    public sealed record Upcast(LocalId Source, ClassId Interface) : MirRvalue;
+
+    /// <summary>The same owner of an interface type as one of its class. Another class ends the program.</summary>
+    public sealed record Downcast(LocalId Source, ClassId Class) : MirRvalue;
 
     /// <summary>The next character of the input as an int, or -1 at its end.</summary>
     /// <param name="IsPeek">The next byte, which stays there.</param>

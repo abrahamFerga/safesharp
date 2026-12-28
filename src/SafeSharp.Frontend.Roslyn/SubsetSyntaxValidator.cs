@@ -750,7 +750,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                 _ when SubsetTypes.ReasonOf(content) is { Length: > 0 } moved => moved,
                 _ when SubsetTypes.IsLibraryStructWithText(content) => $"; '{ProgramSymbols.NameOf(content!)}' has no value to start with, so it cannot be the value or the error of a result or an option",
                 _ when content?.TypeKind == TypeKind.Interface || SubsetTypes.IsResource(content) || (StandardLibrary.FindClass(content) is { } found && StandardLibrary.IsLock(found)) =>
-                    "; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface",
+                    "; the value and the error of a result or an option cannot be a file, a socket, a lock or an interface of .NET or SafeSharp.Core",
                 _ => "; the value and the error of a result or an option must be numbers, bools, chars, enums, strings, arrays, collections or structs, unions or sealed classes of the program",
             };
         }

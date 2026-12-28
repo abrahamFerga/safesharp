@@ -272,6 +272,15 @@ internal sealed class MirOwnershipVerifier
             case MirRvalue.IsNull test:
                 Read(test.Place, "read of");
                 break;
+            case MirRvalue.IsClass test:
+                Read(test.Place, "read of");
+                break;
+            case MirRvalue.Upcast upcast:
+                Consume(upcast.Source, "move from");
+                break;
+            case MirRvalue.Downcast downcast:
+                Consume(downcast.Source, "move from");
+                break;
             case MirRvalue.Wrap wrap:
                 Consume(wrap.Source, "move from");
                 break;

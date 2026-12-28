@@ -256,6 +256,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IForEachLoopOperation => false,
             ITupleOperation => false, // The variables of a loop over a dictionary, which borrow.
             IConversionOperation { Parent: IForEachLoopOperation } => false,
+            IConversionOperation { Parent: IArgumentOperation { Parameter.RefKind: not RefKind.None } } => false, // Lent, see ADR-0051.
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
             IIsPatternOperation or IIsTypeOperation or ISwitchOperation or ISwitchExpressionOperation => VariablesOf(operation).Any(v => !IsLentLocal(v)),
             IReturnOperation => _method.RefKind == RefKind.None, // A reference to the place, which stays as it is.

@@ -116,8 +116,22 @@ public static class LlvmEmitter
 
         public LlvmRuntime Runtime { get; } = new(target, hasThreads: program.Methods.Any(m => m.Trusted is MirParallelCall));
 
+        /// <summary>The classes whose objects can be behind an interface. These start with the number of their class, see ADR-0051.</summary>
+        private readonly HashSet<ClassId> _numbered = [.. program.Classes.SelectMany(c => c.Implementers ?? [])];
+
+        public bool HasNumber(MirClass type) => _numbered.Contains(type.Id);
+
+        /// <summary>The number of a class in its objects. Never zero, as memory is where nothing was stored.</summary>
+        public static int NumberOf(ClassId type) => type.Index + 1;
+
+        /// <summary>The position of a field in the memory of an object or struct.</summary>
+        public int FieldIndex(MirClass type, int field) => field + (HasNumber(type) ? 1 : 0);
+
+        /// <summary>The position of what links the objects of a recursive class, after its fields.</summary>
+        private int LinkIndex(MirClass type) => FieldIndex(type, type.Fields.Length);
+
         /// <summary>The position of what the lock of an object needs, after its fields.</summary>
-        public int LockIndex(MirClass type) => type.Fields.Length + (_groups.IsRecursive(type) ? 1 : 0);
+        public int LockIndex(MirClass type) => LinkIndex(type) + (_groups.IsRecursive(type) ? 1 : 0);
 
         public StringBuilder Functions { get; } = new();
 
@@ -155,6 +169,11 @@ public static class LlvmEmitter
         public IEnumerable<string> FieldTypeNames(MirClass type)
         {
             var fields = type.Fields.Select(f => StorageTypeName(f.Type));
+            if (HasNumber(type))
+            {
+                fields = fields.Prepend("i32");
+            }
+
             if (_groups.IsRecursive(type))
             {
                 // Links the objects that a drop function still has to free. Otherwise zero, as every new object is.
@@ -166,7 +185,7 @@ public static class LlvmEmitter
                 fields = fields.Append(LlvmRuntime.LockType(target));
             }
 
-            return type.Fields.IsEmpty ? ["i8"] : fields; // Objects without fields still need an allocation of their own.
+            return type.Fields.IsEmpty && !HasNumber(type) ? ["i8"] : fields; // Objects without fields still need an allocation of their own.
         }
 
         /// <summary>The address of element 1 of an array at null is the size, including padding.</summary>
@@ -218,6 +237,17 @@ public static class LlvmEmitter
         {
             foreach (var type in program.Classes)
             {
+                if (type.IsInterface)
+                {
+                    EmitInterfaceDropFunction(type);
+                    if (_groups.GroupAround(type) is { } behind)
+                    {
+                        EmitInterfacePassOnFunction(type, behind);
+                    }
+
+                    continue;
+                }
+
                 if (type.IsStruct)
                 {
                     var value = MirType.Struct(type.Id);
@@ -347,7 +377,7 @@ public static class LlvmEmitter
                       %empty{{i}} = icmp eq ptr %current{{i}}, null
                       br i1 %empty{{i}}, label %next{{i + 1}}, label %free{{i}}
                     free{{i}}:
-                      %link{{i}} = getelementptr {{ClassName(type)}}, ptr %current{{i}}, i32 0, i32 {{type.Fields.Length}}
+                      %link{{i}} = getelementptr {{ClassName(type)}}, ptr %current{{i}}, i32 0, i32 {{LinkIndex(type)}}
                       %rest{{i}} = load ptr, ptr %link{{i}}
                       store ptr %rest{{i}}, ptr %pending{{i}}
 
@@ -368,6 +398,66 @@ public static class LlvmEmitter
             Functions.Append($"\ndefine internal void {PassOnFunction(type)}(ptr %part, ptr %pending) {{\nentry:\n");
             EmitPassOn(type, "%part", group, prefix: "", isPart: true);
             Functions.Append("  ret void\n}\n");
+        }
+
+        /// <summary>A function that frees an object behind an interface as its class says, if there is an object, see ADR-0051.</summary>
+        private void EmitInterfaceDropFunction(MirClass type) =>
+            EmitByClass(type, $"{DropFunction(type)}(ptr %object)", c => EmitDrop(MirType.Owner(c.Id), "%object", $"%unused{c.Id.Index}"));
+
+        /// <summary>
+        /// A function for an interface that leads back to the group, with an object or null, and the address of the lists of the group.
+        /// It adds an object of the group to the list of its class. No way leads from the other classes to the group, so their
+        /// objects are freed at once.
+        /// </summary>
+        private void EmitInterfacePassOnFunction(MirClass type, ImmutableArray<MirClass> group) =>
+            EmitByClass(type, $"{PassOnFunction(type)}(ptr %object, ptr %pending)", c =>
+            {
+                int member = group.IndexOf(c);
+                if (member < 0)
+                {
+                    EmitDrop(MirType.Owner(c.Id), "%object", $"%unused{c.Id.Index}");
+                    return;
+                }
+
+                Functions.Append($$"""
+                      %list{{member}} = getelementptr ptr, ptr %pending, i32 {{member}}
+                      %first{{member}} = load ptr, ptr %list{{member}}
+                      %link{{member}} = getelementptr {{ClassName(c)}}, ptr %object, i32 0, i32 {{LinkIndex(c)}}
+                      store ptr %first{{member}}, ptr %link{{member}}
+                      store ptr %object, ptr %list{{member}}
+
+                    """.ReplaceLineEndings("\n"));
+            });
+
+        /// <summary>A function that does something else for each class behind an interface, nothing for null, and fails for any other object.</summary>
+        private void EmitByClass(MirClass type, string signature, Action<MirClass> emit)
+        {
+            ImmutableArray<MirClass> behind = [.. type.Implementers!.Value.Select(id => program.Classes[id.Index])];
+            Runtime.Use(LlvmRuntime.UnexpectedClass);
+            string cases = string.Concat(behind.Select(c => $"\n    i32 {NumberOf(c.Id)}, label %class{c.Id.Index}"));
+            Functions.Append($$"""
+
+                define internal void {{signature}} {
+                entry:
+                  %missing = icmp eq ptr %object, null
+                  br i1 %missing, label %done, label %look
+                look:
+                  %number = load i32, ptr %object
+                  switch i32 %number, label %unknown [{{cases}}
+                  ]
+                unknown:
+                  call void @safesharp_fail_{{LlvmRuntime.UnexpectedClass}}()
+                  br label %unknown
+
+                """.ReplaceLineEndings("\n"));
+            foreach (var each in behind)
+            {
+                Functions.Append($"class{each.Id.Index}:\n");
+                emit(each);
+                Functions.Append("  br label %done\n");
+            }
+
+            Functions.Append("done:\n  ret void\n}\n");
         }
 
         /// <summary>
@@ -391,9 +481,26 @@ public static class LlvmEmitter
                 }
 
                 string id = $"{prefix}{f}";
+                if (_groups.LeadsBack(field, group) && field.Kind != MirTypeKind.Struct)
+                {
+                    // Objects behind an interface. Each goes to the list of its class.
+                    string hidden = EmitLoadOwner(type, container, f, id);
+                    var known = field.IsNullable ? field.Element! : field;
+                    if (known.Kind == MirTypeKind.Array)
+                    {
+                        EmitAddElements(known.Element!.Element!, program.Classes[ClassGroups.OwnedClass(known)!.Value.Index], "%pending", hidden, id);
+                    }
+                    else
+                    {
+                        Functions.Append($"  call void {PassOnFunction(ClassOf(known))}(ptr {hidden}, ptr %pending)\n");
+                    }
+
+                    continue;
+                }
+
                 if (_groups.LeadsBack(field, group))
                 {
-                    Functions.Append($"  %address{id} = getelementptr {ClassName(type)}, ptr {container}, i32 0, i32 {f}\n");
+                    Functions.Append($"  %address{id} = getelementptr {ClassName(type)}, ptr {container}, i32 0, i32 {FieldIndex(type, f)}\n");
                     Functions.Append($"  call void {PassOnFunction(ClassOf(field))}(ptr %address{id}, ptr %pending)\n");
                     continue;
                 }
@@ -424,7 +531,7 @@ public static class LlvmEmitter
                       br i1 %missing{{id}}, label %added{{id}}, label %add{{id}}
                     add{{id}}:
                       %first{{id}} = load ptr, ptr {{list}}
-                      %link{{id}} = getelementptr {{ClassName(group[member])}}, ptr {{owner}}, i32 0, i32 {{group[member].Fields.Length}}
+                      %link{{id}} = getelementptr {{ClassName(group[member])}}, ptr {{owner}}, i32 0, i32 {{LinkIndex(group[member])}}
                       store ptr %first{{id}}, ptr %link{{id}}
                       store ptr {{owner}}, ptr {{list}}
                       br label %added{{id}}
@@ -440,8 +547,8 @@ public static class LlvmEmitter
         /// elements are arrays themselves, it does the same with each of them.
         /// </summary>
         /// <param name="element">The type of the elements that are not null: the class, or an array that leads to it.</param>
-        /// <param name="type">The class of the group.</param>
-        /// <param name="list">The address of the list of the class.</param>
+        /// <param name="type">The class of the group, or an interface that leads back to it.</param>
+        /// <param name="list">The address of the list of the class, or of all lists for an interface.</param>
         private void EmitAddElements(MirType element, MirClass type, string list, string array, string id)
         {
             bool isArray = element.Kind == MirTypeKind.Array;
@@ -477,11 +584,15 @@ public static class LlvmEmitter
             {
                 EmitAddElements(element.Element!.Element!, type, list, $"%item{id}", $"{id}.e");
             }
+            else if (type.IsInterface)
+            {
+                Functions.Append($"  call void {PassOnFunction(type)}(ptr %item{id}, ptr {list})\n");
+            }
             else
             {
                 Functions.Append($$"""
                       %first{{id}} = load ptr, ptr {{list}}
-                      %link{{id}} = getelementptr {{ClassName(type)}}, ptr %item{{id}}, i32 0, i32 {{type.Fields.Length}}
+                      %link{{id}} = getelementptr {{ClassName(type)}}, ptr %item{{id}}, i32 0, i32 {{LinkIndex(type)}}
                       store ptr %first{{id}}, ptr %link{{id}}
                       store ptr %item{{id}}, ptr {{list}}
 
@@ -542,7 +653,7 @@ public static class LlvmEmitter
         /// <param name="suffix">Makes the names of the registers unique in the function.</param>
         private string EmitLoadOwner(MirClass type, string container, int field, string suffix)
         {
-            Functions.Append($"  %address{suffix} = getelementptr {ClassName(type)}, ptr {container}, i32 0, i32 {field}\n");
+            Functions.Append($"  %address{suffix} = getelementptr {ClassName(type)}, ptr {container}, i32 0, i32 {FieldIndex(type, field)}\n");
             Functions.Append($"  %owner{suffix} = load {TypeName(type.Fields[field].Type)}, ptr %address{suffix}\n");
             return $"%owner{suffix}";
         }
@@ -591,7 +702,11 @@ public static class LlvmEmitter
                 owner = register;
             }
 
-            if (type.Kind == MirTypeKind.Owner && OwnsMore(ClassOf(type)))
+            if (type.Kind == MirTypeKind.Owner && ClassOf(type) is { IsInterface: true } hidden)
+            {
+                Functions.Append($"  call void {DropFunction(hidden)}(ptr {owner})\n");
+            }
+            else if (type.Kind == MirTypeKind.Owner && OwnsMore(ClassOf(type)))
             {
                 var dropped = ClassOf(type);
                 ImmutableArray<MirClass> group = _groups.IsRecursive(dropped) ? _groups.GroupOf(dropped) : [dropped];
@@ -853,6 +968,7 @@ public static class LlvmEmitter
         {
             MirProjection.Field field => module.ClassOf(type).Fields[field.Id.Index].Type,
             MirProjection.Index when type == MirType.String => MirType.Char,
+            MirProjection.As known => MirType.Owner(known.Class),
             _ => type.Element ?? throw new InvalidOperationException($"{type} has no {projection}."),
         };
 
@@ -877,7 +993,7 @@ public static class LlvmEmitter
 
                     case MirProjection.Field field:
                         string container = type.Kind == MirTypeKind.Owner ? Compute($"load ptr, ptr {address}") : address;
-                        address = Compute($"getelementptr {ClassName(module.ClassOf(type))}, ptr {container}, i32 0, i32 {field.Id.Index}");
+                        address = Compute($"getelementptr {ClassName(module.ClassOf(type))}, ptr {container}, i32 0, i32 {module.FieldIndex(module.ClassOf(type), field.Id.Index)}");
                         break;
 
                     case MirProjection.Index index:
@@ -893,6 +1009,10 @@ public static class LlvmEmitter
                     case MirProjection.NonNull nonNull:
                         // The owner stays where it is. Only its type changes.
                         RequireObject(type, Compute($"load {module.TypeName(type)}, ptr {address}"), nonNull.IsAsserted);
+                        break;
+
+                    case MirProjection.As known:
+                        RequireClass(Compute($"load ptr, ptr {address}"), known.Class);
                         break;
 
                     default:
@@ -924,6 +1044,8 @@ public static class LlvmEmitter
             string address = AddressOf(type, value);
             CallRuntime(isAsserted ? LlvmRuntime.CheckAsserted : LlvmRuntime.CheckProven, $"ptr {address}");
         }
+
+        private void RequireClass(string value, ClassId type) => CallRuntime(LlvmRuntime.CheckClass, $"ptr {value}, i32 {Module.NumberOf(type)}");
 
         /// <summary>Returns a register or constant, without its type.</summary>
         private string Load(MirOperand operand) => operand switch
@@ -1210,6 +1332,17 @@ public static class LlvmEmitter
                     RequireObject(TypeOf(unwrap.Source), unwrapped, isAsserted: false);
                     return unwrapped;
 
+                case MirRvalue.IsClass test:
+                    return CallRuntime("i1", LlvmRuntime.IsClass, $"ptr {Load(test.Place)}, i32 {Module.NumberOf(test.Class)}");
+
+                case MirRvalue.Upcast upcast:
+                    return Load(new Place(upcast.Source));
+
+                case MirRvalue.Downcast downcast:
+                    string known = Load(new Place(downcast.Source));
+                    RequireClass(known, downcast.Class);
+                    return known;
+
                 case MirRvalue.Convert convert:
                     return EmitConversion(Load(convert.Operand), TypeOf(convert.Operand), convert.Type);
 
@@ -1280,6 +1413,11 @@ public static class LlvmEmitter
             string result = type.IsStruct
                 ? "zeroinitializer"
                 : CallRuntime("ptr", LlvmRuntime.Allocate, $"i64 {module.SizeOf(MirType.Owner(type.Id))}");
+            if (module.HasNumber(type))
+            {
+                _text.Append($"  store i32 {Module.NumberOf(type.Id)}, ptr {result}\n");
+            }
+
             for (int i = 0; i < values.Length; i++)
             {
                 var field = type.Fields[i].Type;
@@ -1290,7 +1428,7 @@ public static class LlvmEmitter
                 }
                 else
                 {
-                    string address = Compute($"getelementptr {ClassName(type)}, ptr {result}, i32 0, i32 {i}");
+                    string address = Compute($"getelementptr {ClassName(type)}, ptr {result}, i32 0, i32 {module.FieldIndex(type, i)}");
                     Store(field, address, values[i]);
                 }
             }

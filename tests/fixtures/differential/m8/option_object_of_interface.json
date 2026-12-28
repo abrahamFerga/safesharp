@@ -1,0 +1,9 @@
+{
+  "id": "option_object_of_interface",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "",
+  "expectedReason": "rejected until ADR-0051, which makes an interface the type of an object"
+}

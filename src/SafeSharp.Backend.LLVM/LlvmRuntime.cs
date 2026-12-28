@@ -32,6 +32,9 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
     public const string CheckIndex = "check_index";
     public const string CheckAsserted = "check_asserted";
     public const string CheckProven = "check_proven";
+    public const string IsClass = "is_class";
+    public const string CheckClass = "check_class";
+    public const string UnexpectedClass = "unexpected_class";
     public const string CheckDivisor = "check_divisor";
     public const string CheckDivision32 = "check_division_32";
     public const string CheckDivision64 = "check_division_64";
@@ -159,6 +162,7 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         Message("index_out_of_range", "index out of range"),
         Message("null_reference", "null reference"),
         Message("unexpected_null", "unexpected null; this is a bug of SafeSharp"),
+        Message(UnexpectedClass, "unexpected class; this is a bug of SafeSharp"),
         Message("division_by_zero", "division by zero"),
         Message("arithmetic_overflow", "arithmetic overflow"),
         Message("argument_out_of_range", "argument out of range"),
@@ -346,6 +350,34 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
         // For one that the compiler has proven not to be null. It checks nevertheless, because a wrong proof must not lead
         // to an access without an object.
         CheckObject(CheckProven, "unexpected_null"),
+
+        // ADR-0051: an object behind an interface starts with the number of its class.
+        new(IsClass, [], """
+            define internal i1 @safesharp_is_class(ptr %object, i32 %class) {
+            entry:
+              %missing = icmp eq ptr %object, null
+              br i1 %missing, label %done, label %look
+            look:
+              %number = load i32, ptr %object
+              %same = icmp eq i32 %number, %class
+              br label %done
+            done:
+              %result = phi i1 [ false, %entry ], [ %same, %look ]
+              ret i1 %result
+            }
+            """),
+        new(CheckClass, [IsClass, UnexpectedClass], """
+            define internal void @safesharp_check_class(ptr %object, i32 %class) {
+            entry:
+              %same = call i1 @safesharp_is_class(ptr %object, i32 %class)
+              br i1 %same, label %done, label %invalid
+            invalid:
+              call void @safesharp_fail_unexpected_class()
+              br label %invalid
+            done:
+              ret void
+            }
+            """),
         new(CheckDivisor, ["division_by_zero"], """
             define internal void @safesharp_check_divisor(i1 %is_zero) {
             entry:
