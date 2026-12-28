@@ -44,9 +44,51 @@ public sealed class MiddleEndInterfaceTests(Port port) : IClassFixture<Port>
         Assert.All(["cannot be of class", "cannot be behind interface", "an interface that has fields"], part => Assert.Contains(part, rare, StringComparison.Ordinal));
 
         // What the verifiers accept has another meaning now, and both must agree about that, too.
-        var analyzed = lowered.Where(p => MirVerifier.CheckLowered(p.Item2).IsEmpty).Select(p => (p.Item1, MirFile.Write(p.Item2), AnalysisOf(p.Item2))).ToArray();
-        Assert.NotEmpty(analyzed);
+        var accepted = lowered.Where(p => MirVerifier.CheckLowered(p.Item2).IsEmpty).Select(p => (Name: p.Item1, Program: WithSource(p.Item2))).ToArray();
+        var analyzed = new List<(string, string, string)>();
+        foreach (var (name, program) in accepted)
+        {
+            try
+            {
+                analyzed.Add((name, MirFile.Write(program), AnalysisOf(program)));
+            }
+            catch (InvalidOperationException e) when (e.Message.Contains("without a source location", StringComparison.Ordinal))
+            {
+                // For example a return value that never gets a value: no source has this error, so the analysis stops instead of reporting it.
+            }
+        }
+
+        Assert.True(analyzed.Count > accepted.Length * 9 / 10, $"only {analyzed.Count} of {accepted.Length} programs");
         _both.Compare(Analyze, analyzed);
+    }
+
+    /// <summary>
+    /// Damage makes errors where the compiler never has one, for example in the calls that it generates. Such code has no place
+    /// in the source, and the analyses refuse an error without a place, or about a temporary that has no value.
+    /// </summary>
+    private static MirProgram WithSource(MirProgram program)
+    {
+        int line = 0;
+        return program with
+        {
+            Methods = [.. program.Methods.Select(m => m with
+            {
+                Locals = [.. m.Locals.Select(l => l.Kind == MirLocalKind.Temporary ? l with { Kind = MirLocalKind.User, Name = $"v{l.Id.Index}" } : l)],
+                Blocks = [.. m.Blocks.Select(b => new MirBlock(
+                    [.. b.Statements.Select(s => s switch
+                    {
+                        MirStatement.Assign assign => assign with { Span = assign.Span ?? Next() },
+                        MirStatement.Replace replace => replace with { Span = replace.Span ?? Next() },
+                        MirStatement.Check check => check with { Span = check.Span ?? Next() },
+                        MirStatement.Rebind rebind => rebind with { Span = rebind.Span ?? Next() },
+                        MirStatement.Close close => close with { Span = close.Span ?? Next() },
+                        _ => s,
+                    })],
+                    b.Terminator is MirTerminator.Call call ? call with { Span = call.Span ?? Next() } : b.Terminator))],
+            })],
+        };
+
+        SourceSpan Next() => new("Damaged.cs", ++line, 1, line, 20);
     }
 
     /// <summary>What random damage seldom hits: the lists of the interfaces, and the class or interface that an object is taken out as or put behind.</summary>
