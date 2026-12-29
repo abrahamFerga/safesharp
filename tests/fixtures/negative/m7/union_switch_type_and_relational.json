@@ -3,8 +3,8 @@
   "stage": "M7",
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
-  "diagnostic": "SS100",
+  "diagnostic": "SS213",
   "diagnosticLine": 7,
-  "expectedReason": "a constant for the content of a union",
-  "diagnosticConstruct": "a constant as a pattern for a union; use a case type"
+  "expectedReason": "The arms leave out the negative numbers",
+  "diagnosticConstruct": "this 'switch' expression does not cover every value; add an arm with '_'"
 }
