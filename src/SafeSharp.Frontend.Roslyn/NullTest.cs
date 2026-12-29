@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace SafeSharp.Frontend.Roslyn;
 
-/// <summary>A comparison of an owner or a string with null that calls no operator of the program.</summary>
+/// <summary>A comparison of an owner, a string or a nullable value with null that calls no operator of the program.</summary>
 /// <param name="IsEqual">Whether the result is true for null.</param>
 internal readonly record struct NullTest(IOperation Owner, bool IsEqual)
 {
@@ -41,10 +41,10 @@ internal readonly record struct NullTest(IOperation Owner, bool IsEqual)
         return false;
     }
 
-    private static bool IsTested(ITypeSymbol? type) => SubsetTypes.IsOwner(type) || SubsetTypes.IsString(type);
+    private static bool IsTested(ITypeSymbol? type) => SubsetTypes.IsOwner(type) || SubsetTypes.IsString(type) || SmallTypes.IsNullable(type);
 
     /// <summary>The official compiler compares references as objects, but it has an operator for strings.</summary>
-    private static IOperation? Compared(IOperation operand) => SubsetTypes.IsString(operand.Type) ? operand
+    private static IOperation? Compared(IOperation operand) => SubsetTypes.IsString(operand.Type) || SmallTypes.IsNullable(operand.Type) ? operand
         : operand is IConversionOperation { IsImplicit: true, OperatorMethod: null, Type.SpecialType: SpecialType.System_Object, Operand: var owner }
             && SubsetTypes.IsOwner(owner.Type)
                 ? owner

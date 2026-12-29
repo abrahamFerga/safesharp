@@ -16,7 +16,7 @@ public class SubsetOperationValidatorTests
 {
     [Theory]
     [InlineData("object o = 1; return 0;", "local 'o' of type 'object'")]
-    [InlineData("int? x = 1; return 0;", "local 'x' of type 'int?'")]
+    [InlineData("System.DateTime? x = null; return 0;", "local 'x' of type 'System.DateTime?'")]
     [InlineData("int x = 1; ref int y = ref x; y = ref x; return y;", "assignment of a reference")]
     [InlineData("return System.Math.ILogB(-1);", "this form of call to 'System.Math.ILogB(double)'")]
     [InlineData("return ByIn(1);", "an argument for an 'in' parameter without 'in'")]
@@ -26,7 +26,7 @@ public class SubsetOperationValidatorTests
     [InlineData("int F() { return 1; } return F();", "operation 'LocalFunction'")]
     [InlineData("return 1; object o = 1;", "local 'o' of type 'object'")]
     [InlineData("decimal x = 1; return 0;", "conversion from 'int' to 'decimal'|type 'decimal'|constant")]
-    [InlineData("var x = (1, 2); return x.Item1;", "type '(int, int)'|local 'x' of type '(int, int)'")]
+    [InlineData("(object, int) x; return 0;", "local 'x' of type '(object, int)'")]
     [InlineData("int[]? a = null; int[] b = a ?? a!; return 0;", "'??' for anything but strings")]
     [InlineData("string x = \"a\" + System.DayOfWeek.Monday; return 0;", "a value of type 'System.DayOfWeek' as an operand of '+' for strings")]
     [InlineData("string x = \"a\"; x += System.DayOfWeek.Monday; return 0;", "a value of type 'System.DayOfWeek' as an operand of '+' for strings")]
@@ -48,7 +48,7 @@ public class SubsetOperationValidatorTests
     [InlineData("Show(1); return 0;", "conversion from 'int' to 'object'|parameter 'x' of type 'object'|type 'object'")]
     [InlineData("goto end; end: return 0;", "operation 'Branch'|operation 'Labeled'")]
     [InlineData("int x = 1; { int F() { return 1; } return F(); }", "operation 'LocalFunction'")]
-    [InlineData("System.Func<int> f = () => 1; return f();", "local 'f' of type 'System.Func<int>'")]
+    [InlineData("System.Func<int> f = () => 1; f = () => 2; return f();", "assignment of a delegate; a delegate can only be the argument of a method or the first value of a local variable, and be called or passed on from there")]
     public void Rejects_operations(string body, string expectedReasons)
     {
         string[] messages = Validate(body);
@@ -63,7 +63,7 @@ public class SubsetOperationValidatorTests
     [InlineData("static int F(params int[] x) { return 0; }", "parameter 'x' of type 'params int[]'|parameter 'x' of type 'int[]'")]
     [InlineData("static nuint F() { while (true) { } }", "return type 'nuint'")]
     [InlineData("static int F(__arglist) { return 0; }", "this form of method 'F'")]
-    [InlineData("static int F<T>() where T : class { return 0; }", "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program")]
+    [InlineData("static int F<T>() where T : class { return 0; }", "type parameter 'T' with a constraint other than 'unmanaged', interfaces of the program, 'IComparable<T>' and 'IEquatable<T>'")]
     [InlineData("static async void F() { }", "this form of method 'F'")]
     public void Rejects_signatures(string member, string expectedReasons)
     {
@@ -104,8 +104,8 @@ public class SubsetOperationValidatorTests
     [InlineData("Open", "this form of type 'Open'")]
     [InlineData("Derived", "this form of type 'Derived'")]
     [InlineData("WithInterface", "this form of type 'WithInterface'")]
-    [InlineData("ClassGeneric", "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program")]
-    [InlineData("StructGeneric", "type parameter 'T' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program")]
+    [InlineData("ClassGeneric", "type parameter 'T' with a constraint other than 'unmanaged', interfaces of the program, 'IComparable<T>' and 'IEquatable<T>'")]
+    [InlineData("StructGeneric", "type parameter 'T' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program, 'IComparable<T>' and 'IEquatable<T>'")]
     [InlineData("WithFinalizer", "member 'Finalize' of type 'WithFinalizer'")]
     [InlineData("WithStaticConstructor", "member '.cctor' of type 'WithStaticConstructor'", "field 'Value' of type 'int' in this form")]
     [InlineData("WithEvent", "member 'Happened' of type 'WithEvent'")]
@@ -113,7 +113,6 @@ public class SubsetOperationValidatorTests
     [InlineData("WithRequired", "field 'Value' of type 'int' in this form")]
     [InlineData("ManagedStruct", "this form of type 'ManagedStruct'")]
     [InlineData("RefStruct", "this form of type 'RefStruct'")]
-    [InlineData("RecordStruct", "this form of type 'RecordStruct'")]
     [InlineData("Fields", "field 'Static' of type 'int' in this form", "field 'Volatile' of type 'int' in this form")]
     public void Rejects_classes(string name, params string[] expected)
     {
@@ -354,7 +353,6 @@ public class SubsetOperationValidatorTests
             struct WithOwner { public Box Box; public string? Text; public int[] Items; }
             struct ManagedStruct : System.IDisposable { public void Dispose() { } }
             ref struct RefStruct { }
-            record struct RecordStruct;
             enum Color : byte { Red }
             sealed class Fields
             {

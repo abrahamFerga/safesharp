@@ -1,0 +1,9 @@
+{
+  "id": "tuple_with_objects",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 8\r\n7 8\r\n8 7\r\n9\r\n9\r\n2 abab 4\r\nTrue\r\n10 3\r\n10 True\r\n2 d\r\nTrue 10\r\n0 0 2 4 \r\n",
+  "expectedReason": "an object in a tuple moves with it, and a deconstruction takes it out"
+}

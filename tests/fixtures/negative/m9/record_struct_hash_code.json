@@ -1,0 +1,10 @@
+{
+  "id": "record_struct_hash_code",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "'GetHashCode' of the record struct 'Size'; the number differs in each run of .NET",
+  "expectedReason": "the number is an implementation detail of .NET"
+}

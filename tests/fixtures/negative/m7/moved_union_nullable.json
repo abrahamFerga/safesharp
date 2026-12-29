@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 10,
-  "diagnosticConstruct": "type 'Content?'; only a class, a string, an array or a type parameter without a constraint can be nullable, because 'Content' is a union with an object or array; it can only be a variable, a parameter, a result or a field of a class, so use a class with a field of type 'Content' here",
+  "diagnosticConstruct": "type 'Content?'; only a class, a string, an array, a type parameter, or a value that is copied can be nullable, because 'Content' is a union with an object or array; it can only be a variable, a parameter, a result or a field of a class, so use a class with a field of type 'Content' here",
   "expectedReason": "nullable values"
 }

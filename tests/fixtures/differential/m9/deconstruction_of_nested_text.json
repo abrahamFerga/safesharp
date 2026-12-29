@@ -1,0 +1,9 @@
+{
+  "id": "deconstruction_of_nested_text",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 s1 2\r\n1 True\r\n1 True\r\n1 True 2\r\na15\r\nx1 x1y g7\r\nx1 3\r\n2\r\n",
+  "expectedReason": "a variable gets a tuple expression with a string that can be null"
+}

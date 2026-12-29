@@ -1,0 +1,10 @@
+{
+  "id": "delegate_takes_compared_objects",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "'Compare' as a 'Comparison', because it takes its objects and a 'Comparison' only looks at them; write a lambda that passes them on with 'in'",
+  "expectedReason": "a parameter by value takes its object"
+}

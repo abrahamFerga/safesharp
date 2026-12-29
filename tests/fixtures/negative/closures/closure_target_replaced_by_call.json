@@ -1,0 +1,9 @@
+{
+  "id": "closure_target_replaced_by_call",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 16,
+  "expectedReason": "C# loads the object before the call, and the delegate replaces it"
+}

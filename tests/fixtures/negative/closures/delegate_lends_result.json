@@ -1,0 +1,10 @@
+{
+  "id": "delegate_lends_result",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "'Get' as a delegate, because it lends what it returns and whoever calls a delegate becomes its owner",
+  "expectedReason": "two owners for one object"
+}

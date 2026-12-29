@@ -1,0 +1,10 @@
+{
+  "id": "closure_this_changed_while_captured",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 13,
+  "rustExpected": "reject",
+  "expectedReason": "the lambda changes its object while the method calls another method on it"
+}

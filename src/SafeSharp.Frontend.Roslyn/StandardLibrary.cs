@@ -197,16 +197,23 @@ internal sealed class StandardLibrary
             return "foreach with a KeyValuePair for keys that are objects, because a struct cannot contain an object; use 'var (key, value)' as the variables";
         }
 
-        if (method is { ContainingType.Name: "HashCode", Name: "Combine" or "Add" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.CanBeKey(a) || SubsetTypes.IsOwner(a)) is { } hashed)
+        if (method is { ContainingType.Name: "HashCode", Name: "Combine" or "Add" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.CanBeKey(SubsetTypes.IsString(a) ? a.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : a) || SubsetTypes.IsOwner(a)) is { } hashed)
         {
             return $"'HashCode.{method.Name}' for a value of type '{hashed.ToDisplayString()}'; it must be an integer, bool, char, enum, string or a struct that can be a key";
+        }
+
+        if (type.TypeArguments.LastOrDefault(a => SmallTypes.KindOf(a) == TupleKind.Text) is { } tuple && (type.Name == "PriorityQueue" || SymbolEqualityComparer.Default.Equals(tuple, type.TypeArguments[^1]))
+            && (method.Parameters.Any(p => p.RefKind == RefKind.Out) || (type.Name, method.Name, method.Parameters.Length) is ("Nullable", "GetValueOrDefault", 0)))
+        {
+            return $"'{method.ToDisplayString()}', because it can give '{tuple.ToDisplayString()}' without a value, and the string in it is null then; declare the string as 'string?' in the tuple";
         }
 
         (bool isSupported, string needed) = (type.Name, method.Name) switch
         {
             ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
                 (Comparisons.CanBeCompared(type.TypeArguments[0]), "numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'"),
-            ("List", "Sort" or "BinarySearch") => (Comparisons.CanBeSorted(type.TypeArguments[0]), "numbers, bools, chars, enums, strings or of a type with 'IComparable<T>'"),
+            ("List", "Sort") when !method.Parameters.IsEmpty => (true, ""),
+            ("List", "Sort" or "BinarySearch") => (Comparisons.CanBeSorted(type.TypeArguments[0]), "numbers, bools, chars, enums, strings, tuples of these or of a type with 'IComparable<T>'" + (method.Name == "Sort" ? "; or give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'" : "")),
             _ => (true, ""),
         };
         return isSupported ? null : $"'{method.ToDisplayString()}', because the elements are not {needed}";
@@ -220,7 +227,9 @@ internal sealed class StandardLibrary
     {
         ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") when !Comparisons.HasOwn(element, Comparisons.Equality) =>
             "it compares objects by identity, and no object that can be passed is in the collection; compare their values in a loop, or implement 'IEquatable<T>'",
-        ("List", "Sort" or "BinarySearch") when !Comparisons.HasOwn(element, Comparisons.Order) => "they have no order; implement 'IComparable<T>'",
+        ("List", "Sort") when method.Parameters.IsEmpty && !Comparisons.HasOwn(element, Comparisons.Order) => "they have no order; implement 'IComparable<T>', or give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'",
+        ("List", "BinarySearch") when !Comparisons.HasOwn(element, Comparisons.Order) => "they have no order; implement 'IComparable<T>'",
+        ("List", "ForEach") => "each call would take its object out of the list; write a 'foreach' loop",
         ("List" or "Stack" or "Queue", "ToArray") => "it would copy every object",
         ("Stack" or "Queue", "TryPeek") => "it would have to lend an object through 'out'; use 'Count' and 'Peek'",
         ("Dictionary" or "SortedDictionary", "TryGetValue") => "it would have to lend an object through 'out'; use 'ContainsKey' and the indexer",
@@ -238,7 +247,7 @@ internal sealed class StandardLibrary
     };
 
     /// <summary>
-    /// Whether a method gives an element through its <c>out</c> parameter exactly when it returns true. The variable of the
+    /// Whether a method gives an element through each of its <c>out</c> parameters exactly when it returns true. The variable of the
     /// caller then has an object, if null is not an element. .NET says so with <c>[MaybeNullWhen(false)]</c>.
     /// </summary>
     public static bool GivesElementIfTrue(IMethodSymbol method) => (FindClass(method.ContainingType)?.Name, method.Name, method.Parameters.Length) is
@@ -319,6 +328,14 @@ internal sealed class StandardLibrary
 
     private static IEnumerable<IMethodSymbol> MembersFor(ITypeSymbol type, string name) =>
         Instance.Types.Single(t => t.Name == type.Name && t.IsStatic && t.ContainingNamespace.Name == "System").GetMembers(name).OfType<IMethodSymbol>();
+
+    /// <summary>What exchanges two objects of an array.</summary>
+    public static IMethodSymbol SwapInArray(ITypeSymbol element) =>
+        ProgramSymbols.Construct(Instance.Types.Single(t => t.Name == "Slot").GetMembers("Swap").OfType<IMethodSymbol>().Single(), [element]);
+
+    /// <summary>What exchanges two objects of a list.</summary>
+    /// <param name="list">A result of <see cref="FindClass"/>.</param>
+    public static IMethodSymbol SwapInList(INamedTypeSymbol list) => list.GetMembers("Swap").OfType<IMethodSymbol>().Single();
 
     /// <summary>The method that <c>Environment.GetEnvironmentVariable</c> is.</summary>
     public static IMethodSymbol FindVariable => Instance.Types.Single(t => t.Name == "Variables").GetMembers("Find").OfType<IMethodSymbol>().Single();

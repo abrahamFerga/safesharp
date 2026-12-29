@@ -1,0 +1,10 @@
+{
+  "id": "throw_null_message",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "System.ArgumentOutOfRangeException: Specified argument was out of the range of valid values. (Parameter 'index')",
+  "expectedOutput": "index\r\nnone\r\n",
+  "expectedReason": "a message that is null when the program runs is replaced by that of .NET"
+}

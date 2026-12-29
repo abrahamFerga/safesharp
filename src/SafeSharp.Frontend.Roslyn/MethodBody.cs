@@ -10,4 +10,8 @@ namespace SafeSharp.Frontend.Roslyn;
 internal sealed record MethodBody(
     IMethodSymbol Symbol,
     IBlockOperation? Body,
-    ImmutableArray<(IFieldSymbol Field, IOperation Value)> Initializers);
+    ImmutableArray<(IFieldSymbol Field, IOperation Value)> Initializers)
+{
+    /// <summary>For the constructor of a record: the fields that get its parameters, before the initializers.</summary>
+    public ImmutableArray<(IFieldSymbol Field, IParameterSymbol Value)> Positional { get; init; } = [];
+}

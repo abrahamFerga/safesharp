@@ -1,0 +1,10 @@
+{
+  "id": "closure_parameter_passed_twice",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 12,
+  "rustExpected": "reject",
+  "expectedReason": "one parameter gives both the same exclusive access, whatever the caller passes"
+}

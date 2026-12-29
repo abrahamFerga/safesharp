@@ -1,0 +1,10 @@
+{
+  "id": "lambda_captures_pattern_variable",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "use of 'box' in a lambda, because a pattern gives it an object of a union; test the union in the lambda",
+  "expectedReason": "whether the variable refers or owns depends on all its uses"
+}

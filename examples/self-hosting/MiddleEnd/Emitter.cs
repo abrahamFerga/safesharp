@@ -1815,7 +1815,9 @@ internal sealed class Emitter
             SystemFunction.TickCount => "tick_count",
             SystemFunction.Timestamp => "timestamp",
             SystemFunction.TimestampFrequency => "timestamp_frequency",
-            _ => "processor_count",
+            SystemFunction.ProcessorCount => "processor_count",
+            SystemFunction.Connect => "connect",
+            _ => "finish_writing",
         };
         return ComputeRuntime("i64", name, arguments.ToString());
     }

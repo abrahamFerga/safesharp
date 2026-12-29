@@ -1,0 +1,10 @@
+{
+  "id": "delegate_nested",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "nested types",
+  "expectedReason": "as for classes"
+}

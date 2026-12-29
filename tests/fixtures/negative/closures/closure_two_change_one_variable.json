@@ -1,0 +1,10 @@
+{
+  "id": "closure_two_change_one_variable",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "two delegates that change the same variable"
+}

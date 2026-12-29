@@ -102,6 +102,7 @@ public class ThreadTests
         AssertInvalid(valid, m => m with { Trusted = new MirLockedCall(new MethodId(0)) }, "target is not a method with code"); // Itself.
         AssertInvalid(valid, m => m with { Trusted = new MirLockedCall(new MethodId(1), new MethodId(9)) }, "target is not a method with code");
         AssertInvalid(valid, m => m with { Blocks = [new MirBlock([], new MirTerminator.Return())] }, "signature does not fit");
+        AssertInvalid(valid, m => m with { IsOfLibrary = false }, "only a method of the library can have no code");
 
         static void AssertInvalid(MirProgram program, Func<MirMethod, MirMethod> change, string error)
         {
@@ -210,7 +211,7 @@ public class ThreadTests
     private static MirProgram Program(MirTrustedBody trusted, MirType[] own, params (MirType[] Parameters, MirType Result)[] targets) => new(
         [Lock, Work, File, Door],
         [
-            Method(0, own, MirType.Void, [], new MirTerminator.Fail(MirFailure.InvalidArgument)) with { Trusted = trusted },
+            Method(0, own, MirType.Void, [], new MirTerminator.Fail(MirFailure.InvalidArgument)) with { Trusted = trusted, IsOfLibrary = true },
             .. targets.Select((t, i) => Method(i + 1, t.Parameters, t.Result, [], new MirTerminator.Fail(MirFailure.InvalidArgument))),
             Entry(targets.Length + 1),
         ],

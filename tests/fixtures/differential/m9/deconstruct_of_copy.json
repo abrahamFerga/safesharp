@@ -1,0 +1,9 @@
+{
+  "id": "deconstruct_of_copy",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1n1 2n2 3n3 4n4\r\n1 n1 n2 n3 n4 2 2\r\n2n22\r\n011202\r\n232352\r\n",
+  "expectedReason": "Deconstruct of a struct works on a copy"
+}

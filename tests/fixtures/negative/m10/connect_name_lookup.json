@@ -1,0 +1,9 @@
+{
+  "id": "connect_name_lookup",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 8,
+  "expectedReason": "names are not looked up"
+}

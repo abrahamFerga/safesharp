@@ -64,6 +64,26 @@ public class CheckedArithmeticTests
             cases.AddRange(Integers.Select(to => $"float a = (float)({value}) + z; {Write($"checked(({to.Name})a)")}"));
         }
 
+        // One inside of the other: what is between them, such as a conversion of the inner result, belongs to the outer one.
+        foreach (var (outer, inner) in new[] { ("checked", "unchecked"), ("unchecked", "checked") })
+        {
+            foreach (string value in Integers.Single(t => t.Name == "int").Values)
+            {
+                foreach (string statement in new[]
+                {
+                    $"long r = {inner}(a + 1);", $"long r = {inner}(a - 1);", $"var r = (ulong){inner}(a + 1);", $"long r; r = {inner}(-a);", $"long r = Wide({inner}(a * 2));",
+                    $"double d = {inner}(a + 1); var r = (long)d;", $"float d = {inner}(a * 3); var r = (int)d;",
+                    $"int r = {inner}((byte)(a + 300)) + 1;", $"int r = {inner}((byte)(a + 300)) + int.MaxValue;", $"int r = {inner}((short)a) * 65537;",
+                    $"long r = long.MaxValue - 5; r += {inner}(a + 1);", $"long r = long.MinValue + 5; r -= {inner}(a + 1);", $"byte r = 200; r += {inner}((byte)(a + 300));",
+                    $"byte r = 3; r *= {inner}((byte)a);", $"short r = 3; r <<= {inner}((byte)a);", $"byte r = 250; int d = {inner}(r += {outer}((byte)a)); r = (byte)(d + 5);",
+                    $"byte r = 255; int d = {inner}(r++) + 1; r = (byte)d;", $"var r = (short){inner}((int){outer}((uint)a) + 1);", $"int r; {inner} {{ long d = {outer}(a + 1); r = (int)(d + a); }}",
+                })
+                {
+                    cases.Add($"int a = {Value("int", value)}; {outer} {{ {statement} {Write("r")} }}");
+                }
+            }
+        }
+
         return cases;
 
         // Not a constant, because the compiler would find an overflow itself.
@@ -77,12 +97,13 @@ public class CheckedArithmeticTests
         };
 
         // A char is written as its number.
-        static string Write(string value) => $"var r = {value}; Console.Write(Number(r));";
+        static string Write(string value) => $"{(value == "r" ? "" : $"var r = {value}; ")}Console.Write(Number(r));";
     }
 
     private const string Numbers = """
             static string Number(long value) => value.ToString();
             static string Number(ulong value) => value.ToString();
+            static long Wide(long value) => value;
             static string Number(char value) => ((int)value).ToString();
         """;
 

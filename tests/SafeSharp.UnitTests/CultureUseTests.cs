@@ -23,6 +23,8 @@ public class CultureUseTests
     [InlineData("var m = new SortedSet<string>(); n = m.Count;", "'System.Collections.Generic.SortedSet<string>'")]
     [InlineData("var q = new PriorityQueue<int, string>(); n = q.Count;", "'System.Collections.Generic.PriorityQueue<int, string>'")]
     [InlineData("b = IsLess(s, s);", "'Program.IsLess<string>(string, string)'")]
+    [InlineData("n = Box<string>.Compare(s, s);", "'Box<string>.Compare(string, string)'")]
+    [InlineData("var x = Box<string>.Make(); n = x.Count;", "'Box<string>.Make()'")]
     [InlineData("s = d.ToString();", "'double.ToString()'")]
     [InlineData("s = d.ToString(\"F2\");", "'double.ToString(string?)'")]
     [InlineData("d = double.Parse(s);", "'double.Parse(string)'")]
@@ -39,6 +41,7 @@ public class CultureUseTests
     [InlineData("s = s.ToUpperInvariant() + char.ToLowerInvariant('a') + s.Replace(s, s) + s.Trim() + s.Split(',')[0] + n + $\"{n:X4}{s,3}\";", null)]
     [InlineData("var q = new PriorityQueue<string, int>(); var m = new SortedDictionary<int, string>(); b = IsLess(n, n) && q.Count == m.Count;", null)]
     [InlineData("var m = new SortedSet<string>(StringComparer.Ordinal); var l = new List<string> { s }; l.Sort(StringComparer.Ordinal); n = m.Count;", null)]
+    [InlineData("Array.Sort(new string[] { s }, StringComparer.Ordinal); n = Box<int>.Compare(1, 2) + Box<string>.Size + Plain<string>.Size();", null)]
     [InlineData("int[] a = { n }; Array.Sort(a); var l = new List<int> { n }; l.Sort(); Console.WriteLine(n); n = int.Parse(s);", null)]
     public void Finds_the_first_use_of_the_culture(string code, string? expected)
     {
@@ -89,5 +92,12 @@ public class CultureUseTests
         {{body}}
             }
         }
+        static class Box<T> where T : IComparable<T>
+        {
+            public const int Size = 1;
+            public static int Compare(T x, T y) => x.CompareTo(y);
+            public static SortedSet<T> Make() => new SortedSet<T>();
+        }
+        static class Plain<T> { public static int Size() => 3; }
         """);
 }

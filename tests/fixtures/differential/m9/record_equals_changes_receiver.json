@@ -1,0 +1,9 @@
+{
+  "id": "record_equals_changes_receiver",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True\r\nFalse\r\nTrue\r\nTrue\r\nTrue\r\n",
+  "expectedReason": "Equals of a record struct reads the receiver after the argument"
+}

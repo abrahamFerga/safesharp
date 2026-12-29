@@ -1,0 +1,10 @@
+{
+  "id": "delegate_compared",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "comparison of delegates; one is never null, and two are only equal if they are the same method",
+  "expectedReason": "a delegate is no value"
+}

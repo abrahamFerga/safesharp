@@ -1537,6 +1537,8 @@ public static class LlvmEmitter
                             MirSystemFunction.Timestamp => LlvmRuntime.Timestamp,
                             MirSystemFunction.TimestampFrequency => LlvmRuntime.TimestampFrequency,
                             MirSystemFunction.ProcessorCount => LlvmRuntime.ProcessorCount,
+                            MirSystemFunction.Connect => LlvmRuntime.Connect,
+                            MirSystemFunction.FinishWriting => LlvmRuntime.FinishWriting,
                             _ => throw new InvalidOperationException($"Unknown system function {call.Function}."),
                         },
                         string.Join(", ", call.Arguments.Select(a => $"{module.TypeName(TypeOf(a))} {Load(a)}")));

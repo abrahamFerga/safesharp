@@ -1,0 +1,10 @@
+{
+  "id": "type_parameter_pattern",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "a pattern for a value of type 'T?'; compare it with null with '== null' or '!= null'",
+  "expectedReason": "a type parameter can only be compared with null"
+}

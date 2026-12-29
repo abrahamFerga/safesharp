@@ -1,0 +1,10 @@
+{
+  "id": "throw_empty_message",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentException",
+  "nativeFailure": "System.ArgumentException",
+  "expectedOutput": "",
+  "expectedReason": "an empty message and no name leave only the type"
+}

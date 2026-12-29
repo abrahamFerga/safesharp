@@ -1,0 +1,10 @@
+{
+  "id": "deconstruct_changes_moved_struct",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 23,
+  "diagnosticConstruct": "'Deconstruct' on 's'; it changes the struct or an object in it, and C# calls it on a hidden copy, because a deconstruction takes a copy; declare the method 'readonly', or call it",
+  "expectedReason": "C# changes a copy, and a struct with an object has none"
+}

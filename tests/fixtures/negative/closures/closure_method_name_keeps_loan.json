@@ -1,0 +1,10 @@
+{
+  "id": "closure_method_name_keeps_loan",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 17,
+  "rustExpected": "reject",
+  "expectedReason": "the delegate borrows the object that it was made from"
+}

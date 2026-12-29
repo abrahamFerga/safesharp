@@ -1,0 +1,9 @@
+{
+  "id": "tuple_deconstruction",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 3 1\r\n6\r\n832040\r\n30 20 10\r\n1 99 20\r\ni1 i2 v1 v2 4 5\r\n8 seven seven 7 True\r\n1 q True\r\nyx x\r\n2 1\r\nTrue 3\r\n8 True\r\n3 4 4 3\r\nAda 0 37 Ada\r\nb2 a1 b2 a1 21 000 12122\r\n0-5 1-4 2-3 \r\n",
+  "expectedReason": "the targets, then the value, then the assignments"
+}

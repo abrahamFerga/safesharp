@@ -74,6 +74,12 @@ internal enum PlatformMethod
     /// <inheritdoc cref="Listen"/>
     Accept,
 
+    /// <inheritdoc cref="Listen"/>
+    Connect,
+
+    /// <inheritdoc cref="Listen"/>
+    FinishWriting,
+
     /// <inheritdoc cref="Peek"/>
     LockInput,
 

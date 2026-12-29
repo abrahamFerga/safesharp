@@ -1,0 +1,10 @@
+{
+  "id": "tuple_moved_whole",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "'pair' no longer has a value",
+  "expectedReason": "a tuple with an object moves as a whole"
+}

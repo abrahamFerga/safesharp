@@ -1,0 +1,10 @@
+{
+  "id": "record_struct_own_equals",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "'Equals' in a record struct, which replaces the generated one; give it another name",
+  "expectedReason": "== would call it as well"
+}

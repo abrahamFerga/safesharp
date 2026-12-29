@@ -11,6 +11,7 @@ internal sealed record RustError(int Line, string Code)
     {
         ["E0382"] = ["SS200", "SS204"], // Use of a moved value.
         ["E0499"] = ["SS202", "SS208"], // Second mutable borrow; in Rust, changing what is in an Option borrows the Option.
+        ["E0501"] = ["SS202", "SS208"], // Borrow of something that a closure changes.
         ["E0502"] = ["SS202", "SS208"], // Mutable and immutable borrow; in Rust, reading a length borrows the array.
         ["E0503"] = ["SS208"], // Use while mutably borrowed.
         ["E0505"] = ["SS201"], // Move while borrowed.

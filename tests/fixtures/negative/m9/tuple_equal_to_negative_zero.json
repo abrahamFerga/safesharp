@@ -1,0 +1,10 @@
+{
+  "id": "tuple_equal_to_negative_zero",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "comparison of a nullable number with the constant '-0.0'; write '0.0'",
+  "expectedReason": "the official compiler makes null equal to this constant"
+}

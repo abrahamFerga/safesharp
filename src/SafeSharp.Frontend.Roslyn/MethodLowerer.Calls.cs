@@ -48,7 +48,8 @@ internal sealed partial class MethodLowerer
         if (MethodEffects.IsDeclaration(method))
         {
             type = _arguments.Apply(instance!.Type!).WithNullableAnnotation(NullableAnnotation.None);
-            if (Comparisons.IsInterface(method.ContainingType) && (SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type)) && !StandardLibrary.IsAnyValue(type))
+            if (Comparisons.IsInterface(method.ContainingType) && !StandardLibrary.IsAnyValue(type)
+                && (SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type) || (type is not ITypeParameterSymbol && !Comparisons.HasOwn(type, method.ContainingType.Name))))
             {
                 return LowerValueMethod(operation, method, instance!, arguments, type);
             }
@@ -57,14 +58,14 @@ internal sealed partial class MethodLowerer
         }
 
         Place? receiver = instance is null ? null : LowerReceiver(instance, method, arguments);
-        var values = LowerArguments(arguments, method);
+        var values = LowerArguments(arguments, method, out var delegates);
         EndGuards(mark);
         if (receiver is { } place)
         {
             values = values.Insert(0, BorrowReceiver(place, method, instance!, lendsExclusively, type));
         }
 
-        var result = Call(operation, method, values, lendsExclusively, type);
+        var result = Call(operation, method, values, lendsExclusively, type, delegates);
         if (!keepsTemporaries)
         {
             EndTemporaries(mark);
@@ -93,7 +94,7 @@ internal sealed partial class MethodLowerer
             value = LowerReceiver(instance, call.TargetMethod, call.Arguments);
         }
 
-        var arguments = LowerArguments(call.Arguments, member, first: 1);
+        var arguments = LowerArguments(call.Arguments, member, out _, first: 1);
         EndGuards(mark);
         var self = type.IsText ? Fit(Evaluate(MirType.String, new MirRvalue.Share(value), SpanOf(instance)), MirType.String, type, instance) : Evaluate(type, new MirRvalue.Use(new MirOperand.Copy(value)), SpanOf(instance));
         var result = Call(call, member, [self, .. arguments])!;
@@ -108,15 +109,16 @@ internal sealed partial class MethodLowerer
     private MirOperand? LowerLendingCall(IInvocationOperation call, LendingMember lending)
     {
         int mark = _open.Count;
-        IOperation[] lent = [.. call.Arguments.Where(a => LendingMember.KindOf(a) != RefKind.None).OrderBy(a => a.Parameter!.Ordinal).Select(LendingMember.LentBy)];
+        var arguments = Comparisons.WithoutComparer(call.Arguments);
+        IOperation[] lent = [.. arguments.Where(a => LendingMember.KindOf(a) != RefKind.None).OrderBy(a => a.Parameter!.Ordinal).Select(LendingMember.LentBy)];
         bool isWithin = lending.IsCopy && LendingMember.IsSame(lent[0], lent[1]);
         var method = lending.ImplementationFor(_arguments.Apply(lent[^1].Type!), isWithin);
         int skipped = isWithin ? 1 : 0; // The source is the first parameter.
-        var values = new MirOperand[call.Arguments.Length - skipped];
+        var values = new MirOperand[arguments.Length - skipped];
         var places = new List<(int Position, Place Place, IOperation Operation)>();
-        for (int i = 0; i < call.Arguments.Length; i++)
+        for (int i = 0; i < arguments.Length; i++)
         {
-            var argument = call.Arguments[i];
+            var argument = arguments[i];
             int position = argument.Parameter!.Ordinal - skipped;
             if (LendingMember.KindOf(argument) == RefKind.None)
             {
@@ -127,7 +129,7 @@ internal sealed partial class MethodLowerer
             var array = LendingMember.LentBy(argument);
             var place = LowerObject(array);
             Check(place.WithoutNonNull(), array);
-            Guard(place, array, isItself: true, call.Arguments.Skip(i + 1).Select(a => a.Value));
+            Guard(place, array, isItself: true, arguments.Skip(i + 1).Select(a => a.Value));
             if (position >= 0)
             {
                 places.Add((position, place, array));
@@ -239,7 +241,7 @@ internal sealed partial class MethodLowerer
         var accessor = (value is null ? property.GetMethod : property.SetMethod) ?? property.SetMethod!;
         IEnumerable<IOperation> following = value is null ? reference.Arguments : [.. reference.Arguments, value];
         var place = LowerReceiver(instance, accessor, following);
-        return new PropertyAccess(property, instance, place, LowerArguments(reference.Arguments, accessor));
+        return new PropertyAccess(property, instance, place, LowerArguments(reference.Arguments, accessor, out _));
     }
 
     /// <param name="assigned">For a set accessor, the new value.</param>
@@ -248,11 +250,19 @@ internal sealed partial class MethodLowerer
 
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
     /// <param name="receiver">For a method of an interface: the type of the object or struct.</param>
-    private MirOperand? Call(IOperation operation, IMethodSymbol method, ImmutableArray<MirOperand> arguments, bool lendsExclusively = false, ITypeSymbol? receiver = null)
+    private MirOperand? Call(IOperation operation, IMethodSymbol method, ImmutableArray<MirOperand> arguments, bool lendsExclusively = false, ITypeSymbol? receiver = null, ImmutableArray<DelegateShape> delegates = default)
     {
-        var returnType = ReturnTypeOf(_symbols, method, lendsExclusively);
+        _symbols.StartCall(operation);
+        return Call(
+            operation,
+            MethodEffects.IsDeclaration(method) ? _symbols.GetDeclaration(method, receiver!) : _symbols.GetMethod(method, lendsExclusively, delegates),
+            ReturnTypeOf(_symbols, method, lendsExclusively),
+            arguments);
+    }
+
+    private MirOperand? Call(IOperation operation, MethodId id, MirType returnType, ImmutableArray<MirOperand> arguments)
+    {
         Place? destination = returnType == MirType.Void ? null : NewTemporary(returnType);
-        var id = MethodEffects.IsDeclaration(method) ? _symbols.GetDeclaration(method, receiver!) : _symbols.GetMethod(method, lendsExclusively);
         var next = NewBlock();
         Terminate(new MirTerminator.Call(id, arguments, destination, next.Id, SpanOf(operation)));
         _current = next;
@@ -293,16 +303,19 @@ internal sealed partial class MethodLowerer
     /// Nothing can copy a struct with an object. Where C# calls the method on a copy of a place, this uses the place itself, and rejects
     /// what would show the difference, see ADR-0030. The result of a method is in a temporary, which is not a copy of anything.
     /// </summary>
-    private Place LowerMovedReceiver(IOperation instance, IMethodSymbol method, IEnumerable<IOperation> following)
+    /// <param name="isCopied">Whether C# also copies a place that is not read-only.</param>
+    /// <param name="isChanged">Whether something else than the following expressions can change the struct before the call.</param>
+    private Place LowerMovedReceiver(IOperation instance, IMethodSymbol method, IEnumerable<IOperation> following, bool isCopied = false, bool isChanged = false)
     {
-        bool isCopied = IsPlace(instance) && IsReadOnly(instance);
+        bool isDeconstructed = isCopied;
+        isCopied = IsPlace(instance) && (isCopied || IsReadOnly(instance));
         bool isOfProperty = isCopied && IsOfProperty(instance);
-        bool changesArguments = isCopied && !ChangeNothing(following);
+        bool changesArguments = isCopied && (isChanged || !ChangeNothing(following));
         var place = LowerObject(instance);
         string? reason = isCopied && _symbols.Effects.IsExclusive(method) && !method.IsReadOnly
-                ? $"it changes the struct or an object in it, and C# calls it on a hidden copy, because {(isOfProperty ? "a property gives a copy; use a field instead, or a property that returns with 'ref'" : "the struct is read-only here")}"
+                ? $"it changes the struct or an object in it, and C# calls it on a hidden copy, because {(isOfProperty ? "a property gives a copy; use a field instead, or a property that returns with 'ref'" : isDeconstructed ? "a deconstruction takes a copy; declare the method 'readonly', or call it" : "the struct is read-only here")}"
             : isOfProperty && changesArguments
-                ? "C# copies the value of the property before it evaluates the arguments; evaluate them before, into variables"
+                ? $"C# copies the value of the property before it evaluates {(isDeconstructed ? "the other parts" : "the arguments")}; evaluate them before, into variables"
             : null;
         if (reason is not null)
         {
@@ -361,33 +374,67 @@ internal sealed partial class MethodLowerer
 
         // Only matters for a struct with an object, which is used in its place. For C# it is a copy, as the value of every property.
         IPropertyReferenceOperation { Property.RefKind: RefKind.None } => true,
-        IInstanceReferenceOperation => _method is { IsReadOnly: true, ContainingType.TypeKind: TypeKind.Struct },
+        IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } => _method is { IsReadOnly: true, ContainingType.TypeKind: TypeKind.Struct },
         IFieldReferenceOperation { Instance: { } container, Field: var field } =>
-            (field.IsReadOnly && !(_method is { MethodKind: MethodKind.Constructor } or { IsInitOnly: true } && container is IInstanceReferenceOperation))
+            (field.IsReadOnly && !IsInitialized(container))
                 || (container.Type?.TypeKind == TypeKind.Struct
                     && (IsReadOnly(container) || container is ILocalReferenceOperation { Local.IsForEach: true })),
         _ => false,
     };
 
-    /// <summary>Whether a parameter without 'in' is a shared reference, see <see cref="Comparisons.KindOf"/>.</summary>
-    private bool IsLentParameter(IParameterSymbol parameter) => Comparisons.IsLent(_method.Parameters[parameter.Ordinal]);
+    /// <summary>Whether this is the object whose readonly fields the code can still change. A lambda in a constructor cannot.</summary>
+    private bool IsInitialized(IOperation container) => _lambda is null
+        && _method is { MethodKind: MethodKind.Constructor } or { IsInitOnly: true }
+        && container is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance };
+
+    /// <summary>Whether a parameter without 'in' is a shared reference, see <see cref="Comparisons.KindOf"/>. No parameter of a lambda is.</summary>
+    private bool IsLentParameter(IParameterSymbol parameter) => parameter.ContainingSymbol is not IMethodSymbol { MethodKind: MethodKind.AnonymousFunction }
+        && Comparisons.IsLent(_method.Parameters[parameter.Ordinal]);
 
     /// <summary>Evaluates arguments in the order of the source, and returns them in the order of the parameters.</summary>
     /// <param name="method">With type arguments, not type parameters.</param>
     /// <param name="first">The position of the first of them in the method, if it gets something else before.</param>
-    private ImmutableArray<MirOperand> LowerArguments(ImmutableArray<IArgumentOperation> arguments, IMethodSymbol method, int first = 0)
+    /// <param name="delegates">What the method calls through its parameters. In MIR, each of them is any number of references.</param>
+    private ImmutableArray<MirOperand> LowerArguments(ImmutableArray<IArgumentOperation> arguments, IMethodSymbol method, out ImmutableArray<DelegateShape> delegates, int first = 0)
     {
-        var values = new MirOperand[arguments.Length];
+        var values = new MirOperand[arguments.Length][];
+        var shapes = new DelegateShape?[arguments.Length];
+        var later = new List<(int Position, ImmutableArray<Loan> Loans, IOperation Value)>();
         foreach (var argument in arguments)
         {
             int position = (argument.Parameter ?? throw Unexpected("an argument without a parameter")).Ordinal;
             var parameter = method.Parameters[first + position];
-            values[position] = parameter.RefKind == RefKind.Out
-                ? LowerOutArgument(argument.Value, OutTypeOf(argument))
-                : LowerArgument(argument.Value, ToMirType(parameter.Type, Comparisons.KindOf(parameter)));
+            if (Delegates.IsDelegate(parameter.Type))
+            {
+                (shapes[position], var loans) = LowerDelegate(argument.Value);
+                if (argument.Value is IDelegateCreationOperation { Target: IMethodReferenceOperation })
+                {
+                    values[position] = [.. Evaluate(loans, argument.Value)]; // C# takes the object now, whatever the next arguments assign.
+                }
+                else
+                {
+                    later.Add((position, loans, argument.Value));
+                }
+
+                continue;
+            }
+
+            values[position] =
+            [
+                parameter.RefKind == RefKind.Out
+                    ? LowerOutArgument(argument.Value, OutTypeOf(argument))
+                    : LowerArgument(argument.Value, ToMirType(parameter.Type, Comparisons.KindOf(parameter))),
+            ];
         }
 
-        return [.. values];
+        // Creating a lambda or passing a delegate on has no effect, so an argument after it can still use what it captured, as in 'F(f, f(1))'.
+        foreach (var (position, loans, value) in later)
+        {
+            values[position] = [.. Evaluate(loans, value)];
+        }
+
+        delegates = [.. shapes.OfType<DelegateShape>()];
+        return [.. values.SelectMany(v => v)];
     }
 
     private MirOperand LowerArgument(IOperation value, MirType type)
@@ -511,7 +558,7 @@ internal sealed partial class MethodLowerer
             return Evaluate(type, new MirRvalue.Borrow(variable.NonNull(), IsExclusive: true), SpanOf(value));
         }
 
-        Assign(variable, new MirRvalue.Use(InitialValue(type.Referent)), SpanOf(value));
+        Store(variable, InitialValue(type.Referent), SpanOf(value)); // Not always a local: a lambda only has a reference to what it captured.
         return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
 
         bool CanTakeNull(MirType declared, string name)
@@ -605,7 +652,7 @@ internal sealed partial class MethodLowerer
 
             case PlatformMethod.ArgumentCount or PlatformMethod.ArgumentUnit or PlatformMethod.VariableUnit or PlatformMethod.AreUnitsEqual
                 or PlatformMethod.Timestamp or PlatformMethod.TimestampFrequency:
-            case PlatformMethod.Listen or PlatformMethod.LocalPort or PlatformMethod.Accept:
+            case PlatformMethod.Listen or PlatformMethod.LocalPort or PlatformMethod.Accept or PlatformMethod.Connect or PlatformMethod.FinishWriting:
                 return Evaluate(MirType.Int64, new MirRvalue.SystemCall(
                     Enum.Parse<MirSystemFunction>($"{method}"),
                     [.. invocation.Arguments.Select(a => LowerValue(a.Value))]));
@@ -645,35 +692,36 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>As EqualityComparer&lt;T&gt;.Default of .NET. Structs of the subset have equal fields.</summary>
-    private MirOperand AreEqual(Place left, Place right, MirType type)
+    /// <param name="span">Names the line if reaching a place can fail.</param>
+    private MirOperand AreEqual(Place left, Place right, MirType type, SourceSpan? span = null)
     {
         if (type.Kind == MirTypeKind.Struct)
         {
             MirOperand result = new MirOperand.ConstBool(true);
             foreach (var (field, fieldType) in FieldsOf(type))
             {
-                result = Combine(MirBinaryOperator.And, result, AreEqual(left.Field(field), right.Field(field), fieldType));
+                result = Combine(MirBinaryOperator.And, result, AreEqual(left.Field(field), right.Field(field), fieldType, span));
             }
 
             return result;
         }
 
-        var areEqual = Compare(MirBinaryOperator.Equal, left, right);
+        var areEqual = Compare(MirBinaryOperator.Equal, left, right, span);
         return type.IsFloating
-            ? Combine(MirBinaryOperator.Or, areEqual, Combine(MirBinaryOperator.And, Compare(MirBinaryOperator.NotEqual, left, left), Compare(MirBinaryOperator.NotEqual, right, right)))
+            ? Combine(MirBinaryOperator.Or, areEqual, Combine(MirBinaryOperator.And, Compare(MirBinaryOperator.NotEqual, left, left, span), Compare(MirBinaryOperator.NotEqual, right, right, span)))
             : areEqual;
 
         MirOperand Combine(MirBinaryOperator @operator, MirOperand a, MirOperand b) => Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, a, b));
     }
 
-    private MirOperand Compare(MirBinaryOperator @operator, Place left, Place right) =>
-        Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(left), new MirOperand.Copy(right)));
+    private MirOperand Compare(MirBinaryOperator @operator, Place left, Place right, SourceSpan? span = null) =>
+        Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(left), new MirOperand.Copy(right)), span);
 
     /// <summary>As a text that can be null. The place of <c>x!</c> has the type of <c>x</c>.</summary>
-    private MirOperand ShareText(Place text)
+    private MirOperand ShareText(Place text, SourceSpan? span = null)
     {
         var type = TypeOf(text) ?? throw Unexpected("a text without a type");
-        var share = Evaluate(type, new MirRvalue.Share(text));
+        var share = Evaluate(type, new MirRvalue.Share(text), span);
         return type.IsNullable ? share : Evaluate(MirType.Nullable(type), new MirRvalue.Wrap(ToLocal(share, type)));
     }
 

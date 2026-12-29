@@ -1,0 +1,9 @@
+{
+  "id": "closure_captures",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "10\r\n101\r\n29\r\n21\r\n40\r\n2\r\n5\r\n8\r\n11\r\n8\r\n12\r\n24\r\n1 2 3\r\n11\r\n21\r\n50\r\n3\r\n2 9\r\ntext 2\r\n5\r\n99\r\n",
+  "expectedReason": "captured variables, this and objects are shared with the lambda"
+}

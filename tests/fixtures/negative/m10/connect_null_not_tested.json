@@ -1,0 +1,9 @@
+{
+  "id": "connect_null_not_tested",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 9,
+  "expectedReason": "there is no connection if the other side refused it"
+}

@@ -79,12 +79,15 @@ internal sealed partial class MethodLowerer
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver }:
                 return _initialized;
 
-            case IInstanceReferenceOperation when _this is { } self:
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } when _this is { } self:
                 return self;
 
-            case IInstanceReferenceOperation:
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }:
                 _sink.Unsupported("use of an object in its own constructor, other than of its fields", operation.Syntax.GetLocation());
                 return NewTemporary(TypeOf(operation));
+
+            case IFieldReferenceOperation { Instance: { } tuple, Field: var element } when SmallTypes.IsElement(operation):
+                return ElementOf(LowerObject(tuple), SmallTypes.IndexOf(element), TypeOf(operation));
 
             case IFieldReferenceOperation { Instance: { } container, Field: var field }:
                 return LowerField(container, field.OriginalDefinition);
@@ -150,8 +153,9 @@ internal sealed partial class MethodLowerer
     }
 
     private Place LowerField(IOperation container, IFieldSymbol field) =>
-        _fields is { } fields && container is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }
-            ? new Place(fields[field])
+        container is not IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } ? LowerObject(container).Field(ProgramSymbols.GetField(field)) // Also of an object that an initializer fills.
+            : _fields is { } fields ? new Place(fields[field])
+            : _lambda is not null && _variables.TryGetValue(field, out var captured) ? Variable(captured)
             : LowerObject(container).Field(ProgramSymbols.GetField(field));
 
     private Place LowerElement(Place elements, IOperation operation, IOperation index)
@@ -344,6 +348,7 @@ internal sealed partial class MethodLowerer
         string reason = (root.Name, _sharedResults.GetValueOrDefault(place.Root)) switch
         {
             ({ } name, _) when contract is not null => $"'{name}' is a shared reference, and {contract} can change its object; if it does not, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts, otherwise use 'ref' instead of 'in' or 'ref readonly'",
+            ({ } name, _) when root.Type.IsLent && IsLentToLambda(place) => $"'{name}' is a parameter of a '{_lambda!.Type.Name}', which only looks at its objects",
             ({ } name, _) when root.Kind == MirLocalKind.Parameter && _method.Parameters.Any(p => p.Name == name && IsLentParameter(p)) => $"'{name}' is only lent for the comparison",
             ({ } name, _) => $"'{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
             (_, { } call) when !root.Type.IsLent && change == "moved from" => $"'{call.Syntax}' returns a shared reference; use the value in place, or through a 'ref readonly' variable",
@@ -388,14 +393,18 @@ internal sealed partial class MethodLowerer
     /// replaced this object, MIR would use the new one. A shared loan turns that into an error.
     /// </summary>
     /// <param name="isItself">Whether C# also loads the object that the place itself holds.</param>
-    private void Guard(Place place, IOperation operation, bool isItself, params IEnumerable<IOperation?> following)
+    private void Guard(Place place, IOperation operation, bool isItself, params IEnumerable<IOperation?> following) =>
+        Guard(place, operation, isItself, owner => following.Any(f => f is not null && _effects.MayReplaceOwner(f, t => _symbols.CanContain(_arguments.Apply(t), owner))));
+
+    /// <param name="isNeeded">Whether something can replace an object of a type before the last use of the place.</param>
+    private void Guard(Place place, IOperation operation, bool isItself, Func<MirType, bool> isNeeded)
     {
         for (int length = isItself ? place.Path.Length : place.Path.Length - 1; length >= 0; length--)
         {
             var container = place.Prefix(length);
             if (TypeOf(container) is { IsOwner: true } owner && container.WithoutNonNull() == container)
             {
-                if (!following.Any(f => f is not null && _effects.MayReplaceOwner(f, t => _symbols.CanContain(_arguments.Apply(t), owner))))
+                if (!isNeeded(owner))
                 {
                     return;
                 }

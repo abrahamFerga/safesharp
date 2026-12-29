@@ -1,0 +1,10 @@
+{
+  "id": "closure_moves_captured_object",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 22,
+  "rustExpected": "reject",
+  "expectedReason": "the delegate can be called again, and the object would be gone"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "tuple_array_with_null",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "'a' is a '(string?, int)[]', but this needs a '(string, int)[]'",
+  "expectedReason": "the method would read null as a string"
+}

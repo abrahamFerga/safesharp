@@ -1,0 +1,10 @@
+{
+  "id": "predicate_fails",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedOutput": "1\r\n2\r\n3\r\n",
+  "expectedReason": "a failure while the list has a gap"
+}

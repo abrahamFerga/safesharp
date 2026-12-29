@@ -101,29 +101,30 @@ internal sealed partial class MethodLowerer
     {
         var exception = ThrownException.Of(@throw) ?? throw Unexpected($"'{@throw.Syntax}'");
         int mark = _open.Count;
-        MirOperand[]? message = null;
-        MirOperand[]? parameter = null;
-        foreach (var argument in exception.Arguments)
+        string start = $"{MirSourceFile.MessageStart}{MirSourceFile.Place(_symbols.Files, SpanOf(@throw))}{exception.Constructor!.ContainingType.ToDisplayString()}";
+        var message = exception.Arguments.FirstOrDefault(a => a.Parameter!.Name == "message")?.Value;
+        string standard = ThrownException.StandardMessage(exception.Constructor.ContainingType, hasMessage: message is not null);
+        List<MirOperand> written = [];
+        if (exception.Arguments.All(a => IsNullOrEmptyText(a.Value) is not null))
         {
-            var texts = NullTest.IsNull(argument.Value) ? null : LowerTexts(argument.Value);
-            if (argument.Parameter!.Name == "message")
-            {
-                message = texts;
-            }
-            else
-            {
-                parameter = texts;
-            }
+            var texts = exception.Arguments.ToDictionary(a => a.Parameter!.Name, a => (IsEmpty: IsNullOrEmptyText(a.Value)!.Value, Texts: NullTest.IsNull(a.Value) ? null : LowerTexts(a.Value)));
+            var (isEmpty, given) = texts.GetValueOrDefault("message");
+            bool hasParameter = texts.TryGetValue("paramName", out var parameter) && !parameter.IsEmpty;
+            written.AddRange([
+                new MirOperand.ConstString($"{start}{(given is not null && isEmpty && !hasParameter ? "" : ": ")}{(given is null ? standard : "")}"),
+                .. isEmpty ? [] : given ?? [],
+                .. hasParameter ? [new MirOperand.ConstString(" (Parameter '"), .. parameter.Texts!, new MirOperand.ConstString("')")] : Array.Empty<MirOperand>()]);
         }
-
-        string place = MirSourceFile.Place(_symbols.Files, SpanOf(@throw));
-        string name = exception.Constructor!.ContainingType.ToDisplayString();
-        string? standard = ThrownException.StandardMessage(exception.Constructor.ContainingType);
-        List<MirOperand> written = [new MirOperand.ConstString($"{MirSourceFile.MessageStart}{place}{name}{(message is null && standard is null ? "" : $": {(message is null ? standard : "")}")}")];
-        written.AddRange(message ?? []);
-        if (parameter is not null)
+        else
         {
-            written.AddRange([new MirOperand.ConstString(" (Parameter '"), .. parameter, new MirOperand.ConstString("')")]);
+            // Only the running program knows whether a text is null or empty.
+            var type = MirType.Nullable(MirType.String);
+            var texts = exception.Arguments.ToDictionary(a => a.Parameter!.Name, a => LowerValue(a.Value, type));
+            var text = Call(@throw, StandardLibrary.FindInternal("Pieces", "Thrown"), [
+                texts.GetValueOrDefault("message", new MirOperand.ConstNull(type)),
+                new MirOperand.ConstString(standard),
+                texts.GetValueOrDefault("paramName", new MirOperand.ConstNull(type))])!;
+            written.AddRange([new MirOperand.ConstString(start), KeepText(text)]);
         }
 
         _current.Statements.Add(new MirStatement.Write([.. written]) { IsError = true });
@@ -131,6 +132,17 @@ internal sealed partial class MethodLowerer
         EndTemporaries(mark);
         Terminate(new MirTerminator.Fail(MirFailure.Thrown) { Span = SpanOf(@throw) });
         _current = NewBlock(); // Unreachable.
+    }
+
+    /// <summary>Whether a string is null or empty, or null if only the running program knows.</summary>
+    private bool? IsNullOrEmptyText(IOperation text)
+    {
+        if (text.ConstantValue.HasValue)
+        {
+            return text.ConstantValue.Value is null or "";
+        }
+
+        return PartsOf(text).Any(p => p.Value.ConstantValue is { HasValue: true, Value: var value } ? value is not (null or "") : !TypeOf(p.Value).IsText) ? false : null;
     }
 
     private void LowerStatements(IEnumerable<IOperation> statements)
@@ -154,6 +166,12 @@ internal sealed partial class MethodLowerer
         if (SpanTypes.HasForm(symbol.Type))
         {
             LowerSpanDeclarator(symbol, value);
+            return;
+        }
+
+        if (Delegates.IsDelegate(symbol.Type))
+        {
+            LowerDelegateVariable(symbol, value!);
             return;
         }
 
@@ -222,12 +240,13 @@ internal sealed partial class MethodLowerer
             var type = ToMirType(field.Type);
             var local = NewVariable(type, MirLocalKind.User, field.AssociatedSymbol?.Name ?? field.Name);
             fields.Add(field, local);
-            if (type.HasDefault && !(SubsetTypes.IsUnion(field.Type) && _symbols.IsMovedStruct(type)))
+            if (type.HasDefault && !(SubsetTypes.IsUnion(field.Type) && _symbols.IsMovedStruct(type)) && SmallTypes.KindOf(field.Type) != TupleKind.Text)
             {
                 Assign(new Place(local), new MirRvalue.Use(MirOperand.DefaultOf(type)));
             }
         }
 
+        LowerPositional(constructor, fields);
         foreach (var (field, value) in constructor.Initializers)
         {
             var local = new Place(fields[field]);
@@ -384,7 +403,8 @@ internal sealed partial class MethodLowerer
             return;
         }
 
-        var (collection, variables, members) = LoopSource.Of(loop, _arguments.Apply);
+        var source = LoopSource.Of(loop, _arguments.Apply);
+        var (collection, variables, members) = source;
         var type = TypeOf(collection);
         var span = SpanOf(collection);
         Place elements;
@@ -500,6 +520,13 @@ internal sealed partial class MethodLowerer
             }
         }
 
+        if (source.Parts is { } parts)
+        {
+            var place = members is null ? elements.Element(index.Root) : default;
+            var element = members is null ? Duplicate(place, TypeOf(place)!, collection) : Call(collection, members.ItemsAt[0], [Share(), new MirOperand.Copy(index)])!;
+            LowerLoopParts(parts, element, members is null ? TypeOf(place)! : _symbols.ToMirType(members.ItemsAt[0].ReturnType), collection);
+        }
+
         LowerLoopBody(loop.Body, exit, next);
 
         _current = next;
@@ -539,6 +566,14 @@ internal sealed partial class MethodLowerer
             case var _ when NullTest.Find(condition) is { } test:
                 var isNull = LowerNullTest(test.Owner);
                 Terminate(new MirTerminator.CondBranch(isNull, test.IsEqual ? whenTrue : whenFalse, test.IsEqual ? whenFalse : whenTrue));
+                break;
+
+            case IIsPatternOperation { Value: var optional, Pattern: var test } when SmallTypes.IsNullable(optional.Type):
+                LowerNullableTest(optional, test, whenTrue, whenFalse);
+                break;
+
+            case IIsTypeOperation { ValueOperand: var optional } when SmallTypes.IsNullable(optional.Type):
+                LowerNullableTest(optional, condition, whenTrue, whenFalse);
                 break;
 
             case IIsPatternOperation { Value: var tested, Pattern: var pattern }:
@@ -589,15 +624,18 @@ internal sealed partial class MethodLowerer
                 LowerIsNullOrEmpty(invocation, isWhiteSpace: test == PlatformMethod.IsNullOrWhiteSpace, whenTrue, whenFalse);
                 break;
 
-            // The variable has an object if the method returns true. That is checked like every other proof of the library.
-            case IInvocationOperation invocation when GivenElement(invocation) is { } variable:
+            // The variables have an object if the method returns true. That is checked like every other proof of the library.
+            case IInvocationOperation invocation when GivenElements(invocation) is { Count: > 0 } variables:
                 var isGiven = LowerValue(invocation);
                 var given = NewBlock();
                 Terminate(new MirTerminator.CondBranch(isGiven, given.Id, whenFalse));
                 _current = given;
-                if (Variable(_variables[variable]) is var place && TypeOf(place) is { IsNullable: true })
+                foreach (var variable in variables)
                 {
-                    _current.Statements.Add(new MirStatement.Check(place.NonNull(isAsserted: false, isTrusted: true), SpanOf(invocation)));
+                    if (Variable(_variables[variable]) is var place && TypeOf(place) is { IsNullable: true })
+                    {
+                        _current.Statements.Add(new MirStatement.Check(place.NonNull(isAsserted: false, isTrusted: true), SpanOf(invocation)));
+                    }
                 }
 
                 Terminate(new MirTerminator.Goto(whenTrue));
@@ -614,22 +652,30 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>
-    /// The variable that has an element of a collection if a call returns true, and null if not. Null if there is none, or
-    /// if null can be an element.
+    /// The variables that have an element of a collection if a call returns true, and null if not. Without those for elements that
+    /// can be null.
     /// </summary>
-    private ISymbol? GivenElement(IInvocationOperation invocation)
+    private List<ISymbol> GivenElements(IInvocationOperation invocation)
     {
         var method = _arguments.Apply(invocation.TargetMethod);
-        return !StandardLibrary.GivesElementIfTrue(method)
-            || method.ContainingType.TypeArguments[method.Parameters is [{ RefKind: RefKind.Out }, ..] ? 0 : ^1] is var element && (!(SubsetTypes.IsOwner(element) || SubsetTypes.IsString(element)) || SubsetTypes.CanBeNull(element))
-                ? null
-                : invocation.Arguments.Where(a => a.Parameter!.RefKind == RefKind.Out).MinBy(a => a.Parameter!.Ordinal)!.Value switch
-                {
-                    IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } => declared,
-                    ILocalReferenceOperation { Local: var local } when !_effects.IsLentLocal(local) => local,
-                    IParameterReferenceOperation { Parameter: var parameter } => parameter,
-                    _ => null,
-                };
+        if (!StandardLibrary.GivesElementIfTrue(method))
+        {
+            return [];
+        }
+
+        // Only a queue with priorities gives two, in the order of its type arguments. All others give the last one of theirs.
+        var elements = method.ContainingType.TypeArguments;
+        int first = method.Parameters[0].RefKind == RefKind.Out ? 0 : elements.Length - 1;
+        return [.. invocation.Arguments.Where(a => a.Parameter!.RefKind == RefKind.Out).OrderBy(a => a.Parameter!.Ordinal)
+            .Where((_, i) => (SubsetTypes.IsOwner(elements[first + i]) || SubsetTypes.IsString(elements[first + i])) && !SubsetTypes.CanBeNull(elements[first + i]))
+            .Select(ISymbol? (a) => a.Value switch
+            {
+                IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } => declared,
+                ILocalReferenceOperation { Local: var local } when !_effects.IsLentLocal(local) => local,
+                IParameterReferenceOperation { Parameter: var parameter } => parameter,
+                _ => null,
+            })
+            .OfType<ISymbol>()];
     }
 
     /// <summary>Evaluation order is unaffected: a constant has no effects.</summary>

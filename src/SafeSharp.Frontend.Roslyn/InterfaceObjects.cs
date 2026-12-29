@@ -41,6 +41,8 @@ internal static class InterfaceObjects
         ({ TypeKind: TypeKind.Interface }, { TypeKind: TypeKind.Interface }) => "; an object keeps the interface that it got first, so put it behind the other one where it is created",
         ({ IsValueType: true } and not ITypeParameterSymbol, { TypeKind: TypeKind.Interface }) => $", because C# would copy the struct into a new object; make '{ProgramSymbols.NameOf(from)}' a sealed class",
         (ITypeParameterSymbol, { TypeKind: TypeKind.Interface }) => $", because '{from.Name}' can stand for a struct; use '{ProgramSymbols.NameOf(to)}' instead of the type parameter",
+        (INamedTypeSymbol { IsTupleType: true, TypeArguments: var parts }, INamedTypeSymbol { IsTupleType: true, TypeArguments: var wanted })
+            when parts.Zip(wanted).Any(p => SubsetTypes.IsClassOfProgram(p.First) && SubsetTypes.IsInterfaceOfObject(p.Second)) => "; take the tuple apart, and make a new one of its elements",
         _ => "",
     };
 }
