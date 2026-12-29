@@ -5,11 +5,6 @@ sealed class Bag(int[] items)
 {
     public ReadOnlySpan<int> All => items;
 
-    public void Rep()
-    {
-        items = [1];
-    }
-
     public void Bad()
     {
         Span<int> s = items;
@@ -41,9 +36,8 @@ static class Program
     static void Main()
     {
         var b = new Bag([1, 2]);
-        var s = b.All;
-        b.Rep();
-        W(s.Length);
+        b.Bad();
+        W(b.All.Length);
         Console.WriteLine();
     }
 }

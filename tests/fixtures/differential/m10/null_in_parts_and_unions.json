@@ -1,0 +1,9 @@
+{
+  "id": "null_in_parts_and_unions",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-1 5 T -3 -3 [o4] T [i3] [null] 8 \r\n",
+  "expectedReason": "Null in tuples, elements and strings, and unions with objects"
+}

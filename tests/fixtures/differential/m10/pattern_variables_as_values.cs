@@ -151,6 +151,7 @@ static class Program
         W(U.O(null)is null);
         W(U.P("xy") == 'y');
         W(U.R(new Node { V = 5 })?.V ?? 0);
+        W(U.R(null) is null);
         W(U.S(null).V);
         W(U.S(new Node { V = 6 }).V);
         W(U.T(null, true));

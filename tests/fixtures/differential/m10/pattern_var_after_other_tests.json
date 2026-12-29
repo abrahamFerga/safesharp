@@ -1,0 +1,9 @@
+{
+  "id": "pattern_var_after_other_tests",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-1 4 -1 4 -1 4 8 6 2 4 7 \r\n",
+  "expectedReason": "What is known about null holds for the variable of a pattern with var"
+}

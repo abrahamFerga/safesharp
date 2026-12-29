@@ -37,6 +37,10 @@ internal sealed class NullableFormsGenerator(int seed)
             static int? Maybe(int v) { Console.Write("m" + v + " "); return v % 2 == 0 ? null : v; }
             static string? Word(int v) { Console.Write("w" + v + " "); return v % 2 == 0 ? null : "ab"[..(v & 1)] + v; }
 
+            static Holder? Find(int v) { Console.Write("f" + v + " "); return v % 2 == 0 ? null : new Holder(v) { Number = v > 2 ? v : null, Next = v == 3 ? new Holder(9) : null }; }
+            static Holder? Keep(Holder? h) => h is var all ? all : null;
+            static Holder? Pass(Holder? h) { switch (h) { case var all: return all; } }
+
             static void Print(in Holder h) => Console.WriteLine($"{h.Plain}|{h.Number}|{h.Real > 1}|{h.Text}|{h.Items[0]},{h.Items[1]},{h.Items[2]}|{h.Rest?.Length}|{h.Pair.A},{h.Pair.B}|{h.Mark?.A},{h.Mark?.B}");
 
             static void Main()
@@ -70,7 +74,7 @@ internal sealed class NullableFormsGenerator(int seed)
 
     private string Name() => $"v{_names++}";
 
-    private string Statement() => _random.Next(14) switch
+    private string Statement() => _random.Next(16) switch
     {
         0 => $"i = {Whole(3)};",
         1 => $"p = {Nullable(3)};",
@@ -85,6 +89,8 @@ internal sealed class NullableFormsGenerator(int seed)
         10 => $"g.Mark = {Condition(1)} ? ({Whole(1)}, {Text(1)}) : null;",
         11 => $"switch ({Nullable(2)}) {{ case {NullablePattern(out string? found)} when {Condition(1)}: Console.Write(\"one\"); Console.Write({found ?? "i"}); break; case null: Console.Write(\"two \"); break; case {{ }} {Named(out string rest)}: i = {rest}; break; }}",
         12 => $"if ({Condition(3)}) {{ Console.Write(\"yes \"); }} else {{ Console.Write(\"no \"); }}",
+        13 => $"if ({Pick("Find(NUMBER)", "Keep(Find(NUMBER))", "Pass(Find(NUMBER))").Replace("NUMBER", $"{Whole(1)} & 3", StringComparison.Ordinal)} is var {Named(out string made)} && {made} {Pick("!= null", "is { Plain: > 0 }", "is not null")}) {{ {made}.Plain += {Whole(1)}; Console.Write({made}.Next?.Plain ?? {made}.Plain); }} else {{ Console.Write(\"none \"); }}",
+        14 => $"if ({Pick("h", "none", "g.Next", "Find(i & 3)")} is var {Named(out string any)}) {{ Console.Write({any} is null ? \"null \" : {any}.Name); Console.Write({any}?.Number ?? {Whole(1)}); }}",
         _ => $"Console.WriteLine($\"{{{Nullable(2)}}} {{{Text(2)}}}\");",
     };
 
@@ -94,7 +100,7 @@ internal sealed class NullableFormsGenerator(int seed)
 
     private string Real() => Pick("null", "h?.Real", "h?.Next?.Real ?? d", "none?.Real ?? 2.5", "d ?? h?.Real", "d is > 1 and var r ? r : 0.5", "double.NaN", "i", "-1.5").Replace("var r ? r", $"var {Named(out string name)} ? {name}", StringComparison.Ordinal);
 
-    private string Whole(int depth) => depth == 0 ? Pick("i", "u.A", "g.Plain", "2", "g.Pair.A") : _random.Next(9) switch
+    private string Whole(int depth) => depth == 0 ? Pick("i", "u.A", "g.Plain", "2", "g.Pair.A") : _random.Next(10) switch
     {
         0 => $"Show({Whole(depth - 1)} & 7)",
         1 or 2 => $"({Nullable(depth - 1)} ?? {Whole(depth - 1)})",
@@ -103,10 +109,11 @@ internal sealed class NullableFormsGenerator(int seed)
         5 => $"({Condition(depth - 1)} ? {Whole(depth - 1)} : {Whole(depth - 1)})",
         6 => $"({Nullable(depth - 1)} is {ValuePattern(out string found)} ? {found} : {Whole(depth - 1)})",
         7 => $"({Nullable(depth - 1)} switch {{ {ValuePattern(out string found)} when {Condition(0)} => {found}, null => {Whole(depth - 1)}, _ => {Whole(0)} }})",
+        8 => $"({Pick("h", "none", "g.Next")} is var {Named(out string all)} && {all} {Pick("!= null", "is { Plain: > 1 }", "is not null")} ? {all}.Plain : {Whole(depth - 1)})",
         _ => Whole(depth - 1),
     };
 
-    private string Nullable(int depth) => depth == 0 ? Pick("p", "q", "u.B", "h?.Number", "g.Next?.Number", "h?.Next?.Number", "none?.Number", "g.Number", "w?.B", "w?.A", "l[0]", "h?.Pair.B") : _random.Next(12) switch
+    private string Nullable(int depth) => depth == 0 ? Pick("p", "q", "u.B", "h?.Number", "g.Next?.Number", "h?.Next?.Number", "none?.Number", "g.Number", "w?.B", "w?.A", "l[0]", "h?.Pair.B") : _random.Next(13) switch
     {
         0 => $"Maybe({Whole(depth - 1)} & 7)",
         1 or 2 => $"({Nullable(depth - 1)} ?? {Nullable(depth - 1)})",
@@ -117,6 +124,7 @@ internal sealed class NullableFormsGenerator(int seed)
         8 => $"({Condition(depth - 1)} ? {Nullable(depth - 1)} : null)",
         9 => $"({Nullable(depth - 1)} is var {Named(out string all)} && {Condition(0)} ? {all} : {Nullable(depth - 1)})",
         10 => $"(({Whole(depth - 1)}, {Nullable(depth - 1)}) switch {{ (_, var {Named(out string part)}) when {Condition(0)} => {part}, (> 2, _) => {Whole(0)}, _ => null }})",
+        11 => $"({Pick("h", "none", "g.Next")} is var {Named(out string holder)} ? {holder}?.{Pick("Number", "Plain", "Next?.Number")} : null)",
         _ => Nullable(depth - 1),
     };
 

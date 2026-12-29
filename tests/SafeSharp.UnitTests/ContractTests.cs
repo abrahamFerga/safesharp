@@ -289,6 +289,23 @@ public class ContractTests
             """, text);
     }
 
+    /// <summary>The object that an extension method is called on is borrowed as long as a span or reference that it returns.</summary>
+    [Fact]
+    public void Extension_methods_return_references_from_their_object()
+    {
+        string text = Print("""
+            static class Program { static int Main() => 0; }
+            static class Parts
+            {
+                public static System.Span<int> Middle(this int[] all) => System.MemoryExtensions.AsSpan(all, 1);
+                public static ref int First(this int[] all) => ref all[0];
+            }
+            """);
+
+        Assert.Equal(2, text.Split("borrows 'all' exclusively").Length - 1);
+        Assert.Equal(2, text.Split("returns an exclusive reference from 'all'").Length - 1);
+    }
+
     /// <summary>With calls that grow the types for ever, the compiler assumes the worst, see ReplacedOwners.</summary>
     [Fact]
     public void Says_when_a_method_can_replace_anything()

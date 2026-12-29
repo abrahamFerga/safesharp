@@ -281,7 +281,8 @@ internal sealed partial class MethodLowerer
 
         if (_effects.IsMatched(symbol))
         {
-            LowerMatched(symbol, pattern, value, whole, content, ToMirType(type).IsNullable ? ToMirType(type).Element! : ToMirType(type));
+            // 'var' also matches null, so its variable can be null where the place can be.
+            LowerMatched(symbol, pattern, value, whole, content, pattern is IDeclarationPatternOperation { MatchesNull: true } ? TypeOf(content)! : WithoutNull(ToMirType(type)));
             return;
         }
 

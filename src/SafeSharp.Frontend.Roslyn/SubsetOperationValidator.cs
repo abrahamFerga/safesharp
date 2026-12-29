@@ -679,6 +679,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 return coalesce.ValueConversion.IsIdentity
                     && ((SubsetTypes.IsCounted(coalesce.Value.Type) && SubsetTypes.IsCounted(coalesce.Type)) || (SubsetTypes.IsOwner(coalesce.Type) && ThrownException.IsThrow(coalesce.WhenNull)))
                         ? null
+                        : NullTest.IsNull(coalesce.Value) ? "null before '??', which always gives what is behind it; write only that"
                         : "'??' for anything but strings and shared objects, or objects with a 'throw' behind it";
 
             case IWhileLoopOperation loop:

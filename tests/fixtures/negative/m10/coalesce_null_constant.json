@@ -1,0 +1,10 @@
+{
+  "id": "coalesce_null_constant",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 28,
+  "diagnosticConstruct": "null before '??', which always gives what is behind it; write only that",
+  "expectedReason": "'??' behind the constant null always gives its right side"
+}

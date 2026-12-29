@@ -223,7 +223,7 @@ public sealed class ProgramContracts
         string[] sources =
         [
             .. SubsetTypes.HasThis(method) && (lends || !method.ContainingType.IsValueType) ? ["this"] : Array.Empty<string>(),
-            .. method.Parameters.Where(p => SubsetTypes.IsReceiver(p) ? lends : (p.RefKind is RefKind.Ref or RefKind.In || SpanTypes.HasForm(p.Type)) && p.ScopedKind == ScopedKind.None).Select(p => $"'{p.Name}'"),
+            .. method.Parameters.Where(p => SubsetTypes.IsReceiver(p) || ((p.RefKind is RefKind.Ref or RefKind.In || SpanTypes.HasForm(p.Type)) && p.ScopedKind == ScopedKind.None)).Select(p => $"'{p.Name}'"),
         ];
         return sources.Length == 0 ? "" : $" from {string.Join(", ", sources[..^1])}{(sources.Length > 1 ? " or " : "")}{sources[^1]}";
     }

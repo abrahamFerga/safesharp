@@ -4,6 +4,6 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "expectedExitCode": 0,
-  "expectedOutput": "[b] [null] [c] [null] [k] [null] [l] [none] [m] [null] [n] [zero] [null] [o] [null] [p] [null] [u] [null] [null] [b] [null] [q] [null] [r] [s] [x] 0 -1 [null] T T T 5 77 6 [null] [t] [null] P1 [z1] [z1] \r\n",
-  "expectedReason": "Variables of patterns that can be null as the value of '?:' and of a switch expression"
+  "expectedOutput": "[b] [null] [c] [null] [k] [null] [l] [none] [m] [null] [n] [zero] [null] [o] [null] [p] [null] [u] [null] [null] [b] [null] [q] [null] [r] [s] [x] 0 -1 [null] T T T 5 T 77 6 [null] [t] [null] P1 [z1] [z1] \r\n",
+  "expectedReason": "Variables of patterns as values of '?:' and of switch expressions, also null"
 }

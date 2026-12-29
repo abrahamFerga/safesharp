@@ -1,0 +1,9 @@
+{
+  "id": "tuple_or_null_of_text",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "P1 [ab] T [nn] T T [none] [x] P2 T T \r\n",
+  "expectedReason": "Tuples with strings that can be null, as one way of a conditional or switch expression"
+}

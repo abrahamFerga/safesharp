@@ -43,6 +43,12 @@ internal sealed partial class MethodLowerer
             return LowerTuple(tuple, type);
         }
 
+        if (operation is IConversionOperation { OperatorMethod: null, Operand: var content } && Deconstruction.TupleOf(content) is { } present && SmallTypes.IsTuple(SmallTypes.Underlying(SmallTypeOf(type))))
+        {
+            // The type that is asked for says which elements can be null. That of the conversion is what C# concludes about these ones.
+            return WithValue(LowerTuple(present, ElementType(type, 0)), type);
+        }
+
         var actual = TypeOf(operation);
         return actual != type && (SmallTypeOf(actual) ?? SmallTypeOf(type)) is not null ? Adapt(LowerValue(operation), actual, type, operation) : null;
     }

@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS208",
-  "diagnosticLine": 16,
-  "diagnosticConstruct": "'this.items' cannot be assigned; the exclusive loan from line 15, column 23 is still needed, because 's' is used at line 17, column 9",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "'this.items' cannot be assigned; the exclusive loan from line 10, column 23 is still needed, because 's' is used at line 12, column 9",
   "expectedReason": "A span of a kept parameter borrows the object"
 }

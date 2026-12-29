@@ -152,6 +152,7 @@ internal sealed partial class MethodLowerer
     /// <param name="value">What the pattern looks at.</param>
     /// <param name="union">The place of that value: a union, or an object that is not null.</param>
     /// <param name="content">The field of the union for the case, or the object itself.</param>
+    /// <param name="type">The type of the variable. Only for 'var' it can be null.</param>
     private void LowerMatched(ILocalSymbol symbol, IOperation pattern, IOperation value, Place union, Place content, MirType type)
     {
         var span = SpanOf(value);
@@ -159,7 +160,7 @@ internal sealed partial class MethodLowerer
         bool isKept = KeepsTypeArguments(TypeOf(content), type, pattern, "the value in the union");
         if (_effects.IsLentLocal(symbol))
         {
-            var place = !isKept ? NewTemporary(type) : TypeOf(content) is { IsNullable: true } ? content.NonNull(isReferenced: true, isTrusted: isOfUnion) : content;
+            var place = !isKept ? NewTemporary(type) : TypeOf(content) is { IsNullable: true } && !type.IsNullable ? content.NonNull(isReferenced: true, isTrusted: isOfUnion) : content;
             bool isExclusive = _exclusiveLentLocals.Contains(symbol);
             if (isExclusive && isKept && !RequireWritable(place, value, $"changed through '{symbol.Name}'"))
             {
@@ -185,10 +186,10 @@ internal sealed partial class MethodLowerer
         var whole = ToLocal(ReadPlace(union, value, _open.Count, _effects.ReasonToTake(value, SpanOf)), TypeOf(union)!);
         if (!isOfUnion)
         {
-            // The object itself. It was compared with null before.
+            // The object itself. It was compared with null before, unless the variable can be null.
             var variable = DeclareVariable(symbol, type, MirLocalKind.User);
             _matched.Add(symbol, variable);
-            Assign(new Place(variable), _locals[whole.Index].Type.IsNullable ? new MirRvalue.Unwrap(whole, IsTrusted: true) : new MirRvalue.Use(new MirOperand.Move(whole)), span);
+            Assign(new Place(variable), _locals[whole.Index].Type.IsNullable && !type.IsNullable ? new MirRvalue.Unwrap(whole, IsTrusted: true) : new MirRvalue.Use(new MirOperand.Move(whole)), span);
             return;
         }
 
