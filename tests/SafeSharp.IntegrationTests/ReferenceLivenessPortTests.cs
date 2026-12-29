@@ -157,6 +157,7 @@ public class ReferenceLivenessPortTests
                         .. Counted(MirFacts.PlacesOf(assign.Value)),
                     ],
                     MirStatement.StorageDead dead => [1, dead.Local.Index],
+                    MirStatement.Split split => [3, split.First.Index, split.Second.Index, .. Counted(MirFacts.PlacesOf(split))],
                     _ => [2, .. Counted(MirFacts.PlacesOf(statement))],
                 });
             }
@@ -245,7 +246,7 @@ public class ReferenceLivenessPortTests
 
         BlockId Block() => new(random.Next(blocks));
 
-        MirStatement Statement() => random.Next(8) switch
+        MirStatement Statement() => random.Next(9) switch
         {
             0 or 1 => new MirStatement.Assign(Place(), new MirRvalue.Borrow(Place(), IsExclusive: true)),
             2 => new MirStatement.Assign(Place(), new MirRvalue.Hold(Place())),
@@ -253,6 +254,7 @@ public class ReferenceLivenessPortTests
             4 => new MirStatement.Rebind(Local(), Place()),
             5 => new MirStatement.Check(Place()),
             6 => new MirStatement.Write(MirOperand.ConstInt32(1)),
+            7 => new MirStatement.Split(Local(), Local(), Place(), new MirOperand.Copy(Place())),
             _ => new MirStatement.StorageDead(Local()),
         };
 

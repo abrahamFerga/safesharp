@@ -1,0 +1,10 @@
+{
+  "id": "span_stackalloc_too_large",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "'stackalloc' with a size that is not a constant of at most 16384; use 'new', which can have any size",
+  "expectedReason": "more than the limit"
+}

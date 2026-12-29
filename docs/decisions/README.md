@@ -50,6 +50,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0047](ADR-0047-everyday-forms.md) | Everyday forms of C# that need nothing new natively: local functions, extension methods, patterns that look inside, `^1`, collection expressions, `static readonly`, `?.` and others |
 | [ADR-0048](ADR-0048-tuples-and-small-data-types.md) | Tuples, nullable values, record structs and `with` are structs of MIR |
 | [ADR-0049](ADR-0049-closures.md) | Delegates and lambdas that do not escape: captured variables are borrowed, one copy for each lambda |
+| [ADR-0050](ADR-0050-spans.md) | `Span<T>` and `ReadOnlySpan<T>` are borrowed slices; `Spans.Split` makes two that do not overlap |
 | [ADR-0051](ADR-0051-objects-behind-interfaces.md) | Objects behind an interface: a number in the object, direct calls |
 | [ADR-0052](ADR-0052-own-comparisons.md) | Order, equality and hash of own types; sorted collections and a priority queue |
 | [ADR-0054](ADR-0054-shared-objects.md) | `Shared<T>`: objects with more than one owner |

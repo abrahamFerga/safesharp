@@ -1,0 +1,12 @@
+{
+  "id": "span_of_objects",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "rustExpected": "accept",
+  "conservative": true,
+  "diagnosticConstruct": "local 'span' of type 'System.ReadOnlySpan<Item?>'; the elements of a span must be values or strings, so use the array or collection itself with 'in' or 'ref'",
+  "expectedReason": "objects as elements are not supported yet"
+}

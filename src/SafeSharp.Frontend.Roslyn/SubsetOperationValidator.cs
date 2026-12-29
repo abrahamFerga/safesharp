@@ -148,7 +148,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         if (CheckTypeParameters(type.TypeParameters) && !Delegates.IsSupported(type))
         {
             Unsupported(type.DelegateInvokeMethod!.Parameters.Where(p => !Delegates.IsDelegate(p.Type)).Select(RejectParameter).FirstOrDefault(r => r is not null)
-                ?? $"this form of delegate '{type.Name}'; its parameters and its result must be possible for a method, and none can be a delegate", syntax.Identifier.GetLocation());
+                ?? $"this form of delegate '{type.Name}'; its parameters and its result must be possible for a method, and none can be a delegate{Delegates.ReasonOf(type)}", syntax.Identifier.GetLocation());
         }
     }
 
@@ -194,7 +194,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             return false;
         }
 
-        if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid)
+        if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid && !(method.RefKind == RefKind.None && SpanTypes.IsSpan(method.ReturnType)))
         {
             Unsupported($"return type '{method.ReturnType.ToDisplayString()}'{(Delegates.IsDelegate(method.ReturnType) ? Delegates.Places : "")}", location);
         }
@@ -331,6 +331,11 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
     private static string? RejectProperty(IPropertySymbol property)
     {
+        if (SpanOperations.IsSupportedProperty(property))
+        {
+            return null;
+        }
+
         if (SubsetTypes.IsResource(property.Type) && SubsetTypes.BackingField(property) is not null)
         {
             return PartOf(property);
@@ -422,6 +427,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         _ when TextOperands.Find(operation) is { } operands => operands.Where(o => !NullTest.IsNull(o)),
         IInterpolationOperation { Expression: var value } when NullTest.IsNull(value) => [],
         IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts } => TextOperands.PartsOf(parts).Select(p => p.Value).Where(p => !NullTest.IsNull(p)),
+        IArgumentOperation argument when SpanOperations.IsMissingComparer(argument) => [],
         IArgumentOperation lent when LendingMember.KindOf(lent) != RefKind.None => [LendingMember.LentBy(lent)],
         _ when NullTest.Find(operation) is { Owner: var owner } => [owner],
         _ when SharedComparison.Find(operation) is { } comparison => [comparison.Left, comparison.Right],
@@ -435,6 +441,11 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     /// <summary>Returns why the operation itself is unsupported, or null. Children are validated separately.</summary>
     private string? Reject(IOperation operation)
     {
+        if (SpanOperations.Decide(operation, out string? reasonOfSpan))
+        {
+            return reasonOfSpan;
+        }
+
         if (Comparisons.IsOrdinal(operation))
         {
             return null;
@@ -474,7 +485,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         }
 
         var variable = (operation is IDeclarationExpressionOperation { Expression: var expression } ? expression : operation) as ILocalReferenceOperation;
-        if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
+        if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && !SpanTypes.IsSpan(type) && type.SpecialType != SpecialType.System_Void)
         {
             return (operation is IInvocationOperation { TargetMethod: var called } ? StandardLibrary.RejectElements(called) : null) ?? $"type '{type.ToDisplayString()}'{SubsetTypes.ReasonOf(type)}";
         }
@@ -538,7 +549,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 return RejectPattern(pattern);
 
             case IVariableDeclaratorOperation { Symbol: { } held } holder when Delegates.IsDelegate(held.Type):
-                return !Delegates.IsSupported(held.Type) || held is not { RefKind: RefKind.None, IsUsing: false } ? $"local '{held.Name}' of type '{held.Type.ToDisplayString()}'"
+                return !Delegates.IsSupported(held.Type) || held is not { RefKind: RefKind.None, IsUsing: false } ? $"local '{held.Name}' of type '{held.Type.ToDisplayString()}'{Delegates.ReasonOf(held.Type)}"
                     : holder.Initializer is null ? $"the delegate '{held.Name}' without a value in its declaration{Delegates.Places}"
                     : null;
 
@@ -764,7 +775,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     /// <summary>A parameter whose type is a delegate.</summary>
     private static string? RejectDelegate(IParameterSymbol parameter) =>
         !Delegates.IsSupported(parameter.Type) || parameter is not { RefKind: RefKind.None, IsParams: false, HasExplicitDefaultValue: false }
-            ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}' in this form"
+            ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}'{(Delegates.ReasonOf(parameter.Type) is { Length: > 0 } reason ? reason : " in this form")}"
         : parameter.ContainingSymbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction or MethodKind.Constructor, ContainingType.TypeKind: not TypeKind.Interface }
             ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}'; only a method or constructor with code can have a delegate as a parameter"
         : null;
@@ -776,7 +787,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         bool isPlace = value.Parent is IVariableInitializerOperation { Parent: IVariableDeclaratorOperation }
             || value.Parent is IArgumentOperation { Parameter.Type: var expected } && Delegates.IsDelegate(expected)
             || value.Parent is IInvocationOperation call && Delegates.IsCall(call) && call.Instance == value;
-        return !Delegates.IsSupported(value.Type) ? $"type '{type}'"
+        return !Delegates.IsSupported(value.Type) ? $"type '{type}'{Delegates.ReasonOf(value.Type)}"
             : CapturedParameters.IsUse(value) ? $"the parameter '{((IParameterReferenceOperation)value).Parameter.Name}' in the code of a method, because the object would have to keep a delegate; pass it to the method"
             : value is not (IDelegateCreationOperation { Target: IAnonymousFunctionOperation or IMethodReferenceOperation } or ILocalReferenceOperation or IParameterReferenceOperation) || !isPlace
                 ? $"{(value is IAssignmentOperation ? "assignment of a delegate" : $"a '{type}' here")}{Delegates.Places}"
@@ -811,6 +822,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     }
 
     private static string? RejectTested(ITypeSymbol? type) => SmallTypes.IsTupleOrNullable(type) ? null
+        : SpanTypes.HasForm(type) ? "a pattern for a span; test its 'Length' and elements, or use 'SequenceEqual'"
         : SubsetTypes.IsResource(type) ? $"a pattern for a value of type '{type!.ToDisplayString()}'; use 'if' to compare it with null"
         : TestedValue.IsSupported(type) || SubsetTypes.IsFloating(type) || SubsetTypes.IsSharedObject(type) || (SubsetTypes.IsOwner(type) && type is not ITypeParameterSymbol) || SubsetTypes.IsStruct(type) || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsMovedStruct(type) ? null
         : $"a pattern for a value of type '{type?.ToDisplayString()}'; {(type is ITypeParameterSymbol ? "compare it with null with '== null' or '!= null'" : "it must be an integer, char, bool, enum, string, struct, object, array, union or interface of the program")}";
@@ -1033,6 +1045,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             _ => false,
         };
         return isKnown && Positions.NumbersOf(reference.Argument).All(IsInt) ? null
+            : SpanTypes.HasForm(reference.Instance.Type) ? "a position from the end or a range of a span; use 'Length' or 'Slice', as in 'span[span.Length - 1]'"
             : "a position or range that is not written in place, or of something that has none";
 
         static bool IsKnown(IPropertySymbol property) => SubsetTypes.IsDeclaredHere(property) || StandardLibrary.FindProperty(property) is not null;
@@ -1136,8 +1149,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
         if (source.Parts is { } parts)
         {
-            return parts.Calls().Select(c => c.Method).FirstOrDefault() is { } method ? $"a loop that calls '{method.Name}' for each element; use one variable, and deconstruct it in the loop"
-                : RejectValue(parts) ?? parts.Leaves().Select(p => p.Target).OfType<ILocalReferenceOperation>().Select(l => RejectLocal(l.Local)).FirstOrDefault(r => r is not null);
+            return RejectLoopParts(parts);
         }
 
         return variables.Zip(elements).FirstOrDefault(p => p.First is not null && !HasType(p.First, p.Second)) is ({ } variable, { } element)
@@ -1148,6 +1160,10 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         static bool HasType(ILocalSymbol variable, ITypeSymbol type) =>
             SymbolEqualityComparer.Default.Equals(StandardLibrary.FindStruct(variable.Type) ?? variable.Type, StandardLibrary.FindStruct(type) ?? type);
     }
+
+    internal static string? RejectLoopParts(Deconstruction parts) =>
+        parts.Calls().Select(c => c.Method).FirstOrDefault() is { } method ? $"a loop that calls '{method.Name}' for each element; use one variable, and deconstruct it in the loop"
+        : RejectValue(parts) ?? parts.Leaves().Select(p => p.Target).OfType<ILocalReferenceOperation>().Select(l => RejectLocal(l.Local)).FirstOrDefault(r => r is not null);
 
     private static string? RejectUnary(IUnaryOperation unary)
     {
@@ -1358,7 +1374,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
     private static bool IsVariable(ITypeSymbol type, RefKind kind, ScopedKind scope) => kind switch
     {
-        RefKind.None => scope == ScopedKind.None && SubsetTypes.IsValue(type),
+        RefKind.None => (scope == ScopedKind.None && SubsetTypes.IsValue(type)) || SpanTypes.IsSpan(type),
         RefKind.Ref or RefKind.In => scope is ScopedKind.None or ScopedKind.ScopedRef && SubsetTypes.IsValue(type),
         RefKind.Out => SubsetTypes.IsCopy(type) || SubsetTypes.IsMovedStruct(type) || SubsetTypes.IsNullableOwner(type),
         _ => false,
@@ -1375,10 +1391,10 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             ? $"parameter '{parameter.Name}' without 'in' or 'ref', because {ResourceReason}" :
         parameter is { RefKind: RefKind.Out, Type: var type } && (SubsetTypes.IsOwner(type) || SubsetTypes.IsSharedObject(type)) && !SubsetTypes.CanBeNull(type)
             ? $"an 'out' parameter of type '{type.ToDisplayString()}'; an object needs a type with '?' there, because the variable of the caller has none before the call" :
-        SubsetTypes.IsReceiver(parameter) && SubsetTypes.CanBeNull(parameter.Type)
+        SubsetTypes.IsReceiver(parameter) && SubsetTypes.CanBeNull(parameter.Type) && SpanTypes.Find(parameter.ContainingSymbol as IMethodSymbol) is null
             ? $"an extension method of '{parameter.Type.ToDisplayString()}', which can be null; use an ordinary method with an 'in' parameter" :
         (!parameter.IsParams || (SubsetTypes.IsArray(parameter.Type) && parameter.RefKind == RefKind.None))
             && IsVariable(parameter.Type, parameter.RefKind, parameter.ScopedKind)
                 ? null
-                : $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}' in this form";
+                : $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}'{(parameter.IsParams && SpanTypes.HasForm(parameter.Type) ? " with 'params'; use 'params' with an array" : SpanTypes.HasForm(parameter.Type) ? SpanTypes.ReasonOf(parameter.Type) : " in this form")}";
 }

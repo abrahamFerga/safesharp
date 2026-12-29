@@ -1,0 +1,10 @@
+{
+  "id": "span_of_conditional_pattern_replaced",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 36,
+  "diagnosticConstruct": "'c.A' cannot be assigned; the shared loan from line 35, column 31 is still needed, because 's' is used at line 37, column 11",
+  "expectedReason": "A span on one way of a conditional expression borrows the field"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "span_of_pattern_text_returned",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "this place cannot be returned by reference, because 'o' belongs to the method and ends with it",
+  "expectedReason": "The variable of the pattern owns a share of the string and ends with the method"
+}

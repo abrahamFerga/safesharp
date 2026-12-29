@@ -1,0 +1,10 @@
+{
+  "id": "span_in_interpolated_string",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "a value of type 'System.ReadOnlySpan<char>' in an interpolated string; write its 'ToString()'",
+  "expectedReason": "a text takes values that have a text"
+}

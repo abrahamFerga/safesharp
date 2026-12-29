@@ -1,0 +1,9 @@
+{
+  "id": "span_text_bounds",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "<cd>\r\n<>\r\n<abc>\r\n<a>\r\n<b>\r\n<cd>\r\n<d>\r\n<bcd>\r\n<e>\r\n<new4>\r\n<lumn1>\r\n<column2>\r\n1: <xy>\r\n1: 2: <y1>\r\n<y1>\r\n<x>\r\n<zzzxy1>\r\n<z>\r\n<z>\r\n<z>\r\n<zzxy1>\r\n3: 2: <ou>\r\n",
+  "expectedReason": "a bound can be any expression, and the span is one of the string as it was before the bounds"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "span_from_local_function_overlaps",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 35,
+  "diagnosticConstruct": "'a[...]' cannot be assigned; the exclusive loan of 'a' from line 34, column 21 is still needed, because 'm' is used at line 36, column 9",
+  "expectedReason": "The result of a local function keeps the exclusive loan, and cannot be of its own array"
+}

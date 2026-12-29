@@ -1,0 +1,10 @@
+{
+  "id": "span_slice_overflow",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "",
+  "expectedReason": "the start and the length together are more than an int can have"
+}

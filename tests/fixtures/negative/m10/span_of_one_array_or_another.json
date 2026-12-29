@@ -1,0 +1,10 @@
+{
+  "id": "span_of_one_array_or_another",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 28,
+  "diagnosticConstruct": "'??' for anything but strings and shared objects, or objects with a 'throw' behind it",
+  "expectedReason": "'??' would move one of the arrays"
+}

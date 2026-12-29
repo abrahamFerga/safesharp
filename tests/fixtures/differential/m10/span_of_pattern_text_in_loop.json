@@ -1,0 +1,9 @@
+{
+  "id": "span_of_pattern_text_in_loop",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "P1 2 3 4 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

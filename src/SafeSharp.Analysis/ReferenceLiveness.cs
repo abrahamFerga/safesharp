@@ -108,13 +108,9 @@ public static class ReferenceLiveness
         }
 
         /// <summary>Moves a set of live references from the point after a statement to the one before it.</summary>
-        private static void Visit(HashSet<LocalId> live, (LocalId? Bound, IEnumerable<LocalId> Used, IEnumerable<LocalId> Moved) effects)
+        private static void Visit(HashSet<LocalId> live, (IEnumerable<LocalId> Bound, IEnumerable<LocalId> Used, IEnumerable<LocalId> Moved) effects)
         {
-            if (effects.Bound is { } bound)
-            {
-                live.Remove(bound);
-            }
-
+            live.ExceptWith(effects.Bound);
             live.UnionWith(effects.Used);
             live.UnionWith(effects.Moved);
         }
@@ -128,11 +124,7 @@ public static class ReferenceLiveness
             var effects = Effects(block.Terminator);
             Visit(live, effects);
             HashSet<LocalId> atEnd = [.. live.Except(effects.Moved)];
-            if (effects.Bound is { } result)
-            {
-                atEnd.Add(result);
-            }
-
+            atEnd.UnionWith(effects.Bound);
             var reversed = new List<MirStatement>();
             for (int i = block.Statements.Length - 1; i >= 0; i--)
             {
@@ -143,7 +135,7 @@ public static class ReferenceLiveness
                 }
 
                 var (bound, used, moved) = Effects(statement);
-                reversed.AddRange(Ends([.. (bound is { } b ? used.Append(b) : used).Where(r => !live.Contains(r))]).Reverse());
+                reversed.AddRange(Ends([.. used.Concat(bound).Where(r => !live.Contains(r))]).Reverse());
                 reversed.Add(statement);
                 Visit(live, (bound, used, moved));
             }
@@ -180,18 +172,19 @@ public static class ReferenceLiveness
         private static IEnumerable<MirStatement> Ends(IEnumerable<LocalId> references) =>
             references.Distinct().OrderByDescending(r => r.Index).Select(r => new MirStatement.StorageDead(r));
 
-        private (LocalId? Bound, IEnumerable<LocalId> Used, IEnumerable<LocalId> Moved) Effects(MirStatement statement) => statement switch
+        private (IEnumerable<LocalId> Bound, IEnumerable<LocalId> Used, IEnumerable<LocalId> Moved) Effects(MirStatement statement) => statement switch
         {
-            MirStatement.Assign { Destination: { IsLocal: true, Root: var bound } } assign when IsTracked(bound) => (bound, Used(MirFacts.PlacesOf(assign.Value)), []),
-            MirStatement.StorageDead { Local: var ended } => (null, _held.TryGetValue(ended, out var reference) ? [reference] : [], []),
-            _ => (null, Used(MirFacts.PlacesOf(statement)), []),
+            MirStatement.Assign { Destination: { IsLocal: true, Root: var bound } } assign when IsTracked(bound) => ([bound], Used(MirFacts.PlacesOf(assign.Value)), []),
+            MirStatement.Split split => (new[] { split.First, split.Second }.Where(IsTracked), Used(MirFacts.PlacesOf(split)), []),
+            MirStatement.StorageDead { Local: var ended } => ([], _held.TryGetValue(ended, out var reference) ? [reference] : [], []),
+            _ => ([], Used(MirFacts.PlacesOf(statement)), []),
         };
 
-        private (LocalId? Bound, IEnumerable<LocalId> Used, IEnumerable<LocalId> Moved) Effects(MirTerminator terminator) => terminator is MirTerminator.Call call
-            ? (call.Destination is { IsLocal: true, Root: var result } && IsTracked(result) ? result : null,
+        private (IEnumerable<LocalId> Bound, IEnumerable<LocalId> Used, IEnumerable<LocalId> Moved) Effects(MirTerminator terminator) => terminator is MirTerminator.Call call
+            ? (call.Destination is { IsLocal: true, Root: var result } && IsTracked(result) ? [result] : [],
                Used(MirFacts.PlacesOf(terminator).Where(p => p != call.Destination || !p.IsLocal)),
                call.Arguments.OfType<MirOperand.Move>().Select(m => m.Source).Where(IsTracked))
-            : (null, Used(MirFacts.PlacesOf(terminator)), []);
+            : ([], Used(MirFacts.PlacesOf(terminator)), []);
 
         private IEnumerable<LocalId> Used(IEnumerable<Place> places) => places.Select(p => p.Root).Where(IsTracked);
     }

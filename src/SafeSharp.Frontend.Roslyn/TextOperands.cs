@@ -17,7 +17,7 @@ internal readonly record struct TextPart(IOperation Value, IOperation? Alignment
 
     /// <summary>Null is an empty text, whatever its type is.</summary>
     public string? Reject() =>
-        !PlatformMethods.CanBeText(SmallTypes.Underlying(Value.Type)) && !NullTest.IsNull(Value) ? $"a value of type '{Value.Type?.ToDisplayString()}' in an interpolated string"
+        !PlatformMethods.CanBeText(SmallTypes.Underlying(Value.Type)) && !NullTest.IsNull(Value) ? $"a value of type '{Value.Type?.ToDisplayString()}' in an interpolated string{(SpanTypes.HasForm(Value.Type) ? "; write its 'ToString()'" : "")}"
         : Alignment is < -MaxAlignment or > MaxAlignment ? $"an alignment of more than {MaxAlignment} characters"
         : FormatClause is null ? null
         : SmallTypes.Underlying(Value.Type) is var type && SubsetTypes.IsFloating(type) ? FloatFormats.Reject(type!, FormatClause)

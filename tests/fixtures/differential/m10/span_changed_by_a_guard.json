@@ -1,0 +1,9 @@
+{
+  "id": "span_changed_by_a_guard",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[old] \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

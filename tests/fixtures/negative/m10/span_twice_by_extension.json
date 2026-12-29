@@ -1,0 +1,10 @@
+{
+  "id": "span_twice_by_extension",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "'a' cannot be borrowed exclusively; the exclusive loan from line 13, column 17 is still needed, because 'x' is used at line 15, column 9",
+  "expectedReason": "The result of an extension method keeps the loan of the array"
+}

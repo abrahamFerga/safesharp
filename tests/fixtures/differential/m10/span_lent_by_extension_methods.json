@@ -1,0 +1,9 @@
+{
+  "id": "span_lent_by_extension_methods",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 3 14 2 6 7 10 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

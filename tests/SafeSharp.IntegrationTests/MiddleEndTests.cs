@@ -189,6 +189,71 @@ public class MiddleEndTests
         Compare(Command.VerifyElaborated, elaborated);
     }
 
+    /// <summary>
+    /// A scoped parameter ends before the returned reference is bound, or a reference parameter is scoped although the method returns what
+    /// it lends. The compiler never writes this.
+    /// </summary>
+    [Fact]
+    public void The_verifiers_and_analyses_agree_about_scoped_parameters_that_end_early()
+    {
+        var lowered = new List<(string, string, string)>();
+        var elaborated = new List<(string, string, string)>();
+        foreach (var (name, program) in LoweredPrograms.All.Value.Lowered.Where((p, i) => i % 10 == 0 || p.Name.Contains("span", StringComparison.Ordinal) || p.Name.Contains("returned", StringComparison.Ordinal)))
+        {
+            foreach (var method in program.Methods.Where(m => m.ReturnType.IsReference && !m.IsOfLibrary))
+            {
+                foreach (var parameter in method.Locals.Skip(1).Take(method.ParameterCount).Where(p => p.Type.IsReference))
+                {
+                    string change = $"{name}, {method.Name}, {parameter.Id}";
+                    if (Elaborate(program) is { } original)
+                    {
+                        var damaged = EndEarly(original, method.Id, parameter.Id);
+                        elaborated.Add((change, MirFile.Write(damaged), Errors(damaged, isElaborated: true)));
+                    }
+
+                    try
+                    {
+                        var damaged = EndEarly(program, method.Id, parameter.Id);
+                        if (MirVerifier.CheckLowered(damaged).IsEmpty)
+                        {
+                            lowered.Add((change, MirFile.Write(damaged), Analyze(damaged)));
+                        }
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // A diagnostic would have no place in the source.
+                    }
+                }
+            }
+        }
+
+        Assert.True(elaborated.Count(p => p.Item3.Contains("does not outlive the method", StringComparison.Ordinal)) > 20);
+        Assert.True(lowered.Count(p => p.Item3.Contains("the parameter is scoped", StringComparison.Ordinal)) > 20);
+        Compare(Command.VerifyElaborated, elaborated);
+        Compare(Command.Analyze, lowered);
+    }
+
+    private static MirProgram EndEarly(MirProgram program, MethodId id, LocalId parameter)
+    {
+        var method = program.Methods[id.Index];
+        return program with
+        {
+            Methods = program.Methods.SetItem(id.Index, method with
+            {
+                Locals = method.Locals.SetItem(parameter.Index, method.Locals[parameter.Index] with { IsScoped = true }),
+                Blocks =
+                [
+                    .. method.Blocks.Select(b =>
+                    {
+                        int end = b.Statements.IndexOf(new MirStatement.StorageDead(parameter));
+                        int bound = b.Statements.ToList().FindIndex(s => s is MirStatement.Assign { Destination.Root: var root } && root == LocalId.Return);
+                        return end < 0 || bound < 0 || bound > end ? b : b with { Statements = b.Statements.RemoveAt(end).Insert(bound, b.Statements[end]) };
+                    }),
+                ],
+            }),
+        };
+    }
+
     /// <summary>LLVM accepts no zero byte in a name. Half of a surrogate pair has no bytes of its own in UTF-8.</summary>
     [Fact]
     public void The_verifiers_agree_about_names_that_LLVM_cannot_have()

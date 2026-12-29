@@ -484,6 +484,27 @@ The second review found no wrong result in tuples or lambdas in about 640 random
 61 of the 110 probes are accepted.
 L11 (iterators), L13 (unions in structs and collections) and stage 2 of L7 (delegates that own) have started.
 
+**CI of cb0bdd7 (tuples)** passed on both hosts.
+
+**L12 and L14 (ADR-0054)** are merged: `Shared<T>`, channels, and threads that are started and joined by a `using`. The first review's findings were corrected; the second found no memory fault and one crash of the compiler, for a struct with a `Shared` of itself, which is now accepted. Chains of 1,000,000 are freed without recursion, also by two threads. Not checked: Windows before this push, and processors with a weaker memory order than x64.
+
+**The findings of the second review of L6** are corrected: `List<T?>` is sorted with the steps of .NET, `HashCode` starts from the hash code of each value, and six kinds of valid programs are accepted. One more silent wrong result was found while doing that: a change of the variable of a union pattern through a deconstruction, or through a method, also changed the union. The variable now takes the value. A review of these corrections found no blocker, and two crashes of the compiler, both corrected here: a generic type of the program named `HashCode`, and a deconstruction through an interface, which is rejected with a way out.
+Tests of the joined state on Linux, before those last two corrections: 3,086 unit tests passed; 4,228 integration tests passed, 77 were skipped and 23 failed. Of these, 17 had incomplete expected messages and pass now, and six need `/dev/null` to be a device.
+After those two corrections, 3,086 unit tests passed, and of the integration tests all fixtures, gates, the middle end, comparisons, stacks and contracts: 2,253 passed, 3 skipped.
+61 of the 110 probes are accepted, as before; no probe uses `Shared<T>`.
+
+**`/dev/null` of the cloud machine** is an ordinary file since 02:13 UTC on 2026-12-29: an agent gave it to `rustc` as output file. Six tests fail there because of it, and CI covers them. The repair waits for the owner.
+
+**Reviews of the other branches.** L5: one silent wrong result (`a?.P ?? b`, when P itself is null) and three crashes. L8: no blocker, and an older gap in the MIR verifier that no known source reaches. Stage 2 of L7: three ways to see that a stored lambda has a copy of a variable, and a crash. All three are being corrected and joined with this state. L11: no memory fault; one silent wrong result (an explicit `IEnumerator.MoveNext` was ignored), and a compiler that hangs, crashes or needs minutes when iterators are nested deeply. L13 is being written.
+
+**A decision of mine that the owner can reverse, for L11:** what a loop over a sequence may move does not depend on the body of the iterator. Each loop is checked as if the sequence had any number of rounds. Without this, a second `yield return` in an iterator could make its callers invalid; to loosen the rule later is compatible, and to tighten it is not.
+
+**CI of 53b11bd (shared objects)**: Windows passed. The Linux job was cancelled at its limit of 60 minutes while tests ran; its runner needed 1.7 times as long for the unit tests as the one before, and no test had failed. The limit is 120 minutes now.
+
+**L8 (ADR-0050)** is merged: `Span<T>` and `ReadOnlySpan<T>`, with slices of arrays and strings, `Sort`, and interface methods that take or give a span. Three reviews: the first found faults, which are corrected; the second and the third found no accepted program with a memory error or a result different from .NET. The borrow rule accepts programs that rustc rejects; an oracle that does not use the analysis found no violation in 535 accepted random functions, and in 218 more later.
+The MIR verifier, the borrow analysis and the port forgot the loans behind a scoped parameter when it ended. That gap is older than spans, no known source reaches it, and it is closed. The third review found a crash of the compiler for an error at the hidden reference of a `foreach`; it is a diagnostic now.
+Tests before the merge on Linux: 3,192 unit tests and 4,447 integration tests passed, 77 were skipped, and six failed because of `/dev/null`. 65 of the 110 probes are accepted.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

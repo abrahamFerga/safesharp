@@ -1,0 +1,10 @@
+{
+  "id": "span_of_text_that_ends_with_block",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 48,
+  "diagnosticConstruct": "the new string is freed at the end of the block, but the loan that starts here is still needed, because 'z' is used at line 51, column 11; put it into a variable outside of the block",
+  "expectedReason": "The string that the span refers to ends with the block"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "span_of_new_array_or_nothing_in_block",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 11,
+  "rustExpected": "reject",
+  "expectedReason": "only one way creates an array, so this is one error"
+}

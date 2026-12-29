@@ -1,0 +1,9 @@
+{
+  "id": "span_elements_in_patterns",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "T 5 2 T [two] P1 [n1] T 5 T [five] T T 1 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

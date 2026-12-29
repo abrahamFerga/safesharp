@@ -1,0 +1,9 @@
+{
+  "id": "span_with_named_arguments",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 4 1 P1 P2 241 P1 P3 P2 231 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "span_choices",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "12abc\r\nx\r\n2\r\n10\r\n17\r\n12\r\n-1\r\na;12abc;c12abc;\r\n\r\nq;\r\n1\r\n4\r\n3\r\n5\r\n5\r\n10\r\n7\r\n1\r\n-o-\r\n[-o-]\r\nTrue\r\n0\r\n0\r\n",
+  "expectedReason": "conditional spans of arrays, strings and constants, assigned parameters, early returns and strings as elements"
+}

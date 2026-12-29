@@ -1,0 +1,10 @@
+{
+  "id": "span_from_switch_expression",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 34,
+  "diagnosticConstruct": "a 'switch' expression that gives a value of type 'int[]'; use 'if' or a 'switch' statement",
+  "expectedReason": "The arms would give arrays that stay in their variables"
+}

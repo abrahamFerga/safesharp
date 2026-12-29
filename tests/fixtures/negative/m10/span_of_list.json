@@ -1,0 +1,9 @@
+{
+  "id": "span_of_list",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 8,
+  "expectedReason": "the list could grow while the span shows its old array"
+}

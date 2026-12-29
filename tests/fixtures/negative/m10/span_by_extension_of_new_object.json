@@ -1,0 +1,10 @@
+{
+  "id": "span_by_extension_of_new_object",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "this place cannot be returned by reference, because it is in a temporary object that belongs to the method and ends with it",
+  "expectedReason": "A span of a temporary object cannot leave its method or block"
+}

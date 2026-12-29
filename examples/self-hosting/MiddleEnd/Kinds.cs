@@ -25,6 +25,7 @@ internal enum TypeKind
     SharedReference,
     ExclusiveReference,
     Hold,
+    Slice,
 }
 
 internal enum LocalKind
@@ -154,6 +155,8 @@ internal enum RvalueKind
     IsClass,
     Upcast,
     Downcast,
+    BorrowRange,
+    ConstSlice,
 }
 
 internal enum StatementKind
@@ -167,6 +170,7 @@ internal enum StatementKind
     StorageDead,
     Drop,
     Close,
+    Split,
 }
 
 internal enum TerminatorKind
@@ -196,7 +200,7 @@ internal enum Failure
 
 internal static class Kinds
 {
-    public const int Types = 22;
+    public const int Types = 23;
     public const int Locals = 4;
     public const int Trusted = 5;
     public const int Projections = 5;
@@ -205,8 +209,8 @@ internal static class Kinds
     public const int BinaryOperators = 20;
     public const int UnaryOperators = 5;
     public const int SystemFunctions = 16;
-    public const int Rvalues = 26;
-    public const int Statements = 9;
+    public const int Rvalues = 28;
+    public const int Statements = 10;
     public const int Terminators = 5;
     public const int Failures = 12;
 }

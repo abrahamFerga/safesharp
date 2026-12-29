@@ -1,0 +1,9 @@
+{
+  "id": "embedded_statements_free",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "20 n4\r\n+0 -0 +1 -1 3\r\nn4n3\r\nn2bb\r\nn1kn0!\r\nn0?\r\n4n0 4n1 \r\n",
+  "expectedReason": "each statement without braces has a scope for what it creates"
+}

@@ -337,6 +337,10 @@ internal sealed class StandardLibrary
         .Where(t => t is not null && IsInterfaceForThreads(t))
         .SelectMany(t => t!.GetMembers().OfType<IMethodSymbol>());
 
+    /// <summary>What the library has for a member of a span, see ADR-0050.</summary>
+    public static IMethodSymbol FindSpanMember(string name, ITypeSymbol element) =>
+        ProgramSymbols.Construct(Instance.Types.Single(t => t.Name == "SpanMembers").GetMembers(name).OfType<IMethodSymbol>().Single(), [element]);
+
     /// <summary>The method that compares two numbers, chars, bools or strings. A string can be null.</summary>
     public static IMethodSymbol FindOrder(ITypeSymbol type) => SubsetTypes.IsString(type)
         ? MembersFor(type, "Compare").Single(m => m.Parameters.Length == 2)

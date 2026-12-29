@@ -1,0 +1,9 @@
+{
+  "id": "span_of_kept_parameter",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5 8 3 -1 [one] 2 2 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

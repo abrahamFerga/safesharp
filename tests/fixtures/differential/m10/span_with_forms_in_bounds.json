@@ -1,0 +1,9 @@
+{
+  "id": "span_with_forms_in_bounds",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "P1 3 P1 3 [lo] [1] P2 [b1] P1 [ab1] P1 P3 [q3] 3 3 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

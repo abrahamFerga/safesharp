@@ -1,0 +1,10 @@
+{
+  "id": "span_sort_without_order",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "'Sort', because the elements are not numbers, bools, chars, enums, strings, tuples of these or of a type with 'IComparable<T>'; give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'",
+  "expectedReason": ".NET would fail at run time"
+}

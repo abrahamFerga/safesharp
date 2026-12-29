@@ -1,0 +1,9 @@
+{
+  "id": "span_of_shared_content_with_forms",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "P1 1 1 2 [t1] 1 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

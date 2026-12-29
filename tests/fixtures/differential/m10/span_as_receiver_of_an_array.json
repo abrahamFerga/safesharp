@@ -1,0 +1,9 @@
+{
+  "id": "span_as_receiver_of_an_array",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 -1 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

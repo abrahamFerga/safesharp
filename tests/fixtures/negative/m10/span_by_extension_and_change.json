@@ -1,0 +1,10 @@
+{
+  "id": "span_by_extension_and_change",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 42,
+  "diagnosticConstruct": "'b' cannot be borrowed exclusively; the shared loan from line 41, column 17 is still needed, because 's' is used at line 43, column 11",
+  "expectedReason": "A span from an extension method borrows the object"
+}

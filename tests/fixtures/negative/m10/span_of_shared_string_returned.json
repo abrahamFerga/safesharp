@@ -1,0 +1,11 @@
+{
+  "id": "span_of_shared_string_returned",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 6,
+  "rustExpected": "accept",
+  "conservative": true,
+  "expectedReason": "Value gives a share of the string, which ends with the statement"
+}

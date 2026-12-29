@@ -1,0 +1,9 @@
+{
+  "id": "span_as_content_of_a_share",
+  "stage": "M10",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS9244",
+  "diagnosticLine": 10,
+  "expectedReason": "C# keeps spans out of objects"
+}

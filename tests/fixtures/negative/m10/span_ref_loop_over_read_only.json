@@ -1,0 +1,9 @@
+{
+  "id": "span_ref_loop_over_read_only",
+  "stage": "M10",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS8331",
+  "diagnosticLine": 8,
+  "expectedReason": "the elements can only be read; ref readonly is possible"
+}

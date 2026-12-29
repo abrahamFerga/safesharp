@@ -1,0 +1,10 @@
+{
+  "id": "span_and_lambda_that_reads_the_array",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 9,
+  "rustExpected": "reject",
+  "expectedReason": "the lambda borrows the array that the span can change"
+}

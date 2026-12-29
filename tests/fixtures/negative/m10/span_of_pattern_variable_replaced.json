@@ -1,0 +1,10 @@
+{
+  "id": "span_of_pattern_variable_replaced",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 19,
+  "diagnosticConstruct": "'c.A' cannot be assigned; the exclusive loan from line 16, column 13 is still needed, because 's' is used at line 20, column 13",
+  "expectedReason": "A span of the variable of a pattern borrows the field"
+}

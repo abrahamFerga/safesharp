@@ -19,8 +19,8 @@ internal struct ActiveLoan
     public bool IsHold;
 }
 
-// The loans that are active at one point. The order groups the loans of one variable and puts exclusive ones first. There is
-// only one loan for each variable, kind, holder and origin.
+// The loans that are active at one point. The order groups the loans of one variable and puts exclusive ones first. Several
+// statements can bind a span, so its loans can differ only in their places or in where they start, see ADR-0050.
 internal sealed class LoanSet
 {
     public List<ActiveLoan> Loans = new();
@@ -41,7 +41,9 @@ internal sealed class LoanSet
         }
     }
 
-    private static int Compare(ActiveLoan a, ActiveLoan b)
+    private static int Compare(int a, int b) => a == b ? 0 : a < b ? -1 : 1;
+
+    private static int Compare(ActiveLoan a, ActiveLoan b, in Mir mir)
     {
         if (a.Place.Root != b.Place.Root)
         {
@@ -58,19 +60,35 @@ internal sealed class LoanSet
             return a.Holder < b.Holder ? -1 : 1;
         }
 
-        return a.Origin == b.Origin ? 0 : a.Origin < b.Origin ? -1 : 1;
+        int order = a.Origin == b.Origin ? Compare(a.Place.Count, b.Place.Count) : Compare(a.Origin, b.Origin);
+        for (int i = 0; order == 0 && i < a.Place.Count; i++)
+        {
+            var first = mir.Projections[a.Place.First + i];
+            var second = mir.Projections[b.Place.First + i];
+            order = first.Kind == second.Kind ? Compare(first.Id, second.Id) : Compare((int)first.Kind, (int)second.Kind);
+        }
+
+        if (order != 0 || a.Span == b.Span || a.Span < 0 || b.Span < 0)
+        {
+            return order != 0 ? order : Compare(a.Span < 0 ? 0 : 1, b.Span < 0 ? 0 : 1);
+        }
+
+        var from = mir.Spans[a.Span];
+        var to = mir.Spans[b.Span];
+        order = from.StartLine == to.StartLine ? Compare(from.StartColumn, to.StartColumn) : Compare(from.StartLine, to.StartLine);
+        return order != 0 ? order : from.EndLine == to.EndLine ? Compare(from.EndColumn, to.EndColumn) : Compare(from.EndLine, to.EndLine);
     }
 
     // Returns whether there was no such loan.
-    public bool Add(ActiveLoan loan)
+    public bool Add(ActiveLoan loan, in Mir mir)
     {
         int at = Loans.Count;
-        while (at > 0 && Compare(Loans[at - 1], loan) >= 0)
+        while (at > 0 && Compare(Loans[at - 1], loan, in mir) >= 0)
         {
             at--;
         }
 
-        if (at < Loans.Count && Compare(Loans[at], loan) == 0)
+        if (at < Loans.Count && Compare(Loans[at], loan, in mir) == 0)
         {
             return false;
         }
@@ -80,12 +98,12 @@ internal sealed class LoanSet
     }
 
     // A loan that is active on some path may be active after the join. Returns whether anything has changed.
-    public bool Join(in LoanSet other)
+    public bool Join(in LoanSet other, in Mir mir)
     {
         bool hasChanged = false;
         foreach (var loan in other.Loans)
         {
-            hasChanged |= Add(loan);
+            hasChanged |= Add(loan, in mir);
         }
 
         return hasChanged;
@@ -190,7 +208,14 @@ internal sealed class BorrowAnalysis
             return true;
         }
 
-        return target.Join(in _active);
+        var program = _program.Peek();
+        return target.Join(in _active, in program);
+    }
+
+    private void Activate(ActiveLoan loan)
+    {
+        var program = _program.Peek();
+        _active.Add(loan, in program);
     }
 
     private void Visit(Block block)
@@ -233,7 +258,7 @@ internal sealed class BorrowAnalysis
 
         foreach (var loan in returned)
         {
-            _active.Add(loan);
+            Activate(loan);
         }
     }
 
@@ -258,11 +283,19 @@ internal sealed class BorrowAnalysis
                 CheckBorrow(statement.Place, Code.KindOf(LocalOf(statement.Local).Type) == TypeKind.ExclusiveReference, statement.Span);
                 break;
 
+            case StatementKind.Split:
+                ReadOperands(statement.Value.FirstOperand, 1, statement.Span);
+                CheckBorrow(statement.Place, true, statement.Span);
+                Bind(statement.Local, statement.Place, true, statement.Span);
+                Bind(statement.Value.Code, statement.Place, true, statement.Span);
+                break;
+
             case StatementKind.Write:
                 ReadOperands(statement.Value.FirstOperand, statement.Value.OperandCount, -1);
                 break;
 
             case StatementKind.StorageDead:
+                CheckEnd(statement.Local);
                 EndLoans(statement.Local);
                 break;
 
@@ -281,10 +314,11 @@ internal sealed class BorrowAnalysis
     {
         int destination = assign.Place.Root;
         var place = assign.Value.Place;
-        if (assign.Value.Kind == RvalueKind.Borrow)
+        if (assign.Value.Kind is RvalueKind.Borrow or RvalueKind.BorrowRange)
         {
+            ReadOperands(assign.Value.FirstOperand, assign.Value.OperandCount, assign.Span);
             CheckBorrow(place, assign.Value.Flag, assign.Span);
-            Bind(destination, assign.Value, assign.Span);
+            Bind(destination, place, assign.Value.Flag, assign.Span);
             if (destination == 0)
             {
                 CheckEscape(place, assign.Span);
@@ -303,7 +337,7 @@ internal sealed class BorrowAnalysis
                 }
             }
 
-            _active.Add(hold);
+            Activate(hold);
         }
         else
         {
@@ -387,11 +421,15 @@ internal sealed class BorrowAnalysis
         {
             Write(value.Place, span);
         }
-        else if (Places.HasPlace(value.Kind))
+        else if (Places.HasPlace(value.Kind) && !IsLengthOfSpan(value))
         {
             Read(value.Place, span);
         }
     }
+
+    // It is in the span, not in what the span lends.
+    private bool IsLengthOfSpan(Rvalue value) => value.Kind == RvalueKind.LengthOf
+        && value.Place.Count == 1 && Code.IsReferent(value.Place) && Code.IsSpan(LocalOf(value.Place.Root).Type);
 
     private void ReadOperands(int first, int count, int span)
     {
@@ -451,14 +489,14 @@ internal sealed class BorrowAnalysis
     }
 
     // A reference holds the loan of its place, and every loan of the reference that leads there.
-    private void Bind(int reference, Rvalue borrow, int span)
+    private void Bind(int reference, Place place, bool isExclusive, int span)
     {
         var added = new List<ActiveLoan>();
-        if (Code.IsReferent(borrow.Place))
+        if (Code.IsReferent(place))
         {
             foreach (var loan in _active.Loans)
             {
-                if (loan.Holder == borrow.Place.Root)
+                if (loan.Holder == place.Root)
                 {
                     var inherited = loan;
                     inherited.Holder = reference;
@@ -467,10 +505,10 @@ internal sealed class BorrowAnalysis
             }
         }
 
-        added.Add(new ActiveLoan { Place = borrow.Place, IsShared = !borrow.Flag, Holder = reference, Origin = reference, Span = span });
+        added.Add(new ActiveLoan { Place = place, IsShared = !isExclusive, Holder = reference, Origin = reference, Span = span });
         foreach (var loan in added)
         {
-            _active.Add(loan);
+            Activate(loan);
         }
     }
 
@@ -493,13 +531,23 @@ internal sealed class BorrowAnalysis
                 continue;
             }
 
+            bool isShared = Code.KindOf(parameter.Type) == TypeKind.SharedReference;
+            var source = LocalOf(argument.Place.Root);
+            if (source.Kind == LocalKind.Parameter)
+            {
+                // It only lends what it refers to.
+                isShared |= Code.KindOf(source.Type) == TypeKind.SharedReference;
+                returned.Add(new ActiveLoan { Place = Mir.Behind(argument.Place.Root), IsShared = isShared, Holder = call.Destination.Root, Origin = argument.Place.Root, Span = call.Span });
+                continue;
+            }
+
             foreach (var loan in _active.Loans)
             {
                 if (loan.Holder == argument.Place.Root)
                 {
                     var kept = loan;
                     kept.Holder = call.Destination.Root;
-                    kept.IsShared |= Code.KindOf(parameter.Type) == TypeKind.SharedReference;
+                    kept.IsShared |= isShared;
                     returned.Add(kept);
                 }
             }
@@ -532,7 +580,8 @@ internal sealed class BorrowAnalysis
                 if (root.Name >= 0 || isScoped)
                 {
                     string name = root.Name >= 0 ? Code.Strings[root.Name] : "";
-                    reason = isScoped ? $"the caller lends '{name}' only for the call: the parameter is scoped" : $"'{name}' belongs to the method and ends with it";
+                    reason = isScoped && name == "this" ? "C# lends 'this' to a method of a struct only for the call; a static method that takes the struct with 'in' or 'ref' can do it"
+                        : isScoped ? $"the caller lends '{name}' only for the call: the parameter is scoped" : $"'{name}' belongs to the method and ends with it";
                 }
 
                 string subject = Describe(returned) ?? (isLent ? "this object" : "this place");
@@ -546,14 +595,68 @@ internal sealed class BorrowAnalysis
         }
     }
 
+    // A variable that is assigned a span can live longer than what the span refers to, see ADR-0050. This reports the loan, because
+    // the end of a block has no operation in C#. CheckEscape reports a returned one.
+    private void CheckEnd(int ended)
+    {
+        var local = LocalOf(ended);
+        int position = 0;
+        while (position < _active.Loans.Count && (_active.Loans[position].Holder == 0 || !Code.IsSpan(LocalOf(_active.Loans[position].Holder).Type) || !Overlaps(_active.Loans[position], Mir.Whole(ended))))
+        {
+            position++;
+        }
+
+        if (Code.IsLoan(local.Type) || position == _active.Loans.Count)
+        {
+            return;
+        }
+
+        // This is the error. The next round of a loop has a new owner, which would give another one.
+        var loan = _active.Loans[position];
+        for (int i = _active.Loans.Count - 1; i >= position; i--)
+        {
+            var other = _active.Loans[i];
+            if (other.Holder != 0 && Code.IsSpan(LocalOf(other.Holder).Type) && Overlaps(other, Mir.Whole(ended)))
+            {
+                _active.Loans.RemoveAt(i);
+            }
+        }
+
+        if (!_isReporting)
+        {
+            return;
+        }
+
+        foreach (var known in Diagnostics)
+        {
+            if (known.Code == Codes.EscapingReference && known.Method == _method.Id && Code.IsSameSpan(known.Span, loan.Span))
+            {
+                return;
+            }
+        }
+
+        string kind = Code.IsText(local.Type) ? "string" : Code.KindOf(local.Type) == TypeKind.Array ? "array" : "object";
+        string reason = Reason(loan.Holder);
+        string message = $"the new {kind} is freed at the end of the block, but the loan that starts here {reason}; put it into a variable outside of the block";
+        if (local.Name >= 0)
+        {
+            string name = Code.Strings[local.Name];
+            message = $"'{name}' is freed at the end of its block, but the loan that starts here {reason}; declare '{name}' outside of the block";
+        }
+
+        AddReport(Codes.EscapingReference, message, loan.Span);
+    }
+
     // Ends the loans that a local holds. Loans of places behind it are over as well, because nothing can use the local any more.
-    // What is derived from it has all of its loans.
+    // What is derived from it has all of its loans. Those of a scoped parameter stay, because it has no loans itself, and
+    // CheckEscape has to find where the reference leads.
     private void EndLoans(int local)
     {
+        bool isScoped = LocalOf(local).Kind == LocalKind.Parameter && LocalOf(local).IsScoped;
         for (int i = _active.Loans.Count - 1; i >= 0; i--)
         {
             var loan = _active.Loans[i];
-            if (loan.Holder == local || (loan.Place.Root == local && Code.IsReferent(loan.Place)))
+            if (loan.Holder == local || (!isScoped && loan.Place.Root == local && Code.IsReferent(loan.Place)))
             {
                 _active.Loans.RemoveAt(i);
             }
@@ -575,7 +678,7 @@ internal sealed class BorrowAnalysis
             return;
         }
 
-        string name = Describe(accessed) ?? "";
+        string name = Describe(accessed) ?? "this place";
         string? borrowed = Describe(loan.Place);
         string origin = Code.Position(loan.Span);
         if (loan.IsHold)
@@ -589,7 +692,7 @@ internal sealed class BorrowAnalysis
         }
 
         string kind = loan.IsShared ? "shared" : "exclusive";
-        string of = borrowed == name ? "" : $" of {borrowed ?? "''"}";
+        string of = borrowed == null || borrowed == name ? "" : $" of {borrowed}";
         AddReport(code, $"{name} {problem}; the {kind} loan{of} from {origin} {Reason(loan.Holder)}", span);
     }
 

@@ -1,0 +1,10 @@
+{
+  "id": "span_loop_with_pairs",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "a loop that calls 'Deconstruct' for each element; use one variable, and deconstruct it in the loop",
+  "expectedReason": "the loop would call Deconstruct"
+}

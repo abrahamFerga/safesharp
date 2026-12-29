@@ -46,6 +46,7 @@ internal static class MirFacts
         MirStatement.Replace replace => PlacesOf([replace.Value]).Append(replace.Destination),
         MirStatement.Check check => [check.Place],
         MirStatement.Rebind rebind => [rebind.Place],
+        MirStatement.Split split => PlacesOf([split.Position]).Append(split.Source),
         MirStatement.Write write => PlacesOf(write.Values),
         MirStatement.StorageDead or MirStatement.Drop or MirStatement.Close or MirStatement.WriteLineEnd => [],
         _ => throw new InvalidOperationException($"Unexpected statement {statement.GetType().Name}."),
@@ -65,6 +66,7 @@ internal static class MirFacts
         MirRvalue.Repeat repeat => PlacesOf([repeat.Character, repeat.Count]),
         MirRvalue.LengthOf length => [length.Place],
         MirRvalue.Borrow borrow => [borrow.Place],
+        MirRvalue.BorrowRange range => PlacesOf(range.Bounds).Append(range.Source),
         MirRvalue.Hold hold => [hold.Place],
         MirRvalue.Take take => [take.Place],
         MirRvalue.IsNull test => [test.Place],
@@ -72,7 +74,7 @@ internal static class MirFacts
         MirRvalue.OpenFile open => [open.Path],
         MirRvalue.SystemCall call => PlacesOf(call.Arguments),
         MirRvalue.Transfer transfer => PlacesOf([transfer.Handle, transfer.Start, transfer.Count]).Append(transfer.Buffer),
-        MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.Upcast or MirRvalue.Downcast or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull => [],
+        MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.Upcast or MirRvalue.Downcast or MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull or MirRvalue.ConstSlice => [],
         _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
     };
 
@@ -123,6 +125,7 @@ internal static class MirFacts
         MirStatement.Replace replace => replace.Span,
         MirStatement.Check check => check.Span,
         MirStatement.Rebind rebind => rebind.Span,
+        MirStatement.Split split => split.Span,
         _ => null,
     };
 

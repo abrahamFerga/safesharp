@@ -1,0 +1,9 @@
+{
+  "id": "span_with_conditions_and_goto",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "P1 3 70 3 2 8 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

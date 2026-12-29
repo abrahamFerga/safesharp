@@ -1,0 +1,9 @@
+{
+  "id": "span_swaps",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "32145\r\n32145\r\n39145\r\n09145\r\n3\r\n91045\r\n3 4 6 4 7 3 9101111\r\n1111019\r\n1101119\r\n1101119\r\ncba\r\n1-2x\r\n01\r\n",
+  "expectedReason": "targets first, then the values, then the assignments, also for the same element"
+}

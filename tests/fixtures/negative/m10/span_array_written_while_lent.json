@@ -1,0 +1,10 @@
+{
+  "id": "span_array_written_while_lent",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 9,
+  "rustExpected": "reject",
+  "expectedReason": "the array changes while a span shows it"
+}

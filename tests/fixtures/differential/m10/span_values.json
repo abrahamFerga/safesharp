@@ -1,0 +1,9 @@
+{
+  "id": "span_values",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1,2,3,5,7,8,9,\r\n5 9 2\r\nthe\r\nquick\r\nbrown\r\nfox\r\n1st1none\r\n2ndnone\r\n3\r\nTrue\r\nTrue\r\n1 True True\r\n1\r\n16\r\n4\r\n0\r\n197\r\n2\r\n",
+  "expectedReason": "a sort that merges parts of a span, words, spans of strings and structs that own a string, doubles, enums, and a recursion with stackalloc"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "span_text",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[12 345 6]\r\n351\r\nzeroonemany\r\nTrue\r\nxyc\r\nyc\r\n6\r\n97 195 169 226 130 172 \r\n12!\r\na12 345 6+other\r\na12 345 6\r\nz\r\nq1\r\nfa12 345 6\r\nnone\r\nfilled\r\nnone\r\n",
+  "expectedReason": "spans of characters and of UTF-8 text"
+}

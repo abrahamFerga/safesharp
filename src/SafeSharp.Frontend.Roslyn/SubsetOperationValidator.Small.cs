@@ -251,6 +251,10 @@ internal sealed partial class SubsetOperationValidator
             {
                 return $"deconstruction with '{method.ToDisplayString()}'; it must be an instance method of the type that is not generic";
             }
+            else if (method.ContainingType.TypeKind == TypeKind.Interface)
+            {
+                return $"deconstruction with '{method.ToDisplayString()}' of an interface; call the method with 'out' variables";
+            }
             else if (method.Parameters.FirstOrDefault(p => !SubsetTypes.IsCopy(p.Type)) is { } given)
             {
                 return $"deconstruction with '{method.ToDisplayString()}', because '{given.Name}' gets an object; call the method, or use a tuple";

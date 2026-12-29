@@ -1,0 +1,10 @@
+{
+  "id": "span_spread_into_list",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 29,
+  "diagnosticConstruct": "'..' in a collection expression; add the elements in a loop",
+  "expectedReason": "'..' in a collection expression is not supported"
+}

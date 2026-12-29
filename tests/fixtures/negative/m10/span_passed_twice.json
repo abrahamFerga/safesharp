@@ -1,0 +1,10 @@
+{
+  "id": "span_passed_twice",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 11,
+  "rustExpected": "reject",
+  "expectedReason": "two parameters would allow changes of the same elements"
+}
