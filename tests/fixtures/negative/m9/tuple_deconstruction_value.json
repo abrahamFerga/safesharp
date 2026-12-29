@@ -1,0 +1,10 @@
+{
+  "id": "tuple_deconstruction_value",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "the value of a deconstruction; use a statement of its own",
+  "expectedReason": "the assignments and a new tuple in one expression"
+}

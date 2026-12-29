@@ -6,5 +6,5 @@
   "diagnostic": "SS100",
   "diagnosticLine": 1,
   "expectedReason": "a type parameter of a union of the program stands for values only, see ADR-0030",
-  "diagnosticConstruct": "type parameter 'T' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program"
+  "diagnosticConstruct": "type parameter 'T' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program, 'IComparable<T>' and 'IEquatable<T>'"
 }

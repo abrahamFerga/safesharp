@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticConstruct": "'System.Collections.Generic.List<Point>.Sort()', because the elements are not numbers, bools, chars, enums, strings or of a type with 'IComparable<T>'; or give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'",
+  "diagnosticConstruct": "'System.Collections.Generic.List<Point>.Sort()', because the elements are not numbers, bools, chars, enums, strings, tuples of these or of a type with 'IComparable<T>'; or give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'",
   "diagnosticLine": 19,
   "expectedReason": ".NET throws an exception if there are two or more, because nothing defines their order"
 }

@@ -231,12 +231,13 @@ internal sealed partial class MethodLowerer
             var type = ToMirType(field.Type);
             var local = NewVariable(type, MirLocalKind.User, field.AssociatedSymbol?.Name ?? field.Name);
             fields.Add(field, local);
-            if (type.HasDefault && !(SubsetTypes.IsUnion(field.Type) && _symbols.IsMovedStruct(type)))
+            if (type.HasDefault && !(SubsetTypes.IsUnion(field.Type) && _symbols.IsMovedStruct(type)) && SmallTypes.KindOf(field.Type) != TupleKind.Text)
             {
                 Assign(new Place(local), new MirRvalue.Use(MirOperand.DefaultOf(type)));
             }
         }
 
+        LowerPositional(constructor, fields);
         foreach (var (field, value) in constructor.Initializers)
         {
             var local = new Place(fields[field]);
@@ -383,7 +384,8 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void LowerForEach(IForEachLoopOperation loop)
     {
-        var (collection, variables, members) = LoopSource.Of(loop, _arguments.Apply);
+        var source = LoopSource.Of(loop, _arguments.Apply);
+        var (collection, variables, members) = source;
         var type = TypeOf(collection);
         var span = SpanOf(collection);
         Place elements;
@@ -499,6 +501,13 @@ internal sealed partial class MethodLowerer
             }
         }
 
+        if (source.Parts is { } parts)
+        {
+            var place = members is null ? elements.Element(index.Root) : default;
+            var element = members is null ? Duplicate(place, TypeOf(place)!, collection) : Call(collection, members.ItemsAt[0], [Share(), new MirOperand.Copy(index)])!;
+            LowerLoopParts(parts, element, members is null ? TypeOf(place)! : _symbols.ToMirType(members.ItemsAt[0].ReturnType), collection);
+        }
+
         LowerLoopBody(loop.Body, exit, next);
 
         _current = next;
@@ -538,6 +547,14 @@ internal sealed partial class MethodLowerer
             case var _ when NullTest.Find(condition) is { } test:
                 var isNull = LowerNullTest(test.Owner);
                 Terminate(new MirTerminator.CondBranch(isNull, test.IsEqual ? whenTrue : whenFalse, test.IsEqual ? whenFalse : whenTrue));
+                break;
+
+            case IIsPatternOperation { Value: var optional, Pattern: var test } when SmallTypes.IsNullable(optional.Type):
+                LowerNullableTest(optional, test, whenTrue, whenFalse);
+                break;
+
+            case IIsTypeOperation { ValueOperand: var optional } when SmallTypes.IsNullable(optional.Type):
+                LowerNullableTest(optional, condition, whenTrue, whenFalse);
                 break;
 
             case IIsPatternOperation { Value: var tested, Pattern: var pattern }:
@@ -588,15 +605,18 @@ internal sealed partial class MethodLowerer
                 LowerIsNullOrEmpty(invocation, isWhiteSpace: test == PlatformMethod.IsNullOrWhiteSpace, whenTrue, whenFalse);
                 break;
 
-            // The variable has an object if the method returns true. That is checked like every other proof of the library.
-            case IInvocationOperation invocation when GivenElement(invocation) is { } variable:
+            // The variables have an object if the method returns true. That is checked like every other proof of the library.
+            case IInvocationOperation invocation when GivenElements(invocation) is { Count: > 0 } variables:
                 var isGiven = LowerValue(invocation);
                 var given = NewBlock();
                 Terminate(new MirTerminator.CondBranch(isGiven, given.Id, whenFalse));
                 _current = given;
-                if (Variable(_variables[variable]) is var place && TypeOf(place) is { IsNullable: true })
+                foreach (var variable in variables)
                 {
-                    _current.Statements.Add(new MirStatement.Check(place.NonNull(isAsserted: false, isTrusted: true), SpanOf(invocation)));
+                    if (Variable(_variables[variable]) is var place && TypeOf(place) is { IsNullable: true })
+                    {
+                        _current.Statements.Add(new MirStatement.Check(place.NonNull(isAsserted: false, isTrusted: true), SpanOf(invocation)));
+                    }
                 }
 
                 Terminate(new MirTerminator.Goto(whenTrue));
@@ -613,22 +633,30 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>
-    /// The variable that has an element of a collection if a call returns true, and null if not. Null if there is none, or
-    /// if null can be an element.
+    /// The variables that have an element of a collection if a call returns true, and null if not. Without those for elements that
+    /// can be null.
     /// </summary>
-    private ISymbol? GivenElement(IInvocationOperation invocation)
+    private List<ISymbol> GivenElements(IInvocationOperation invocation)
     {
         var method = _arguments.Apply(invocation.TargetMethod);
-        return !StandardLibrary.GivesElementIfTrue(method)
-            || method.ContainingType.TypeArguments[method.Parameters is [{ RefKind: RefKind.Out }, ..] ? 0 : ^1] is var element && (!(SubsetTypes.IsOwner(element) || SubsetTypes.IsCounted(element)) || SubsetTypes.CanBeNull(element))
-                ? null
-                : invocation.Arguments.Where(a => a.Parameter!.RefKind == RefKind.Out).MinBy(a => a.Parameter!.Ordinal)!.Value switch
-                {
-                    IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } => declared,
-                    ILocalReferenceOperation { Local: var local } when !_effects.IsLentLocal(local) => local,
-                    IParameterReferenceOperation { Parameter: var parameter } => parameter,
-                    _ => null,
-                };
+        if (!StandardLibrary.GivesElementIfTrue(method))
+        {
+            return [];
+        }
+
+        // Only a queue with priorities gives two, in the order of its type arguments. All others give the last one of theirs.
+        var elements = method.ContainingType.TypeArguments;
+        int first = method.Parameters[0].RefKind == RefKind.Out ? 0 : elements.Length - 1;
+        return [.. invocation.Arguments.Where(a => a.Parameter!.RefKind == RefKind.Out).OrderBy(a => a.Parameter!.Ordinal)
+            .Where((_, i) => (SubsetTypes.IsOwner(elements[first + i]) || SubsetTypes.IsCounted(elements[first + i])) && !SubsetTypes.CanBeNull(elements[first + i]))
+            .Select(ISymbol? (a) => a.Value switch
+            {
+                IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } => declared,
+                ILocalReferenceOperation { Local: var local } when !_effects.IsLentLocal(local) => local,
+                IParameterReferenceOperation { Parameter: var parameter } => parameter,
+                _ => null,
+            })
+            .OfType<ISymbol>()];
     }
 
     /// <summary>Evaluation order is unaffected: a constant has no effects.</summary>

@@ -302,6 +302,24 @@ internal sealed partial class MethodLowerer
 
     private MirType TypeOf(IOperation operation)
     {
+        if (TypeOfElement(operation) is { } element)
+        {
+            return element;
+        }
+
+        switch (operation)
+        {
+            // The official compiler does not always know what is in a tuple.
+            case ILocalReferenceOperation { Local: var local, Type: var declared } when SmallTypes.IsTuple(declared) && _variables.TryGetValue(local, out var variable) && TypeOf(Variable(variable)) is { } actual:
+                return actual;
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver, Type: var changed } when SmallTypes.IsTuple(changed) && TypeOf(_initialized) is { } actual:
+                return actual;
+            case IWithOperation { Operand: var original }:
+                return TypeOf(original);
+            case ITupleOperation tuple when TypeOfTuple(tuple) is { } inferred:
+                return _symbols.ToMirType(inferred);
+        }
+
         var type = InterfaceObjects.FindUpcast(operation) is { } upcast ? _symbols.ToMirType(InterfaceOf(upcast))
             : ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
         return type is { IsReleased: true, IsNullable: false } && CanBeNull(operation) ? MirType.Nullable(type) : type;
@@ -317,7 +335,7 @@ internal sealed partial class MethodLowerer
         IDefaultValueOperation => true, // Of a type parameter that stands for an object. Otherwise it is a constant.
         ILocalReferenceOperation { Local: var local } => (_variables.TryGetValue(local, out var variable) ? TypeOf(Variable(variable)) : FutureTypeOf(local, owner)) is { IsNullable: true },
         IParameterReferenceOperation { Parameter.Type: var type } => IsNullable(type),
-        IFieldReferenceOperation { Field.Type: var type } => IsNullable(type),
+        IFieldReferenceOperation { Field.Type: var type } => TypeOfElement(owner)?.IsNullable ?? IsNullable(type),
         IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsNullable(array.ElementType),
         IPropertyReferenceOperation { Property.Type: var type } => IsNullable(type),
         IInvocationOperation { TargetMethod: var method } => PlatformMethods.Find(method) is null or PlatformMethod.FindVariable && IsNullable(method.ReturnType),

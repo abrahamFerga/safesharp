@@ -1,0 +1,10 @@
+{
+  "id": "compare_looks_for_null_element",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 17,
+  "diagnosticConstruct": "'some[...]' can be null here, and the method that borrows it does not check that, also not with '!'; first let 'ref readonly var x = ref ...' refer to it, and compare 'x' with null before the call",
+  "expectedReason": "a comparison with null proves nothing about an element"
+}

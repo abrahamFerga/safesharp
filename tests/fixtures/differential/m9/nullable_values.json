@@ -1,0 +1,9 @@
+{
+  "id": "nullable_values",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 18,
+  "expectedOutput": "False True False 0 4\r\nTrue 3 3 True True False True False\r\nnull 4 9 -3 null 12 null\r\nFalse False False True False True\r\n6 True 6\r\n8 null 8 8\r\n0 0\r\nnull loud 1 8 8 1\r\nloud 9\r\nget set get get set get 4 6 True True\r\ntag True\r\ntag1\r\nnull false false true null null true false null true null true\r\nfalse\r\nTrue False True\r\nFalse True False\r\nTrue 7\r\n2 True True\r\n112 True 2 True\r\nTrue 6 False\r\nnone five teen far far other 7\r\n-1 3 True True 77\r\nnull 3\r\n012\r\n",
+  "expectedReason": "null, lifted operators and patterns as C# defines them"
+}

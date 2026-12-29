@@ -1,0 +1,10 @@
+{
+  "id": "worker_deconstructed",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 19,
+  "diagnosticConstruct": "because of its element of type 'SafeSharp.Worker'",
+  "expectedReason": "the method must wait for the thread"
+}

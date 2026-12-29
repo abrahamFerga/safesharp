@@ -1,0 +1,10 @@
+{
+  "id": "locked_in_tuple",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "because of its element of type 'SafeSharp.Locked<int>'",
+  "expectedReason": "a lock stays where it is"
+}

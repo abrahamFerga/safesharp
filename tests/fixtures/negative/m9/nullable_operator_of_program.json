@@ -1,0 +1,10 @@
+{
+  "id": "nullable_operator_of_program",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "binary operator 'Add' for nullable values in this form; test them for null, and use their values",
+  "expectedReason": "C# lifts the operator of the struct"
+}

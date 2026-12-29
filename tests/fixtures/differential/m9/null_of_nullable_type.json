@@ -1,0 +1,9 @@
+{
+  "id": "null_of_nullable_type",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True True True\r\nTrue\r\nTrue True\r\n5\r\nFalse False False\r\n",
+  "expectedReason": "null of a nullable type is converted and calculated with"
+}

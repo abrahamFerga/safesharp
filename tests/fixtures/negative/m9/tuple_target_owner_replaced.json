@@ -1,0 +1,10 @@
+{
+  "id": "tuple_target_owner_replaced",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "'a' cannot be assigned",
+  "expectedReason": "C# found the second target before it assigns the first"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "with_on_tuple_expression",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 True\r\n3 a1\r\n2 True\r\n2 4\r\n5 True\r\nTrue 7\r\n2 none\r\ns1 x\r\n2 True\r\n",
+  "expectedReason": "with on a tuple expression that contains null"
+}

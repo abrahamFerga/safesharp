@@ -1,0 +1,10 @@
+{
+  "id": "tuple_moved_in_loop",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "'pair' may not have a value here",
+  "expectedReason": "the second round would have nothing"
+}

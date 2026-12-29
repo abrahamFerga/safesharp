@@ -1,0 +1,9 @@
+{
+  "id": "deconstruct_replaces_array",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 23,
+  "expectedReason": "C# assigns to the array that Deconstruct replaces, which would be gone"
+}

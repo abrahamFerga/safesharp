@@ -1,0 +1,9 @@
+{
+  "id": "compare_tuples_and_records",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5\r\nFalse\r\n7\r\nTrue\r\n1\r\n231\r\n2\r\nFalse\r\nTrue\r\nTrue\r\nTrue\r\nFalse\r\nTrue\r\n1\r\nTrue\r\n2\r\ny\r\nx\r\n5\r\n1one\r\n5five\r\n2\r\n0\r\n1\r\n1\r\nTrue\r\n2\r\n",
+  "expectedReason": "tuples, records and types with their own Equals as keys, in sorted collections and in generic code"
+}

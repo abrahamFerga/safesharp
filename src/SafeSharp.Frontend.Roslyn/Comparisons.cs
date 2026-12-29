@@ -48,13 +48,14 @@ internal static class Comparisons
 
     /// <summary>
     /// Whether a type of the program or a type parameter has one of the interfaces for itself. Built-in values and strings do not count,
-    /// because SafeSharp compares them itself.
+    /// because SafeSharp compares them itself. Neither do tuples and nullable values, nor the <c>Equals</c> that C# generates for a record: all
+    /// of them compare each field, as SafeSharp does for every struct.
     /// </summary>
     public static bool HasOwn(ITypeSymbol? type, string name) => type switch
     {
         ITypeParameterSymbol parameter => parameter.ConstraintTypes.Any(c => c.Name == name && IsInterfaceOf(c, parameter)),
         INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named when !SubsetTypes.IsScalar(type) && !SubsetTypes.IsString(type) =>
-            named.AllInterfaces.Any(i => i.Name == name && IsInterfaceOf(i, named)),
+            !SmallTypes.IsTupleOrNullable(type) && !(name == Equality && named.IsRecord) && named.AllInterfaces.Any(i => i.Name == name && IsInterfaceOf(i, named)),
         _ => false,
     };
 
@@ -75,14 +76,14 @@ internal static class Comparisons
 
     /// <summary>Whether a method is the <c>override int GetHashCode()</c> of a class or struct of the program.</summary>
     public static bool IsHash(IMethodSymbol method) =>
-        method is { Name: nameof(GetHashCode), IsOverride: true, IsSealed: false, Parameters.IsEmpty: true, IsGenericMethod: false } && SubsetTypes.IsDeclaredHere(method);
+        method is { Name: nameof(GetHashCode), IsOverride: true, IsImplicitlyDeclared: false, Parameters.IsEmpty: true, IsGenericMethod: false } && SubsetTypes.IsDeclaredHere(method);
 
     /// <summary>
     /// Whether a method is <c>override bool Equals(object)</c>. Nothing calls it, because no value has the type <c>object</c>, so nothing
     /// looks at its code.
     /// </summary>
     public static bool IsUnusedEquals(IMethodSymbol method) =>
-        method is { Name: nameof(Equals), IsOverride: true, IsSealed: false, IsGenericMethod: false, Parameters: [{ RefKind: RefKind.None, Type.SpecialType: SpecialType.System_Object }] } && SubsetTypes.IsDeclaredHere(method);
+        method is { Name: nameof(Equals), IsOverride: true, IsImplicitlyDeclared: false, IsGenericMethod: false, Parameters: [{ RefKind: RefKind.None, Type.SpecialType: SpecialType.System_Object }] } && SubsetTypes.IsDeclaredHere(method);
 
     /// <summary>Whether a type can have one of these overrides.</summary>
     public static bool CanReplace(IMethodSymbol method) => (IsHash(method) || IsUnusedEquals(method)) && HasOwn(method.ContainingType, Equality);
@@ -155,7 +156,8 @@ internal static class Comparisons
         value is IPropertyReferenceOperation { Property: { Name: nameof(StringComparer.Ordinal), IsStatic: true, ContainingType: { Name: nameof(StringComparer), ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } } };
 
     private static bool IsComparer(IParameterSymbol parameter) =>
-        parameter.Type is INamedTypeSymbol { Name: "IComparer" or "IEqualityComparer", TypeArguments: [{ SpecialType: SpecialType.System_String }] } && StandardLibrary.FindClass(parameter.ContainingType) is not null;
+        parameter.Type is INamedTypeSymbol { Name: "IComparer" or "IEqualityComparer", TypeArguments: [{ SpecialType: SpecialType.System_String }] }
+            && (parameter.ContainingType.SpecialType == SpecialType.System_Array || StandardLibrary.FindClass(parameter.ContainingType) is not null);
 
     /// <summary>
     /// Whether SafeSharp knows how .NET compares two values: with their own <c>Equals</c>, or field by field. .NET calls
@@ -164,12 +166,30 @@ internal static class Comparisons
     public static bool CanBeCompared(ITypeSymbol? type) => HasOwn(type, Equality) || (SubsetTypes.ConsistsOf(type, t => SubsetTypes.IsScalar(t) || SubsetTypes.IsString(t), IsPlain) ?? true);
 
     /// <summary>As in Rust, floating-point numbers cannot be keys: zero has two representations, and NaN has many.</summary>
-    public static bool CanBeKey(ITypeSymbol? type) => !SubsetTypes.CanBeNull(type) && (HasOwn(type, Equality) ? OwnHash(type) is not null
+    public static bool CanBeKey(ITypeSymbol? type) => !SubsetTypes.CanBeNull(type) && !SmallTypes.IsNullable(type) && (HasOwn(type, Equality) ? OwnHash(type) is not null
         : SubsetTypes.ConsistsOf(type, SubsetTypes.IsPartOfKey, IsPlain) ?? true);
+
+    /// <summary>
+    /// Whether SafeSharp knows what the <c>GetHashCode()</c> of a value returns on .NET, except for the numbers that differ in each run. The one
+    /// of a struct without its own depends on how .NET stores its fields, and can leave some of them out.
+    /// </summary>
+    public static bool HasKnownCode(ITypeSymbol? type) => SubsetTypes.IsPartOfKey(type) || (SmallTypes.IsNullable(type) ? HasKnownCode(SmallTypes.Underlying(type))
+        : CanBeKey(type) && !SubsetTypes.IsOwner(type) && (HasOwn(type, Equality)
+            || (SmallTypes.IsTuple(type) ? ((INamedTypeSymbol)type!).TypeArguments.All(HasKnownCode) : type is INamedTypeSymbol { IsRecord: true } record && SubsetTypes.InstanceFields(record).Select(f => f.Type).ToArray() is { Length: > 0 } fields && fields.All(HasKnownCode))));
 
     private static bool IsPlain(ITypeSymbol type) => !ReplacesAny(type) && !HasOwn(type, Equality);
 
-    public static bool CanBeSorted(ITypeSymbol? type) => SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type) || HasOwn(type, Order);
+    /// <summary>Null comes first, and the elements of a tuple decide from left to right.</summary>
+    public static bool CanBeSorted(ITypeSymbol? type) => SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type) || HasOwn(type, Order)
+        || (SmallTypes.IsNullable(type) ? CanBeSorted(SmallTypes.Underlying(type)) : SmallTypes.KindOf(type) != TupleKind.None && ((INamedTypeSymbol)type!).TypeArguments.All(CanBeSorted));
+
+    /// <summary>Whether a method is <c>CompareTo</c> or <c>Equals</c> of a tuple with another one.</summary>
+    public static bool IsOfTuple(IMethodSymbol method) => method is { IsStatic: false, Name: "CompareTo" or "Equals", ContainingType: var type, Parameters: [{ Type: var compared }] }
+        && SmallTypes.IsTuple(type) && InstanceComparer.AreSame(type, compared);
+
+    /// <summary>Whether generic code can compare values of a type with the method of one of the two interfaces.</summary>
+    public static bool CanUse(ITypeSymbol constraint, ITypeSymbol type) =>
+        !IsInterface(constraint) || (constraint.Name == Order ? CanBeSorted(type) : CanBeCompared(type));
 
     /// <summary>What to do about a type that <see cref="CanBeKey"/> rejects.</summary>
     public static string WayOutForKey(ITypeSymbol type) => type is ITypeParameterSymbol ? "the keys must be integers, bools, chars, enums, strings, or a type of the program with 'IEquatable<T>' and 'GetHashCode()', and a type parameter can stand for others"

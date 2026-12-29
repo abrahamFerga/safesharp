@@ -80,12 +80,13 @@ internal sealed partial class MethodEffects
     /// </summary>
     /// <param name="isExclusive">Which variables with lent objects need exclusive access.</param>
     public bool IsChangedBy(IEnumerable<IOperation> uses, Func<ILocalSymbol, bool> isExclusive) => uses.Any(use =>
-        (use.Parent is { } user && Changed(user) == use) || IsMoved(use) || IsChangedThrough(use, isExclusive, returnsExclusive: false));
+        (use.Parent is { } user && Changed(user) == use) || Deconstruction.IsTarget(use) || IsMoved(use) || IsChangedThrough(use, isExclusive, returnsExclusive: false));
 
     /// <summary>
     /// Whether a variable with a lent object moves on to another one. A delegate would still see the first object, and in C# it sees the
     /// variable.
     /// </summary>
-    public bool MovesOn(ILocalSymbol local) => IsLentLocal(local) && _operations.OfType<ISimpleAssignmentOperation>()
-        .Any(a => a.Target is ILocalReferenceOperation { Local: var target } && SymbolEqualityComparer.Default.Equals(target, local));
+    public bool MovesOn(ILocalSymbol local) => IsLentLocal(local) && _operations.OfType<ILocalReferenceOperation>()
+        .Any(l => SymbolEqualityComparer.Default.Equals(l.Local, local) && !l.IsDeclaration
+            && (l.Parent is ISimpleAssignmentOperation assignment && assignment.Target == l || Deconstruction.IsTarget(l)));
 }

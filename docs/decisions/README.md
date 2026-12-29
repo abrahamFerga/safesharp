@@ -47,6 +47,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0044](ADR-0044-floating-point-text.md) | Floating-point numbers as text: shortest, with a number of digits, and `Parse` |
 | [ADR-0045](ADR-0045-program-and-surroundings.md) | Arguments, exit, environment variables, clocks and standard error |
 | [ADR-0046](ADR-0046-failures.md) | `checked`, `throw` of new exceptions, and the file and line of a failure |
+| [ADR-0048](ADR-0048-tuples-and-small-data-types.md) | Tuples, nullable values, record structs and `with` are structs of MIR |
 | [ADR-0049](ADR-0049-closures.md) | Delegates and lambdas that do not escape: captured variables are borrowed, one copy for each lambda |
 | [ADR-0051](ADR-0051-objects-behind-interfaces.md) | Objects behind an interface: a number in the object, direct calls |
 | [ADR-0052](ADR-0052-own-comparisons.md) | Order, equality and hash of own types; sorted collections and a priority queue |

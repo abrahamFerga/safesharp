@@ -22,6 +22,7 @@ Console.WriteLine(first.Settings.Value.Language);
 - `Shared<T>?` can be null, with the same proofs as for strings and objects (SS212).
 - **`==` and `!=` say whether two shares have the same object**, as for every class in C#. `ReferenceEquals` stays rejected. A `Shared<T>` cannot be a key, and `Contains`, `IndexOf` and `Remove` of a list do not take one: these compare content everywhere else in SafeSharp. Nor does it have an order, even if its content has one. Compare `Value`, or put the share into a struct or class of the program with `IEquatable<T>` or `IComparable<T>` ([ADR-0052](ADR-0052-own-comparisons.md)): that can be a key, an element of a sorted set, and a priority.
 - A `Shared<T>` cannot be a case of a union by itself. A struct or class with one can.
+- **In a tuple, a `Shared<T>` is like a `string`** ([ADR-0048](ADR-0048-tuples-and-small-data-types.md)): the tuple is copied with a new share, and with `Shared<T>?` it can be used everywhere. It cannot be compared or be a key, and neither can a record struct with a share, because C# would compare which object it is.
 
 A plain `var b = a;` for an object of a program stays a move.
 

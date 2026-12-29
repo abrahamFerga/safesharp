@@ -1,0 +1,10 @@
+{
+  "id": "tuple_text_of_null_value",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "'(string, int)?.GetValueOrDefault()', because it can give '(string, int)' without a value, and the string in it is null then; declare the string as 'string?' in the tuple",
+  "expectedReason": "the string would be null"
+}

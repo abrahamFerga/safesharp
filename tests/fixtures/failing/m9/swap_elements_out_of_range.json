@@ -1,0 +1,10 @@
+{
+  "id": "swap_elements_out_of_range",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "b\r\n",
+  "expectedReason": "the exchange checks both indexes"
+}

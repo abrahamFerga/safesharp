@@ -1,0 +1,10 @@
+{
+  "id": "locked_tuple_text",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "type 'IChange<(string, int)>', because a string in this tuple would start as null",
+  "expectedReason": "a type argument needs a value to start with"
+}

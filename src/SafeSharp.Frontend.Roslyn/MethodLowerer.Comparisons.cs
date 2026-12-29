@@ -9,9 +9,10 @@ namespace SafeSharp.Frontend.Roslyn;
 internal sealed partial class MethodLowerer
 {
     /// <summary>
-    /// <c>CompareTo</c> or <c>Equals</c> of a number, char, bool, enum or string that generic code calls through the interface.
+    /// <c>CompareTo</c> or <c>Equals</c> of a number, char, bool, enum or string that generic code calls through the interface, or
+    /// one of them of a tuple, or <c>Equals</c> of a record without its own.
     /// </summary>
-    /// <param name="type">The type of the value, never one of the program.</param>
+    /// <param name="type">The type of the value. It has no method of the program for this.</param>
     private MirOperand LowerValueMethod(IOperation operation, IMethodSymbol method, IOperation instance, ImmutableArray<IArgumentOperation> arguments, ITypeSymbol type)
     {
         int mark = _open.Count;
@@ -44,9 +45,9 @@ internal sealed partial class MethodLowerer
         }
 
         EndGuards(mark);
-        var result = method.Name == "CompareTo" ? CompareValues(operation, type, left, right)
+        var result = method.Name == "CompareTo" ? CompareOrder(operation, left, right, type)
             : valueType.IsText ? Compare(MirBinaryOperator.Equal, new Place(Shared(left)), new Place(Shared(right)))
-            : AreEqual(left, right, valueType);
+            : AreEqual(left, right, valueType, SpanOf(operation));
 
         EndTemporaries(mark);
         return result;
@@ -73,9 +74,11 @@ internal sealed partial class MethodLowerer
         })];
         var result = method switch
         {
-            PlatformMethod.IsNull => valueType.IsNullable ? Evaluate(MirType.Bool, new MirRvalue.IsNull(values[0])) : new MirOperand.ConstBool(false),
+            PlatformMethod.IsNull => IsMissing(values[0], valueType),
             PlatformMethod.IsNotANumber => valueType.IsFloating ? Compare(MirBinaryOperator.NotEqual, values[0], values[0]) : new MirOperand.ConstBool(false),
             PlatformMethod.HasOwnHash => new MirOperand.ConstBool(Comparisons.HasOwn(type, Comparisons.Equality)),
+            PlatformMethod.IsNullableValue => new MirOperand.ConstBool(IsNullable(valueType)),
+            PlatformMethod.CodeOf => LowerCode(invocation, values[0], type),
             PlatformMethod.Compare => CompareOrder(invocation, values[0], values[1], type),
             PlatformMethod.Hash => LowerHash(invocation, values[0], type),
             PlatformMethod.AreEqual when Comparisons.HasOwn(type, Comparisons.Equality) => AreOwnEqual(invocation, values[0], values[1], type),
@@ -86,15 +89,76 @@ internal sealed partial class MethodLowerer
         return result;
     }
 
-    /// <param name="left">Not null.</param>
+    /// <param name="left">Null only where <c>Introsort.Sink</c> does what .NET does: it calls the method of an object that is not there.</param>
     private MirOperand CompareOrder(IOperation operation, Place left, Place right, ITypeSymbol type)
     {
-        if (!Comparisons.HasOwn(type, Comparisons.Order))
+        if (Comparisons.HasOwn(type, Comparisons.Order))
         {
-            return CompareValues(operation, type, left, right);
+            return CallOwn(operation, Comparisons.DeclarationFor(type, Comparisons.Order), TypeOf(left) is { IsNullable: true } ? left.NonNull(isAsserted: true) : left, right, type); // Also with null, as .NET does when it sorts.
         }
 
-        return CallOwn(operation, Comparisons.DeclarationFor(type, Comparisons.Order), left, right, type);
+        var valueType = ToMirType(type);
+        if (valueType.IsNullable || IsNullable(valueType))
+        {
+            return CompareOptional(operation, left, right, valueType, type);
+        }
+
+        return SmallTypes.IsTuple(type) ? CompareTuples(operation, left, right, valueType) : CompareValues(operation, type, left, right);
+    }
+
+    /// <summary>The first elements that differ decide.</summary>
+    private MirOperand CompareTuples(IOperation operation, Place left, Place right, MirType type)
+    {
+        var result = NewTemporary(MirType.Int32);
+        var exit = NewBlock();
+        var elements = SmallTypeOf(type)!.TypeArguments;
+        for (int i = 0; i < elements.Length; i++)
+        {
+            var element = ElementType(type, i);
+            Assign(result, new MirRvalue.Use(CompareOrder(operation, ElementOf(left, i, element), ElementOf(right, i, element), elements[i])));
+            if (i < elements.Length - 1)
+            {
+                var next = NewBlock();
+                Terminate(new MirTerminator.CondBranch(Evaluate(MirType.Bool, new MirRvalue.Binary(MirBinaryOperator.Equal, new MirOperand.Copy(result), MirOperand.ConstInt32(0))), next.Id, exit.Id));
+                _current = next;
+            }
+        }
+
+        GoTo(exit);
+        _current = exit;
+        return new MirOperand.Copy(result);
+    }
+
+    /// <summary>Null comes before every value, as in <c>Comparer&lt;T&gt;.Default</c>.</summary>
+    private MirOperand CompareOptional(IOperation operation, Place left, Place right, MirType valueType, ITypeSymbol type)
+    {
+        var result = NewTemporary(MirType.Int32);
+        var isMissing = NewBlock();
+        var isThere = NewBlock();
+        var areBoth = NewBlock();
+        var exit = NewBlock();
+        Terminate(new MirTerminator.CondBranch(IsMissing(left, TypeOf(left)!, SpanOf(operation)), isMissing.Id, isThere.Id));
+        _current = isMissing;
+        Terminate(new MirTerminator.CondBranch(IsMissing(right, TypeOf(right)!, SpanOf(operation)), Decided(0), Decided(-1)));
+        _current = isThere;
+        Terminate(new MirTerminator.CondBranch(IsMissing(right, TypeOf(right)!, SpanOf(operation)), Decided(1), areBoth.Id));
+        _current = areBoth;
+        bool isStored = IsNullable(valueType);
+        var value = isStored ? SmallTypes.Underlying(type)! : type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+        Assign(result, new MirRvalue.Use(CompareOrder(operation, Present(left), Present(right), value)));
+        GoTo(exit);
+        _current = exit;
+        return new MirOperand.Copy(result);
+
+        BlockId Decided(int order)
+        {
+            var block = NewBlock();
+            block.Statements.Add(new MirStatement.Assign(result, new MirRvalue.Use(MirOperand.ConstInt32(order))));
+            block.Terminator = new MirTerminator.Goto(exit.Id);
+            return block.Id;
+        }
+
+        Place Present(Place place) => isStored ? StoredValue(place) : TypeOf(place) is { IsNullable: true } ? place.NonNull(isTrusted: true) : place;
     }
 
     /// <summary>As EqualityComparer&lt;T&gt;.Default of .NET, which does not call <c>Equals</c> if one of the objects is null.</summary>
@@ -137,9 +201,63 @@ internal sealed partial class MethodLowerer
             return Hash(operation, start, value, valueType);
         }
 
+        return Mix(start, ConvertTo(ConvertTo(CallOwnHash(operation, value, type), MirType.Int32, MirType.UInt32), MirType.UInt32, MirType.UInt64));
+    }
+
+    private MirOperand CallOwnHash(IOperation operation, Place value, ITypeSymbol type)
+    {
         var own = Comparisons.OwnHash(type) ?? throw Unexpected($"a key of type '{type}' without a hash");
-        var hash = CallOwn(operation, ProgramSymbols.MemberOf((INamedTypeSymbol)type, own), value, argument: null, type);
-        return Mix(start, ConvertTo(ConvertTo(hash, MirType.Int32, MirType.UInt32), MirType.UInt32, MirType.UInt64));
+        return CallOwn(operation, ProgramSymbols.MemberOf((INamedTypeSymbol)type, own), value, argument: null, type);
+    }
+
+    /// <summary>What <c>value.GetHashCode()</c> returns on .NET, or zero for null.</summary>
+    /// <param name="type">One for which <see cref="Comparisons.HasKnownCode"/> is true.</param>
+    private MirOperand LowerCode(IOperation operation, Place value, ITypeSymbol type)
+    {
+        if (Comparisons.HasOwn(type, Comparisons.Equality))
+        {
+            return CallOwnHash(operation, value, type);
+        }
+
+        if (SubsetTypes.IsString(type))
+        {
+            return ConvertTo(Call(operation, StandardLibrary.TextHash, [ShareText(value)])!, MirType.UInt64, MirType.Int32);
+        }
+
+        if (SmallTypes.IsNullable(type))
+        {
+            var result = NewTemporary(MirType.Int32);
+            var isThere = NewBlock();
+            var exit = NewBlock();
+            Assign(result, new MirRvalue.Use(MirOperand.ConstInt32(0)));
+            Terminate(new MirTerminator.CondBranch(new MirOperand.Copy(HasValue(value)), isThere.Id, exit.Id));
+            _current = isThere;
+            Assign(result, new MirRvalue.Use(LowerCode(operation, StoredValue(value), SmallTypes.Underlying(type)!)));
+            GoTo(exit);
+            _current = exit;
+            return new MirOperand.Copy(result);
+        }
+
+        if (SmallTypes.IsTuple(type))
+        {
+            var valueType = TypeOf(value)!;
+            var hash = ((INamedTypeSymbol)type).TypeArguments.Select((e, i) => LowerCode(operation, ElementOf(value, i, ElementType(valueType, i)), e)).ToArray()
+                .Aggregate(MirOperand.DefaultOf(MirType.UInt64), (h, c) => Call(operation, StandardLibrary.CodeMixer("Add"), [h, c])!);
+            return Call(operation, StandardLibrary.CodeMixer("End"), [hash])!;
+        }
+
+        if (type is INamedTypeSymbol { IsRecord: true } record)
+        {
+            // What the official compiler generates.
+            var code = SubsetTypes.InstanceFields(record).Select((f, i) => ConvertTo(LowerCode(operation, value.Field(new FieldId(i)), f.Type), MirType.Int32, MirType.UInt32)).ToArray()
+                .Aggregate((sum, c) => Compute(MirBinaryOperator.Add, Compute(MirBinaryOperator.Multiply, sum, new MirOperand.ConstInteger(MirType.UInt32, 2_773_833_001)), c));
+            return ConvertTo(code, MirType.UInt32, MirType.Int32);
+        }
+
+        var number = type is INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying } ? underlying : type;
+        return Call(operation, StandardLibrary.FindCode(number), [new MirOperand.Copy(value)])!;
+
+        MirOperand Compute(MirBinaryOperator @operator, MirOperand a, MirOperand b) => Evaluate(MirType.UInt32, new MirRvalue.Binary(@operator, a, b));
     }
 
     /// <summary>
@@ -172,6 +290,6 @@ internal sealed partial class MethodLowerer
         var method = StandardLibrary.FindOrder(type is INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying } ? underlying : type);
         return Call(operation, method, [ValueOf(left), ValueOf(right)])!;
 
-        MirOperand ValueOf(Place value) => TypeOf(value) is { IsText: true } ? ShareText(value) : new MirOperand.Copy(value);
+        MirOperand ValueOf(Place value) => TypeOf(value) is { IsText: true } ? ShareText(value, SpanOf(operation)) : Duplicate(value, TypeOf(value)!, operation);
     }
 }

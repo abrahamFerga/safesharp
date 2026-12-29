@@ -1,0 +1,10 @@
+{
+  "id": "dispose_compared_with_new",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 17,
+  "diagnosticConstruct": "a value of type 'Ticket?' that is not a variable as the argument for 'other', because nothing would close it; declare a variable for it with 'using var'",
+  "expectedReason": "nothing would dispose the object"
+}

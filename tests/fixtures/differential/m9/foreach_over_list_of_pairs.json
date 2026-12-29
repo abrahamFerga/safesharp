@@ -1,0 +1,9 @@
+{
+  "id": "foreach_over_list_of_pairs",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "12\r\n34\r\n512\r\n",
+  "expectedReason": "pairs of a list are deconstructed in a loop"
+}

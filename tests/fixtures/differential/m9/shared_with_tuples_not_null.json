@@ -1,0 +1,9 @@
+{
+  "id": "shared_with_tuples_not_null",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3.0:0 3.1:-1 3.2:2 False\r\nTrue\r\nTrue\r\n2000 1001\r\n1 True 2 1\r\n2twotwo3 1oneone3 \r\nchanged two 1\r\n2 one\r\nTrue False\r\nTrue True True 2\r\n2 one 1\r\n",
+  "expectedReason": "nullable workers, jobs that are record structs, lambdas and collections of tuples with shares that cannot be null"
+}

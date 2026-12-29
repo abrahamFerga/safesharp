@@ -1,0 +1,10 @@
+{
+  "id": "compare_own_interface_too",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "method 'CompareTo' for both 'IComparable<Card>' and 'ICard.CompareTo(Card?)', because the first one borrows its argument and the second one takes it; give the method of 'ICard' another name",
+  "expectedReason": "one method cannot take its argument in two ways"
+}
