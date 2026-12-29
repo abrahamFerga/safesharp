@@ -332,6 +332,70 @@ public class StackTests
         }
         """;
 
+    private const string DeepRecursiveStructs = """
+        using System;
+        using System.Collections.Generic;
+        using SafeSharp;
+        struct A { public Shared<A>? X; public int N; }
+        struct B { public Shared<List<B>>? X; public int N; }
+        struct C { public Shared<C[]>? X; public int N; }
+        struct D { public Shared<Dictionary<string, D>>? X; public int N; }
+        struct E { public Shared<Locked<E>>? X; public int N; }
+        struct F { public Shared<Channel<F>>? X; public int N; }
+        struct G { public Shared<Shared<G>>? X; public int N; }
+        struct H { public I In; public int N; }
+        struct I { public Shared<H>? X; }
+        struct J { public (Shared<J>? X, int N) T; }
+        // Both threads go down the same chain and let go of it. Whichever is last at an object frees it, and all that only this object keeps.
+        sealed class Job : IJob
+        {
+            private A _chain;
+            private readonly Shared<Channel<int>> _done;
+            public Job(A chain, Shared<Channel<int>> done) { _chain = chain; _done = done; }
+            public void Run()
+            {
+                int n = 0;
+                while (_chain.X != null) { _chain = _chain.X.Value; n++; if (n == END / 2) { _chain = default; } }
+                _done.Value.Send(n);
+            }
+        }
+        static class Program
+        {
+            static int Main()
+            {
+                var a = new A(); for (int i = 0; i < END; i++) { a = new A { X = new Shared<A>(a), N = i }; }
+                Console.WriteLine(a.N); a = default;
+                var b = new B(); for (int i = 0; i < END; i++) { b = new B { X = new Shared<List<B>>(new List<B> { default, b }), N = i }; }
+                Console.WriteLine(b.N); b = default;
+                var c = new C(); for (int i = 0; i < END; i++) { c = new C { X = new Shared<C[]>(new C[] { c, c }), N = i }; }
+                Console.WriteLine(c.N); c = default;
+                var d = new D(); for (int i = 0; i < END; i++) { d = new D { X = new Shared<Dictionary<string, D>>(new Dictionary<string, D> { { "k", d } }), N = i }; }
+                Console.WriteLine(d.N); d = default;
+                var e = new E(); for (int i = 0; i < END; i++) { e = new E { X = new Shared<Locked<E>>(new Locked<E>(e)), N = i }; }
+                Console.WriteLine(e.N); e = default;
+                var f = new F(); for (int i = 0; i < END; i++) { var q = new Channel<F>(1); q.Send(f); f = new F { X = new Shared<Channel<F>>(q), N = i }; }
+                Console.WriteLine(f.N); f = default;
+                var g = new G(); for (int i = 0; i < END; i++) { g = new G { X = new Shared<Shared<G>>(new Shared<G>(g)), N = i }; }
+                Console.WriteLine(g.N); g = default;
+                var h = new H(); for (int i = 0; i < END; i++) { h = new H { In = new I { X = new Shared<H>(h) }, N = i }; }
+                Console.WriteLine(h.N); h = default;
+                var j = new J(); for (int i = 0; i < END; i++) { j = new J { T = (new Shared<J>(j), i) }; }
+                Console.WriteLine(j.T.N); j = default;
+                var done = new Shared<Channel<int>>(new Channel<int>(2));
+                for (int i = 0; i < END; i++) { a = new A { X = new Shared<A>(a), N = i }; }
+                using (var first = Threads.Start(new Job(a, done)))
+                using (var second = Threads.Start(new Job(a, done)))
+                {
+                    a = default;
+                    done.Value.Receive(out int one);
+                    done.Value.Receive(out int two);
+                    Console.WriteLine(one + two);
+                }
+                return 7;
+            }
+        }
+        """;
+
     /// <summary>Freeing needs no stack, whatever the shape is. There is room for about a hundred bytes per object here.</summary>
     [Theory]
     [MemberData(nameof(Levels))]
@@ -388,8 +452,24 @@ public class StackTests
         Assert.Equal((7, "1\r\n2\r\n0\r\n3\r\nTrue\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n10\r\n11\r\n12\r\n13\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
+    /// <summary>The structs have a share of something that has the same struct. At the end, two threads free one chain.</summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Frees_structs_with_shares_of_themselves_of_any_depth(int level)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", DeepRecursiveStructs.Replace("END", "1000000", StringComparison.Ordinal));
+        string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
+
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
+
+        string output = string.Concat(Enumerable.Repeat($"999999{HostTarget.LineEnd}", 9)) + $"1000000{HostTarget.LineEnd}";
+        Assert.Equal((7, output, "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+    }
+
     [Theory]
     [InlineData(Deep)]
+    [InlineData(DeepRecursiveStructs)]
     [InlineData(DeepCollections)]
     [InlineData(DeepStructs)]
     [InlineData(DeepInterfaces)]

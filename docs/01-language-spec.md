@@ -206,7 +206,7 @@ Freeing a structure of any size and shape needs no stack.
 - `new Shared<T>(value)` moves an object, collection or value into an object with any number of owners. Every copy of the `Shared<T>` is another owner. A native program frees the content with the last one.
 - `Value` lends the content for reading: it cannot be changed (SS209), moved out or stored (SS203, SS210). Share a `Locked<T>` to change the content.
 - `==` and `!=` compare which object it is. It cannot be a key or be searched in a list (SS100). `ReferenceEquals` and `WeakReference<T>` are rejected (SS206).
-- `Shared<T>?` can be null. A field of a struct, an element of an array and an `out` parameter need the `?`.
+- `Shared<T>?` can be null. A field of a struct, an element of an array and an `out` parameter need the `?`. A struct can have a share of something that has the same struct, as in `struct Node { public Shared<Node>? Next; }`.
 - `T` can be an interface of the program; through `Value`, only its methods with `[Pure]` can be called (SS209). `T` cannot be a resource, and a `Shared<T>` cannot be a case type of a union.
 - A native program never frees a circle of shared objects. .NET does.
 

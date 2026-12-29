@@ -23,6 +23,7 @@ Console.WriteLine(first.Settings.Value.Language);
 - **`==` and `!=` say whether two shares have the same object**, as for every class in C#. `ReferenceEquals` stays rejected. A `Shared<T>` cannot be a key, and `Contains`, `IndexOf` and `Remove` of a list do not take one: these compare content everywhere else in SafeSharp. Nor does it have an order, even if its content has one. Compare `Value`, or put the share into a struct or class of the program with `IEquatable<T>` or `IComparable<T>` ([ADR-0052](ADR-0052-own-comparisons.md)): that can be a key, an element of a sorted set, and a priority.
 - A `Shared<T>` cannot be a case of a union by itself. A struct or class with one can.
 - **In a tuple, a `Shared<T>` is like a `string`** ([ADR-0048](ADR-0048-tuples-and-small-data-types.md)): the tuple is copied with a new share, and with `Shared<T>?` it can be used everywhere. It cannot be compared or be a key, and neither can a record struct with a share, because C# would compare which object it is.
+- **A struct can have a share of something with the same struct**: `struct Node { public Shared<Node>? Next; }`, also through a list, an array, a lock, a channel or another struct, as `Option<Rc<Node>>` in Rust. A share has the size of an address, so the struct does not contain itself.
 
 A plain `var b = a;` for an object of a program stays a move.
 
@@ -38,7 +39,7 @@ The ownership and borrow analyses need no change: a share is a value that must b
 - The object is one allocation: the content, a link if its class can contain itself (ADR-0014), and the number of shares as an `i64`. A `Shared<T>` is its address.
 - **The count is atomic only in programs with threads**, as for strings (ADR-0038). There is no second type as `Rc` and `Arc`: a program does not have to know, and nothing has to check which one crosses to a thread.
 - The count cannot overflow: each share takes at least 8 bytes of memory.
-- **Long chains are freed without recursion.** The function that frees a group of recursive classes keeps a list of what is still to be freed (ADR-0014). A share adds its object to that list only if it was the last. This also holds when the share is in a struct and the struct is an element of an array or a collection, as the edges of a graph are: `List<Edge>` with `struct Edge { public Shared<Node>? To; public int Weight; }`. Rust's `Rc` overflows its stack for such chains unless the program writes its own `Drop`.
+- **Long chains are freed without recursion.** The function that frees a group of recursive classes keeps a list of what is still to be freed (ADR-0014). A share adds its object to that list only if it was the last. This also holds when the share is in a struct and the struct is an element of an array or a collection, as the edges of a graph are: `List<Edge>` with `struct Edge { public Shared<Node>? To; public int Weight; }`, and when a chain has only structs and shares. Rust's `Rc` overflows its stack for such chains unless the program writes its own `Drop`.
 - The runtime has two new functions, `share_object` and `release_object`, the same on both systems. Freeing is emitted code, as for all classes.
 
 ### 4. Circles are never freed

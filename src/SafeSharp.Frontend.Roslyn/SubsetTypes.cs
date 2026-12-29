@@ -29,6 +29,13 @@ internal static class SubsetTypes
     public static bool IsSharedObject(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class, Name: "Shared" }
         && (StandardLibrary.FindClass(type) ?? type) is INamedTypeSymbol found && StandardLibrary.IsShared(found) && found.TypeArguments.All(a => IsTypeArgument(a) || SmallTypes.KindOf(a) == TupleKind.Text);
 
+    /// <summary>
+    /// Whether a type is a <c>Shared&lt;T&gt;</c>, whatever its content is. A struct can have a share of something that has the same struct, so
+    /// looking at the content while looking at the struct would never end. The place that names the type checks the content.
+    /// </summary>
+    private static bool HasFormOfShared(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class, Name: "Shared" }
+        && StandardLibrary.IsShared((StandardLibrary.FindClass(type) ?? type));
+
     /// <summary>Whether each copy of a value in C# is another share of the same thing: a string or a shared object.</summary>
     public static bool IsCounted(ITypeSymbol? type) => IsString(type) || IsSharedObject(type);
 
@@ -122,7 +129,7 @@ internal static class SubsetTypes
                     {
                         pending.Push(inner);
                     }
-                    else if (part is ITypeParameterSymbol ? isOfLibrary && !IsValueParameter(part) : !IsScalar(part) && !IsCounted(part))
+                    else if (part is ITypeParameterSymbol ? isOfLibrary && !IsValueParameter(part) : !IsScalar(part) && !IsString(part) && !HasFormOfShared(part))
                     {
                         return true;
                     }
