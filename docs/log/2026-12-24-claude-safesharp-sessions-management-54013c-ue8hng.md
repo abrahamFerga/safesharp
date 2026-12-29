@@ -474,6 +474,16 @@ Tests on the merged state on Linux: 2,902 unit tests passed. Of 2,248 integratio
 Tests on the merged state on Linux: 2,950 unit tests passed; 2,701 integration tests passed and 1 was skipped. Random programs: 1,824 of 2,000 the same as .NET, 176 rejected, and not every rejection was examined. 1,000 different lambdas for one sort need 28 to 70 seconds to compile, because each needs its own copy.
 54 of the 110 probes are accepted.
 
+**CI of 764f550 (lambdas)** passed on both hosts.
+
+**A bug in the closing of resources** (e711b66), found by the author of L12 and, independently, by a reviewer. For a type with `?`, the emitter and its port asked the first class of the program whether it has its own `Dispose`. So with an own disposable class first, a `Connection?` or `FileReader?` stayed open; with another class first, a number in the first field of an own disposable object was closed as if it were a file, which could be the output of the program. It was on this branch since b879534 (ADR-0058) and is not in v0.1.0. Two fixtures.
+
+**L6 (ADR-0048)** is merged, together with the corrections of L10 and L16: tuples, deconstruction, nullable values, `record struct`, `with`, and the order of tuples. The five blockers of the first review are corrected. Joining it with L7 needed two more corrections: two methods `List.Swap`, which a build cannot show because the library is compiled only for a program; and deconstruction in a lambda, which was not seen as a change of the captured variables.
+Tests on the merged state on Linux: 3,085 integration tests passed and 53 were skipped; then, with e711b66, 3,050 unit tests and 201 integration tests passed. The fixture `dispose_nullable_with_number` was added after that and tried by hand at both levels.
+The second review found no wrong result in tuples or lambdas in about 640 random and 300 written programs, except for the bug above. Open, with the author: the order of equal elements when a list of nullable values is sorted; `HashCode.Combine` of a value is not that of its own hash code; six kinds of valid programs that are rejected or get a wrong reason.
+61 of the 110 probes are accepted.
+L11 (iterators), L13 (unions in structs and collections) and stage 2 of L7 (delegates that own) have started.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
