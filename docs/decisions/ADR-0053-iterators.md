@@ -33,14 +33,24 @@ So changing a list while a loop goes through an iterator over it is SS201 or SS2
 ### 4. Representation: the iterator becomes a part of the loop, and no new MIR
 The code of the iterator is lowered into the method with the `foreach`. `yield return x` becomes: give `x` to the variable of the loop, run its body, go on behind the `yield`. This gives the order of effects that C# requires: nothing of the iterator runs before the first round, and the two take turns. `break` and `return` out of the loop leave the scopes of the body and then those of the iterator, innermost first. That closes its `using` variables exactly where C# runs the `finally` of an iterator. The end of the iterator and `yield break` go to the end of the loop.
 
-**Nothing new is trusted, and nothing is allocated.** For the analyses, the variables of the iterator are variables of the loop. So everything that works across a statement works across a `yield`: a lent object, an open file, a walk along a list, a test for null. The MIR verifier, the emitter, the MIR file ([ADR-0041](ADR-0041-middle-end.md)) and its port are unchanged.
+**Nothing new is trusted, and nothing is allocated.** For the analyses, the variables of the iterator are variables of the loop. So everything that works across a statement works across a `yield`: a lent object, an open file, a walk along a list with `n = n.Next`, a test for null. The MIR verifier, the emitter, the MIR file ([ADR-0041](ADR-0041-middle-end.md)) and its port are unchanged.
 
-The body of the loop is lowered once for each `yield return`. A method with more than 1,000 such copies is SS103. An iterator is also checked on its own, with a loop that is not known, so its errors do not depend on who uses it.
+The compiler joins nothing, so what a loop may do depends on the code of the iterator: a loop over an iterator that yields once can move an object of its surroundings, and one over an iterator that yields twice cannot. A change of an iterator can thus make a loop an error, as a change of any body can ([contracts.md](../contracts.md)).
+
+The body of the loop is lowered once for each `yield return`. If an iterator has none, nothing reaches the body, so the compiler looks for unsupported code in it, but not for ownership errors. A method with more than 1,000 such copies is SS103. An iterator is also checked on its own, with a loop that is not known, so its errors do not depend on who uses it.
 
 ### 5. What does not work
 - **Recursion through `yield`**, as in `foreach (int x in Left.Walk()) yield return x;`: the loop would contain itself. SS100; use a `Stack<T>`, or a method that fills a list. Rust rejects this for `impl Iterator` as well and asks for a `Box`. A recursive *method* that uses an iterator works.
 - Iterators that take turns with each other (`Zip`), because each needs a place of its own to continue at.
 - An iterator behind an interface of the program.
+
+### 6. LINQ stays out
+`Where`, `Select` and `Take` over any `IEnumerable<T>` are three lines each with `yield`, and a program can write them, also for objects with a delegate that has an `in` parameter. The methods of `System.Linq` are something else:
+- Programs call them as extension methods, which are not in the subset.
+- `Func<T, bool>` takes its argument, so none of them would work for objects.
+- .NET takes short cuts that a program can see. Measured on .NET 11 with a function `F` that prints, over a `List<int>` with three numbers: `list.Select(F).Any()` never calls `F`; `list.Select(F).Skip(2)` calls it only for the third number, and `Take(3).Skip(1).First()` only for the second. A loop with `yield` calls it for each. These short cuts depend on the kinds of all sequences in the chain and on the version of .NET.
+
+So it is a package of its own, not a few loops.
 
 ## Alternatives
 - **An object with the state, as in .NET.** Every local variable that lives across a `yield` becomes a field. References cannot be fields here, so an iterator could not keep a lent object or the position in a list; `using` would need a second way to close; and the ownership analysis would have to follow what is in the object in which state. It allows recursion and taking turns. It stays possible for iterators that own everything, without a change of what is accepted now.
