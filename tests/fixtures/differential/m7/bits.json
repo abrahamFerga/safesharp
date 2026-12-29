@@ -1,0 +1,9 @@
+{
+  "id": "bits",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 32 32 0 False 0 0 0 32 False\r\n0 64 64 0 False 0 0 0 64 False\r\n1 31 0 0 True 32 32 1 0 True\r\n1 31 32 32 True 274877906944 2147483648 4294967296 32 True\r\n1 30 1 1 True 64 64 2 1 True\r\n1 30 33 33 True 549755813888 4294967296 8589934592 33 True\r\n2 30 0 1 False 96 96 4 0 False\r\n2 30 32 33 False 824633720832 6442450944 17179869184 32 False\r\n2 26 3 5 False 1280 1280 64 3 False\r\n4 26 0 37 False 10995116278080 9223372122754121730 274877906944 0 False\r\n1 0 31 31 True 16 16 2147483648 31 False\r\n2 0 28 63 False 17179869216 4611686018561605632 0 28 False\r\n16 0 4 31 False 505290270 505290270 0 4 False\r\n32 0 1 63 False 4340410143914559420 8680820738800684815 0 1 False\r\n32 0 0 31 False 4294967295 4294967295 0 0 False\r\n61 0 0 63 False 18446743833191383039 18446744071830503423 0 0 False\r\n",
+  "expectedReason": "BitOperations with zero and the limits"
+}

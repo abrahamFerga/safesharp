@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
-  "diagnosticConstruct": "type 'Dictionary<Point, int>'; the keys must be integers, bools, chars, enums, strings or structs of these",
+  "diagnosticConstruct": "type 'Dictionary<Point, int>'; a key must be an integer, bool, char, enum, string, a struct of these, or have 'IEquatable<Point>' and 'GetHashCode()'",
   "diagnosticLine": 18,
   "expectedReason": "the hash of the struct would need the hash of a double"
 }

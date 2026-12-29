@@ -1,0 +1,179 @@
+class Formulas.Program
+
+  static int Main()
+    can replace or take out any object
+
+  static string TextOf(in Formulas.IFormula formula)
+    borrows 'formula' shared
+    can replace or take out any object
+
+  static int Count(in Formulas.IFormula formula)
+    borrows 'formula' shared
+
+interface Formulas.IFormula
+
+  long Evaluate(long x)
+    does not change its object
+    can replace or take out any object
+
+  Formulas.IFormula Derive()
+    does not change its object
+    can replace or take out any object
+    gives its result away
+
+  Formulas.IFormula Copy()
+    does not change its object
+    can replace or take out any object
+    gives its result away
+
+  void Write(ref System.Text.StringBuilder text)
+    does not change its object
+    borrows 'text' exclusively
+    can replace or take out any object
+
+class Formulas.Number
+
+  Number(long value)
+
+  long Evaluate(long x)
+    does not change its object
+
+  Formulas.IFormula Derive()
+    does not change its object
+    gives its result away
+
+  Formulas.IFormula Copy()
+    does not change its object
+    gives its result away
+
+  void Write(ref System.Text.StringBuilder text)
+    does not change its object
+    borrows 'text' exclusively
+    can replace or take out: char[]
+
+class Formulas.Variable
+
+  long Evaluate(long x)
+    does not change its object
+
+  Formulas.IFormula Derive()
+    does not change its object
+    gives its result away
+
+  Formulas.IFormula Copy()
+    does not change its object
+    gives its result away
+
+  void Write(ref System.Text.StringBuilder text)
+    does not change its object
+    borrows 'text' exclusively
+    can replace or take out: char[]
+
+class Formulas.Sum
+
+  long Evaluate(long x)
+    does not change its object
+    can replace or take out any object
+
+  Formulas.IFormula Derive()
+    does not change its object
+    can replace or take out any object
+    gives its result away
+
+  Formulas.IFormula Copy()
+    does not change its object
+    can replace or take out any object
+    gives its result away
+
+  void Write(ref System.Text.StringBuilder text)
+    does not change its object
+    borrows 'text' exclusively
+    can replace or take out any object
+
+  Sum()
+    is not in the source: gives the fields their values
+
+class Formulas.Product
+
+  Product(Formulas.IFormula left, Formulas.IFormula right)
+    takes 'left'
+    takes 'right'
+
+  long Evaluate(long x)
+    does not change its object
+    can replace or take out any object
+
+  Formulas.IFormula Derive()
+    does not change its object
+    can replace or take out any object
+    gives its result away
+
+  Formulas.IFormula Copy()
+    does not change its object
+    can replace or take out any object
+    gives its result away
+
+  void Write(ref System.Text.StringBuilder text)
+    does not change its object
+    borrows 'text' exclusively
+    can replace or take out any object
+
+class Formulas.Simplifier
+
+  static Formulas.IFormula Simplify(Formulas.IFormula formula)
+    takes 'formula'
+    can replace or take out any object
+    gives its result away
+
+  static Formulas.IFormula SimplifySum(in Formulas.Sum sum)
+    borrows 'sum' shared
+    can replace or take out any object
+    gives its result away
+
+  static void Add(Formulas.IFormula term, ref Formulas.Sum sum, ref long known)
+    takes 'term'
+    borrows 'sum' exclusively
+    can replace or take out any object
+
+  static Formulas.IFormula SimplifyProduct(in Formulas.Product product)
+    borrows 'product' shared
+    can replace or take out any object
+    gives its result away
+
+  static bool IsNumber(in Formulas.IFormula formula, long value)
+    borrows 'formula' shared
+
+class Formulas.Parser
+
+  Parser(string text)
+
+  int Position { get; set; }
+    is a field
+
+  Formulas.IFormula? ParseAll()
+    changes its object
+    can replace or take out: Formulas.IFormula, Formulas.IFormula?[]
+    gives its result away
+
+  Formulas.IFormula? ParseSum()
+    changes its object
+    can replace or take out: Formulas.IFormula, Formulas.IFormula?[]
+    gives its result away
+
+  Formulas.IFormula? ParseProduct()
+    changes its object
+    can replace or take out: Formulas.IFormula, Formulas.IFormula?[]
+    gives its result away
+
+  Formulas.IFormula? ParseValue()
+    changes its object
+    can replace or take out: Formulas.IFormula, Formulas.IFormula?[]
+    gives its result away
+
+  static bool IsDigit(char c)
+
+  bool Accept(char expected)
+    changes its object
+
+  void SkipSpaces()
+    changes its object

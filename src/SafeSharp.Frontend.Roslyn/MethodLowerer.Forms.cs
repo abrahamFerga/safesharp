@@ -119,7 +119,7 @@ internal sealed partial class MethodLowerer
         if (type.Kind == MirTypeKind.Array)
         {
             return type.Element == MirType.String ? LowerTextArray(type, collection.Elements, collection)
-                : LowerArray(type, MirOperand.ConstInt32(collection.Elements.Length), collection.Elements);
+                : LowerArray(type, MirOperand.ConstInt32(collection.Elements.Length), collection.Elements, collection);
         }
 
         if (StandardLibrary.CreatorsOf((INamedTypeSymbol)_arguments.Apply(collection.Type!)) is not [var constructor, var add])

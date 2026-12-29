@@ -1,0 +1,10 @@
+{
+  "id": "pattern_when_takes_behind_interface",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "'when' for a pattern whose variable 'square' takes the object, because the condition can still be false; test it inside the section or arm",
+  "expectedReason": "the condition is evaluated before it is known whether the variable takes the object"
+}

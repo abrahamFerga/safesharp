@@ -5,8 +5,8 @@ using SafeSharp.IR;
 namespace SafeSharp.Frontend.Roslyn;
 
 /// <summary>
-/// The variables of patterns that get an object, or a struct with one, out of a union, see ADR-0030, section 8. Each lends what is in
-/// the union or takes the whole union apart. In C# it is a copy, so it can only lend where no use could tell the difference.
+/// The variables of patterns that get an object, or a struct with one, out of a union, see ADR-0030, section 8, or the object behind an
+/// interface, see ADR-0051. Each lends what is in the union or takes the whole union apart. In C# it is a copy, so it can only lend where no use could tell the difference.
 /// </summary>
 internal sealed partial class MethodEffects
 {
@@ -65,7 +65,7 @@ internal sealed partial class MethodEffects
     {
         _spans ??= _operations.ToLookup(spanOf);
         IOperation[] at = [.. _spans[movedAt]];
-        if (at.FirstOrDefault(o => o is not IConversionOperation && SubsetTypes.IsUnion(o.Type)) is { } moved)
+        if (at.FirstOrDefault(o => o is not IConversionOperation && (SubsetTypes.IsUnion(o.Type) || SubsetTypes.IsInterfaceOfObject(o.Type))) is { } moved)
         {
             message += moved.Parent is IInvocationOperation call && IsTaken(call, moved) ? StandardLibrary.ReasonToTake(call.TargetMethod) : ReasonToTake(moved, spanOf);
         }

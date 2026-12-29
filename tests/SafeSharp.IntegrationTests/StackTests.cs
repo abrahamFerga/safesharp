@@ -164,6 +164,69 @@ public class StackTests
         }
         """;
 
+    /// <summary>
+    /// The way to the next object always leads through an interface, see ADR-0051. Each shape is another place in which
+    /// an object can own the next one.
+    /// </summary>
+    private const string DeepInterfaces = """
+        using System;
+        using System.Collections.Generic;
+        interface INode { int Value(); }
+        interface IOther { int Value(); }
+        sealed class Leaf : INode, IOther { public int Value() => 9; }
+        sealed class One : INode { public string Name = "one"; public INode Next; public One(INode next) { Next = next; } public int Value() => 1; }
+        sealed class Two : INode { public INode? Next; public Leaf? Leaf; public INode? Right; public int Value() => 2; }
+        sealed class Many : INode, IOther
+        {
+            public List<INode>? Items;
+            public Dictionary<int, INode>? Map;
+            public INode?[]? Array;
+            public INode?[]?[]? Grid;
+            public Pair Pair;
+            public IOther? Other;
+            public Many? Same;
+            public int Value() => 3;
+        }
+
+        struct Pair { public int Number; public INode? Node; public string? Text; }
+
+        static class Program
+        {
+            static INode Build(int count, int shape)
+            {
+                INode inner = new Leaf();
+                for (int i = 0; i < count; i++)
+                {
+                    if (shape == 0) { inner = new One(inner); continue; }
+                    if (shape == 1) { inner = new Two { Next = new Leaf(), Leaf = new Leaf(), Right = inner }; continue; }
+                    var outer = new Many();
+                    if (shape == 2) { outer.Items = new List<INode> { new Leaf(), inner, new Two() }; }
+                    else if (shape == 3) { outer.Map = new Dictionary<int, INode> { { i, inner } }; }
+                    else if (shape == 4) { outer.Array = new INode?[] { null, inner }; }
+                    else if (shape == 5) { outer.Grid = new INode?[]?[2]; outer.Grid[1] = new INode?[] { inner, null }; }
+                    else if (shape == 6) { outer.Pair.Node = inner; outer.Pair.Text = "text" + (i & 7); }
+                    else { outer.Other = new Many { Same = new Many { Pair = new Pair { Node = inner } } }; }
+                    inner = outer;
+                }
+
+                return inner;
+            }
+
+            static int Main()
+            {
+                for (int shape = 0; shape < 8; shape++)
+                {
+                    INode node = Build(END, shape);
+                    Console.WriteLine(node.Value() + shape * 10);
+                    if (shape == 1) { node = new Leaf(); }
+                    if (node is Many many) { many.Array = null; if (many.Items != null) { many.Items.Clear(); } }
+                }
+
+                return 7;
+            }
+        }
+        """;
+
     /// <summary>Freeing needs no stack, whatever the shape is. There is room for about a hundred bytes per object here.</summary>
     [Theory]
     [MemberData(nameof(Levels))]
@@ -193,8 +256,23 @@ public class StackTests
     }
 
     [Theory]
+    [MemberData(nameof(Levels))]
+    public void Frees_objects_behind_interfaces_of_any_depth(int level)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", DeepInterfaces.Replace("END", "1000000", StringComparison.Ordinal));
+        string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
+
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
+
+        string output = string.Concat(new[] { 1, 12, 23, 33, 43, 53, 63, 73 }.Select(n => $"{n}{HostTarget.LineEnd}"));
+        Assert.Equal((7, output, "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+    }
+
+    [Theory]
     [InlineData(Deep)]
     [InlineData(DeepCollections)]
+    [InlineData(DeepInterfaces)]
     public void Frees_every_object_of_deep_structures(string program)
     {
         using var directory = new TempDirectory();

@@ -22,6 +22,9 @@ internal sealed partial class MethodLowerer
 
     /// <summary>For a method of an interface: the type of its object or struct.</summary>
     private readonly ITypeSymbol? _receiver;
+
+    /// <summary>Whether this lowers the code of an interface for itself, see <see cref="ProgramSymbols.GetInterfaceCode"/>.</summary>
+    private bool _isInterfaceCode;
     private readonly TypeArguments _arguments;
 
     /// <summary>What the code does with owners, with these type arguments.</summary>
@@ -137,10 +140,20 @@ internal sealed partial class MethodLowerer
     /// <param name="receiver">For a method of an interface that has code: the type of <c>this</c>.</param>
     public static MirMethod Lower(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false, ITypeSymbol? receiver = null)
     {
-        var lowerer = Start(method, symbols, sink, lendsExclusively, receiver);
+        bool hasArguments = method.Parameters.Length > 0 && SymbolEqualityComparer.Default.Equals(method, symbols.Effects.Compilation.GetEntryPoint(CancellationToken.None));
+        var lowerer = Start(method, symbols, sink, lendsExclusively, receiver, parameterKind: hasArguments ? MirLocalKind.User : MirLocalKind.Parameter);
+        lowerer._isInterfaceCode = receiver is { TypeKind: TypeKind.Interface };
         var body = symbols.BodyOf(method);
         lowerer._exclusiveLentLocals = lowerer._effects.ExclusiveLentLocals(lowerer._lendsExclusively);
-        int parameterCount = lowerer._locals.Count - 1;
+        int parameterCount = hasArguments ? 0 : lowerer._locals.Count - 1;
+        if (hasArguments)
+        {
+            // Nothing else calls this method, so it gets its arguments itself, see ADR-0045.
+            var next = lowerer.NewBlock();
+            lowerer.Terminate(new MirTerminator.Call(symbols.GetMethod(StandardLibrary.ProgramArguments), [], new Place(lowerer._variables[method.Parameters[0]]), next.Id, Span: null));
+            lowerer._current = next;
+        }
+
         if (lowerer._fields is { } fields)
         {
             lowerer.LowerInitializers(body, fields);
@@ -194,25 +207,34 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>With a local for each parameter.</summary>
-    private static MethodLowerer Start(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively, ITypeSymbol? receiver)
+    private static MethodLowerer Start(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively, ITypeSymbol? receiver, MirLocalKind parameterKind = MirLocalKind.Parameter)
     {
         var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively, receiver);
         foreach (var parameter in method.OriginalDefinition.Parameters.Where(p => !SubsetTypes.IsReceiver(p)))
         {
-            bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out;
-            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, parameter.RefKind), MirLocalKind.Parameter, isScoped);
+            var used = lowerer._method.Parameters[parameter.Ordinal];
+            bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out || Comparisons.IsLent(used);
+            lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, Comparisons.KindOf(used)), parameterKind, isScoped);
         }
 
         return lowerer;
     }
 
+    /// <summary>Of the method that this lowers.</summary>
+    private MethodId Id => _receiver is null ? _symbols.GetMethod(_method, _lendsExclusively)
+        : _isInterfaceCode ? _symbols.GetInterfaceCode(_method)
+        : _symbols.GetDeclaration(_method, _receiver);
+
     private MirMethod Finish(int parameterCount) => new(
-        _receiver is null ? _symbols.GetMethod(_method, _lendsExclusively) : _symbols.GetDeclaration(_method, _receiver),
+        Id,
         MethodName(),
         ReturnType,
         parameterCount,
         [.. _locals],
-        BuildReachableBlocks());
+        BuildReachableBlocks())
+    {
+        IsOfLibrary = _isOfLibrary,
+    };
 
     /// <summary>Overloads differ only by parameter types and type arguments, so the signature is part of the name.</summary>
     private string MethodName()
@@ -235,7 +257,7 @@ internal sealed partial class MethodLowerer
         string Name(IParameterSymbol parameter)
         {
             string type = TypeName(parameter.Type);
-            return parameter.RefKind switch
+            return Comparisons.KindOf(parameter) switch
             {
                 RefKind.None => type,
                 RefKind.In => $"in {type}",
@@ -246,7 +268,7 @@ internal sealed partial class MethodLowerer
 
         string arguments = _method.IsGenericMethod ? $"<{string.Join(",", _method.TypeArguments.Select(a => a.ToDisplayString()))}>" : "";
         string lending = !_symbols.HasBothWaysOfLending(_method) ? "" : _lendsExclusively ? " lending exclusively" : " lending shared";
-        return $"{(_receiver is null ? "" : $"{ProgramSymbols.NameOf(_receiver)} as ")}{ProgramSymbols.NameOf(_method.ContainingType)}.{NameOf(_method)}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}";
+        return $"{(_receiver is null ? "" : _isInterfaceCode ? "code of " : $"{ProgramSymbols.NameOf(_receiver)} as ")}{ProgramSymbols.NameOf(_method.ContainingType)}.{NameOf(_method)}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}";
     }
 
     /// <summary>With the names of the methods around a local function.</summary>
@@ -266,7 +288,8 @@ internal sealed partial class MethodLowerer
             return _symbols.ToMirType(_receiver);
         }
 
-        var type = ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
+        var type = InterfaceObjects.FindUpcast(operation) is { } upcast ? _symbols.ToMirType(InterfaceOf(upcast))
+            : ToMirType((operation.Type ?? throw Unexpected($"{operation.Kind} without a type")).WithNullableAnnotation(NullableAnnotation.None));
         return type is { IsReleased: true, IsNullable: false } && CanBeNull(operation) ? MirType.Nullable(type) : type;
     }
 
@@ -284,7 +307,7 @@ internal sealed partial class MethodLowerer
         IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsNullable(array.ElementType),
         _ when PropertyUse.Of(owner) is { Property.Type: var type } => IsNullable(type),
         IConditionalAccessOperation => true,
-        IInvocationOperation { TargetMethod: var method } => PlatformMethods.Find(method) is null && IsNullable(method.ReturnType),
+        IInvocationOperation { TargetMethod: var method } => PlatformMethods.Find(method) is null or PlatformMethod.FindVariable && IsNullable(method.ReturnType),
         IBinaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),
         IUnaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),
         IConditionalOperation { WhenFalse: { } whenFalse } conditional => CanBeNull(conditional.WhenTrue) || CanBeNull(whenFalse),
@@ -341,7 +364,8 @@ internal sealed partial class MethodLowerer
         MirType? type = _locals[place.Root.Index].Type;
         foreach (var projection in place.Path)
         {
-            type = projection is MirProjection.Field field && type is { Kind: MirTypeKind.Struct or MirTypeKind.Owner }
+            type = projection is MirProjection.As { Class: var known } ? MirType.Owner(known)
+                : projection is MirProjection.Field field && type is { Kind: MirTypeKind.Struct or MirTypeKind.Owner }
                 ? _symbols.Classes[type.Class.Index].Fields[field.Id.Index].Type
                 : type == MirType.String ? MirType.Char : type?.Element;
         }
@@ -403,8 +427,11 @@ internal sealed partial class MethodLowerer
     /// <summary>The variables of <c>using</c>, whose objects are closed at the end of their scope, and where they are declared.</summary>
     private readonly Dictionary<LocalId, SourceSpan?> _closed = [];
 
-    private void End(LocalId local) =>
+    private void End(LocalId local)
+    {
+        Dispose(local);
         _current.Statements.Add(_closed.TryGetValue(local, out var span) ? new MirStatement.Close(local, span) : new MirStatement.StorageDead(local));
+    }
 
     private Place NewTemporary(MirType type) => new(NewLocal(type, MirLocalKind.Temporary, name: null));
 

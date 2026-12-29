@@ -34,12 +34,24 @@ internal sealed partial class MethodLowerer
 
                 break;
 
+            case IExpressionStatementOperation { Operation: IThrowOperation thrown }:
+                LowerThrow(thrown);
+                break;
+
             case IExpressionStatementOperation { Operation: ISimpleAssignmentOperation { Target: IDiscardOperation, Value: var discarded } }:
                 LowerUnused(discarded);
                 break;
 
             case IExpressionStatementOperation statement:
                 LowerUnused(statement.Operation);
+                break;
+
+            case IThrowOperation @throw:
+                LowerThrow(@throw);
+                break;
+
+            case IReturnOperation { ReturnedValue: IConversionOperation { Operand: IThrowOperation thrown } }:
+                LowerThrow(thrown);
                 break;
 
             case IReturnOperation @return:
@@ -99,6 +111,45 @@ internal sealed partial class MethodLowerer
         }
     }
 
+    /// <summary>
+    /// Nothing can catch an exception, so this writes its text and ends the program, see ADR-0046. As in every failure, nothing is freed
+    /// and no resource is closed.
+    /// </summary>
+    private void LowerThrow(IThrowOperation @throw)
+    {
+        var exception = ThrownException.Of(@throw) ?? throw Unexpected($"'{@throw.Syntax}'");
+        int mark = _open.Count;
+        MirOperand[]? message = null;
+        MirOperand[]? parameter = null;
+        foreach (var argument in exception.Arguments)
+        {
+            var texts = NullTest.IsNull(argument.Value) ? null : LowerTexts(argument.Value);
+            if (argument.Parameter!.Name == "message")
+            {
+                message = texts;
+            }
+            else
+            {
+                parameter = texts;
+            }
+        }
+
+        string place = MirSourceFile.Place(_symbols.Files, SpanOf(@throw));
+        string name = exception.Constructor!.ContainingType.ToDisplayString();
+        string? standard = ThrownException.StandardMessage(exception.Constructor.ContainingType);
+        List<MirOperand> written = [new MirOperand.ConstString($"{MirSourceFile.MessageStart}{place}{name}{(message is null && standard is null ? "" : $": {(message is null ? standard : "")}")}")];
+        written.AddRange(message ?? []);
+        if (parameter is not null)
+        {
+            written.AddRange([new MirOperand.ConstString(" (Parameter '"), .. parameter, new MirOperand.ConstString("')")]);
+        }
+
+        _current.Statements.Add(new MirStatement.Write([.. written]) { IsError = true });
+        _current.Statements.Add(new MirStatement.WriteLineEnd { IsError = true });
+        EndTemporaries(mark);
+        Terminate(new MirTerminator.Fail(MirFailure.Thrown) { Span = SpanOf(@throw) });
+        _current = NewBlock(); // Unreachable.
+    }
     /// <summary>The labels in the blocks around the current statement, with the number of scopes that are open at them.</summary>
     private readonly Dictionary<ILabelSymbol, (BlockBuilder Block, int ScopeCount)> _labels = new(SymbolEqualityComparer.Default);
 
@@ -166,6 +217,7 @@ internal sealed partial class MethodLowerer
         if (symbol.IsUsing)
         {
             _closed.Add(local.Root, SpanOf(declarator));
+            AddDisposed(local.Root, _arguments.Apply(symbol.Type));
         }
     }
 
@@ -372,7 +424,7 @@ internal sealed partial class MethodLowerer
         }
 
         var index = NewTemporary(MirType.Int32);
-        Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(0)));
+        Assign(index, new MirRvalue.Use(members?.Start is { } first ? Call(collection, first, [Share()])! : MirOperand.ConstInt32(0)));
         var test = NewBlock();
         var start = NewBlock();
         var next = NewBlock();
@@ -458,7 +510,9 @@ internal sealed partial class MethodLowerer
         LowerLoopBody(loop.Body, exit, next);
 
         _current = next;
-        Assign(index, new MirRvalue.Binary(MirBinaryOperator.Add, new MirOperand.Copy(index), MirOperand.ConstInt32(1)));
+        Assign(index, members?.Next is { } following
+            ? new MirRvalue.Use(Call(collection, following, [Share(), new MirOperand.Copy(index)])!)
+            : new MirRvalue.Binary(MirBinaryOperator.Add, new MirOperand.Copy(index), MirOperand.ConstInt32(1)));
         GoTo(test);
 
         _current = exit;
@@ -538,8 +592,8 @@ internal sealed partial class MethodLowerer
                 LowerCondition(otherwise, whenTrue, whenFalse);
                 break;
 
-            case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) == PlatformMethod.IsNullOrEmpty:
-                LowerIsNullOrEmpty(invocation, whenTrue, whenFalse);
+            case IInvocationOperation invocation when PlatformMethods.Find(invocation.TargetMethod) is (PlatformMethod.IsNullOrEmpty or PlatformMethod.IsNullOrWhiteSpace) and var test:
+                LowerIsNullOrEmpty(invocation, isWhiteSpace: test == PlatformMethod.IsNullOrWhiteSpace, whenTrue, whenFalse);
                 break;
 
             // The variable has an object if the method returns true. That is checked like every other proof of the library.
@@ -574,9 +628,9 @@ internal sealed partial class MethodLowerer
     {
         var method = _arguments.Apply(invocation.TargetMethod);
         return !StandardLibrary.GivesElementIfTrue(method)
-            || method.ContainingType.TypeArguments[^1] is var element && (!(SubsetTypes.IsOwner(element) || SubsetTypes.IsString(element)) || SubsetTypes.CanBeNull(element))
+            || method.ContainingType.TypeArguments[method.Parameters is [{ RefKind: RefKind.Out }, ..] ? 0 : ^1] is var element && (!(SubsetTypes.IsOwner(element) || SubsetTypes.IsString(element)) || SubsetTypes.CanBeNull(element))
                 ? null
-                : invocation.Arguments.Single(a => a.Parameter!.RefKind == RefKind.Out).Value switch
+                : invocation.Arguments.Where(a => a.Parameter!.RefKind == RefKind.Out).MinBy(a => a.Parameter!.Ordinal)!.Value switch
                 {
                     IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } => declared,
                     ILocalReferenceOperation { Local: var local } when !_effects.IsLentLocal(local) => local,

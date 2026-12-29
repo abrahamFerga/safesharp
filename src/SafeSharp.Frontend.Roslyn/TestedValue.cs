@@ -6,7 +6,7 @@ namespace SafeSharp.Frontend.Roslyn;
 
 /// <summary>
 /// The value that patterns look at, as an integer: a number, char, bool or enum itself, the tag of a union, or the number of a
-/// string among those that the patterns name. A pattern is then a set of integers, see ADR-0039.
+/// string or class among those that the patterns name. A pattern is then a set of integers, see ADR-0039.
 /// </summary>
 internal sealed class TestedValue
 {
@@ -35,6 +35,12 @@ internal sealed class TestedValue
             _cases = SubsetTypes.CasesOf(union);
             All = ValueRanges.Of(0, _cases.Length);
         }
+        else if (SubsetTypes.IsInterfaceOfObject(_type))
+        {
+            Classes = [.. patterns.SelectMany(p => p.DescendantsAndSelf()).Select(ClassOf).OfType<ITypeSymbol>().Select(_apply).Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)];
+            _cases = Classes;
+            All = ValueRanges.Of(0, Classes.Length + 1);
+        }
         else if (SubsetTypes.IsString(_type))
         {
             Texts = [.. patterns.SelectMany(p => p.DescendantsAndSelf()).Select(p => p.ConstantValue is { HasValue: true, Value: string text } ? text : null)
@@ -52,6 +58,21 @@ internal sealed class TestedValue
     /// <summary>The strings that the patterns name. The first one is 1, and null is 0.</summary>
     public ImmutableArray<string> Texts { get; } = [];
 
+    /// <summary>
+    /// For an object behind an interface: the classes that the patterns look for, see ADR-0051. The first one is 1, null is 0, and the
+    /// last number is for every other class.
+    /// </summary>
+    public ImmutableArray<ITypeSymbol> Classes { get; } = [];
+
+    /// <summary>The type that a part of a pattern looks for, or null.</summary>
+    public static ITypeSymbol? ClassOf(IOperation pattern) => pattern switch
+    {
+        ITypePatternOperation { MatchedType: var type } => type,
+        IDeclarationPatternOperation { MatchedType: { } type } => type,
+        IIsTypeOperation { TypeOperand: var type } => type,
+        _ => null,
+    };
+
     /// <summary>Every value of the type.</summary>
     public ValueRanges All { get; }
 
@@ -60,7 +81,7 @@ internal sealed class TestedValue
 
     /// <summary>Which values of a type patterns can look at. Not floating-point numbers, for which a pattern is not an <c>==</c>.</summary>
     public static bool IsSupported(ITypeSymbol? type) =>
-        (SubsetTypes.IsScalar(type) && !SubsetTypes.IsFloating(type)) || SubsetTypes.IsString(type) || SubsetTypes.IsUnion(type);
+        (SubsetTypes.IsScalar(type) && !SubsetTypes.IsFloating(type)) || SubsetTypes.IsString(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsInterfaceOfObject(type);
 
     /// <summary>The values that match a pattern, or the constant of a <c>case</c>.</summary>
     public ValueRanges Match(IOperation pattern) => pattern switch

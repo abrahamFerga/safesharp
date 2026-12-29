@@ -114,8 +114,8 @@ public class FrontendTests
         const string source = """
             static class Program
             {
-                static int B() { return checked(One() + 2); }
-                static int A() { return checked(One()); }
+                static int B() { return sizeof(int) + 2; }
+                static int A() { return sizeof(int); }
                 static int One() { return 1; }
                 static int Main() { return System.Math.ILogB(One()); }
             }

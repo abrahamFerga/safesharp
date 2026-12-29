@@ -1,0 +1,10 @@
+{
+  "id": "compare_changes_itself",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 7,
+  "rustExpected": "reject",
+  "expectedReason": "a collection compares its elements while it lends them"
+}

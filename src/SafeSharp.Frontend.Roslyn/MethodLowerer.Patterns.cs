@@ -26,7 +26,21 @@ internal sealed partial class MethodLowerer
         var tested = new TestedValue(value, ways.Select(w => w.Pattern), _arguments.Apply);
         Place? union = null;
         MirOperand number;
-        if (SubsetTypes.IsUnion(value.Type))
+        bool isInterface = SubsetTypes.IsInterfaceOfObject(value.Type);
+        if (isInterface)
+        {
+            union = LowerPlace(value);
+            EndGuards(mark);
+            number = new MirOperand.Copy(union.Value); // Each test looks at the object.
+            foreach (var pattern in ways.SelectMany(w => w.Pattern.DescendantsAndSelf()))
+            {
+                if (TestedValue.ClassOf(pattern) is { } type)
+                {
+                    AddTestedClass(value.Type!, pattern, type);
+                }
+            }
+        }
+        else if (SubsetTypes.IsUnion(value.Type))
         {
             union = LowerPlace(value);
             if (_symbols.IsMovedStruct(TypeOf(union.Value)!))
@@ -86,13 +100,19 @@ internal sealed partial class MethodLowerer
             _current = end;
         }
 
+        if (!isRead && isInterface)
+        {
+            // The same is true of the place of an object.
+            start.Statements.Add(new MirStatement.Check(union!.Value, SpanOf(value)));
+        }
+
         exits.Add((_current, otherwise, ways is [var (single, _, _)] ? VariableOf(single, ifMatch: false) : null));
         foreach (var (block, target, declaration) in exits)
         {
             _current = block;
             if (declaration is { DeclaredSymbol: { } symbol, MatchedType: { } type })
             {
-                var content = union!.Value.Field(new FieldId(tested.TagOf(type)));
+                var content = isInterface ? AsClass(union!.Value, type) : union!.Value.Field(new FieldId(tested.TagOf(type)));
                 var contentType = ToMirType(type);
                 if (IsMoved(contentType))
                 {
@@ -151,6 +171,14 @@ internal sealed partial class MethodLowerer
             var reference = DeclareVariable(symbol, MirType.Reference(type, isExclusive, isLent: type.IsOwner), MirLocalKind.User);
             Assign(new Place(reference), new MirRvalue.Borrow(place, isExclusive, IsLent: type.IsOwner), span);
             _matched.Add(symbol, reference);
+            return;
+        }
+
+        if (content.Path is [.., MirProjection.As])
+        {
+            var found = DeclareVariable(symbol, type, MirLocalKind.User);
+            _matched.Add(symbol, found);
+            TakeMatched(found, value, union, type);
             return;
         }
 
@@ -281,14 +309,28 @@ internal sealed partial class MethodLowerer
     private bool LowerTest(ITypeSymbol input, MirType type, SourceSpan? span, MirOperand number, TestedValue tested, ValueRanges match, BlockBuilder whenTrue, BlockBuilder whenFalse)
     {
         bool isText = SubsetTypes.IsString(input);
+        bool isInterface = SubsetTypes.IsInterfaceOfObject(input);
         var start = _current;
         var others = tested.All.Except(match);
-        if (isText ? match.Contains(tested.Texts.Length + 1) : others.Ranges.Length < match.Ranges.Length)
+        if (isText || isInterface ? match.Contains(tested.Texts.Length + tested.Classes.Length + 1) : others.Ranges.Length < match.Ranges.Length)
         {
             (match, whenTrue, whenFalse) = (others, whenFalse, whenTrue);
         }
 
-        if (isText)
+        if (isInterface)
+        {
+            var place = ((MirOperand.Copy)number).Place;
+            if (match.Contains(0) && TypeOf(place) is { IsNullable: true })
+            {
+                BranchIf(new MirRvalue.IsNull(place));
+            }
+
+            foreach (var (_, @class) in tested.Classes.Index().Where(c => match.Contains(c.Index + 1)))
+            {
+                BranchIf(new MirRvalue.IsClass(place, _symbols.ToMirType(@class).Class));
+            }
+        }
+        else if (isText)
         {
             for (int i = 0; i <= tested.Texts.Length; i++)
             {
@@ -394,7 +436,7 @@ internal sealed partial class MethodLowerer
         var arms = @switch.Arms.Select(a => (Arm: a, Block: NewBlock())).ToArray();
         var join = NewBlock();
         var unmatched = NewBlock(); // Only for an empty union, which validation excludes.
-        unmatched.Terminator = new MirTerminator.Fail(MirFailure.UnmatchedValue);
+        unmatched.Terminator = new MirTerminator.Fail(MirFailure.UnmatchedValue) { Span = SpanOf(@switch) };
 
         // The references that these holds are of are not used on this way, so they end before it.
         unmatched.Statements.AddRange(_open.Where(o => o.IsGuard).Reverse().Select(o => new MirStatement.StorageDead(o.Local)));

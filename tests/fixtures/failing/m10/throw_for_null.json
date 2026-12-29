@@ -1,0 +1,10 @@
+{
+  "id": "throw_for_null",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentNullException",
+  "nativeFailure": "System.ArgumentNullException: Value cannot be null. (Parameter 'text')",
+  "expectedOutput": "",
+  "expectedReason": "an expression in the place of a value"
+}

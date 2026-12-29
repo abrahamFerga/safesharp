@@ -1,0 +1,9 @@
+{
+  "id": "checked_in_every_place",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 2,
+  "expectedOutput": "8\r\n18\r\n23\r\n-5\r\n255\r\nTrue\r\n1\r\n-2147483648\r\n10\r\n11-10F\r\nTrue\r\n127\r\n-2147483648\r\n2147483646\r\n0\r\n4000000010\r\n16000000000\r\n9223372036854775807\r\n10000b\r\n",
+  "expectedReason": "checked operators on every kind of place, evaluated once, and not in operators of the program"
+}

@@ -34,9 +34,25 @@ internal sealed class DiagnosticSink(params string[] files)
         DiagnosticCodes.UnverifiedCall,
         $"'{member.ToDisplayString()}' is not one of the members of the .NET library that SafeSharp supports"
             + (IsOfLinq(member) ? "; LINQ is not supported, so write a loop" : "")
-            + (PlatformMethods.DependsOnCulture(member) ? "; its result depends on the culture of the machine" : "")
+            + (NeedsCulture(member) ? "; use the one without a culture or format provider, which always means the invariant culture in a native program" : "")
+            + (member is IMethodSymbol { Name: "Sort", Parameters: [.., { Type.Name: "IComparer" }] } ? "; use the one without a comparer, which compares strings by their UTF-16 units" : "")
+            + (IsOfString(member) ? HintForSeveral(member) : "")
             + (member.Name == nameof(IDisposable.Dispose) && SubsetTypes.IsResource(member.ContainingType) ? "; only 'using' closes a resource, so that nothing can use it afterwards" : ""),
         location);
+
+    private static bool IsOfString(ISymbol member) => member.ContainingType?.SpecialType == SpecialType.System_String;
+
+    /// <summary>For the methods of strings that take several values. The one without any means white space, and is one of them.</summary>
+    private static string HintForSeveral(ISymbol member) => member switch
+    {
+        _ when NeedsCulture(member) => "",
+        IMethodSymbol { Name: "Split" } => "; it needs exactly one separator, a 'char' or a string, as in 'Split(' ', StringSplitOptions.RemoveEmptyEntries)'; replace the others by this one before",
+        IMethodSymbol { Name: "Trim" or "TrimStart" or "TrimEnd" } => "; it can remove white space or one 'char'; for several, look for both ends in a loop and use 'Substring'",
+        IMethodSymbol { Name: "Join" or "Concat" } => "; pass an array or 'List' of strings, such as 'new string[] { a, b }'",
+        _ => "",
+    };
+
+    private static bool NeedsCulture(ISymbol member) => member is IMethodSymbol method && method.Parameters.Any(p => p.Type.Name is "CultureInfo" or "IFormatProvider");
 
     public static bool IsOfLinq(ISymbol member) => member.ContainingNamespace?.ToDisplayString() == "System.Linq";
 

@@ -41,6 +41,8 @@ What a .NET program writes depends on its environment: the culture decides about
 3. **On a Windows console,** the native program does not change the code page, because that would stay changed after its end. In a console with another code page, text outside ASCII is shown wrongly, as it would be by every program that writes UTF-8.
 4. **Literals** can have every character, also halves of surrogate pairs, written as `\ud83d`.
 5. **Members that use the culture** are possible now, because they have one meaning. None is added: neither the flagship nor an accepted ADR needs one. Floating-point numbers as text are not added for the same reason.
+
+   *Note of 2026-12-28:* [ADR-0043](ADR-0043-text-numbers-and-bits.md) and [ADR-0044](ADR-0044-floating-point-text.md) have added both. Since `dotnet new console` does not set the property of point 1, the compiler warns (SS104) if a program depends on it and the project does not set it.
 6. Messages of failures stay ASCII.
 
 ## Implementation

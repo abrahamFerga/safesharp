@@ -10,14 +10,14 @@ internal static class PatternForms
     /// Whether a pattern is a set of values of what <see cref="TestedValue"/> supports. Such patterns are tested together. All others look
     /// into the value and are tested one after the other.
     /// </summary>
-    public static bool IsSet(IOperation pattern, ITypeSymbol? tested) => TestedValue.IsSupported(tested) && IsSet(pattern, isWhole: true, SubsetTypes.IsUnion(tested));
+    public static bool IsSet(IOperation pattern, ITypeSymbol? tested) => TestedValue.IsSupported(tested) && IsSet(pattern, isWhole: true, SubsetTypes.IsUnion(tested) || SubsetTypes.IsInterfaceOfObject(tested) ? tested : null);
 
-    private static bool IsSet(IOperation pattern, bool isWhole, bool isOfUnion)
+    private static bool IsSet(IOperation pattern, bool isWhole, ITypeSymbol? withCases)
     {
         // A chain of 'or' can be long, so this does not call itself for its left side.
         while (pattern is IBinaryPatternOperation both)
         {
-            if (!IsSet(both.RightPattern, isWhole: false, isOfUnion))
+            if (!IsSet(both.RightPattern, isWhole: false, withCases))
             {
                 return false;
             }
@@ -28,12 +28,15 @@ internal static class PatternForms
 
         return pattern switch
         {
-            INegatedPatternOperation { Pattern: var negated } => IsSet(negated, isWhole, isOfUnion),
-            IDeclarationPatternOperation { DeclaredSymbol: var symbol, MatchesNull: false } => isOfUnion && (isWhole || symbol is null),
-            ITypePatternOperation or IIsTypeOperation => isOfUnion,
+            INegatedPatternOperation { Pattern: var negated } => IsSet(negated, isWhole, withCases),
+            IDeclarationPatternOperation { DeclaredSymbol: var symbol, MatchesNull: false } => IsCase() && (isWhole || symbol is null),
+            ITypePatternOperation or IIsTypeOperation => IsCase(),
             IDeclarationPatternOperation or IRecursivePatternOperation or IListPatternOperation or ISlicePatternOperation => false,
             _ => true,
         };
+
+        // An interface can also be tested for itself, which only looks for null.
+        bool IsCase() => withCases is not null && !SymbolEqualityComparer.Default.Equals(TypeOf(pattern), withCases);
     }
 
     /// <summary>The variable that a pattern declares itself, not one of its parts.</summary>

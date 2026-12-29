@@ -1,0 +1,10 @@
+{
+  "id": "checked_inside_unchecked",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "arithmetic overflow",
+  "expectedOutput": "-2147483648\r\n",
+  "expectedReason": "the innermost context decides"
+}

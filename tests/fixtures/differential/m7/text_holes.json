@@ -1,0 +1,9 @@
+{
+  "id": "text_holes",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[    42] [42    ] [42] [00042] [-00042] [2A] [0000002a] [FFFFFFD6] [101010] [0000101010] [42] [42]\r\n[    002A] [002A    ] [8000000000000000] [-0000009223372036854775808] [          -9223372036854775808] [    ab42] [ab42    ] [   ] [  True] [c  ] [  ]\r\n[   42ab42] [  43] [1  203] [  const]\r\nFF 00ff 11111111 FFFE C8 0065535 FFFFFFFF FFFFFFFFFFFFFFFF 0018446744073709551615\r\n2A 0042 ff -9223372036854775808 42 1111111111111111111111111111111111111111111111111111111111111111\r\n[   42] [02A] [02a   ] [  ab42] [  ]  360040\r\n  0|0   |00\r\n  1|1   |01\r\n  2|4   |02\r\n",
+  "expectedReason": "alignment and formats of integers"
+}

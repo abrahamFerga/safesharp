@@ -76,11 +76,16 @@ internal static class CliApplication
 
         try
         {
-            var result = RoslynFrontend.Compile(files);
+            var result = RoslynFrontend.Compile(files, options.HasPlaces);
             diagnostics = result.Diagnostics;
             if (result.Program is not { } program)
             {
                 return (SourceRejected, diagnostics);
+            }
+
+            if (ProjectFile.Check(result.CultureUse, result.MainFile!) is { } warning)
+            {
+                diagnostics = [.. diagnostics, warning];
             }
 
             Produce(options, program, result, sources.Files, output);

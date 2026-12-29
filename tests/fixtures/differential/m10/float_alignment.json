@@ -1,0 +1,9 @@
+{
+  "id": "float_alignment",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "     1.5|1.5     |     1.5|1.5     |2|1.500\r\n    -0.1|-0.10   |-0.1|      -0.1|    -0|\r\n   NaN|Infinity  |   -Infinity|  -0|  1E+300|1E-45     |\r\n    2-0.11.5  3.00  07  c  True  s  |\r\n   0.12|0.125  |0.1|  -0.1| 1B|0.125   1.5\r\nnnnn  1.501.5-1True\r\n",
+  "expectedReason": "alignment and format of float and double together, also for a StringBuilder"
+}

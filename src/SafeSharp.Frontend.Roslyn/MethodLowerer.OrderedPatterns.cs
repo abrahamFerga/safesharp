@@ -76,8 +76,8 @@ internal sealed partial class MethodLowerer
             {
                 _known = (place, IsNull: false);
             }
-            else if (guard is null && pattern is ITypePatternOperation or IDeclarationPatternOperation { MatchesNull: false }
-                or IRecursivePatternOperation { PropertySubpatterns.IsEmpty: true } && !SubsetTypes.IsUnion(value.Type))
+            else if (guard is null && pattern is ITypePatternOperation or IIsTypeOperation or IDeclarationPatternOperation { MatchesNull: false } or IRecursivePatternOperation { PropertySubpatterns.IsEmpty: true }
+                && SymbolEqualityComparer.Default.Equals(PatternForms.TypeOf(pattern), value.Type))
             {
                 _known = (place, IsNull: true);
             }
@@ -220,6 +220,14 @@ internal sealed partial class MethodLowerer
             _current = present;
         }
 
+        if (SubsetTypes.IsInterfaceOfObject(input) && PatternForms.TypeOf(pattern) is { } @class && !SymbolEqualityComparer.Default.Equals(@class, input))
+        {
+            type = _arguments.Apply(@class);
+            AddTestedClass(input, pattern, type);
+            Branch(new MirRvalue.IsClass(place, ToMirType(type).Class));
+            content = AsClass(place, type);
+        }
+
         if (pattern is IRecursivePatternOperation { PropertySubpatterns: { IsEmpty: false } parts })
         {
             var container = TypeOf(content) is { IsNullable: true } ? content.NonNull(isTrusted: SubsetTypes.IsUnion(input)) : content;
@@ -230,7 +238,7 @@ internal sealed partial class MethodLowerer
         }
         else if (pattern is IListPatternOperation { Patterns: var elements })
         {
-            LowerElements(elements, content, value, whole, failed);
+            LowerElements(elements, content, value, whole, failed, SpanOf(pattern));
         }
 
         if (PatternForms.VariableOf(pattern) is not { } symbol)
@@ -284,7 +292,15 @@ internal sealed partial class MethodLowerer
         else
         {
             var type = TypeOf(place)!;
-            var number = type.IsText || IsConstant(place) ? new MirOperand.Copy(place)
+            foreach (var part in SubsetTypes.IsInterfaceOfObject(input) ? pattern.DescendantsAndSelf() : [])
+            {
+                if (TestedValue.ClassOf(part) is { } @class)
+                {
+                    AddTestedClass(input, part, _arguments.Apply(@class));
+                }
+            }
+
+            var number = type.IsText || type.IsOwner || IsConstant(place) ? new MirOperand.Copy(place)
                 : Evaluate(SubsetTypes.IsUnion(input) ? MirType.Int32 : type, new MirRvalue.Use(new MirOperand.Copy(SubsetTypes.IsUnion(input) ? place.Field(new FieldId(0)) : place)), SpanOf(pattern));
             LowerTest(input, SubsetTypes.IsUnion(input) ? MirType.Int32 : type, SpanOf(pattern), number, tested, match, matched, failed);
         }
@@ -320,10 +336,10 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>The patterns of a list pattern for an array or string. At most one of them stands for any number of elements.</summary>
-    private void LowerElements(IReadOnlyList<IPatternOperation> patterns, Place elements, IOperation value, Place whole, BlockBuilder failed)
+    private void LowerElements(IReadOnlyList<IPatternOperation> patterns, Place elements, IOperation value, Place whole, BlockBuilder failed, SourceSpan? span)
     {
         var container = TypeOf(elements) is { IsNullable: true } ? elements.NonNull() : elements;
-        var length = new Place(ToLocal(Evaluate(MirType.Int32, new MirRvalue.LengthOf(container)), MirType.Int32));
+        var length = new Place(ToLocal(Evaluate(MirType.Int32, new MirRvalue.LengthOf(container), span), MirType.Int32));
         int slice = patterns.ToList().FindIndex(p => p is ISlicePatternOperation);
         int count = slice < 0 ? patterns.Count : patterns.Count - 1;
         var hasLength = NewBlock();

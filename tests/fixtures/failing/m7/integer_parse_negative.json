@@ -1,0 +1,10 @@
+{
+  "id": "integer_parse_negative",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "arithmetic overflow",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "the type has no negative numbers"
+}

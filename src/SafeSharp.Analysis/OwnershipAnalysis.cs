@@ -321,10 +321,9 @@ public static class OwnershipAnalysis
                         break;
 
                     case MirStatement.Close close:
-                        if (_state.GetValueOrDefault(close.Owner.Index) is { Live: false, MovedAt: { } moved } && _output is not null && _reportedMoves.Add(moved))
+                        if (_state.GetValueOrDefault(close.Owner.Index) is { Live: false, MovedAt: { } moved } && _output is not null)
                         {
-                            string name = method.Locals[close.Owner.Index].Name ?? $"{close.Owner}";
-                            Report(DiagnosticCodes.UseAfterMove, $"'{name}' gives its object away, but 'using' closes it at the end of the block; declare the variable without 'using' to give it away", moved, moved);
+                            ReportGivenAway(close.Owner, moved);
                         }
                         else
                         {
@@ -379,7 +378,8 @@ public static class OwnershipAnalysis
         private void Visit(MirStatement.Assign assign)
         {
             // A value that only moves to another local still says whether its original place is null in C#.
-            var held = MirFacts.Transfer(assign) is { } transfer ? HeldBy(transfer.From.Root, _parts) : [];
+            var held = assign is { Destination.IsLocal: true, Value: MirRvalue.Upcast { Source: var hidden } } ? HeldBy(hidden, _parts)
+                : MirFacts.Transfer(assign) is { } transfer ? HeldBy(transfer.From.Root, _parts) : [];
             Visit(assign.Value, assign.Span);
             Write(assign.Destination, assign.Span);
             foreach (var place in held)
@@ -497,6 +497,15 @@ public static class OwnershipAnalysis
                     break;
                 case MirRvalue.Take take:
                     CheckWholeUse(take.Place, span);
+                    break;
+                case MirRvalue.IsClass test:
+                    CheckUse(test.Place, span);
+                    break;
+                case MirRvalue.Upcast upcast:
+                    Move(upcast.Source, span);
+                    break;
+                case MirRvalue.Downcast downcast:
+                    Move(downcast.Source, span);
                     break;
                 case MirRvalue.Wrap wrap:
                     Move(wrap.Source, span);
@@ -688,7 +697,29 @@ public static class OwnershipAnalysis
                 return;
             }
 
+            if (IsClosedAt(owner, span))
+            {
+                ReportGivenAway(owner, at);
+                return;
+            }
+
             ReportMoved($"'{name}'", method.Locals[owner.Index].Type, at, state.Partial, IsVariable(owner) ? span : null);
+        }
+
+        /// <summary>
+        /// Whether <c>using</c> closes a variable that it declares there. The call of a <c>Dispose</c> of the program comes before that and has
+        /// the same place, see ADR-0058.
+        /// </summary>
+        private bool IsClosedAt(LocalId owner, SourceSpan? span) =>
+            span is not null && method.Blocks.Any(b => b.Statements.Any(s => s is MirStatement.Close close && close.Owner == owner && close.Span == span));
+
+        private void ReportGivenAway(LocalId owner, SourceSpan moved)
+        {
+            if (_reportedMoves.Add(moved))
+            {
+                string name = method.Locals[owner.Index].Name ?? $"{owner}";
+                Report(DiagnosticCodes.UseAfterMove, $"'{name}' gives its object away, but 'using' closes it at the end of the block; declare the variable without 'using' to give it away", moved, moved);
+            }
         }
 
         private void ReportMoved(string name, MirType type, SourceSpan at, bool isPartial, SourceSpan? span)

@@ -20,7 +20,7 @@ internal sealed class ProgramEffects
     public ProgramEffects(Compilation compilation, IReadOnlyCollection<MethodBody> bodies, bool isLibrary = false)
     {
         Compilation = compilation;
-        MethodBody[] all = [.. bodies, .. StandardLibrary.MethodsForThreads(compilation).Select(m => new MethodBody(m, Body: null, []))];
+        MethodBody[] all = [.. bodies, .. StandardLibrary.MethodsForThreads(compilation).Concat(Comparisons.Declarations(compilation)).Select(m => new MethodBody(m, Body: null, []))];
         _bodies = all.ToDictionary(b => (ISymbol)b.Symbol, SymbolEqualityComparer.Default);
         foreach (var body in all)
         {

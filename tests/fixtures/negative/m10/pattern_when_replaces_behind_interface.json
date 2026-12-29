@@ -1,0 +1,10 @@
+{
+  "id": "pattern_when_replaces_behind_interface",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 28,
+  "diagnosticConstruct": "'room' cannot be borrowed exclusively; the shared loan of 'room.Shape' from line 26, column 17 lasts until the end of the call, assignment or loop that needs it",
+  "expectedReason": "the condition would replace the object that later patterns look at"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "forms_reviewed",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "24 13 -1 9 6\r\n18\r\n1 2 3\r\n9\r\n50 50 -1 -1\r\n2 0 True True False\r\n4\r\nsay 1\r\nsay 5\r\n8\r\n",
+  "expectedReason": "what the review of the everyday forms found: constructors of static readonly structs, the end of an array before the number, texts in patterns"
+}

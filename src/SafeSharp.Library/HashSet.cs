@@ -26,20 +26,11 @@ public sealed class HashSet<T>
 
     internal int LoopEnd => _table.End;
 
-    public bool Add(T item)
-    {
-        if (_table.Find(item) >= 0)
-        {
-            return false;
-        }
+    public bool Add(T item) => _table.Add(item) >= 0;
 
-        _table.Add(item);
-        return true;
-    }
+    public bool Contains(T item) => _table.Find(in item) >= 0;
 
-    public bool Contains(T item) => _table.Find(item) >= 0;
-
-    public bool Remove(T item) => _table.Remove(item) >= 0;
+    public bool Remove(T item) => _table.Remove(in item) >= 0;
 
     public void Clear()
     {

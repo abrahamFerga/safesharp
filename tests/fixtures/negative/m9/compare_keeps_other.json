@@ -1,0 +1,9 @@
+{
+  "id": "compare_keeps_other",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 9,
+  "expectedReason": "the other object stays with its owner"
+}

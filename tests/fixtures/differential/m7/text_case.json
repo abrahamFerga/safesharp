@@ -1,0 +1,9 @@
+{
+  "id": "text_case",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "83 84 82 65 223 69 32 304 305 383 75 32 201 84 201 32 452 32 452 32 55297 56320 55297 56320 32 55297 32 49 \r\n115 116 114 97 223 101 32 304 305 383 107 32 233 116 233 32 454 32 454 32 55297 56360 55297 56360 32 55297 32 49 \r\n83 84 82 65 223 69 32 304 305 383 75 32 201 84 201 32 452 32 452 32 55297 56320 55297 56320 32 55297 32 49 \r\n115 116 114 97 223 101 32 304 305 383 107 32 233 116 233 32 454 32 454 32 55297 56360 55297 56360 32 55297 32 49 \r\n97 108 114 101 97 100 121 \r\n451113270 3005650670 330333309\r\nTrueFalseTrueTrueFalseTrueTrueTrueFalseTrue 0 True\r\nTrueFalseTrueFalseTrueTrueFalseFalseFalseFalse -7 False\r\nTrueTrueFalseFalseFalseTrueTrueTrueTrueFalse -44 False\r\nTrueFalseTrueTrueFalseTrueTrueTrueFalseTrue 5 False\r\nTrueFalseTrueFalseTrueTrueFalseFalseFalseFalse -26 False\r\nTrueFalseFalseFalseFalseFalseFalseFalseFalseFalse -2 False\r\nFalseFalseFalseFalseFalseFalseFalseFalseFalseFalse 207 False\r\nFalseFalseFalseFalseFalseFalseFalseFalseFalseFalse 1540 False\r\n",
+  "expectedReason": "characters and simple case mapping without globalization"
+}

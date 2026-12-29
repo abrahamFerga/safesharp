@@ -20,6 +20,7 @@ A local function, `static` or not, is a method that only the code around it can 
 ### 3. Patterns that look inside, and `when`
 - Property patterns work on classes, structs, arrays, strings, collections and the cases of a union, also nested (`{ Next: { Value: 1 } }`, `{ Next.Value: 1 }`), with `var` and constants. List patterns work on arrays and strings, with `..` but no pattern after it. A floating-point part can only go into a variable. Not supported: positions, constants of floating-point numbers, and `[…]` on collections.
 - **They only look.** No part moves. A variable for a number, a string or a struct of values gets a copy. A variable for an object must stand for the whole value or the case of a union (`node is { Value: 1 } found`); then the rules of ADR-0030 say whether it lends or takes. This also gives `next is { } found` and `next is Node found`.
+- An object behind an interface can be tested for its class and its parts together: `shape is Square { Side: 2 }`, `case Square s when s.Side > 9`.
 - **How often a property is read is not specified by C#**; .NET reads each at most once. A property in a pattern must therefore be a field, an automatic property, one of the library, or have a body that only calculates (SS100). If it has a body, its type can neither be nor have a string, because each test would create a new one.
 - **`when` is evaluated in the order of the source.** .NET does not read a part again after a condition: with `{ Value: 1 } when Change(node)`, the next pattern still sees 1. SafeSharp holds a shared loan of the value while a condition with calls runs, if patterns follow. A condition that changes the value is an error (SS202), as in Rust, so there is no difference to see.
 - A variable that takes its object cannot have a condition (SS100): if the condition is false, the object is already out of its place. Rust had the same rule for years.
@@ -49,7 +50,9 @@ A local function, `static` or not, is a method that only the code around it can 
 ### 8. Interfaces
 - A method of an interface can have a body: a type that does not write the method gets it, like a provided method in Rust. It is compiled for each type like generic code with `this` of a type parameter, so nothing is boxed. A struct works on itself; .NET boxes a copy, so for a struct the body must not change it.
 - The caller only knows what the interface says, so a body with `[Pure]` cannot call a method without it (SS209).
-- The body is also checked on its own, with a `this` of which nothing is known, whether or not a type uses it.
+- The body is also checked on its own, with the interface as the type of `this`, whether or not a type uses it.
+- **Through a value of the interface** ([ADR-0051](ADR-0051-objects-behind-interfaces.md)), C# calls the method of the class if it has one, and the body otherwise. The generated method that chooses by the class calls the one or the other.
+- An extension method for the interface needs a variable of the interface (SS100): on a variable of the class, `this` would borrow the object as one of the class.
 - `static abstract` methods are called through a type parameter: `T.Zero()`. Other static members, `static virtual` and operators stay rejected.
 
 ## Consequences

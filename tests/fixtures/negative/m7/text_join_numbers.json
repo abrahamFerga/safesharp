@@ -1,0 +1,10 @@
+{
+  "id": "text_join_numbers",
+  "stage": "M7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "'string.Join<T>(string?, System.Collections.Generic.IEnumerable<T>)' for a value of type 'int[]'; it must be an array or List of strings",
+  "expectedReason": "only strings are joined"
+}

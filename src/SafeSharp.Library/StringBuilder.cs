@@ -168,6 +168,32 @@ public sealed class StringBuilder
         return this;
     }
 
+    public StringBuilder Append(float value)
+    {
+        if (!FloatText.IsFinite(value))
+        {
+            Append(FloatText.NameOf(value));
+            return this;
+        }
+
+        Reserve(FloatText.MaxLength);
+        _size += FloatText.WriteSingle(value, ref _items, _size);
+        return this;
+    }
+
+    public StringBuilder Append(double value)
+    {
+        if (!FloatText.IsFinite(value))
+        {
+            Append(FloatText.NameOf(value));
+            return this;
+        }
+
+        Reserve(FloatText.MaxLength);
+        _size += FloatText.Write(value, ref _items, _size);
+        return this;
+    }
+
     public StringBuilder AppendLine()
     {
         Append(Environment.NewLine);

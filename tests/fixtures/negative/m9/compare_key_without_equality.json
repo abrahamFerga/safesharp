@@ -1,0 +1,10 @@
+{
+  "id": "compare_key_without_equality",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "type 'HashSet<Item>'; a key must be an integer, bool, char, enum, string, a struct of these, or have 'IEquatable<Item>' and 'GetHashCode()'",
+  "expectedReason": ".NET would compare the identity of the objects"
+}

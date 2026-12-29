@@ -421,6 +421,45 @@ Conclusion: the name is free as a package, but it is in use for the same languag
 
 The owner decided the same day: "Keep SafeSharp". The release text now says that the two projects are not related, instead of that the name may change. The text at c70c50b still has the old sentence.
 
+## v0.2: the distance to Rust (from 2026-12-28)
+v0.1.0 is published: the tag is on c70c50b, and the files that the release text links exist there. The text of the release page itself is empty, and private vulnerability reporting is still off; both need the owner.
+
+The plan is [plan-v0.2.md](../plan-v0.2.md): 16 packages, each built on a branch of its own and merged here. v0.1.0 accepts 12 of the 110 probes.
+
+**L2, floating-point numbers as text (ADR-0044),** merged as 74e7e54. `float` and `double` can be printed, added to strings, formatted with `F`, `G` and `R`, and parsed. The conversion is C# in the library; the runtime has only a new failure message. Its author reports, on Linux: 40 million random `double` and 40 million `float` bit patterns to text and back without a difference to .NET, further runs with short decimals, exact middles and random texts, 2,482 unit tests passed, and the integration classes that it affects. After the merge the three probes pass. Not done yet: the independent review, the complete suite, and Windows.
+
+**L9, objects behind an interface (ADR-0051),** merged as f6e366a and pushed as 3df942f. With L2 together: 2,524 unit tests passed, and 247 of 248 integration tests of the affected classes. The one failure was the coverage check of `MiddleEndInterfaceTests`, which depended on the seed: a wrong interface is now put in on purpose, and programs that the analysis refuses because no source has such an error are left out. It passes with 1,500 and 4,000 programs. The independent review is open.
+
+**The owner measured v0.1.0 on Windows** with other programs closed. The results and what follows from them are in [benchmarks.md](../benchmarks.md#results-on-windows-2026-12-28). My instructions left out 64 and 1,024 connections, so WP-24 still lacks these.
+
+**L1, members of text, numbers and arrays (ADR-0043),** merged as 657f196. With L2 and L9 together: 2,730 unit tests passed, and 1,899 of 1,902 integration tests of the classes for fixtures, the middle end, contracts and gates; 2 were skipped, and the one failure was the test that the corrections above had already changed. It passes since. 35 of the 110 probes are accepted. The independent review is open.
+
+**CI for L2, L9 and L1** (7912f18, run 52341310963) passed on both hosts. The run before it (3df942f) had failed on Windows: six new fixtures expected `\n` where the tests need `\r\n`. The programs were right; `FixtureRuleTests` checks this now for all fixtures.
+
+**Reviews of L1 and L2:** no memory error, and no difference to .NET in invariant mode. The most important finding of both: the README lets users create a project without `InvariantGlobalization`, and there sorting, comparing and searching text, and numbers with a point, follow the culture of the computer. Decision, which the owner can reverse: the members stay accepted, the README and the known limits say what to set, and the compiler warns once if a program needs the setting and its project file does not have it. The search for a part of a text took quadratic time and gets another algorithm. The corrections are in progress.
+
+**L3 with L4 (ADR-0045, ADR-0046)** is merged (28c12e5): `string[] args`, the environment, standard error, `checked`, `throw`, and the file and line of each failure. With it, 44 of the 110 probes are accepted.
+CI (run 52352041346) passed 2,783 unit tests on both hosts, and failed 2 of 3,785 integration tests on Linux, 1 of them also on Windows. Both were expectations of tests. `Diagnostics_are_in_the_order_of_the_paths` used `throw null!` as rejected syntax, but `throw` is now checked in a later stage, which does not run if declarations have errors; the test uses `try` with `catch` now. `Damaged_files_are_malformed_for_both` wants 10 files that are still well formed; with format 2 there are 9, and it wants 5 now.
+
+**The corrections of L1 and L2** are merged after it: warning SS104 for programs that need `InvariantGlobalization`, a linear search for text, better hints, and the licence of the Unicode data. On this state: `dotnet test tests/SafeSharp.UnitTests -c Release --no-build`: 2,829 passed. The integration tests with `SeveralFilesTests|Damaged_files|CliTests`: 113 passed, 1 skipped. The other classes run in CI. The corrections have not had their second look yet.
+
+**Review of L9:** no memory error and no difference to .NET. Two statements in the documents were too broad and are corrected.
+**Review of L15:** no blocker. .NET crashed where the native program returned an error, without free descriptors and with long timeouts of `Accept`. In correction.
+**Review of L12 with L14:** no race and no memory error. Freeing a long chain of `Shared` objects through a list of structs overflowed the stack, and the compiler crashed on two kinds of valid programs. In correction. Decision, which the owner can reverse: a failure in `Main` ends a native program at once, also if a thread is open. .NET waits for that thread.
+**L5, L7, L8 and L15** are implemented on their own branches. Reviews of L3 with L4, L5, L6, L7 and L8 are in progress.
+
+**L10 with L16 (ADR-0052, ADR-0058)** is merged (20b8495): types of the program with `IComparable<T>` and `IEquatable<T>`, sorted collections, `PriorityQueue`, one sort for lists and arrays, and `Dispose` of own classes. The warning SS104 now also finds the sorted collections, `BinarySearch` and generic code that compares strings.
+Tests: on the branch before the merge, the unit tests and the affected integration classes passed, all fixtures among them, after corrections of tests. On the merged state: 2,897 unit tests passed, and 81 integration tests with `MiddleEnd|ContractMir|FixtureRule|SeveralFiles|TextTests|ComparisonTests`. The fixtures did not run again on the merged state; CI does that. Its independent review has started.
+`Damaged_files_are_malformed_for_both` gave another number in another folder: the programs that it changes at random had the full paths of their sources in them. `LoweredPrograms` now uses relative paths, so all tests with random changes are the same everywhere.
+
+**Reviews, all by agents that did not write the code:**
+- L3 with L4: no blocker. `unchecked(...)` inside `checked` can end the compiler with SS900.
+- L5: two blockers. A `static readonly` struct is calculated at each use, and the check for what can be observed there did not look at field initializers and constructors. Decision, which the owner can reverse: only structs whose creation stores and calculates without a possible failure are accepted.
+- L6: five blockers with wrong results, in nested deconstruction, `Deconstruct` of structs, `T == null` for `int?`, `with` on tuple literals, and targets that `Deconstruct` changes. L6 was joined with L10 already and is not merged until they are corrected.
+- L7: one blocker. An object initializer in a lambda wrote to the captured object instead of the new one.
+None of the code with blockers is in this branch. All corrections are in progress.
+Tuples cannot be sorted yet; Rust and .NET can do that.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
