@@ -122,7 +122,7 @@ internal sealed class ProgramEffects
     private static bool IsCalledIndirectly(IMethodSymbol definition) =>
         definition is { MethodKind: MethodKind.Ordinary, IsGenericMethod: false, ContainingType: { IsGenericType: true, IsUnion: false, AllInterfaces.IsEmpty: false } };
 
-    /// <remarks>A <c>HashCode</c> only takes values, and eight type parameters have many sets.</remarks>
-    private static IEnumerable<string> AllOwners(IMethodSymbol definition) => definition.ContainingType.Name == nameof(HashCode) ? [new string('0', definition.TypeParameters.Length)] : definition.ContainingType.TypeParameters.Concat(definition.TypeParameters)
+    /// <remarks>The <c>HashCode</c> of the library only takes values, and eight type parameters have many sets.</remarks>
+    private static IEnumerable<string> AllOwners(IMethodSymbol definition) => definition.ContainingType.Name == nameof(HashCode) && StandardLibrary.IsDeclaredIn(definition) ? [new string('0', definition.TypeParameters.Length)] : definition.ContainingType.TypeParameters.Concat(definition.TypeParameters)
         .Aggregate((IEnumerable<string>)[""], (all, parameter) => all.SelectMany<string, string>(o => SubsetTypes.IsOwner(parameter) ? [$"{o}0", $"{o}1"] : [$"{o}0"]));
 }
