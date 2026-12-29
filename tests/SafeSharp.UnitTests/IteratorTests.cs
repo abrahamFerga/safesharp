@@ -103,6 +103,12 @@ public class IteratorTests
     public void An_error_in_a_used_iterator_is_reported_once() =>
         Assert.StartsWith("SS200 'b' no longer owns an object", Assert.Single(Errors("static void Eat(Box b) { } static IEnumerable<int> Bad() { var b = new Box(); Eat(b); yield return b.V; }", "foreach (int x in Bad()) { } Sum(Bad());")));
 
+    [Fact]
+    public void An_error_that_only_one_sequence_causes_names_its_iterator() =>
+        Assert.EndsWith(
+            "; only with the sequence of 'Counter.Up(int)'",
+            Assert.Single(Errors("static int Twice(IEnumerable<int> s) { int n = 0; foreach (int x in s) { foreach (int y in s) { n++; } } return n; }", "var c = new Counter(); Twice(Two(1)); Twice(c.Up(2));")));
+
     /// <summary>What a loop can move does not depend on the code of the iterator, but a way out after it does count.</summary>
     [Theory]
     [InlineData("var b = new Box(); foreach (int x in Two(1)) { Eat(b); break; }")]

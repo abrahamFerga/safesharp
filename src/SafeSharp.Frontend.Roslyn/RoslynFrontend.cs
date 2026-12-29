@@ -452,10 +452,17 @@ public static class RoslynFrontend
                     }
 
                     // If the program exceeds a limit, generic code is not checked on its own.
-                    string note = hasLoops || symbols.IsTooComplex ? "" : $"; only found in '{MethodOf(diagnostic).ToDisplayString()}'";
+                    string note = hasLoops || symbols.IsTooComplex ? "" : OnlyWith(InstanceOf(diagnostic));
                     sink.Add(diagnostic with { Method = null, Message = diagnostic.Message + note });
                 }
             }
+        }
+
+        // Two loops at once are possible for a sequence that is not known, but not for one whose iterator changes something.
+        static string OnlyWith(MethodInstance instance)
+        {
+            string[] iterators = [.. instance.Delegates.Where(d => Sequences.IsSequence(d.Type) && d.Method is not null).Select(d => $"'{d.Method!.ToDisplayString()}'").Distinct()];
+            return iterators.Length > 0 ? $"; only with the sequence of {string.Join(" and ", iterators)}" : $"; only found in '{instance.Method.ToDisplayString()}'";
         }
 
         CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => InLambda(ExplainPattern(diagnostic with { Message = diagnostic.Message + symbols.InsteadOfChange(diagnostic.Message) }));
