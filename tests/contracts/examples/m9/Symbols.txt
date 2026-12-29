@@ -20,7 +20,7 @@ class Names
 
   SafeSharp.Shared<Name> Get(string text)
     changes its object
-    can replace or take out: SafeSharp.Shared<Name>?[], int[], string?[]
+    can replace or take out: SafeSharp.Shared<Name>?[], int[], string?[], ulong[]
 
   Names()
     is not in the source: gives the fields their values

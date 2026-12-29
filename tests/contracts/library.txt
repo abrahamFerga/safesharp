@@ -3083,6 +3083,13 @@ class SafeSharp.Threads
       borrows 'shared' shared
     if TWork is a value and TShared is a value: nothing
 
+  static SafeSharp.Worker Start<TJob>(TJob job) where TJob : SafeSharp.IJob
+    if TJob is an object:
+      takes 'job'
+      gives its result away
+    if TJob is a value:
+      gives its result away
+
 class SafeSharp.Library.Tree<T>
 
   Tree()
