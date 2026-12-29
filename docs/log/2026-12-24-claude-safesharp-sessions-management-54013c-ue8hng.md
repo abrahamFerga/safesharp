@@ -448,6 +448,32 @@ CI (run 52352041346) passed 2,783 unit tests on both hosts, and failed 2 of 3,78
 **Review of L12 with L14:** no race and no memory error. Freeing a long chain of `Shared` objects through a list of structs overflowed the stack, and the compiler crashed on two kinds of valid programs. In correction. Decision, which the owner can reverse: a failure in `Main` ends a native program at once, also if a thread is open. .NET waits for that thread.
 **L5, L7, L8 and L15** are implemented on their own branches. Reviews of L3 with L4, L5, L6, L7 and L8 are in progress.
 
+**L10 with L16 (ADR-0052, ADR-0058)** is merged (20b8495): types of the program with `IComparable<T>` and `IEquatable<T>`, sorted collections, `PriorityQueue`, one sort for lists and arrays, and `Dispose` of own classes. The warning SS104 now also finds the sorted collections, `BinarySearch` and generic code that compares strings.
+Tests: on the branch before the merge, the unit tests and the affected integration classes passed, all fixtures among them, after corrections of tests. On the merged state: 2,897 unit tests passed, and 81 integration tests with `MiddleEnd|ContractMir|FixtureRule|SeveralFiles|TextTests|ComparisonTests`. The fixtures did not run again on the merged state; CI does that. Its independent review has started.
+`Damaged_files_are_malformed_for_both` gave another number in another folder: the programs that it changes at random had the full paths of their sources in them. `LoweredPrograms` now uses relative paths, so all tests with random changes are the same everywhere.
+
+**Reviews, all by agents that did not write the code:**
+- L3 with L4: no blocker. `unchecked(...)` inside `checked` can end the compiler with SS900.
+- L5: two blockers. A `static readonly` struct is calculated at each use, and the check for what can be observed there did not look at field initializers and constructors. Decision, which the owner can reverse: only structs whose creation stores and calculates without a possible failure are accepted.
+- L6: five blockers with wrong results, in nested deconstruction, `Deconstruct` of structs, `T == null` for `int?`, `with` on tuple literals, and targets that `Deconstruct` changes. L6 was joined with L10 already and is not merged until they are corrected.
+- L7: one blocker. An object initializer in a lambda wrote to the captured object instead of the new one.
+None of the code with blockers is in this branch. All corrections are in progress.
+Tuples cannot be sorted yet; Rust and .NET can do that.
+
+**CI of b879534** (comparison) passed on both hosts.
+
+**L15 (ADR-0057)** is merged (efd5798): `Connection.Open`, `FinishWriting`, and a `Listener` on any IPv4 address. Its review had no blocker, and its six findings are corrected.
+Tests on the merged state on Linux: 2,900 unit tests passed; 2,177 integration tests passed and 1 was skipped (all fixtures, the runtimes, sockets, threads, files, `MiddleEnd`, locations). The new code for Windows has run against a replacement of Winsock on Linux only; CI runs it on Windows for the first time.
+
+**The corrections of L3 and L4** are merged (5abb3d3). `unchecked` inside `checked` is right in all nested forms (about 570 new cases against .NET), and all 21 exceptions have the texts of .NET, also for null and empty messages.
+Tests on the merged state on Linux: 2,902 unit tests passed. Of 2,248 integration tests, 2,239 passed, 8 were skipped, and 1 failed: `Only_the_llvm_of_the_bootstrap_is_found` needs LLVM in the folder of the repository, which the separate work tree did not have. With a link to it, the test passed.
+
+**CI of 1bf6152 (connections) and fa5607f (corrections of L3 and L4)** passed on both hosts. The code for connections on Windows ran on Windows for the first time in it and needed no change.
+
+**L7 without owning closures (ADR-0049)** is merged: delegates and lambdas that borrow what they use, also for the library (`List.Sort` and others). The blocker of its review is corrected: an object initializer in a lambda writes to the new object. The same search found that a lambda in a constructor changed a `readonly` struct in a field; corrected too. The corrections were read once more by the session that merged them.
+Tests on the merged state on Linux: 2,950 unit tests passed; 2,701 integration tests passed and 1 was skipped. Random programs: 1,824 of 2,000 the same as .NET, 176 rejected, and not every rejection was examined. 1,000 different lambdas for one sort need 28 to 70 seconds to compile, because each needs its own copy.
+54 of the 110 probes are accepted.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

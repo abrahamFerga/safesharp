@@ -1,0 +1,10 @@
+{
+  "id": "delegate_takes_delegate",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "this form of delegate 'Outer'; its parameters and its result must be possible for a method, and none can be a delegate",
+  "expectedReason": "a call would need a copy of the lambda"
+}

@@ -101,29 +101,30 @@ internal sealed partial class MethodLowerer
     {
         var exception = ThrownException.Of(@throw) ?? throw Unexpected($"'{@throw.Syntax}'");
         int mark = _open.Count;
-        MirOperand[]? message = null;
-        MirOperand[]? parameter = null;
-        foreach (var argument in exception.Arguments)
+        string start = $"{MirSourceFile.MessageStart}{MirSourceFile.Place(_symbols.Files, SpanOf(@throw))}{exception.Constructor!.ContainingType.ToDisplayString()}";
+        var message = exception.Arguments.FirstOrDefault(a => a.Parameter!.Name == "message")?.Value;
+        string standard = ThrownException.StandardMessage(exception.Constructor.ContainingType, hasMessage: message is not null);
+        List<MirOperand> written = [];
+        if (exception.Arguments.All(a => IsNullOrEmptyText(a.Value) is not null))
         {
-            var texts = NullTest.IsNull(argument.Value) ? null : LowerTexts(argument.Value);
-            if (argument.Parameter!.Name == "message")
-            {
-                message = texts;
-            }
-            else
-            {
-                parameter = texts;
-            }
+            var texts = exception.Arguments.ToDictionary(a => a.Parameter!.Name, a => (IsEmpty: IsNullOrEmptyText(a.Value)!.Value, Texts: NullTest.IsNull(a.Value) ? null : LowerTexts(a.Value)));
+            var (isEmpty, given) = texts.GetValueOrDefault("message");
+            bool hasParameter = texts.TryGetValue("paramName", out var parameter) && !parameter.IsEmpty;
+            written.AddRange([
+                new MirOperand.ConstString($"{start}{(given is not null && isEmpty && !hasParameter ? "" : ": ")}{(given is null ? standard : "")}"),
+                .. isEmpty ? [] : given ?? [],
+                .. hasParameter ? [new MirOperand.ConstString(" (Parameter '"), .. parameter.Texts!, new MirOperand.ConstString("')")] : Array.Empty<MirOperand>()]);
         }
-
-        string place = MirSourceFile.Place(_symbols.Files, SpanOf(@throw));
-        string name = exception.Constructor!.ContainingType.ToDisplayString();
-        string? standard = ThrownException.StandardMessage(exception.Constructor.ContainingType);
-        List<MirOperand> written = [new MirOperand.ConstString($"{MirSourceFile.MessageStart}{place}{name}{(message is null && standard is null ? "" : $": {(message is null ? standard : "")}")}")];
-        written.AddRange(message ?? []);
-        if (parameter is not null)
+        else
         {
-            written.AddRange([new MirOperand.ConstString(" (Parameter '"), .. parameter, new MirOperand.ConstString("')")]);
+            // Only the running program knows whether a text is null or empty.
+            var type = MirType.Nullable(MirType.String);
+            var texts = exception.Arguments.ToDictionary(a => a.Parameter!.Name, a => LowerValue(a.Value, type));
+            var text = Call(@throw, StandardLibrary.FindInternal("Pieces", "Thrown"), [
+                texts.GetValueOrDefault("message", new MirOperand.ConstNull(type)),
+                new MirOperand.ConstString(standard),
+                texts.GetValueOrDefault("paramName", new MirOperand.ConstNull(type))])!;
+            written.AddRange([new MirOperand.ConstString(start), KeepText(text)]);
         }
 
         _current.Statements.Add(new MirStatement.Write([.. written]) { IsError = true });
@@ -131,6 +132,17 @@ internal sealed partial class MethodLowerer
         EndTemporaries(mark);
         Terminate(new MirTerminator.Fail(MirFailure.Thrown) { Span = SpanOf(@throw) });
         _current = NewBlock(); // Unreachable.
+    }
+
+    /// <summary>Whether a string is null or empty, or null if only the running program knows.</summary>
+    private bool? IsNullOrEmptyText(IOperation text)
+    {
+        if (text.ConstantValue.HasValue)
+        {
+            return text.ConstantValue.Value is null or "";
+        }
+
+        return PartsOf(text).Any(p => p.Value.ConstantValue is { HasValue: true, Value: var value } ? value is not (null or "") : !TypeOf(p.Value).IsText) ? false : null;
     }
 
     private void LowerStatements(IEnumerable<IOperation> statements)
@@ -145,6 +157,12 @@ internal sealed partial class MethodLowerer
     {
         var symbol = declarator.Symbol;
         var value = declarator.Initializer?.Value;
+        if (Delegates.IsDelegate(symbol.Type))
+        {
+            LowerDelegateVariable(symbol, value!);
+            return;
+        }
+
         var type = TypeOf(symbol, value);
         bool isLent = _effects.IsLentLocal(symbol);
         if (symbol.IsUsing && isLent)

@@ -27,6 +27,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.InterfaceDeclaration,
         SyntaxKind.AttributeList,
         SyntaxKind.Attribute,
+        SyntaxKind.DelegateDeclaration,
         SyntaxKind.EnumDeclaration,
         SyntaxKind.EnumMemberDeclaration,
         SyntaxKind.BaseList,
@@ -88,6 +89,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.CaseSwitchLabel,
         SyntaxKind.CasePatternSwitchLabel,
         SyntaxKind.DefaultSwitchLabel,
+        SyntaxKind.SimpleLambdaExpression,
+        SyntaxKind.ParenthesizedLambdaExpression,
         SyntaxKind.InvocationExpression,
         SyntaxKind.ObjectCreationExpression,
         SyntaxKind.ImplicitObjectCreationExpression,
@@ -217,6 +220,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.UnionKeyword,
         SyntaxKind.EnumKeyword,
         SyntaxKind.InterfaceKeyword,
+        SyntaxKind.DelegateKeyword,
         SyntaxKind.WhereKeyword,
         SyntaxKind.GetKeyword,
         SyntaxKind.SetKeyword,
@@ -329,6 +333,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private static readonly FrozenSet<SyntaxKind> PropertyModifiers = With(SyntaxKind.ReadOnlyKeyword);
 
+    private static readonly FrozenSet<SyntaxKind> LambdaModifiers = new[] { SyntaxKind.StaticKeyword }.ToFrozenSet();
+
     private static readonly FrozenSet<SyntaxKind> LocalModifiers = new[] { SyntaxKind.ConstKeyword }.ToFrozenSet();
 
     private static readonly FrozenSet<SyntaxKind> ParameterModifiers =
@@ -420,8 +426,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             Unsupported(
                 node switch
                 {
-                    LambdaExpressionSyntax => "a lambda expression; there are no delegates, so write a method or a loop",
-                    AnonymousMethodExpressionSyntax => "an anonymous method; there are no delegates, so write a method or a loop",
+                    AnonymousMethodExpressionSyntax => "an anonymous method; write a lambda expression, as in 'x => x + 1'",
                     QueryExpressionSyntax => "a LINQ query; write a loop",
                     ClassOrStructConstraintSyntax { RawKind: (int)SyntaxKind.StructConstraint, Parent: TypeParameterConstraintClauseSyntax { Name: var parameter } } =>
                         $"C# syntax 'StructConstraint'; write 'where {parameter} : unmanaged'",
@@ -442,6 +447,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             EnumDeclarationSyntax type => VisitType("enum", type, null, Accessibility),
             InterfaceDeclarationSyntax type => VisitType("interface", type, null, Accessibility),
             AttributeListSyntax attributes => VisitAttributes(attributes),
+            DelegateDeclarationSyntax type => VisitDelegate(type),
+            LambdaExpressionSyntax lambda => CheckModifiers("lambda", lambda.Modifiers, LambdaModifiers),
             MethodDeclarationSyntax method => VisitMethod(method),
             ConstructorDeclarationSyntax constructor => VisitConstructor(constructor),
             OperatorDeclarationSyntax @operator => VisitOperator(@operator),
@@ -482,6 +489,17 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         Unsupported("this form of using directive", directive.GetLocation());
         return false;
+    }
+
+    private bool VisitDelegate(DelegateDeclarationSyntax type)
+    {
+        if (type.Parent is BaseTypeDeclarationSyntax)
+        {
+            Unsupported("nested types", type.Identifier.GetLocation());
+            return false;
+        }
+
+        return CheckModifiers("delegate", type.Modifiers, Accessibility);
     }
 
     private bool VisitType(string what, BaseTypeDeclarationSyntax type, ParameterListSyntax? parameters, FrozenSet<SyntaxKind> modifiers)
@@ -698,6 +716,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         string reason = SubsetTypes.ReasonOf(type);
         return type switch
         {
+            { TypeKind: TypeKind.Delegate } => "; a delegate cannot be null",
             IArrayTypeSymbol { IsSZArray: false } => "; an array can only have one dimension",
             IArrayTypeSymbol array => reason.Length > 0 ? reason : $", because '{array.ElementType.ToDisplayString()}' is not supported as the type of its elements",
             INamedTypeSymbol { TypeKind: TypeKind.Class } named when !named.DeclaringSyntaxReferences.IsEmpty => $", because the class '{named.Name}' is not supported in the form in which it is declared; see the error there",
@@ -877,6 +896,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitInvocation(InvocationExpressionSyntax invocation)
     {
+        if (model.GetSymbolInfo(invocation).Symbol is IMethodSymbol { MethodKind: MethodKind.DelegateInvoke })
+        {
+            return true; // The operation shows what is called.
+        }
+
         if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary } target)
         {
             Unsupported(model.GetSymbolInfo(invocation).Symbol switch
@@ -885,7 +909,6 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension, Name: "GetValueOrDefault", ContainingType.DeclaringSyntaxReferences.IsEmpty: true } => "the extension method 'GetValueOrDefault'; use 'TryGetValue'",
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method => $"the extension method '{method.Name}'",
                 IMethodSymbol { MethodKind: MethodKind.LocalFunction } method => $"the local function '{method.Name}'; write a method",
-                IMethodSymbol { MethodKind: MethodKind.DelegateInvoke } => "a call of a delegate",
                 null when invocation.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" } => "'nameof'; write the name as a string",
                 _ => "invocation of anything other than an ordinary method",
             }, invocation.GetLocation());

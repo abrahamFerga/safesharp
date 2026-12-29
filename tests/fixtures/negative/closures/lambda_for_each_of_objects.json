@@ -1,0 +1,10 @@
+{
+  "id": "lambda_for_each_of_objects",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "'System.Collections.Generic.List<Box>.ForEach(System.Action<Box>)' for objects of class 'Box'; each call would take its object out of the list; write a 'foreach' loop",
+  "expectedReason": "an Action takes its object"
+}

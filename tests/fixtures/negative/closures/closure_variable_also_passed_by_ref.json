@@ -1,0 +1,10 @@
+{
+  "id": "closure_variable_also_passed_by_ref",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "the method could change the variable in two ways at once"
+}

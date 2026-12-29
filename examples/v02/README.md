@@ -22,6 +22,14 @@ printf '8080\n4\n' | dotnet ../../artifacts/v02/bin/Api/release/Api.dll     # th
 
 `ApiTests` in `tests/SafeSharp.IntegrationTests` has the requests and the expected answers, for .NET and for native programs at -O0 and -O3. `tests/SafeSharp.Benchmarks/programs/Api.rs` has the same design in Rust. By hand on Linux, 31 requests got the same bytes from both; no test compares them yet.
 
+## Its client
+`Client` reads an address, a port, and then a request on each line. All requests use one connection ([ADR-0057](../../docs/decisions/ADR-0057-connections.md)). It knows only answers with `Content-Length`.
+
+~~~text
+dotnet safesharp.dll build Client Api/Utf8.cs -o client
+printf '127.0.0.1\n8080\nGET /health\nPUT /items/1 {"a": [1, 2]}\n' | ./client
+~~~
+
 ## Natively
 SafeSharp accepts the program unchanged, about 1,500 lines with those of the JSON tool:
 

@@ -174,7 +174,7 @@ internal sealed partial class MethodEffects
                     var place = current.Parent;
                     if ((place.Parent is { } user && Changed(user) == place)
                         || Deconstruction.IsTarget(place)
-                        || (place.Parent is IReturnOperation && _method.RefKind == RefKind.Ref)
+                        || (IsReturn(place.Parent) && _method.RefKind == RefKind.Ref)
                         || IsMoved(place))
                     {
                         return true;
@@ -236,7 +236,11 @@ internal sealed partial class MethodEffects
                     return isExclusive(local);
 
                 case IReturnOperation:
-                    return returnsExclusive;
+                    return returnsExclusive && IsReturn(current.Parent);
+
+                // A delegate for a method of the object, which it borrows as a call does.
+                case IMethodReferenceOperation reference when reference.Instance == current:
+                    return Changes(reference.Method);
 
                 default:
                     return false;
@@ -336,7 +340,7 @@ internal sealed partial class MethodEffects
     private bool CanLend =>
         _method is { MethodKind: MethodKind.Ordinary or MethodKind.PropertyGet, RefKind: RefKind.None } && IsOwner(_method.ReturnType);
 
-    private IOperation[] ReturnedValues() => [.. _operations.OfType<IReturnOperation>().Select(r => r.ReturnedValue).OfType<IOperation>()];
+    private IOperation[] ReturnedValues() => [.. _operations.Where(IsReturn).Select(r => ((IReturnOperation)r).ReturnedValue).OfType<IOperation>()];
 
     private void FindInitialValues()
     {
@@ -404,7 +408,7 @@ internal sealed partial class MethodEffects
                         current = parent;
                         continue;
                     case IReturnOperation:
-                        return true;
+                        return IsReturn(parent);
                     default:
                         return false;
                 }
@@ -451,7 +455,7 @@ internal sealed partial class MethodEffects
                     return rebind.Target == current ? IsPartOf(rebind.Value, local) : current != reference;
 
                 case IReturnOperation:
-                    return true;
+                    return IsReturn(parent);
 
                 case IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } comparison
                     when NullTest.IsNull(WithoutConversions(comparison.LeftOperand == current ? comparison.RightOperand : comparison.LeftOperand)):
@@ -520,7 +524,7 @@ internal sealed partial class MethodEffects
 
         return context.Parent switch
         {
-            IReturnOperation => Lends,
+            IReturnOperation => Lends && IsReturn(context.Parent),
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol: var local } } => IsLentLocal(local),
             ISimpleAssignmentOperation { Target: ILocalReferenceOperation { Local: var local } } assignment => assignment.Value == context && IsLentLocal(local),
             _ => false,

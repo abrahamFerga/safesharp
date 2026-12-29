@@ -1,0 +1,9 @@
+{
+  "id": "lambda_type_inferred",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 42,
+  "expectedOutput": "",
+  "expectedReason": "C# gives 'var' the type Func<int>"
+}

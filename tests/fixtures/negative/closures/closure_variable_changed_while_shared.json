@@ -1,0 +1,10 @@
+{
+  "id": "closure_variable_changed_while_shared",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "the lambda shares the variable until its last use"
+}

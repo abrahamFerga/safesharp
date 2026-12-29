@@ -71,18 +71,38 @@ internal sealed partial class MethodLowerer
     /// <summary>The temporaries of <see cref="_sharedResults"/> whose change is already reported where they were lent.</summary>
     private readonly HashSet<LocalId> _reportedResults = [];
 
-    private MethodLowerer(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively, ITypeSymbol? receiver)
+    /// <summary>Whether the errors here do not depend on what uses the method, see <see cref="ProgramSymbols.StandsForItself(MethodInstance)"/>.</summary>
+    private readonly bool _standsForItself;
+    private readonly ImmutableArray<DelegateShape> _given;
+
+    private MethodLowerer(MethodInstance instance, ProgramSymbols symbols, DiagnosticSink sink)
     {
+        var (method, lendsExclusively, _, receiver) = instance;
         _method = method;
+        _lambda = instance.Lambda;
+        _given = instance.Delegates;
+        _standsForItself = symbols.StandsForItself(instance);
         _receiver = receiver;
         _symbols = symbols;
         _sink = sink;
         _lendsExclusively = symbols.LendsExclusively(method, lendsExclusively);
         _arguments = new TypeArguments(symbols.Effects.Compilation, method);
-        _effects = symbols.Effects.Of(method);
         _isOfLibrary = StandardLibrary.Contains(method);
         _current = NewBlock();
         _scopes.Add([]);
+        if (_lambda is { } lambda)
+        {
+            _effects = lambda.Method is null ? null! : symbols.Effects.Of(method); // Code that is not known is only declared.
+            NewLocal(lambda.ReturnType, MirLocalKind.Return, name: null);
+            if (lambda.Captured.FirstOrDefault(c => c.Variable is null) is { Type: { } self })
+            {
+                _this = new Place(NewVariable(self, MirLocalKind.Parameter, "this", isScoped: true)).Referent();
+            }
+
+            return;
+        }
+
+        _effects = symbols.Effects.Of(method);
         bool isConstructor = method.MethodKind == MethodKind.Constructor;
         NewLocal(ReturnTypeOf(symbols, method, _lendsExclusively), MirLocalKind.Return, name: null);
         if (isConstructor)
@@ -127,13 +147,12 @@ internal sealed partial class MethodLowerer
         return MirType.Reference(type, isExclusive, isLent: type.IsOwner);
     }
 
-    /// <param name="method">With type arguments, not type parameters.</param>
-    /// <param name="lendsExclusively">For a method that lends an object: whether this version lends it exclusively.</param>
-    public static MirMethod Lower(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false)
+    public static MirMethod Lower(MethodInstance instance, ProgramSymbols symbols, DiagnosticSink sink)
     {
-        bool hasArguments = method.Parameters.Length > 0 && SymbolEqualityComparer.Default.Equals(method, symbols.Effects.Compilation.GetEntryPoint(CancellationToken.None));
-        var lowerer = Start(method, symbols, sink, lendsExclusively, receiver: null, parameterKind: hasArguments ? MirLocalKind.User : MirLocalKind.Parameter);
-        var body = symbols.BodyOf(method);
+        var method = instance.Method;
+        bool hasArguments = instance.Lambda is null && method.Parameters.Length > 0 && SymbolEqualityComparer.Default.Equals(method, symbols.Effects.Compilation.GetEntryPoint(CancellationToken.None));
+        var lowerer = Start(instance, symbols, sink, hasArguments ? MirLocalKind.User : MirLocalKind.Parameter);
+        var body = instance.Lambda is { Lambda: { } code } ? new MethodBody(instance.Method, code.Body, []) : symbols.BodyOf(instance.Method);
         lowerer._exclusiveLentLocals = lowerer._effects.ExclusiveLentLocals(lowerer._lendsExclusively);
         int parameterCount = hasArguments ? 0 : lowerer._locals.Count - 1;
         if (hasArguments)
@@ -166,11 +185,9 @@ internal sealed partial class MethodLowerer
     /// The method without its code, for the analysis of the methods that call it. It ends the program at once, which is valid
     /// for every signature.
     /// </summary>
-    /// <param name="method">With type arguments, not type parameters.</param>
-    /// <param name="lendsExclusively">For a method that lends an object: whether this version lends it exclusively.</param>
-    public static MirMethod Declare(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively = false, ITypeSymbol? receiver = null)
+    public static MirMethod Declare(MethodInstance instance, ProgramSymbols symbols, DiagnosticSink sink)
     {
-        var lowerer = Start(method, symbols, sink, lendsExclusively, receiver);
+        var lowerer = Start(instance, symbols, sink);
         lowerer.Terminate(new MirTerminator.Fail(MirFailure.InvalidArgument));
         return lowerer.Finish(parameterCount: lowerer._locals.Count - 1);
     }
@@ -178,7 +195,7 @@ internal sealed partial class MethodLowerer
     /// <summary>One of the methods for which <see cref="StandardLibrary.IsForThreads"/> is true, see <see cref="MirTrustedBody"/>.</summary>
     public static MirMethod LowerForThreads(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink)
     {
-        var declared = Declare(method, symbols, sink);
+        var declared = Declare(new MethodInstance(method, LendsExclusively: false, InstanceUse.Native), symbols, sink);
         var arguments = new TypeArguments(symbols.Effects.Compilation, method);
         var receiver = method.TypeArguments[0].WithNullableAnnotation(NullableAnnotation.None);
         MethodId[] called = [.. symbols.BodyOf(method).Body!.Descendants()
@@ -197,11 +214,24 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>With a local for each parameter.</summary>
-    private static MethodLowerer Start(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, bool lendsExclusively, ITypeSymbol? receiver, MirLocalKind parameterKind = MirLocalKind.Parameter)
+    private static MethodLowerer Start(MethodInstance instance, ProgramSymbols symbols, DiagnosticSink sink, MirLocalKind parameterKind = MirLocalKind.Parameter)
     {
-        var lowerer = new MethodLowerer(method, symbols, sink, lendsExclusively, receiver);
-        foreach (var parameter in method.OriginalDefinition.Parameters)
+        var lowerer = new MethodLowerer(instance, symbols, sink);
+        if (instance.Lambda is { } lambda)
         {
+            lowerer.DeclareParameters(lambda);
+            return lowerer;
+        }
+
+        int delegates = 0;
+        foreach (var parameter in instance.Method.OriginalDefinition.Parameters)
+        {
+            if (Delegates.IsDelegate(parameter.Type))
+            {
+                lowerer.DeclareDelegate(parameter, instance.Delegates[delegates++], MirLocalKind.Parameter);
+                continue;
+            }
+
             var used = lowerer._method.Parameters[parameter.Ordinal];
             bool isScoped = parameter.ScopedKind != ScopedKind.None || parameter.RefKind == RefKind.Out || Comparisons.IsLent(used);
             lowerer.DeclareVariable(parameter, lowerer.ToMirType(parameter.Type, Comparisons.KindOf(used)), parameterKind, isScoped);
@@ -211,7 +241,8 @@ internal sealed partial class MethodLowerer
     }
 
     private MirMethod Finish(int parameterCount) => new(
-        _receiver is null ? _symbols.GetMethod(_method, _lendsExclusively) : _symbols.GetDeclaration(_method, _receiver),
+        _lambda is not null ? _lambda.Id!.Value
+            : _receiver is null ? _symbols.GetMethod(_method, _lendsExclusively, _given) : _symbols.GetDeclaration(_method, _receiver),
         MethodName(),
         ReturnType,
         parameterCount,
@@ -241,7 +272,7 @@ internal sealed partial class MethodLowerer
 
         string Name(IParameterSymbol parameter)
         {
-            string type = TypeName(parameter.Type);
+            string type = Delegates.IsDelegate(parameter.Type) ? ProgramSymbols.NameOf(parameter.Type) : TypeName(parameter.Type);
             return Comparisons.KindOf(parameter) switch
             {
                 RefKind.None => type,
@@ -251,9 +282,14 @@ internal sealed partial class MethodLowerer
             };
         }
 
+        if (_lambda is { Lambda: null, Type: var called })
+        {
+            return $"any {ProgramSymbols.NameOf(called)}({string.Join(",", _lambda.Parameters.Select(p => MirPrinter.TypeName(_symbols.Classes, p)))})";
+        }
+
         string arguments = _method.IsGenericMethod ? $"<{string.Join(",", _method.TypeArguments.Select(a => a.ToDisplayString()))}>" : "";
         string lending = !_symbols.HasBothWaysOfLending(_method) ? "" : _lendsExclusively ? " lending exclusively" : " lending shared";
-        return $"{(_receiver is null ? "" : $"{ProgramSymbols.NameOf(_receiver)} as ")}{ProgramSymbols.NameOf(_method.ContainingType)}.{_method.Name}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}";
+        return $"{(_receiver is null ? "" : $"{ProgramSymbols.NameOf(_receiver)} as ")}{ProgramSymbols.NameOf(_method.ContainingType)}.{_method.Name}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}{(_lambda is null ? "" : " lambda")}";
     }
 
     private static InvalidOperationException Unexpected(string what) =>

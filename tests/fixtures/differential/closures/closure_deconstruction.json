@@ -1,0 +1,9 @@
+{
+  "id": "closure_deconstruction",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "12\r\n43\r\n5 1\r\nset 2\r\nset 4\r\n2 s!! 4 9\r\n28 8\r\n8 5 28\r\n48\r\n2\r\nx 4 True\r\nb2\r\na1\r\n",
+  "expectedReason": "deconstruction in a lambda and in a struct changes what it assigns"
+}

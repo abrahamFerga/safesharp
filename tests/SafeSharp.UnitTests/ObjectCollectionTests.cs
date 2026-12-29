@@ -232,7 +232,7 @@ public class ObjectCollectionTests
 
         Assert.Equal(
             [
-                "Dictionary.ItemAt(1)", "Dictionary.TryGetValue(2)", "List.BinarySearch(1)", "List.Contains(1)", "List.IndexOf(1)", "List.LastIndexOf(1)", "List.Remove(1)", "List.Sort(0)", "List.ToArray(0)",
+                "Dictionary.ItemAt(1)", "Dictionary.TryGetValue(2)", "List.BinarySearch(1)", "List.Contains(1)", "List.ForEach(1)", "List.IndexOf(1)", "List.LastIndexOf(1)", "List.Remove(1)", "List.Sort(0)", "List.ToArray(0)",
                 "Queue.Contains(1)", "Queue.ToArray(0)", "Queue.TryPeek(1)", "Stack.Contains(1)", "Stack.ToArray(0)", "Stack.TryPeek(1)",
             ],
             rejected.Order(StringComparer.Ordinal));

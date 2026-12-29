@@ -1,0 +1,9 @@
+{
+  "id": "closure_parameters",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6\r\n9\r\n12\r\n7\r\n81\r\n31\r\n100\r\n18\r\n36\r\n17\r\n12\r\n<13>\r\n15\r\nabab\r\nabc5 3\r\n1 3 5 8 9 \r\n37\r\n1\r\n12\r\n123\r\n7\r\n1\r\n129\r\n",
+  "expectedReason": "delegates as parameters, also generic, recursive and by the name of a method"
+}

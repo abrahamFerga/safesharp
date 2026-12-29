@@ -1,0 +1,10 @@
+{
+  "id": "delegate_combined",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "assignment of a delegate; a delegate can only be the argument of a method or the first value of a local variable, and be called or passed on from there",
+  "expectedReason": "one delegate would have two lambdas"
+}
