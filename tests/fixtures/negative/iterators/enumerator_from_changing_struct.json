@@ -5,5 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 13,
+  "diagnosticConstruct": "a loop over 's', because 'S.GetEnumerator()' changes the struct; C# could call it on a copy, so declare it 'readonly'",
   "expectedReason": "C# could call it on a copy of the struct"
 }

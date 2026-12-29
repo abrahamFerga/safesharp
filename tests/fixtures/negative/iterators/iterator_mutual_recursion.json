@@ -5,5 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 9,
+  "diagnosticConstruct": "'B' in its own code, because the loop would contain itself; use a 'Stack<T>' for what is left to do, or a method that fills a 'List<T>'",
   "expectedReason": "the loop would contain itself, through another iterator"
 }

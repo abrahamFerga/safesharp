@@ -5,5 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 19,
+  "diagnosticConstruct": "assignment of a sequence; an 'IEnumerable<T>' can only be what a 'foreach' goes through, the argument of a method, or the first value of a local variable; to return one, write a method with 'yield return'",
   "expectedReason": "the compiler must know what a sequence stands for"
 }
