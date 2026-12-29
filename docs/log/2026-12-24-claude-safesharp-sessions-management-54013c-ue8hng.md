@@ -505,6 +505,12 @@ After those two corrections, 3,086 unit tests passed, and of the integration tes
 The MIR verifier, the borrow analysis and the port forgot the loans behind a scoped parameter when it ended. That gap is older than spans, no known source reaches it, and it is closed. The third review found a crash of the compiler for an error at the hidden reference of a `foreach`; it is a diagnostic now.
 Tests before the merge on Linux: 3,192 unit tests and 4,447 integration tests passed, 77 were skipped, and six failed because of `/dev/null`. 65 of the 110 probes are accepted.
 
+**CI of c74b566 (spans)** passed on both hosts (run 52524761762).
+
+**Second reviews.** L11: no blocker, three findings to correct. L5: `n is var m` and `case var m` for an object that is null end the program, where .NET goes on; being corrected. L13, first review: comparing and hashing a union, or a struct in it, can call `Equals` or `GetHashCode` of the program for parts that C# does not look at, with a wrong result or a failure; being corrected. Neither is in the pushed state: it rejects `var` patterns, and it rejected four comparisons like those of L13 that I tried.
+
+**A test that was too slow**: `Frees_shared_objects_in_structs_of_any_depth` reached its time limit in three runs on the busy cloud machine, in three work trees. Its time grows linearly (1.5, 4.7 and 18.0 seconds for 100,000, 300,000 and 1,000,000 levels), so the program is right, and only long. It uses 300,000 levels now.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
