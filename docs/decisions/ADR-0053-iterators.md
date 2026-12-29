@@ -35,14 +35,33 @@ The code of the iterator is lowered into the method with the `foreach`. `yield r
 
 **Nothing new is trusted, and nothing is allocated.** For the analyses, the variables of the iterator are variables of the loop. So everything that works across a statement works across a `yield`: a lent object, an open file, a walk along a list with `n = n.Next`, a test for null. The MIR verifier, the emitter, the MIR file ([ADR-0041](ADR-0041-middle-end.md)) and its port are unchanged.
 
-The compiler joins nothing, so what a loop may do depends on the code of the iterator: a loop over an iterator that yields once can move an object of its surroundings, and one over an iterator that yields twice cannot. A change of an iterator can thus make a loop an error, as a change of any body can ([contracts.md](../contracts.md)).
+The body of the loop is lowered once for each `yield return`. An iterator is also checked on its own, with a loop that is not known, so its errors do not depend on who uses it.
 
-The body of the loop is lowered once for each `yield return`. If an iterator has none, nothing reaches the body, so the compiler looks for unsupported code in it, but not for ownership errors. A method with more than 1,000 such copies is SS103. An iterator is also checked on its own, with a loop that is not known, so its errors do not depend on who uses it.
+**Contract: what the body of a loop over a sequence may do does not depend on the code of the iterator.** Every loop is checked as if the sequence had any number of rounds, also none. For that, each method of the native program with a loop over an iterator is lowered a second time, only for the analyses: there, two calls without code say whether there is another element and give it, and the end of the body leads back to them. So:
+- a loop can move an object of its surroundings only if every way after the move leaves the loop, or gives the variable a new object. Without that it is SS204, also over an iterator that yields once;
+- a loop over an iterator without a reachable `yield return` has the same errors as any other, although no code is made for its body;
+- a change of the code of an iterator cannot make a loop elsewhere an error, as long as its [contract](../contracts.md) stays the same. There is one exception, which no contract shows yet: two loops inside each other over the same sequence are an error (SS202) if its iterator changes its object. A method that does this with its parameter is accepted on its own, and the error is in the place that gives it such a sequence.
+
+*This contract is a decision of the coordinator after an independent review, not of the owner, who can reverse it.* Before, the native version alone decided, and one round was enough for a move.
+
+**Limits.** All of them are SS103 at the method that has the copies, and stop the compiler at the first excess:
+| Limit for one method | Why |
+|---|---|
+| 1,000 copies of the bodies of loops, and 1,000 of iterators | loops inside each other multiply, and `D(D(D(s)))` doubles each time if `D` has two loops |
+| 15,000 instructions of MIR in all copies | the analyses and LLVM need more than linear time for a method. A body with twelve `if` and strings in 36 copies takes 7 s; 100 copies would need much more. A random program with 37,000 in one method did not get through `opt` in 2 minutes |
+| 6,000 levels of statements inside each other, over all iterators. A loop that is one in MIR counts as 20, an iterator as 5 more | the lowerer calls itself for each level, and the compiler thread has a stack of 16 MB. About 200 iterators around each other fit |
 
 ### 5. What does not work
-- **Recursion through `yield`**, as in `foreach (int x in Left.Walk()) yield return x;`: the loop would contain itself. SS100; use a `Stack<T>`, or a method that fills a list. Rust rejects this for `impl Iterator` as well and asks for a `Box`. A recursive *method* that uses an iterator works.
+- **Recursion through `yield`**, as in `foreach (int x in Left.Walk()) yield return x;`: the loop would contain itself. SS100. A recursive *method* works: it fills a `ref List<int>` with the values, and an iterator goes through that, or it calls a delegate for each. A `Stack<T>` of nodes does not help, because it would own them. Rust rejects the recursion for `impl Iterator` as well and asks for a `Box`.
+- An iterator over a linked list. The variable that walks would have to refer to a node, and C# does not let a reference live across a `yield return`. A method without `yield` can walk with `ref readonly` and fill a list of values.
 - Iterators that take turns with each other (`Zip`), because each needs a place of its own to continue at.
 - An iterator behind an interface of the program.
+- A `GetEnumerator()` that lends an enumerator which its object keeps. The next loop would go on with it, and a loop owns its enumerator. SS100.
+- An explicit `bool IEnumerator.MoveNext()`. C# calls it for a loop over an `IEnumerable<T>`, and the public one for a loop over the type. SS100. The explicit `Current` and `Reset` that C# demands are never called by a loop, so they are ignored.
+- Returning an element of a sequence, as in `foreach (var b in All()) if (b.V == v) return b;`. The loop only has it for one round, and an iterator can make its elements new. A method that lends has to go through the collection itself.
+- A loop over an iterator of `this` that assigns a field of `this`: the sequence borrows the whole object. A local variable takes the change until the loop is over.
+
+The fixture `recursion_without_iterator` runs what the messages recommend for the first two and the last one.
 
 ### 6. LINQ stays out
 `Where`, `Select` and `Take` over any `IEnumerable<T>` are three lines each with `yield`, and a program can write them, also for objects with a delegate that has an `in` parameter. The methods of `System.Linq` are something else:

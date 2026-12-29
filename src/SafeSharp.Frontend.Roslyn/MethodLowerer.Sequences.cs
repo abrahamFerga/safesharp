@@ -15,7 +15,33 @@ internal sealed partial class MethodLowerer
     /// <summary>More bodies than this in one method are an error, because loops in each other can need very many.</summary>
     private const int MaxLoopBodies = 1_000;
 
+    /// <summary>The same for the statements of MIR in all of them. The analyses and LLVM take more than linear time for one method.</summary>
+    private const int MaxCopiedStatements = 15_000;
+
+    private const string LessCopies = "; put the body of the loop into a method, use fewer 'yield return', or fill a 'List<T>' and go through that";
+
+    /// <summary>
+    /// How deep the code of iterators can be inside each other, in statements. It keeps the lowerer within its stack, which has room for
+    /// twice as many.
+    /// </summary>
+    private const int MaxLevels = 6_000;
+
+    /// <summary>What an iterator needs of <see cref="MaxLevels"/> besides its statements.</summary>
+    private const int LevelsOfIterator = 5;
+
+    /// <summary>What a loop that is still one in MIR needs, because the analyses take much more time for each around another.</summary>
+    private const int LevelsOfLoop = 20;
+
     private int _loopBodies;
+    private int _iterators;
+    private int _levels;
+
+    /// <summary>The statements that are no part of a loop over an iterator.</summary>
+    private int _statementsBefore;
+    private int _copiedBefore;
+
+    /// <summary>Whether the method exceeds a limit. Then no loop goes through an iterator any more, because that could take for ever.</summary>
+    private bool _isTooLarge;
 
     /// <summary>The iterator whose code is being lowered, or null for the code of the method itself.</summary>
     private Iteration? _iteration;
@@ -153,6 +179,12 @@ internal sealed partial class MethodLowerer
     {
         int mark = _open.Count;
         var start = own.GetEnumerator;
+        if (_symbols.Effects.Lends(start))
+        {
+            _sink.Unsupported($"a loop over '{collection.Syntax}', because '{start.ToDisplayString()}' only lends its enumerator, and the next loop would go on with it; return a new one", collection.Syntax.GetLocation());
+            return (UnknownSequence(SequenceOf(type, "")), []);
+        }
+
         var place = LowerReceiver(collection, start, []);
         EndGuards(mark);
         bool isExclusive = _symbols.Effects.IsExclusive(start);
@@ -193,9 +225,57 @@ internal sealed partial class MethodLowerer
     /// <summary>Borrows something now, as C# takes it now, and gives a loan for as long as the sequence is used.</summary>
     private Loan Keep(MirType reference, MirRvalue borrow, IOperation operation)
     {
-        var kept = NewTemporary(reference);
+        var kept = NewReference(reference, NameFor(operation));
         Assign(kept, borrow, SpanOf(operation));
         return Reborrow(kept.Root);
+    }
+
+    /// <summary>A temporary with a name for messages about what is behind it.</summary>
+    private Place NewReference(MirType type, string name) => new(NewLocal(type, MirLocalKind.Temporary, name));
+
+    private static string NameFor(IOperation operation) =>
+        operation.Syntax.ToString() is { Length: <= 40 } text && !text.Any(char.IsControl) ? text : "the sequence";
+
+    /// <summary>
+    /// Whether the code of an iterator needs another one, also through others. An iterator that is only checked does not contain the code
+    /// of others, so this does not depend on what the program uses.
+    /// </summary>
+    private bool GoesThrough(IMethodSymbol iterator, IMethodSymbol other)
+    {
+        var known = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default) { iterator };
+        var pending = new Stack<IMethodSymbol>(known);
+        while (pending.TryPop(out var next))
+        {
+            var operations = new Stack<IOperation>([_symbols.BodyOf(next).Body!]);
+            while (operations.TryPop(out var operation))
+            {
+                var called = Sequences.CalledBy(operation).Select(c => c.Method).Where(Sequences.IsIterator);
+                if (Sequences.CallOf(operation) is { Method: var direct })
+                {
+                    called = called.Append(direct);
+                }
+
+                foreach (var definition in called.Select(m => m.OriginalDefinition))
+                {
+                    if (SymbolEqualityComparer.Default.Equals(definition, other))
+                    {
+                        return true;
+                    }
+
+                    if (known.Add(definition))
+                    {
+                        pending.Push(definition);
+                    }
+                }
+
+                foreach (var part in operation.ChildOperations.Where(o => o is not IAnonymousFunctionOperation))
+                {
+                    operations.Push(part);
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -208,10 +288,10 @@ internal sealed partial class MethodLowerer
     {
         var element = Sequences.ElementOf(method.ReturnType)!;
         var callers = _iteration?.Callers ?? [];
-        if (callers.Contains(method.OriginalDefinition, SymbolEqualityComparer.Default))
+        if (callers.Contains(method.OriginalDefinition, SymbolEqualityComparer.Default) || (callers is [var caller] && GoesThrough(method.OriginalDefinition, caller)))
         {
             _sink.Unsupported(
-                $"'{method.Name}' in its own code, because the loop would contain itself; use a 'Stack<T>' for what is left to do, or a method that fills a 'List<T>'",
+                $"'{method.Name}' in its own code, because the loop would contain itself; let a method without 'yield' call itself, and fill a 'ref List<T>' with the elements or call a delegate for each",
                 call.Syntax.GetLocation());
             return (_symbols.UnknownSequence(NewSequence(element), _symbols.ToMirType(element)), []);
         }
@@ -307,7 +387,7 @@ internal sealed partial class MethodLowerer
         if (Sequences.IsSequence(collection.Type) && Delegates.VariableOf(Sequences.Unwrap(collection)) is { } variable)
         {
             (shape, references) = FindDelegate(variable, collection);
-            references = Hold(references.Select(Reborrow)); // So that a message names this place, not one in the iterator.
+            references = [.. references.Select(l => Hold(Reborrow(l), variable.Name))]; // So that a message names this place, not one in the iterator.
         }
         else
         {
@@ -315,43 +395,66 @@ internal sealed partial class MethodLowerer
             (shape, var loans) = Sequences.IsSequence(collection.Type) ? LowerSequence(collection, expected: null) : LowerCollection(collection, "");
             EndGuards(mark);
             KeepTemporaries(mark);
-            references = Hold(loans);
+            references = [.. loans.Select(l => Hold(l, NameFor(collection)))];
         }
 
+        _symbols.AddLoopPlace(SpanOf(collection));
         var exit = NewBlock();
         int scopes = _scopes.Count;
-        int bodies = _loopBodies;
         var frame = CurrentFrame();
-        Enumerate(shape, references, collection, LowerBody);
-        if (_loopBodies == bodies)
+        int levels = LevelsOf(loop);
+        if (_levels == 0)
         {
-            // An iterator without 'yield return'. Nothing reaches the body, but what it contains must still be supported.
-            var end = _current;
-            _current = NewBlock();
-            LowerBody(shape.ReturnType is var type && type.IsOwner ? new SequenceElement(null, NewTemporary(type), type) : new SequenceElement(Read(NewTemporary(type), type), default, type));
-            GoTo(exit);
-            _current = end;
+            _statementsBefore = CountStatements() - _copiedBefore;
+        }
+
+        _levels += levels;
+        if (shape.Method is null)
+        {
+            Enumerate(shape, references, collection, LowerBody);
+        }
+        else if (_instance.Use != InstanceUse.Native)
+        {
+            EnumerateUnknown(shape, references, collection, LowerBody);
+        }
+        else if (HasRoom())
+        {
+            if (_standsForItself)
+            {
+                _symbols.AddLoopCheck();
+            }
+
+            // Also if no loop gets a body, because the innermost iterator has no element.
+            if (++_iterators > MaxLoopBodies)
+            {
+                ReportTooLarge($"needs more than {MaxLoopBodies} copies of iterators, one for each loop that goes through them" + LessCopies);
+            }
+            else
+            {
+                Enumerate(shape, references, collection, LowerBody);
+            }
+        }
+
+        _levels -= levels;
+        if (_levels == 0)
+        {
+            _copiedBefore = CountStatements() - _statementsBefore;
         }
 
         GoTo(exit);
         _current = exit;
 
-        ImmutableArray<LocalId> Hold(IEnumerable<Loan> loans) => [.. loans.Select(l =>
+        LocalId Hold(Loan loan, string name)
         {
-            var reference = NewTemporary(l.Type);
-            Assign(reference, l.Borrow, SpanOf(collection));
+            var reference = NewReference(loan.Type, name);
+            Assign(reference, loan.Borrow, SpanOf(collection));
             return reference.Root;
-        })];
+        }
 
         void LowerBody(SequenceElement element)
         {
-            if (++_loopBodies > MaxLoopBodies)
+            if (_isTooLarge)
             {
-                if (_loopBodies == MaxLoopBodies + 1)
-                {
-                    Report(DiagnosticCodes.ProgramTooComplex, $"'{frame.Method.Name}' needs more than {MaxLoopBodies} copies of its loops, one for each 'yield return' that they go through", loop);
-                }
-
                 return;
             }
 
@@ -367,8 +470,70 @@ internal sealed partial class MethodLowerer
             GoTo(next);
             _current = next;
             Enter(iterator);
+            if (iterator.Iteration is null)
+            {
+                return; // Not a copy.
+            }
+
+            if (++_loopBodies > MaxLoopBodies)
+            {
+                ReportTooLarge($"needs more than {MaxLoopBodies} copies of the bodies of its loops, one for each 'yield return' that they go through" + LessCopies);
+            }
+            else if (CountStatements() - _statementsBefore > MaxCopiedStatements)
+            {
+                ReportTooLarge($"gets too large, because it needs a copy of the body of a loop for each 'yield return' that the loop goes through: more than {MaxCopiedStatements} instructions" + LessCopies);
+            }
         }
     }
+
+    /// <summary>Whether the lowerer can go one level deeper into the code of iterators.</summary>
+    private bool HasRoom()
+    {
+        if (_levels > MaxLevels)
+        {
+            ReportTooLarge($"goes through iterators inside each other with more than {MaxLevels} levels of statements; fill a 'List<T>' in one of them and go through that");
+        }
+
+        return !_isTooLarge;
+    }
+
+    /// <summary>Names the method that has the copies, not the iterator whose loop has the last one.</summary>
+    private void ReportTooLarge(string problem)
+    {
+        if (!_isTooLarge)
+        {
+            _isTooLarge = true;
+            _sink.Error(
+                DiagnosticCodes.ProgramTooComplex,
+                $"{(_instance.Lambda is null ? "" : "a lambda in ")}'{_instance.Method.ToDisplayString()}' {problem}",
+                _instance.Method.Locations[0]);
+        }
+    }
+
+    private int CountStatements() => _blocks.Sum(b => b.Statements.Count + 1);
+
+    private static int LevelsOf(IOperation operation)
+    {
+        int levels = LevelsOfIterator;
+        for (var outer = operation; outer is not (null or IAnonymousFunctionOperation); outer = outer.Parent)
+        {
+            levels += outer switch
+            {
+                IForEachLoopOperation loop when Sequences.IsSequence(Sequences.Unwrap(loop.Collection).Type) => 2,
+                ILoopOperation => LevelsOfLoop,
+                _ => 1,
+            };
+        }
+
+        return levels;
+    }
+
+    /// <summary>For a message: that a method of an interface may change its object only because it does not say otherwise.</summary>
+    private static string PureInstead(IForEachLoopOperation loop, ILocalSymbol variable) =>
+        loop.Body.Descendants().OfType<IInvocationOperation>().FirstOrDefault(c => MethodEffects.LacksPure(c.TargetMethod) && !StandardLibrary.IsInterfaceForThreads(c.TargetMethod.ContainingType)
+            && c.Instance is ILocalReferenceOperation { Local: var called } && SymbolEqualityComparer.Default.Equals(called, variable)) is { TargetMethod: var method }
+            ? $"; if '{method.ContainingType.Name}.{method.Name}' changes nothing, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts"
+            : "";
 
     private void DeclareElement(IForEachLoopOperation loop, LoopSource source, SequenceElement element)
     {
@@ -397,7 +562,7 @@ internal sealed partial class MethodLowerer
             {
                 Report(
                     DiagnosticCodes.SharedMutation,
-                    $"'{variable.Name}' cannot be changed in this loop, because a sequence only lends its elements for reading; go through the array or collection itself",
+                    $"'{variable.Name}' cannot be changed in this loop, because a sequence only lends its elements for reading; go through the array or collection itself{PureInstead(loop, variable)}",
                     collection);
                 _reportedAsShared.Add(variable);
             }
@@ -444,29 +609,42 @@ internal sealed partial class MethodLowerer
         }
     }
 
-    /// <summary>In a method that is only checked: two calls without code say whether there is another element, and give it.</summary>
+    /// <summary>
+    /// In a method that is only checked: two calls without code say whether there is another element, and give it. They can do everything
+    /// that the references allow, in any number of rounds.
+    /// </summary>
     private void EnumerateUnknown(DelegateShape shape, ImmutableArray<LocalId> references, IOperation collection, Action<SequenceElement> consume)
     {
+        var span = SpanOf(collection);
+        if (references.IsEmpty)
+        {
+            // So that an element belongs to something.
+            var sequence = NewTemporary(MirType.Int32);
+            Assign(sequence, new MirRvalue.Use(MirOperand.ConstInt32(0)), span);
+            var reference = NewReference(MirType.Reference(MirType.Int32, isExclusive: false), NameFor(collection));
+            Assign(reference, new MirRvalue.Borrow(sequence, IsExclusive: false), span);
+            references = [reference.Root];
+        }
+
+        ImmutableArray<MirType> environment = [.. references.Select(r => _locals[r.Index].Type)];
         var test = NewBlock();
         var start = NewBlock();
         var exit = NewBlock();
         GoTo(test);
         _current = test;
-        var hasNext = Call(collection, _symbols.GetCode(_symbols.UnknownSequence(shape.Type, MirType.Bool)), MirType.Bool, [.. References()])!;
+        var hasNext = Call(collection, _symbols.GetCode(_symbols.AnyRound(shape.Type, MirType.Bool, environment)), MirType.Bool, [.. Evaluate(references.Select(Reborrow), collection)])!;
         Terminate(new MirTerminator.CondBranch(hasNext, start.Id, exit.Id));
 
         _current = start;
         var type = shape.ReturnType;
         var given = type.IsOwner ? MirType.Reference(type, isExclusive: false, isLent: true) : type;
-        var element = Call(collection, _symbols.GetCode(_symbols.UnknownSequence(shape.Type, given)), given, [.. References()])!;
-        consume(type.IsOwner ? new SequenceElement(null, new Place(((MirOperand.Move)element).Source).Referent(), type) : new SequenceElement(element, default, type));
+        InScope(() =>
+        {
+            var element = Call(collection, _symbols.GetCode(_symbols.AnyRound(shape.Type, given, environment)), given, [.. Evaluate(references.Select(Reborrow), collection)])!;
+            consume(type.IsOwner ? new SequenceElement(null, new Place(((MirOperand.Move)element).Source).Referent(), type) : new SequenceElement(element, default, type));
+        });
         GoTo(test);
         _current = exit;
-
-        // None after an error.
-        IEnumerable<MirOperand> References() => references.IsEmpty
-            ? shape.Environment.Select(t => Evaluate(t, new MirRvalue.Borrow(NewTemporary(t.Referent), IsExclusive: false)))
-            : Evaluate(references.Select(Reborrow), collection);
     }
 
     /// <summary>The same steps as for a loop over the array, string or collection itself, but only shared.</summary>
@@ -692,10 +870,10 @@ internal sealed partial class MethodLowerer
     /// <summary>An object is lent to the loop, wherever it is. A new one lives until the end of the round.</summary>
     private void LowerYield(IOperation value)
     {
-        var (type, consume) = (_iteration!.Element, _iteration.Consume);
+        var (type, inLoop) = (_iteration!.Element, _iteration.Consume);
         if (!type.IsOwner)
         {
-            consume(new SequenceElement(LowerValue(value, type), default, type));
+            Consume(new SequenceElement(LowerValue(value, type), default, type));
             return;
         }
 
@@ -723,6 +901,18 @@ internal sealed partial class MethodLowerer
 
         var lent = NewTemporary(reference);
         Assign(lent, borrow, SpanOf(value));
-        consume(new SequenceElement(null, lent.Referent(), type));
+        Consume(new SequenceElement(null, lent.Referent(), type));
+
+        void Consume(SequenceElement element)
+        {
+            int levels = LevelsOf(value);
+            _levels += levels;
+            if (HasRoom())
+            {
+                inLoop(element);
+            }
+
+            _levels -= levels;
+        }
     }
 }

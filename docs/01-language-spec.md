@@ -184,7 +184,8 @@ Freeing a structure of any size and shape needs no stack.
 - An iterator keeps copies of its values and strings. **Its parameters that are objects are borrowed, shared**, from its call to the last use of the sequence; so is `this`, exclusively if the iterator changes the object. `this` of a struct is copied, as in C#. Changing or moving any of these in the meantime is SS201, SS202 or SS208.
 - Elements that are objects are lent, shared, for one round (SS209, SS210). A new object that an iterator yields is freed at the end of the round.
 - An iterator whose loop would contain itself is rejected (SS100): one that goes through its own result, also through another iterator.
-- The compiler puts the code of the iterator into the method with the loop, and one copy of the body of the loop for each `yield return`. More than 1,000 copies in one method are SS103. So whether a loop can move an object of its surroundings depends on the iterator: it can if there is only one round.
+- The compiler puts the code of the iterator into the method with the loop, and one copy of the body of the loop for each `yield return`. The number and size of the copies in one method and the nesting are limited (SS103, [diagnostics.md](diagnostics.md)).
+- What the body of a loop may do does not depend on the code of the iterator. It is checked as if there were any number of rounds, also none: it can move an object of its surroundings only if every way after that leaves the loop or gives the variable a new object (SS204).
 
 ### Objects behind an interface
 [ADR-0051](decisions/ADR-0051-objects-behind-interfaces.md) has the rules and the reasons.

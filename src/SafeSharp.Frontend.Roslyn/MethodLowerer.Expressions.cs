@@ -357,6 +357,12 @@ internal sealed partial class MethodLowerer
         return ReadPlace(LowerPlace(operation), operation, mark);
     }
 
+    /// <summary>For a message about an argument of a delegate of the library, which takes its objects.</summary>
+    private static string DelegateInstead(IOperation argument) =>
+        argument.Parent is IArgumentOperation { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation { TargetMethod: { MethodKind: MethodKind.DelegateInvoke, ContainingType: { } type } } } && !SubsetTypes.IsDeclaredHere(type)
+            ? $", which '{type.Name}' cannot; declare a delegate of your own, such as 'delegate bool Test<T>(in T item);'"
+            : "";
+
     /// <param name="place">Where the operation finds its value.</param>
     /// <param name="mark">The temporaries from there on end after this.</param>
     /// <param name="reason">Why this moves the value, for a message, if the operation does not show it.</param>
@@ -370,6 +376,8 @@ internal sealed partial class MethodLowerer
                 : operation is ILocalReferenceOperation { Local: var borrower } && _effects.BorrowsFromArray(borrower)
                 ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
                 : operation is IInstanceReferenceOperation ? "a method only borrows its object, which stays with its owner; use it here"
+                : operation is ILocalReferenceOperation { Local: var element } && Sequences.IsElementVariable(element) && _effects.CollectionOf(operation) is null
+                ? $"a sequence only lends its elements; use it here, or pass it on with 'in'{DelegateInstead(operation)}{(operation.Parent is IReturnOperation ? "; to return it, go through the array or collection itself" : "")}"
                 : _effects.CollectionOf(operation) is not { } collection ? $"its object is only lent to this method; use it here, or {(operation is IPropertyReferenceOperation or IInvocationOperation ? "put it into a variable and pass that" : "pass it")} on with 'in'"
                 : SubsetTypes.IsSharedObject(collection) ? "others can have the same Shared; use its object here, or pass the Shared itself on"
                 : $"its object stays in the {StandardLibrary.FindClass(collection)!.Name}; use it here"

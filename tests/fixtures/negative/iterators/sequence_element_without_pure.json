@@ -1,0 +1,9 @@
+{
+  "id": "sequence_element_without_pure",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 21,
+  "expectedReason": "a method of an interface can change its object, unless its declaration has [Pure]"
+}

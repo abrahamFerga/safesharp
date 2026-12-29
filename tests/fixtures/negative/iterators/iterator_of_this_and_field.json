@@ -1,0 +1,9 @@
+{
+  "id": "iterator_of_this_and_field",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 24,
+  "expectedReason": "a loop over an iterator of this borrows the whole object until its last round"
+}

@@ -113,6 +113,10 @@ internal static class Sequences
             : (operand, "ItemAt");
     }
 
+    /// <summary>Whether a variable stands for the elements of a sequence, in a loop.</summary>
+    public static bool IsElementVariable(ILocalSymbol variable) => variable.DeclaringSyntaxReferences is [var declaration]
+        && declaration.GetSyntax() is ForEachStatementSyntax;
+
     /// <summary>The sequence behind conversions to the same type.</summary>
     public static IOperation Unwrap(IOperation value)
     {
@@ -202,16 +206,21 @@ internal static class Sequences
 
     /// <summary>
     /// Whether nothing can call a member of a type of the program: one that C# requires for the interfaces without type arguments, and one
-    /// for <c>IEnumerable&lt;T&gt;</c> that only calls the public method.
+    /// for <c>IEnumerable&lt;T&gt;</c> that only calls the public method. A loop over an <c>IEnumerable&lt;T&gt;</c> does call
+    /// <c>IEnumerator.MoveNext()</c>, see <see cref="IsOtherMoveNext"/>.
     /// </summary>
     public static bool IsUnused(ISymbol member) => member switch
     {
         IMethodSymbol { AssociatedSymbol: IPropertySymbol property } => IsUnused(property),
         IPropertySymbol { ExplicitInterfaceImplementations: [{ ContainingType.SpecialType: SpecialType.System_Collections_IEnumerator }] } => true,
         IMethodSymbol { ExplicitInterfaceImplementations: [{ ContainingType: var type }] } method =>
-            type.SpecialType is SpecialType.System_Collections_IEnumerable or SpecialType.System_Collections_IEnumerator || (IsSequence(type) && OnlyCallsPublic(method)),
+            type.SpecialType == SpecialType.System_Collections_IEnumerable
+                || (type.SpecialType == SpecialType.System_Collections_IEnumerator && !IsOtherMoveNext(method)) || (IsSequence(type) && OnlyCallsPublic(method)),
         _ => false,
     };
+
+    /// <summary>Whether a method would be the <c>MoveNext</c> of loops over an <c>IEnumerable&lt;T&gt;</c>, but not of those over the type itself.</summary>
+    public static bool IsOtherMoveNext(ISymbol? member) => member is IMethodSymbol { ExplicitInterfaceImplementations: [{ Name: "MoveNext", ContainingType.SpecialType: SpecialType.System_Collections_IEnumerator }] };
 
     private static bool OnlyCallsPublic(IMethodSymbol method)
     {

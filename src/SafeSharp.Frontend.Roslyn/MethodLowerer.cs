@@ -75,6 +75,9 @@ internal sealed partial class MethodLowerer
     private bool _standsForItself;
     private readonly ImmutableArray<DelegateShape> _given;
 
+    /// <summary>What is being lowered, also while the code of an iterator is.</summary>
+    private readonly MethodInstance _instance;
+
     private MethodLowerer(MethodInstance instance, ProgramSymbols symbols, DiagnosticSink sink)
     {
         var (method, lendsExclusively, _, receiver) = instance;
@@ -83,6 +86,7 @@ internal sealed partial class MethodLowerer
         _given = instance.Delegates;
         _standsForItself = symbols.StandsForItself(instance);
         _receiver = receiver;
+        _instance = instance;
         _symbols = symbols;
         _sink = sink;
         _lendsExclusively = symbols.LendsExclusively(method, lendsExclusively);
@@ -254,7 +258,8 @@ internal sealed partial class MethodLowerer
     }
 
     private MirMethod Finish(int parameterCount) => new(
-        _lambda is not null ? _lambda.Id!.Value
+        _instance.LoopCheck is { } own ? own
+            : _lambda is not null ? _lambda.Id!.Value
             : _receiver is null ? _symbols.GetMethod(_method, _lendsExclusively, _given) : _symbols.GetDeclaration(_method, _receiver),
         MethodName(),
         ReturnType,

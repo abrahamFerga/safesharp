@@ -47,13 +47,52 @@ public class IteratorTests
     public void A_method_has_one_copy_for_each_kind_of_sequence(string body, int copies) =>
         Assert.Equal(copies, Mir("", body).Methods.Count(m => m.Name.StartsWith("Program.Sum(", StringComparison.Ordinal)));
 
-    [Fact]
-    public void Copies_of_a_loop_are_limited()
+    /// <summary>The method that has the copies is the one with the outermost loop, also if an iterator has the loop that is too much.</summary>
+    [Theory]
+    [InlineData(11, "foreach (int a in Many()) foreach (int b in Many()) foreach (int c in Many()) { }")]
+    [InlineData(11, "foreach (int a in Same(Same(Many()))) foreach (int b in Many()) foreach (int c in Many()) { }")]
+    [InlineData(2, "foreach (int a in D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(Many()))))))))))))))))))))))))))))))) { }")]
+    [InlineData(0, "foreach (int a in D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(D(Many()))))))))))))))))))))))))))))))) { }")]
+    public void Copies_of_a_loop_are_limited(int yields, string body)
     {
-        string yields = string.Concat(Enumerable.Repeat("yield return 1; ", 11));
-        string loops = string.Concat(Enumerable.Range(0, 3).Select(i => $"foreach (int x{i} in Many()) "));
+        string members = $$"""
+            static IEnumerable<int> Many() { {{string.Concat(Enumerable.Repeat("yield return 1; ", yields))}} yield break; }
+            static IEnumerable<int> Same(IEnumerable<int> s) { foreach (int x in s) { yield return x; } }
+            static IEnumerable<int> D(IEnumerable<int> s) { foreach (int x in s) { yield return x; } foreach (int x in s) { yield return x; } }
+            """;
 
-        Assert.StartsWith("SS103 'Main' needs more than 1000 copies of its loops", Assert.Single(Errors($"static IEnumerable<int> Many() {{ {yields} }}", loops + "{ }")));
+        Assert.StartsWith("SS103 'Program.Main()' needs more than 1000 copies of", Assert.Single(Errors(members, body)));
+    }
+
+    [Fact]
+    public void The_size_of_all_copies_is_limited()
+    {
+        string members = $"static IEnumerable<int> Many() {{ {string.Concat(Enumerable.Repeat("yield return 1; ", 100))} }}";
+        string calls = string.Concat(Enumerable.Repeat("Console.WriteLine($\"{x} {x + 1}\"); ", 40));
+
+        Assert.StartsWith("SS103 'Program.Main()' gets too large", Assert.Single(Errors(members, $"foreach (int x in Many()) {{ {calls} }}")));
+        Assert.Empty(Errors($"{members} static void Print(int x) {{ {calls} }}", "foreach (int x in Many()) { Print(x); }"));
+    }
+
+    /// <summary>The first one is near the limit, and compiles on the stack that the compiler has.</summary>
+    [Theory]
+    [InlineData(27, 200, true)]
+    [InlineData(60, 200, false)]
+    [InlineData(1_500, 1, false)]
+    public void Iterators_inside_each_other_are_limited(int iterators, int blocks, bool isSupported)
+    {
+        string members = "static IEnumerable<int> F0() { yield return 1; }" + string.Concat(Enumerable.Range(1, iterators).Select(i =>
+            $"static IEnumerable<int> F{i}() {{ foreach (int x in F{i - 1}()) {new string('{', blocks)} yield return x; {new string('}', blocks)} }}\n"));
+        var errors = Errors(members, $"foreach (int x in F{iterators}()) {{ }}");
+
+        if (isSupported)
+        {
+            Assert.Empty(errors);
+        }
+        else
+        {
+            Assert.StartsWith("SS103 'Program.Main()' goes through iterators inside each other with more than", Assert.Single(errors));
+        }
     }
 
     [Fact]
@@ -61,12 +100,34 @@ public class IteratorTests
         Assert.StartsWith("SS200 'b' no longer owns an object", Assert.Single(Errors("static void Eat(Box b) { }", "foreach (int x in Two(1)) { var b = new Box(); Eat(b); Console.WriteLine(b.V); }")));
 
     [Fact]
-    public void The_body_of_a_loop_without_rounds_is_lowered() =>
-        Assert.Single(Mir("static IEnumerable<int> None() { yield break; }", "foreach (int x in None()) { Console.WriteLine(x); }").Methods.Single(m => m.Name.StartsWith("Program.Main", StringComparison.Ordinal)).Locals, l => l.Name == "x");
+    public void An_error_in_a_used_iterator_is_reported_once() =>
+        Assert.StartsWith("SS200 'b' no longer owns an object", Assert.Single(Errors("static void Eat(Box b) { } static IEnumerable<int> Bad() { var b = new Box(); Eat(b); yield return b.V; }", "foreach (int x in Bad()) { } Sum(Bad());")));
+
+    /// <summary>What a loop can move does not depend on the code of the iterator, but a way out after it does count.</summary>
+    [Theory]
+    [InlineData("var b = new Box(); foreach (int x in Two(1)) { Eat(b); break; }")]
+    [InlineData("var b = new Box(); foreach (int x in Two(1)) { if (x == 2) { Eat(b); return; } }")]
+    [InlineData("var b = new Box(); foreach (int x in Two(1)) { Eat(b); b = new Box(); }")]
+    [InlineData("foreach (int x in Two(1)) { var b = new Box(); Eat(b); }")]
+    public void A_loop_can_move_an_object_if_no_other_round_needs_it(string body) => Assert.Empty(Errors("static void Eat(Box b) { }", body));
+
+    [Fact]
+    public void An_iterator_through_itself_is_rejected_also_if_nothing_uses_it() =>
+        Assert.Equal(2, Errors("static IEnumerable<int> A(int n) { foreach (int x in B(n)) { yield return x; } } static IEnumerable<int> B(int n) { foreach (int x in A(n)) { yield return x; } }", "")
+            .Count(e => e.StartsWith("SS100", StringComparison.Ordinal) && e.Contains("in its own code", StringComparison.Ordinal)));
+
+    [Fact]
+    public void The_body_of_a_loop_without_rounds_is_checked_and_not_compiled() =>
+        Assert.DoesNotContain(Mir("static IEnumerable<int> None() { yield break; }", "foreach (int x in None()) { Console.WriteLine(x); }").Methods.SelectMany(m => m.Name.StartsWith("Program.", StringComparison.Ordinal) ? m.Locals : []), l => l.Name == "x");
 
     [Theory]
     [InlineData("SS204", "var b = new Box(); foreach (int x in new int[2]) { Eat(b); }")]
-    [InlineData("SS200", "var b = new Box(); foreach (int x in Two(1)) { Eat(b); }")]
+    [InlineData("SS204", "var b = new Box(); foreach (int x in Two(1)) { Eat(b); }")]
+    [InlineData("SS204", "var b = new Box(); foreach (int x in One()) { Eat(b); }")]
+    [InlineData("SS204", "var b = new Box(); foreach (int x in None()) { Eat(b); }")]
+    [InlineData("SS204", "var b = new Box(); foreach (int x in One()) { if (x > 1) { Eat(b); } }")]
+    [InlineData("SS204", "var b = new Box(); foreach (int x in One()) { Eat(b); break; } Eat(b);")]
+    [InlineData("SS200", "foreach (int x in None()) { var b = new Box(); Eat(b); Eat(b); }")]
     [InlineData("SS202", "var c = new Counter(); foreach (int x in c.Up(3)) { Change(ref c); }")]
     [InlineData("SS208", "var c = new Counter(); var up = c.Up(3); c.N = 1; Sum(up);")]
     [InlineData("SS202", "var c = new Counter(); Both(c.Up(3), c.Up(4));")]
@@ -83,6 +144,7 @@ public class IteratorTests
         const string more = """
             static void Eat(Box b) { } static void Take(List<Box> l) { } static void Change(ref Counter c) { }
             static int Both(IEnumerable<int> a, IEnumerable<int> b) => Sum(a) + Sum(b);
+            static IEnumerable<int> One() { yield return 1; } static IEnumerable<int> None() { yield break; }
             static IEnumerable<Box?> Maybe() { yield return null; }
             static List<int>? Perhaps() => null;
             """;

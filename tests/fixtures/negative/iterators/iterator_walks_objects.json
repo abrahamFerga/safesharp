@@ -1,0 +1,9 @@
+{
+  "id": "iterator_walks_objects",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 16,
+  "expectedReason": "an iterator cannot keep a reference over a yield return"
+}

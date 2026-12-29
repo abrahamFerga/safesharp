@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 13,
-  "diagnosticConstruct": "'Walk' in its own code, because the loop would contain itself; use a 'Stack<T>' for what is left to do, or a method that fills a 'List<T>'",
+  "diagnosticConstruct": "'Walk' in its own code, because the loop would contain itself; let a method without 'yield' call itself, and fill a 'ref List<T>' with the elements or call a delegate for each",
   "expectedReason": "the loop would contain itself"
 }

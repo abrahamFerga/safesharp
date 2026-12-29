@@ -35,6 +35,12 @@ internal readonly record struct MethodInstance(IMethodSymbol Method, bool LendsE
 
     /// <summary>For the code of a lambda, which <see cref="Method"/> contains, or for the code of a delegate that is not known.</summary>
     public DelegateShape? Lambda { get; init; }
+
+    /// <summary>
+    /// For a second version of a native method, which is only checked: every loop over an iterator can have any number of rounds there, so
+    /// the verdict does not depend on the code of the iterator, see ADR-0053. Nothing calls it, so it has its number itself.
+    /// </summary>
+    public MethodId? LoopCheck { get; init; }
 }
 
 /// <summary>
@@ -112,6 +118,9 @@ internal sealed class ProgramSymbols
     private readonly Dictionary<object, List<DelegateShape>> _shapes = [];
     private int _instances;
     private int _copies;
+
+    /// <summary>The native methods that need a <see cref="MethodInstance.LoopCheck"/>.</summary>
+    private readonly HashSet<MethodId> _loopChecks = [];
 
     /// <summary>Copies for lambdas around themselves, see <see cref="DelegateShape.IsAroundItself"/>.</summary>
     private int _nestedCopies;
@@ -430,6 +439,34 @@ internal sealed class ProgramSymbols
         StandsForItself = true,
     });
 
+    /// <summary>
+    /// The next element of an iterator, or whether there is one, where only what it borrows matters.
+    /// </summary>
+    public DelegateShape AnyRound(INamedTypeSymbol type, MirType result, ImmutableArray<MirType> environment) => Intern(new DelegateShape
+    {
+        Type = type,
+        Parameters = [],
+        ReturnType = result,
+        Environment = environment,
+        StandsForItself = true,
+    });
+
+    /// <summary>Where the program goes through sequences.</summary>
+    private readonly HashSet<string> _loopPlaces = [];
+
+    public void AddLoopPlace(SourceSpan? collection) => _loopPlaces.Add($"line {collection?.StartLine}, column {collection?.StartColumn}");
+
+    /// <summary>What to add to a message about a loan that is still needed because a loop goes on with a sequence. Can be empty.</summary>
+    public string InsteadOfChange(string message) => _loopPlaces.Any(p => message.EndsWith($"is used at {p}", StringComparison.Ordinal))
+        ? ", for the next round of the loop; keep the change in a local variable until the loop is over, or put the elements into a 'List<T>' and go through that"
+        : "";
+
+    /// <summary>The method that is being lowered goes through an iterator.</summary>
+    public void AddLoopCheck() => _loopChecks.Add(_user);
+
+    /// <summary>Whether another version of the method finds the errors that do not depend on the code of iterators.</summary>
+    public bool HasLoopCheck(MethodId method) => _loopChecks.Contains(method);
+
     /// <param name="type">With type arguments, not type parameters.</param>
     /// <param name="isLent">Whether an object that is passed by value only gets borrowed, see <see cref="Delegates.Lends"/>.</param>
     public MirType ToParameterType(ITypeSymbol type, RefKind kind, bool isLent)
@@ -498,6 +535,11 @@ internal sealed class ProgramSymbols
     {
         _native = (_methods.Count, _classes.Count);
         NativeClasses = [.. _classes];
+        foreach (var id in _loopChecks.OrderBy(i => i.Index))
+        {
+            _methods.Add(_methods[id.Index] with { Use = InstanceUse.Checked, LoopCheck = new MethodId(_methods.Count) });
+        }
+
         foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => HasInstances(m) && !MethodEffects.IsDeclaration(m)).OrderBy(m => m.Locations[0].SourceSpan.Start))
         {
             var method = WithItself(definition);

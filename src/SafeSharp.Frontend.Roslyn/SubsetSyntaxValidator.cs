@@ -614,6 +614,12 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
+        if (method.ExplicitInterfaceSpecifier is not null && Sequences.IsOtherMoveNext(model.GetDeclaredSymbol(method)))
+        {
+            Unsupported("an explicit 'IEnumerator.MoveNext', because a loop over an 'IEnumerable<T>' would call it, and not the public 'MoveNext()'; delete it", method.Identifier.GetLocation());
+            return false;
+        }
+
         return !IsUnused(method) && CheckModifiers("method", method.Modifiers.Where(m => !IsSupportedOverride(m)), MethodModifiers);
     }
 

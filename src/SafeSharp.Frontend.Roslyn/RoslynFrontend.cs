@@ -424,32 +424,41 @@ public static class RoslynFrontend
     /// <summary>
     /// Reports an error in generic code once, whatever it is used with. The instance in which each type parameter stands for
     /// itself has every error that another one can have, perhaps with another code, see ADR-0021. If only another one has an
-    /// error, it is a bug of the compiler, so the message names the instance.
+    /// error, it is a bug of the compiler, so the message names the instance. A method with a loop over an iterator is also there twice, and
+    /// what only the native version finds depends on the code of the iterator, see ADR-0053.
     /// </summary>
     internal static void Report(IEnumerable<CompilerDiagnostic> diagnostics, ProgramSymbols symbols, DiagnosticSink sink)
     {
         var known = new HashSet<(string, SourceSpan?)>();
+        var places = new HashSet<SourceSpan?>();
         var invalid = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        foreach (var group in diagnostics.Select(Explain).GroupBy(d => symbols.StandsForItself(InstanceOf(d))).OrderByDescending(g => g.Key))
+        foreach (var group in diagnostics.Select(Explain).GroupBy(d => symbols.StandsForItself(InstanceOf(d)) && !symbols.HasLoopCheck(d.Method!.Value)).OrderByDescending(g => g.Key))
         {
             foreach (var diagnostic in group)
             {
                 if (group.Key)
                 {
                     known.Add((diagnostic.Code, diagnostic.Span));
+                    places.Add(diagnostic.Span);
                     invalid.Add(MethodOf(diagnostic).OriginalDefinition);
                     sink.Add(diagnostic with { Method = null });
                 }
                 else if (!invalid.Contains(MethodOf(diagnostic).OriginalDefinition) && known.Add((diagnostic.Code, diagnostic.Span)))
                 {
+                    bool hasLoops = symbols.HasLoopCheck(diagnostic.Method!.Value);
+                    if (hasLoops && places.Contains(diagnostic.Span))
+                    {
+                        continue; // In the code of an iterator, which was checked on its own.
+                    }
+
                     // If the program exceeds a limit, generic code is not checked on its own.
-                    string note = symbols.IsTooComplex ? "" : $"; only found in '{MethodOf(diagnostic).ToDisplayString()}'";
+                    string note = hasLoops || symbols.IsTooComplex ? "" : $"; only found in '{MethodOf(diagnostic).ToDisplayString()}'";
                     sink.Add(diagnostic with { Method = null, Message = diagnostic.Message + note });
                 }
             }
         }
 
-        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => InLambda(ExplainPattern(diagnostic));
+        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => InLambda(ExplainPattern(diagnostic with { Message = diagnostic.Message + symbols.InsteadOfChange(diagnostic.Message) }));
 
         // For the analyses of MIR, a lambda is a method, and what it captures are parameters.
         CompilerDiagnostic InLambda(CompilerDiagnostic diagnostic)
