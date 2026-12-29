@@ -1,0 +1,9 @@
+{
+  "id": "sequence_of_null",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 11,
+  "expectedReason": ".NET fails when the loop starts, not where the sequence is made"
+}

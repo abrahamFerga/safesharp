@@ -1,0 +1,9 @@
+{
+  "id": "span_of_sequence_element_kept",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 19,
+  "expectedReason": "a sequence only lends its elements for one round, whatever its iterator does"
+}

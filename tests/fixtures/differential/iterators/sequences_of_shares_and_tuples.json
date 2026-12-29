@@ -1,0 +1,9 @@
+{
+  "id": "sequences_of_shares_and_tuples",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 0\r\n1 1\r\n2 4\r\n0 0\r\n2 4\r\na 1\r\nbc -1\r\na True\r\nbc False\r\n0 r0\r\n1 r1\r\nr0\r\nr1\r\n0\r\n-1\r\n2\r\n-1\r\n0\r\n9\r\n2\r\nx\r\nnull\r\n4\r\n4\r\n14\r\nk 1 one\r\n1 p\r\n2 q\r\n",
+  "expectedReason": "sequences of tuples, record structs, nullable values and shares"
+}

@@ -162,6 +162,11 @@ internal static class SubsetTypes
             return Delegates.Places;
         }
 
+        if (Sequences.IsSequence(type))
+        {
+            return Sequences.Places;
+        }
+
         var pending = new Stack<ITypeSymbol?>([type]);
         for (int i = 0; i < ProgramSymbols.MaxTypeSize && pending.TryPop(out var next); i++)
         {
@@ -230,7 +235,7 @@ internal static class SubsetTypes
 
     /// <summary>Whether a type can have an interface after its name. The library says with one that a class is a resource.</summary>
     public static bool CanImplement(INamedTypeSymbol declared, ITypeSymbol? type) =>
-        IsInterface(type) || Comparisons.IsInterfaceOf(type, declared) || (declared.TypeKind == TypeKind.Class && type is INamedTypeSymbol named && IsDisposable(named));
+        IsInterface(type) || Comparisons.IsInterfaceOf(type, declared) || Sequences.CanImplement(declared, type) || (declared.TypeKind == TypeKind.Class && type is INamedTypeSymbol named && IsDisposable(named));
 
     /// <summary>Whether a class of the library needs no keys, or has some that can be compared and hashed.</summary>
     public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name switch
@@ -336,7 +341,7 @@ internal static class SubsetTypes
 
     /// <summary>A union implements the interface <c>IUnion</c>, which has nothing to do with this.</summary>
     private static bool HasSupportedInterfaces(ITypeSymbol type) => type is INamedTypeSymbol { IsUnion: false }
-        && type.AllInterfaces.All(i => HasFormOfInterface(i) || Comparisons.IsInterfaceOf(i, type) || (IsDisposable(i) && type.TypeKind == TypeKind.Class));
+        && type.AllInterfaces.All(i => HasFormOfInterface(i) || Comparisons.IsInterfaceOf(i, type) || Sequences.IsInterface(i) || (IsDisposable(i) && type.TypeKind == TypeKind.Class));
 
     /// <summary>
     /// Whether a type parameter has no constraint for a type but interfaces of the program. The operation validator checks their type

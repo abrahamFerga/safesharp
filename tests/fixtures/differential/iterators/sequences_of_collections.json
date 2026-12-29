@@ -1,0 +1,9 @@
+{
+  "id": "sequences_of_collections",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "x;y;\r\nl;\r\na;c;\r\ny;z;\r\ntop;under;\r\nsecond;third;\r\nh;\r\ns;t;\r\n8\r\n4\r\n0 second\r\n1 third\r\n1\r\n2\r\n3\r\n3\r\n5\r\n7\r\n3\r\n4 calls\r\ntop0\r\nunder1\r\ntop0\r\nunder1\r\n52\r\n16\r\n33\r\n15\r\n",
+  "expectedReason": "a method with an IEnumerable accepts every collection without a copy"
+}

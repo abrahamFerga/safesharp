@@ -200,21 +200,21 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>The variables of patterns that have no value from the start of the method, because an object and a reference have no zero.</summary>
-    private readonly Dictionary<ISymbol, LocalId> _matched = new(SymbolEqualityComparer.Default);
+    private Dictionary<ISymbol, LocalId> _matched = new(SymbolEqualityComparer.Default);
 
     /// <summary>
     /// The uses of these variables: the block, and the last statement before the use. Not the assignment of a new value to the whole
     /// variable.
     /// </summary>
-    private readonly List<(ISymbol Variable, BlockBuilder Block, MirStatement? Before)> _usesOfMatched = [];
+    private readonly List<(ISymbol Variable, LocalId Local, BlockBuilder Block, MirStatement? Before)> _usesOfMatched = [];
 
     private void AddUseOfMatched(ISymbol variable, IOperation use)
     {
-        if (_matched.ContainsKey(variable)
+        if (_matched.TryGetValue(variable, out var matched)
             && !(use.Parent is ISimpleAssignmentOperation assignment && assignment.Target == use)
             && use.Parent is not IArgumentOperation { Parameter.RefKind: RefKind.Out })
         {
-            _usesOfMatched.Add((variable, _current, _current.Statements.LastOrDefault()));
+            _usesOfMatched.Add((variable, matched, _current, _current.Statements.LastOrDefault()));
         }
     }
 
@@ -224,10 +224,10 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void CheckMatched(bool[] reachable)
     {
-        foreach (var uses in _usesOfMatched.GroupBy(u => u.Variable, SymbolEqualityComparer.Default))
+        foreach (var uses in _usesOfMatched.GroupBy(u => u.Local)) // The code of a loop can be there several times, see ADR-0053.
         {
-            var variable = uses.Key!;
-            if (CanBeUnset(_matched[variable], [.. uses.Select(u => (u.Block, u.Before))]))
+            var variable = uses.First().Variable;
+            if (CanBeUnset(uses.Key, [.. uses.Select(u => (u.Block, u.Before))]))
             {
                 _sink.Unsupported($"the way in which '{variable.Name}' gets its value here; declare it in the condition of an 'if' of its own", variable.Locations[0]);
             }

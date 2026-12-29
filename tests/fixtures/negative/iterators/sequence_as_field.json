@@ -1,0 +1,10 @@
+{
+  "id": "sequence_as_field",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "type 'IEnumerable<int>?'; only a class, a string, an array, a type parameter, or a value that is copied can be nullable; an 'IEnumerable<T>' can only be what a 'foreach' goes through, the argument of a method, or the first value of a local variable; to return one, write a method with 'yield return'",
+  "expectedReason": "a sequence in a field could outlive what it borrows"
+}

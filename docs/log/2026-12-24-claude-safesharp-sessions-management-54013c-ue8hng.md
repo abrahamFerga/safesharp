@@ -511,6 +511,12 @@ Tests before the merge on Linux: 3,192 unit tests and 4,447 integration tests pa
 
 **A test that was too slow**: `Frees_shared_objects_in_structs_of_any_depth` reached its time limit in three runs on the busy cloud machine, in three work trees. Its time grows linearly (1.5, 4.7 and 18.0 seconds for 100,000, 300,000 and 1,000,000 levels), so the program is right, and only long. It uses 300,000 levels now.
 
+**L11 (ADR-0053)** is merged: methods with `yield return`, sequences as `IEnumerable<T>` parameters, and `foreach` over types of the program. The code of the iterator becomes part of the loop, so nothing is allocated and MIR has nothing new. Two independent reviews: the first found one silent wrong result and a compiler that hangs; the second no blocker. The coordinator read the corrections of the second; they had no review of their own. Joining it with spans showed one error that is corrected: a span of a lent element could outlive its round.
+Tests of the branch on Linux: 3,287 unit tests and 4,518 integration tests passed, 77 were skipped and 8 failed, six of them because of `/dev/null` and two at the time limit of the test that is shorter now. The merge has the same sources; there, 3,287 unit tests and 53 selected integration tests passed, and 2 were skipped. Of 270 random programs 268 behaved as on .NET, and two were rejected because of their size. 67 of the 110 probes are accepted.
+The limits of ADR-0053 (copies, instructions, levels) are decisions of the coordinator; raising them later is compatible.
+
+**Stage 2 of L7**: the three blockers and the crash of the first review are corrected on its branch, and a second review of the corrections is running.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

@@ -1,0 +1,9 @@
+{
+  "id": "iterator_element_changed",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 19,
+  "expectedReason": "a sequence lends its elements shared"
+}

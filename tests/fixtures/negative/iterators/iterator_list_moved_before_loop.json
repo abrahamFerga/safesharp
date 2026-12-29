@@ -1,0 +1,10 @@
+{
+  "id": "iterator_list_moved_before_loop",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 22,
+  "expectedReason": "an object that a sequence borrows cannot be given away",
+  "rustExpected": "reject"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "iterator_order",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "argument first\r\nargument last\r\ncalled\r\nbegin\r\nopen outer\r\nopen inner\r\n7\r\nbetween\r\n8\r\nclose inner\r\nclose outer\r\nbegin\r\nopen outer\r\nopen inner\r\n7\r\nbetween\r\nclose inner\r\nafter\r\n9\r\nend\r\nclose outer\r\nbegin\r\nopen outer\r\nopen inner\r\nopen body\r\nargument result\r\nclose body\r\nclose inner\r\nclose outer\r\n1\r\n6\r\n7\r\n6\r\n7\r\n100\r\nnothing\r\nopen take\r\nmake 0\r\nuse 0\r\nmake 1\r\nuse 1\r\nmake 2\r\nuse 2\r\nclose take\r\ncase 1: 10\r\ncase 1: 99\r\ncase 2: 20\r\ncase 2: 21\r\ncase 2: 99\r\n",
+  "expectedReason": "the code of an iterator and of its loop take turns as in .NET, and each loop starts again"
+}

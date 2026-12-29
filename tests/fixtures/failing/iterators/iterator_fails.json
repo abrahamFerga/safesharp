@@ -1,0 +1,10 @@
+{
+  "id": "iterator_fails",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.DivideByZeroException",
+  "nativeFailure": "division by zero",
+  "expectedOutput": "20\r\n",
+  "expectedReason": "a failure in the code of an iterator"
+}

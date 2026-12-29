@@ -11,11 +11,11 @@ namespace SafeSharp.Frontend.Roslyn;
 internal sealed partial class MethodEffects
 {
     /// <summary>
-    /// Whether the operation is a <c>return</c> of the method itself. One in a lambda gives its value to whoever calls the delegate.
+    /// Whether the operation is a <c>return</c> of the method itself, and no <c>yield</c>. One in a lambda gives its value to whoever calls the delegate.
     /// </summary>
     private static bool IsReturn(IOperation? operation)
     {
-        return operation is IReturnOperation && LambdaOf(operation) is null;
+        return operation is IReturnOperation { Kind: OperationKind.Return } && LambdaOf(operation) is null;
 
         static IOperation? LambdaOf(IOperation operation)
         {

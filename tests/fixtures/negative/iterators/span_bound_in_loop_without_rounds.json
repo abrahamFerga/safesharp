@@ -1,0 +1,10 @@
+{
+  "id": "span_bound_in_loop_without_rounds",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 21,
+  "expectedReason": "the loop is checked as if it had rounds, so the span can refer to the array after it",
+  "rustExpected": "reject"
+}

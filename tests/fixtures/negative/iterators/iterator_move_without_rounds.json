@@ -1,0 +1,10 @@
+{
+  "id": "iterator_move_without_rounds",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 24,
+  "expectedReason": "what a loop can move does not depend on the code of the iterator, which has no round here",
+  "rustExpected": "reject"
+}

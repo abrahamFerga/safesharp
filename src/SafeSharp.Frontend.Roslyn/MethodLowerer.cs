@@ -18,36 +18,36 @@ internal sealed partial class MethodLowerer
 {
     private readonly ProgramSymbols _symbols;
     private readonly DiagnosticSink _sink;
-    private readonly IMethodSymbol _method;
+    private IMethodSymbol _method;
 
     /// <summary>For a method of an interface: the type of its object or struct.</summary>
-    private readonly ITypeSymbol? _receiver;
-    private readonly TypeArguments _arguments;
+    private ITypeSymbol? _receiver;
+    private TypeArguments _arguments;
 
     /// <summary>What the code does with owners, with these type arguments.</summary>
-    private readonly MethodEffects _effects;
-    private readonly bool _isOfLibrary;
+    private MethodEffects _effects;
+    private bool _isOfLibrary;
     private readonly List<MirLocal> _locals = [];
-    private readonly Dictionary<ISymbol, LocalId> _variables = new(SymbolEqualityComparer.Default);
+    private Dictionary<ISymbol, LocalId> _variables = new(SymbolEqualityComparer.Default);
     private readonly List<BlockBuilder> _blocks = [];
 
     /// <summary>Owners, strings and reference parameters of each open scope, innermost last.</summary>
     private readonly List<List<LocalId>> _scopes = [];
 
     /// <summary>The loops and switches around the current statement, innermost last.</summary>
-    private readonly List<JumpTarget> _jumpTargets = [];
+    private List<JumpTarget> _jumpTargets = [];
 
     /// <summary>
     /// In a constructor, the locals that hold the fields until the object is created at the end. Until then nothing can
     /// see an object without all of its owners.
     /// </summary>
-    private readonly Dictionary<ISymbol, LocalId>? _fields;
+    private Dictionary<ISymbol, LocalId>? _fields;
 
     /// <summary>The object or struct of an instance method.</summary>
-    private readonly Place? _this;
+    private Place? _this;
 
     /// <summary>For a method that lends an object: whether this version lends it exclusively, see ADR-0025.</summary>
-    private readonly bool _lendsExclusively;
+    private bool _lendsExclusively;
 
     /// <summary>The new object or struct that an object initializer is filling.</summary>
     private Place _initialized;
@@ -72,8 +72,11 @@ internal sealed partial class MethodLowerer
     private readonly HashSet<LocalId> _reportedResults = [];
 
     /// <summary>Whether the errors here do not depend on what uses the method, see <see cref="ProgramSymbols.StandsForItself(MethodInstance)"/>.</summary>
-    private readonly bool _standsForItself;
+    private bool _standsForItself;
     private readonly ImmutableArray<DelegateShape> _given;
+
+    /// <summary>What is being lowered, also while the code of an iterator is.</summary>
+    private readonly MethodInstance _instance;
 
     private MethodLowerer(MethodInstance instance, ProgramSymbols symbols, DiagnosticSink sink)
     {
@@ -83,6 +86,7 @@ internal sealed partial class MethodLowerer
         _given = instance.Delegates;
         _standsForItself = symbols.StandsForItself(instance);
         _receiver = receiver;
+        _instance = instance;
         _symbols = symbols;
         _sink = sink;
         _lendsExclusively = symbols.LendsExclusively(method, lendsExclusively);
@@ -128,6 +132,11 @@ internal sealed partial class MethodLowerer
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller asks to change it.</param>
     private static MirType ReturnTypeOf(ProgramSymbols symbols, IMethodSymbol method, bool lendsExclusively)
     {
+        if (Sequences.IsIterator(method))
+        {
+            return MirType.Void; // Its code is a part of the loop. On its own, it is only checked, see ADR-0053.
+        }
+
         var type = symbols.ToMirType(method.MethodKind == MethodKind.Constructor ? method.ContainingType : method.ReturnType);
         if (method.RefKind != RefKind.None)
         {
@@ -161,6 +170,12 @@ internal sealed partial class MethodLowerer
             var next = lowerer.NewBlock();
             lowerer.Terminate(new MirTerminator.Call(symbols.GetMethod(StandardLibrary.ProgramArguments), [], new Place(lowerer._variables[method.Parameters[0]]), next.Id, Span: null));
             lowerer._current = next;
+        }
+
+        if (instance.Lambda is null && Sequences.IsIterator(method))
+        {
+            lowerer.LowerIteratorAlone(body.Body!);
+            return lowerer.Finish(parameterCount);
         }
 
         if (lowerer._fields is { } fields)
@@ -229,7 +244,7 @@ internal sealed partial class MethodLowerer
         int delegates = 0;
         foreach (var parameter in instance.Method.OriginalDefinition.Parameters)
         {
-            if (Delegates.IsDelegate(parameter.Type))
+            if (Delegates.IsShaped(parameter.Type))
             {
                 lowerer.DeclareDelegate(parameter, instance.Delegates[delegates++], MirLocalKind.Parameter);
                 continue;
@@ -244,7 +259,8 @@ internal sealed partial class MethodLowerer
     }
 
     private MirMethod Finish(int parameterCount) => new(
-        _lambda is not null ? _lambda.Id!.Value
+        _instance.LoopCheck is { } own ? own
+            : _lambda is not null ? _lambda.Id!.Value
             : _receiver is null ? _symbols.GetMethod(_method, _lendsExclusively, _given) : _symbols.GetDeclaration(_method, _receiver),
         MethodName(),
         ReturnType,
@@ -275,7 +291,7 @@ internal sealed partial class MethodLowerer
 
         string Name(IParameterSymbol parameter)
         {
-            string type = Delegates.IsDelegate(parameter.Type) ? ProgramSymbols.NameOf(parameter.Type) : TypeName(parameter.Type);
+            string type = Delegates.IsShaped(parameter.Type) ? ProgramSymbols.NameOf(parameter.Type) : TypeName(parameter.Type);
             return Comparisons.KindOf(parameter) switch
             {
                 RefKind.None => type,
@@ -569,5 +585,6 @@ internal sealed partial class MethodLowerer
 
     /// <param name="Continue">Null for a switch.</param>
     /// <param name="ScopeCount">The number of scopes that stay open after the jump.</param>
-    private readonly record struct JumpTarget(BlockBuilder Break, BlockBuilder? Continue, int ScopeCount);
+    /// <param name="ContinueScopeCount">The same for <c>continue</c>, if it is another: an iterator stays open, see ADR-0053.</param>
+    private readonly record struct JumpTarget(BlockBuilder Break, BlockBuilder? Continue, int ScopeCount, int? ContinueScopeCount = null);
 }

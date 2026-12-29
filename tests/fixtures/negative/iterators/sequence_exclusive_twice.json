@@ -1,0 +1,9 @@
+{
+  "id": "sequence_exclusive_twice",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 23,
+  "expectedReason": "two loops inside each other cannot go through a sequence that changes its object"
+}

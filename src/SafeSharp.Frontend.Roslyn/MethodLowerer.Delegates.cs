@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using SafeSharp.IR;
 
@@ -12,10 +13,10 @@ namespace SafeSharp.Frontend.Roslyn;
 internal sealed partial class MethodLowerer
 {
     /// <summary>The variables and parameters that are delegates, with a local reference for each part of what they borrow.</summary>
-    private readonly Dictionary<ISymbol, (DelegateShape Shape, ImmutableArray<LocalId> References)> _delegates = new(SymbolEqualityComparer.Default);
+    private Dictionary<ISymbol, (DelegateShape Shape, ImmutableArray<LocalId> References)> _delegates = new(SymbolEqualityComparer.Default);
 
     /// <summary>The lambda whose code this is, or null for the code of <see cref="_method"/> itself.</summary>
-    private readonly DelegateShape? _lambda;
+    private DelegateShape? _lambda;
 
     /// <summary>A borrow for one part of a delegate, which is not evaluated yet.</summary>
     private readonly record struct Loan(MirType Type, MirRvalue Borrow);
@@ -27,7 +28,17 @@ internal sealed partial class MethodLowerer
         {
             foreach (var type in shape.Environment)
             {
-                NewVariable(type, MirLocalKind.Parameter, name: null, isScoped: true);
+                NewVariable(type, MirLocalKind.Parameter, name: null, isScoped: !Sequences.IsSequence(shape.Type));
+            }
+
+            if (Sequences.IsSequence(shape.Type))
+            {
+                foreach (var type in shape.Parameters)
+                {
+                    NewVariable(type, MirLocalKind.Parameter, name: null, isScoped: type.IsReference);
+                }
+
+                return;
             }
 
             foreach (var (parameter, type) in shape.Type.DelegateInvokeMethod!.Parameters.Zip(shape.Parameters))
@@ -66,7 +77,8 @@ internal sealed partial class MethodLowerer
     private void LowerDelegateVariable(ILocalSymbol variable, IOperation value)
     {
         int mark = _open.Count;
-        var (shape, loans) = LowerDelegate(value);
+        bool isVar = variable.DeclaringSyntaxReferences[0].GetSyntax() is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Type.IsVar: true } };
+        var (shape, loans) = LowerDelegate(value, isVar ? null : _arguments.Apply(variable.Type));
         EndGuards(mark);
         KeepTemporaries(mark);
         foreach (var (reference, loan) in DeclareDelegate(variable, shape, MirLocalKind.User).Zip(loans))
@@ -76,8 +88,14 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>What a delegate calls, and the loans that whoever gets it needs. The caller ends the temporaries.</summary>
-    private (DelegateShape Shape, ImmutableArray<Loan> Loans) LowerDelegate(IOperation value)
+    /// <param name="type">For a sequence: the type that it must have, with type arguments, or null.</param>
+    private (DelegateShape Shape, ImmutableArray<Loan> Loans) LowerDelegate(IOperation value, ITypeSymbol? type = null)
     {
+        if (Sequences.IsSequence(value.Type))
+        {
+            return LowerSequence(value, type);
+        }
+
         if (Delegates.VariableOf(value) is { } variable)
         {
             var (shape, references) = FindDelegate(variable, value);
@@ -106,6 +124,11 @@ internal sealed partial class MethodLowerer
         }
 
         _sink.Unsupported($"use of '{variable.Name}', which another section of the switch declares", use.Syntax.GetLocation());
+        if (Sequences.IsSequence(use.Type))
+        {
+            return (UnknownSequence(_arguments.Apply(use.Type!)), []);
+        }
+
         return (NewShape((INamedTypeSymbol)_arguments.Apply(use.Type!), method: null, [], VoidOr(use.Type!)), []);
 
         MirType VoidOr(ITypeSymbol type) => ToMirType(((INamedTypeSymbol)type).DelegateInvokeMethod!.ReturnType);
@@ -129,7 +152,7 @@ internal sealed partial class MethodLowerer
         bool isValid = true;
         foreach (var (variable, uses) in _effects.CapturedBy(lambda))
         {
-            if (variable is not null && Delegates.IsDelegate(uses[0].Type))
+            if (variable is not null && Delegates.IsShaped(uses[0].Type))
             {
                 var (shape, references) = FindDelegate(variable, uses[0]);
                 delegates.Add((variable, shape));
@@ -176,6 +199,7 @@ internal sealed partial class MethodLowerer
             Environment = [.. all.Select(l => l.Type)],
             StandsForItself = _standsForItself,
         });
+        _lambda?.Inner.Add(created);
         _symbols.GetCode(created); // Also if nothing calls it, so that its errors are found.
         return (created, all);
     }

@@ -52,6 +52,11 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     {
         foreach (var operation in _operations)
         {
+            foreach (var (method, _) in Sequences.CalledBy(operation))
+            {
+                yield return method;
+            }
+
             switch (operation)
             {
                 case IInvocationOperation invocation:
@@ -240,9 +245,9 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         bool isConstructor = _method.MethodKind == MethodKind.Constructor;
         foreach (var operation in _operations)
         {
-            if (Delegates.IsCall(operation))
+            if (Delegates.IsCall(operation) || (operation is IForEachLoopOperation loop && LoopSource.Of(loop).Collection is var source && Sequences.IsSequence(source.Type) && Delegates.VariableOf(Sequences.Unwrap(source)) is not null))
             {
-                replacing.AddAny(this); // Whatever its lambda captured, see ADR-0049.
+                replacing.AddAny(this); // Whatever its lambda captured, see ADR-0049, or its iterator changes.
             }
 
             bool isMoved = IsMoved(operation);
@@ -318,6 +323,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IDeconstructionAssignmentOperation => DeconstructedBy(operation) is null,
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: IArgumentOperation { Parameter.RefKind: not RefKind.None } } => false, // Lent, see ADR-0051.
+            IConversionOperation conversion when Sequences.CollectionOf(conversion) is not null => false, // Lent to a loop, see ADR-0053.
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
             IIsPatternOperation or IIsTypeOperation or ISwitchOperation or ISwitchExpressionOperation => VariablesOf(operation).Any(v => !IsLentLocal(v)),
             IReturnOperation => _method.RefKind == RefKind.None || !IsReturn(operation.Parent), // A reference to the place, which stays as it is.
@@ -363,6 +369,11 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>The methods that an operation can call, with their objects.</summary>
     private IEnumerable<(IMethodSymbol Callee, IOperation? Receiver)> Called(IOperation operation)
     {
+        foreach (var called in Sequences.CalledBy(operation))
+        {
+            yield return called;
+        }
+
         if (Deconstruction.IsTarget(operation))
         {
             if (Setter(operation) is { } assigned)

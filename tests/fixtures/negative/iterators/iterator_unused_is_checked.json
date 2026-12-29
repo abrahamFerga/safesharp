@@ -1,0 +1,9 @@
+{
+  "id": "iterator_unused_is_checked",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 12,
+  "expectedReason": "an iterator that nothing uses is checked as well"
+}

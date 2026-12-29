@@ -1,0 +1,9 @@
+{
+  "id": "iterator_element_null",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 10,
+  "expectedReason": "null is no element of a sequence of objects"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "recursion_without_iterator",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1\r\n3\r\n4\r\n5\r\n7\r\n8\r\n37\r\n9\r\n",
+  "expectedReason": "what replaces an iterator that calls itself, and one that keeps an object"
+}
