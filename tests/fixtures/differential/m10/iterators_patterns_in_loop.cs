@@ -81,9 +81,9 @@ static class Program
         {
             W(w?.Length ?? -1);
             W(w ?? "null");
-            if (w is ['a', ..var r])
+            if (w is ['a', .., var r])
             {
-                W(r);
+                W(r == 'b' ? 1 : 0);
             }
 
             string t = w switch
