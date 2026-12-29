@@ -70,7 +70,7 @@ public class IteratorTests
     [InlineData("SS202", "var c = new Counter(); foreach (int x in c.Up(3)) { Change(ref c); }")]
     [InlineData("SS208", "var c = new Counter(); var up = c.Up(3); c.N = 1; Sum(up);")]
     [InlineData("SS202", "var c = new Counter(); Both(c.Up(3), c.Up(4));")]
-    [InlineData("SS201", "var list = new List<Box>(); foreach (var b in All(list)) { Take(list); break; }")]
+    [InlineData("SS201", "var list = new List<Box>(); foreach (var b in All(list)) { Take(list); Console.WriteLine(b.V); break; }")]
     [InlineData("SS210", "var list = new List<Box>(); foreach (var b in All(list)) { Eat(b); }")]
     [InlineData("SS209", "var list = new List<Box>(); foreach (var b in All(list)) { b.V = 1; }")]
     [InlineData("SS212", "foreach (Box b in Maybe()) { }")]
