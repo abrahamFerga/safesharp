@@ -465,6 +465,9 @@ Tuples cannot be sorted yet; Rust and .NET can do that.
 **L15 (ADR-0057)** is merged (efd5798): `Connection.Open`, `FinishWriting`, and a `Listener` on any IPv4 address. Its review had no blocker, and its six findings are corrected.
 Tests on the merged state on Linux: 2,900 unit tests passed; 2,177 integration tests passed and 1 was skipped (all fixtures, the runtimes, sockets, threads, files, `MiddleEnd`, locations). The new code for Windows has run against a replacement of Winsock on Linux only; CI runs it on Windows for the first time.
 
+**The corrections of L3 and L4** are merged (5abb3d3). `unchecked` inside `checked` is right in all nested forms (about 570 new cases against .NET), and all 21 exceptions have the texts of .NET, also for null and empty messages.
+Tests on the merged state on Linux: 2,902 unit tests passed. Of 2,248 integration tests, 2,239 passed, 8 were skipped, and 1 failed: `Only_the_llvm_of_the_bootstrap_is_found` needs LLVM in the folder of the repository, which the separate work tree did not have. With a link to it, the test passed.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

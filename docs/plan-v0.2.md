@@ -40,5 +40,5 @@ A package is done when its probes are accepted, its programs give the same outpu
 ## State
 - Merged on the branch: L1, L2, L3, L4, L9, L10 with L16, and L15. 50 of the 110 probes are accepted.
 - Finished on branches of their own, each to be merged when the findings of its review are corrected: L5, L6, L7 without closures that own what they use, L8, and L12 with L14. L11, L13, the owning closures and the order of tuples have not started.
-- Reviews: L1, L2 and L9 done and corrected. L3 with L4, L5, L6, L7, L8, L10 with L16, and L12 with L14 done, corrections in progress. L15 done and corrected.
+- Reviews: L1, L2, L3 with L4, and L9 done and corrected. L5, L6, L7, L8, L10 with L16, and L12 with L14 done, corrections in progress. L15 done and corrected.
 - After the features: a profile of the JSON tool and of `POST /format`, which take about twice as long as in Rust ([benchmarks.md](benchmarks.md#results-on-windows-2026-12-28)).
