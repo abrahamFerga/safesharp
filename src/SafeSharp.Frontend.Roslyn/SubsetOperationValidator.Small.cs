@@ -74,6 +74,9 @@ internal sealed partial class SubsetOperationValidator
                 when (RejectNegativeZero(binary.LeftOperand, binary.RightOperand.Type) ?? RejectNegativeZero(binary.RightOperand, binary.LeftOperand.Type)) is { } negative:
                 return (true, negative);
 
+            case IBinaryOperation { IsLifted: true } when NullTest.Find(operation) is not null:
+                return (true, null);
+
             case IBinaryOperation { IsLifted: true } binary:
                 return (true, binary is { OperatorMethod: null }
                     && AreOperands(binary.OperatorKind, SmallTypes.Underlying(binary.LeftOperand.Type), SmallTypes.Underlying(binary.RightOperand.Type), isCompound: false)
@@ -163,15 +166,20 @@ internal sealed partial class SubsetOperationValidator
 
         static ITypeSymbol? TypeOf(IOperation side) => NullTest.IsNull(side) ? null : side.Type;
 
-        static ITypeSymbol? ElementOf(IOperation tuple, int index) => tuple.Type is INamedTypeSymbol { TypeArguments: var types } && index < types.Length ? types[index] : null;
+        static ITypeSymbol? ElementOf(IOperation tuple, int index) => SmallTypes.Underlying(tuple.Type) is INamedTypeSymbol { TypeArguments: var types } && index < types.Length ? types[index] : null;
 
         static string? RejectElement(IOperation element, ITypeSymbol? other) => Deconstruction.TupleOf(element) is not { } nested ? RejectNegativeZero(element, other) ?? RejectComparison(TypeOf(element), other)
-            : nested.Elements.Select((e, i) => RejectElement(e, other is INamedTypeSymbol { TypeArguments: var types } && i < types.Length ? types[i] : null)).FirstOrDefault(r => r is not null);
+            : nested.Elements.Select((e, i) => RejectElement(e, SmallTypes.Underlying(other) is INamedTypeSymbol { TypeArguments: var types } && i < types.Length ? types[i] : null)).FirstOrDefault(r => r is not null);
     }
 
     /// <param name="left">Null for the constant null.</param>
     private static string? RejectComparison(ITypeSymbol? left, ITypeSymbol? right)
     {
+        if (left is not null && right is not null && (IsNullableTuple(left) || IsNullableTuple(right)))
+        {
+            return RejectComparison(SmallTypes.Underlying(left), SmallTypes.Underlying(right));
+        }
+
         if (left is null || right is null)
         {
             return (left ?? right) is not { } tested || SubsetTypes.IsString(tested) || SmallTypes.IsNullable(tested)
@@ -179,12 +187,14 @@ internal sealed partial class SubsetOperationValidator
                 : $"comparison of {(tested.SpecialType == SpecialType.System_Object ? "an object" : $"a '{tested.ToDisplayString()}'")} with null in a tuple; compare it alone";
         }
 
-        return (FindIncomparable(left) ?? FindIncomparable(right)) is { } wrong ? $"comparison of tuples with an element of type '{wrong.ToDisplayString()}'; compare the elements"
+        return (FindIncomparable(left) ?? FindIncomparable(right)) is { } wrong ? $"comparison of tuples with {(wrong.SpecialType == SpecialType.System_Object ? "an object" : $"an element of type '{wrong.ToDisplayString()}'")}; compare the elements"
             : !InstanceComparer.AreSame(left, right) ? "comparison of tuples of different types; convert one of them"
             : null;
 
-        static ITypeSymbol? FindIncomparable(ITypeSymbol? type) => SmallTypes.IsTuple(type)
-            ? ((INamedTypeSymbol)type!).TypeArguments.Select(FindIncomparable).FirstOrDefault(t => t is not null)
+        static bool IsNullableTuple(ITypeSymbol type) => SmallTypes.IsNullable(type) && SmallTypes.IsTuple(SmallTypes.Underlying(type));
+
+        static ITypeSymbol? FindIncomparable(ITypeSymbol? type) => SmallTypes.IsTuple(SmallTypes.Underlying(type))
+            ? ((INamedTypeSymbol)SmallTypes.Underlying(type)!).TypeArguments.Select(FindIncomparable).FirstOrDefault(t => t is not null)
             : SubsetTypes.IsScalar(SmallTypes.Underlying(type)) || SubsetTypes.IsString(type) ? null : type;
     }
 

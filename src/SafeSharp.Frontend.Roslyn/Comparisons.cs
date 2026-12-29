@@ -169,6 +169,14 @@ internal static class Comparisons
     public static bool CanBeKey(ITypeSymbol? type) => !SubsetTypes.CanBeNull(type) && !SmallTypes.IsNullable(type) && (HasOwn(type, Equality) ? OwnHash(type) is not null
         : SubsetTypes.ConsistsOf(type, SubsetTypes.IsPartOfKey, IsPlain) ?? true);
 
+    /// <summary>
+    /// Whether SafeSharp knows what the <c>GetHashCode()</c> of a value returns on .NET, except for the numbers that differ in each run. The one
+    /// of a struct without its own depends on how .NET stores its fields, and can leave some of them out.
+    /// </summary>
+    public static bool HasKnownCode(ITypeSymbol? type) => SubsetTypes.IsPartOfKey(type) || (SmallTypes.IsNullable(type) ? HasKnownCode(SmallTypes.Underlying(type))
+        : CanBeKey(type) && !SubsetTypes.IsOwner(type) && (HasOwn(type, Equality)
+            || (SmallTypes.IsTuple(type) ? ((INamedTypeSymbol)type!).TypeArguments.All(HasKnownCode) : type is INamedTypeSymbol { IsRecord: true } record && SubsetTypes.InstanceFields(record).Select(f => f.Type).ToArray() is { Length: > 0 } fields && fields.All(HasKnownCode))));
+
     private static bool IsPlain(ITypeSymbol type) => !ReplacesAny(type) && !HasOwn(type, Equality);
 
     /// <summary>Null comes first, and the elements of a tuple decide from left to right.</summary>
@@ -185,6 +193,7 @@ internal static class Comparisons
 
     /// <summary>What to do about a type that <see cref="CanBeKey"/> rejects.</summary>
     public static string WayOutForKey(ITypeSymbol type) => type is ITypeParameterSymbol ? "the keys must be integers, bools, chars, enums, strings, or a type of the program with 'IEquatable<T>' and 'GetHashCode()', and a type parameter can stand for others"
+        : SubsetTypes.IsSharedObject(type) ? "a 'Shared<T>' has no equality but its identity; put it into a struct or class of the program with 'IEquatable<T>' and 'GetHashCode()'"
         : HasOwn(type, Equality) && !SubsetTypes.CanBeNull(type) ? $"'{type.Name}' has 'Equals', so it also needs 'public override int GetHashCode()'"
         : type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } && SubsetTypes.IsDeclaredHere(type) ? $"a key must be an integer, bool, char, enum, string, a struct of these, or have 'IEquatable<{type.Name}>' and 'GetHashCode()'"
         : "the keys must be integers, bools, chars, enums, strings or structs of these";

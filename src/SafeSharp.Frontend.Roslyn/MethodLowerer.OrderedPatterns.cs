@@ -21,7 +21,7 @@ internal sealed partial class MethodLowerer
     {
         int mark = _open.Count;
         var type = TypeOf(value);
-        bool isInPlace = IsMoved(type) || (type.IsText && value.ConstantValue is not { HasValue: true } && IsTextPlace(value));
+        bool isInPlace = IsMoved(type) || (type.IsCounted && value.ConstantValue is not { HasValue: true } && IsTextPlace(value));
         bool isBorrowed = isInPlace || (type.Kind == MirTypeKind.Struct && IsPlace(value) && ways.All(w => w.Guard is null));
         var place = isBorrowed ? LowerPlace(value) : LowerCopy(value);
         if (isBorrowed)
@@ -121,9 +121,10 @@ internal sealed partial class MethodLowerer
         }
 
         Evaluate(
-            TypeOf(place) is { IsNullable: true } ? MirType.Bool : TypeOf(place)!.IsText ? MirType.Int32 : TypeOf(place)!,
+            TypeOf(place) is { IsNullable: true } or { IsSharedObject: true } ? MirType.Bool : TypeOf(place)!.IsText ? MirType.Int32 : TypeOf(place)!,
             TypeOf(place) is { IsNullable: true } ? new MirRvalue.IsNull(place)
                 : TypeOf(place)!.IsText ? new MirRvalue.LengthOf(place)
+                : TypeOf(place)!.IsSharedObject ? new MirRvalue.Binary(MirBinaryOperator.Equal, new MirOperand.Copy(place), new MirOperand.Copy(place))
                 : new MirRvalue.Use(new MirOperand.Copy(place)),
             SpanOf(operation));
     }
@@ -454,6 +455,9 @@ internal sealed partial class MethodLowerer
 
             case IFieldReferenceOperation { Field: var field }:
                 return container.Field(ProgramSymbols.GetField(field.OriginalDefinition));
+
+            case IPropertyReferenceOperation { Property.ContainingType: var shared } when SubsetTypes.IsSharedObject(shared):
+                return container.Field(new FieldId(0)); // It has only its content.
 
             case IPropertyReferenceOperation { Property: var property } when IsLength(property):
                 return new Place(ToLocal(Evaluate(MirType.Int32, new MirRvalue.LengthOf(container), SpanOf(member)), MirType.Int32));

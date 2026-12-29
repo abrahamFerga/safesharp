@@ -6,8 +6,9 @@ namespace SafeSharp.Backend.LLVM;
 /// <summary>
 /// The recursive classes of a program, in groups. Objects of one group can own each other in chains of any length, so
 /// freeing them must not need one nested call for each object, see ADR-0014. A class can also own itself through structs
-/// (ADR-0030), so these are nodes of the graph as well. But they are never the members of a group, because a struct is a part
-/// of its container and nothing frees it by itself. The same is true of an interface (ADR-0051): it leads to every class behind it.
+/// (ADR-0030), also those in an array (ADR-0054), so these are nodes of the graph as well. But they are never the members of a group,
+/// because a struct is a part of its container and nothing frees it by itself. The same is true of an interface (ADR-0051): it leads
+/// to every class behind it.
 /// </summary>
 internal sealed class ClassGroups
 {
@@ -67,19 +68,27 @@ internal sealed class ClassGroups
     /// Whether a field is a struct that leads back to this group, or has objects behind such an interface, so that the objects of the
     /// group in it must go to its lists. From any other struct or interface, no way leads to the group.
     /// </summary>
+    /// <param name="field">For an array: the type of its elements, see <see cref="Innermost"/>.</param>
     public bool LeadsBack(MirType field, ImmutableArray<MirClass> group) =>
         Part(field) is { } part && _between.TryGetValue(part, out var own) && own[0] == group[0];
 
-    private static ClassId? Part(MirType type) => type.Kind == MirTypeKind.Struct ? type.Class : OwnedClass(type);
+    private static ClassId? Part(MirType type) =>
+        Innermost(type) is { Kind: MirTypeKind.Struct or MirTypeKind.Owner or MirTypeKind.Shared } part ? part.Class : null;
+
+    /// <summary>What a field has, without <c>?</c>: the type itself, or for an array that of the elements, at any depth.</summary>
+    public static MirType Innermost(MirType type)
+    {
+        while (type is { IsNullable: true } or { Kind: MirTypeKind.Array })
+        {
+            type = type.Element!;
+        }
+
+        return type;
+    }
 
     /// <summary>The class of the objects that a field of this type can own, also as the elements of an array.</summary>
-    public static ClassId? OwnedClass(MirType type) => type switch
-    {
-        { IsNullable: true, Element: { } owner } => OwnedClass(owner),
-        { Kind: MirTypeKind.Array, Element: { } element } => OwnedClass(element),
-        { Kind: MirTypeKind.Owner } => type.Class,
-        _ => null,
-    };
+    public static ClassId? OwnedClass(MirType type) =>
+        Innermost(type) is { Kind: MirTypeKind.Owner or MirTypeKind.Shared } owner ? owner.Class : null;
 
     /// <summary>Adds everything that can be reached and was not visited yet, each node after those that it leads to.</summary>
     private static void Visit(int start, Func<int, IEnumerable<int>> next, bool[] visited, List<int> finished)

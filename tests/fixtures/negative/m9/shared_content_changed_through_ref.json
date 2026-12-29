@@ -1,0 +1,9 @@
+{
+  "id": "shared_content_changed_through_ref",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 10,
+  "expectedReason": "no reference that allows changes leads into a shared object"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "shared_flow",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "ab\r\n111\r\nFalseTrueTrueTrue\r\nTrue\r\nTrue\r\nTrue\r\nTrue\r\na\r\nnothing\r\nfound\r\nFalse\r\n5\r\nTrue\r\naaa-aa\r\nTrue\r\n5\r\nba\r\nba\r\ntemporary\r\none\r\ntwo\r\nTrue\r\n2\r\nTrue\r\n",
+  "expectedReason": "shares on different paths, in loops, structs, unions, options and generic code"
+}

@@ -162,15 +162,26 @@ internal sealed partial class MethodLowerer
         return comparison.OperatorKind == BinaryOperatorKind.Equals ? result : Not(result);
 
         Compared Evaluated(IOperation side) =>
-            Deconstruction.TupleOf(side) is { } tuple ? new Compared(default, null, [.. tuple.Elements.Select(Evaluated).ToArray()])
+            (Deconstruction.TupleOf(side) ?? InNullable(side)) is { } tuple ? new Compared(default, null, [.. tuple.Elements.Select(Evaluated).ToArray()])
             : NullTest.IsNull(side) ? new Compared(default, null, [])
             : new Compared(LowerCopy(side), TypeOf(side), []);
+
+        // A tuple expression with the type of a nullable one always has a value.
+        static ITupleOperation? InNullable(IOperation side) => side is IConversionOperation { OperatorMethod: null, Operand: var operand } && SmallTypes.IsNullable(side.Type)
+            && Deconstruction.TupleOf(operand) is { } tuple && InstanceComparer.AreSame(tuple.Type, SmallTypes.Underlying(side.Type)) ? tuple : null;
 
         ImmutableArray<Compared> ElementsOf(Compared tuple) => tuple.Type is not { } type ? tuple.Elements
             : [.. SmallTypeOf(type)!.TypeArguments.Select((_, i) => ElementType(type, i) is var element ? new Compared(ElementOf(tuple.Place, i, element), element, []) : throw Unexpected("no element"))];
 
         MirOperand AreEqual(Compared a, Compared b)
         {
+            var (hasFirst, hasSecond) = (IsNullableTuple(a), IsNullableTuple(b));
+            if ((hasFirst || hasSecond) && !IsNull(a) && !IsNull(b))
+            {
+                var areThere = hasFirst && hasSecond ? Compare(MirBinaryOperator.Equal, HasValue(a.Place), HasValue(b.Place)) : new MirOperand.Copy(HasValue(hasFirst ? a.Place : b.Place));
+                return And(areThere, AreEqual(ValueOf(a), ValueOf(b))); // Without a value, its place has the default.
+            }
+
             if (!a.Elements.IsEmpty || !b.Elements.IsEmpty || (a.Type is not null && b.Type is not null && SmallTypes.IsTuple(SmallTypeOf(a.Type))))
             {
                 return ElementsOf(a).Zip(ElementsOf(b)).Select(p => AreEqual(p.First, p.Second)).ToArray().Aggregate(And);
@@ -185,6 +196,12 @@ internal sealed partial class MethodLowerer
                 _ => Compare(MirBinaryOperator.Equal, a.Place, b.Place, SpanOf(comparison)),
             };
         }
+
+        static bool IsNull(Compared value) => value.Type is null && value.Elements.IsEmpty;
+
+        bool IsNullableTuple(Compared value) => value.Type is { } type && SmallTypeOf(type) is { } small && SmallTypes.IsNullable(small) && SmallTypes.IsTuple(SmallTypes.Underlying(small));
+
+        Compared ValueOf(Compared value) => IsNullableTuple(value) ? new Compared(StoredValue(value.Place), TypeOf(StoredValue(value.Place)), []) : value;
     }
 
     /// <summary>

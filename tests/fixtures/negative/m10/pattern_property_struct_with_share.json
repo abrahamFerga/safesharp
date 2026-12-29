@@ -1,0 +1,10 @@
+{
+  "id": "pattern_property_struct_with_share",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 52,
+  "diagnosticConstruct": "the property 'C' of type 'La' with a body in a pattern; use 'when' or 'if'",
+  "expectedReason": "The property gives a new struct with another owner for each test"
+}

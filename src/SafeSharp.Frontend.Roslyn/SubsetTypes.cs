@@ -25,6 +25,20 @@ internal static class SubsetTypes
 
     public static bool IsString(ITypeSymbol? type) => type?.SpecialType == SpecialType.System_String;
 
+    /// <summary><c>Shared&lt;T&gt;</c> of SafeSharp.Core: an object with any number of owners, which nothing can change, see ADR-0054.</summary>
+    public static bool IsSharedObject(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class, Name: "Shared" }
+        && (StandardLibrary.FindClass(type) ?? type) is INamedTypeSymbol found && StandardLibrary.IsShared(found) && found.TypeArguments.All(a => IsTypeArgument(a) || SmallTypes.KindOf(a) == TupleKind.Text);
+
+    /// <summary>
+    /// Whether a type is a <c>Shared&lt;T&gt;</c>, whatever its content is. A struct can have a share of something that has the same struct, so
+    /// looking at the content while looking at the struct would never end. The place that names the type checks the content.
+    /// </summary>
+    private static bool HasFormOfShared(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class, Name: "Shared" }
+        && StandardLibrary.IsShared((StandardLibrary.FindClass(type) ?? type));
+
+    /// <summary>Whether each copy of a value in C# is another share of the same thing: a string or a shared object.</summary>
+    public static bool IsCounted(ITypeSymbol? type) => IsString(type) || IsSharedObject(type);
+
     /// <summary>An enum of the program, or one that members of the library use: that of SafeSharp.Core, or one of .NET for strings.</summary>
     public static bool IsEnum(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Enum }
         && (IsDeclaredHere(type) || type is { Name: "IoError", ContainingAssembly.Name: "SafeSharp.Core" }
@@ -75,11 +89,11 @@ internal static class SubsetTypes
     };
 
     /// <summary>What a result or an option can have. Not what a case of one can have, which would be a type argument of a struct.</summary>
-    public static bool CanBeContent(ITypeSymbol? type) => HasDefault(type) || IsString(type) || SmallTypes.KindOf(type) == TupleKind.Text || IsContent(type);
+    public static bool CanBeContent(ITypeSymbol? type) => HasDefault(type) || IsCounted(type) || SmallTypes.KindOf(type) == TupleKind.Text || IsContent(type);
 
     /// <summary>Whether a value of a type is or has an object. Everything that is not known to be a value counts as one.</summary>
     private static bool ContainsObject(ITypeSymbol type) =>
-        type is INamedTypeSymbol { TypeKind: TypeKind.Struct } inner && !IsScalar(type) ? HasObjects(inner) : !IsScalar(type) && !IsString(type) && !IsValueParameter(type);
+        type is INamedTypeSymbol { TypeKind: TypeKind.Struct } inner && !IsScalar(type) ? HasObjects(inner) : !IsScalar(type) && !IsCounted(type) && !IsValueParameter(type);
 
     /// <summary>What <see cref="HasObjects"/> found, by the definition of the struct or union.</summary>
     private static readonly ConditionalWeakTable<INamedTypeSymbol, object> StructsWithObjects = [];
@@ -115,7 +129,7 @@ internal static class SubsetTypes
                     {
                         pending.Push(inner);
                     }
-                    else if (part is ITypeParameterSymbol ? isOfLibrary && !IsValueParameter(part) : !IsScalar(part) && !IsString(part))
+                    else if (part is ITypeParameterSymbol ? isOfLibrary && !IsValueParameter(part) : !IsScalar(part) && !IsString(part) && !HasFormOfShared(part))
                     {
                         return true;
                     }
@@ -178,7 +192,7 @@ internal static class SubsetTypes
     /// </summary>
     public static bool IsLibraryStructWithText(ITypeSymbol? type) => SmallTypes.IsCopiedWithoutDefault(type) ||
         type is INamedTypeSymbol { Name: "KeyValuePair" or "Ok" or "Err" or "Some" } pair && StandardLibrary.FindStruct(type) is not null && !IsStruct(type)
-            && pair.TypeArguments.All(a => IsString(a) || HasDefault(a) || SmallTypes.KindOf(a) == TupleKind.Text || (IsCase(type) && IsUnion(a) && !HasObjects((INamedTypeSymbol)a)));
+            && pair.TypeArguments.All(a => IsCounted(a) || HasDefault(a) || SmallTypes.KindOf(a) == TupleKind.Text || (IsCase(type) && IsUnion(a) && !HasObjects((INamedTypeSymbol)a)));
 
     /// <summary>
     /// A union of the program or the library, see ADR-0020. It is copied or moved like a struct, see <see cref="IsMovedStruct"/>, but it has
@@ -194,7 +208,7 @@ internal static class SubsetTypes
         [.. type.UnionCaseTypes.Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)];
 
     /// <summary>A class of the program, one of .NET that the library implements, or an interface of the program, see ADR-0051.</summary>
-    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || IsInterfaceOfObject(type) || (StandardLibrary.FindClass(type) is { } found && found.TypeArguments.All(a => IsTypeArgument(a) || SmallTypes.KindOf(a) == TupleKind.Text) && HasSupportedKeys(found));
+    public static bool IsOwnerClass(ITypeSymbol? type) => (IsClassOfProgram(type) && !IsSharedObject(type)) || IsInterfaceOfObject(type) || (StandardLibrary.FindClass(type) is { } found && !StandardLibrary.IsShared(found) && found.TypeArguments.All(a => IsTypeArgument(a) || SmallTypes.KindOf(a) == TupleKind.Text) && HasSupportedKeys(found));
 
     /// <summary>
     /// An object that stands for something open of the system, see ADR-0036. <c>using</c> closes it. It is never a part of
@@ -371,7 +385,7 @@ internal static class SubsetTypes
     /// not fit then (SS212).
     /// </summary>
     public static bool IsTypeArgument(ITypeSymbol? type) =>
-        HasDefault(type) || IsOwnerParameter(type) || ((IsOwner(type) || IsString(type)) && !IsResource(type));
+        HasDefault(type) || IsOwnerParameter(type) || ((IsOwner(type) || IsCounted(type)) && !IsResource(type));
 
     /// <summary>
     /// The first type argument that a type cannot have, or null. A struct has values only, like a type parameter with the constraint for
@@ -384,7 +398,7 @@ internal static class SubsetTypes
     /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026, or of strings, see ADR-0027.</summary>
     public static bool IsArray(ITypeSymbol? type) =>
         type is IArrayTypeSymbol { IsSZArray: true } array
-            && (HasDefault(array.ElementType) || SmallTypes.KindOf(array.ElementType) == TupleKind.Text || IsString(array.ElementType) || IsObjectElement(array.ElementType) || IsLibraryParameter(array.ElementType));
+            && (HasDefault(array.ElementType) || SmallTypes.KindOf(array.ElementType) == TupleKind.Text || IsString(array.ElementType) || IsObjectElement(array.ElementType) || (IsSharedObject(array.ElementType) && CanBeNull(array.ElementType)) || IsLibraryParameter(array.ElementType));
 
     /// <summary>
     /// The element type of an array of objects or arrays. A new array has null in every element, so it says that it can be
@@ -394,7 +408,7 @@ internal static class SubsetTypes
 
     /// <summary>An array of objects whose element type says that it cannot be null, which a new array contradicts.</summary>
     public static bool LacksQuestionMark(ITypeSymbol? type) =>
-        type is IArrayTypeSymbol { IsSZArray: true, ElementType: var element } && element.NullableAnnotation != NullableAnnotation.Annotated && IsOwner(element) && !IsLibraryParameter(element);
+        type is IArrayTypeSymbol { IsSZArray: true, ElementType: var element } && element.NullableAnnotation != NullableAnnotation.Annotated && (IsOwner(element) || IsSharedObject(element)) && !IsLibraryParameter(element);
 
     /// <summary>
     /// An object or an array. A type parameter without a constraint is treated like an object that cannot be null, because
@@ -410,7 +424,7 @@ internal static class SubsetTypes
 
     /// <summary>An object, array or string that can be null, see ADR-0014 and ADR-0027.</summary>
     /// <inheritdoc cref="IsNullableOwner"/>
-    public static bool CanBeNull(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated && (IsOwner(type) || IsString(type));
+    public static bool CanBeNull(ITypeSymbol? type) => type?.NullableAnnotation == NullableAnnotation.Annotated && (IsOwner(type) || IsCounted(type));
 
     /// <summary>
     /// Whether the type can be copied and zero is a value of it. C# gives it to new elements, struct fields and class
@@ -494,12 +508,12 @@ internal static class SubsetTypes
     public static bool IsLibraryParameter(ITypeSymbol? type) => IsOwnerParameter(type) && StandardLibrary.IsDeclaredIn(type!);
 
     /// <summary>Whether an assignment copies a value or shares its strings, and leaves the original as it is.</summary>
-    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsString(type) || (IsUnion(type) && !IsMovedStruct(type)) || IsLibraryStructWithText(type);
+    public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsCounted(type) || (IsUnion(type) && !IsMovedStruct(type)) || IsLibraryStructWithText(type);
 
-    /// <summary>Whether a value that is copied is or has a string.</summary>
-    public static bool HasText(ITypeSymbol? type) => IsString(type)
+    /// <summary>Whether a value that is copied is or has a string or a share.</summary>
+    public static bool HasCounted(ITypeSymbol? type) => IsCounted(type)
         || (type is INamedTypeSymbol { IsValueType: true, TypeKind: TypeKind.Struct, SpecialType: SpecialType.None } parts
-            && (parts.TypeArguments.Any(HasText) || (parts.IsUnion ? CasesOf(parts).Any(HasText) : InstanceFields(parts).Any(f => HasText(f.Type)))));
+            && (parts.TypeArguments.Any(HasCounted) || (parts.IsUnion ? CasesOf(parts).Any(HasCounted) : InstanceFields(parts).Any(f => HasCounted(f.Type)))));
 
     /// <summary>A type of by-value variables, return values and expressions.</summary>
     public static bool IsValue(ITypeSymbol? type) => IsCopy(type) || IsMoved(type);

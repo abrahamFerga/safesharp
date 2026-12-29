@@ -1,0 +1,10 @@
+{
+  "id": "pattern_positions_with_share",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 46,
+  "diagnosticConstruct": "a pattern with positions that calls 'It.Deconstruct(out SafeSharp.Shared<Nd>?, out int)', because 's' gets a string or an object; use the names of the fields or properties, as in '{ X: 0 }'",
+  "expectedReason": "The call would give another owner for each test"
+}

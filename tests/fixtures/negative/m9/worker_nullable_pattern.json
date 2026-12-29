@@ -1,0 +1,10 @@
+{
+  "id": "worker_nullable_pattern",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 20,
+  "diagnosticConstruct": "a pattern for a value of type 'SafeSharp.Worker'; it must be an integer, char, bool, enum, string, union or interface of the program",
+  "expectedReason": "a second variable would have the worker"
+}

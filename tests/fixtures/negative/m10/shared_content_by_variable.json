@@ -1,0 +1,10 @@
+{
+  "id": "shared_content_by_variable",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 41,
+  "diagnosticConstruct": "'s.Value' cannot be changed or moved here, because others can have the same Shared; only read it, or share a 'Locked<T>' to change its content",
+  "expectedReason": "A variable of a pattern only reads the content of a share"
+}

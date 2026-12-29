@@ -1,0 +1,9 @@
+{
+  "id": "shared_coalesce",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 4 4 0 5 5 T \r\n",
+  "expectedReason": "'??' and '??=' between shares"
+}

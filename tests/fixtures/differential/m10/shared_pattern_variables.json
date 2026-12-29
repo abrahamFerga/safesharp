@@ -1,0 +1,9 @@
+{
+  "id": "shared_pattern_variables",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "T T T T T T T 2 2 T \r\n",
+  "expectedReason": "Variables of patterns that are another share"
+}

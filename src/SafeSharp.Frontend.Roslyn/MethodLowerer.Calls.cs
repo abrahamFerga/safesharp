@@ -215,9 +215,15 @@ internal sealed partial class MethodLowerer
         bool isReported = false;
         if (isExclusive && _symbols.Effects.LendsOnlyShared(_arguments.Apply(lender)))
         {
+            string pure = operation.Parent is IInvocationOperation { TargetMethod: { ContainingType: var contract } called } call && call.Instance == operation
+                && MethodEffects.LacksPure(called) && !StandardLibrary.IsInterfaceForThreads(contract)
+                    ? $"; if '{contract.Name}.{called.Name}' changes nothing, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts"
+                    : "";
             Report(
                 DiagnosticCodes.SharedMutation,
-                $"'{operation.Syntax}' cannot be changed here, because '{lender.OriginalDefinition.ToDisplayString()}' only has shared access to what it lends",
+                SubsetTypes.IsSharedObject(lender.ContainingType)
+                    ? $"'{operation.Syntax}' cannot be changed or moved here, because others can have the same Shared; only read it, or share a 'Locked<T>' to change its content{pure}"
+                    : $"'{operation.Syntax}' cannot be changed here, because '{lender.OriginalDefinition.ToDisplayString()}' only has shared access to what it lends",
                 operation);
             isExclusive = false;
             isReported = true;
@@ -489,8 +495,8 @@ internal sealed partial class MethodLowerer
         {
             case IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var local } } declaration:
                 var declared = DeclaredTypeOf(declaration, local, type);
-                variable = new Place(DeclareVariable(local, declared, MirLocalKind.User, isForMethod: !declared.IsOwner));
-                if (!declared.IsOwner)
+                variable = new Place(DeclareVariable(local, declared, MirLocalKind.User, isForMethod: !StartsWithoutValue(declared)));
+                if (!StartsWithoutValue(declared))
                 {
                     // This call may not run, as in b && F(out var x), and another one or an assignment to a field can use the
                     // variable then. So it gets its first value at the start of the method, and has one until its end. C# does
@@ -556,7 +562,7 @@ internal sealed partial class MethodLowerer
                 Store(variable, InitialValue(type.Referent), SpanOf(value));
                 return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
 
-            case var _ when !type.Referent.IsOwner || value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent):
+            case var _ when !StartsWithoutValue(type.Referent) || value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent):
                 return LowerArgument(value, type);
 
             default:
@@ -564,6 +570,13 @@ internal sealed partial class MethodLowerer
                 if (!KeepsTypeArguments(TypeOf(variable), type.Referent, value) || !CanTakeNull(TypeOf(variable)!, $"{value.Syntax}"))
                 {
                     variable = NewTemporary(type.Referent);
+                }
+                else if (type.Referent.IsSharedObject)
+                {
+                    // Something there can have a share, which this gives up.
+                    RequireWritable(variable, value);
+                    Store(variable, InitialValue(type.Referent), SpanOf(value));
+                    return Evaluate(type, new MirRvalue.Borrow(variable, IsExclusive: true), SpanOf(value));
                 }
 
                 break;
@@ -687,7 +700,7 @@ internal sealed partial class MethodLowerer
             case PlatformMethod.IsOwner:
                 return new MirOperand.ConstBool(_symbols.IsReleased(ToMirType(invocation.TargetMethod.TypeArguments[0])));
 
-            case PlatformMethod.AreEqual or PlatformMethod.Hash or PlatformMethod.Compare or PlatformMethod.IsNull or PlatformMethod.IsNotANumber or PlatformMethod.HasOwnHash:
+            case PlatformMethod.AreEqual or PlatformMethod.Hash or PlatformMethod.Compare or PlatformMethod.IsNull or PlatformMethod.IsNotANumber or PlatformMethod.HasOwnHash or PlatformMethod.CodeOf or PlatformMethod.IsNullableValue:
                 return LowerValues(method, invocation);
 
             case PlatformMethod.SquareRoot:

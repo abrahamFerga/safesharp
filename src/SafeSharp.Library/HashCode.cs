@@ -12,34 +12,29 @@ public struct HashCode
         _hash = Add(in value, _hash);
     }
 
-    public int ToHashCode() => End(_hash);
+    public int ToHashCode() => CodeMixer.End(_hash);
 
-    public static int Combine<T1>(T1 value1) => End(Add(in value1, 0));
+    public static int Combine<T1>(T1 value1) => CodeMixer.End(Add(in value1, 0));
 
-    public static int Combine<T1, T2>(T1 value1, T2 value2) => End(Add(in value2, Add(in value1, 0)));
+    public static int Combine<T1, T2>(T1 value1, T2 value2) => CodeMixer.End(Add(in value2, Add(in value1, 0)));
 
     public static int Combine<T1, T2, T3>(T1 value1, T2 value2, T3 value3) =>
-        End(Add(in value3, Add(in value2, Add(in value1, 0))));
+        CodeMixer.End(Add(in value3, Add(in value2, Add(in value1, 0))));
 
     public static int Combine<T1, T2, T3, T4>(T1 value1, T2 value2, T3 value3, T4 value4) =>
-        End(Add(in value4, Add(in value3, Add(in value2, Add(in value1, 0)))));
+        CodeMixer.End(Add(in value4, Add(in value3, Add(in value2, Add(in value1, 0)))));
 
     public static int Combine<T1, T2, T3, T4, T5>(T1 value1, T2 value2, T3 value3, T4 value4, T5 value5) =>
-        End(Add(in value5, Add(in value4, Add(in value3, Add(in value2, Add(in value1, 0))))));
+        CodeMixer.End(Add(in value5, Add(in value4, Add(in value3, Add(in value2, Add(in value1, 0))))));
 
     public static int Combine<T1, T2, T3, T4, T5, T6>(T1 value1, T2 value2, T3 value3, T4 value4, T5 value5, T6 value6) =>
-        End(Add(in value6, Add(in value5, Add(in value4, Add(in value3, Add(in value2, Add(in value1, 0)))))));
+        CodeMixer.End(Add(in value6, Add(in value5, Add(in value4, Add(in value3, Add(in value2, Add(in value1, 0)))))));
 
-    /// <summary>The order of the values makes a difference. A new <see cref="HashCode"/> is zero, so the random number comes in here.</summary>
-    private static ulong Add<T>(in T value, ulong hash)
-    {
-        ulong mixed = (hash ^ TextHash.Seed() ^ Values.Hash(in value)) * 0xFF51_AFD7_ED55_8CCD;
-        return mixed ^ (mixed >> 32);
-    }
+    public static int Combine<T1, T2, T3, T4, T5, T6, T7>(T1 value1, T2 value2, T3 value3, T4 value4, T5 value5, T6 value6, T7 value7) =>
+        CodeMixer.End(Add(in value7, Add(in value6, Add(in value5, Add(in value4, Add(in value3, Add(in value2, Add(in value1, 0))))))));
 
-    private static int End(ulong hash)
-    {
-        ulong mixed = hash ^ TextHash.Seed();
-        return (int)(mixed ^ (mixed >> 32));
-    }
+    public static int Combine<T1, T2, T3, T4, T5, T6, T7, T8>(T1 value1, T2 value2, T3 value3, T4 value4, T5 value5, T6 value6, T7 value7, T8 value8) =>
+        CodeMixer.End(Add(in value8, Add(in value7, Add(in value6, Add(in value5, Add(in value4, Add(in value3, Add(in value2, Add(in value1, 0)))))))));
+
+    private static ulong Add<T>(in T value, ulong hash) => CodeMixer.Add(hash, Values.CodeOf(in value));
 }

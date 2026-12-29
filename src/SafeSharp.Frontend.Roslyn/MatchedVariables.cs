@@ -184,6 +184,7 @@ internal sealed partial class MethodEffects
     private IOperation? IsBorrowedForChanges(IOperation operation) =>
         operation is ISimpleAssignmentOperation { IsRef: true, Target: ILocalReferenceOperation { Local.RefKind: RefKind.Ref } } rebind ? rebind.Value
         : operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref && IsReturn(operation) ? returned
+        : Deconstruction.IsTarget(operation) ? operation
         : Changed(operation);
 
     /// <summary>
@@ -286,7 +287,7 @@ internal sealed partial class MethodEffects
                 return IsReturn(user) || (IsOwner(current.Type) && IsReturnedBy(user)) ? (null, current) : (new Taking(current, "is given away"), null);
             }
 
-            if (isStored && IsBorrowedForChanges(user) == value)
+            if (isStored && (IsBorrowedForChanges(user) == value || Deconstruction.IsTarget(value)))
             {
                 return (new Taking(use, "is changed"), null);
             }

@@ -1,0 +1,10 @@
+{
+  "id": "shared_beside_disposable",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "'Guard' as a part of an object, because a resource can only be in a variable of the method that closes it",
+  "expectedReason": "a struct with a share is copied, and each copy could be disposed"
+}

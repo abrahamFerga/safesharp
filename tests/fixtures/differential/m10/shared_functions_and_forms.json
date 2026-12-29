@@ -1,0 +1,9 @@
+{
+  "id": "shared_functions_and_forms",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6 T 10 15 21 26 17 T 2 T 9 5 T 2 T T T T T 10 \r\n",
+  "expectedReason": "Shares with local functions, extension methods, lambdas, 'params' and collection expressions"
+}

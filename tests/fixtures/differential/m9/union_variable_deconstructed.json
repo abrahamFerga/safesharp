@@ -1,0 +1,9 @@
+{
+  "id": "union_variable_deconstructed",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "10\r\n8\r\n50\r\n",
+  "expectedReason": "a deconstruction can assign the variable of a union pattern, which then owns what it has"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "shared_changed_by_guard",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 44,
+  "diagnosticConstruct": "'s' cannot be borrowed exclusively; the shared loan from line 42, column 17 lasts until the end of the call, assignment or loop that needs it",
+  "expectedReason": "A condition cannot replace the share that is tested"
+}

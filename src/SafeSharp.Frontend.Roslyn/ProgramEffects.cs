@@ -49,7 +49,7 @@ internal sealed class ProgramEffects
     public bool Lends(IMethodSymbol method) => Find(method) is { Lends: true };
 
     /// <summary>Whether a method of these bodies lends if all its type parameters that can stand for an owner do.</summary>
-    public bool LendsObjects(IMethodSymbol definition) => _methods[(definition, OwnersOf(definition, caller: null))].Lends;
+    public bool LendsObjects(IMethodSymbol definition) => _methods.GetValueOrDefault((definition, OwnersOf(definition, caller: null))) is { Lends: true };
 
     /// <inheritdoc cref="MethodEffects.LendsOnlyShared"/>
     /// <param name="method">With type arguments. A type parameter stands for itself.</param>
@@ -122,6 +122,7 @@ internal sealed class ProgramEffects
     private static bool IsCalledIndirectly(IMethodSymbol definition) =>
         definition is { MethodKind: MethodKind.Ordinary, IsGenericMethod: false, ContainingType: { IsGenericType: true, IsUnion: false, AllInterfaces.IsEmpty: false } };
 
-    private static IEnumerable<string> AllOwners(IMethodSymbol definition) => definition.ContainingType.TypeParameters.Concat(definition.TypeParameters)
+    /// <remarks>A <c>HashCode</c> only takes values, and eight type parameters have many sets.</remarks>
+    private static IEnumerable<string> AllOwners(IMethodSymbol definition) => definition.ContainingType.Name == nameof(HashCode) ? [new string('0', definition.TypeParameters.Length)] : definition.ContainingType.TypeParameters.Concat(definition.TypeParameters)
         .Aggregate((IEnumerable<string>)[""], (all, parameter) => all.SelectMany<string, string>(o => SubsetTypes.IsOwner(parameter) ? [$"{o}0", $"{o}1"] : [$"{o}0"]));
 }

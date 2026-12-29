@@ -297,6 +297,11 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private LocalId DeclarePatternVariable(ISymbol symbol, MirType type)
     {
+        if (StartsWithoutValue(type))
+        {
+            return DeclareVariable(symbol, type, MirLocalKind.User);
+        }
+
         var variable = DeclareVariable(symbol, type, MirLocalKind.User, isForMethod: true);
         _blocks[0].Statements.Insert(0, new MirStatement.Assign(new Place(variable), new MirRvalue.Use(type == MirType.String ? new MirOperand.ConstString("") : MirOperand.DefaultOf(type))));
         return variable;

@@ -1,0 +1,10 @@
+{
+  "id": "shared_content_as_object",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 41,
+  "diagnosticConstruct": "'?.' for an object that stays in its place; compare with null in an 'if'",
+  "expectedReason": "The content of a share stays where it is"
+}

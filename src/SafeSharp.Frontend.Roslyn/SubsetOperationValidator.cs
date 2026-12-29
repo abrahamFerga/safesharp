@@ -82,7 +82,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 IPropertySymbol { IsStatic: false } property when SubsetTypes.BackingField(property) is not null => property.Type,
                 _ => null,
             };
-            if ((SubsetTypes.IsString(inStruct) || (SubsetTypes.IsOwner(inStruct) && inStruct is not ITypeParameterSymbol && !IsForbiddenInStruct(inStruct))) && !SubsetTypes.CanBeNull(inStruct))
+            if ((SubsetTypes.IsCounted(inStruct) || (SubsetTypes.IsOwner(inStruct) && inStruct is not ITypeParameterSymbol && !IsForbiddenInStruct(inStruct))) && !SubsetTypes.CanBeNull(inStruct))
             {
                 sink.Error(
                     DiagnosticCodes.MayBeNull,
@@ -136,7 +136,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         // Each of them works only for the types that it is for.
         static string WayOut(ITypeSymbol type) =>
             SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsCaseWithObject(type) ? "; this struct has no value to start with"
-            : SubsetTypes.IsString(type) || SubsetTypes.IsArray(type) || SubsetTypes.LacksQuestionMark(type) || IsCollection(type) ? "; put it into a struct, in a field with '?'"
+            : SubsetTypes.IsCounted(type) || SubsetTypes.IsArray(type) || SubsetTypes.LacksQuestionMark(type) || IsCollection(type) ? "; put it into a struct, in a field with '?'"
             : SubsetTypes.IsObjectCase(type) ? "; null would make an empty union, so add a case of its own for 'nothing'"
             : "";
 
@@ -217,7 +217,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         if (operation.ConstantValue is { HasValue: true, Value: var constant } && operation is not IDeclarationExpressionOperation)
         {
             // Constants have no effects, so it does not matter how they are written.
-            if (constant is null ? !SmallTypes.IsNullable(operation.Type) && !SubsetTypes.IsOwner(operation.Type) && !SubsetTypes.IsString(operation.Type) : !SubsetTypes.IsCopy(operation.Type))
+            if (constant is null ? !SmallTypes.IsNullable(operation.Type) && !SubsetTypes.IsOwner(operation.Type) && !SubsetTypes.IsCounted(operation.Type) : !SubsetTypes.IsCopy(operation.Type))
             {
                 string what = constant is null ? "null" : "a constant";
                 Unsupported(operation.Type is { } type ? $"{what} of type '{type.ToDisplayString()}'" : what, operation.Syntax.GetLocation());
@@ -391,7 +391,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     /// </summary>
     private static string? RejectUnion(ISymbol member, ITypeSymbol type) => SmallTypes.KindOf(type) == TupleKind.Text && !member.IsStatic && SubsetTypes.InitializerOf(member) is null
             && member.ContainingType.InstanceConstructors.Any(c => c.IsImplicitlyDeclared)
-        ? $"'{member.Name}' without an initializer, because a string in the tuple would start as null; give it a value in its declaration, or declare the string as 'string?' in the tuple"
+        ? $"'{member.Name}' without an initializer, because a {SmallTypes.WithoutValue(type).What} in the tuple would start as null; give it a value in its declaration, or declare the {SmallTypes.WithoutValue(type).What} as '{SmallTypes.WithoutValue(type).Type}?' in the tuple"
         : SubsetTypes.IsUnion(type) && !SubsetTypes.IsMovedStruct(type) && SubsetTypes.InitializerOf(member) is null
         ? $"'{member.Name}' without an initializer; it would start as an empty union, so give it a value in its declaration"
         : null;
@@ -424,6 +424,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         IArgumentOperation { Value: IInterpolatedStringHandlerCreationOperation parts } => TextOperands.PartsOf(parts).Select(p => p.Value).Where(p => !NullTest.IsNull(p)),
         IArgumentOperation lent when LendingMember.KindOf(lent) != RefKind.None => [LendingMember.LentBy(lent)],
         _ when NullTest.Find(operation) is { Owner: var owner } => [owner],
+        _ when SharedComparison.Find(operation) is { } comparison => [comparison.Left, comparison.Right],
         _ => operation.ChildOperations,
     };
 
@@ -580,7 +581,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             case IObjectCreationOperation creation:
                 return creation.Constructor is { } constructor
                     && (SubsetTypes.IsDeclaredHere(constructor.ContainingType) || StandardLibrary.FindMethod(constructor) is not null)
-                    && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsStruct(creation.Type) || (SubsetTypes.IsLibraryStructWithText(creation.Type) && !creation.Arguments.IsEmpty))
+                    && (SubsetTypes.IsOwnerClass(creation.Type) || SubsetTypes.IsSharedObject(creation.Type) || SubsetTypes.IsStruct(creation.Type) || (SubsetTypes.IsLibraryStructWithText(creation.Type) && !creation.Arguments.IsEmpty))
                     || PlatformMethods.IsVerified(creation.Constructor!)
                         ? null
                         : $"this form of creating '{creation.Type?.ToDisplayString()}'";
@@ -658,16 +659,16 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
             case ICoalesceAssignmentOperation assignment:
                 return assignment.Parent is not IExpressionStatementOperation ? "the value of '??='; use a statement of its own"
-                    : !(SubsetTypes.IsString(assignment.Type) || SubsetTypes.IsOwner(assignment.Type)) ? "'??=' for anything but a string or an object"
+                    : !(SubsetTypes.IsCounted(assignment.Type) || SubsetTypes.IsOwner(assignment.Type)) ? "'??=' for anything but a string or an object"
                     : assignment.Target is IPropertyReferenceOperation { Property: var assigned } && SubsetTypes.BackingField(assigned.OriginalDefinition) is null ? "'??=' for a property with code or an indexer; use 'if'"
                     : assignment.Target is IImplicitIndexerReferenceOperation ? "'??=' for an indexer; use 'if'"
                     : RejectReceiver(assignment.Target);
 
             case ICoalesceOperation coalesce:
                 return coalesce.ValueConversion.IsIdentity
-                    && ((SubsetTypes.IsString(coalesce.Value.Type) && SubsetTypes.IsString(coalesce.Type)) || (SubsetTypes.IsOwner(coalesce.Type) && ThrownException.IsThrow(coalesce.WhenNull)))
+                    && ((SubsetTypes.IsCounted(coalesce.Value.Type) && SubsetTypes.IsCounted(coalesce.Type)) || (SubsetTypes.IsOwner(coalesce.Type) && ThrownException.IsThrow(coalesce.WhenNull)))
                         ? null
-                        : "'??' for anything but strings, or objects with a 'throw' behind it";
+                        : "'??' for anything but strings and shared objects, or objects with a 'throw' behind it";
 
             case IWhileLoopOperation loop:
                 return loop is { ConditionIsUntil: false, IgnoredCondition: null, Condition: not null } ? null : "this loop form";
@@ -675,6 +676,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             case IForEachLoopOperation loop:
                 return RejectForEach(loop);
 
+            case IBinaryOperation when SharedComparison.Find(operation) is not null:
             case IBinaryOperation or IIsPatternOperation when NullTest.Find(operation) is not null:
                 return null;
 
@@ -810,7 +812,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
     private static string? RejectTested(ITypeSymbol? type) => SmallTypes.IsTupleOrNullable(type) ? null
         : SubsetTypes.IsResource(type) ? $"a pattern for a value of type '{type!.ToDisplayString()}'; use 'if' to compare it with null"
-        : TestedValue.IsSupported(type) || SubsetTypes.IsFloating(type) || (SubsetTypes.IsOwner(type) && type is not ITypeParameterSymbol) || SubsetTypes.IsStruct(type) || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsMovedStruct(type) ? null
+        : TestedValue.IsSupported(type) || SubsetTypes.IsFloating(type) || SubsetTypes.IsSharedObject(type) || (SubsetTypes.IsOwner(type) && type is not ITypeParameterSymbol) || SubsetTypes.IsStruct(type) || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsMovedStruct(type) ? null
         : $"a pattern for a value of type '{type?.ToDisplayString()}'; {(type is ITypeParameterSymbol ? "compare it with null with '== null' or '!= null'" : "it must be an integer, char, bool, enum, string, struct, object, array, union or interface of the program")}";
 
     /// <summary>For the official compiler, it finds NaN, so it is no <c>==</c>.</summary>
@@ -863,7 +865,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             IMethodSymbol method when SmallTypes.IsOfPair(method) => null,
             IMethodSymbol method when method is not { IsStatic: false, IsExtensionMethod: false, IsGenericMethod: false } || !SubsetTypes.IsDeclaredHere(method) =>
                 $"a pattern with positions that calls '{method.ToDisplayString()}'{Instead}",
-            IMethodSymbol method when method.Parameters.FirstOrDefault(p => !SubsetTypes.IsCopy(p.Type) || SubsetTypes.HasText(p.Type)) is { } given =>
+            IMethodSymbol method when method.Parameters.FirstOrDefault(p => !SubsetTypes.IsCopy(p.Type) || SubsetTypes.HasCounted(p.Type)) is { } given =>
                 $"a pattern with positions that calls '{method.ToDisplayString()}', because '{given.Name}' gets a string or an object{Instead}",
             IMethodSymbol method when !PatternForms.OnlyCalculates(method, compilation) =>
                 $"a pattern with positions that calls '{method.ToDisplayString()}', because its code does more than calculate values{Instead}",
@@ -878,7 +880,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         IFieldReferenceOperation => RejectTestedPart(part.Pattern),
         IPropertyReferenceOperation { Property: { RefKind: RefKind.None, IsStatic: false } property } =>
             !PatternForms.OnlyCalculates(property, compilation) ? $"the property '{property.Name}' in a pattern, because its code does more than calculate a value; use 'when' or 'if'"
-            : SubsetTypes.IsDeclaredHere(property) && SubsetTypes.BackingField(property) is null && (!SubsetTypes.IsCopy(property.Type) || SubsetTypes.HasText(property.Type))
+            : SubsetTypes.IsDeclaredHere(property) && SubsetTypes.BackingField(property) is null && (!SubsetTypes.IsCopy(property.Type) || SubsetTypes.HasCounted(property.Type))
                 ? $"the property '{property.Name}' of type '{property.Type.ToDisplayString()}' with a body in a pattern; use 'when' or 'if'"
             : RejectTestedPart(part.Pattern),
         _ => "this form of pattern",
@@ -1040,7 +1042,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     private static string? RejectAccess(IConditionalAccessOperation access)
     {
         var tested = access.Operation.Type;
-        if (!SubsetTypes.IsString(tested) && !(SmallTypes.IsNullable(tested) && SubsetTypes.IsValue(tested)) && (!SubsetTypes.IsOwner(tested) || tested is ITypeParameterSymbol))
+        if (!SubsetTypes.IsCounted(tested) && !(SmallTypes.IsNullable(tested) && SubsetTypes.IsValue(tested)) && (!SubsetTypes.IsOwner(tested) || tested is ITypeParameterSymbol))
         {
             return $"'?.' for a value of type '{tested?.ToDisplayString()}'";
         }
@@ -1052,7 +1054,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         }
 
         var user = ConditionalAccess.WholeOf(access).Parent;
-        return user is IExpressionStatementOperation || SubsetTypes.IsString(result.Type) ? null
+        return user is IExpressionStatementOperation || SubsetTypes.IsCounted(result.Type) ? null
             : SubsetTypes.IsOwner(result.Type) ? result is IInvocationOperation { TargetMethod.RefKind: RefKind.None } ? null : "'?.' for an object that stays in its place; compare with null in an 'if'"
             : SmallTypes.IsNullable(access.Type) && SubsetTypes.IsValue(access.Type) ? null
             : user is ICoalesceOperation { Type: var type } && SymbolEqualityComparer.Default.Equals(type, result.Type) ? null
@@ -1269,7 +1271,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             && (method.RefKind == RefKind.None || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && (PlatformMethods.IsVerified(method) || StandardLibrary.FindMethod(method) is not null || isOfInterface || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly))
             && invocation.Arguments.Length == method.Parameters.Length;
-        var argument = method.TypeArguments.FirstOrDefault(a => !(StandardLibrary.FindMethod(method) is { ContainingType.Name: "Threads" } ? SubsetTypes.CanBeShared(a) : SubsetTypes.IsTypeArgument(a)))
+        var argument = method.TypeArguments.FirstOrDefault(a => !(StandardLibrary.FindMethod(method) is { Name: "Run", ContainingType.Name: "Threads" } ? SubsetTypes.CanBeShared(a) : SubsetTypes.IsTypeArgument(a)))
             ?? SubsetTypes.FindNullableArgument(method.TypeParameters, method.TypeArguments)
             ?? (SubsetTypes.IsDeclaredHere(method) ? SubsetTypes.FindUnsupportedArgument(method.ContainingType) : null);
         if (supported && argument is null && SubsetTypes.FindOtherConstraint(compilation, method) is { } different)
@@ -1371,7 +1373,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     internal static string? RejectParameter(IParameterSymbol parameter) =>
         parameter.RefKind is RefKind.None or RefKind.Out && SubsetTypes.IsResource(parameter.Type) && !Comparisons.IsLent(parameter)
             ? $"parameter '{parameter.Name}' without 'in' or 'ref', because {ResourceReason}" :
-        parameter is { RefKind: RefKind.Out, Type: var type } && SubsetTypes.IsOwner(type) && !SubsetTypes.IsNullableOwner(type)
+        parameter is { RefKind: RefKind.Out, Type: var type } && (SubsetTypes.IsOwner(type) || SubsetTypes.IsSharedObject(type)) && !SubsetTypes.CanBeNull(type)
             ? $"an 'out' parameter of type '{type.ToDisplayString()}'; an object needs a type with '?' there, because the variable of the caller has none before the call" :
         SubsetTypes.IsReceiver(parameter) && SubsetTypes.CanBeNull(parameter.Type)
             ? $"an extension method of '{parameter.Type.ToDisplayString()}', which can be null; use an ordinary method with an 'in' parameter" :

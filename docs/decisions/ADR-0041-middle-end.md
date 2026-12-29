@@ -16,7 +16,7 @@ Stage 2 of [ADR-0004](ADR-0004-self-hosting.md) is a middle end written in the s
 - The first number of the input says what to do, because programs have no arguments.
 
 ### The format of the file
-After the line `safesharp-mir 2` (1 before [ADR-0046](ADR-0046-failures.md) and [ADR-0051](ADR-0051-objects-behind-interfaces.md)), one decimal number on each line. The number in the first line is the version; a reader accepts exactly the version that it knows.
+After the line `safesharp-mir 2` (1 before [ADR-0046](ADR-0046-failures.md), [ADR-0051](ADR-0051-objects-behind-interfaces.md) and [ADR-0054](ADR-0054-shared-objects.md)), one decimal number on each line. The number in the first line is the version; a reader accepts exactly the version that it knows.
 - Statements, values, operands and projections start with a number for their kind. A list starts with its length. A floating-point constant is written as its bits.
 - A string is written where it first occurs, as `0`, its length and its UTF-16 code units, and gets the next number; later it is that number. So names and constants need no escapes, and half of a surrogate pair survives.
 - Types are numbered the same way. No type occurs twice, so equal types have equal numbers.
