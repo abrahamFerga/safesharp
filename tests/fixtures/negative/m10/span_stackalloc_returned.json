@@ -1,0 +1,9 @@
+{
+  "id": "span_stackalloc_returned",
+  "stage": "M10",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS8352",
+  "diagnosticLine": 8,
+  "expectedReason": "the elements end with the method"
+}

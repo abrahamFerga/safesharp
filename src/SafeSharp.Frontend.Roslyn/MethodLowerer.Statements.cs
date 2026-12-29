@@ -153,10 +153,22 @@ internal sealed partial class MethodLowerer
         }
     }
 
+    /// <summary>
+    /// A statement that belongs to another one. C# gives it a scope also without braces, for the variables of its patterns and <c>out</c>
+    /// arguments. What a statement keeps until the end of its scope must not stay for the ways that do not get here.
+    /// </summary>
+    private void LowerEmbedded(params IEnumerable<IOperation> statements) => InScope(() => LowerStatements(statements));
+
     private void LowerDeclarator(IVariableDeclaratorOperation declarator)
     {
         var symbol = declarator.Symbol;
         var value = declarator.Initializer?.Value;
+        if (SpanTypes.HasForm(symbol.Type))
+        {
+            LowerSpanDeclarator(symbol, value);
+            return;
+        }
+
         if (Delegates.IsDelegate(symbol.Type))
         {
             LowerDelegateVariable(symbol, value!);
@@ -260,6 +272,10 @@ internal sealed partial class MethodLowerer
             var created = new MirRvalue.Construct(ReturnType.Class, [.. values]);
             Assign(new Place(LocalId.Return), created, statement is null ? _sink.ToSpan(_method.OriginalDefinition.Locations[0]) : SpanOf(statement));
         }
+        else if (statement?.ReturnedValue is { } span && ReturnType.IsSpan)
+        {
+            LowerSpanReturn(span);
+        }
         else if (statement?.ReturnedValue is { } place && ReturnType.IsReference)
         {
             // The analyses check that the reference outlives the method, so temporaries that it could refer to can end.
@@ -327,13 +343,13 @@ internal sealed partial class MethodLowerer
         LowerCondition(conditional.Condition, whenTrue.Id, whenFalse.Id);
 
         _current = whenTrue;
-        LowerStatement(conditional.WhenTrue);
+        LowerEmbedded(conditional.WhenTrue);
         GoTo(join);
 
         if (conditional.WhenFalse is { } otherwise)
         {
             _current = whenFalse;
-            LowerStatement(otherwise);
+            LowerEmbedded(otherwise);
             GoTo(join);
         }
 
@@ -363,7 +379,7 @@ internal sealed partial class MethodLowerer
         LowerLoopBody(body, exit, next);
 
         _current = next;
-        LowerStatements(update);
+        LowerEmbedded(update);
         GoTo(test);
 
         _current = exit;
@@ -372,7 +388,7 @@ internal sealed partial class MethodLowerer
     private void LowerLoopBody(IOperation body, BlockBuilder exit, BlockBuilder next)
     {
         _jumpTargets.Add(new JumpTarget(exit, next, _scopes.Count));
-        LowerStatement(body);
+        LowerEmbedded(body);
         GoTo(next);
         _jumpTargets.RemoveAt(_jumpTargets.Count - 1);
     }
@@ -384,6 +400,12 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void LowerForEach(IForEachLoopOperation loop)
     {
+        if (SpanTypes.HasForm(loop.Collection.Type))
+        {
+            LowerForEachOfSpan(loop);
+            return;
+        }
+
         var source = LoopSource.Of(loop, _arguments.Apply);
         var (collection, variables, members) = source;
         var type = TypeOf(collection);

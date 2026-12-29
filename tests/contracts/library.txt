@@ -2195,6 +2195,38 @@ class System.Collections.Generic.SortedSet<T>
     if T is a value:
       does not change its object
 
+class SafeSharp.Library.SpanMembers
+
+  static void CopyTo<T>(System.ReadOnlySpan<T> source, System.Span<T> destination) where T : unmanaged
+
+  static bool TryCopyTo<T>(System.ReadOnlySpan<T> source, System.Span<T> destination) where T : unmanaged
+
+  static void Fill<T>(System.Span<T> span, T value) where T : unmanaged
+
+  static void Clear<T>(System.Span<T> span) where T : unmanaged
+
+  static T[] ToArray<T>(System.ReadOnlySpan<T> span) where T : unmanaged
+    gives its result away
+
+  static bool SequenceEqual<T>(System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> other) where T : unmanaged
+
+  static int IndexOf<T>(System.ReadOnlySpan<T> span, T value) where T : unmanaged
+
+  static void Sort<T>(System.Span<T> span) where T : unmanaged
+    can replace or take out: T[]
+
+  static void SortBy<T>(System.Span<T> span, System.Comparison<T> comparison) where T : unmanaged
+    can replace or take out any object
+
+  static System.Collections.Generic.List<T> ToList<T>(System.ReadOnlySpan<T> span) where T : unmanaged
+    can replace or take out: T[]
+    gives its result away
+
+  static void CopyBack<T>(in System.Collections.Generic.List<T> items, System.Span<T> span) where T : unmanaged
+    borrows 'items' shared
+
+  static bool Contains<T>(System.ReadOnlySpan<T> span, T value) where T : unmanaged
+
 class System.Collections.Generic.Stack<T>
 
   Stack()

@@ -1,0 +1,10 @@
+{
+  "id": "span_of_new_string_in_loop",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "each round frees its string"
+}

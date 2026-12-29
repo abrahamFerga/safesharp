@@ -39,6 +39,7 @@ internal sealed class DiagnosticSink(params string[] files)
             + (NeedsCulture(member) ? "; use the one without a culture or format provider, which always means the invariant culture in a native program" : "")
             + (member is IMethodSymbol { Name: "Sort", Parameters: [.., { Type.Name: "IComparer" }] } ? "; use the one without a comparer, which compares strings by their UTF-16 units" : "")
             + (IsOfString(member) ? HintForSeveral(member) : "")
+            + (member is IMethodSymbol { ContainingType.Name: "Console" or "TextWriter", Parameters: [{ Type.Name: "ReadOnlySpan" }] } ? "; write its 'ToString()'" : "")
             + (member.Name == nameof(IDisposable.Dispose) && SubsetTypes.IsResource(member.ContainingType) ? "; only 'using' closes a resource, so that nothing can use it afterwards" : ""),
         location);
 

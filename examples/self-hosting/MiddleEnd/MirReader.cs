@@ -270,6 +270,14 @@ internal sealed class MirReader
                 statement.Local = _input.ReadInt();
                 statement.Span = ReadSpan();
                 break;
+            case StatementKind.Split:
+                statement.Local = _input.ReadInt();
+                statement.Value.Code = _input.ReadInt();
+                statement.Place = ReadPlace();
+                statement.Value.FirstOperand = Program.Operands.Count;
+                statement.Value.OperandCount = ReadOperands(1);
+                statement.Span = ReadSpan();
+                break;
         }
 
         Program.Statements.Add(statement);
@@ -371,6 +379,24 @@ internal sealed class MirReader
                 value.OperandCount = ReadOperands(1);
                 value.Place = ReadPlace();
                 value.OperandCount += ReadOperands(2);
+                value.Flag = _input.ReadBool();
+                break;
+            case RvalueKind.BorrowRange:
+                value.Place = ReadPlace();
+                for (int bound = 1; bound <= 2; bound++)
+                {
+                    if (_input.ReadBool())
+                    {
+                        value.Code += bound;
+                        value.OperandCount += ReadOperands(1);
+                    }
+                }
+
+                value.Flag = _input.ReadBool();
+                break;
+            case RvalueKind.ConstSlice:
+                value.Type = ReadType();
+                value.OperandCount = ReadOperands(Count());
                 value.Flag = _input.ReadBool();
                 break;
         }

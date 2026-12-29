@@ -611,6 +611,8 @@ internal sealed class ProgramSymbols
                 return MirType.Array(ToMirType(array.ElementType));
             case INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying }:
                 return ToMirType(underlying);
+            case var _ when SpanTypes.HasForm(type):
+                return MirType.Span(ToMirType(SpanTypes.ElementOf(type)), SpanTypes.IsExclusive(type));
             case ITypeParameterSymbol parameter when SubsetTypes.IsOwnerParameter(parameter):
                 return MirType.Owner(GetClassOf(parameter));
         }

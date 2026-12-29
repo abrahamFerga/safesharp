@@ -14,7 +14,7 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS200 | An owner is used after it was moved, or an object from which a part was moved. In generic code, a value of a type parameter without a constraint is an owner. | 1 |
 | SS201 | An owner is moved while it is borrowed. | 1 |
 | SS202 | A new reference conflicts with an existing one to the same place, or could replace an object that the statement still uses. | 1 |
-| SS203 | A returned reference or lent object can refer to something that ends with the method or that the caller lends only for the call (`scoped`). See [ADR-0025](decisions/ADR-0025-lifetimes.md). | 1 |
+| SS203 | A returned reference or lent object can refer to something that ends with the method or that the caller lends only for the call (`scoped`), or a span is used after the block that has its array or string. See [ADR-0025](decisions/ADR-0025-lifetimes.md) and [ADR-0050](decisions/ADR-0050-spans.md). | 1 |
 | SS204 | Like SS200, but the owner or part was only moved on some path to this point. | 1 |
 | SS206 | Use of a method, constructor or property that is neither declared in the program nor listed in [library.md](library.md). | 1 |
 | SS208 | A variable is read or assigned while a reference to it forbids that: a reference that is used later, or the result of a method that can refer to it. A loan ends with the last use of its reference, see [ADR-0025](decisions/ADR-0025-lifetimes.md). | 1 |
@@ -33,6 +33,7 @@ For the errors that are most common at first:
 | Code | Instead |
 | --- | --- |
 | SS200, SS204 | Pass an object with `in` to a method that only reads it, and with `ref` to one that changes it. Without them, the call takes it. If several places need the same object, put it into a `Shared<T>`. |
+| SS202 | Two parts of one array that change at the same time: `Spans.Split(span, middle, out var left, out var right);`. |
 | SS208 | Read what you need from a variable before the call that borrows it: `int n = a.Length; Sort(ref a, n);`. |
 | SS210 | Use `o.Part` in place, or `ref readonly Node? n = ref o.Part;`. To take it, put something back at once: `var n = o.Part; o.Part = null;`. |
 | SS212 | `if (x != null)` before the use, with a variable. For a field of an object that other methods can change, copy a string into a variable first, or write `x!.Member`. |
@@ -48,15 +49,15 @@ The path is relative to the folder that all files of the program have in common,
 
 | Message | Cause |
 | --- | --- |
-| `index out of range` | An index of an array or string is negative or not below the length. |
+| `index out of range` | An index of an array, string or span is negative or not below the length. |
 | `negative array length` | `new T[n]` with a negative `n`. |
 | `out of memory` | An allocation failed or is too large, also a string of more than 1,073,741,791 characters. |
 | `division by zero` | `/` or `%` of integers with a zero divisor. |
 | `System.X: message` | `throw new X("message")`. Without a message it is the one of .NET, and an empty one leaves only `System.X`. See [ADR-0046](decisions/ADR-0046-failures.md). |
 | `arithmetic overflow` | A result or a converted number that does not fit, inside `checked`. Everywhere, the smallest `int` or `long` divided by -1, `Math.Abs` of the smallest number of a type, or `Parse` of a number that its type cannot have. |
 | `null reference` | `x!` followed by a member, an index or a `foreach` loop, and `x` is `null`. See [ADR-0014](decisions/ADR-0014-nullable-owners.md). |
-| `argument out of range` | A collection, string or `StringBuilder` has no such element, position, length or capacity. See [ADR-0023](decisions/ADR-0023-library.md) for this and the next two. |
-| `invalid argument` | A range ends after the last element of a list or array, `Replace` looks for the empty string, a `StringComparison` or `StringSplitOptions` has none of its values, the minimum of `Math.Clamp` is larger than the maximum, or `Add` gets a key that the dictionary or sorted dictionary already has. |
+| `argument out of range` | A collection, string, span or `StringBuilder` has no such element, position, length or capacity. See [ADR-0023](decisions/ADR-0023-library.md) for this and the next two. |
+| `invalid argument` | A range ends after the last element of a list or array, `CopyTo` has a destination that is too short, `Replace` looks for the empty string, a `StringComparison` or `StringSplitOptions` has none of its values, the minimum of `Math.Clamp` is larger than the maximum, or `Add` gets a key that the dictionary or sorted dictionary already has. |
 | `empty collection` | `Pop`, `Dequeue` or `Peek` without an element. |
 | `key not found` | A dictionary has no value for this key. See [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). |
 | `unmatched value` | A `switch` expression finds a union without contents. No accepted program can have one; this is a second guard. See [ADR-0039](decisions/ADR-0039-patterns.md). |

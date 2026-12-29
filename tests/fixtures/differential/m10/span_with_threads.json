@@ -1,0 +1,9 @@
+{
+  "id": "span_with_threads",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "99\r\n1225 3725\r\n1225 3725 100\r\n",
+  "expectedReason": "threads make spans of what they share, of what a lock lends and of what a channel gives them"
+}

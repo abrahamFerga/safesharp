@@ -105,6 +105,7 @@ public static class LlvmEmitter
     {
         private readonly Dictionary<string, int> _strings = new(StringComparer.Ordinal);
         private readonly List<string> _stringsInOrder = [];
+        private readonly Dictionary<string, int> _constantElements = new(StringComparer.Ordinal);
         private readonly ClassGroups _groups = new(program);
         private readonly SharedValues _shares = new(program.Classes);
 
@@ -150,10 +151,11 @@ public static class LlvmEmitter
             MirTypeKind.Single => "float",
             MirTypeKind.Double => "double",
             MirTypeKind.String => LlvmRuntime.StringType,
-            MirTypeKind.Array => LlvmRuntime.ArrayType,
+            MirTypeKind.Array or MirTypeKind.Slice => LlvmRuntime.ArrayType,
             MirTypeKind.Nullable => TypeName(type.Element!), // Null is an address of zero.
             MirTypeKind.Struct => ClassName(ClassOf(type)),
             MirTypeKind.SharedReference when IsLentText(type) => LlvmRuntime.StringType,
+            MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference when type.IsSpan => LlvmRuntime.ArrayType,
             MirTypeKind.Owner or MirTypeKind.Shared or MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference or MirTypeKind.Hold => "ptr",
             _ when type.IsInteger => $"i{type.Bits}",
             _ => throw new InvalidOperationException($"Unknown type {type}."),
@@ -217,6 +219,19 @@ public static class LlvmEmitter
             return $"{{ ptr getelementptr ({LlvmRuntime.TextBlock(value.Length)}, ptr @text.{id}, i32 0, i32 1), i32 {value.Length} }}";
         }
 
+        /// <summary>The slice with these elements, which nothing can change.</summary>
+        /// <param name="elements">An LLVM constant with its type.</param>
+        public string ConstantElements(string elements, int length)
+        {
+            if (!_constantElements.TryGetValue(elements, out int id))
+            {
+                id = _constantElements.Count;
+                _constantElements.Add(elements, id);
+            }
+
+            return $"{{ ptr @elements.{id}, i32 {length} }}";
+        }
+
         /// <summary>The address of a place in the program as the runtime expects it, or null if messages cannot name it.</summary>
         public string Place(SourceSpan? span)
         {
@@ -251,6 +266,11 @@ public static class LlvmEmitter
             {
                 string characters = string.Join(", ", _stringsInOrder[i].Select(c => $"i16 {(int)c}"));
                 text.Append(i == 0 ? "\n" : "").Append($"@text.{i} = private constant {LlvmRuntime.TextBlock(_stringsInOrder[i].Length)} {{ i64 0, [{_stringsInOrder[i].Length} x i16] [{characters}] }}\n");
+            }
+
+            foreach (var (elements, id) in _constantElements.OrderBy(e => e.Value))
+            {
+                text.Append(id == 0 ? "\n" : "").Append($"@elements.{id} = private constant {elements}\n");
             }
 
             if (LendsNull)
@@ -1164,8 +1184,8 @@ public static class LlvmEmitter
             {
                 switch (projection)
                 {
-                    case MirProjection.Referent when Module.IsLentText(type):
-                        break; // The string is in the reference.
+                    case MirProjection.Referent when Module.IsLentText(type) || type.IsSpan:
+                        break; // The string or slice is in the reference.
 
                     case MirProjection.Referent:
                         address = Compute($"load ptr, ptr {address}");
@@ -1286,6 +1306,7 @@ public static class LlvmEmitter
                 MirStatement.Check c => c.Span,
                 MirStatement.Rebind r => r.Span,
                 MirStatement.Close c => c.Span,
+                MirStatement.Split s => s.Span,
                 _ => null,
             };
             switch (statement)
@@ -1328,12 +1349,55 @@ public static class LlvmEmitter
                     EmitClose(close.Owner);
                     break;
 
+                case MirStatement.Split split:
+                    EmitSplit(split);
+                    break;
+
                 case MirStatement.StorageDead:
                     break; // A reference owns nothing, so the end of its loan needs no code.
 
                 default:
                     throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}.");
             }
+        }
+
+        /// <summary>
+        /// The address and number of the elements of a range, after a check that they exist. No address leaves the memory of the elements,
+        /// except the one right after them, which a range without elements can have.
+        /// </summary>
+        private string EmitRange(Place source, MirOperand? start, MirOperand? length)
+        {
+            string type = LlvmRuntime.ArrayType;
+            string whole = Load(source);
+            if (start is null && length is null)
+            {
+                return whole;
+            }
+
+            string available = Compute($"extractvalue {type} {whole}, 1");
+            string first = start is null ? "0" : Load(start);
+            string count = length is null ? Compute($"sub i32 {available}, {first}") : Load(length);
+            CallRuntime(LlvmRuntime.CheckSlice, $"i32 {available}, i32 {first}, i32 {count}, ptr {At}");
+            return Range(source, whole, first, count);
+        }
+
+        private string Range(Place source, string whole, string first, string count)
+        {
+            string elements = Compute($"extractvalue {LlvmRuntime.ArrayType} {whole}, 0");
+            string address = Compute($"getelementptr {module.StorageTypeName(Project(TypeOf(new MirOperand.Copy(source)), new MirProjection.Index(default)))}, ptr {elements}, i32 {first}");
+            string range = Compute($"insertvalue {LlvmRuntime.ArrayType} zeroinitializer, ptr {address}, 0");
+            return Compute($"insertvalue {LlvmRuntime.ArrayType} {range}, i32 {count}, 1");
+        }
+
+        private void EmitSplit(MirStatement.Split split)
+        {
+            string whole = Load(split.Source);
+            string position = Load(split.Position);
+            string available = Compute($"extractvalue {LlvmRuntime.ArrayType} {whole}, 1");
+            string rest = Compute($"sub i32 {available}, {position}");
+            CallRuntime(LlvmRuntime.CheckSlice, $"i32 {available}, i32 {position}, i32 {rest}, ptr {At}");
+            Store(new Place(split.First), Range(split.Source, whole, "0", position));
+            Store(new Place(split.Second), Range(split.Source, whole, position, rest));
         }
 
         /// <summary>
@@ -1501,6 +1565,16 @@ public static class LlvmEmitter
 
                 case MirRvalue.Borrow borrow:
                     return Lend(borrow.Place, borrow.IsExclusive);
+
+                case MirRvalue.BorrowRange range:
+                    return EmitRange(range.Source, range.Start, range.Length);
+
+                case MirRvalue.ConstSlice { Elements.IsEmpty: true }:
+                    return "zeroinitializer";
+
+                case MirRvalue.ConstSlice constant:
+                    string[] elements = [.. constant.Elements.Select(e => $"{module.StorageTypeName(constant.Element)} {(e is MirOperand.ConstBool { Value: var isTrue } ? (isTrue ? "1" : "0") : Load(e))}")];
+                    return module.ConstantElements($"[{elements.Length} x {module.StorageTypeName(constant.Element)}] [{string.Join(", ", elements)}]", elements.Length);
 
                 case MirRvalue.LendNull { IsExclusive: false, Referent.IsText: true }:
                     return "zeroinitializer";

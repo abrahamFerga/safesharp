@@ -13,7 +13,7 @@ Priority: 1) soundness of supported subset, 2) semantics/compatibility, 3) debug
 - M1 Scalar: single-threaded static computations; no heap, no references.
 - M2 Ownership: restricted sealed heap classes, integer fields, affine ownership, deterministic internal memory cleanup.
 - M3 Borrowing: scoped exclusive mutable/shared read-only loans to primitive places; lexical lifetimes initially.
-- M4 Arrays: owned one-dimensional int arrays, indexing, length, bounds; optional slices later.
+- M4 Arrays: owned one-dimensional int arrays, indexing, length, bounds. Slices came later, see "Spans".
 - M5 Realistic programs: all numeric types and operators, control flow, structs, enums, members of classes, nested and borrowed owners, generics over copyable types, strings, the console and recursion.
 - M6 Nullable owners: classes that contain themselves, lists and trees, moves out of fields, references that move on.
 - M8 Lifetimes: loans that end at the last use of their reference, references that methods return, objects that methods and indexers lend.
@@ -56,7 +56,7 @@ Use fixed C# language version (C# 15 since ADR-0020; C# 12 before), nullable ena
 - one-dimensional zero-based int[] owners, new int[n] where n int; length/index access. Copies are moves in verifier; no covariance, multidimensional/jagged arrays, owner elements or CLR array methods.
 - Preserve zero init, negative length / allocation overflow handling, signed bounds checks, evaluate index exactly once, correct ordering relative to effects. Do not access before check. Unknown indices overlap; prove disjointness later.
 - Native header pointer + length is valid if length/values/effects match .NET; no reliance on managed array layout.
-- Future Span<T>/ReadOnlySpan<T> must have specified managed/native representation/escape rules and originate in verified storage; Span does not enforce exclusivity by itself.
+- Span<T> and ReadOnlySpan<T> are references to a part of an array or string, see "Spans" below.
 
 ### M5 realistic programs
 The decisions have the reasons and details: [ADR-0008](decisions/ADR-0008-values-and-control-flow.md) to [ADR-0013](decisions/ADR-0013-generics.md). Everything that this section does not list is rejected.
@@ -258,7 +258,7 @@ Collections of objects, arrays and collections:
 - A method, property without `set` or indexer that returns an object or array of a class either gives it away or lends it. The returned expressions decide: `this`, a place behind `this` or a reference, a variable with a lent object or the result of a method that lends make it lend. All paths must agree (SS210). An automatic property (`{ get; }`) is like its field: reading it moves the object, and it lends only where it is used in place, as in `node.Items.Count`. A program that wants to pass such an object on uses a `readonly` field with `in`, or a property `=> _items`.
 - A lent object stays with its owner. The caller can use its members, compare it with `null`, pass it with `in`, store it in a local variable and lend it on. It cannot give it away (SS210). Whether the loan is exclusive is inferred from what the caller does with the object, as for the object of a method (ADR-0009). Through `in` or `ref readonly`, a method only lends for reading (SS209). A `ref` variable that only walks to the object that the method lends borrows as the caller needs.
 - A local variable with a lent object can only move on to a part of that object, as in `n = n.Next` (SS210), and cannot be passed by `ref` or `out`.
-- Not supported: references in fields, in type arguments or in `ref struct` types such as `Span<T>`; conditional references; a conditional expression that lends an object.
+- Not supported: references in fields, in type arguments or in `ref struct` types of the program; conditional references, except for spans; a conditional expression that lends an object.
 
 ### M7 arrays of objects
 [ADR-0026](decisions/ADR-0026-arrays-of-owners.md) has the rules and the reasons.
@@ -270,6 +270,22 @@ Collections of objects, arrays and collections:
 - A discard `_ = a[i];`, and a call whose result is not used, only load the object, which stays where it is. This holds for every owner in a place, and for each value of a discarded conditional expression, such as `_ = c ? a[0] : a[1];`. A method with such a discard does not change its object.
 - A reference of a type without `?` to an element is rejected (SS212), because C# does not check for `null` there and a comparison proves nothing about an element. `ref C? r = ref a[i];` works.
 - Freeing the array frees its elements. The methods of `Array` for such arrays are not supported.
+
+### Spans
+[ADR-0050](decisions/ADR-0050-spans.md) has the rules and the reasons.
+
+- `ReadOnlySpan<T>` and `Span<T>` are the slices of Rust, `&[T]` and `&mut [T]`: a shared and an exclusive reference to elements that lie one after the other in an array, a string or another span. `T` is a value or a `string`; in generic code it needs `where T : unmanaged`. A span can be a local, a parameter and a result.
+- A span is a loan like that of a `ref` variable and ends with its last use. While it is used, the array cannot be moved, replaced or freed, nor changed in another way; through a `Span`, it cannot be read in another way either (SS201, SS202, SS208). Two `Span`s that are both used cannot show the same array, also if their bounds do not overlap. `Spans.Split(span, position, out var first, out var second)` of `SafeSharp.Core` gives two that can be used together, like `split_at_mut` of Rust.
+- `AsSpan` of an array and `Slice` of a `Span` give a `Span`. If that becomes a `ReadOnlySpan` at once, as in `ReadOnlySpan<int> s = a.AsSpan(1);`, or is only read, as in `a.AsSpan(1).ToArray()`, the loan is shared. `c ? a : b` lends both arrays.
+- Passing or assigning a `Span` borrows from it: the first one can be used again after the last use of the second one. `s = s.Slice(1)` works, also in a loop and for a parameter.
+- Whoever owns the array must live as long as the span (SS203). A method can return a span of what it gets as a span or with `in` or `ref`, and an object can return one of what it has. Not possible are a span of a `string` or array that the method gets by value, and one that a method of a struct makes of `this`, because C# lends a struct to its methods only for the call; a static method that takes the struct with `in` or `ref` can return it. An array that is created for a span, as in `Span<int> s = new int[n];`, lives until the end of the block.
+- `stackalloc T[n]` needs a constant `n` of at most 16,384. The memory comes from the heap.
+- `"text"u8`, a constant string, and a list of constants such as `[1, 2, 3]` are data of the program when they become a `ReadOnlySpan`. So a method, or a static property such as `static ReadOnlySpan<int> Table => [1, 2, 3];`, can return them. Static properties of other types are still rejected (SS100).
+- C# loads the string or array before it evaluates the bounds of `AsSpan(start, length)`. If a bound can change the string, the span is one of the old string, which ends with the statement, so a method cannot return it (SS203).
+- Slices and indexes are checked, as in .NET. A start or length outside of the span ends the program with `argument out of range`, an index with `index out of range`.
+- An array or string that can be `null` needs a comparison before it becomes a span (SS212). .NET gives an empty span, and so does SafeSharp for a constant `null` or `default` as one way of `c ? array : default`.
+- `foreach` over a span borrows it until the loop ends, so the elements cannot be changed in another way. `foreach (ref T x in span)` changes them, and `foreach (var (a, b) in span)` copies the parts of tuples and record structs.
+- Not supported (SS100): spans of objects or arrays, delegates that take or give a span, `ref`, `in`, `out` and `params` spans, spans in `ref struct` types, ranges such as `s[1..]`, `==` for spans, a spread `..`, and `Memory<T>`.
 
 ### M7 programs of several files
 [ADR-0032](decisions/ADR-0032-several-files.md) has the rules and the reasons.
@@ -454,6 +470,6 @@ Memory safety requires bounds, null/proven initialization, arithmetic/allocation
 ## 6. Deferred features and rationale
 Not required for usefulness: inheritance, full polymorphism, reflection, dynamic, boxing, GC APIs, finalizers, weak refs, full BCL, LINQ providers, UI frameworks, JIT, dynamic loading. Initially reject unsafe pointers, P/Invoke, arbitrary external assemblies, mutable globals, tasks, async, exceptions, delegates that outlive a method, events, anonymous types, yield, destructors, patterns other than those of ADR-0039 and all unimplemented operations. No implicit escape to unverified code; no suppression bypass.
 
-Future expressive surface (not commitments): other generic constraints, an explicit UTF-8 byte API (never pretend C# string is UTF-8), slices, arenas, static interface methods, FFI through verified/trusted boundary, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
+Future expressive surface (not commitments): other generic constraints, an explicit UTF-8 byte API (never pretend C# string is UTF-8), arenas, static interface methods, FFI through verified/trusted boundary, effect contracts (NoAlloc/NoEscape), async only if justified. Reassess each for C# semantics, analysis and native cost.
 
 Application domains: standalone CLI, parsing/serialization, numerical kernels, networking/data engines, game simulation, embedded/low latency. Do not optimize for ASP.NET/EF/NuGet compatibility. Demonstrate adoption with separately compiled supported computation; interop contracts need verification.

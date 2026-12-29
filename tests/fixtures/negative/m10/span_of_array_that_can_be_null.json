@@ -1,0 +1,9 @@
+{
+  "id": "span_of_array_that_can_be_null",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 5,
+  "expectedReason": ".NET gives an empty span for null, so the program has to say what it means"
+}

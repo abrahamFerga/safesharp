@@ -1,0 +1,10 @@
+{
+  "id": "span_of_tuples_with_present_text",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "parameter 'items' of type 'System.ReadOnlySpan<(int, string)>'; the elements of a span need a default, so write 'string?' in the tuple, or use the array or collection itself with 'in' or 'ref'",
+  "expectedReason": "a new element would have null as its string"
+}

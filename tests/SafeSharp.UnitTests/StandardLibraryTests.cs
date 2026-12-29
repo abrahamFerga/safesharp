@@ -157,11 +157,13 @@ public class StandardLibraryTests
                 .Where(m => m.MethodKind != MethodKind.Constructor || !StandardLibrary.IsThread(m.ContainingType)) // No program has it: only the runtime creates a worker.
                 .Where(m => !m.TypeParameters.Concat(m.ContainingType.TypeParameters).Any(p => p.ConstraintTypes.Any(c => c.Name == "IJob"))) // The elements are no jobs; the fixtures started_* have some.
                 .Where(m => !isOnlyForResults || SubsetTypes.IsCase(m.ContainingType) || m.ContainingType is { IsUnion: true } or { Name: "Contents" })
+                .Where(m => element != "string" || m is not { ContainingType.Name: "SpanMembers", Name: "Clear" or "ToArray" }) // They need elements that can be null.
                 .Select(m => WithElement(m, argument, key, ordered))
                 .Where(m => !SubsetTypes.IsMovedStruct(argument) || m is not { AssociatedSymbol: IPropertySymbol property } || !SubsetTypes.IsContentOfCase(property)) // A use of it is the place itself.
                 .Select(m => StandardLibrary.FindTaking(m) ?? m)
                 .Distinct<IMethodSymbol>(SymbolEqualityComparer.Default)
                 .Where(m => m.ContainingType.Name != "Arrays" || (SubsetTypes.IsCopy(argument) && (!m.Name.StartsWith("Sort", StringComparison.Ordinal) || Comparisons.CanBeSorted(argument)))) // See LendingMember.
+                .Where(m => m is not { ContainingType.Name: "SpanMembers", Name: "Sort" } || Comparisons.CanBeSorted(argument)) // See SpanOperations.
                 .Where(m => StandardLibrary.RejectElements(m.ContainingType, m) is null && (m.ContainingType is not { IsValueType: true, IsGenericType: true } type || SubsetTypes.IsStruct(type)
                         || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsCase(type))),
         ];
@@ -197,10 +199,10 @@ public class StandardLibraryTests
         var types = ((INamespaceSymbol)core.GlobalNamespace.GetMembers("SafeSharp").Single()).GetTypeMembers()
             .Where(t => t.DeclaredAccessibility == Accessibility.Public && t.TypeKind != TypeKind.Interface) // Both sides use the interfaces for threads of SafeSharp.Core.
             .ToArray();
-        Assert.Equal(["AtomicLong", "Channel", "Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "Locked", "None", "Ok", "Option", "Result", "Shared", "Some", "Threads", "Worker"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["AtomicLong", "Channel", "Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "Locked", "None", "Ok", "Option", "Result", "Shared", "Some", "Spans", "Threads", "Worker"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
 
-        // The library uses the enum itself. No program can call Dispose, see ADR-0036.
-        var expected = types.Where(t => t.TypeKind != TypeKind.Enum).SelectMany(t => t.GetMembers().Prepend(t))
+        // The library uses the enum itself. No program can call Dispose, see ADR-0036. Spans.Split is a statement of MIR, see ADR-0050.
+        var expected = types.Where(t => t.TypeKind != TypeKind.Enum && t.Name != "Spans").SelectMany(t => t.GetMembers().Prepend(t))
             .Where(s => s.DeclaredAccessibility == Accessibility.Public && s is not ({ Name: "Value" or "get_Value", ContainingType.IsUnion: true } or { Name: "Dispose" }));
         var ours = StandardLibrary.Instance.PublicSymbols.Where(s => (s as INamedTypeSymbol ?? s.ContainingType).ContainingNamespace.Name == "SafeSharp");
         Assert.Equal(expected.Select(DocumentationCommentId.CreateDeclarationId).Order(), ours.Select(DocumentationCommentId.CreateDeclarationId).Order());

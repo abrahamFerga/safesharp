@@ -1,0 +1,10 @@
+{
+  "id": "span_slice_length",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "2\r\n",
+  "expectedReason": "the array has these elements, but not the span"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "span_of_local_share_returned",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 6,
+  "rustExpected": "reject",
+  "expectedReason": "the parameter can have the last share, so it needs in"
+}

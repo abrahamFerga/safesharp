@@ -1,0 +1,9 @@
+{
+  "id": "span_only_read",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 2 117 3 world\r\n4 9\r\n3 14 0\r\n3 14 0\r\n5\r\n",
+  "expectedReason": "spans that only serve to read are shared loans, and a conditional array is lent"
+}

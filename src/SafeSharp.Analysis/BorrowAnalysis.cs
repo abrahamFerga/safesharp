@@ -39,9 +39,38 @@ public static class BorrowAnalysis
     private sealed record Loan(Place Place, bool IsShared, LocalId Holder, LocalId Origin, SourceSpan? Span = null, MirRvalue.Hold? Hold = null)
         : IComparable<Loan>
     {
-        public int CompareTo(Loan? other) => other is null
-            ? 1
-            : (Place.Root.Index, IsShared, Holder.Index, Origin.Index).CompareTo((other.Place.Root.Index, other.IsShared, other.Holder.Index, other.Origin.Index));
+        /// <summary>
+        /// Several statements can bind a span, so its loans can differ only in their places or in where they start, see ADR-0050.
+        /// </summary>
+        public int CompareTo(Loan? other)
+        {
+            if (other is null)
+            {
+                return 1;
+            }
+
+            int order = (Place.Root.Index, IsShared, Holder.Index, Origin.Index, Place.Path.Length)
+                .CompareTo((other.Place.Root.Index, other.IsShared, other.Holder.Index, other.Origin.Index, other.Place.Path.Length));
+            for (int i = 0; order == 0 && i < Place.Path.Length; i++)
+            {
+                order = OrderOf(Place.Path[i]).CompareTo(OrderOf(other.Place.Path[i]));
+            }
+
+            return order != 0 ? order : PositionOf(Span).CompareTo(PositionOf(other.Span));
+        }
+
+        private static (int, int) OrderOf(MirProjection projection) => projection switch
+        {
+            MirProjection.Referent => (0, 0),
+            MirProjection.Field field => (1, field.Id.Index),
+            MirProjection.Index index => (2, index.Local.Index),
+            MirProjection.NonNull => (3, 0),
+            MirProjection.As known => (4, known.Class.Index),
+            _ => throw new InvalidOperationException($"Unknown projection {projection}."),
+        };
+
+        private static (int, int, int, int) PositionOf(SourceSpan? span) =>
+            span is null ? default : (span.StartLine, span.StartColumn, span.EndLine, span.EndColumn);
 
         /// <summary>
         /// Whether the two places can share memory. Different fields of the same object cannot, whatever comes after them.
@@ -97,12 +126,32 @@ public static class BorrowAnalysis
                 {
                     case MirStatement.Assign { Value: MirRvalue.Borrow borrow } assign:
                         CheckBorrow(borrow.Place, borrow.IsExclusive, assign.Span);
-                        Bind(assign.Destination.Root, borrow, assign.Span);
+                        Bind(assign.Destination.Root, borrow.Place, borrow.IsExclusive, assign.Span);
                         if (assign.Destination.Root == LocalId.Return)
                         {
                             CheckEscape(borrow.Place, assign.Span);
                         }
 
+                        break;
+                    case MirStatement.Assign { Value: MirRvalue.BorrowRange range } assign:
+                        foreach (var bound in range.Bounds)
+                        {
+                            Read(bound, assign.Span);
+                        }
+
+                        CheckBorrow(range.Source, range.IsExclusive, assign.Span);
+                        Bind(assign.Destination.Root, range.Source, range.IsExclusive, assign.Span);
+                        if (assign.Destination.Root == LocalId.Return)
+                        {
+                            CheckEscape(range.Source, assign.Span);
+                        }
+
+                        break;
+                    case MirStatement.Split split:
+                        Read(split.Position, split.Span);
+                        CheckBorrow(split.Source, isExclusive: true, split.Span);
+                        Bind(split.First, split.Source, isExclusive: true, split.Span);
+                        Bind(split.Second, split.Source, isExclusive: true, split.Span);
                         break;
                     case MirStatement.Assign { Value: MirRvalue.Hold hold } assign:
                         if (_active.FirstOrDefault(l => !l.IsShared && hold.Forbids(l.Place)) is { } exclusive)
@@ -136,6 +185,7 @@ public static class BorrowAnalysis
                     case MirStatement.WriteLineEnd:
                         break;
                     case MirStatement.StorageDead dead:
+                        CheckEnd(dead.Local);
                         EndLoans(dead.Local);
                         break;
                     case MirStatement.Close close:
@@ -250,6 +300,8 @@ public static class BorrowAnalysis
                     Read(repeat.Character, span);
                     Read(repeat.Count, span);
                     break;
+                case MirRvalue.LengthOf { Place: { Path: [MirProjection.Referent], Root: var lender } } when _method.Locals[lender.Index].Type.IsSpan:
+                    break; // It is in the span, not in what the span lends.
                 case MirRvalue.LengthOf length:
                     Read(length.Place, span);
                     break;
@@ -298,7 +350,7 @@ public static class BorrowAnalysis
                     }
 
                     break;
-                case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull:
+                case MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.LendNull or MirRvalue.ConstSlice:
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}.");
@@ -373,10 +425,10 @@ public static class BorrowAnalysis
         }
 
         /// <summary>A reference holds the loan of its place, and every loan of the reference that leads there.</summary>
-        private void Bind(LocalId reference, MirRvalue.Borrow borrow, SourceSpan? span)
+        private void Bind(LocalId reference, Place place, bool isExclusive, SourceSpan? span)
         {
-            var inherited = borrow.Place.IsReferent ? _active.Where(l => l.Holder == borrow.Place.Root).Select(l => l with { Holder = reference }) : [];
-            _active = _active.Union(inherited.Append(new Loan(borrow.Place, !borrow.IsExclusive, reference, reference, span)));
+            var inherited = place.IsReferent ? _active.Where(l => l.Holder == place.Root).Select(l => l with { Holder = reference }) : [];
+            _active = _active.Union(inherited.Append(new Loan(place, !isExclusive, reference, reference, span)));
         }
 
         /// <summary>
@@ -394,11 +446,16 @@ public static class BorrowAnalysis
             return call.Arguments
                 .Select((argument, i) => (Argument: argument, Parameter: callee.Locals[i + 1]))
                 .Where(a => a.Parameter is { Type.IsReference: true, IsScoped: false } && a.Argument is MirOperand.Move)
-                .SelectMany(a => _active
-                    .Where(l => l.Holder == ((MirOperand.Move)a.Argument).Source)
+                .SelectMany(a => LoansOf(((MirOperand.Move)a.Argument).Source, call.Span)
                     .Select(l => l with { Holder = result, IsShared = l.IsShared || a.Parameter.Type.Kind == MirTypeKind.SharedReference }))
                 .ToArray();
         }
+
+        /// <summary>What a reference holds. A parameter only lends what it refers to.</summary>
+        private IEnumerable<Loan> LoansOf(LocalId reference, SourceSpan? span) =>
+            _method.Locals[reference.Index] is { Kind: MirLocalKind.Parameter, Type.Kind: var kind }
+                ? [new Loan(new Place(reference).Referent(), kind == MirTypeKind.SharedReference, reference, reference, span)]
+                : _active.Where(l => l.Holder == reference);
 
         /// <summary>
         /// The returned reference may only lead to places behind reference parameters that are not scoped, because only these
@@ -421,6 +478,7 @@ public static class BorrowAnalysis
                     string subject = MirFacts.Describe(_program, _method, returned) is { } name ? $"'{name}'" : isLent ? "this object" : "this place";
                     string reason = root switch
                     {
+                        { Kind: MirLocalKind.Parameter, IsScoped: true, Name: "this" } => "C# lends 'this' to a method of a struct only for the call; a static method that takes the struct with 'in' or 'ref' can do it",
                         { Kind: MirLocalKind.Parameter, IsScoped: true } => $"the caller lends '{root.Name}' only for the call: the parameter is scoped",
                         { Name: { } owner } => $"'{owner}' belongs to the method and ends with it",
                         _ => $"it is in a temporary {(root.Type.IsOwner || root.Type.IsSharedObject ? "object" : "value")} that belongs to the method and ends with it",
@@ -439,10 +497,44 @@ public static class BorrowAnalysis
         }
 
         /// <summary>
-        /// Ends the loans that a local holds. Loans of places behind it are over as well, because nothing can use the local
-        /// any more. What is derived from it has all of its loans.
+        /// A variable that is assigned a span can live longer than what the span refers to, see ADR-0050. This reports the loan, because
+        /// the end of a block has no operation in C#. <see cref="CheckEscape"/> reports a returned one.
         /// </summary>
-        private void EndLoans(LocalId local) => _active = _active.Except(_active.Where(l => l.Holder == local || (l.Place.Root == local && l.Place.IsReferent)));
+        private void CheckEnd(LocalId ended)
+        {
+            var local = _method.Locals[ended.Index];
+            var whole = new Place(ended);
+            if (local.Type.IsLoan || _active.Where(l => l.Holder != LocalId.Return && _method.Locals[l.Holder.Index].Type.IsSpan && l.Overlaps(whole)).ToArray() is not [var loan, ..] lost)
+            {
+                return;
+            }
+
+            _active = _active.Except(lost); // This is the error. The next round of a loop has a new owner, which would give another one.
+            if (!_isReporting)
+            {
+                return;
+            }
+
+            string kind = local.Type.IsText ? "string" : local.Type.Kind == MirTypeKind.Array ? "array" : "object";
+            string message = local.Name is { } name
+                ? $"'{name}' is freed at the end of its block, but the loan that starts here {Reason(loan.Holder)}; declare '{name}' outside of the block"
+                : $"the new {kind} is freed at the end of the block, but the loan that starts here {Reason(loan.Holder)}; put it into a variable outside of the block";
+            if (!_diagnostics.Any(d => d.Code == DiagnosticCodes.EscapingReference && d.Method == _method.Id && d.Span == loan.Span))
+            {
+                _diagnostics.Add(new CompilerDiagnostic(DiagnosticCodes.EscapingReference, DiagnosticSeverity.Error, message, loan.Span) { Method = _method.Id });
+            }
+        }
+
+        /// <summary>
+        /// Ends the loans that a local holds. Loans of places behind it are over as well, because nothing can use the local
+        /// any more. What is derived from it has all of its loans. Those of a scoped parameter stay, because it has no loans itself,
+        /// and <see cref="CheckEscape"/> has to find where the reference leads.
+        /// </summary>
+        private void EndLoans(LocalId local)
+        {
+            bool isScoped = _method.Locals[local.Index] is { Kind: MirLocalKind.Parameter, IsScoped: true };
+            _active = _active.Except(_active.Where(l => l.Holder == local || (!isScoped && l.Place.Root == local && l.Place.IsReferent)));
+        }
 
         private void Report(string code, Place accessed, string problem, Loan loan, SourceSpan? span)
         {

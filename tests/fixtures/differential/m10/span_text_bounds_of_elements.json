@@ -1,0 +1,9 @@
+{
+  "id": "span_text_bounds_of_elements",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "<>\r\n<ro>\r\n<ero>\r\n<ero>\r\n<ro>\r\n<o>\r\n<r>\r\n<efore>\r\n<ero>\r\n<changed>\r\n<aa>\r\n<bbb>\r\n<1>\r\n<bbb>\r\n<bb>\r\n<y2>\r\n0\r\n",
+  "expectedReason": "the string is in an element or a field, and a bound can change it or the index"
+}

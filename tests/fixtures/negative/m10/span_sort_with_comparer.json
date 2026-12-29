@@ -1,0 +1,10 @@
+{
+  "id": "span_sort_with_comparer",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "a comparer for 'Sort'; leave it out, or give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'",
+  "expectedReason": "a comparer could be any code"
+}

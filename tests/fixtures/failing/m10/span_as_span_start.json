@@ -1,0 +1,10 @@
+{
+  "id": "span_as_span_start",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "",
+  "expectedReason": "a negative start"
+}

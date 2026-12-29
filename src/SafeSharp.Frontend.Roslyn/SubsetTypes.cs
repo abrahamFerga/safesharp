@@ -152,6 +152,11 @@ internal static class SubsetTypes
     /// <summary>What to add to a message about a type that is not supported because of a moved struct or union in it, or nothing.</summary>
     public static string ReasonOf(ITypeSymbol? type)
     {
+        if (SpanTypes.HasForm(type))
+        {
+            return SpanTypes.ReasonOf(type!);
+        }
+
         if (Delegates.IsDelegate(type))
         {
             return Delegates.Places;

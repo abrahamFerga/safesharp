@@ -1,0 +1,10 @@
+{
+  "id": "span_starts_with",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "the extension method 'StartsWith'; compare the first elements, as in 'span.Length >= other.Length && span.Slice(0, other.Length).SequenceEqual(other)'",
+  "expectedReason": "not supported yet"
+}

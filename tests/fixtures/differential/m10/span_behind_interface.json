@@ -1,0 +1,9 @@
+{
+  "id": "span_behind_interface",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[2] 1 2\r\n[2] 3 3\r\n[3] 4 5 6\r\n[2] 3 3\r\n11\r\n[3] 7 8 9\r\n[3] 7 8 9\r\n[3] 4 5 6\r\n[1] 6\r\n6\r\n[2] 8 9\r\n",
+  "expectedReason": "a call through an interface takes and returns spans, and the result borrows the object"
+}

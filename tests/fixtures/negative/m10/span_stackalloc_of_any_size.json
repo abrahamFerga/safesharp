@@ -1,0 +1,10 @@
+{
+  "id": "span_stackalloc_of_any_size",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "'stackalloc' with a size that is not a constant of at most 16384; use 'new', which can have any size",
+  "expectedReason": "nothing limits the size, and .NET ends the process if the stack is too small"
+}

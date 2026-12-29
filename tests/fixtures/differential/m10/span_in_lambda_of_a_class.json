@@ -1,0 +1,9 @@
+{
+  "id": "span_in_lambda_of_a_class",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "16\r\n7 7 6 2 2\r\n21\r\n24\r\n25\r\n2\r\n12\r\n69\r\n1\r\n",
+  "expectedReason": "lambdas that make spans of the fields of their object, and delegates next to spans as parameters"
+}

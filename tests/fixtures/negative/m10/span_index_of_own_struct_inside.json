@@ -1,0 +1,10 @@
+{
+  "id": "span_index_of_own_struct_inside",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 19,
+  "diagnosticConstruct": "'IndexOf', because the elements are not numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'; compare them in a loop",
+  "expectedReason": ".NET would call Equals(object) of the inner struct"
+}

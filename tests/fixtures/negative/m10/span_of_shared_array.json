@@ -1,0 +1,10 @@
+{
+  "id": "span_of_shared_array",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 5,
+  "rustExpected": "reject",
+  "expectedReason": "an exclusive span needs an array that can be changed"
+}

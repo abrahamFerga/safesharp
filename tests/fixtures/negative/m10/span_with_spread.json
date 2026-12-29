@@ -1,0 +1,10 @@
+{
+  "id": "span_with_spread",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "C# syntax 'SpreadElement'",
+  "expectedReason": "a spread element"
+}

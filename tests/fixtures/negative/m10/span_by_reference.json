@@ -1,0 +1,10 @@
+{
+  "id": "span_by_reference",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "parameter 'span' of type 'System.Span<int>'; a span is only a local, a parameter without 'ref', 'in' and 'out', or a result, so return the new span instead of changing one by reference",
+  "expectedReason": "a reference to a span"
+}

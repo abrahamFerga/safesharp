@@ -1,0 +1,10 @@
+{
+  "id": "span_loop_with_parts_changes_the_span",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 12,
+  "rustExpected": "reject",
+  "expectedReason": "the loop reads the elements until its end"
+}

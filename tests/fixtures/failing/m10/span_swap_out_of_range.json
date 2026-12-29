@@ -1,0 +1,10 @@
+{
+  "id": "span_swap_out_of_range",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "0\r\n3\r\n",
+  "expectedReason": "the second target fails before the values are evaluated"
+}

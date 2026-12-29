@@ -52,6 +52,7 @@ public sealed record CultureUse(string What, SourceSpan Span)
         (SpecialType.System_String or SpecialType.System_Char, "ToUpper" or "ToLower") => true,
         (SpecialType.System_Single or SpecialType.System_Double, "ToString" or "Parse" or "TryParse") => true,
         (SpecialType.System_Array, "Sort") => SubsetTypes.IsString(method.TypeArguments.FirstOrDefault()) && !HasComparer(method),
+        (_, "Sort") when SpanTypes.Find(method) is not null => SubsetTypes.IsString(method.TypeArguments.FirstOrDefault()) && (method.ReducedFrom ?? method).Parameters.Length == 1,
         (_, "Sort" or "BinarySearch") =>
             method.ContainingType is { Name: "List", TypeArguments: [var element] } && SubsetTypes.IsString(element) && !HasComparer(method),
         _ => false,

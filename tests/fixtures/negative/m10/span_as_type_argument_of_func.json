@@ -1,0 +1,10 @@
+{
+  "id": "span_as_type_argument_of_func",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "parameter 'f' of type 'System.Func<System.ReadOnlySpan<int>, int>'; a delegate cannot take or give a span, so let it take the array with 'in' or 'ref', and the start and length",
+  "expectedReason": "a delegate has values only"
+}

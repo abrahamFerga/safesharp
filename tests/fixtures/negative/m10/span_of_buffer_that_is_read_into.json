@@ -1,0 +1,10 @@
+{
+  "id": "span_of_buffer_that_is_read_into",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 15,
+  "rustExpected": "reject",
+  "expectedReason": "Read could replace the array for all that its type says"
+}

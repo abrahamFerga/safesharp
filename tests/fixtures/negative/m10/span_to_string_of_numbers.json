@@ -1,0 +1,10 @@
+{
+  "id": "span_to_string_of_numbers",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "'ToString' of a span with elements other than characters",
+  "expectedReason": ".NET writes the name of the type"
+}
