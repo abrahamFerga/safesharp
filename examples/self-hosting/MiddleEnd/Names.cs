@@ -25,6 +25,7 @@ internal static class Names
         TypeKind.Owner => "Owner",
         TypeKind.Array => "Array",
         TypeKind.Nullable => "Nullable",
+        TypeKind.Shared => "Shared",
         TypeKind.SharedReference => "SharedReference",
         TypeKind.ExclusiveReference => "ExclusiveReference",
         _ => "Hold",
@@ -100,7 +101,7 @@ internal static class Names
         }
 
         var info = mir.Types[type];
-        if (info.Kind is TypeKind.Struct or TypeKind.Owner)
+        if (info.Kind is TypeKind.Struct or TypeKind.Owner or TypeKind.Shared)
         {
             return $"{Of(info.Kind)}({info.Class})";
         }

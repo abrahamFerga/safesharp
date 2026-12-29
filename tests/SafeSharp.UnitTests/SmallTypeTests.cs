@@ -18,6 +18,7 @@ public class SmallTypeTests
         static int Main() { return F(null, 1); }
         static (Node, int) Make() => (new Node(), 1);
         static T Same<T>(T value) => value;
+        static (int, int) Out(out int x) { x = 1; return (2, 3); }
         static int F(Node? node, int i) {
         var a = new Node(); var b = new Node(); int? n = 1; var pair = (1, 2); var list = new List<Node> { new Node(), new Node() };
 
@@ -42,6 +43,10 @@ public class SmallTypeTests
     [InlineData("int?[] c = new int?[1]; c[0] ??= n; int r = c[0] ??= 2; r = c[0] ??= 3; return r;")]
     [InlineData("int? none = (int?)null; long? l = (int?)null; var s = (byte?)(int?)null; return l == s ? 1 : 0;")]
     [InlineData("var l = new List<(int, string?)>(); l.Sort(); return (1, i).CompareTo(pair);")]
+    [InlineData("Size? s = null; if (s == null) { s = new Size(1, 2); } return s != null ? s.Value.W : 0;")]
+    [InlineData("(int, int)? s = null; return s == pair || s == (1, i) || (s, 1) == (null, 1) ? 1 : 0;")]
+    [InlineData("int x; x = 7; ((int c, int d), int e) = (Out(out x), x); return c + d + e;")]
+    [InlineData("return System.HashCode.Combine(n, pair, new Size(1, 2), 'c', true, (string?)null, 7L, (byte)8);")]
     [InlineData("var s = new HashSet<(int, string)>(); s.Add((1, \"a\")); return s.Count;")]
     public void Accepts(string body)
     {

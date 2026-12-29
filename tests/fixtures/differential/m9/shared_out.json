@@ -1,0 +1,9 @@
+{
+  "id": "shared_out",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1\r\n6\r\n13\r\nTrue\r\nTrue\r\nTrue\r\nFalse\r\nTrue\r\n9\r\n11\r\n11\r\n",
+  "expectedReason": "ADR-0054: an out argument can be a field, an element or another reference, and the call gives up the share that is there."
+}

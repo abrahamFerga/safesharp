@@ -1,0 +1,9 @@
+{
+  "id": "atomic_numbers",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5\r\n8\r\n-2\r\n-2\r\n-9223372036854775808\r\n-9223372036854775808\r\n-9223372036854775808\r\n7\r\n4007\r\n",
+  "expectedReason": "no change of a number gets lost, and it wraps around"
+}

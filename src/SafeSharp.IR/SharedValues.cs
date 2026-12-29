@@ -3,14 +3,14 @@ using System.Collections.Immutable;
 namespace SafeSharp.IR;
 
 /// <summary>
-/// What a copy of a value means: nothing more, another share of every string in it (ADR-0027), or nothing that is allowed, because
+/// What a copy of a value means: nothing more, another share of every string and shared object in it (ADR-0027, ADR-0054), or nothing that is allowed, because
 /// an object in it has one owner (ADR-0030). A mark on the struct itself could be wrong, and the verifier would then accept a copy
 /// that counts nothing or an object with two owners, so this looks at the fields, at any depth. It also knows which classes are
 /// resources.
 /// </summary>
 public sealed class SharedValues
 {
-    /// <summary>The structs with a string, and those with an object or array. A struct with both is in both.</summary>
+    /// <summary>The structs with a string or a shared object, and those with an object or array. A struct with both is in both.</summary>
     private readonly HashSet<ClassId> _withText;
     private readonly HashSet<ClassId> _withOwner;
     private readonly HashSet<ClassId> _resources;
@@ -22,7 +22,7 @@ public sealed class SharedValues
         var containers = classes.Where(c => c.IsStruct)
             .SelectMany(c => c.Fields.Where(f => f.Type.Kind == MirTypeKind.Struct).Select(f => (Inner: f.Type.Class, Outer: c.Id)))
             .ToLookup(p => p.Inner, p => p.Outer);
-        _withText = StructsWith(t => t.IsText);
+        _withText = StructsWith(t => t.IsCounted);
         _withOwner = StructsWith(t => t.IsOwner);
 
         HashSet<ClassId> StructsWith(Func<MirType, bool> isPart)
@@ -47,8 +47,8 @@ public sealed class SharedValues
     /// <summary>Whether a value is a struct with an object or array, at any depth. It moves as an object does.</summary>
     public bool IsMovedStruct(MirType type) => type.Kind == MirTypeKind.Struct && _withOwner.Contains(type.Class);
 
-    /// <summary>Whether a copy of a value is another share of every string in it, and allowed.</summary>
-    public bool IsShared(MirType type) => type.IsText || (type.Kind == MirTypeKind.Struct && _withText.Contains(type.Class) && !IsMovedStruct(type));
+    /// <summary>Whether a copy of a value is another share of every string and shared object in it, and allowed.</summary>
+    public bool IsShared(MirType type) => type.IsCounted || (type.Kind == MirTypeKind.Struct && _withText.Contains(type.Class) && !IsMovedStruct(type));
 
     /// <summary>Whether each value must be released or passed on exactly once: an owner, or something with an owner or shares of strings.</summary>
     public bool IsReleased(MirType type) => type.IsOwner || IsShared(type) || IsMovedStruct(type);

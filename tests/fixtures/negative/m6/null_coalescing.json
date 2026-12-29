@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 32,
-  "diagnosticConstruct": "'??' for anything but strings, or objects with a 'throw' behind it",
+  "diagnosticConstruct": "'??' for anything but strings and shared objects, or objects with a 'throw' behind it",
   "expectedReason": "the operator ??"
 }

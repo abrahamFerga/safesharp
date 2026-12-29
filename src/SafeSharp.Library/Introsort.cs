@@ -1,7 +1,7 @@
 namespace SafeSharp.Library;
 
 /// <summary>
-/// The sort of .NET (<c>GenericArraySortHelper&lt;T&gt;</c>), with the same comparisons in the same order. It is not stable, so equal
+/// The sort of .NET (<c>GenericArraySortHelper&lt;T&gt;</c>, and <c>ArraySortHelper&lt;T&gt;</c> for nullable values), with the same comparisons in the same order. It is not stable, so equal
 /// elements that can be told apart only end up where .NET puts them because every step is the same, see ADR-0052. Elements are moved
 /// and never copied. A comparison that lies only gives a wrong order: every index stays inside of the part that is sorted.
 /// </summary>
@@ -86,6 +86,9 @@ internal static class Introsort
         }
     }
 
+    /// <summary>Whether an element has no value that .NET could call. A nullable value goes to a comparer, which also takes null.</summary>
+    private static bool IsAbsent<T>(in T? item) => !Values.IsNullableValue<T>() && Values.IsNull(in item);
+
     private static void Swap<T>(ref T?[] items, int left, int right)
     {
         T? item = Slot.Take(ref items[left]);
@@ -110,6 +113,38 @@ internal static class Introsort
         int right = pivot;
         while (left < right)
         {
+            if (Values.IsNullableValue<T>())
+            {
+                // The comparer gets the element first, and stops at equal ones, also at null.
+                do
+                {
+                    left++;
+                    if (left > last)
+                    {
+                        Failure.InvalidArgument(); // The comparison contradicts itself.
+                    }
+                }
+                while (Values.Compare(in items[left], in items[pivot]) < 0);
+
+                do
+                {
+                    right--;
+                    if (right < start)
+                    {
+                        Failure.InvalidArgument();
+                    }
+                }
+                while (Values.Compare(in items[pivot], in items[right]) < 0);
+
+                if (left >= right)
+                {
+                    break;
+                }
+
+                Swap(ref items, left, right);
+                continue;
+            }
+
             bool isNull = Values.IsNull(in items[pivot]);
             while (left < pivot)
             {
@@ -167,7 +202,7 @@ internal static class Introsort
         {
             int child = 2 * position;
             int index = start + child - 1;
-            if (child < length && (Values.IsNull(in items[index]) || IsLess(ref items, index, index + 1)))
+            if (child < length && (IsAbsent(in items[index]) || IsLess(ref items, index, index + 1)))
             {
                 child++;
                 index++;
@@ -193,7 +228,7 @@ internal static class Introsort
         {
             T? item = Slot.Take(ref items[i]);
             int hole = i;
-            while (hole > start && (Values.IsNull(in item) || Values.Compare(in item, in items[hole - 1]) < 0))
+            while (hole > start && (IsAbsent(in item) || Values.Compare(in item, in items[hole - 1]) < 0))
             {
                 items[hole] = Slot.Take(ref items[hole - 1]);
                 hole--;

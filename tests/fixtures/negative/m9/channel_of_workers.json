@@ -1,0 +1,10 @@
+{
+  "id": "channel_of_workers",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "type 'Channel<Worker>'; the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these",
+  "expectedReason": "a thread belongs to one block"
+}

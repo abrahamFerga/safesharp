@@ -88,6 +88,7 @@ public class ResourceTests
         Check("disposable without being an ordinary resource", [], [guard with { IsResource = false }]);
         Check("disposable without being an ordinary resource", [], [guard with { IsStruct = true }]);
         Check("disposable without being an ordinary resource", [], [guard with { CanBeShared = true }]);
+        Check("disposable without being an ordinary resource", [], [guard with { IsThread = true, Fields = [new MirField("_handle", MirType.Int64)] }]);
 
         static MirStatement Open(int local, ImmutableArray<MirOperand> values) =>
             new MirStatement.Assign(At(local), new MirRvalue.Construct(new ClassId(0), values), new SourceSpan("a.cs", ++_line, 1, _line, 2));

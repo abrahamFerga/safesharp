@@ -156,23 +156,34 @@ internal sealed class ClassGroups
     public int FirstAround(int type) => _between[type];
 
     // Whether a field is a struct that leads back to the group with this first class, or has objects behind such an interface, so
-    // that the objects of the group in it must go to its lists. From any other struct or interface, no way leads to the group.
+    // that the objects of the group in it must go to its lists. The same for an array of these. From any other struct or interface, no way leads to the group.
     public bool LeadsBack(in Mir mir, int field, int first)
     {
         int part = Part(in mir, field);
         return part >= 0 && _between[part] == first;
     }
 
-    private static int Part(in Mir mir, int type) => mir.KindOf(type) == TypeKind.Struct ? mir.Types[type].Class : OwnedClass(in mir, type);
+    private static int Part(in Mir mir, int type)
+    {
+        int inner = Innermost(in mir, type);
+        return mir.KindOf(inner) == TypeKind.Struct ? mir.Types[inner].Class : OwnedClass(in mir, inner);
+    }
 
-    // The class of the objects that a field of this type can own, also as the elements of an array, or -1.
-    public static int OwnedClass(in Mir mir, int type)
+    // What a field has, without '?': the type itself, or for an array that of the elements, at any depth.
+    public static int Innermost(in Mir mir, int type)
     {
         while (mir.IsNullable(type) || mir.KindOf(type) == TypeKind.Array)
         {
             type = mir.ElementOf(type);
         }
 
-        return mir.KindOf(type) == TypeKind.Owner ? mir.Types[type].Class : -1;
+        return type;
+    }
+
+    // The class of the objects that a field of this type can own, also as the elements of an array, or -1.
+    public static int OwnedClass(in Mir mir, int type)
+    {
+        int inner = Innermost(in mir, type);
+        return mir.KindOf(inner) is TypeKind.Owner or TypeKind.Shared ? mir.Types[inner].Class : -1;
     }
 }

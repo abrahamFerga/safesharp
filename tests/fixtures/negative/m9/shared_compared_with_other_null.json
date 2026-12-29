@@ -1,0 +1,9 @@
+{
+  "id": "shared_compared_with_other_null",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 11,
+  "expectedReason": "the type arguments differ in whether they can be null"
+}

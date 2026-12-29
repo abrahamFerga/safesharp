@@ -1,0 +1,9 @@
+{
+  "id": "shared_struct_recursive",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "500500 999 995 999 999\r\n499500\r\n190\r\n7 True\r\n8 False\r\n59\r\nTrue\r\n",
+  "expectedReason": "a struct can have a share of something that has the same struct, in every form"
+}

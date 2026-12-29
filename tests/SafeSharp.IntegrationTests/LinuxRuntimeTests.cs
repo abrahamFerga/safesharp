@@ -712,6 +712,7 @@ public class LinuxRuntimeTests
             ["declare i32 @pause()"] = "int (*const c_pause)(void) = pause;",
             ["declare i32 @pthread_mutex_lock(ptr)"] = "int (*const c_mutex_lock)(pthread_mutex_t *) = pthread_mutex_lock;",
             ["declare i32 @pthread_mutex_unlock(ptr)"] = "int (*const c_mutex_unlock)(pthread_mutex_t *) = pthread_mutex_unlock;",
+            ["declare i64 @pthread_self()"] = "pthread_t (*const c_self)(void) = pthread_self;",
             ["declare i32 @pthread_cond_wait(ptr, ptr)"] = "int (*const c_cond_wait)(pthread_cond_t *restrict, pthread_mutex_t *restrict) = pthread_cond_wait;",
             ["declare i32 @pthread_cond_broadcast(ptr)"] = "int (*const c_cond_broadcast)(pthread_cond_t *) = pthread_cond_broadcast;",
         };
@@ -783,7 +784,7 @@ public class LinuxRuntimeTests
                 && sizeof(ssize_t) == 8, "the sizes of the types");
             _Static_assert(sizeof(pthread_attr_t) <= 64 && _Alignof(pthread_attr_t) <= 16, "pthread_attr_t fits into [4 x i128]");
             _Static_assert(sizeof(pthread_t) == 8, "pthread_t is an i64");
-            _Static_assert(sizeof(pthread_mutex_t) == 40 && _Alignof(pthread_mutex_t) == 8 && sizeof(pthread_cond_t) == 48 && _Alignof(pthread_cond_t) == 8, "{{LlvmRuntime.LinuxLock}}");
+            _Static_assert(sizeof(pthread_mutex_t) == 40 && _Alignof(pthread_mutex_t) == 8 && sizeof(pthread_cond_t) == 48 && _Alignof(pthread_cond_t) == 8 && sizeof(pthread_t) == 8 && _Alignof(pthread_t) == 8, "{{LlvmRuntime.LinuxLock}}");
             _Static_assert(PTHREAD_STACK_MIN <= {{LlvmRuntime.WorkerStack}}, "the stack of the other threads is large enough");
             static const pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
             static const pthread_cond_t condition = PTHREAD_COND_INITIALIZER;
@@ -796,7 +797,7 @@ public class LinuxRuntimeTests
                 (void)c_mallopt; (void)c_getrandom; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
                 (void)c_open; (void)c_close; (void)c_send; (void)c_flock; (void)c_ftruncate; (void)c_clock_gettime;
                 (void)c_socket; (void)c_setsockopt; (void)c_bind; (void)c_listen; (void)c_getsockname; (void)c_connect; (void)c_shutdown;
-                (void)c_pause; (void)c_mutex_lock; (void)c_mutex_unlock; (void)c_cond_wait; (void)c_cond_broadcast;
+                (void)c_pause; (void)c_mutex_lock; (void)c_mutex_unlock; (void)c_cond_wait; (void)c_cond_broadcast; (void)c_self;
 
                 // A new object is all zero, and that is a lock that nobody has.
                 static const char zero[sizeof(pthread_cond_t)];

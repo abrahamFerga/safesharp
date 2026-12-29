@@ -1,0 +1,10 @@
+2 names, x is x: True, x is y: False
+(((x + y) * (x + y)) + (x + y))
+the same part: True
+files
+  core
+  text
+    core
+text uses core
+files uses core
+files uses text

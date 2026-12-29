@@ -105,7 +105,8 @@ internal sealed partial class MethodEffects
 
         return value switch
         {
-            IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.TypeKind: TypeKind.Class } => Handover.Lends,
+            IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: { TypeKind: TypeKind.Class } type } =>
+                SubsetTypes.IsSharedObject(type) ? Handover.LendsShared : Handover.Lends, // Others can have the same object, see ADR-0054.
 
             // Only the struct as a whole cannot be lent, because no method lends a struct.
             IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: var type } when IsMovedStruct(type) => Handover.Lends,
@@ -163,6 +164,11 @@ internal sealed partial class MethodEffects
             {
                 // The loop can change an object of the array or collection through its variable, see ADR-0021 and ADR-0026.
                 return loop.Variables.Any(v => v is not null && IsLentLocal(v) && isExclusive(v));
+            }
+
+            if (DeconstructedBy(current) is { } deconstruct)
+            {
+                return Changes(deconstruct);
             }
 
             switch (current.Parent)
@@ -254,6 +260,20 @@ internal sealed partial class MethodEffects
             is IForEachLoopOperation loop && LoopSource.Of(loop) is var source && source.Collection == collection
                 ? source
                 : null;
+
+    /// <summary>The method of the program that a deconstruction calls on a value, or null.</summary>
+    private static IMethodSymbol? DeconstructedBy(IOperation value)
+    {
+        var whole = value;
+        while (whole.Parent is ITupleOperation or IConversionOperation or IParenthesizedOperation)
+        {
+            whole = whole.Parent;
+        }
+
+        return whole.Parent is IDeconstructionAssignmentOperation deconstruction && deconstruction.Value == whole
+            ? Deconstruction.Of(deconstruction).Evaluated().Select(p => p.Of).FirstOrDefault(p => p.Method is { } method && !SmallTypes.HasParts(method) && WithoutConversions(p.Value!) == value)?.Method
+            : null;
+    }
 
     /// <summary>Whether a method changes the object that it is called on.</summary>
     private bool Changes(IMethodSymbol callee) => Find(callee) is { IsExclusive: true };

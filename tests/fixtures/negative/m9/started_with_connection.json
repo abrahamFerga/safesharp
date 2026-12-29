@@ -1,0 +1,10 @@
+{
+  "id": "started_with_connection",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "'_connection' as a part of an object, because a resource can only be in a variable of the method that closes it",
+  "expectedReason": "a resource is no part of an object, so a job cannot own one"
+}

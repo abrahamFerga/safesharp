@@ -1,0 +1,10 @@
+{
+  "id": "shared_tuple_field",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "'Pair' without an initializer, because a shared object in the tuple would start as null; give it a value in its declaration, or declare the shared object as 'Shared<T>?' in the tuple",
+  "expectedReason": "the share in the tuple would be null"
+}

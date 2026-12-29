@@ -14,7 +14,7 @@ internal enum TupleKind
     /// <summary>It is copied, and zero is a value of it.</summary>
     Default,
 
-    /// <summary>It is copied, but a string in it would start as null.</summary>
+    /// <summary>It is copied, but a string or shared object in it would start as null.</summary>
     Text,
 
     /// <summary>It is copied, but a union in it would start without a value.</summary>
@@ -88,9 +88,9 @@ internal static class SmallTypes
                     }
 
                     break;
-                case var _ when SubsetTypes.HasDefault(element) || (SubsetTypes.IsString(element) && SubsetTypes.CanBeNull(element)):
+                case var _ when SubsetTypes.HasDefault(element) || (SubsetTypes.IsCounted(element) && SubsetTypes.CanBeNull(element)):
                     break;
-                case var _ when SubsetTypes.IsString(element):
+                case var _ when SubsetTypes.IsCounted(element):
                     lacksText = true;
                     break;
                 case var _ when !SubsetTypes.IsContent(element) || element is ITypeParameterSymbol:
@@ -135,7 +135,7 @@ internal static class SmallTypes
                 : ReasonOf(wrong) is { Length: > 0 } inner ? inner
                 : $", because of its element of type '{wrong.ToDisplayString()}'"
                     + (SubsetTypes.IsOwnerParameter(wrong) ? "; a type parameter needs the constraint 'unmanaged' there" : ""),
-            TupleKind.Text => ", because a string in this tuple would start as null; declare it as 'string?' in the tuple",
+            TupleKind.Text => $", because a {WithoutValue(type).What} in this tuple would start as null; declare it as '{WithoutValue(type).Type}?' in the tuple",
             TupleKind.Union => ", because this tuple has a union, which has no value to start with; it can only be a variable, a parameter or a result",
             TupleKind.MovedDefault => ", because this tuple has an object or array; it can only be a variable, a parameter, a result or a field, so use a class here",
             TupleKind.Moved => ", because this tuple has an object, an array or a union with one that cannot be null; it can only be a variable, a parameter or a result, so use a class here",
@@ -144,6 +144,12 @@ internal static class SmallTypes
 
         static bool IsElement(ITypeSymbol element) => IsTuple(element) ? KindOf(element) != TupleKind.None : SubsetTypes.CanBeContent(element) && element is not ITypeParameterSymbol { HasUnmanagedTypeConstraint: false };
     }
+
+    /// <summary>What would start as null in a tuple with <see cref="TupleKind.Text"/>, for messages.</summary>
+    public static (string What, string Type) WithoutValue(ITypeSymbol? tuple) => ElementsOf(tuple).Any(e => SubsetTypes.IsString(e) && !SubsetTypes.CanBeNull(e)) ? ("string", "string") : ("shared object", "Shared<T>");
+
+    /// <summary>With those of the tuples in it.</summary>
+    private static IEnumerable<ITypeSymbol> ElementsOf(ITypeSymbol? tuple) => IsTuple(tuple) ? ((INamedTypeSymbol)tuple!).TypeArguments.SelectMany(e => IsTuple(e) ? ElementsOf(e) : [e]) : [];
 
     /// <summary>The position of an element, from zero.</summary>
     public static int IndexOf(IFieldSymbol element) =>
