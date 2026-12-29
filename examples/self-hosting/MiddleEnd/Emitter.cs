@@ -1422,7 +1422,8 @@ internal sealed class Emitter
     private void EmitDropOf(int local, bool isClosed)
     {
         string owner = Load(Mir.Whole(local));
-        if (isClosed && !Code.Classes[ClassOf(TypeOf(local))].IsDisposable)
+        int type = TypeOf(local);
+        if (isClosed && !Code.Classes[ClassOf(Code.IsNullable(type) ? Code.ElementOf(type) : type)].IsDisposable)
         {
             CallRuntime("close_file", $"ptr {owner}");
         }

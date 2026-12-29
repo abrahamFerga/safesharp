@@ -1232,7 +1232,7 @@ public static class LlvmEmitter
         {
             var type = TypeOf(local);
             string resource = Load(new Place(local));
-            if (!module.Program.Classes[type.Class.Index].IsDisposable)
+            if (!module.ClassOf(type.IsNullable ? type.Element! : type).IsDisposable)
             {
                 CallRuntime(LlvmRuntime.CloseFile, $"ptr {resource}");
             }
