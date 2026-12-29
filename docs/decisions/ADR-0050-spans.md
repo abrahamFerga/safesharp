@@ -58,9 +58,11 @@ A review ran random methods on a model that shares nothing with the analysis: a 
 
 A loan is kept for every statement that binds a span, with its place, because the statements can lead to different fields of one object.
 
-### 8. With lambdas, tuples and sorting
+### 8. With lambdas, tuples, shared objects and sorting
 - C# lets no lambda capture a span. It can capture the array and make a span in its own code, which borrows the array for as long as the delegate is used, exclusively if that span changes elements ([ADR-0049](ADR-0049-closures.md)).
 - A delegate cannot take or give a span (SS100), although C# allows it: nothing in the type of a delegate says what its result borrows.
+- A span of an array in a `Shared<T>` borrows the variable or field with the share, and can only read (SS209). In `Change` of a lock, a span can change the content, and has to end before the content is replaced (SS208). An array with a span that is still used cannot be sent through a channel or go to a thread (SS201). C# itself keeps spans out of objects, so none can reach another thread ([ADR-0054](ADR-0054-shared-objects.md)).
+- A method of an interface can take and return spans. The generated method that finds the class borrows them again ([ADR-0051](ADR-0051-objects-behind-interfaces.md)).
 - Tuples, record structs and nullable values are elements like other structs if they have a default. So `(int, string)` is none, and `(int, string?)` is ([ADR-0048](ADR-0048-tuples-and-small-data-types.md)).
 - `foreach (var (a, b) in span)` copies the parts of each element. A type with a `Deconstruct` of its own is rejected there, as for arrays.
 - `(s[i], s[j]) = (s[j], s[i])` checks both targets from left to right before it evaluates the values, because the indexer of a span is a method that gives an address. Both can be the same element.

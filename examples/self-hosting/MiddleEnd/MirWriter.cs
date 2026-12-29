@@ -130,6 +130,8 @@ internal sealed class MirWriter
         Flag(type.IsLock);
         Flag(type.CanBeShared);
         Flag(type.IsDisposable);
+        Flag(type.IsShared);
+        Flag(type.IsThread);
         Flag(type.IsInterface);
         if (type.IsInterface)
         {

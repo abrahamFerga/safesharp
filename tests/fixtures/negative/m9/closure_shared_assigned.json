@@ -1,0 +1,9 @@
+{
+  "id": "closure_shared_assigned",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 15,
+  "expectedReason": "the lambda would see the new share, as in C#, but it borrowed the old one"
+}

@@ -227,6 +227,175 @@ public class StackTests
         }
         """;
 
+    /// <summary>
+    /// Builds chains of END nodes in which each node has a share of the next one in a struct, and the structs are elements, see ADR-0054.
+    /// This is how a program writes a graph.
+    /// </summary>
+    private const string DeepStructs = """
+        using System;
+        using System.Collections.Generic;
+        using SafeSharp;
+        interface INode { }
+        sealed class Hidden : INode { public Shared<INode>? Shared; public Shared<Node>? Back; public Shared<INode>?[]? All; }
+        struct Edge { public Shared<Node>? To; public int Weight; public Shared<INode>? Behind; }
+        struct Pair { public Edge First; public string? Name; public Edge Second; }
+        struct Block { public Edge[]? Edges; public int Count; }
+        sealed class Node
+        {
+            public int Value;
+            public Edge[]? Edges;
+            public List<Edge>? List;
+            public Queue<Edge>? Queue;
+            public Stack<Pair>? Stack;
+            public Dictionary<int, Edge>? Map;
+            public Edge[]?[]? Grid;
+            public List<Pair[]>? Rows;
+            public Block Block;
+            public SortedDictionary<int, Edge>? Sorted;
+            public SortedSet<Key>? Set;
+            public PriorityQueue<Edge, Key>? Waiting;
+            public Dictionary<Key, int>? Keys;
+        }
+
+        struct Key : IComparable<Key>, IEquatable<Key>
+        {
+            public Shared<Node>? Of;
+            public int Number;
+            public int CompareTo(Key other) => Number.CompareTo(other.Number);
+            public bool Equals(Key other) => Number == other.Number && Of == other.Of;
+            public override bool Equals(object? other) => other is Key key && Equals(key);
+            public override int GetHashCode() => Number;
+        }
+
+        static class Program
+        {
+            static Shared<Node> Build(int count, int shape)
+            {
+                var inner = new Shared<Node>(new Node());
+                for (int i = 0; i < count; i++)
+                {
+                    var outer = new Node { Value = i & 1 };
+                    var edge = new Edge { To = inner, Weight = i };
+                    if (shape == 0) { outer.Edges = new Edge[] { default, edge, edge }; }
+                    else if (shape == 1) { outer.List = new List<Edge> { edge }; }
+                    else if (shape == 2) { outer.Queue = new Queue<Edge>(); outer.Queue.Enqueue(edge); }
+                    else if (shape == 3) { outer.Stack = new Stack<Pair>(); outer.Stack.Push(new Pair { Second = edge, Name = "n" }); }
+                    else if (shape == 4) { outer.Map = new Dictionary<int, Edge> { { i, edge } }; }
+                    else if (shape == 5) { outer.Grid = new Edge[]?[] { null, new Edge[] { edge } }; }
+                    else if (shape == 6) { outer.Rows = new List<Pair[]> { new Pair[1], new Pair[] { new Pair { First = edge } } }; }
+                    else if (shape == 7) { outer.Block = new Block { Edges = new Edge[] { edge }, Count = 1 }; }
+                    else if (shape == 9) { outer.Sorted = new SortedDictionary<int, Edge> { { i, edge }, { -1, default } }; }
+                    else if (shape == 10) { outer.Set = new SortedSet<Key> { new Key { Of = inner, Number = i } }; }
+                    else if (shape == 11) { outer.Waiting = new PriorityQueue<Edge, Key>(); outer.Waiting.Enqueue(edge, new Key { Of = inner }); }
+                    else if (shape == 12) { outer.Keys = new Dictionary<Key, int> { { new Key { Of = inner }, i } }; }
+                    else
+                    {
+                        // Through an interface, a share of it, and an array of such shares, see ADR-0051.
+                        var last = new Shared<INode>(new Hidden { Back = inner });
+                        var middle = new Shared<INode>(new Hidden { All = new Shared<INode>?[] { null, last } });
+                        outer.List = new List<Edge> { new Edge { Behind = new Shared<INode>(new Hidden { Shared = middle }) } };
+                    }
+
+                    inner = new Shared<Node>(outer);
+                }
+
+                return inner;
+            }
+
+            static int Main()
+            {
+                for (int shape = 0; shape < 13; shape++)
+                {
+                    Shared<Node>? node = Build(END, shape);
+                    Console.WriteLine(node.Value.Value + shape);
+                    if (shape == 1)
+                    {
+                        // The last owner is an element of a list in a variable.
+                        var last = new List<Edge> { new Edge { To = node } };
+                        node = null;
+                        last.Clear();
+                        Console.WriteLine(last.Count);
+                    }
+                    else if (shape == 2)
+                    {
+                        // Here it is an element of an array that is freed as a whole.
+                        var last = new Edge[2];
+                        last[1].To = node;
+                        node = null;
+                        last = new Edge[1];
+                        Console.WriteLine(last[0].To == null);
+                    }
+                }
+
+                return 7;
+            }
+        }
+        """;
+
+    private const string DeepRecursiveStructs = """
+        using System;
+        using System.Collections.Generic;
+        using SafeSharp;
+        struct A { public Shared<A>? X; public int N; }
+        struct B { public Shared<List<B>>? X; public int N; }
+        struct C { public Shared<C[]>? X; public int N; }
+        struct D { public Shared<Dictionary<string, D>>? X; public int N; }
+        struct E { public Shared<Locked<E>>? X; public int N; }
+        struct F { public Shared<Channel<F>>? X; public int N; }
+        struct G { public Shared<Shared<G>>? X; public int N; }
+        struct H { public I In; public int N; }
+        struct I { public Shared<H>? X; }
+        struct J { public (Shared<J>? X, int N) T; }
+        // Both threads go down the same chain and let go of it. Whichever is last at an object frees it, and all that only this object keeps.
+        sealed class Job : IJob
+        {
+            private A _chain;
+            private readonly Shared<Channel<int>> _done;
+            public Job(A chain, Shared<Channel<int>> done) { _chain = chain; _done = done; }
+            public void Run()
+            {
+                int n = 0;
+                while (_chain.X != null) { _chain = _chain.X.Value; n++; if (n == END / 2) { _chain = default; } }
+                _done.Value.Send(n);
+            }
+        }
+        static class Program
+        {
+            static int Main()
+            {
+                var a = new A(); for (int i = 0; i < END; i++) { a = new A { X = new Shared<A>(a), N = i }; }
+                Console.WriteLine(a.N); a = default;
+                var b = new B(); for (int i = 0; i < END; i++) { b = new B { X = new Shared<List<B>>(new List<B> { default, b }), N = i }; }
+                Console.WriteLine(b.N); b = default;
+                var c = new C(); for (int i = 0; i < END; i++) { c = new C { X = new Shared<C[]>(new C[] { c, c }), N = i }; }
+                Console.WriteLine(c.N); c = default;
+                var d = new D(); for (int i = 0; i < END; i++) { d = new D { X = new Shared<Dictionary<string, D>>(new Dictionary<string, D> { { "k", d } }), N = i }; }
+                Console.WriteLine(d.N); d = default;
+                var e = new E(); for (int i = 0; i < END; i++) { e = new E { X = new Shared<Locked<E>>(new Locked<E>(e)), N = i }; }
+                Console.WriteLine(e.N); e = default;
+                var f = new F(); for (int i = 0; i < END; i++) { var q = new Channel<F>(1); q.Send(f); f = new F { X = new Shared<Channel<F>>(q), N = i }; }
+                Console.WriteLine(f.N); f = default;
+                var g = new G(); for (int i = 0; i < END; i++) { g = new G { X = new Shared<Shared<G>>(new Shared<G>(g)), N = i }; }
+                Console.WriteLine(g.N); g = default;
+                var h = new H(); for (int i = 0; i < END; i++) { h = new H { In = new I { X = new Shared<H>(h) }, N = i }; }
+                Console.WriteLine(h.N); h = default;
+                var j = new J(); for (int i = 0; i < END; i++) { j = new J { T = (new Shared<J>(j), i) }; }
+                Console.WriteLine(j.T.N); j = default;
+                var done = new Shared<Channel<int>>(new Channel<int>(2));
+                for (int i = 0; i < END; i++) { a = new A { X = new Shared<A>(a), N = i }; }
+                using (var first = Threads.Start(new Job(a, done)))
+                using (var second = Threads.Start(new Job(a, done)))
+                {
+                    a = default;
+                    done.Value.Receive(out int one);
+                    done.Value.Receive(out int two);
+                    Console.WriteLine(one + two);
+                }
+                return 7;
+            }
+        }
+        """;
+
     /// <summary>Freeing needs no stack, whatever the shape is. There is room for about a hundred bytes per object here.</summary>
     [Theory]
     [MemberData(nameof(Levels))]
@@ -269,9 +438,40 @@ public class StackTests
         Assert.Equal((7, output, "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
+    /// <summary>The structs with the shares are elements of arrays and collections.</summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Frees_shared_objects_in_structs_of_any_depth(int level)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", DeepStructs.Replace("END", "1000000", StringComparison.Ordinal));
+        string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
+
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
+
+        Assert.Equal((7, "1\r\n2\r\n0\r\n3\r\nTrue\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n10\r\n11\r\n12\r\n13\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+    }
+
+    /// <summary>The structs have a share of something that has the same struct. At the end, two threads free one chain.</summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Frees_structs_with_shares_of_themselves_of_any_depth(int level)
+    {
+        using var directory = new TempDirectory();
+        string source = directory.Write("p.cs", DeepRecursiveStructs.Replace("END", "1000000", StringComparison.Ordinal));
+        string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
+
+        var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
+
+        string output = string.Concat(Enumerable.Repeat($"999999{HostTarget.LineEnd}", 9)) + $"1000000{HostTarget.LineEnd}";
+        Assert.Equal((7, output, "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+    }
+
     [Theory]
     [InlineData(Deep)]
+    [InlineData(DeepRecursiveStructs)]
     [InlineData(DeepCollections)]
+    [InlineData(DeepStructs)]
     [InlineData(DeepInterfaces)]
     public void Frees_every_object_of_deep_structures(string program)
     {

@@ -1,0 +1,9 @@
+{
+  "id": "shared_content_changed_through_variable",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 10,
+  "expectedReason": "a variable with the content only reads it"
+}

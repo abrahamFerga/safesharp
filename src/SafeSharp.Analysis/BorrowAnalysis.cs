@@ -481,7 +481,7 @@ public static class BorrowAnalysis
                         { Kind: MirLocalKind.Parameter, IsScoped: true, Name: "this" } => "C# lends 'this' to a method of a struct only for the call; a static method that takes the struct with 'in' or 'ref' can do it",
                         { Kind: MirLocalKind.Parameter, IsScoped: true } => $"the caller lends '{root.Name}' only for the call: the parameter is scoped",
                         { Name: { } owner } => $"'{owner}' belongs to the method and ends with it",
-                        _ => $"it is in a temporary {(root.Type.IsOwner ? "object" : "value")} that belongs to the method and ends with it",
+                        _ => $"it is in a temporary {(root.Type.IsOwner || root.Type.IsSharedObject ? "object" : "value")} that belongs to the method and ends with it",
                     };
                     _diagnostics.Add(new CompilerDiagnostic(
                         DiagnosticCodes.EscapingReference,

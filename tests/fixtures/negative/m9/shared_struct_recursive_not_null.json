@@ -1,0 +1,10 @@
+{
+  "id": "shared_struct_recursive_not_null",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "declare it as 'SafeSharp.Shared<Node>?'",
+  "expectedReason": "the default value has no share"
+}

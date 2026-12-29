@@ -1,0 +1,9 @@
+{
+  "id": "shared_interface",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "group of 3: 34\r\ngroup of 3. a square of 9. \r\nTrue\r\n34\r\nno group\r\n676\r\nsquare 34\r\nwrapper\r\nsquare 3\r\nTrue\r\n",
+  "expectedReason": "ADR-0054 and ADR-0051: objects behind an interface can have several owners, also in a lock, a channel and a job."
+}

@@ -83,12 +83,16 @@ public static class MirVerifier
                     Errors.Add($"{method.Name}: method name does not include its signature");
                 }
 
+                if (!IsName(method.Name))
+                {
+                    Errors.Add($"{method.Name}: method name with a zero or half a character");
+                }
+
                 if (!names.Add(method.Name))
                 {
                     Errors.Add($"{method.Name}: duplicate method name");
                 }
 
-                VerifyName(method.Name);
                 VerifySignature(method);
             }
 
@@ -161,14 +165,17 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: empty or duplicate class name");
                 }
 
-                VerifyName(type.Name);
+                if (!IsName(type.Name))
+                {
+                    Errors.Add($"{type.Name}: class name with a zero or half a character");
+                }
 
                 if (isElaborated && type.TypeParameter is not null)
                 {
                     Errors.Add($"{type.Name}: type parameter in a program that is not generic");
                 }
 
-                if (type.IsDisposable && (type.IsStruct || !type.IsResource || type.CanBeShared))
+                if (type.IsDisposable && (type.IsStruct || !type.IsResource || type.CanBeShared || type.IsThread))
                 {
                     Errors.Add($"{type.Name}: disposable without being an ordinary resource");
                 }
@@ -186,8 +193,18 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: a lock with a struct that moves");
                 }
 
+                if (type.IsShared && (type.IsStruct || type.IsResource || type.IsLock || type.Fields.Length != 1))
+                {
+                    Errors.Add($"{type.Name}: a shared class without exactly one field, its content");
+                }
+
+                if (type.IsThread && (!type.IsResource || type.Fields.Length != 1))
+                {
+                    Errors.Add($"{type.Name}: a thread that is not a resource with only a handle");
+                }
+
                 if (type.Implementers is { } implementers
-                    && (!type.Fields.IsEmpty || type is not { IsStruct: false, IsResource: false, IsLock: false, TypeParameter: null }
+                    && (!type.Fields.IsEmpty || type is not { IsStruct: false, IsResource: false, IsLock: false, IsShared: false, TypeParameter: null }
                         || implementers.IsDefault || implementers.Distinct().Count() != implementers.Length || !implementers.All(CanImplement)))
                 {
                     Errors.Add($"{type.Name}: an interface that has fields, or something other than classes behind it");
@@ -235,7 +252,7 @@ public static class MirVerifier
             id.Index >= 0 && id.Index < program.Classes.Length && program.Classes[id.Index].IsStruct == isStruct;
 
         private bool CanImplement(ClassId id) => IsClass(id, isStruct: false)
-            && program.Classes[id.Index] is { IsInterface: false, IsResource: false, IsLock: false, TypeParameter: null };
+            && program.Classes[id.Index] is { IsInterface: false, IsResource: false, IsLock: false, IsShared: false, TypeParameter: null };
 
         /// <summary>Whether an object behind an owner of this type, which is an interface, can be one of a class.</summary>
         private bool CanBe(MirType? type, ClassId id) =>
@@ -255,11 +272,12 @@ public static class MirVerifier
             null or { IsLent: true } => false,
 
             // The backend compares whole types, so a part that does not belong to the kind is never valid.
-            { Class.Index: not 0 } when type.Kind is not (MirTypeKind.Struct or MirTypeKind.Owner) => false,
+            { Class.Index: not 0 } when type.Kind is not (MirTypeKind.Struct or MirTypeKind.Owner or MirTypeKind.Shared) => false,
             { Element: not null } when type.Kind is not (MirTypeKind.Array or MirTypeKind.Nullable) => false,
             { IsScalar: true } or { Kind: MirTypeKind.String } => true,
             { Kind: MirTypeKind.Struct } => IsClass(type.Class, isStruct: true),
-            { Kind: MirTypeKind.Owner } => IsClass(type.Class, isStruct: false),
+            { Kind: MirTypeKind.Owner or MirTypeKind.Shared } =>
+                IsClass(type.Class, isStruct: false) && program.Classes[type.Class.Index].IsShared == (type.Kind == MirTypeKind.Shared),
             { Kind: MirTypeKind.Array } => IsElement(type.Element),
             { Kind: MirTypeKind.Nullable } => CanGetNull(type.Element) && IsValue(type.Element),
             _ => false,
@@ -288,29 +306,13 @@ public static class MirVerifier
         private static bool IsObject(MirType? type) => type is { IsOwner: true, IsNullable: false };
 
         /// <summary>A type without null, for which there is one with null.</summary>
-        private static bool CanGetNull(MirType? type) => IsObject(type) || type == MirType.String;
+        private static bool CanGetNull(MirType? type) => IsObject(type) || type is { IsCounted: true, IsNullable: false };
 
         private bool IsVariable(MirType type) => IsValue(type) || type == MirType.Hold || IsReturnedReference(type);
 
         /// <summary>A lent reference stands for an object, so it refers to an owner, see ADR-0025.</summary>
         private bool IsReturnedReference(MirType type) =>
             type.IsReference && type.Class == default && (IsSpan(type) || (IsValue(type.Element) && (!type.IsLent || type.Element!.IsOwner)));
-
-        /// <summary>LLVM accepts no zero in a name, and would confuse names with different halves of a surrogate pair.</summary>
-        private void VerifyName(string name)
-        {
-            for (int i = 0; i < name.Length; i++)
-            {
-                bool isPair = i + 1 < name.Length && char.IsSurrogatePair(name[i], name[i + 1]);
-                if (name[i] == 0 || (char.IsSurrogate(name[i]) && !isPair))
-                {
-                    Errors.Add($"{name}: name with a character that LLVM does not accept");
-                    return;
-                }
-
-                i += isPair ? 1 : 0;
-            }
-        }
 
         private bool IsSpan(MirType type) => type is { IsSpan: true, IsLent: false, Element: { IsLent: false } slice } && slice.Class == default && IsElement(slice.Element);
 
@@ -409,7 +411,7 @@ public static class MirVerifier
             MirType[] own = Parameters(method);
             MirType[] called = Parameters(target);
             bool isValid = method.Blocks is [{ Statements.IsEmpty: true, Terminator: MirTerminator.Fail }]
-                && method.ReturnType == MirType.Void
+                && (trusted is MirStartedCall ? IsThread(method.ReturnType) : method.ReturnType == MirType.Void)
                 && !own.Any(t => t.IsReference && _shares.IsMovedStruct(t.Element!))
                 && trusted switch
                 {
@@ -420,6 +422,12 @@ public static class MirVerifier
                         && given.Element == shared.Element
                         && !_shares.IsResource(work.Element!)
                         && (!_shares.IsResource(shared.Element!) || (shared.Element is { Kind: MirTypeKind.Owner, Class: var used } && program.Classes[used.Index].CanBeShared)),
+                    // The object moves to the thread. A resource would be closed by nobody.
+                    MirStartedCall => own is [{ Kind: MirTypeKind.Owner } given]
+                        && called is [var taken]
+                        && target.ReturnType == MirType.Void
+                        && taken == given
+                        && !_shares.IsResource(given),
                     MirLockedCall locked => own is [{ Kind: MirTypeKind.SharedReference } @lock, { Kind: MirTypeKind.ExclusiveReference } change]
                         && called is [{ IsReference: true } receiver, { Kind: MirTypeKind.ExclusiveReference } content]
                         && target.ReturnType == MirType.Void
@@ -687,7 +695,13 @@ public static class MirVerifier
 
         /// <summary>Requires a valid place.</summary>
         private bool IsMutable(MirMethod method, Place place) =>
-            !(place.IsReferent && method.Locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference) && !IsCharacter(method, place);
+            !(place.IsReferent && method.Locals[place.Root.Index].Type.Kind == MirTypeKind.SharedReference)
+            && !IsCharacter(method, place)
+            && !IsInSharedObject(method, place);
+
+        /// <summary>Whether the place is behind a share. Other shares can lead to the same place, so nothing changes it, see ADR-0054.</summary>
+        private bool IsInSharedObject(MirMethod method, Place place) =>
+            Enumerable.Range(0, place.Path.Length).Any(i => place.Path[i] is MirProjection.Field && Project(method, place.Prefix(i)) is { Kind: MirTypeKind.Shared });
 
         private bool IsCharacter(MirMethod method, Place place) =>
             place.Path is [.. var container, MirProjection.Index] && Project(method, new Place(place.Root, [.. container]))?.Kind == MirTypeKind.String;
@@ -722,8 +736,9 @@ public static class MirVerifier
             MirType? type = method.Locals[place.Root.Index].Type;
             foreach (var projection in place.Path)
             {
-                // Only the runtime reaches the content of a lock. A loan of it would not stop a change through the lock.
-                if (projection is MirProjection.Field && IsClass(type.Class, isStruct: false) && type.Kind == MirTypeKind.Owner && program.Classes[type.Class.Index].IsLock)
+                // Only the runtime reaches the content of a lock. A loan of it would not stop a change through the lock. The same for the
+                // handle of a thread, because the runtime trusts it.
+                if (projection is MirProjection.Field && IsClass(type.Class, isStruct: false) && type.Kind == MirTypeKind.Owner && program.Classes[type.Class.Index] is { IsLock: true } or { IsThread: true })
                 {
                     return null;
                 }
@@ -731,7 +746,7 @@ public static class MirVerifier
                 type = (projection, type.Kind) switch
                 {
                     (MirProjection.Referent, MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference) => type.Element,
-                    (MirProjection.Field field, MirTypeKind.Owner or MirTypeKind.Struct) => FieldType(type.Class, field.Id),
+                    (MirProjection.Field field, MirTypeKind.Owner or MirTypeKind.Struct or MirTypeKind.Shared) => FieldType(type.Class, field.Id),
                     (MirProjection.Index, MirTypeKind.Array or MirTypeKind.Slice) => type.Element,
                     (MirProjection.Index, MirTypeKind.String) => MirType.Char,
                     (MirProjection.NonNull, MirTypeKind.Nullable) => type.Element,
@@ -770,14 +785,14 @@ public static class MirVerifier
             {
                 case MirOperand.Copy copy:
                     var copied = TypeOf(method, where, copy.Place);
-                    if (copied is not null && !_shares.IsCopied(copied) && !(use == Use.Read && copied.IsText))
+                    if (copied is not null && !_shares.IsCopied(copied) && !(use == Use.Read && copied.IsCounted))
                     {
                         Errors.Add($"{where}: copies {copy.Place} of type {copied}");
                     }
 
                     return copied;
-                case MirOperand.Move { Source: var text } when use == Use.Read && IsLocal(method, text) && method.Locals[text.Index].Type.IsText:
-                    Errors.Add($"{where}: moves the string {text} into an operation that only reads it, so nothing releases it");
+                case MirOperand.Move { Source: var text } when use == Use.Read && IsLocal(method, text) && method.Locals[text.Index].Type.IsCounted:
+                    Errors.Add($"{where}: moves the share {text} into an operation that only reads it, so nothing releases it");
                     return null;
                 case MirOperand.Move move:
                     Require(
@@ -988,7 +1003,7 @@ public static class MirVerifier
                 case MirRvalue.Take take:
                     var taken = TypeOf(method, where, take.Place);
                     // What stays there is null or zero, so its owner can still drop it. Nothing can leave a gap in an array, see ADR-0026.
-                    if (taken is not null && (!((taken.IsNullable && !taken.IsText) || _shares.IsMovedStruct(taken)) || take.Place.IsLocal || !IsMutable(method, take.Place) || IsLentObject(method, take.Place)
+                    if (taken is not null && (!((taken.IsNullable && !taken.IsCounted) || _shares.IsMovedStruct(taken)) || take.Place.IsLocal || !IsMutable(method, take.Place) || IsLentObject(method, take.Place)
                         || take.Place.Path.Any(p => p is MirProjection.Index)))
                     {
                         Errors.Add($"{where}: takes {take.Place} of type {taken}");
@@ -1164,6 +1179,25 @@ public static class MirVerifier
             static bool IsCharacters(MirType type) => type.Kind is MirTypeKind.Array or MirTypeKind.Slice && type.Element == MirType.Char;
         }
 
+        /// <summary>
+        /// Whether LLVM can have a name of its own for this one: it accepts no zero byte, and two names with different halves of a surrogate
+        /// pair would be the same in UTF-8.
+        /// </summary>
+        private static bool IsName(string name)
+        {
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (name[i] == '\0' || (char.IsSurrogate(name[i]) && !(i + 1 < name.Length && char.IsSurrogatePair(name[i], name[++i]))))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private bool IsThread(MirType type) => type.Kind == MirTypeKind.Owner && IsClass(type.Class, isStruct: false) && program.Classes[type.Class.Index].IsThread;
+
         private MirType? TypeOf(MirMethod method, string where, MirRvalue.Construct construct)
         {
             bool isStruct = IsClass(construct.Class, isStruct: true);
@@ -1174,6 +1208,12 @@ public static class MirVerifier
             }
 
             var type = program.Classes[construct.Class.Index];
+            if (type.IsThread)
+            {
+                Errors.Add($"{where}: creates a {type.Name} without a thread"); // Only a MirStartedCall has one.
+                return null;
+            }
+
             if (type.IsInterface)
             {
                 Errors.Add($"{where}: creation of an object of the interface {type.Name}");
@@ -1191,7 +1231,7 @@ public static class MirVerifier
                 Expect(where, $"field {type.Fields[i].Name} of {type.Name}", type.Fields[i].Type, TypeOf(method, where, construct.Fields[i]));
             }
 
-            return isStruct ? MirType.Struct(type.Id) : MirType.Owner(type.Id);
+            return type.Type;
         }
 
         private static bool IsInRange(MirOperand.ConstInteger constant)
@@ -1218,12 +1258,16 @@ public static class MirVerifier
         /// <summary>C# converts smaller integers to int first.</summary>
         private static bool IsArithmetic(MirType type) => type.IsFloating || (type.IsInteger && type.Bits >= 32);
 
+        /// <summary>Whether two strings, or two shares of the same class, are compared. Each can be null.</summary>
+        private static bool AreComparable(MirType left, MirType right) =>
+            left.IsCounted && right.IsCounted && (left.IsNullable ? left.Element : left) == (right.IsNullable ? right.Element : right);
+
         private MirType? TypeOf(MirMethod method, string where, MirRvalue.Binary binary)
         {
             var left = TypeOf(method, where, binary.Left, Use.Read);
             var right = TypeOf(method, where, binary.Right, Use.Read);
             bool isShift = binary.Operator is MirBinaryOperator.ShiftLeft or MirBinaryOperator.ShiftRight or MirBinaryOperator.UnsignedShiftRight;
-            Expect(where, isShift ? "shift count" : $"{binary.Operator} operands", isShift ? MirType.Int32 : left is { IsText: true } && right is { IsText: true } ? right : left, right);
+            Expect(where, isShift ? "shift count" : $"{binary.Operator} operands", isShift ? MirType.Int32 : left is not null && right is not null && AreComparable(left, right) ? right : left, right);
             if (left is null || right is null)
             {
                 return null;
@@ -1238,7 +1282,7 @@ public static class MirVerifier
                 MirBinaryOperator.And or MirBinaryOperator.Or or MirBinaryOperator.Xor => (left.IsInteger || left == MirType.Bool, left),
                 MirBinaryOperator.ShiftLeft or MirBinaryOperator.ShiftRight or MirBinaryOperator.UnsignedShiftRight =>
                     (left.IsInteger && left.Bits >= 32, left),
-                MirBinaryOperator.Equal or MirBinaryOperator.NotEqual => (left.IsScalar || left.IsText, MirType.Bool),
+                MirBinaryOperator.Equal or MirBinaryOperator.NotEqual => (left.IsScalar || left.IsCounted, MirType.Bool),
                 MirBinaryOperator.LessThan or MirBinaryOperator.LessThanOrEqual
                     or MirBinaryOperator.GreaterThan or MirBinaryOperator.GreaterThanOrEqual => (left.IsInteger || left.IsFloating, MirType.Bool),
                 _ => (false, left),

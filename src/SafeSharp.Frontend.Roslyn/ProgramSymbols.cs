@@ -90,7 +90,7 @@ internal sealed class ProgramSymbols
     /// <summary>How many types are not complete, because their fields are being looked at.</summary>
     private int _incomplete;
 
-    /// <summary>The structs with a string in a field, at any depth.</summary>
+    /// <summary>The structs with a string or shared object in a field, at any depth.</summary>
     private readonly HashSet<ClassId> _sharedStructs = [];
 
     /// <summary>The structs and unions with an object or array, at any depth. None of them is in <see cref="_sharedStructs"/>.</summary>
@@ -199,7 +199,7 @@ internal sealed class ProgramSymbols
     public ITypeSymbol SymbolOf(ClassId id) => _classTypes[id.Index];
 
     /// <inheritdoc cref="SharedValues.IsShared"/>
-    public bool IsShared(MirType type) => type.IsText || (type.Kind == MirTypeKind.Struct && _sharedStructs.Contains(type.Class));
+    public bool IsShared(MirType type) => type.IsCounted || (type.Kind == MirTypeKind.Struct && _sharedStructs.Contains(type.Class));
 
     /// <inheritdoc cref="SharedValues.IsReleased"/>
     public bool IsReleased(MirType type) => type.IsOwner || IsShared(type) || IsMovedStruct(type);
@@ -634,12 +634,14 @@ internal sealed class ProgramSymbols
             SpecialType.System_Double => MirType.Double,
             SpecialType.System_String => MirType.String,
             _ when type is INamedTypeSymbol { TypeKind: TypeKind.Struct } @struct && SubsetTypes.IsDeclaredHere(type) => MirType.Struct(GetClass(@struct)),
-            _ when type is INamedTypeSymbol { TypeKind: TypeKind.Class } @class && SubsetTypes.IsDeclaredHere(type) => MirType.Owner(GetClass(@class)),
+            _ when type is INamedTypeSymbol { TypeKind: TypeKind.Class } @class && SubsetTypes.IsDeclaredHere(type) => TypeOfClass(GetClass(@class), StandardLibrary.IsShared(type)),
             _ when type is INamedTypeSymbol { TypeKind: TypeKind.Interface } @interface && SubsetTypes.IsDeclaredHere(type) => MirType.Owner(GetClass(@interface)),
-            _ when StandardLibrary.FindClass(type) is { } implementation => MirType.Owner(GetClass(implementation)),
+            _ when StandardLibrary.FindClass(type) is { } implementation => TypeOfClass(GetClass(implementation), StandardLibrary.IsShared(implementation)),
             _ when StandardLibrary.FindStruct(type) is { } implementation => MirType.Struct(GetClass(implementation)),
             _ => throw new InvalidOperationException($"Validation should have rejected type {type.ToDisplayString()}."),
         };
+
+        static MirType TypeOfClass(ClassId id, bool isShared) => isShared ? MirType.Shared(id) : MirType.Owner(id);
     }
 
     /// <summary>
@@ -690,7 +692,7 @@ internal sealed class ProgramSymbols
         _classIds.Add(type, id);
         _classTypes.Add(type);
         bool isStruct = type.TypeKind == TypeKind.Struct;
-        _classes.Add(new MirClass(id, NameOf(type), [], isStruct, IsResource: SubsetTypes.IsResource(type), IsLock: StandardLibrary.IsLock(type), CanBeShared: SubsetTypes.IsShareableResource(type), IsDisposable: SubsetTypes.IsOwnDisposable(type), Implementers: type.TypeKind == TypeKind.Interface ? [] : null));
+        _classes.Add(new MirClass(id, NameOf(type), [], isStruct, IsResource: SubsetTypes.IsResource(type), IsLock: StandardLibrary.IsLock(type), CanBeShared: SubsetTypes.IsShareableResource(type), IsDisposable: SubsetTypes.IsOwnDisposable(type), IsShared: StandardLibrary.IsShared(type), IsThread: StandardLibrary.IsThread(type), Implementers: type.TypeKind == TypeKind.Interface ? [] : null));
         _incomplete++;
         MirField[] fields = type.IsUnion
             ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select(c => new MirField(c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), ToCaseType(c)))] // See ADR-0039. Two can have one name, which is only for messages.
@@ -706,14 +708,10 @@ internal sealed class ProgramSymbols
         {
             _movedStructs.Add(id);
         }
-        else if (isStruct && fields.Any(f => IsShared(f.Type)))
-        {
-            _sharedStructs.Add(id);
-        }
-
         _uncounted.Add(id);
         if (--_incomplete == 0)
         {
+            FindSharedStructs();
             foreach (var complete in _uncounted)
             {
                 if (SizeOf(complete) > SubsetOperationValidator.MaxFields)
@@ -726,6 +724,24 @@ internal sealed class ProgramSymbols
         }
 
         return id;
+    }
+
+    /// <summary>
+    /// Finds the new structs with a string or shared object. Only once all their fields are known: a struct in a field of another one may
+    /// not be complete when that one is, if a class of a shared object has it in a field.
+    /// </summary>
+    private void FindSharedStructs()
+    {
+        bool isFound = true;
+        while (isFound)
+        {
+            isFound = false;
+            foreach (var id in _uncounted)
+            {
+                var type = _classes[id.Index];
+                isFound |= type.IsStruct && !_movedStructs.Contains(id) && type.Fields.Any(f => IsShared(f.Type)) && _sharedStructs.Add(id);
+            }
+        }
     }
 
     /// <summary>The field for an object is null while the union has another case, see ADR-0030.</summary>

@@ -187,6 +187,11 @@ internal sealed class StandardLibrary
             return $"'{method.ToDisplayString()}' for {(type.TypeArguments[^1] is ITypeParameterSymbol ? $"elements of type '{element}', which can stand for a class" : $"objects of class '{element}'")}; {reason}";
         }
 
+        if (method.Name == "ToArray" && type.TypeArguments is [var shared] && SubsetTypes.IsSharedObject(shared) && !SubsetTypes.CanBeNull(shared))
+        {
+            return $"'{method.ToDisplayString()}', because a new array of objects has null in every element; use the collection itself";
+        }
+
         if ((type.Name, method.Name) is ("PriorityQueue", "TryPeek") && type.TypeArguments.FirstOrDefault(SubsetTypes.IsOwner) is { } copied)
         {
             return $"'{method.ToDisplayString()}' for objects of '{copied.ToDisplayString()}'; it would have to lend an object through 'out'; use 'Count' and 'Peek'";
@@ -197,15 +202,15 @@ internal sealed class StandardLibrary
             return "foreach with a KeyValuePair for keys that are objects, because a struct cannot contain an object; use 'var (key, value)' as the variables";
         }
 
-        if (method is { ContainingType.Name: "HashCode", Name: "Combine" or "Add" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.CanBeKey(SubsetTypes.IsString(a) ? a.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : a) || SubsetTypes.IsOwner(a)) is { } hashed)
+        if (method is { ContainingType.Name: "HashCode", Name: "Combine" or "Add" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.HasKnownCode(a)) is { } hashed)
         {
-            return $"'HashCode.{method.Name}' for a value of type '{hashed.ToDisplayString()}'; it must be an integer, bool, char, enum, string or a struct that can be a key";
+            return $"'HashCode.{method.Name}' for a value of type '{hashed.ToDisplayString()}'; it must be an integer, bool, char, enum, string, a tuple or record struct of these, or a struct with 'IEquatable<T>' and 'GetHashCode()'";
         }
 
         if (type.TypeArguments.LastOrDefault(a => SmallTypes.KindOf(a) == TupleKind.Text) is { } tuple && (type.Name == "PriorityQueue" || SymbolEqualityComparer.Default.Equals(tuple, type.TypeArguments[^1]))
             && (method.Parameters.Any(p => p.RefKind == RefKind.Out) || (type.Name, method.Name, method.Parameters.Length) is ("Nullable", "GetValueOrDefault", 0)))
         {
-            return $"'{method.ToDisplayString()}', because it can give '{tuple.ToDisplayString()}' without a value, and the string in it is null then; declare the string as 'string?' in the tuple";
+            return $"'{method.ToDisplayString()}', because it can give '{tuple.ToDisplayString()}' without a value, and the {SmallTypes.WithoutValue(tuple).What} in it is null then; declare the {SmallTypes.WithoutValue(tuple).What} as '{SmallTypes.WithoutValue(tuple).Type}?' in the tuple";
         }
 
         (bool isSupported, string needed) = (type.Name, method.Name) switch
@@ -252,7 +257,7 @@ internal sealed class StandardLibrary
     /// </summary>
     public static bool GivesElementIfTrue(IMethodSymbol method) => (FindClass(method.ContainingType)?.Name, method.Name, method.Parameters.Length) is
         ("Stack", "TryPop" or "TryPeek", 1) or ("Queue", "TryDequeue" or "TryPeek", 1) or ("Dictionary" or "SortedDictionary", "Remove" or "TryGetValue", 2)
-            or ("PriorityQueue", "TryDequeue" or "TryPeek", 2);
+            or ("PriorityQueue", "TryDequeue" or "TryPeek", 2) or ("Channel", "Receive", 1);
 
     /// <summary>
     /// What a call of <c>Unwrap</c> or <c>UnwrapErr</c> calls instead if it gives something away that moves: a method that takes the whole
@@ -294,17 +299,23 @@ internal sealed class StandardLibrary
     /// backend then calls in the right way. The other two do it with the content of the lock, although they do not change their object for their
     /// callers.
     /// </summary>
-    public static bool IsForThreads(IMethodSymbol method) => method.IsGenericMethod && method.ContainingType.Name is ("Threads" or "Locked") && IsDeclaredIn(method);
+    public static bool IsForThreads(IMethodSymbol method) => method.IsGenericMethod && (method.ContainingType.Name, method.Name) is ("Threads", "Run") or ("Locked", _) or ("StartedJobs", "Begin") && IsDeclaredIn(method);
 
     /// <summary>Whether the class is <c>Locked&lt;T&gt;</c> of the library.</summary>
     public static bool IsLock(ITypeSymbol type) => type.Name == "Locked" && IsDeclaredIn(type);
+
+    /// <summary>Whether the resource is a thread, which <c>using</c> waits for, see ADR-0056.</summary>
+    public static bool IsThread(ITypeSymbol type) => type.Name == "Worker" && IsDeclaredIn(type);
+
+    /// <summary>Whether the class is <c>Shared&lt;T&gt;</c> of the library, see ADR-0054.</summary>
+    public static bool IsShared(ITypeSymbol type) => type.Name == "Shared" && IsDeclaredIn(type);
 
     /// <summary>
     /// Whether an interface is one of those that the methods for threads need. Programs and the library both use those of
     /// SafeSharp.Core.
     /// </summary>
     public static bool IsInterfaceForThreads(ITypeSymbol type) =>
-        type is { TypeKind: TypeKind.Interface, Name: "IWork" or "IChange" or "IAttempt", ContainingAssembly: { Name: "SafeSharp.Core" } and not ISourceAssemblySymbol };
+        type is { TypeKind: TypeKind.Interface, Name: "IWork" or "IChange" or "IAttempt" or "IJob", ContainingAssembly: { Name: "SafeSharp.Core" } and not ISourceAssemblySymbol };
 
     /// <summary>
     /// Whether the method does not change its object. The attribute <c>[Pure]</c> only exists in the source of SafeSharp.Core.
@@ -312,8 +323,8 @@ internal sealed class StandardLibrary
     public static bool IsPureForThreads(IMethodSymbol method) => (method.ContainingType.Name == "IWork" || method.Name == "CanChange") && IsInterfaceForThreads(method.ContainingType);
 
     /// <summary>The methods of these interfaces. No code of a program declares them, but it can implement and call them.</summary>
-    public static IEnumerable<IMethodSymbol> MethodsForThreads(Compilation compilation) => new[] { "IWork", "IChange", "IAttempt" }
-        .Select(n => compilation.GetTypeByMetadataName($"SafeSharp.{n}`1"))
+    public static IEnumerable<IMethodSymbol> MethodsForThreads(Compilation compilation) => new[] { "IWork`1", "IChange`1", "IAttempt`1", "IJob" }
+        .Select(n => compilation.GetTypeByMetadataName($"SafeSharp.{n}"))
         .Where(t => t is not null && IsInterfaceForThreads(t))
         .SelectMany(t => t!.GetMembers().OfType<IMethodSymbol>());
 
@@ -325,6 +336,12 @@ internal sealed class StandardLibrary
     public static IMethodSymbol FindOrder(ITypeSymbol type) => SubsetTypes.IsString(type)
         ? MembersFor(type, "Compare").Single(m => m.Parameters.Length == 2)
         : MembersFor(type, "CompareTo").Single();
+
+    /// <summary>The <c>GetHashCode()</c> of a number, char or bool.</summary>
+    public static IMethodSymbol FindCode(ITypeSymbol type) => MembersFor(type, nameof(GetHashCode)).Single();
+
+    /// <summary>A method that puts the results of <c>GetHashCode()</c> together.</summary>
+    public static IMethodSymbol CodeMixer(string name) => Instance.Types.Single(t => t.Name == "CodeMixer").GetMembers(name).OfType<IMethodSymbol>().Single();
 
     private static IEnumerable<IMethodSymbol> MembersFor(ITypeSymbol type, string name) =>
         Instance.Types.Single(t => t.Name == type.Name && t.IsStatic && t.ContainingNamespace.Name == "System").GetMembers(name).OfType<IMethodSymbol>();

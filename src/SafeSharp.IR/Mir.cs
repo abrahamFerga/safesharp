@@ -62,6 +62,12 @@ public enum MirTypeKind
     /// <summary>An owner of an object or array, or null.</summary>
     Nullable,
 
+    /// <summary>
+    /// One share of an object of a class with <see cref="MirClass.IsShared"/>, see ADR-0054. Nothing can change the object, and it is freed
+    /// with the last share, as for a <see cref="String"/>.
+    /// </summary>
+    Shared,
+
     /// <summary>Reads a borrowed place.</summary>
     SharedReference,
 
@@ -78,7 +84,7 @@ public enum MirTypeKind
     Slice,
 }
 
-/// <param name="Class">Meaningful only for <see cref="MirTypeKind.Struct"/> and <see cref="MirTypeKind.Owner"/>.</param>
+/// <param name="Class">Meaningful only for <see cref="MirTypeKind.Struct"/>, <see cref="MirTypeKind.Owner"/> and <see cref="MirTypeKind.Shared"/>.</param>
 /// <param name="Element">
 /// The type of the elements of an array or slice, of the owner that can be null, or of the borrowed place of a reference. Null
 /// for other kinds.
@@ -121,14 +127,20 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
     /// <summary>Whether a value is a string, of which each copy is a share of the same characters. It can be null if its type says so.</summary>
     public bool IsText => Kind == MirTypeKind.String || (IsNullable && Element == String);
 
+    /// <summary>Whether a value is a share of an object that nothing can change, see ADR-0054. It can be null if its type says so.</summary>
+    public bool IsSharedObject => Kind == MirTypeKind.Shared || (IsNullable && Element!.Kind == MirTypeKind.Shared);
+
+    /// <summary>Whether a value is one of any number of shares, so that each copy of C# is another one: a string or a shared object.</summary>
+    public bool IsCounted => IsText || IsSharedObject;
+
     /// <summary>
-    /// Whether each value must be released or passed on exactly once: an owner of an object or array, or a share of a string.
-    /// The same holds for a struct with strings, which only <see cref="SharedValues"/> knows.
+    /// Whether each value must be released or passed on exactly once: an owner of an object or array, or a share of a string or shared
+    /// object. The same holds for a struct with such shares, which only <see cref="SharedValues"/> knows.
     /// </summary>
-    public bool IsReleased => IsOwner || IsText;
+    public bool IsReleased => IsOwner || IsCounted;
 
     /// <summary>Whether a value is the only owner of an object of a class or of an array.</summary>
-    public bool IsOwner => Kind is MirTypeKind.Owner or MirTypeKind.Array || (IsNullable && Element != String);
+    public bool IsOwner => Kind is MirTypeKind.Owner or MirTypeKind.Array || (IsNullable && Element is { IsCounted: false });
 
     public bool IsNullable => Kind == MirTypeKind.Nullable;
 
@@ -161,6 +173,8 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
 
     public static MirType Owner(ClassId id) => new(MirTypeKind.Owner, id);
 
+    public static MirType Shared(ClassId id) => new(MirTypeKind.Shared, id);
+
     public static MirType Array(MirType element) => new(MirTypeKind.Array, Element: element);
 
     /// <summary>A <c>Span</c> if it is exclusive, otherwise a <c>ReadOnlySpan</c>.</summary>
@@ -174,7 +188,7 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
 
     public override string ToString() => Kind switch
     {
-        MirTypeKind.Struct or MirTypeKind.Owner => $"{Kind}({Class.Index})",
+        MirTypeKind.Struct or MirTypeKind.Owner or MirTypeKind.Shared => $"{Kind}({Class.Index})",
         _ => Element is null ? Kind.ToString() : $"{(IsLent ? "Lent" : "")}{Kind}({Element})",
     };
 }
@@ -199,12 +213,20 @@ public sealed record MirField(string Name, MirType Type);
 /// For a resource: whether it has a method of the program for closing instead of a handle, see ADR-0058. Whoever closes it calls that
 /// method before, so closing only frees the object.
 /// </param>
+/// <param name="IsShared">
+/// Whether an object can have several owners, see ADR-0054. Its only field is the content. Every value of the class has the kind
+/// <see cref="MirTypeKind.Shared"/>, and never <see cref="MirTypeKind.Owner"/>. The backend adds the number of the shares.
+/// </param>
+/// <param name="IsThread">For a resource: its handle is a thread, and closing it waits until the thread ends, see <see cref="MirStartedCall"/>.</param>
 /// <param name="Implementers">
 /// Null for a class or struct. Otherwise this is an interface, and these are the classes of which its objects can be, see ADR-0051.
 /// Every object of one of them has the number of its class.
 /// </param>
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, bool IsDisposable = false, ImmutableArray<ClassId>? Implementers = null)
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, bool IsDisposable = false, bool IsShared = false, bool IsThread = false, ImmutableArray<ClassId>? Implementers = null)
 {
+    /// <summary>The type of a value of the class or struct.</summary>
+    public MirType Type => IsStruct ? MirType.Struct(Id) : IsShared ? MirType.Shared(Id) : MirType.Owner(Id);
+
     public bool IsInterface => Implementers is not null;
 }
 
@@ -359,8 +381,8 @@ public abstract record MirOperand
     private MirOperand() { }
 
     /// <summary>
-    /// Reads a value that can be copied. For a string, only as an operand of an operation that reads the characters and is then
-    /// done, because the copy is not a share.
+    /// Reads a value that can be copied. For a string or shared object, only as an operand of an operation that reads the characters or
+    /// compares the object and is then done, because the copy is not a share.
     /// </summary>
     public sealed record Copy(Place Place) : MirOperand;
 
@@ -566,7 +588,7 @@ public abstract record MirRvalue
 
     public sealed record Use(MirOperand Operand) : MirRvalue;
 
-    /// <summary>Another share of the string in a place, which keeps its own. Every copy of a string in C# is one.</summary>
+    /// <summary>Another share of the string or shared object in a place, which keeps its own. Every copy of one in C# is one.</summary>
     public sealed record Share(Place Place) : MirRvalue;
 
     /// <summary>
@@ -858,6 +880,13 @@ public abstract record MirTrustedBody(MethodId Target);
 /// one, so many times at once as the integer says, each on a thread of its own, and returns when all have ended.
 /// </summary>
 public sealed record MirParallelCall(MethodId Target) : MirTrustedBody(Target);
+
+/// <summary>
+/// A method that takes an object and gives a new one of a class with <see cref="MirClass.IsThread"/>, see ADR-0056. Starts a thread that
+/// calls the target with the object, which is from then on the only one that has it. The result has the handle of the thread. Nothing
+/// else creates such an object or reaches its handle, because the runtime trusts it.
+/// </summary>
+public sealed record MirStartedCall(MethodId Target) : MirTrustedBody(Target);
 
 /// <summary>
 /// A method with a shared reference to a lock and an exclusive one to something else. Calls the target with the second one and an

@@ -1,0 +1,9 @@
+{
+  "id": "span_in_the_state_of_a_lock",
+  "stage": "M10",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS8345",
+  "diagnosticLine": 6,
+  "expectedReason": "a span would outlive the lock, and C# has no such field"
+}

@@ -77,6 +77,8 @@ internal sealed partial class MethodLowerer
             PlatformMethod.IsNull => IsMissing(values[0], valueType),
             PlatformMethod.IsNotANumber => valueType.IsFloating ? Compare(MirBinaryOperator.NotEqual, values[0], values[0]) : new MirOperand.ConstBool(false),
             PlatformMethod.HasOwnHash => new MirOperand.ConstBool(Comparisons.HasOwn(type, Comparisons.Equality)),
+            PlatformMethod.IsNullableValue => new MirOperand.ConstBool(IsNullable(valueType)),
+            PlatformMethod.CodeOf => LowerCode(invocation, values[0], type),
             PlatformMethod.Compare => CompareOrder(invocation, values[0], values[1], type),
             PlatformMethod.Hash => LowerHash(invocation, values[0], type),
             PlatformMethod.AreEqual when Comparisons.HasOwn(type, Comparisons.Equality) => AreOwnEqual(invocation, values[0], values[1], type),
@@ -199,9 +201,63 @@ internal sealed partial class MethodLowerer
             return Hash(operation, start, value, valueType);
         }
 
+        return Mix(start, ConvertTo(ConvertTo(CallOwnHash(operation, value, type), MirType.Int32, MirType.UInt32), MirType.UInt32, MirType.UInt64));
+    }
+
+    private MirOperand CallOwnHash(IOperation operation, Place value, ITypeSymbol type)
+    {
         var own = Comparisons.OwnHash(type) ?? throw Unexpected($"a key of type '{type}' without a hash");
-        var hash = CallOwn(operation, ProgramSymbols.MemberOf((INamedTypeSymbol)type, own), value, argument: null, type);
-        return Mix(start, ConvertTo(ConvertTo(hash, MirType.Int32, MirType.UInt32), MirType.UInt32, MirType.UInt64));
+        return CallOwn(operation, ProgramSymbols.MemberOf((INamedTypeSymbol)type, own), value, argument: null, type);
+    }
+
+    /// <summary>What <c>value.GetHashCode()</c> returns on .NET, or zero for null.</summary>
+    /// <param name="type">One for which <see cref="Comparisons.HasKnownCode"/> is true.</param>
+    private MirOperand LowerCode(IOperation operation, Place value, ITypeSymbol type)
+    {
+        if (Comparisons.HasOwn(type, Comparisons.Equality))
+        {
+            return CallOwnHash(operation, value, type);
+        }
+
+        if (SubsetTypes.IsString(type))
+        {
+            return ConvertTo(Call(operation, StandardLibrary.TextHash, [ShareText(value)])!, MirType.UInt64, MirType.Int32);
+        }
+
+        if (SmallTypes.IsNullable(type))
+        {
+            var result = NewTemporary(MirType.Int32);
+            var isThere = NewBlock();
+            var exit = NewBlock();
+            Assign(result, new MirRvalue.Use(MirOperand.ConstInt32(0)));
+            Terminate(new MirTerminator.CondBranch(new MirOperand.Copy(HasValue(value)), isThere.Id, exit.Id));
+            _current = isThere;
+            Assign(result, new MirRvalue.Use(LowerCode(operation, StoredValue(value), SmallTypes.Underlying(type)!)));
+            GoTo(exit);
+            _current = exit;
+            return new MirOperand.Copy(result);
+        }
+
+        if (SmallTypes.IsTuple(type))
+        {
+            var valueType = TypeOf(value)!;
+            var hash = ((INamedTypeSymbol)type).TypeArguments.Select((e, i) => LowerCode(operation, ElementOf(value, i, ElementType(valueType, i)), e)).ToArray()
+                .Aggregate(MirOperand.DefaultOf(MirType.UInt64), (h, c) => Call(operation, StandardLibrary.CodeMixer("Add"), [h, c])!);
+            return Call(operation, StandardLibrary.CodeMixer("End"), [hash])!;
+        }
+
+        if (type is INamedTypeSymbol { IsRecord: true } record)
+        {
+            // What the official compiler generates.
+            var code = SubsetTypes.InstanceFields(record).Select((f, i) => ConvertTo(LowerCode(operation, value.Field(new FieldId(i)), f.Type), MirType.Int32, MirType.UInt32)).ToArray()
+                .Aggregate((sum, c) => Compute(MirBinaryOperator.Add, Compute(MirBinaryOperator.Multiply, sum, new MirOperand.ConstInteger(MirType.UInt32, 2_773_833_001)), c));
+            return ConvertTo(code, MirType.UInt32, MirType.Int32);
+        }
+
+        var number = type is INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying } ? underlying : type;
+        return Call(operation, StandardLibrary.FindCode(number), [new MirOperand.Copy(value)])!;
+
+        MirOperand Compute(MirBinaryOperator @operator, MirOperand a, MirOperand b) => Evaluate(MirType.UInt32, new MirRvalue.Binary(@operator, a, b));
     }
 
     /// <summary>

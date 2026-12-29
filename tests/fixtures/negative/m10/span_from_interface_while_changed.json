@@ -1,0 +1,10 @@
+{
+  "id": "span_from_interface_while_changed",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 27,
+  "rustExpected": "reject",
+  "expectedReason": "the span borrows the object behind the interface"
+}

@@ -146,6 +146,8 @@ public static class MirFile
             Flag(type.IsLock);
             Flag(type.CanBeShared);
             Flag(type.IsDisposable);
+            Flag(type.IsShared);
+            Flag(type.IsThread);
             Flag(type.IsInterface);
             if (type.Implementers is { } implementers)
             {
@@ -191,6 +193,10 @@ public static class MirFile
                         Number(test.Index);
                     }
 
+                    break;
+                case MirStartedCall started:
+                    Number(4);
+                    Number(started.Target.Index);
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown trusted body {method.Trusted}.");
@@ -679,8 +685,10 @@ public static class MirFile
             bool isLock = Flag();
             bool canBeShared = Flag();
             bool isDisposable = Flag();
+            bool isShared = Flag();
+            bool isThread = Flag();
             ImmutableArray<ClassId>? implementers = Flag() ? List(() => new ClassId(Int32())) : null;
-            return new(id, name, List(() => new MirField(String(), Type())), isStruct, typeParameter, isResource, isLock, canBeShared, isDisposable, implementers);
+            return new(id, name, List(() => new MirField(String(), Type())), isStruct, typeParameter, isResource, isLock, canBeShared, isDisposable, isShared, isThread, implementers);
         }
 
         private MirMethod Method()
@@ -691,12 +699,13 @@ public static class MirFile
             int parameters = Int32();
             bool isOfLibrary = Flag();
             var locals = List(() => new MirLocal(Local(), Type(), Enum<MirLocalKind>(), Optional(), Flag()));
-            MirTrustedBody? trusted = Below(4) switch
+            MirTrustedBody? trusted = Below(5) switch
             {
                 0 => null,
                 1 => new MirParallelCall(new(Int32())),
                 2 => new MirLockedCall(new(Int32())),
-                _ => new MirLockedCall(new(Int32()), new MethodId(Int32())),
+                3 => new MirLockedCall(new(Int32()), new MethodId(Int32())),
+                _ => new MirStartedCall(new(Int32())),
             };
             return new(id, name, returnType, parameters, locals, List(() => new MirBlock(List(Statement), Terminator())), trusted)
             {

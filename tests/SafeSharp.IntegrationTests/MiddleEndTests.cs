@@ -254,6 +254,31 @@ public class MiddleEndTests
         };
     }
 
+    /// <summary>LLVM accepts no zero byte in a name. Half of a surrogate pair has no bytes of its own in UTF-8.</summary>
+    [Fact]
+    public void The_verifiers_agree_about_names_that_LLVM_cannot_have()
+    {
+        var program = LoweredPrograms.All.Value.Lowered.First(p => p.Program.Classes.Length > 0).Program;
+        var damaged = new List<(string, string, string)>();
+        foreach (string part in new[] { "\0", "\uD83D", "\uDE00", "\uDE00\uD83D", "\uD83D\uD83D\uDE00" })
+        {
+            Add(program with { Methods = program.Methods.SetItem(0, program.Methods[0] with { Name = $"{part}{program.Methods[0].Name}" }) }, "method name with a zero or half a character");
+            Add(program with { Classes = program.Classes.SetItem(0, program.Classes[0] with { Name = $"{program.Classes[0].Name}{part}" }) }, "class name with a zero or half a character");
+        }
+
+        var pair = program with { Classes = program.Classes.SetItem(0, program.Classes[0] with { Name = "\uD83D\uDE00" }) };
+        Assert.Equal("", Errors(pair, isElaborated: false));
+        damaged.Add(("a pair", MirFile.Write(pair), ""));
+        Compare(Command.VerifyLowered, damaged);
+
+        void Add(MirProgram other, string error)
+        {
+            string errors = Errors(other, isElaborated: false);
+            Assert.Contains(error, errors, StringComparison.Ordinal);
+            damaged.Add((error, MirFile.Write(other), Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(errors))));
+        }
+    }
+
     /// <summary>The mark "of the library" on the wrong methods: the entry point, a method that only the runtime has, and all or none.</summary>
     [Fact]
     public void The_verifiers_agree_about_the_mark_of_the_library()

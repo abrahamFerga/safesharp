@@ -1,0 +1,9 @@
+{
+  "id": "shared_interface_method_can_change",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 25,
+  "expectedReason": "A method of an interface without [Pure] can change its object, and others can have the same Shared."
+}

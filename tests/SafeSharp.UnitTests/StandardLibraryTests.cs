@@ -154,6 +154,8 @@ public class StandardLibraryTests
         [
             .. StandardLibrary.Instance.Bodies.Select(b => b.Symbol)
                 .Where(m => !PlatformMethods.IsVerified(m) && !StandardLibrary.IsForThreads(m)) // The runtime implements them; ThreadTests has programs.
+                .Where(m => m.MethodKind != MethodKind.Constructor || !StandardLibrary.IsThread(m.ContainingType)) // No program has it: only the runtime creates a worker.
+                .Where(m => !m.TypeParameters.Concat(m.ContainingType.TypeParameters).Any(p => p.ConstraintTypes.Any(c => c.Name == "IJob"))) // The elements are no jobs; the fixtures started_* have some.
                 .Where(m => !isOnlyForResults || SubsetTypes.IsCase(m.ContainingType) || m.ContainingType is { IsUnion: true } or { Name: "Contents" })
                 .Where(m => element != "string" || m is not { ContainingType.Name: "SpanMembers", Name: "Clear" or "ToArray" }) // They need elements that can be null.
                 .Select(m => WithElement(m, argument, key, ordered))
@@ -197,7 +199,7 @@ public class StandardLibraryTests
         var types = ((INamespaceSymbol)core.GlobalNamespace.GetMembers("SafeSharp").Single()).GetTypeMembers()
             .Where(t => t.DeclaredAccessibility == Accessibility.Public && t.TypeKind != TypeKind.Interface) // Both sides use the interfaces for threads of SafeSharp.Core.
             .ToArray();
-        Assert.Equal(["Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "Locked", "None", "Ok", "Option", "Result", "Some", "Spans", "Threads"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["AtomicLong", "Channel", "Connection", "Err", "FileReader", "FileWriter", "IoError", "Listener", "Locked", "None", "Ok", "Option", "Result", "Shared", "Some", "Spans", "Threads", "Worker"], types.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         // The library uses the enum itself. No program can call Dispose, see ADR-0036. Spans.Split is a statement of MIR, see ADR-0050.
         var expected = types.Where(t => t.TypeKind != TypeKind.Enum && t.Name != "Spans").SelectMany(t => t.GetMembers().Prepend(t))

@@ -1,0 +1,10 @@
+{
+  "id": "sort_nullable_values_contradiction",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentException",
+  "nativeFailure": "invalid argument",
+  "expectedOutput": "20\r\n",
+  "expectedReason": "every element comes before every other one, which the sort of .NET for nullable values notices"
+}

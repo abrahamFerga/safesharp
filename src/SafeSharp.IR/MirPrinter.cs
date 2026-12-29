@@ -50,6 +50,7 @@ public static class MirPrinter
         MirTypeKind.String => "str",
         MirTypeKind.Struct => $"Val<{classes[type.Class.Index].Name}>", // Distinct from scalars: a type can be named i32.
         MirTypeKind.Owner => $"Own<{classes[type.Class.Index].Name}>",
+        MirTypeKind.Shared => classes[type.Class.Index].Name,
         MirTypeKind.Array => $"Own<{TypeName(classes, type.Element!)}[]>",
         MirTypeKind.Nullable => $"{TypeName(classes, type.Element!)}?",
         MirTypeKind.SharedReference => $"{(type.IsLent ? "lent " : "")}in {TypeName(classes, type.Referent)}",
@@ -78,7 +79,7 @@ public static class MirPrinter
 
         if (method.Trusted is { } trusted)
         {
-            string how = trusted is MirParallelCall ? "parallel" : trusted is MirLockedCall { Test: { } test } ? $"locked, waits for {program.Methods[test.Index].Name}" : "locked";
+            string how = trusted is MirParallelCall ? "parallel" : trusted is MirStartedCall ? "started" : trusted is MirLockedCall { Test: { } test } ? $"locked, waits for {program.Methods[test.Index].Name}" : "locked";
             text.Append($"  {how}: {program.Methods[trusted.Target.Index].Name}\n");
             return;
         }

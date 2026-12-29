@@ -5,7 +5,7 @@ using SafeSharp.Backend.LLVM;
 
 namespace SafeSharp.IntegrationTests;
 
-/// <summary>The M1 to M8 acceptance contracts of docs/04-roadmap.md, on unchanged example sources.</summary>
+/// <summary>The M1 to M9 acceptance contracts of docs/04-roadmap.md, on unchanged example sources.</summary>
 public class GateTests
 {
     public static TheoryData<string, int> Examples => new()
@@ -13,7 +13,7 @@ public class GateTests
         { "m1/Return42.cs", 42 }, { "m1/Sum.cs", 55 }, { "m2/Box.cs", 42 }, { "m3/Arguments.cs", 42 }, { "m3/Scope.cs", 42 },
         { "m4/Entities.cs", 42 }, { "m4/Primes.cs", 42 }, { "m5/Calculator.cs", 5 }, { "m5/WordCount.cs", 0 }, { "m5/Particles.cs", 0 },
         { "m6/SearchTree.cs", 1 }, { "m6/Scheduler.cs", 0 }, { "m7/Route.cs", 0 }, { "m7/Measurements.cs", 0 }, { "m7/Life.cs", 0 }, { "m7/Workshop.cs", 3 }, { "m7/Report.cs", 4 }, { "m7/Ledger", 3 }, { "m8/Warehouse.cs", 0 }, { "m8/Settings.cs", 1 },
-        { "m9/Formulas.cs", 3 },
+        { "m9/Formulas.cs", 3 }, { "m9/Symbols.cs", 0 },
         { "self-hosting/ReferenceLiveness.cs", 0 },
     };
 
@@ -107,6 +107,7 @@ public class GateTests
     [
         "calloc", "free", "mallopt", "write", "read", "_exit", "signal", "poll", "getrandom", "__errno_location",
         "pthread_attr_init", "pthread_attr_setstacksize", "pthread_attr_setguardsize", "pthread_create", "pthread_join",
+        "pthread_self", "pthread_mutex_lock", "pthread_mutex_unlock", "pthread_cond_wait", "pthread_cond_broadcast",
         "fmod", "fmodf", "memset", "memcpy",
         "__libc_start_main", "__cxa_finalize", "__gmon_start__", "_ITM_registerTMCloneTable", "_ITM_deregisterTMCloneTable",
     ];

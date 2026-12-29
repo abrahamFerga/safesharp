@@ -1,0 +1,9 @@
+{
+  "id": "shared_sorted",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "echo\r\necho 4 True\r\necho alpha bravo delta charlie True True\r\nalpha=alpha alpha!=alpha bravo=bravo bravo!=bravo charlie=charlie charlie!=charlie delta=delta delta!=delta echo!=echo \r\nnode 599\r\nnode 598\r\nnode 597\r\n",
+  "expectedReason": "ADR-0052 and ADR-0054: shares in priority queues and sorted dictionaries, also in chains."
+}

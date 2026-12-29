@@ -1,0 +1,9 @@
+{
+  "id": "span_of_shared_objects",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[2] 2 3\r\n1: 1: [1] 2\r\n[1] 3\r\n[3] 1 2 3\r\n2: [2] 5 6\r\n[2] 9 6\r\n[2] 5 6\r\n2\r\n[1] 8\r\n[2] 8 9\r\n3: <xt3>\r\n<text3>\r\n[2] 20 30\r\n[3] 10 20 30\r\n<tit>\r\n<itle>\r\n<ext>\r\n<title>\r\n[2] 2 3\r\n[1] 5\r\n[2] 4 5\r\n<text3>\r\n30\r\n53\r\n",
+  "expectedReason": "a span of what is in a shared object borrows the variable with the share, and in a lock it can change the content"
+}

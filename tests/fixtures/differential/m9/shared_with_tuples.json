@@ -1,0 +1,9 @@
+{
+  "id": "shared_with_tuples",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "ba\r\nTrue True\r\nab\r\nTrue\r\nb none\r\nnone b b\r\neven 0 0 True\r\nTrue b\r\neven 2 2 True\r\nTrue b b\r\nb a 4 True\r\nTrue False True\r\nTrue True True False z:z:0 a:a:1 b:b:2 b:none:-5 \r\n1a 2b 3b 1\r\n3 a\r\n0none 0none 2b \r\ntext 3 True True\r\nb2 none3 b0 none0 \r\n298\r\n",
+  "expectedReason": "shares, locks, channels and jobs work with tuples, nullable values, record structs, 'with', deconstruction and own keys"
+}

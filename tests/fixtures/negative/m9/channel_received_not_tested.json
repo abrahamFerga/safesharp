@@ -1,0 +1,9 @@
+{
+  "id": "channel_received_not_tested",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 10,
+  "expectedReason": "there is no item if the channel has ended"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "union_struct_changed_by_method",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "because 's' is changed at line",
+  "expectedReason": "the method changes its struct with a deconstruction, and s is a copy in C#"
+}

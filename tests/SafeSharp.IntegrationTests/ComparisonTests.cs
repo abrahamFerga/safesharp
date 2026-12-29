@@ -170,6 +170,65 @@ public class ComparisonTests
         }
         """;
 
+    /// <summary>.NET sorts these with a comparer, and not as <see cref="Sort"/>. One that contradicts itself can end the program there.</summary>
+    private const string SortNullable = """
+        using System;
+        using System.Collections.Generic;
+
+        readonly struct Item : IComparable<Item>
+        {
+            public readonly int Key;
+            public readonly int Id;
+
+            public Item(int key, int id)
+            {
+                Key = key;
+                Id = id;
+            }
+
+            public int CompareTo(Item other)
+            {
+                Console.Write($"{Id}?{other.Id} ");
+                return MODE == 5 ? 0 : Key.CompareTo(other.Key);
+            }
+        }
+
+        static class Program
+        {
+            static void Main()
+            {
+                int random = SEED;
+                for (int count = 0; count <= 300; count += count < 40 ? 1 : 20)
+                {
+                    var items = new List<Item?>();
+                    var array = new Item?[count];
+                    var numbers = new List<(double?, int)?>();
+                    for (int i = 0; i < count; i++)
+                    {
+                        random = random * 1103515245 + 12345;
+                        int key = ((random >> 16) & 255) % RANGE;
+                        items.Add(key % 5 == 4 ? null : new Item(key, i));
+                        array[count - 1 - i] = items[i];
+                        numbers.Add(key % 7 == 6 ? null : (key % 3 == 0 ? null : key % 3 == 1 ? 0.0 : -0.0, key % 2));
+                    }
+
+                    items.Sort();
+                    Array.Sort(array);
+                    numbers.Sort();
+                    Console.WriteLine();
+                    for (int i = 0; i < count; i++)
+                    {
+                        Console.Write(items[i] is { } item ? $"{item.Id} " : "- ");
+                        Console.Write(array[i] is { } other ? $"{other.Id} " : "- ");
+                        Console.Write(numbers[i] is not { } pair ? "-" : pair.Item1 is not { } number ? "n" : 1 / number > 0 ? "0" : "z");
+                    }
+
+                    Console.WriteLine();
+                }
+            }
+        }
+        """;
+
     /// <summary>Nothing is removed, because .NET then can ask the keys with the same hash in another order, as ADR-0052 says.</summary>
     private const string Hashed = Item + """
         static class Program
@@ -212,8 +271,9 @@ public class ComparisonTests
     {
         var failures = new ConcurrentBag<string>();
         Load.ForEach(
-            from template in new[] { Sort, Sorted, Hashed }
+            from template in new[] { Sort, SortNullable, Sorted, Hashed }
             from mode in Enumerable.Range(0, Modes)
+            where template != SortNullable || mode is 0 or 5
             from seed in Enumerable.Range(1, 2)
             select template.Replace("SEED", $"{(seed * 7919) + mode}", StringComparison.Ordinal)
                 .Replace("MODE", $"{mode}", StringComparison.Ordinal)

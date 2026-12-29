@@ -1,0 +1,9 @@
+{
+  "id": "shared_library",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "c9\r\nTrue\r\na b* c* a 3\r\nTrue c b\r\n2\r\nTrue\r\na''7 True\r\n3=b 4=a'' 9=c False\r\nnone a5 a''7 \r\n",
+  "expectedReason": "ADR-0049, ADR-0052 and ADR-0054: what members with lambdas and sorted collections do with elements that are shares."
+}

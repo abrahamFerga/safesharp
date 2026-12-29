@@ -529,11 +529,18 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
 
         if (type is TypeDeclarationSyntax { BaseList.Types: var implemented }
-            && implemented.Select(b => model.GetTypeInfo(b.Type).Type).OfType<INamedTypeSymbol>().FirstOrDefault(i => StandardLibrary.IsInterfaceForThreads(i) && SubsetTypes.IsResource(i.TypeArguments[0]) && !SubsetTypes.IsInterface(i)) is { } invalid)
+            && implemented.Select(b => model.GetTypeInfo(b.Type).Type).OfType<INamedTypeSymbol>().FirstOrDefault(i => StandardLibrary.IsInterfaceForThreads(i) && i.IsGenericType && SubsetTypes.IsResource(i.TypeArguments[0]) && !SubsetTypes.IsInterface(i)) is { } invalid)
         {
             Unsupported(
                 $"type argument '{invalid.TypeArguments[0].ToDisplayString()}' of '{invalid.Name}'; of all resources, threads can only share a 'Listener', and only as the type argument of 'IWork'",
                 type.Identifier.GetLocation());
+            return false;
+        }
+
+        if (type is TypeDeclarationSyntax { BaseList.Types: var contracts }
+            && contracts.Select(b => model.GetTypeInfo(b.Type).Type).OfType<INamedTypeSymbol>().FirstOrDefault(i => StandardLibrary.IsInterfaceForThreads(i) && i.IsGenericType && SmallTypes.KindOf(i.TypeArguments[0]) is not (TupleKind.None or TupleKind.Default)) is { } ofTuple)
+        {
+            Unsupported($"type '{ofTuple.ToMinimalDisplayString(model, type.SpanStart)}'{SubsetTypes.ReasonOf(ofTuple.TypeArguments[0])}", type.Identifier.GetLocation());
             return false;
         }
 
@@ -705,7 +712,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     private bool VisitNullableType(NullableTypeSyntax type)
     {
         var symbol = model.GetTypeInfo(type).Type;
-        if (SubsetTypes.IsOwner(symbol) || SubsetTypes.IsString(symbol) || SubsetTypes.HasDefault(symbol))
+        if (SubsetTypes.IsOwner(symbol) || SubsetTypes.IsCounted(symbol) || SubsetTypes.HasDefault(symbol))
         {
             return true;
         }
@@ -823,6 +830,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                 : SubsetTypes.ReasonOf(type) is { Length: > 0 } moved ? moved
                 : "; " + (!SubsetTypes.HasSupportedKeys(implementation) ? ReasonOfKey(implementation)
                 : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
+                : implementation.Name == "Shared" ? "a shared object must be a number, bool, char, enum, string, struct, class of the program, collection or array, and nothing that 'using' closes"
                 : "the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these");
             Unsupported($"type '{name}'{reason}", name.GetLocation());
         }

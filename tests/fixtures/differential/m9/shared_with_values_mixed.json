@@ -1,0 +1,9 @@
+{
+  "id": "shared_with_values_mixed",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "A big other\r\n1-2 3-4 False 2\r\nTrue True True\r\n13\r\n2/0 3/9 \r\n9 2 True\r\n5 10\r\n4 q True\r\n1True 2False empty\r\ngift False\r\n",
+  "expectedReason": "shares, locks and interfaces with nullable tuples, out tuples, attempts, generic methods and a nullable worker"
+}

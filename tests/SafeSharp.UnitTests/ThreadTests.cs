@@ -12,6 +12,7 @@ public class ThreadTests
     private static readonly MirClass Work = new(new ClassId(1), "Work", [new MirField("Number", MirType.Int32)]);
     private static readonly MirClass File = new(new ClassId(2), "File", [new MirField("Handle", MirType.Int64)], IsResource: true);
     private static readonly MirClass Door = new(new ClassId(3), "Door", [new MirField("Handle", MirType.Int64)], IsResource: true, CanBeShared: true);
+    private static readonly MirClass Thread = new(new ClassId(4), "Thread", [new MirField("Handle", MirType.Int64)], IsResource: true, IsThread: true);
 
     private static MirType Of(MirClass type) => MirType.Owner(type.Id);
 
@@ -70,6 +71,71 @@ public class ThreadTests
 
         static void Check(bool isValid, MirType[] own, MirType[] target, MirType? result = null) =>
             Verify(isValid, new MirLockedCall(new MethodId(1)), own, (target, result ?? MirType.Void));
+    }
+
+    /// <summary>ADR-0056: exactly one side owns the object, and nobody else has a part of it.</summary>
+    [Fact]
+    public void A_started_call_gives_its_object_away()
+    {
+        Check(true, [Of(Work)], [Of(Work)]);
+        Check(true, [Of(Lock)], [Of(Lock)]);
+        Check(false, [Shared(Of(Work))], [Shared(Of(Work))]);
+        Check(false, [Exclusive(Of(Work))], [Exclusive(Of(Work))]);
+        Check(false, [Of(Work)], [Shared(Of(Work))]);
+        Check(false, [Of(Work)], [Of(Lock)]);
+        Check(false, [Of(Work)], []);
+        Check(false, [Of(Work), MirType.Int32], [Of(Work), MirType.Int32]);
+        Check(false, [MirType.Nullable(Of(Work))], [MirType.Nullable(Of(Work))]);
+        Check(false, [MirType.Int32], [MirType.Int32]);
+        Check(false, [Of(File)], [Of(File)]);
+        Check(false, [Of(Door)], [Of(Door)]); // Nobody would close it.
+        Check(false, [Of(Work)], [Of(Work)], result: MirType.Int32);
+        Check(false, [Of(Work)], [Of(Work)], own: MirType.Void);
+        Check(false, [Of(Work)], [Of(Work)], own: MirType.Int64);
+        Check(false, [Of(Work)], [Of(Work)], own: Of(File));
+        Check(false, [Of(Work)], [Of(Work)], own: MirType.Nullable(Of(Thread)));
+
+        static void Check(bool isValid, MirType[] given, MirType[] taken, MirType? result = null, MirType? own = null) =>
+            Assert.Equal(isValid, MirVerifier.TryVerify(Started(given, taken, result ?? MirType.Void, own ?? Of(Thread)), out _, out _));
+    }
+
+    [Fact]
+    public void Only_a_resource_can_be_a_thread()
+    {
+        Check(true, Thread);
+        Check(false, Thread with { IsResource = false });
+        Check(false, Thread with { Fields = [.. Thread.Fields, new MirField("More", MirType.Int32)] });
+
+        static void Check(bool isValid, MirClass thread) =>
+            Assert.Equal(isValid, MirVerifier.TryVerify(new([Lock, Work, File, Door, thread], [Entry(0)], new MethodId(0)), out _, out _));
+    }
+
+    /// <summary>The runtime takes the handle for the address of what it knows about the thread, so no number can become one.</summary>
+    [Fact]
+    public void Only_a_started_call_gives_a_thread_its_handle()
+    {
+        var valid = Started([Of(Work)], [Of(Work)], MirType.Void, Of(Thread));
+        var worker = new Place(new LocalId(1));
+        var handle = worker.Referent().Field(new FieldId(0));
+        Check(null, Of(File), new MirStatement.Assign(new Place(LocalId.Return), new MirRvalue.Construct(File.Id, [new MirOperand.ConstInteger(MirType.Int64, 16)])));
+        Check("creates a Thread without a thread", Of(Thread), new MirStatement.Assign(new Place(LocalId.Return), new MirRvalue.Construct(Thread.Id, [new MirOperand.ConstInteger(MirType.Int64, 16)])));
+        Check("M3()", MirType.Int64, new MirStatement.Assign(new Place(LocalId.Return), new MirRvalue.Use(new MirOperand.Copy(handle))));
+        Check("M3()", MirType.Void, new MirStatement.Assign(handle, new MirRvalue.Use(new MirOperand.ConstInteger(MirType.Int64, 16))));
+
+        void Check(string? error, MirType result, MirStatement statement)
+        {
+            var program = valid with { Methods = valid.Methods.Add(Method(3, [Exclusive(Of(Thread))], result, [statement, new MirStatement.StorageDead(new LocalId(1))], new MirTerminator.Return())) };
+            bool isValid = MirVerifier.TryVerify(program, out _, out var errors);
+            Assert.True(error is null ? isValid : !isValid && errors.All(e => e.Contains(error, StringComparison.Ordinal)), string.Join('\n', errors));
+        }
+    }
+
+    private static MirProgram Started(MirType[] given, MirType[] taken, MirType result, MirType own)
+    {
+        var program = Program(new MirStartedCall(new MethodId(1)), given, (taken, result));
+        var start = program.Methods[0];
+        start = start with { ReturnType = own, Locals = start.Locals.SetItem(0, start.Locals[0] with { Type = own }) };
+        return program with { Methods = program.Methods.SetItem(0, start) };
     }
 
     [Fact]
@@ -160,6 +226,7 @@ public class ThreadTests
             }
             """;
         string alone = Emit(Rest.Replace("RUN", ""));
+        alone = System.Text.RegularExpressions.Regex.Replace(alone, "(load|store) atomic [^\n]* ptr %address monotonic", ""); // Of the lock, which says whose it is.
         Assert.DoesNotMatch("atomic|cmpxchg|_output_lock|_input_lock|run_threads|is_failing", alone.Replace("cmpxchg ptr @safesharp_seed", "").Replace("load atomic i64, ptr @safesharp_seed", ""));
         Assert.Contains("call void @safesharp_enter_lock", alone);
 
@@ -209,7 +276,7 @@ public class ThreadTests
     }
 
     private static MirProgram Program(MirTrustedBody trusted, MirType[] own, params (MirType[] Parameters, MirType Result)[] targets) => new(
-        [Lock, Work, File, Door],
+        [Lock, Work, File, Door, Thread],
         [
             Method(0, own, MirType.Void, [], new MirTerminator.Fail(MirFailure.InvalidArgument)) with { Trusted = trusted, IsOfLibrary = true },
             .. targets.Select((t, i) => Method(i + 1, t.Parameters, t.Result, [], new MirTerminator.Fail(MirFailure.InvalidArgument))),

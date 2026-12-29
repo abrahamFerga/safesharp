@@ -576,7 +576,7 @@ internal sealed class BorrowAnalysis
             if (_isReporting)
             {
                 bool isLent = Code.Types[LocalOf(0).Type].IsLent;
-                string reason = $"it is in a temporary {(Code.IsOwner(root.Type) ? "object" : "value")} that belongs to the method and ends with it";
+                string reason = $"it is in a temporary {(Code.IsOwner(root.Type) || Code.IsSharedObject(root.Type) ? "object" : "value")} that belongs to the method and ends with it";
                 if (root.Name >= 0 || isScoped)
                 {
                     string name = root.Name >= 0 ? Code.Strings[root.Name] : "";

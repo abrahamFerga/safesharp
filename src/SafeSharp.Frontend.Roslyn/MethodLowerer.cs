@@ -201,12 +201,14 @@ internal sealed partial class MethodLowerer
         var receiver = method.TypeArguments[0].WithNullableAnnotation(NullableAnnotation.None);
         MethodId[] called = [.. symbols.BodyOf(method).Body!.Descendants()
             .OfType<IInvocationOperation>()
-            .Select(c => symbols.GetMethod(ProgramSymbols.FindImplementation(arguments.Apply(c.TargetMethod), receiver)))];
+            .Select(c => arguments.Apply(c.TargetMethod))
+            .Select(m => symbols.GetMethod(m.ContainingType.TypeKind == TypeKind.Interface ? ProgramSymbols.FindImplementation(m, receiver) : m))];
         return declared with
         {
             Trusted = (method.Name, called) switch
             {
                 ("Run", [var run]) => new MirParallelCall(run),
+                ("Begin", [var execute]) => new MirStartedCall(execute),
                 ("Change", [var change]) => new MirLockedCall(change),
                 ("WaitFor", [var test, var change]) => new MirLockedCall(change, test),
                 _ => throw Unexpected($"'{method}'"),
@@ -395,7 +397,7 @@ internal sealed partial class MethodLowerer
         foreach (var projection in place.Path)
         {
             type = projection is MirProjection.As { Class: var known } ? MirType.Owner(known)
-                : projection is MirProjection.Field field && type is { Kind: MirTypeKind.Struct or MirTypeKind.Owner }
+                : projection is MirProjection.Field field && type is { Kind: MirTypeKind.Struct or MirTypeKind.Owner or MirTypeKind.Shared }
                 ? _symbols.Classes[type.Class.Index].Fields[field.Id.Index].Type
                 : type == MirType.String ? MirType.Char : type?.Element;
         }
