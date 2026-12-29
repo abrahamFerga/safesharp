@@ -1,0 +1,10 @@
+{
+  "id": "iterators_default_body_iterator",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "the iterator 'All' in an interface; write a static method with a parameter for the object",
+  "expectedReason": "An iterator in an interface"
+}

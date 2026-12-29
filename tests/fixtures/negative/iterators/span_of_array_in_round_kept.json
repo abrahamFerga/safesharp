@@ -1,0 +1,10 @@
+{
+  "id": "span_of_array_in_round_kept",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 23,
+  "expectedReason": "the next round of the loop, or the code after it, would read a freed array",
+  "rustExpected": "reject"
+}

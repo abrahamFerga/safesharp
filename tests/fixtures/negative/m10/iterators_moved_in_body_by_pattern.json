@@ -1,0 +1,10 @@
+{
+  "id": "iterators_moved_in_body_by_pattern",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 46,
+  "diagnosticConstruct": "'n' may not own an object here; it can be moved at line 46, column 23; to keep it, let the method take it with 'in' or 'ref'",
+  "expectedReason": "A move in the body, behind a pattern"
+}

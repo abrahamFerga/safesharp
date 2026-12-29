@@ -1,0 +1,9 @@
+{
+  "id": "move_in_loop_in_lambda_of_iterator",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 26,
+  "expectedReason": "the loop is checked as if it had more rounds, also in a lambda whose method becomes a part of another loop"
+}

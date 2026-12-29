@@ -1,0 +1,9 @@
+{
+  "id": "sequence_element_for_func",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 16,
+  "expectedReason": "a Func takes its objects, and a sequence only lends them"
+}

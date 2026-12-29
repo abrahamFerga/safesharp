@@ -54,6 +54,15 @@ internal sealed partial class MethodLowerer
                 LowerThrow(thrown);
                 break;
 
+            case IReturnOperation { Kind: OperationKind.YieldReturn, ReturnedValue: { } element }:
+                InScope(() => LowerYield(element));
+                break;
+
+            case IReturnOperation { Kind: OperationKind.YieldBreak }:
+                LeaveIterator();
+                _current = NewBlock();
+                break;
+
             case IReturnOperation @return:
                 LowerReturn(@return);
                 _current = NewBlock(); // Code after a return; pruned as unreachable.
@@ -152,7 +161,7 @@ internal sealed partial class MethodLowerer
         _current = NewBlock(); // Unreachable.
     }
     /// <summary>The labels in the blocks around the current statement, with the number of scopes that are open at them.</summary>
-    private readonly Dictionary<ILabelSymbol, (BlockBuilder Block, int ScopeCount)> _labels = new(SymbolEqualityComparer.Default);
+    private Dictionary<ILabelSymbol, (BlockBuilder Block, int ScopeCount)> _labels = new(SymbolEqualityComparer.Default);
 
     /// <summary>Whether a string is null or empty, or null if only the running program knows.</summary>
     private bool? IsNullOrEmptyText(IOperation text)
@@ -197,7 +206,7 @@ internal sealed partial class MethodLowerer
             return;
         }
 
-        if (Delegates.IsDelegate(symbol.Type))
+        if (Delegates.IsShaped(symbol.Type))
         {
             LowerDelegateVariable(symbol, value!);
             return;
@@ -360,7 +369,7 @@ internal sealed partial class MethodLowerer
     {
         bool isContinue = branch.BranchKind == BranchKind.Continue;
         var target = _jumpTargets.Last(t => !isContinue || t.Continue is not null);
-        EndScopes(target.ScopeCount);
+        EndScopes(isContinue ? target.ContinueScopeCount ?? target.ScopeCount : target.ScopeCount);
         GoTo(isContinue ? target.Continue! : target.Break);
     }
 
@@ -437,6 +446,12 @@ internal sealed partial class MethodLowerer
 
         var source = LoopSource.Of(loop, _arguments.Apply);
         var (collection, variables, members) = source;
+        if (Sequences.ElementOf(collection.Type) is not null)
+        {
+            LowerSequenceLoop(loop, source);
+            return;
+        }
+
         var type = TypeOf(collection);
         var span = SpanOf(collection);
         Place elements;

@@ -1,0 +1,9 @@
+{
+  "id": "iterators_nameof_and_consts",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[first] [005] [006] [007] \r\n",
+  "expectedReason": "nameof, constants and format strings in an iterator"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "iterators_union_and_switch",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 -5 2 4 40 \r\n",
+  "expectedReason": "Patterns of a union in an iterator"
+}

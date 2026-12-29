@@ -438,13 +438,17 @@ public class StackTests
         Assert.Equal((7, output, "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
-    /// <summary>The structs with the shares are elements of arrays and collections.</summary>
+    /// <summary>
+    /// The structs with the shares are elements of arrays and collections. There are 13 chains, and with 1,000,000 levels each
+    /// the program needs 18 seconds, too close to the time limit on a busy computer. 300,000 levels are enough: a call for
+    /// each level would need at least 32 bytes of stack for each, and there are 8 MB on Linux and less on Windows.
+    /// </summary>
     [Theory]
     [MemberData(nameof(Levels))]
     public void Frees_shared_objects_in_structs_of_any_depth(int level)
     {
         using var directory = new TempDirectory();
-        string source = directory.Write("p.cs", DeepStructs.Replace("END", "1000000", StringComparison.Ordinal));
+        string source = directory.Write("p.cs", DeepStructs.Replace("END", "300000", StringComparison.Ordinal));
         string executable = SafeSharpCli.Build(source, directory.PathOf("p.exe"), level);
 
         var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);

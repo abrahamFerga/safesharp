@@ -1,0 +1,10 @@
+{
+  "id": "iterators_local_itself",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 32,
+  "diagnosticConstruct": "'G' in its own code, because the loop would contain itself; let a method without 'yield' call itself, and fill a 'ref List<T>' with the elements or call a delegate for each",
+  "expectedReason": "A local iterator goes through itself"
+}

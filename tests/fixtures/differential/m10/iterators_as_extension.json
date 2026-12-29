@@ -1,0 +1,9 @@
+{
+  "id": "iterators_as_extension",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 4 6 12 4 6 5 4 5 \r\n",
+  "expectedReason": "Extension methods with yield, one after another"
+}

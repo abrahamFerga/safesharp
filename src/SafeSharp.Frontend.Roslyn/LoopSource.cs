@@ -54,7 +54,7 @@ internal sealed record LoopSource(IOperation Collection, ImmutableArray<ILocalSy
             : null;
         var element = collection.Type is IArrayTypeSymbol { ElementType: var inArray } ? inArray
             : SpanTypes.HasForm(collection.Type) ? SpanTypes.ElementOf(collection.Type!)
-            : members?.ItemsAt[0].ReturnType;
+            : members?.ItemsAt[0].ReturnType ?? Sequences.ElementOf(collection.Type);
         return new LoopSource(collection, variables, members) { Parts = variables is [null] ? Deconstruction.Of(loop, element) : null };
     }
 

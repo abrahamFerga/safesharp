@@ -1,0 +1,10 @@
+{
+  "id": "iterator_returns_enumerator",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "an iterator that returns 'System.Collections.Generic.IEnumerator<int>'; only 'GetEnumerator()' can, so return 'IEnumerable<int>'",
+  "expectedReason": "only GetEnumerator can return an enumerator"
+}

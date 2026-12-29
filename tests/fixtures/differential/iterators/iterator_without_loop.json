@@ -1,0 +1,9 @@
+{
+  "id": "iterator_without_loop",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "",
+  "expectedReason": "an iterator that nothing uses is only checked"
+}

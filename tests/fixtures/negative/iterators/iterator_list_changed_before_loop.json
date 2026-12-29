@@ -1,0 +1,10 @@
+{
+  "id": "iterator_list_changed_before_loop",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 19,
+  "expectedReason": "the sequence borrows the list from the call of the iterator to the last loop",
+  "rustExpected": "reject"
+}

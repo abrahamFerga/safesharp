@@ -1,0 +1,10 @@
+{
+  "id": "enumerator_of_spans",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 22,
+  "diagnosticConstruct": "foreach over elements of type 'System.ReadOnlySpan<int>'; call 'MoveNext()' in a 'while' loop, and use 'Current' there",
+  "expectedReason": "a loop has no elements that are spans"
+}

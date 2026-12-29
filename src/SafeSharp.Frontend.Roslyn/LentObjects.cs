@@ -156,6 +156,12 @@ internal sealed partial class MethodEffects
         var current = lent;
         while (true)
         {
+            var loopOrParent = current.Parent is IConversionOperation { Parent: IForEachLoopOperation around } ? around : current.Parent!;
+            if (Sequences.CalledBy(loopOrParent).FirstOrDefault(c => c.Receiver == current).Method is { } start)
+            {
+                return Changes(start);
+            }
+
             if (SpanTypes.FindLoan(current) is { } isExclusiveLoan)
             {
                 return isExclusiveLoan;
@@ -387,6 +393,12 @@ internal sealed partial class MethodEffects
         foreach (var loop in _operations.OfType<IForEachLoopOperation>())
         {
             var (collection, variables, members) = LoopSource.Of(loop);
+            if (variables is [{ RefKind: RefKind.None } item] && Sequences.ElementOf(collection.Type) is { } lentType && IsOwner(lentType))
+            {
+                _initializers[item] = collection;
+                _lentLocals.Add(item);
+            }
+
             for (int i = 0; i < variables.Length; i++)
             {
                 if (variables[i] is { } variable
@@ -554,6 +566,7 @@ internal sealed partial class MethodEffects
 
         return context.Parent switch
         {
+            IReturnOperation { Kind: OperationKind.YieldReturn } => true, // Only for one round of the loop, see ADR-0053.
             IReturnOperation => Lends && IsReturn(context.Parent),
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol: var local } } => IsLentLocal(local),
             ISimpleAssignmentOperation { Target: ILocalReferenceOperation { Local: var local } } assignment => assignment.Value == context && IsLentLocal(local),

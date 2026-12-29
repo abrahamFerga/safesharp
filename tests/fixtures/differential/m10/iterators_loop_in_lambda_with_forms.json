@@ -1,0 +1,9 @@
+{
+  "id": "iterators_loop_in_lambda_with_forms",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "205 \r\n",
+  "expectedReason": "A loop with patterns in a lambda"
+}

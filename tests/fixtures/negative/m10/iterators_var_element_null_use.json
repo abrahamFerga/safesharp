@@ -1,0 +1,10 @@
+{
+  "id": "iterators_var_element_null_use",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 44,
+  "diagnosticConstruct": "'n' can be null here; compare it with null before, or let the program fail in that case with 'n!', which only works before a member or an index and in foreach",
+  "expectedReason": "'var' matches an element that is null"
+}

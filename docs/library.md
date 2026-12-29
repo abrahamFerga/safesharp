@@ -32,7 +32,7 @@ A native program always has the invariant culture. Put `<InvariantGlobalization>
 - **`BitOperations`**: `PopCount`, `LeadingZeroCount`, `TrailingZeroCount`, `Log2`, `IsPow2`, `RotateLeft`, `RotateRight`, `RoundUpToPowerOf2` for the 32 and 64-bit integers of .NET's overloads.
 
 ## `System.Collections.Generic`
-All have a constructor without arguments and one with a capacity, `Count`, `Clear()` and `foreach`. `List`, `HashSet` and `Dictionary` can have an initializer, such as `new List<string> { "a" }` or `new Dictionary<int, int> { [1] = 2 }`.
+All have a constructor without arguments and one with a capacity, `Count`, `Clear()` and `foreach`. Each except `PriorityQueue` can be the argument for a parameter of type `IEnumerable<T>` of the program, without a copy; so can an array, a `string`, `map.Keys` and `map.Values` ([ADR-0053](decisions/ADR-0053-iterators.md)). `List`, `HashSet` and `Dictionary` can have an initializer, such as `new List<string> { "a" }` or `new Dictionary<int, int> { [1] = 2 }`.
 
 - **`List<T>`**: `list[i]`, `Capacity`, `Add`, `Insert`, `RemoveAt`, `RemoveRange`, `Reverse()`, `EnsureCapacity`, `TrimExcess`. `Contains`, `IndexOf`, `LastIndexOf` and `Remove` for elements with equality. `Sort()` and `BinarySearch(item)` for elements with an order. With a lambda, for all elements: `Sort(comparison)`, `Exists`, `TrueForAll`, `Find`, `FindIndex`, `FindLastIndex` and `RemoveAll`; `ForEach` for values and strings. `Sort(comparison)` leaves equal elements in the order that .NET gives them, and `Find` lends an object. `ToArray` for values and strings.
 - **`Stack<T>`**: `Push`, `Pop`, `Peek`, `TryPop`. `TryPeek` and `ToArray` for values and strings, `Contains` for elements with equality.

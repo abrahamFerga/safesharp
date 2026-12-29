@@ -1,0 +1,9 @@
+{
+  "id": "iterators_span_of_element_in",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 2 3 3 \r\n",
+  "expectedReason": "Spans of an element that end with the round"
+}

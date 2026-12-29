@@ -1,0 +1,10 @@
+{
+  "id": "sequence_of_other_elements",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "'System.Collections.Generic.List<Thing>' as an 'System.Collections.Generic.IEnumerable<IThing>'; its elements must have exactly this type",
+  "expectedReason": "the elements must have the same type"
+}

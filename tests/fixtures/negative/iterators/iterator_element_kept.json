@@ -1,0 +1,9 @@
+{
+  "id": "iterator_element_kept",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 18,
+  "expectedReason": "a new object of an iterator is freed at the end of the round"
+}

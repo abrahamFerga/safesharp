@@ -129,6 +129,11 @@ internal sealed partial class MethodEffects
             return "";
         }
 
+        if (Sequences.IsIterator(_method))
+        {
+            return "; an iterator cannot keep a reference over a 'yield return', so let a method without 'yield' go through the objects, and fill a 'ref List<T>' with their values";
+        }
+
         string type = field.Field.Type.ToMinimalDisplayString(
             field.SemanticModel!,
             field.Syntax.SpanStart,

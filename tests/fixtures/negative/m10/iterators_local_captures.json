@@ -1,0 +1,10 @@
+{
+  "id": "iterators_local_captures",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 30,
+  "diagnosticConstruct": "the variable 'k' in the local function 'G', which belongs to the code around it; pass it as an argument",
+  "expectedReason": "A local iterator uses a variable of the code around it"
+}

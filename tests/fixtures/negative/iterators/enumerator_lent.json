@@ -1,0 +1,10 @@
+{
+  "id": "enumerator_lent",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 23,
+  "diagnosticConstruct": "a loop over 'stairs', because 'Stairs.GetEnumerator()' only lends its enumerator, and the next loop would go on with it; return a new one",
+  "expectedReason": "the next loop would go on with the same enumerator"
+}

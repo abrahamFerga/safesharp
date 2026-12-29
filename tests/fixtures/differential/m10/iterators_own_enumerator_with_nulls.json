@@ -1,0 +1,9 @@
+{
+  "id": "iterators_own_enumerator_with_nulls",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-1 2 2 \r\n",
+  "expectedReason": "An own enumerator that gives null or new objects"
+}

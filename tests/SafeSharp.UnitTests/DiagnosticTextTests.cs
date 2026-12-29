@@ -131,7 +131,7 @@ public class DiagnosticTextTests
 
     [Fact]
     public void Names_LINQ_for_a_method_that_is_called_on_its_class() => Assert.Equal(
-        ["SS206 'System.Linq.Enumerable.Range(int, int)' is not one of the members of the .NET library that SafeSharp supports; LINQ is not supported, so write a loop"],
+        ["SS206 'System.Linq.Enumerable.Range(int, int)' is not one of the members of the .NET library that SafeSharp supports; LINQ is not supported, so write a loop, or an iterator with 'yield return'"],
         Errors(InMain("var v = Enumerable.Range(1, 2);")));
 
     /// <summary>A review of 2026-12-27 found advice in these cases that C# refuses.</summary>

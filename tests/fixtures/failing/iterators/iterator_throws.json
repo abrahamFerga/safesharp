@@ -1,0 +1,10 @@
+{
+  "id": "iterator_throws",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "System.InvalidOperationException: 30 is too much",
+  "expectedOutput": "1\r\n2\r\n",
+  "expectedReason": "an exception that an iterator throws"
+}

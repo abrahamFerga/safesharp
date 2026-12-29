@@ -40,7 +40,7 @@ public class SubsetOperationValidatorTests
     [InlineData("var x = new System.Collections.Generic.List<string?>(); x[^1] ??= \"a\"; return 0;", "'??=' for an indexer; use 'if'")]
     [InlineData("string? x = null; string y = x ??= \"a\"; return 0;", "the value of '??='")]
     [InlineData("int x = 4, y = 5; ref int z = ref (x > 1 ? ref x : ref y); return z;", "borrowing anything other than a local, parameter, field, element or a reference that a method returns")]
-    [InlineData("foreach (int x in System.Linq.Enumerable.Range(1, 2)) { } return 0;", "type 'System.Collections.Generic.IEnumerable<int>'|foreach over")]
+    [InlineData("foreach (int x in System.Linq.Enumerable.Range(1, 2)) { } return 0;", "as an 'System.Collections.Generic.IEnumerable<int>'; LINQ is not supported")]
     [InlineData("foreach (long x in new int[1]) { } return 0;", "a foreach variable of type 'long' for elements of type 'int'")]
     [InlineData("Show(1); return 0;", "conversion from 'int' to 'object'|parameter 'x' of type 'object'|type 'object'")]
     [InlineData("int x = 0; again: x++; if (x < 3) goto again; return x;", "'goto' backwards; use a loop")]

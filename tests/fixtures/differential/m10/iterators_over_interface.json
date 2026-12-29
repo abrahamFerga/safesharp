@@ -1,0 +1,9 @@
+{
+  "id": "iterators_over_interface",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 4 3 4 \r\n",
+  "expectedReason": "An iterator over an object behind an interface"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "iterators_local_in_iterator",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 0 1 -1 2 \r\n",
+  "expectedReason": "A local iterator in an iterator"
+}

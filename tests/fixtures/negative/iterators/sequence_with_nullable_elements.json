@@ -1,0 +1,9 @@
+{
+  "id": "sequence_with_nullable_elements",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 18,
+  "expectedReason": "the '?' of the elements must be the same"
+}

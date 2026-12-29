@@ -1,0 +1,9 @@
+{
+  "id": "sequences_in_jobs",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "complete\r\n27 526 138\r\n",
+  "expectedReason": "iterators in jobs, over channels, and with locks in the loop"
+}

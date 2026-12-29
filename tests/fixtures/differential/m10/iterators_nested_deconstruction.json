@@ -1,0 +1,9 @@
+{
+  "id": "iterators_nested_deconstruction",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 0 [a] 2 3 [-] 1 2 \r\n",
+  "expectedReason": "Nested deconstruction of the elements of a sequence"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "iterators_element_kept_by_pattern",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 47,
+  "diagnosticConstruct": "'e' cannot be given away, because a sequence only lends its elements; use it here, or pass it on with 'in'",
+  "expectedReason": "An element of a sequence cannot be kept through a pattern"
+}

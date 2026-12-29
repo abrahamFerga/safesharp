@@ -389,11 +389,15 @@ public static class RoslynFrontend
 
                 var id = new MethodId(methods.Count);
                 symbols.StartMethod(id);
-                bool isComplete = symbols.IsWithinLimits(() => methods.Add(StandardLibrary.IsForThreads(method) && use == InstanceUse.Native ? MethodLowerer.LowerForThreads(method, symbols, own)
+                bool isComplete = symbols.IsWithinLimits(() =>
+                {
+                    methods.Add(StandardLibrary.IsForThreads(method) && use == InstanceUse.Native ? MethodLowerer.LowerForThreads(method, symbols, own)
                     : use == InstanceUse.Signature
                         || (use == InstanceUse.Native && receiver is { TypeKind: TypeKind.Interface }) // Its code is made later.
                     ? MethodLowerer.Declare(instance, symbols, own)
-                    : MethodLowerer.Lower(instance, symbols, own)));
+                    : MethodLowerer.Lower(instance, symbols, own));
+                    symbols.CountSize(id, methods[^1]);
+                });
                 found.AddRange(own.ToSorted().Select(d => d with { Method = id }));
                 if (!isComplete)
                 {
@@ -424,13 +428,15 @@ public static class RoslynFrontend
     /// <summary>
     /// Reports an error in generic code once, whatever it is used with. The instance in which each type parameter stands for
     /// itself has every error that another one can have, perhaps with another code, see ADR-0021. If only another one has an
-    /// error, it is a bug of the compiler, so the message names the instance.
+    /// error, it is a bug of the compiler, so the message names the instance. A method with a loop over an iterator is also there twice, and
+    /// what only the native version finds depends on the code of the iterator, see ADR-0053.
     /// </summary>
     internal static void Report(IEnumerable<CompilerDiagnostic> diagnostics, ProgramSymbols symbols, DiagnosticSink sink)
     {
         var known = new HashSet<(string, SourceSpan?)>();
+        var places = new HashSet<SourceSpan?>();
         var invalid = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        foreach (var group in diagnostics.Select(Explain).GroupBy(d => symbols.StandsForItself(InstanceOf(d))).OrderByDescending(g => g.Key))
+        foreach (var group in diagnostics.Select(Explain).GroupBy(d => symbols.StandsForItself(InstanceOf(d)) && !symbols.HasLoopCheck(d.Method!.Value)).OrderByDescending(g => g.Key))
         {
             foreach (var diagnostic in group)
             {
@@ -441,19 +447,33 @@ public static class RoslynFrontend
                         continue; // Found for each type that uses the code of the interface.
                     }
 
+                    places.Add(diagnostic.Span);
                     invalid.Add(MethodOf(diagnostic).OriginalDefinition);
                     sink.Add(diagnostic with { Method = null });
                 }
                 else if (!invalid.Contains(MethodOf(diagnostic).OriginalDefinition) && known.Add((diagnostic.Code, diagnostic.Span)))
                 {
+                    bool hasLoops = symbols.HasLoopCheck(diagnostic.Method!.Value);
+                    if (hasLoops && places.Contains(diagnostic.Span))
+                    {
+                        continue; // In the code of an iterator, which was checked on its own.
+                    }
+
                     // If the program exceeds a limit, generic code is not checked on its own.
-                    string note = symbols.IsTooComplex ? "" : $"; only found in '{MethodOf(diagnostic).ToDisplayString()}'";
+                    string note = hasLoops || symbols.IsTooComplex ? "" : OnlyWith(InstanceOf(diagnostic));
                     sink.Add(diagnostic with { Method = null, Message = diagnostic.Message + note });
                 }
             }
         }
 
-        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => InLambda(ExplainPattern(diagnostic));
+        // Two loops at once are possible for a sequence that is not known, but not for one whose iterator changes something.
+        static string OnlyWith(MethodInstance instance)
+        {
+            string[] iterators = [.. instance.Delegates.Where(d => Sequences.IsSequence(d.Type) && d.Method is not null).Select(d => $"'{d.Method!.ToDisplayString()}'").Distinct()];
+            return iterators.Length > 0 ? $"; only with the sequence of {string.Join(" and ", iterators)}" : $"; only found in '{instance.Method.ToDisplayString()}'";
+        }
+
+        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => InLambda(ExplainPattern(diagnostic with { Message = ProgramSymbols.OfElement(diagnostic.Message) + symbols.InsteadOfChange(diagnostic.Code, diagnostic.Message) }));
 
         // For the analyses of MIR, a lambda is a method, and what it captures are parameters.
         CompilerDiagnostic InLambda(CompilerDiagnostic diagnostic)

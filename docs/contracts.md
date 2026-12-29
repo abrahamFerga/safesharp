@@ -47,6 +47,8 @@ Types and members are in source order; types from several files follow the sorte
 | `is a field` | A property without accessor bodies. The compiler treats its uses like those of a field, so its accessors have no contract. |
 | `is not in the source: gives the fields their values` | A constructor that the official compiler adds because fields have initial values. It is after the other members. If it has nothing to do, it is not listed. |
 
+An iterator has the line `is an iterator`. A loop over its result does what the other lines say, and the sequence borrows the objects from the call on ([ADR-0053](decisions/ADR-0053-iterators.md)). A parameter that is a sequence has no line, like a delegate.
+
 A parameter that is a delegate has no line. A call borrows what its lambda captured, and a method that calls it `can replace or take out any object` ([ADR-0049](decisions/ADR-0049-closures.md)). Lambdas have no contract of their own.
 
 **From where.** `from` names everything that stays borrowed while the caller uses the result: `this` of a class and every `ref`, `in` and span parameter that is not `scoped`. This follows from the declaration. The borrow checker uses it for callers even if the body only returns a part of one of them.

@@ -13,6 +13,9 @@ internal static class Delegates
 
     public static bool IsDelegate(ITypeSymbol? type) => type?.TypeKind == TypeKind.Delegate;
 
+    /// <summary>Whether a variable of a type is no value in MIR, but stands for something that the compiler knows: a delegate or a sequence.</summary>
+    public static bool IsShaped(ITypeSymbol? type) => IsDelegate(type) || Sequences.IsSequence(type);
+
     /// <summary>
     /// A delegate of the program, or one of those of .NET that say nothing but their parameters and result. All of these must be possible
     /// for a method, and none can be a delegate.
@@ -42,8 +45,8 @@ internal static class Delegates
     /// <summary>Whether an argument stays with its owner, because the delegate that gets it only borrows it.</summary>
     public static bool IsLentTo(IArgumentOperation argument) => argument is { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation call } && IsCall(call) && Lends(call.TargetMethod.ContainingType);
 
-    /// <summary>The parameters that are delegates, in their order.</summary>
-    public static IEnumerable<IParameterSymbol> ParametersOf(IMethodSymbol method) => method.Parameters.Where(p => IsDelegate(p.Type));
+    /// <summary>The parameters that are delegates or sequences, in their order.</summary>
+    public static IEnumerable<IParameterSymbol> ParametersOf(IMethodSymbol method) => method.Parameters.Where(p => IsShaped(p.Type));
 
     /// <summary>The variable that a delegate is read from, or null if it is a new one.</summary>
     public static ISymbol? VariableOf(IOperation value) => value switch
@@ -85,9 +88,22 @@ internal sealed class DelegateShape
     /// <summary>The delegates that a lambda uses. Its own code gets what they borrow after what it captures itself.</summary>
     public ImmutableArray<(ISymbol Variable, DelegateShape Shape)> Delegates { get; init; } = [];
 
+    /// <summary>For a sequence that is an array, string, collection or object of the program: its type, with type arguments. See ADR-0053.</summary>
+    public ITypeSymbol? Collection { get; init; }
+
+    /// <summary>For a collection of the library: the name of what it gives for each element.</summary>
+    public string Items { get; init; } = "";
+
+    /// <summary>For the sequence of an iterator: the iterators whose code calls it, from the outside, and <see cref="Method"/> itself.</summary>
+    public ImmutableArray<IMethodSymbol> Callers { get; init; } = [];
+
+    /// <summary>Whether nothing is known about it, in the instance of a method that is only checked.</summary>
+    public bool IsUnknown => Method is null && Collection is null;
+
     /// <summary>What a call gets after the references.</summary>
     public required ImmutableArray<MirType> Parameters { get; init; }
 
+    /// <summary>For a sequence, the type of its elements.</summary>
     public required MirType ReturnType { get; init; }
 
     /// <summary>The types of the references.</summary>
@@ -96,12 +112,17 @@ internal sealed class DelegateShape
     /// <summary>Whether an error in the lambda is one of the code that contains it, whatever that is used with.</summary>
     public bool StandsForItself { get; set; }
 
+    /// <summary>The lambdas in the code of this one, which are its code too.</summary>
+    public HashSet<DelegateShape> Inner { get; } = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The method of MIR for a lambda or unknown code, as soon as something calls it.</summary>
     public MethodId? Id { get; set; }
 
     /// <summary>The source of the lambda and of all lambdas that it uses, at any depth.</summary>
     private ImmutableHashSet<SyntaxNode> Sources => _sources ??= Delegates.Aggregate(
-        Lambda is null ? [] : ImmutableHashSet.Create(Lambda.Syntax), (all, d) => all.Union(d.Shape.Sources));
+        Source is null ? [] : ImmutableHashSet.Create(Source), (all, d) => all.Union(d.Shape.Sources));
+
+    private SyntaxNode? Source => Lambda?.Syntax ?? (Callers.IsEmpty ? null : Callers[^1].DeclaringSyntaxReferences[0].GetSyntax());
 
     private ImmutableHashSet<SyntaxNode>? _sources;
 
@@ -109,7 +130,7 @@ internal sealed class DelegateShape
     /// Whether a lambda uses a delegate that the same lambda made before. Only such ones can need copies without end, because there are
     /// only so many lambdas in the source.
     /// </summary>
-    public bool IsAroundItself => _isAroundItself ??= Delegates.Any(d => d.Shape.IsAroundItself || (Lambda is not null && d.Shape.Sources.Contains(Lambda.Syntax)));
+    public bool IsAroundItself => _isAroundItself ??= Delegates.Any(d => d.Shape.IsAroundItself || (Source is not null && d.Shape.Sources.Contains(Source)));
 
     private bool? _isAroundItself;
 
@@ -125,6 +146,9 @@ internal sealed class DelegateShape
     public bool IsSameAs(DelegateShape other) => InstanceComparer.Instance.Equals(Type, other.Type)
         && InstanceComparer.Instance.Equals(Method, other.Method)
         && Lambda?.Syntax == other.Lambda?.Syntax
+        && InstanceComparer.Instance.Equals(Collection, other.Collection)
+        && Items == other.Items
+        && Callers.SequenceEqual<ISymbol>(other.Callers, SymbolEqualityComparer.Default)
         && Captured.SequenceEqual(other.Captured)
         && Parameters.SequenceEqual(other.Parameters)
         && ReturnType == other.ReturnType

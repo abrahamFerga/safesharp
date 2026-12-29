@@ -1,0 +1,9 @@
+{
+  "id": "iterators_params_and_named_in_iterator",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6 3 5 7 9 5 \r\n",
+  "expectedReason": "Named, optional and params arguments in an iterator"
+}
