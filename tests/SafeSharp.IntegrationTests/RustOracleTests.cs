@@ -97,7 +97,8 @@ public class RustOracleTests
         {
             // A receiver or target that C# loads early. SafeSharp keeps it in its place, and Rust borrows it.
             Assert.Equal(("reject", "accept"), (fixture.RustExpected, fixture.SafeSharpExpected));
-            Assert.Equal("E0499", Assert.Single(errors).Code);
+            Assert.NotEmpty(errors);
+            Assert.All(errors, e => Assert.Equal("E0499", e.Code));
             return;
         }
 

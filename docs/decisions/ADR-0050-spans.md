@@ -41,9 +41,26 @@ The size must be a constant of at most 16,384 elements. The memory comes from th
 
 `AsSpan` of an array and `Slice` of a `Span` have the type `Span`. If the result becomes a `ReadOnlySpan` at once, or only a member or a loop that reads gets it, the loan is shared, as with `&a[1..]` in Rust. So a property such as `ReadOnlySpan<int> Used => _items.AsSpan(0, _count);` only reads its object. A conditional expression lends the array of each way, also for a `Span`. `s = s` ends the old span before it binds the variable again.
 
-Random functions with assignments, slices, splits, loops and inner blocks were compared with rustc 1.92 and its new borrow checker (`-Zpolonius=next`). In ten runs of 200, SafeSharp accepted every function that rustc accepted, and accepted more in two ways that are sound: the length of a lent span can be read, because it is in the span itself, and a call that passes a `Span` to a `ReadOnlySpan` parameter turns the exclusive loan that its result keeps into a shared one (ADR-0025). A `ReadOnlySpan` that a method returns for a `Span` parameter keeps the exclusive loan, as in Rust. In a few functions, rustc also mixes the loans of different paths.
+Random functions with assignments, slices, splits, loops and inner blocks were compared with rustc 1.92 and its new borrow checker (`-Zpolonius=next`). In ten runs of 200, SafeSharp accepted every function that rustc accepted, and accepted more in two ways that are sound: the length of a lent span can be read, because it is in the span itself, and a call that passes a `Span` to a `ReadOnlySpan` parameter turns the exclusive loan that its result keeps into a shared one (ADR-0025). A `ReadOnlySpan` that a method returns for a `Span` parameter keeps the exclusive loan, as in Rust.
+
+In 6 of 14,000 functions, SafeSharp accepted what both borrow checkers of Rust reject. All six have the same form, of which `span_rebound_in_loop` is the smallest: `x = y; while (c) { y = x.Slice(1); } y[0] = 7;`.
+- **Without a round**, `x` holds a loan of `y`. Nothing uses `x` afterwards, so the loan is over when `y` is used.
+- **After a round**, `y` was bound again. That ended the old `y`, and with it every loan of what was behind it. `y` holds a loan of `x`, which nothing uses any more.
+- **Rust** keeps two facts at each point: which loans a reference has, and which reference comes from which. It joins them separately at the start of the loop, and then combines them: `x` has a loan of `y` (from the first way), `y` comes from `x` (from the second), so `y` has a loan of itself. No path makes that.
+- **SafeSharp** has only the first fact, as pairs of a loan and its holder. A binding copies the loans that its source has at that point, and nothing is derived after a join. That is enough because a span never changes behind another reference: there are no references to spans, no fields with spans, and no spans in type arguments. Rust needs the second fact for `&mut &mut [T]`. If one of these is ever supported, this rule has to change.
+- Each statement works on every pair alone, so the result at a point is exactly the union over all paths that lead there. A method without an error therefore has no path with one.
+
+This was also checked without our analysis. A tool wrote every path of a function, with up to two rounds of each loop, as a Rust function without branches in which each assignment has a variable of its own, and rustc judged them. All paths of the 349 functions that SafeSharp accepted and rustc rejected were accepted (for the six, up to three rounds). For 100 functions that SafeSharp rejects, at least one path was rejected each time. `span_loans_of_other_paths` runs the six methods with numbers that lead into every block and to no, one and more rounds.
 
 A loan is kept for every statement that binds a span, with its place, because the statements can lead to different fields of one object.
+
+### 8. With lambdas, tuples and sorting
+- C# lets no lambda capture a span. It can capture the array and make a span in its own code, which borrows the array for as long as the delegate is used, exclusively if that span changes elements ([ADR-0049](ADR-0049-closures.md)).
+- A delegate cannot take or give a span (SS100), although C# allows it: nothing in the type of a delegate says what its result borrows.
+- Tuples, record structs and nullable values are elements like other structs if they have a default. So `(int, string)` is none, and `(int, string?)` is ([ADR-0048](ADR-0048-tuples-and-small-data-types.md)).
+- `foreach (var (a, b) in span)` copies the parts of each element. A type with a `Deconstruct` of its own is rejected there, as for arrays.
+- `(s[i], s[j]) = (s[j], s[i])` checks both targets from left to right before it evaluates the values, because the indexer of a span is a method that gives an address. Both can be the same element.
+- `Sort()` and `Sort(comparison)` take the steps of .NET ([ADR-0052](ADR-0052-own-comparisons.md)), which shows in the order of equal elements. The library has these steps for lists, whose elements can also be objects. So a span is sorted in a list and copied back, which needs memory for the elements once more. No program can see it, because the comparison cannot reach the array while the span has it.
 
 ## Alternatives
 - **A struct with an array and two numbers:** the array would have a second owner, and a constant or a string has no array.
@@ -53,5 +70,5 @@ A loan is kept for every statement that binds a span, with its place, because th
 
 ## Consequences
 - MIR files have version 2. The port of the middle end (ADR-0041) knows the new parts.
-- `CopyTo`, `TryCopyTo`, `Fill`, `Clear`, `ToArray`, `SequenceEqual`, `IndexOf` and `Contains` are C# in SafeSharp.Library. The last three compare as .NET does without a comparer: values, enums and strings by value, structs of these field by field, and a type with `IEquatable<T>` with its own `Equals` ([ADR-0052](ADR-0052-own-comparisons.md)). Other structs and an own comparer are rejected.
+- `CopyTo`, `TryCopyTo`, `Fill`, `Clear`, `ToArray`, `SequenceEqual`, `IndexOf`, `Contains` and `Sort` are C# in SafeSharp.Library. `SequenceEqual`, `IndexOf` and `Contains` compare as .NET does without a comparer: values, enums and strings by value, structs of these field by field, and a type with `IEquatable<T>` with its own `Equals` ([ADR-0052](ADR-0052-own-comparisons.md)). Other structs and an own comparer are rejected.
 - Still rejected: `ref` and `out` spans except for `Split`, `params` spans, ranges such as `s[1..]`, `==` for spans, `MemoryMarshal`, `CollectionsMarshal`, and generic code with a span as type argument.

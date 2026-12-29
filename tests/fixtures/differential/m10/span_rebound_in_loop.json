@@ -1,0 +1,11 @@
+{
+  "id": "span_rebound_in_loop",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "576 776 776\r\n",
+  "rustExpected": "reject",
+  "permissive": true,
+  "expectedReason": "rustc joins which loans a reference has and which reference comes from which, and so finds a loan that no path makes, see ADR-0050"
+}
