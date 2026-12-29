@@ -49,7 +49,7 @@ public class ContractMirTests
                 string[] printed =
                 [
                     .. ProgramContracts.Describe(instance.Method.OriginalDefinition, symbols.Effects.Of(instance.Method))
-                        .Where(l => !l.StartsWith("can replace", StringComparison.Ordinal)),
+                        .Where(l => !l.StartsWith("can replace", StringComparison.Ordinal) && !l.StartsWith("is an iterator", StringComparison.Ordinal)), // No signature says these.
                 ];
                 bool isEntryPoint = SymbolEqualityComparer.Default.Equals(instance.Method, compilation.GetEntryPoint(TestContext.Current.CancellationToken));
                 if (isEntryPoint && instance.Method.Parameters is [var arguments])
