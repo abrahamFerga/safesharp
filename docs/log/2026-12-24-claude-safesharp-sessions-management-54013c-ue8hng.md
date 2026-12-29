@@ -468,6 +468,12 @@ Tests on the merged state on Linux: 2,900 unit tests passed; 2,177 integration t
 **The corrections of L3 and L4** are merged (5abb3d3). `unchecked` inside `checked` is right in all nested forms (about 570 new cases against .NET), and all 21 exceptions have the texts of .NET, also for null and empty messages.
 Tests on the merged state on Linux: 2,902 unit tests passed. Of 2,248 integration tests, 2,239 passed, 8 were skipped, and 1 failed: `Only_the_llvm_of_the_bootstrap_is_found` needs LLVM in the folder of the repository, which the separate work tree did not have. With a link to it, the test passed.
 
+**CI of 1bf6152 (connections) and fa5607f (corrections of L3 and L4)** passed on both hosts. The code for connections on Windows ran on Windows for the first time in it and needed no change.
+
+**L7 without owning closures (ADR-0049)** is merged: delegates and lambdas that borrow what they use, also for the library (`List.Sort` and others). The blocker of its review is corrected: an object initializer in a lambda writes to the new object. The same search found that a lambda in a constructor changed a `readonly` struct in a field; corrected too. The corrections were read once more by the session that merged them.
+Tests on the merged state on Linux: 2,950 unit tests passed; 2,701 integration tests passed and 1 was skipped. Random programs: 1,824 of 2,000 the same as .NET, 176 rejected, and not every rejection was examined. 1,000 different lambdas for one sort need 28 to 70 seconds to compile, because each needs its own copy.
+54 of the 110 probes are accepted.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 
