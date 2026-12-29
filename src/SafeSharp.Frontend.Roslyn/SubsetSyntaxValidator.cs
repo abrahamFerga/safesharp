@@ -608,8 +608,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     }
 
     private bool IsSupportedOverride(SyntaxToken token) =>
-        token.IsKind(SyntaxKind.OverrideKeyword) && token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol
-            && (StandardLibrary.IsTextOf(symbol) || Comparisons.IsHash(symbol));
+        token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol
+            && ((token.IsKind(SyntaxKind.OverrideKeyword) && StandardLibrary.IsTextOf(symbol))
+                || ((token.IsKind(SyntaxKind.OverrideKeyword) || token.IsKind(SyntaxKind.SealedKeyword)) && Comparisons.IsHash(symbol)));
 
     /// <summary>Whether a part of the source does not belong to the program, see <see cref="Comparisons.IsUnusedEquals"/>.</summary>
     private bool IsUnused(SyntaxNode node) => node is MethodDeclarationSyntax { Identifier.ValueText: "Equals" } method && model.GetDeclaredSymbol(method) is { } symbol && Comparisons.IsUnusedEquals(symbol);

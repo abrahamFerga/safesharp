@@ -276,8 +276,8 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         {
             Unsupported(
                 parameter.DeclaringType?.TypeKind == TypeKind.Struct
-                    ? $"type parameter '{parameter.Name}' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program"
-                    : $"type parameter '{parameter.Name}' with a constraint other than 'unmanaged' and interfaces of the program",
+                    ? $"type parameter '{parameter.Name}' of a struct without the constraint 'unmanaged', or with one other than interfaces of the program, 'IComparable<{parameter.Name}>' and 'IEquatable<{parameter.Name}>'"
+                    : $"type parameter '{parameter.Name}' with a constraint other than 'unmanaged', interfaces of the program, 'IComparable<{parameter.Name}>' and 'IEquatable<{parameter.Name}>'",
                 parameter.Locations[0]);
         }
 
@@ -1085,6 +1085,9 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
         return (parameter.RefKind, syntax.RefKindKeyword.Kind()) switch
         {
+            (RefKind.None, SyntaxKind.None) when Comparisons.IsLent(parameter) && SubsetTypes.IsResource(parameter.Type) && argument.Value is not IInstanceReferenceOperation && RejectBorrow(argument.Value) is not null =>
+                NullTest.IsNull(argument.Value) ? $"'null' as the argument for '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}', because an object with 'Dispose' has to be in a variable"
+                : $"a value of type '{parameter.Type.ToDisplayString()}' that is not a variable as the argument for '{parameter.Name}', because nothing would close it; declare a variable for it with 'using var'",
             (RefKind.None, SyntaxKind.None) => null,
             (RefKind.Ref, SyntaxKind.RefKeyword) or (RefKind.In, SyntaxKind.InKeyword) => RejectBorrow(argument.Value),
             (RefKind.Out, SyntaxKind.OutKeyword) => argument.Value is IDeclarationExpressionOperation or IDiscardOperation ? null
@@ -1140,7 +1143,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             : parameter;
 
     internal static string? RejectParameter(IParameterSymbol parameter) =>
-        parameter.RefKind is RefKind.None or RefKind.Out && SubsetTypes.IsResource(parameter.Type)
+        parameter.RefKind is RefKind.None or RefKind.Out && SubsetTypes.IsResource(parameter.Type) && !Comparisons.IsLent(parameter)
             ? $"parameter '{parameter.Name}' without 'in' or 'ref', because {ResourceReason}" :
         parameter is { RefKind: RefKind.Out, Type: var type } && SubsetTypes.IsOwner(type) && !SubsetTypes.IsNullableOwner(type)
             ? $"an 'out' parameter of type '{type.ToDisplayString()}'; an object needs a type with '?' there, because the variable of the caller has none before the call" :

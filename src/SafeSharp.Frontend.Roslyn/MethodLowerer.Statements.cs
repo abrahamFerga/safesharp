@@ -602,15 +602,18 @@ internal sealed partial class MethodLowerer
                 LowerIsNullOrEmpty(invocation, isWhiteSpace: test == PlatformMethod.IsNullOrWhiteSpace, whenTrue, whenFalse);
                 break;
 
-            // The variable has an object if the method returns true. That is checked like every other proof of the library.
-            case IInvocationOperation invocation when GivenElement(invocation) is { } variable:
+            // The variables have an object if the method returns true. That is checked like every other proof of the library.
+            case IInvocationOperation invocation when GivenElements(invocation) is { Count: > 0 } variables:
                 var isGiven = LowerValue(invocation);
                 var given = NewBlock();
                 Terminate(new MirTerminator.CondBranch(isGiven, given.Id, whenFalse));
                 _current = given;
-                if (Variable(_variables[variable]) is var place && TypeOf(place) is { IsNullable: true })
+                foreach (var variable in variables)
                 {
-                    _current.Statements.Add(new MirStatement.Check(place.NonNull(isAsserted: false, isTrusted: true), SpanOf(invocation)));
+                    if (Variable(_variables[variable]) is var place && TypeOf(place) is { IsNullable: true })
+                    {
+                        _current.Statements.Add(new MirStatement.Check(place.NonNull(isAsserted: false, isTrusted: true), SpanOf(invocation)));
+                    }
                 }
 
                 Terminate(new MirTerminator.Goto(whenTrue));
@@ -627,22 +630,30 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>
-    /// The variable that has an element of a collection if a call returns true, and null if not. Null if there is none, or
-    /// if null can be an element.
+    /// The variables that have an element of a collection if a call returns true, and null if not. Without those for elements that
+    /// can be null.
     /// </summary>
-    private ISymbol? GivenElement(IInvocationOperation invocation)
+    private List<ISymbol> GivenElements(IInvocationOperation invocation)
     {
         var method = _arguments.Apply(invocation.TargetMethod);
-        return !StandardLibrary.GivesElementIfTrue(method)
-            || method.ContainingType.TypeArguments[method.Parameters is [{ RefKind: RefKind.Out }, ..] ? 0 : ^1] is var element && (!(SubsetTypes.IsOwner(element) || SubsetTypes.IsString(element)) || SubsetTypes.CanBeNull(element))
-                ? null
-                : invocation.Arguments.Where(a => a.Parameter!.RefKind == RefKind.Out).MinBy(a => a.Parameter!.Ordinal)!.Value switch
-                {
-                    IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } => declared,
-                    ILocalReferenceOperation { Local: var local } when !_effects.IsLentLocal(local) => local,
-                    IParameterReferenceOperation { Parameter: var parameter } => parameter,
-                    _ => null,
-                };
+        if (!StandardLibrary.GivesElementIfTrue(method))
+        {
+            return [];
+        }
+
+        // Only a queue with priorities gives two, in the order of its type arguments. All others give the last one of theirs.
+        var elements = method.ContainingType.TypeArguments;
+        int first = method.Parameters[0].RefKind == RefKind.Out ? 0 : elements.Length - 1;
+        return [.. invocation.Arguments.Where(a => a.Parameter!.RefKind == RefKind.Out).OrderBy(a => a.Parameter!.Ordinal)
+            .Where((_, i) => (SubsetTypes.IsOwner(elements[first + i]) || SubsetTypes.IsString(elements[first + i])) && !SubsetTypes.CanBeNull(elements[first + i]))
+            .Select(ISymbol? (a) => a.Value switch
+            {
+                IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } => declared,
+                ILocalReferenceOperation { Local: var local } when !_effects.IsLentLocal(local) => local,
+                IParameterReferenceOperation { Parameter: var parameter } => parameter,
+                _ => null,
+            })
+            .OfType<ISymbol>()];
     }
 
     /// <summary>Evaluation order is unaffected: a constant has no effects.</summary>

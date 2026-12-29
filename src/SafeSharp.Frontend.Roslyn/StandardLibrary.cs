@@ -197,7 +197,7 @@ internal sealed class StandardLibrary
             return "foreach with a KeyValuePair for keys that are objects, because a struct cannot contain an object; use 'var (key, value)' as the variables";
         }
 
-        if (method is { ContainingType.Name: "HashCode", Name: "Combine" or "Add" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.CanBeKey(a) || SubsetTypes.IsOwner(a)) is { } hashed)
+        if (method is { ContainingType.Name: "HashCode", Name: "Combine" or "Add" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.CanBeKey(SubsetTypes.IsString(a) ? a.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : a) || SubsetTypes.IsOwner(a)) is { } hashed)
         {
             return $"'HashCode.{method.Name}' for a value of type '{hashed.ToDisplayString()}'; it must be an integer, bool, char, enum, string or a struct that can be a key";
         }
@@ -247,7 +247,7 @@ internal sealed class StandardLibrary
     };
 
     /// <summary>
-    /// Whether a method gives an element through its <c>out</c> parameter exactly when it returns true. The variable of the
+    /// Whether a method gives an element through each of its <c>out</c> parameters exactly when it returns true. The variable of the
     /// caller then has an object, if null is not an element. .NET says so with <c>[MaybeNullWhen(false)]</c>.
     /// </summary>
     public static bool GivesElementIfTrue(IMethodSymbol method) => (FindClass(method.ContainingType)?.Name, method.Name, method.Parameters.Length) is

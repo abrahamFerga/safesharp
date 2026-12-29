@@ -1,0 +1,9 @@
+{
+  "id": "dispose_compared",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "open 1\r\nopen 2\r\nFalse -1 1\r\nTrue False True\r\nclose 2\r\nopen 1\r\nTrue 1\r\nclose 1\r\nclose 1\r\n",
+  "expectedReason": "a comparison only borrows its argument, so it can be a resource"
+}

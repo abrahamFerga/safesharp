@@ -109,15 +109,16 @@ internal sealed partial class MethodLowerer
     private MirOperand? LowerLendingCall(IInvocationOperation call, LendingMember lending)
     {
         int mark = _open.Count;
-        IOperation[] lent = [.. call.Arguments.Where(a => LendingMember.KindOf(a) != RefKind.None).OrderBy(a => a.Parameter!.Ordinal).Select(LendingMember.LentBy)];
+        var arguments = Comparisons.WithoutComparer(call.Arguments);
+        IOperation[] lent = [.. arguments.Where(a => LendingMember.KindOf(a) != RefKind.None).OrderBy(a => a.Parameter!.Ordinal).Select(LendingMember.LentBy)];
         bool isWithin = lending.IsCopy && LendingMember.IsSame(lent[0], lent[1]);
         var method = lending.ImplementationFor(_arguments.Apply(lent[^1].Type!), isWithin);
         int skipped = isWithin ? 1 : 0; // The source is the first parameter.
-        var values = new MirOperand[call.Arguments.Length - skipped];
+        var values = new MirOperand[arguments.Length - skipped];
         var places = new List<(int Position, Place Place, IOperation Operation)>();
-        for (int i = 0; i < call.Arguments.Length; i++)
+        for (int i = 0; i < arguments.Length; i++)
         {
-            var argument = call.Arguments[i];
+            var argument = arguments[i];
             int position = argument.Parameter!.Ordinal - skipped;
             if (LendingMember.KindOf(argument) == RefKind.None)
             {
@@ -128,7 +129,7 @@ internal sealed partial class MethodLowerer
             var array = LendingMember.LentBy(argument);
             var place = LowerObject(array);
             Check(place.WithoutNonNull(), array);
-            Guard(place, array, isItself: true, call.Arguments.Skip(i + 1).Select(a => a.Value));
+            Guard(place, array, isItself: true, arguments.Skip(i + 1).Select(a => a.Value));
             if (position >= 0)
             {
                 places.Add((position, place, array));
