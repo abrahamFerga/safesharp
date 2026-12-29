@@ -309,7 +309,7 @@ internal sealed class ProgramSymbols
 
     /// <summary>Whether the method is compiled more than once, and checked once on its own.</summary>
     private static bool HasInstances(IMethodSymbol definition) =>
-        definition.IsGenericMethod || definition.ContainingType.IsGenericType || Delegates.ParametersOf(definition).Any();
+        definition.IsGenericMethod || definition.ContainingType.IsGenericType || Delegates.ParametersOf(definition).Any() || Sequences.IsIterator(definition);
 
     private MethodId GetMethodWithDelegates(IMethodSymbol method, bool lendsExclusively, ImmutableArray<DelegateShape> delegates)
     {
@@ -336,7 +336,7 @@ internal sealed class ProgramSymbols
         var id = new MethodId(_methods.Count);
         known.Add((lendsExclusively, delegates), id);
         AddFirstCall(id);
-        bool isOwnCode = StandsForItself(method) && delegates.All(d => d.Method is null);
+        bool isOwnCode = StandsForItself(method) && delegates.All(d => d.IsUnknown);
         _methods.Add(new MethodInstance(method, lendsExclusively, _native is null ? InstanceUse.Native
             : isOwnCode && !StandardLibrary.Contains(method) ? InstanceUse.Checked
             : InstanceUse.Signature) { Delegates = delegates });
@@ -361,7 +361,7 @@ internal sealed class ProgramSymbols
 
             shape.Id = id = new MethodId(_methods.Count);
             AddFirstCall(id);
-            _methods.Add(new MethodInstance(shape.Method ?? shape.Type.DelegateInvokeMethod!, LendsExclusively: false, shape.Method is null ? InstanceUse.Signature
+            _methods.Add(new MethodInstance(shape.Method ?? shape.Type.DelegateInvokeMethod ?? shape.Type.GetMembers().OfType<IMethodSymbol>().First(), LendsExclusively: false, shape.Method is null ? InstanceUse.Signature
                 : _native is null ? InstanceUse.Native
                 : StandardLibrary.Contains(shape.Method) ? InstanceUse.Signature
                 : InstanceUse.Checked) { Lambda = shape });
@@ -401,6 +401,11 @@ internal sealed class ProgramSymbols
     public ImmutableArray<DelegateShape> UnknownDelegatesOf(IMethodSymbol method) => [.. Delegates.ParametersOf(method).Select(p =>
     {
         var type = (INamedTypeSymbol)p.Type;
+        if (Sequences.IsSequence(type))
+        {
+            return UnknownSequence(type, ToMirType(type.TypeArguments[0]));
+        }
+
         var invoke = type.DelegateInvokeMethod!;
         return Intern(new DelegateShape
         {
@@ -411,6 +416,19 @@ internal sealed class ProgramSymbols
             StandsForItself = true,
         });
     })];
+
+    /// <summary>
+    /// A sequence of which nothing is known. Two loops can go through it at once. Whether that is possible for one whose iterator changes
+    /// something is checked where it is known.
+    /// </summary>
+    public DelegateShape UnknownSequence(INamedTypeSymbol type, MirType element, params ImmutableArray<MirType> parameters) => Intern(new DelegateShape
+    {
+        Type = type,
+        Parameters = parameters,
+        ReturnType = element,
+        Environment = parameters.IsEmpty ? [MirType.Reference(MirType.Int32, isExclusive: false)] : [],
+        StandsForItself = true,
+    });
 
     /// <param name="type">With type arguments, not type parameters.</param>
     /// <param name="isLent">Whether an object that is passed by value only gets borrowed, see <see cref="Delegates.Lends"/>.</param>
@@ -424,7 +442,7 @@ internal sealed class ProgramSymbols
 
     /// <summary>Whether the errors in a method of MIR are those of its own code, see <see cref="StandsForItself(IMethodSymbol)"/>.</summary>
     public bool StandsForItself(MethodInstance instance) =>
-        instance.Lambda is { } lambda ? lambda.StandsForItself : StandsForItself(instance.Method) && instance.Delegates.All(d => d.Method is null);
+        instance.Lambda is { } lambda ? lambda.StandsForItself : StandsForItself(instance.Method) && instance.Delegates.All(d => d.IsUnknown);
 
     /// <summary>
     /// What a call of an interface method calls: the method of the type that implements it, or the declaration itself if the type is

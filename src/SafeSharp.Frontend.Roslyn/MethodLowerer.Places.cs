@@ -343,6 +343,8 @@ internal sealed partial class MethodLowerer
         {
             ({ } name, _) when contract is not null => $"'{name}' is a shared reference, and {contract} can change its object; if it does not, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts, otherwise use 'ref' instead of 'in' or 'ref readonly'",
             ({ } name, _) when root.Type.IsLent && IsLentToLambda(place) => $"'{name}' is a parameter of a '{_lambda!.Type.Name}', which only looks at its objects",
+            ({ } name, _) when Sequences.IsIterator(_method) && _method.Parameters.Any(p => p.Name == name) =>
+                $"an iterator only borrows its objects, so its caller still has '{name}'; change the object before or after the loop, or make the iterator a method of its class",
             ({ } name, _) when root.Kind == MirLocalKind.Parameter && _method.Parameters.Any(p => p.Name == name && IsLentParameter(p)) => $"'{name}' is only lent for the comparison",
             ({ } name, _) => $"'{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
             (_, { } call) when !root.Type.IsLent && change == "moved from" => $"'{call.Syntax}' returns a shared reference; use the value in place, or through a 'ref readonly' variable",

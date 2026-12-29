@@ -404,9 +404,9 @@ internal sealed partial class MethodLowerer
         {
             int position = (argument.Parameter ?? throw Unexpected("an argument without a parameter")).Ordinal;
             var parameter = method.Parameters[first + position];
-            if (Delegates.IsDelegate(parameter.Type))
+            if (Delegates.IsShaped(parameter.Type))
             {
-                (shapes[position], var loans) = LowerDelegate(argument.Value);
+                (shapes[position], var loans) = LowerDelegate(argument.Value, parameter.Type);
                 if (argument.Value is IDelegateCreationOperation { Target: IMethodReferenceOperation })
                 {
                     values[position] = [.. Evaluate(loans, argument.Value)]; // C# takes the object now, whatever the next arguments assign.

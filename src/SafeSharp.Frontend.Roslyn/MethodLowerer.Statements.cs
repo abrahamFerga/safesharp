@@ -54,6 +54,15 @@ internal sealed partial class MethodLowerer
                 LowerThrow(thrown);
                 break;
 
+            case IReturnOperation { Kind: OperationKind.YieldReturn, ReturnedValue: { } element }:
+                InScope(() => LowerYield(element));
+                break;
+
+            case IReturnOperation { Kind: OperationKind.YieldBreak }:
+                LeaveIterator();
+                _current = NewBlock();
+                break;
+
             case IReturnOperation @return:
                 LowerReturn(@return);
                 _current = NewBlock(); // Code after a return; pruned as unreachable.
@@ -157,7 +166,7 @@ internal sealed partial class MethodLowerer
     {
         var symbol = declarator.Symbol;
         var value = declarator.Initializer?.Value;
-        if (Delegates.IsDelegate(symbol.Type))
+        if (Delegates.IsShaped(symbol.Type))
         {
             LowerDelegateVariable(symbol, value!);
             return;
@@ -312,7 +321,7 @@ internal sealed partial class MethodLowerer
     {
         bool isContinue = branch.BranchKind == BranchKind.Continue;
         var target = _jumpTargets.Last(t => !isContinue || t.Continue is not null);
-        EndScopes(target.ScopeCount);
+        EndScopes(isContinue ? target.ContinueScopeCount ?? target.ScopeCount : target.ScopeCount);
         GoTo(isContinue ? target.Continue! : target.Break);
     }
 
@@ -383,6 +392,12 @@ internal sealed partial class MethodLowerer
     {
         var source = LoopSource.Of(loop, _arguments.Apply);
         var (collection, variables, members) = source;
+        if (Sequences.ElementOf(collection.Type) is not null)
+        {
+            LowerSequenceLoop(loop, source);
+            return;
+        }
+
         var type = TypeOf(collection);
         var span = SpanOf(collection);
         Place elements;

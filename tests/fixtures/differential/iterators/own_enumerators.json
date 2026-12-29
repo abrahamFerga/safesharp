@@ -1,0 +1,9 @@
+{
+  "id": "own_enumerators",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 0\r\n2 1\r\n3 0\r\n3 1\r\n4\r\n2\r\nclosed at 1\r\nclosed at 2\r\n20\r\nclosed at 0\r\n-1\r\nclosed at 0\r\n10\r\n4 loops\r\nsum 15\r\n0\r\n0\r\n0\r\nsum 0\r\n0\r\n0\r\n0\r\nsum 0\r\nAnn\r\nBob\r\nclone 1\r\nclone 2\r\n1 text 1\r\n2 text 2\r\ntext 11\r\ntext 22\r\n",
+  "expectedReason": "foreach over types of the program, with every kind of Current"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "sequence_by_hand",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 18,
+  "expectedReason": "only foreach goes through a sequence"
+}

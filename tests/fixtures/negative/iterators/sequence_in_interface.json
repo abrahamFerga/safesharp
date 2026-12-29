@@ -1,0 +1,9 @@
+{
+  "id": "sequence_in_interface",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "expectedReason": "an iterator behind an interface is not known"
+}

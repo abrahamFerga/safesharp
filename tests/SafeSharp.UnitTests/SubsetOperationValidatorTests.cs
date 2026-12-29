@@ -42,7 +42,7 @@ public class SubsetOperationValidatorTests
     [InlineData("int x = 4; return x is { } y ? y : 0;", "this form of pattern")]
     [InlineData("var x = new int[1]; return x is [1] ? 1 : 0;", "a pattern for a value of type 'int[]'")]
     [InlineData("int x = 4, y = 5; ref int z = ref (x > 1 ? ref x : ref y); return z;", "borrowing anything other than a local, parameter, field, element or a reference that a method returns")]
-    [InlineData("foreach (int x in System.Linq.Enumerable.Range(1, 2)) { } return 0;", "type 'System.Collections.Generic.IEnumerable<int>'|foreach over")]
+    [InlineData("foreach (int x in System.Linq.Enumerable.Range(1, 2)) { } return 0;", "as an 'System.Collections.Generic.IEnumerable<int>'; LINQ is not supported")]
     [InlineData("foreach (long x in new int[1]) { } return 0;", "a foreach variable of type 'long' for elements of type 'int'")]
     [InlineData("foreach (ref int x in new int[1].AsSpan()) { } return 0;", "foreach over|type 'System.Span<int>'")]
     [InlineData("return Managed<int>(1) + Expanded(1, 2);", "implicit, converted or expanded arguments")]

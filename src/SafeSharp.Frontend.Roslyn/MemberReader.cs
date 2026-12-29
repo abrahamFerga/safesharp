@@ -18,7 +18,7 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
             foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
             {
                 bool isConstructor = method.MethodKind == MethodKind.Constructor;
-                if (Comparisons.IsUnusedEquals(method))
+                if (Comparisons.IsUnusedEquals(method) || Sequences.IsUnused(method))
                 {
                     continue; // Nothing calls it.
                 }

@@ -1,0 +1,9 @@
+{
+  "id": "iterators_over_objects",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "Ann\r\nCid\r\nAnn30\r\nBob9\r\nlocal 0\r\nstill local 0\r\nnew 0\r\nstill local 1\r\nlocal 2\r\nstill local 2\r\nnew 2\r\nAnn\r\nnull\r\nlast\r\n[a]\r\n[bc]\r\n[]\r\n[d]\r\nfirst\r\nsecond\r\nthird\r\nxx\r\nxy\r\nyx\r\nyy\r\n1\r\n2\r\n30\r\n40\r\n6\r\nowner\r\n3\r\nnone\r\n",
+  "expectedReason": "objects are lent to the iterator and to the loop"
+}

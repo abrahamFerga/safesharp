@@ -74,7 +74,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         }
 
         // What C# generates for a union is only used by the operations on it.
-        foreach (var member in type.GetMembers().Where(m => !((type.IsUnion || type.IsRecord) && m.IsImplicitlyDeclared)))
+        foreach (var member in type.GetMembers().Where(m => !((type.IsUnion || type.IsRecord) && m.IsImplicitlyDeclared) && !Sequences.IsUnused(m)))
         {
             var inStruct = type.TypeKind != TypeKind.Struct ? null : member switch
             {
@@ -194,7 +194,14 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             return false;
         }
 
-        if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid)
+        if (Sequences.IsInterface(method.ReturnType))
+        {
+            if (Sequences.RejectResult(method) is { } result)
+            {
+                Unsupported(result, location);
+            }
+        }
+        else if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid)
         {
             Unsupported($"return type '{method.ReturnType.ToDisplayString()}'{(Delegates.IsDelegate(method.ReturnType) ? Delegates.Places : "")}", location);
         }
@@ -202,7 +209,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         CheckLimit($"method '{method.Name}'", method.Parameters.Length, MaxParameters, "parameters", location);
         foreach (var parameter in method.Parameters)
         {
-            if ((Delegates.IsDelegate(parameter.Type) ? RejectDelegate(parameter) : RejectParameter(parameter)) is { } reason)
+            if ((Delegates.IsShaped(parameter.Type) ? RejectDelegate(parameter) : RejectParameter(parameter)) is { } reason)
             {
                 Unsupported(reason, parameter.Locations[0]);
             }
@@ -346,6 +353,11 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             return $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' without a get accessor; use a method";
         }
 
+        if (Sequences.IsInterface(property.Type) && property is { SetMethod: null, GetMethod: { } getter, IsIndexer: false, IsStatic: false })
+        {
+            return Sequences.RejectResult(getter);
+        }
+
         bool isSupported = property is
         {
             IsStatic: false,
@@ -408,6 +420,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     {
         ITupleOperation tuple => tuple.Elements.Where(e => e.Type is not null || !NullTest.IsNull(e)),
         IForEachLoopOperation loop => [LoopSource.Of(loop).Collection, loop.Body],
+        IConversionOperation conversion when Sequences.CollectionOf(conversion) is var (given, _) => [given],
         IThrowOperation @throw => ThrownException.Of(@throw)?.Arguments.Select(a => a.Value).Where(v => !NullTest.IsNull(v)) ?? [],
         IInvocationOperation invocation when PlatformMethods.IsOnStream(invocation) => invocation.Arguments,
         _ when TextOperands.Find(operation) is { } operands => operands.Where(o => !NullTest.IsNull(o)),
@@ -450,6 +463,16 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             return RejectDelegate(operation);
         }
 
+        if (Sequences.IsSequence(operation.Type))
+        {
+            return Sequences.Reject(operation) ?? operation switch
+            {
+                IInvocationOperation call => RejectInvocation(call),
+                IPropertyReferenceOperation read => RejectPropertyReference(read),
+                _ => null,
+            };
+        }
+
         // For the declaration of a variable, C# sometimes does not say whether objects inside its type can be null.
         var variable = (operation is IDeclarationExpressionOperation { Expression: var expression } ? expression : operation) as ILocalReferenceOperation;
         if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
@@ -485,7 +508,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             case IUsingDeclarationOperation { IsAsynchronous: false } or IUsingOperation { IsAsynchronous: false, Resources: IVariableDeclarationGroupOperation }:
             case IVariableDeclarationOperation { IgnoredDimensions.IsEmpty: true, Initializer: null }:
             case IVariableInitializerOperation:
-            case IReturnOperation { Kind: OperationKind.Return }:
+            case IReturnOperation { Kind: OperationKind.Return or OperationKind.YieldReturn or OperationKind.YieldBreak }:
             case IBranchOperation { BranchKind: BranchKind.Break or BranchKind.Continue }:
             case ISwitchOperation or ISwitchCaseOperation or IDefaultCaseClauseOperation:
             case IForLoopOperation:
@@ -513,6 +536,11 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             case IVariableDeclaratorOperation { Symbol: { } held } holder when Delegates.IsDelegate(held.Type):
                 return !Delegates.IsSupported(held.Type) || held is not { RefKind: RefKind.None, IsUsing: false } ? $"local '{held.Name}' of type '{held.Type.ToDisplayString()}'"
                     : holder.Initializer is null ? $"the delegate '{held.Name}' without a value in its declaration{Delegates.Places}"
+                    : null;
+
+            case IVariableDeclaratorOperation { Symbol: { } held } holder when Sequences.IsSequence(held.Type):
+                return !Sequences.IsSupported(held.Type) || held is not { RefKind: RefKind.None, IsUsing: false } ? $"local '{held.Name}' of type '{held.Type.ToDisplayString()}' in this form"
+                    : holder.Initializer is null ? $"the sequence '{held.Name}' without a value in its declaration{Sequences.Places}"
                     : null;
 
             case IVariableDeclaratorOperation { IgnoredArguments.IsEmpty: true } declarator:
@@ -687,7 +715,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 return argument is { ArgumentKind: ArgumentKind.Explicit or ArgumentKind.DefaultValue, Parameter: { } parameterSymbol }
                     && argument.InConversion.IsIdentity
                     && argument.OutConversion.IsIdentity
-                        ? (Delegates.IsDelegate(parameterSymbol.Type) ? RejectDelegate(parameterSymbol) : RejectParameter(ImplementationOf(parameterSymbol))) ?? RejectPassing(parameterSymbol, argument)
+                        ? (Delegates.IsShaped(parameterSymbol.Type) ? RejectDelegate(parameterSymbol) : RejectParameter(ImplementationOf(parameterSymbol))) ?? RejectPassing(parameterSymbol, argument)
                         : "implicit, converted or expanded arguments";
 
             case IInterpolatedStringOperation when SubsetTypes.IsString(operation.Type):
@@ -706,10 +734,10 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
     /// <summary>A parameter whose type is a delegate.</summary>
     private static string? RejectDelegate(IParameterSymbol parameter) =>
-        !Delegates.IsSupported(parameter.Type) || parameter is not { RefKind: RefKind.None, IsParams: false, HasExplicitDefaultValue: false }
+        !(Delegates.IsSupported(parameter.Type) || Sequences.IsSupported(parameter.Type)) || parameter is not { RefKind: RefKind.None, IsParams: false, HasExplicitDefaultValue: false }
             ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}' in this form"
         : parameter.ContainingSymbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.Constructor, ContainingType.TypeKind: not TypeKind.Interface }
-            ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}'; only a method or constructor with code can have a delegate as a parameter"
+            ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}'; only a method or constructor with code can have a {(Delegates.IsDelegate(parameter.Type) ? "delegate" : "sequence")} as a parameter"
         : null;
 
     /// <summary>An expression whose value is a delegate.</summary>
@@ -729,7 +757,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     {
         { IsAsync: true } => "an 'async' lambda",
         { RefKind: not RefKind.None } => "a lambda that returns a reference",
-        { Parameters: var parameters } => parameters.Select(p => p.HasExplicitDefaultValue || Delegates.IsDelegate(p.Type) ? $"parameter '{p.Name}' of a lambda in this form" : RejectParameter(p)).FirstOrDefault(r => r is not null),
+        { Parameters: var parameters } => parameters.Select(p => p.HasExplicitDefaultValue || Delegates.IsShaped(p.Type) ? $"parameter '{p.Name}' of a lambda in this form" : RejectParameter(p)).FirstOrDefault(r => r is not null),
     };
 
     private string? RejectMethodName(IMethodReferenceOperation reference)
@@ -746,7 +774,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 || reference.Instance?.Type is ITypeParameterSymbol || !(SubsetTypes.IsDeclaredHere(method) || StandardLibrary.FindMethod(method) is not null)
                 ? $"{name}; write a lambda that calls it"
             : method is { IsStatic: false, ContainingType.IsValueType: true } ? $"{name}, because C# would copy the struct; write a lambda that calls it"
-            : Delegates.ParametersOf(method).Any() ? $"{name}, because it has a delegate as a parameter"
+            : Delegates.ParametersOf(method).Any() ? $"{name}, because it has a delegate or a sequence as a parameter"
             : method.TypeArguments.FirstOrDefault(a => !SubsetTypes.IsTypeArgument(a)) is { } argument ? $"type argument '{argument.ToDisplayString()}'"
             : SubsetTypes.FindNullableArgument(method.TypeParameters, method.TypeArguments) is { } nullable ? $"type argument '{nullable.ToDisplayString()}'"
             : StandardLibrary.RejectElements(method);
@@ -900,10 +928,59 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     private static bool CanRepeatArguments(IPropertyReferenceOperation reference) =>
         reference.Property.Parameters.All(p => p.RefKind == RefKind.None && SubsetTypes.IsCopy(p.Type));
 
+    /// <summary>A loop over a sequence, or over an object of the program, see ADR-0053.</summary>
+    private static string? RejectSequenceLoop(IForEachLoopOperation loop, LoopSource source, ITypeSymbol element)
+    {
+        var own = Sequences.FindOwn(source.Collection.Type);
+        if (loop.IsAsynchronous || (own is not null && !Sequences.IsAsInCSharp(loop, own)))
+        {
+            return "this form of foreach; C# would call other methods than the public 'GetEnumerator()' of the type, and 'MoveNext()', 'Current' and 'Dispose()' of its enumerator";
+        }
+
+        if (own is { IsIterator: false } && (SubsetTypes.IsNullableOwner(own.Enumerator) || !SubsetTypes.IsValue(own.Enumerator)))
+        {
+            return $"an enumerator of type '{own.Enumerator.ToDisplayString()}'";
+        }
+
+        if (!SubsetTypes.IsValue(element) || SubsetTypes.IsMovedStruct(element) || SubsetTypes.IsResource(element))
+        {
+            return $"foreach over elements of type '{element.ToDisplayString()}'{SubsetTypes.ReasonOf(element)}";
+        }
+
+        if (source.Variables is not [var variable])
+        {
+            return "this form of foreach; it needs one variable, or one for each part of a tuple or record struct";
+        }
+
+        if (source.Parts is { } parts)
+        {
+            return parts.Calls().Select(c => c.Method).FirstOrDefault() is { } method ? $"a loop that calls '{method.Name}' for each element; use one variable, and deconstruct it in the loop"
+                : RejectValue(parts) ?? parts.Leaves().Select(p => p.Target).OfType<ILocalReferenceOperation>().Select(l => RejectLocal(l.Local)).FirstOrDefault(r => r is not null);
+        }
+
+        if (variable is null)
+        {
+            return "this form of foreach";
+        }
+
+        if (variable.RefKind != RefKind.None && own?.CurrentOrNull is not { RefKind: not RefKind.None })
+        {
+            return $"foreach with a reference as the variable '{variable.Name}', because 'Current' does not return one";
+        }
+
+        return InstanceComparer.AreSame(StandardLibrary.FindStruct(variable.Type) ?? variable.Type, StandardLibrary.FindStruct(element) ?? element) ? null
+            : $"a foreach variable of type '{variable.Type.ToDisplayString()}' for elements of type '{element.ToDisplayString()}'; C# would convert each element";
+    }
+
     private string? RejectForEach(IForEachLoopOperation loop)
     {
         var source = LoopSource.Of(loop);
         var (collection, variables, members) = source;
+        if (Sequences.ElementOf(collection.Type) is { } given)
+        {
+            return RejectSequenceLoop(loop, source, given);
+        }
+
         ITypeSymbol[] elements = collection.Type switch
         {
             IArrayTypeSymbol array when SubsetTypes.IsArray(array) => [array.ElementType],

@@ -98,6 +98,11 @@ internal static class Comparisons
     /// <summary>Whether <see cref="KindOf"/> says something else than the declaration.</summary>
     public static bool IsLent(IParameterSymbol parameter)
     {
+        if (parameter is { RefKind: RefKind.None, ContainingSymbol: IMethodSymbol iterator } && SubsetTypes.IsMoved(parameter.Type) && Sequences.IsIterator(iterator))
+        {
+            return true; // Its caller keeps the object, see ADR-0053.
+        }
+
         if (parameter is not { RefKind: RefKind.None, Ordinal: 0 })
         {
             return false;

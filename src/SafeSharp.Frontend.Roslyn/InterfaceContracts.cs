@@ -14,7 +14,7 @@ internal static class InterfaceContracts
         var known = effects.ByDefinition();
         foreach (var type in types.Where(t => t.TypeKind is TypeKind.Class or TypeKind.Struct && !t.IsUnion))
         {
-            foreach (var declaration in type.AllInterfaces.SelectMany(i => i.GetMembers().OfType<IMethodSymbol>()))
+            foreach (var declaration in type.AllInterfaces.Where(i => !Sequences.IsInterface(i)).SelectMany(i => i.GetMembers().OfType<IMethodSymbol>()))
             {
                 var method = type.FindImplementationForInterfaceMember(declaration) as IMethodSymbol
                     ?? throw new InvalidOperationException($"'{type}' does not implement '{declaration}'.");

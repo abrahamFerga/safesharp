@@ -74,6 +74,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.EqualsValueClause,
         SyntaxKind.ExpressionStatement,
         SyntaxKind.ReturnStatement,
+        SyntaxKind.YieldReturnStatement,
+        SyntaxKind.YieldBreakStatement,
         SyntaxKind.IfStatement,
         SyntaxKind.ElseClause,
         SyntaxKind.WhileStatement,
@@ -269,6 +271,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.SwitchKeyword,
         SyntaxKind.CaseKeyword,
         SyntaxKind.ReturnKeyword,
+        SyntaxKind.YieldKeyword,
         SyntaxKind.OpenBraceToken,
         SyntaxKind.CloseBraceToken,
         SyntaxKind.OpenParenToken,
@@ -537,7 +540,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                 type is InterfaceDeclarationSyntax ? "an interface that extends others"
                     : type is UnionDeclarationSyntax ? "a union that implements an interface"
                     : type is StructDeclarationSyntax && bases.Types.Any(b => model.GetTypeInfo(b.Type).Type?.SpecialType == SpecialType.System_IDisposable) ? "'IDisposable' for a struct, because each copy of it could be disposed; use a class"
-                    : "base classes and interfaces other than those of the program, 'IDisposable', and 'IComparable<T>' and 'IEquatable<T>' for the type itself",
+                    : "base classes and interfaces other than those of the program, 'IDisposable', 'IEnumerable<T>' and 'IEnumerator<T>', and 'IComparable<T>' and 'IEquatable<T>' for the type itself",
                 bases.GetLocation());
             return false;
         }
@@ -613,7 +616,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                 || ((token.IsKind(SyntaxKind.OverrideKeyword) || token.IsKind(SyntaxKind.SealedKeyword)) && Comparisons.IsHash(symbol)));
 
     /// <summary>Whether a part of the source does not belong to the program, see <see cref="Comparisons.IsUnusedEquals"/>.</summary>
-    private bool IsUnused(SyntaxNode node) => node is MethodDeclarationSyntax { Identifier.ValueText: "Equals" } method && model.GetDeclaredSymbol(method) is { } symbol && Comparisons.IsUnusedEquals(symbol);
+    private bool IsUnused(SyntaxNode node) => (node is MethodDeclarationSyntax { ExplicitInterfaceSpecifier: not null } or PropertyDeclarationSyntax { ExplicitInterfaceSpecifier: not null } && Sequences.IsUnused(model.GetDeclaredSymbol(node)!)) || node is MethodDeclarationSyntax { Identifier.ValueText: "Equals" } method && model.GetDeclaredSymbol(method) is { } symbol && Comparisons.IsUnusedEquals(symbol);
 
     private bool VisitConstructor(ConstructorDeclarationSyntax constructor)
     {
@@ -629,6 +632,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     /// <summary>A property or indexer can return a reference, see ADR-0025. C# then allows only a get accessor.</summary>
     private bool VisitProperty(BasePropertyDeclarationSyntax property)
     {
+        if (IsUnused(property))
+        {
+            return false;
+        }
+
         if (!CheckModifiers("property", property.Modifiers, PropertyModifiers))
         {
             return false;
@@ -886,7 +894,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitForEach(CommonForEachStatementSyntax loop)
     {
-        if (loop is not ForEachStatementSyntax { Type: RefTypeSyntax } && loop.AwaitKeyword.IsKind(SyntaxKind.None))
+        if ((loop is not ForEachStatementSyntax { Type: RefTypeSyntax } || Sequences.FindOwn(model.GetTypeInfo(loop.Expression).Type) is not null) && loop.AwaitKeyword.IsKind(SyntaxKind.None))
         {
             return true;
         }

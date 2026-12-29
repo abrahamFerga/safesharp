@@ -1,0 +1,9 @@
+{
+  "id": "iterator_changes_this_in_loop",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 25,
+  "expectedReason": "an iterator that changes its object borrows it exclusively"
+}

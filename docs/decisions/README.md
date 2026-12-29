@@ -51,6 +51,7 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0049](ADR-0049-closures.md) | Delegates and lambdas that do not escape: captured variables are borrowed, one copy for each lambda |
 | [ADR-0051](ADR-0051-objects-behind-interfaces.md) | Objects behind an interface: a number in the object, direct calls |
 | [ADR-0052](ADR-0052-own-comparisons.md) | Order, equality and hash of own types; sorted collections and a priority queue |
+| [ADR-0053](ADR-0053-iterators.md) | Iterators with `yield`, and `foreach` over types of the program: the iterator becomes a part of the loop |
 | [ADR-0057](ADR-0057-connections.md) | Connections to other programs, and listening on any address |
 | [ADR-0058](ADR-0058-own-disposables.md) | `IDisposable` of the program |
 

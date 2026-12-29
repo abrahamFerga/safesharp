@@ -1,0 +1,9 @@
+{
+  "id": "iterator_mutual_recursion",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "expectedReason": "the loop would contain itself, through another iterator"
+}

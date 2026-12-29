@@ -1,0 +1,9 @@
+{
+  "id": "enumerator_from_changing_struct",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 13,
+  "expectedReason": "C# could call it on a copy of the struct"
+}

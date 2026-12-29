@@ -33,11 +33,12 @@ internal sealed class DiagnosticSink(params string[] files)
     public void UnverifiedCall(ISymbol member, Location location) => Error(
         DiagnosticCodes.UnverifiedCall,
         $"'{member.ToDisplayString()}' is not one of the members of the .NET library that SafeSharp supports"
-            + (IsOfLinq(member) ? "; LINQ is not supported, so write a loop" : "")
+            + (IsOfLinq(member) ? "; LINQ is not supported, so write a loop, or an iterator with 'yield return'" : "")
             + (member.ContainingNamespace?.ToDisplayString().StartsWith("System.Net", StringComparison.Ordinal) == true
                 ? "; use SafeSharp.Connection and SafeSharp.Listener, with an IPv4 address: there are no names of computers and no encryption" : "")
             + (NeedsCulture(member) ? "; use the one without a culture or format provider, which always means the invariant culture in a native program" : "")
             + (member is IMethodSymbol { Name: "Sort", Parameters: [.., { Type.Name: "IComparer" }] } ? "; use the one without a comparer, which compares strings by their UTF-16 units" : "")
+            + (member.ContainingNamespace?.ToDisplayString().StartsWith("System.Collections", StringComparison.Ordinal) == true && member.ContainingType.TypeKind == TypeKind.Interface ? "; only 'foreach' goes through a sequence" : "")
             + (IsOfString(member) ? HintForSeveral(member) : "")
             + (member.Name == nameof(IDisposable.Dispose) && SubsetTypes.IsResource(member.ContainingType) ? "; only 'using' closes a resource, so that nothing can use it afterwards" : ""),
         location);

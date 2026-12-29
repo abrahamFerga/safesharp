@@ -52,7 +52,7 @@ internal sealed record LoopSource(IOperation Collection, ImmutableArray<ILocalSy
         var members = StandardLibrary.FindClass(type is null ? collection.Type : type(collection.Type!)) is { } implementation
             ? StandardLibrary.FindLoopMembers(implementation, items)
             : null;
-        var element = collection.Type is IArrayTypeSymbol { ElementType: var inArray } ? inArray : members?.ItemsAt[0].ReturnType;
+        var element = collection.Type is IArrayTypeSymbol { ElementType: var inArray } ? inArray : members?.ItemsAt[0].ReturnType ?? Sequences.ElementOf(collection.Type);
         return new LoopSource(collection, variables, members) { Parts = variables is [null] ? Deconstruction.Of(loop, element) : null };
     }
 

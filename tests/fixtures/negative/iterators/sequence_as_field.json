@@ -1,0 +1,9 @@
+{
+  "id": "sequence_as_field",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "expectedReason": "a sequence in a field could outlive what it borrows"
+}

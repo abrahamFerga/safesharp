@@ -1,0 +1,10 @@
+{
+  "id": "loop_body_fails",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "8\r\n",
+  "expectedReason": "a failure in the body of a loop over an iterator"
+}

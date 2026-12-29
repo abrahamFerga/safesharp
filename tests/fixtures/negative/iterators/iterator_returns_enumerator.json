@@ -1,0 +1,9 @@
+{
+  "id": "iterator_returns_enumerator",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 7,
+  "expectedReason": "only GetEnumerator can return an enumerator"
+}

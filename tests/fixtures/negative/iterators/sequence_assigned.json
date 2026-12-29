@@ -1,0 +1,9 @@
+{
+  "id": "sequence_assigned",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 19,
+  "expectedReason": "the compiler must know what a sequence stands for"
+}

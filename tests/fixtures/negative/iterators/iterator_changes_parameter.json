@@ -1,0 +1,9 @@
+{
+  "id": "iterator_changes_parameter",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 9,
+  "expectedReason": "an object is only lent to an iterator"
+}
