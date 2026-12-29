@@ -44,14 +44,15 @@ internal static class LoweredPrograms
     /// </summary>
     internal static MirProgram? Lower(string[] paths)
     {
-        SourceFile[] files = [.. paths.Select(p => new SourceFile(p, File.ReadAllBytes(p)))];
+        // Relative names, because they are in the file of a program, and random changes to it must not depend on the folder of the repository.
+        SourceFile[] files = [.. paths.Select(p => new SourceFile(NameOf(p), File.ReadAllBytes(p)))];
         var compiled = RoslynFrontend.Compile(files);
         if (compiled.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && !LaterErrors.Contains(d.Code)))
         {
             return null;
         }
 
-        var sink = new DiagnosticSink(paths);
+        var sink = new DiagnosticSink([.. files.Select(f => f.DisplayPath)]);
         var trees = files.Select(f => CSharpProgram.Parse(SourceText.From(f.Content, f.Content.Length), f.DisplayPath)).ToArray();
         var compilation = CSharpProgram.Create(trees);
         if (SubsetValidation.Run(compilation, trees, sink) is not { } valid)

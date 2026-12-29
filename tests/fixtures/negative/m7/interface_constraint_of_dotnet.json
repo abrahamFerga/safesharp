@@ -3,7 +3,8 @@
   "stage": "M7",
   "csharpExpected": "accept",
   "safeSharpExpected": "reject",
-  "diagnostic": "SS206",
-  "diagnosticLine": 16,
-  "expectedReason": "CompareTo takes its argument by value, which moves an object"
+  "diagnostic": "SS100",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program",
+  "expectedReason": "a type is only compared with itself"
 }

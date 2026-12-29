@@ -1526,14 +1526,15 @@ internal sealed class Emitter
         }
     }
 
-    // The verifier ensures that the first field of what is closed is the handle. The runtime does nothing for null.
+    // The verifier ensures that the first field of what is closed is the handle, unless the program has already disposed the object. The
+    // runtime does nothing for null.
     private void EmitDropOf(int local, bool isClosed)
     {
         string owner = Load(Mir.Whole(local));
-        if (isClosed)
+        int type = TypeOf(local);
+        int closed = isClosed ? ClassOf(Code.IsNullable(type) ? Code.ElementOf(type) : type) : 0;
+        if (isClosed && !Code.Classes[closed].IsDisposable)
         {
-            int type = TypeOf(local);
-            int closed = ClassOf(Code.IsNullable(type) ? Code.ElementOf(type) : type);
             CallRuntime(Code.Classes[closed].IsThread ? "join_thread" : "close_file", $"ptr {owner}");
         }
 
@@ -1831,7 +1832,9 @@ internal sealed class Emitter
             SystemFunction.TickCount => "tick_count",
             SystemFunction.Timestamp => "timestamp",
             SystemFunction.TimestampFrequency => "timestamp_frequency",
-            _ => "processor_count",
+            SystemFunction.ProcessorCount => "processor_count",
+            SystemFunction.Connect => "connect",
+            _ => "finish_writing",
         };
         return ComputeRuntime("i64", name, arguments.ToString());
     }

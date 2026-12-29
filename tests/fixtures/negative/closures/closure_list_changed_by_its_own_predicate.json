@@ -1,0 +1,10 @@
+{
+  "id": "closure_list_changed_by_its_own_predicate",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 9,
+  "rustExpected": "reject",
+  "expectedReason": "the list would change while it goes through its elements"
+}

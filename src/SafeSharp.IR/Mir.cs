@@ -197,6 +197,10 @@ public sealed record MirField(string Name, MirType Type);
 /// reaches through a shared reference. The backend adds what the lock itself needs.
 /// </param>
 /// <param name="CanBeShared">For a resource: whether several threads can use it at once.</param>
+/// <param name="IsDisposable">
+/// For a resource: whether it has a method of the program for closing instead of a handle, see ADR-0058. Whoever closes it calls that
+/// method before, so closing only frees the object.
+/// </param>
 /// <param name="IsShared">
 /// Whether an object can have several owners, see ADR-0054. Its only field is the content. Every value of the class has the kind
 /// <see cref="MirTypeKind.Shared"/>, and never <see cref="MirTypeKind.Owner"/>. The backend adds the number of the shares.
@@ -206,7 +210,7 @@ public sealed record MirField(string Name, MirType Type);
 /// Null for a class or struct. Otherwise this is an interface, and these are the classes of which its objects can be, see ADR-0051.
 /// Every object of one of them has the number of its class.
 /// </param>
-public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, bool IsShared = false, bool IsThread = false, ImmutableArray<ClassId>? Implementers = null)
+public sealed record MirClass(ClassId Id, string Name, ImmutableArray<MirField> Fields, bool IsStruct = false, string? TypeParameter = null, bool IsResource = false, bool IsLock = false, bool CanBeShared = false, bool IsDisposable = false, bool IsShared = false, bool IsThread = false, ImmutableArray<ClassId>? Implementers = null)
 {
     /// <summary>The type of a value of the class or struct.</summary>
     public MirType Type => IsStruct ? MirType.Struct(Id) : IsShared ? MirType.Shared(Id) : MirType.Owner(Id);
@@ -508,7 +512,10 @@ public abstract record MirPiece
 /// <summary>What <see cref="MirRvalue.SystemCall"/> can ask for.</summary>
 public enum MirSystemFunction
 {
-    /// <summary>Port, or 0 for any, and time limit in milliseconds. Gives the handle of a listener on this computer.</summary>
+    /// <summary>
+    /// IPv4 address with its first number in the lowest byte, port, or 0 for any, and time limit in milliseconds. Gives the handle of a
+    /// listener.
+    /// </summary>
     Listen,
 
     /// <summary>Handle of a listener. Gives its port.</summary>
@@ -555,6 +562,12 @@ public enum MirSystemFunction
 
     /// <summary>The number of processors that the program can use, at least 1.</summary>
     ProcessorCount,
+
+    /// <summary>Address and port of another program, and time limit, as for <see cref="Listen"/>. Gives the handle of the connection.</summary>
+    Connect,
+
+    /// <summary>Handle of a connection. Tells the other side that nothing more comes.</summary>
+    FinishWriting,
 }
 
 public abstract record MirRvalue

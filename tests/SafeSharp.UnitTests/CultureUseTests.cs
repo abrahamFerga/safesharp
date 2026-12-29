@@ -18,6 +18,11 @@ public class CultureUseTests
     [InlineData("var c = StringComparison.CurrentCultureIgnoreCase; b = s.Equals(s, c);", "'StringComparison.CurrentCultureIgnoreCase'")]
     [InlineData("string[] a = { s }; Array.Sort(a);", "'System.Array.Sort<string>(string[])'")]
     [InlineData("var l = new List<string> { s }; l.Sort();", "'System.Collections.Generic.List<string>.Sort()'")]
+    [InlineData("var l = new List<string> { s }; n = l.BinarySearch(s);", "'System.Collections.Generic.List<string>.BinarySearch(string)'")]
+    [InlineData("var m = new SortedDictionary<string, int>(); n = m.Count;", "'System.Collections.Generic.SortedDictionary<string, int>'")]
+    [InlineData("var m = new SortedSet<string>(); n = m.Count;", "'System.Collections.Generic.SortedSet<string>'")]
+    [InlineData("var q = new PriorityQueue<int, string>(); n = q.Count;", "'System.Collections.Generic.PriorityQueue<int, string>'")]
+    [InlineData("b = IsLess(s, s);", "'Program.IsLess<string>(string, string)'")]
     [InlineData("s = d.ToString();", "'double.ToString()'")]
     [InlineData("s = d.ToString(\"F2\");", "'double.ToString(string?)'")]
     [InlineData("d = double.Parse(s);", "'double.Parse(string)'")]
@@ -32,6 +37,8 @@ public class CultureUseTests
     [InlineData("b = s.StartsWith('a') || s.EndsWith('a') || s.Contains(s) || s.StartsWith(s, StringComparison.Ordinal);", null)]
     [InlineData("n = s.IndexOf('a') + s.IndexOf(s, StringComparison.OrdinalIgnoreCase) + string.CompareOrdinal(s, s) + n.CompareTo(1) + d.CompareTo(1);", null)]
     [InlineData("s = s.ToUpperInvariant() + char.ToLowerInvariant('a') + s.Replace(s, s) + s.Trim() + s.Split(',')[0] + n + $\"{n:X4}{s,3}\";", null)]
+    [InlineData("var q = new PriorityQueue<string, int>(); var m = new SortedDictionary<int, string>(); b = IsLess(n, n) && q.Count == m.Count;", null)]
+    [InlineData("var m = new SortedSet<string>(StringComparer.Ordinal); var l = new List<string> { s }; l.Sort(StringComparer.Ordinal); n = m.Count;", null)]
     [InlineData("int[] a = { n }; Array.Sort(a); var l = new List<int> { n }; l.Sort(); Console.WriteLine(n); n = int.Parse(s);", null)]
     public void Finds_the_first_use_of_the_culture(string code, string? expected)
     {
@@ -39,7 +46,7 @@ public class CultureUseTests
 
         Assert.NotNull(result.Program);
         Assert.Equal(expected, result.CultureUse?.What);
-        Assert.Equal(expected is null ? null : 9, result.CultureUse?.Span.StartLine);
+        Assert.Equal(expected is null ? null : 11, result.CultureUse?.Span.StartLine);
     }
 
     [Theory]
@@ -75,6 +82,8 @@ public class CultureUseTests
         using System.Text;
         static class Program
         {
+            static bool IsLess<T>(T x, T y) where T : IComparable<T> => x.CompareTo(y) < 0;
+
             static void Main()
             {
         {{body}}

@@ -131,6 +131,11 @@ internal sealed class Verifier
         {
             Error($"{Code.Strings[Code.Methods[entry].Name]}: entry point must return i32 or void and take no parameters");
         }
+        else if (Code.Methods[entry].IsOfLibrary)
+        {
+            // The system starts it, and gives it no place.
+            Error($"{Code.Strings[Code.Methods[entry].Name]}: entry point must not be a method of the library");
+        }
 
         if (Errors.Count > 0)
         {
@@ -197,7 +202,11 @@ internal sealed class Verifier
                 Error($"{name}: type parameter in a program that is not generic");
             }
 
-            if (type.IsResource && (type.IsStruct || type.FieldCount == 0 || Code.KindOf(Code.Fields[type.FirstField].Type) != TypeKind.Int64))
+            if (type.IsDisposable && (type.IsStruct || !type.IsResource || type.CanBeShared || type.IsThread))
+            {
+                Error($"{name}: disposable without being an ordinary resource");
+            }
+            else if (type.IsResource && !type.IsDisposable && (type.IsStruct || type.FieldCount == 0 || Code.KindOf(Code.Fields[type.FirstField].Type) != TypeKind.Int64))
             {
                 Error($"{name}: a resource without a handle as its first field");
             }
@@ -237,7 +246,7 @@ internal sealed class Verifier
                 {
                     Error($"{name}: field {Code.Strings[field.Name]} is a resource");
                 }
-                else if (type.IsResource && Code.IsMovedStruct(field.Type))
+                else if (type.IsResource && !type.IsDisposable && Code.IsMovedStruct(field.Type))
                 {
                     Error($"{name}: field {Code.Strings[field.Name]} is a struct that moves");
                 }
@@ -476,6 +485,12 @@ internal sealed class Verifier
     {
         if (_method.Trusted == TrustedKind.None)
         {
+            return;
+        }
+
+        if (!_method.IsOfLibrary)
+        {
+            Error($"{MethodName()}: only a method of the library can have no code");
             return;
         }
 
@@ -1340,8 +1355,9 @@ internal sealed class Verifier
         var function = (SystemFunction)call.Code;
         int count = function switch
         {
-            SystemFunction.Listen or SystemFunction.Accept or SystemFunction.ArgumentUnit or SystemFunction.VariableUnit or SystemFunction.AreUnitsEqual => 2,
-            SystemFunction.LocalPort or SystemFunction.Exit => 1,
+            SystemFunction.Listen or SystemFunction.Connect => 3,
+            SystemFunction.Accept or SystemFunction.ArgumentUnit or SystemFunction.VariableUnit or SystemFunction.AreUnitsEqual => 2,
+            SystemFunction.LocalPort or SystemFunction.FinishWriting or SystemFunction.Exit => 1,
             _ => 0,
         };
         if (call.OperandCount != count)
@@ -1352,7 +1368,7 @@ internal sealed class Verifier
 
         for (int i = 0; i < count; i++)
         {
-            int expected = i == 0 && function is SystemFunction.LocalPort or SystemFunction.Accept ? Int64 : Int32;
+            int expected = i == 0 && function is SystemFunction.LocalPort or SystemFunction.Accept or SystemFunction.FinishWriting ? Int64 : Int32;
             int actual = TypeOfOperand(call.FirstOperand + i, Use.Read);
             if (IsDifferent(expected, actual))
             {

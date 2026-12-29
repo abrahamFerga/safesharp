@@ -1,0 +1,9 @@
+{
+  "id": "shared_compare",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 True False\r\nBob Bob Dan Ann Eve \r\nTrue True True False False False True True True True True True True True True 4 4 4 True False\r\nnull Bob2 Dan1 Ann1 Eve1 \r\n7=BobTrue 30=BobTrue 41=BobTrue 41=BobTrue \r\nBob Dan Ann Eve True\r\nTrue True True True\r\nBobTrue BobTrue DanTrue AnnTrue EveTrue \r\n",
+  "expectedReason": "ADR-0052 and ADR-0054: the content of a share is compared through Value; structs and classes with shares are keys, elements and priorities."
+}

@@ -1,0 +1,9 @@
+{
+  "id": "locked_disposable",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "expectedReason": "nobody would call Dispose of the content of a lock"
+}

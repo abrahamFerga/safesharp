@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 12,
-  "diagnosticConstruct": "'System.Collections.Generic.List<SafeSharp.Shared<Item>>.Contains(SafeSharp.Shared<Item>)', because the elements are not numbers, bools, chars, enums, strings or structs of these",
+  "diagnosticConstruct": "'System.Collections.Generic.List<SafeSharp.Shared<Item>>.Contains(SafeSharp.Shared<Item>)', because the elements are not numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'",
   "expectedReason": "elements are compared by value, and shared objects are not"
 }

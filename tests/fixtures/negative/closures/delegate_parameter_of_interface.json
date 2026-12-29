@@ -1,0 +1,10 @@
+{
+  "id": "delegate_parameter_of_interface",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "parameter 'f' of type 'System.Action'; only a method or constructor with code can have a delegate as a parameter",
+  "expectedReason": "nothing says what an implementation does with the delegate"
+}

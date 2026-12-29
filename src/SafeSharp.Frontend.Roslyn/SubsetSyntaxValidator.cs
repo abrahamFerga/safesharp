@@ -26,6 +26,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.InterfaceDeclaration,
         SyntaxKind.AttributeList,
         SyntaxKind.Attribute,
+        SyntaxKind.DelegateDeclaration,
         SyntaxKind.EnumDeclaration,
         SyntaxKind.EnumMemberDeclaration,
         SyntaxKind.BaseList,
@@ -82,6 +83,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.CaseSwitchLabel,
         SyntaxKind.CasePatternSwitchLabel,
         SyntaxKind.DefaultSwitchLabel,
+        SyntaxKind.SimpleLambdaExpression,
+        SyntaxKind.ParenthesizedLambdaExpression,
         SyntaxKind.InvocationExpression,
         SyntaxKind.ObjectCreationExpression,
         SyntaxKind.ImplicitObjectCreationExpression,
@@ -206,6 +209,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.UnionKeyword,
         SyntaxKind.EnumKeyword,
         SyntaxKind.InterfaceKeyword,
+        SyntaxKind.DelegateKeyword,
         SyntaxKind.WhereKeyword,
         SyntaxKind.GetKeyword,
         SyntaxKind.SetKeyword,
@@ -317,6 +321,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private static readonly FrozenSet<SyntaxKind> PropertyModifiers = With(SyntaxKind.ReadOnlyKeyword);
 
+    private static readonly FrozenSet<SyntaxKind> LambdaModifiers = new[] { SyntaxKind.StaticKeyword }.ToFrozenSet();
+
     private static readonly FrozenSet<SyntaxKind> LocalModifiers = new[] { SyntaxKind.ConstKeyword }.ToFrozenSet();
 
     private static readonly FrozenSet<SyntaxKind> ParameterModifiers =
@@ -341,9 +347,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return; // Tokens of rejected nodes would only repeat the same errors.
         }
 
-        foreach (var token in root.DescendantTokens())
+        foreach (var token in root.DescendantTokens(n => !IsUnused(n)))
         {
-            if (!AllowedTokens.Contains(token.Kind()) && !IsOverrideOfLibrary(token))
+            if (!AllowedTokens.Contains(token.Kind()) && !IsSupportedOverride(token))
             {
                 Unsupported(NameOf(token), token.GetLocation());
             }
@@ -408,8 +414,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             Unsupported(
                 node switch
                 {
-                    LambdaExpressionSyntax => "a lambda expression; there are no delegates, so write a method or a loop",
-                    AnonymousMethodExpressionSyntax => "an anonymous method; there are no delegates, so write a method or a loop",
+                    AnonymousMethodExpressionSyntax => "an anonymous method; write a lambda expression, as in 'x => x + 1'",
                     QueryExpressionSyntax => "a LINQ query; write a loop",
                     ClassOrStructConstraintSyntax { RawKind: (int)SyntaxKind.StructConstraint, Parent: TypeParameterConstraintClauseSyntax { Name: var parameter } } =>
                         $"C# syntax 'StructConstraint'; write 'where {parameter} : unmanaged'",
@@ -428,6 +433,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             EnumDeclarationSyntax type => VisitType("enum", type, null, Accessibility),
             InterfaceDeclarationSyntax type => VisitType("interface", type, null, Accessibility),
             AttributeListSyntax attributes => VisitAttributes(attributes),
+            DelegateDeclarationSyntax type => VisitDelegate(type),
+            LambdaExpressionSyntax lambda => CheckModifiers("lambda", lambda.Modifiers, LambdaModifiers),
             MethodDeclarationSyntax method => VisitMethod(method),
             ConstructorDeclarationSyntax constructor => VisitConstructor(constructor),
             OperatorDeclarationSyntax @operator => VisitOperator(@operator),
@@ -469,6 +476,17 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         return false;
     }
 
+    private bool VisitDelegate(DelegateDeclarationSyntax type)
+    {
+        if (type.Parent is BaseTypeDeclarationSyntax)
+        {
+            Unsupported("nested types", type.Identifier.GetLocation());
+            return false;
+        }
+
+        return CheckModifiers("delegate", type.Modifiers, Accessibility);
+    }
+
     private bool VisitType(string what, BaseTypeDeclarationSyntax type, ParameterListSyntax? parameters, FrozenSet<SyntaxKind> modifiers)
     {
         if (type.Parent is BaseTypeDeclarationSyntax)
@@ -503,7 +521,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             Unsupported(
                 type is InterfaceDeclarationSyntax ? "an interface that extends others"
                     : type is UnionDeclarationSyntax ? "a union that implements an interface"
-                    : "base classes and interfaces other than those of the program",
+                    : type is StructDeclarationSyntax && bases.Types.Any(b => model.GetTypeInfo(b.Type).Type?.SpecialType == SpecialType.System_IDisposable) ? "'IDisposable' for a struct, because each copy of it could be disposed; use a class"
+                    : "base classes and interfaces other than those of the program, 'IDisposable', and 'IComparable<T>' and 'IEquatable<T>' for the type itself",
                 bases.GetLocation());
             return false;
         }
@@ -545,13 +564,23 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     }
 
     /// <summary>A method can return a reference, see ADR-0025. Classes of the library replace <c>ToString</c>, as those of .NET do.</summary>
-    private bool VisitMethod(MethodDeclarationSyntax method) => CheckModifiers(
-        "method",
-        method.Modifiers.Where(m => !IsOverrideOfLibrary(m)),
-        MethodModifiers);
+    private bool VisitMethod(MethodDeclarationSyntax method)
+    {
+        if (model.GetDeclaredSymbol(method) is { } symbol && (Comparisons.IsHash(symbol) || Comparisons.IsUnusedEquals(symbol)) && !Comparisons.CanReplace(symbol))
+        {
+            Unsupported($"'{symbol.Name}' in a type without 'IEquatable<{symbol.ContainingType.Name}>', which is what SafeSharp compares with; implement that as well", method.Identifier.GetLocation());
+            return false;
+        }
 
-    private bool IsOverrideOfLibrary(SyntaxToken token) =>
-        token.IsKind(SyntaxKind.OverrideKeyword) && token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol && StandardLibrary.IsTextOf(symbol);
+        return !IsUnused(method) && CheckModifiers("method", method.Modifiers.Where(m => !IsSupportedOverride(m)), MethodModifiers);
+    }
+
+    private bool IsSupportedOverride(SyntaxToken token) =>
+        token.IsKind(SyntaxKind.OverrideKeyword) && token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol
+            && (StandardLibrary.IsTextOf(symbol) || Comparisons.IsHash(symbol));
+
+    /// <summary>Whether a part of the source does not belong to the program, see <see cref="Comparisons.IsUnusedEquals"/>.</summary>
+    private bool IsUnused(SyntaxNode node) => node is MethodDeclarationSyntax { Identifier.ValueText: "Equals" } method && model.GetDeclaredSymbol(method) is { } symbol && Comparisons.IsUnusedEquals(symbol);
 
     private bool VisitConstructor(ConstructorDeclarationSyntax constructor)
     {
@@ -655,6 +684,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         string reason = SubsetTypes.ReasonOf(type);
         return type switch
         {
+            { TypeKind: TypeKind.Delegate } => "; a delegate cannot be null",
             IArrayTypeSymbol { IsSZArray: false } => "; an array can only have one dimension",
             IArrayTypeSymbol array => reason.Length > 0 ? reason : $", because '{array.ElementType.ToDisplayString()}' is not supported as the type of its elements",
             INamedTypeSymbol { TypeKind: TypeKind.Class } named when !named.DeclaringSyntaxReferences.IsEmpty => $", because the class '{named.Name}' is not supported in the form in which it is declared; see the error there",
@@ -740,7 +770,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         {
             string reason = implementation.TypeKind == TypeKind.Struct && implementation.ContainingNamespace.Name == "SafeSharp" ? ReasonOfContent(implementation)
                 : SubsetTypes.ReasonOf(type) is { Length: > 0 } moved ? moved
-                : "; " + (!SubsetTypes.HasSupportedKeys(implementation) ? "the keys must be integers, bools, chars, enums, strings or structs of these"
+                : "; " + (!SubsetTypes.HasSupportedKeys(implementation) ? ReasonOfKey(implementation)
                 : implementation.TypeKind == TypeKind.Struct ? "the type arguments of a struct must be numbers, bools, chars, enums, KeyValuePairs or structs of the program"
                 : implementation.Name == "Shared" ? "a shared object must be a number, bool, char, enum, string, struct, class of the program, collection or array, and nothing that 'using' closes"
                 : "the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these");
@@ -748,6 +778,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
 
         return false;
+
+        static string ReasonOfKey(INamedTypeSymbol type) => type.Name is "Dictionary" or "HashSet" ? Comparisons.WayOutForKey(type.TypeArguments[0])
+            : $"'{(type.Name == "PriorityQueue" ? type.TypeArguments[1] : type.TypeArguments[0]).ToDisplayString()}' has no order; it must be a number, bool, char, enum, string or a type with 'IComparable<T>', and never null";
 
         // The first type argument that a result, an option or a case of one cannot have.
         static string ReasonOfContent(INamedTypeSymbol type)
@@ -821,6 +854,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitInvocation(InvocationExpressionSyntax invocation)
     {
+        if (model.GetSymbolInfo(invocation).Symbol is IMethodSymbol { MethodKind: MethodKind.DelegateInvoke })
+        {
+            return true; // The operation shows what is called.
+        }
+
         if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary } target)
         {
             Unsupported(model.GetSymbolInfo(invocation).Symbol switch
@@ -829,7 +867,6 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension, Name: "GetValueOrDefault", ContainingType.DeclaringSyntaxReferences.IsEmpty: true } => "the extension method 'GetValueOrDefault'; use 'TryGetValue'",
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method => $"the extension method '{method.Name}'",
                 IMethodSymbol { MethodKind: MethodKind.LocalFunction } method => $"the local function '{method.Name}'; write a method",
-                IMethodSymbol { MethodKind: MethodKind.DelegateInvoke } => "a call of a delegate",
                 null when invocation.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" } => "'nameof'; write the name as a string",
                 _ => "invocation of anything other than an ordinary method",
             }, invocation.GetLocation());
@@ -838,6 +875,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
         if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly)
             && !StandardLibrary.IsInterfaceForThreads(target.ContainingType)
+            && !Comparisons.IsInterface(target.ContainingType)
             && !PlatformMethods.IsVerified(target)
             && LendingMember.Find(target) is null
             && StandardLibrary.FindMethod(target) is null)

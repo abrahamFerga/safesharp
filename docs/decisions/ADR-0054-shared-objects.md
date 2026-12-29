@@ -20,7 +20,7 @@ Console.WriteLine(first.Settings.Value.Language);
 - **What changes is behind a lock:** `Shared<Locked<T>>`, as `Arc<Mutex<T>>` in Rust. There is nothing like `RefCell<T>`: `Locked<T>` does the same in a program with one thread.
 - `T` can be everything that can be a type argument, also an interface of the program ([ADR-0051](ADR-0051-objects-behind-interfaces.md)), whose methods need `[Pure]` to be called through `Value`. It cannot be a resource: `using` closes a resource once, at the end of one block.
 - `Shared<T>?` can be null, with the same proofs as for strings and objects (SS212).
-- **`==` and `!=` say whether two shares have the same object**, as for every class in C#. `ReferenceEquals` stays rejected. A `Shared<T>` cannot be a key, and `Contains`, `IndexOf` and `Remove` of a list do not take one: these compare content everywhere else in SafeSharp.
+- **`==` and `!=` say whether two shares have the same object**, as for every class in C#. `ReferenceEquals` stays rejected. A `Shared<T>` cannot be a key, and `Contains`, `IndexOf` and `Remove` of a list do not take one: these compare content everywhere else in SafeSharp. Nor does it have an order, even if its content has one. Compare `Value`, or put the share into a struct or class of the program with `IEquatable<T>` or `IComparable<T>` ([ADR-0052](ADR-0052-own-comparisons.md)): that can be a key, an element of a sorted set, and a priority.
 - A `Shared<T>` cannot be a case of a union by itself. A struct or class with one can.
 
 A plain `var b = a;` for an object of a program stays a move.

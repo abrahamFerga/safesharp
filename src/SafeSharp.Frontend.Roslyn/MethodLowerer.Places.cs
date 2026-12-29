@@ -73,10 +73,10 @@ internal sealed partial class MethodLowerer
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver }:
                 return _initialized;
 
-            case IInstanceReferenceOperation when _this is { } self:
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } when _this is { } self:
                 return self;
 
-            case IInstanceReferenceOperation:
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }:
                 _sink.Unsupported("use of an object in its own constructor, other than of its fields", operation.Syntax.GetLocation());
                 return NewTemporary(TypeOf(operation));
 
@@ -144,8 +144,9 @@ internal sealed partial class MethodLowerer
     }
 
     private Place LowerField(IOperation container, IFieldSymbol field) =>
-        _fields is { } fields && container is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }
-            ? new Place(fields[field])
+        container is not IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } ? LowerObject(container).Field(ProgramSymbols.GetField(field)) // Also of an object that an initializer fills.
+            : _fields is { } fields ? new Place(fields[field])
+            : _lambda is not null && _variables.TryGetValue(field, out var captured) ? Variable(captured)
             : LowerObject(container).Field(ProgramSymbols.GetField(field));
 
     private Place LowerElement(Place elements, IOperation operation, IOperation index)
@@ -338,6 +339,8 @@ internal sealed partial class MethodLowerer
         string reason = (root.Name, _sharedResults.GetValueOrDefault(place.Root)) switch
         {
             ({ } name, _) when contract is not null => $"'{name}' is a shared reference, and {contract} can change its object; if it does not, declare it in the interface with '[Pure]' of System.Diagnostics.Contracts, otherwise use 'ref' instead of 'in' or 'ref readonly'",
+            ({ } name, _) when root.Type.IsLent && IsLentToLambda(place) => $"'{name}' is a parameter of a '{_lambda!.Type.Name}', which only looks at its objects",
+            ({ } name, _) when root.Kind == MirLocalKind.Parameter && _method.Parameters.Any(p => p.Name == name && IsLentParameter(p)) => $"'{name}' is only lent for the comparison",
             ({ } name, _) => $"'{name}' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'",
             (_, { } call) when !root.Type.IsLent && change == "moved from" => $"'{call.Syntax}' returns a shared reference; use the value in place, or through a 'ref readonly' variable",
             (_, { } call) when !root.Type.IsLent => $"'{call.Syntax}' returns a shared reference; use 'ref' instead of 'ref readonly'"

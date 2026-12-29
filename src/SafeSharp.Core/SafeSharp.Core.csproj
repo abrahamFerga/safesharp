@@ -5,6 +5,6 @@
     <LangVersion>15.0</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../SafeSharp.Library/Err.cs;../SafeSharp.Library/None.cs;../SafeSharp.Library/Ok.cs;../SafeSharp.Library/Option.cs;../SafeSharp.Library/Result.cs;../SafeSharp.Library/Some.cs" />
+    <Compile Include="../SafeSharp.Library/Addresses.cs;../SafeSharp.Library/Err.cs;../SafeSharp.Library/None.cs;../SafeSharp.Library/Ok.cs;../SafeSharp.Library/Option.cs;../SafeSharp.Library/Result.cs;../SafeSharp.Library/Some.cs" />
   </ItemGroup>
 </Project>

@@ -37,6 +37,8 @@ public class CliTests
     [InlineData("check", "p.cs", "")]
     [InlineData("build", "p.cs", "-o", "p.exe", "-o", "q.exe")]
     [InlineData("build", "p.cs", "-o", "p.exe", "--opt", "2")]
+    [InlineData("build", "p.cs", "-o", "p.exe", "--no-locations", "--no-locations")]
+    [InlineData("check", "p.cs", "--no-locations")]
     [InlineData("build", "p.cs", "-o", "p.exe", "--unsafe")]
     public void Rejects_invalid_usage(params string[] arguments)
     {

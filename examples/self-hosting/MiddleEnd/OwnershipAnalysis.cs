@@ -571,17 +571,50 @@ internal sealed class OwnershipAnalysis
     private void Close(int owner, int span)
     {
         var state = _state.Of(owner);
-        if (_isReporting && !state.IsLive && state.MovedAt >= 0 && IsNewMove(state.MovedAt))
+        if (_isReporting && !state.IsLive && state.MovedAt >= 0)
+        {
+            ReportGivenAway(owner, state.MovedAt);
+        }
+        else
+        {
+            Move(owner, span);
+        }
+    }
+
+    // Whether 'using' closes a variable that it declares there. The call of a 'Dispose' of the program comes before that and has the same
+    // place.
+    private bool IsClosedAt(int owner, int span)
+    {
+        if (span < 0)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _method.BlockCount; i++)
+        {
+            var block = Code.Blocks[_method.FirstBlock + i];
+            for (int n = 0; n < block.StatementCount; n++)
+            {
+                var statement = Code.Statements[block.FirstStatement + n];
+                if (statement.Kind == StatementKind.Close && statement.Local == owner && statement.Span >= 0 && Code.IsSameSpan(statement.Span, span))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private void ReportGivenAway(int owner, int movedAt)
+    {
+        if (IsNewMove(movedAt))
         {
             string name = NameOf(owner) ?? $"_{owner}";
             Report(
                 Codes.UseAfterMove,
                 $"'{name}' gives its object away, but 'using' closes it at the end of the block; declare the variable without 'using' to give it away",
-                state.MovedAt);
-        }
-        else
-        {
-            Move(owner, span);
+                movedAt);
         }
     }
 
@@ -969,8 +1002,14 @@ internal sealed class OwnershipAnalysis
             // The official compiler reports this for locals, but only warns about fields.
             Report(
                 Codes.UnassignedField,
-                $"the field '{name}' has not been assigned {(state.IsPartial ? "on every path" : "yet")}",
+                $"'{name}' has not been assigned {(state.IsPartial ? "on every path" : "yet")}",
                 at);
+            return;
+        }
+
+        if (IsClosedAt(owner, span))
+        {
+            ReportGivenAway(owner, state.MovedAt);
             return;
         }
 

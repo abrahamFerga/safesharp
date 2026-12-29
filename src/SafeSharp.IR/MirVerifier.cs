@@ -107,6 +107,11 @@ public static class MirVerifier
             {
                 Errors.Add($"{program.Methods[program.EntryPoint.Index].Name}: entry point must return i32 or void and take no parameters");
             }
+            else if (program.Methods[program.EntryPoint.Index].IsOfLibrary)
+            {
+                // The system starts it, and gives it no place.
+                Errors.Add($"{program.Methods[program.EntryPoint.Index].Name}: entry point must not be a method of the library");
+            }
 
             if (Errors.Count > 0)
             {
@@ -160,7 +165,11 @@ public static class MirVerifier
                     Errors.Add($"{type.Name}: type parameter in a program that is not generic");
                 }
 
-                if (type.IsResource && (type.IsStruct || type.Fields is not [{ Type.Kind: MirTypeKind.Int64 }, ..]))
+                if (type.IsDisposable && (type.IsStruct || !type.IsResource || type.CanBeShared || type.IsThread))
+                {
+                    Errors.Add($"{type.Name}: disposable without being an ordinary resource");
+                }
+                else if (type.IsResource && !type.IsDisposable && (type.IsStruct || type.Fields is not [{ Type.Kind: MirTypeKind.Int64 }, ..]))
                 {
                     Errors.Add($"{type.Name}: a resource without a handle as its first field");
                 }
@@ -201,7 +210,7 @@ public static class MirVerifier
                     {
                         Errors.Add($"{type.Name}: field {field.Name} is a resource");
                     }
-                    else if (type.IsResource && _shares.IsMovedStruct(field.Type))
+                    else if (type.IsResource && !type.IsDisposable && _shares.IsMovedStruct(field.Type))
                     {
                         Errors.Add($"{type.Name}: field {field.Name} is a struct that moves");
                     }
@@ -363,6 +372,12 @@ public static class MirVerifier
         {
             if (method.Trusted is not { } trusted)
             {
+                return;
+            }
+
+            if (!method.IsOfLibrary)
+            {
+                Errors.Add($"{method.Name}: only a method of the library can have no code");
                 return;
             }
 
@@ -850,8 +865,8 @@ public static class MirVerifier
                 case MirRvalue.SystemCall call:
                     MirType[]? expected = call.Function switch
                     {
-                        MirSystemFunction.Listen => [MirType.Int32, MirType.Int32],
-                        MirSystemFunction.LocalPort => [MirType.Int64],
+                        MirSystemFunction.Listen or MirSystemFunction.Connect => [MirType.Int32, MirType.Int32, MirType.Int32],
+                        MirSystemFunction.LocalPort or MirSystemFunction.FinishWriting => [MirType.Int64],
                         MirSystemFunction.Accept => [MirType.Int64, MirType.Int32],
                         MirSystemFunction.LockInput or MirSystemFunction.UnlockInput => [],
                         MirSystemFunction.ArgumentUnit or MirSystemFunction.VariableUnit or MirSystemFunction.AreUnitsEqual => [MirType.Int32, MirType.Int32],

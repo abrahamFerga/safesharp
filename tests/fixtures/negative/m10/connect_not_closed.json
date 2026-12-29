@@ -1,0 +1,9 @@
+{
+  "id": "connect_not_closed",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS214",
+  "diagnosticLine": 8,
+  "expectedReason": "nothing would close the connection"
+}

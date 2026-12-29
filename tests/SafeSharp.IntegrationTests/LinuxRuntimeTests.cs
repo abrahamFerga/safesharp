@@ -695,6 +695,8 @@ public class LinuxRuntimeTests
             ["declare i32 @listen(i32, i32)"] = "int (*const c_listen)(int, int) = listen;",
             ["declare i32 @getsockname(i32, ptr, ptr)"] = "int (*const c_getsockname)(int, struct sockaddr *restrict, unsigned int *restrict) = getsockname;",
             ["declare i32 @accept4(i32, ptr, ptr, i32)"] = "int (*const c_accept4)(void) = check_accept4;",
+            ["declare i32 @connect(i32, ptr, i32)"] = "int (*const c_connect)(int, const struct sockaddr *, unsigned int) = connect;",
+            ["declare i32 @shutdown(i32, i32)"] = "int (*const c_shutdown)(int, int) = shutdown;",
             ["declare ptr @signal(i32, ptr)"] = "void (*(*const c_signal)(int, void (*)(int)))(int) = signal;",
             ["declare ptr @__errno_location()"] = "int *(*const c_errno_location)(void) = __errno_location;",
             ["declare i32 @poll(ptr, i64, i32)"] = "int (*const c_poll)(struct pollfd *, unsigned long, int) = poll;",
@@ -766,7 +768,9 @@ public class LinuxRuntimeTests
             _Static_assert(ECONNABORTED == {{LlvmRuntime.ConnectionAborted}} && EADDRINUSE == 98 && ETIMEDOUT == 110 && ENOTCONN == 107, "SafeSharp.Library.SocketErrors");
             _Static_assert(sizeof(struct timeval) == 16 && offsetof(struct timeval, tv_usec) == 8, "struct timeval");
             _Static_assert(sizeof(struct sockaddr_in) == 16 && offsetof(struct sockaddr_in, sin_port) == 2 && offsetof(struct sockaddr_in, sin_addr) == 4, "struct sockaddr_in");
-            _Static_assert(INADDR_LOOPBACK == 0x7F000001 && {{LlvmRuntime.ThisComputer}} == 0x0100007F, "INADDR_LOOPBACK");
+            _Static_assert(SHUT_WR == {{LlvmRuntime.StopWriting}}, "SHUT_WR");
+            _Static_assert(ENETDOWN == 100 && ENETUNREACH == 101 && EHOSTDOWN == 112 && EHOSTUNREACH == 113 && ECONNREFUSED == 111 && EADDRNOTAVAIL == 99
+                && EALREADY == 114 && EINPROGRESS == 115, "SafeSharp.Library.SocketErrors");
             _Static_assert(POLLOUT == {{LlvmRuntime.PollOutput}}, "POLLOUT");
             _Static_assert(CLOCK_MONOTONIC == {{LlvmRuntime.SteadyClock}}, "CLOCK_MONOTONIC");
             _Static_assert(sizeof(struct timespec) == 16 && offsetof(struct timespec, tv_nsec) == 8, "struct timespec is { i64, i64 }");
@@ -792,7 +796,7 @@ public class LinuxRuntimeTests
                 (void)c_calloc; (void)c_free; (void)c_exit; (void)c_write; (void)c_read; (void)c_signal; (void)c_errno_location; (void)c_poll;
                 (void)c_mallopt; (void)c_getrandom; (void)c_attr_init; (void)c_attr_setstacksize; (void)c_attr_setguardsize; (void)c_create; (void)c_join;
                 (void)c_open; (void)c_close; (void)c_send; (void)c_flock; (void)c_ftruncate; (void)c_clock_gettime;
-                (void)c_socket; (void)c_setsockopt; (void)c_bind; (void)c_listen; (void)c_getsockname;
+                (void)c_socket; (void)c_setsockopt; (void)c_bind; (void)c_listen; (void)c_getsockname; (void)c_connect; (void)c_shutdown;
                 (void)c_pause; (void)c_mutex_lock; (void)c_mutex_unlock; (void)c_cond_wait; (void)c_cond_broadcast; (void)c_self;
 
                 // A new object is all zero, and that is a lock that nobody has.

@@ -1,0 +1,9 @@
+{
+  "id": "started_connections",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0\r\n0\r\n0\r\n63\r\n",
+  "expectedReason": "ADR-0056 and ADR-0057: a started thread opens and closes a connection of its own."
+}

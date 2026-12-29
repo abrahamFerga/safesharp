@@ -225,8 +225,14 @@ internal static class Pieces
     /// <param name="width">The least number of characters. If it is negative, the text is at the left.</param>
     public static string Align(string text, int width) => width < 0 ? String.PadRight(text, -width) : String.PadLeft(text, width);
 
-    public static bool IsWhiteSpace(string text) => IsEmpty(text, 0, text.Length, true);
+    /// <summary>What .NET writes behind the name of an exception, see ADR-0046.</summary>
+    /// <param name="standard">The message if there is none.</param>
+    public static string Thrown(string? message, string standard, string? parameter)
+    {
+        string text = message ?? standard;
+        string name = parameter ?? "";
+        return name.Length > 0 ? $": {text} (Parameter '{name}')" : text.Length > 0 ? $": {text}" : "";
+    }
 
-    /// <summary>The order in which .NET sorts strings without a culture.</summary>
-    public static int Order(string? left, string? right) => String.Compare(left, right);
+    public static bool IsWhiteSpace(string text) => IsEmpty(text, 0, text.Length, true);
 }

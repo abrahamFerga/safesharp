@@ -251,6 +251,20 @@ public class StackTests
             public Edge[]?[]? Grid;
             public List<Pair[]>? Rows;
             public Block Block;
+            public SortedDictionary<int, Edge>? Sorted;
+            public SortedSet<Key>? Set;
+            public PriorityQueue<Edge, Key>? Waiting;
+            public Dictionary<Key, int>? Keys;
+        }
+
+        struct Key : IComparable<Key>, IEquatable<Key>
+        {
+            public Shared<Node>? Of;
+            public int Number;
+            public int CompareTo(Key other) => Number.CompareTo(other.Number);
+            public bool Equals(Key other) => Number == other.Number && Of == other.Of;
+            public override bool Equals(object? other) => other is Key key && Equals(key);
+            public override int GetHashCode() => Number;
         }
 
         static class Program
@@ -270,6 +284,10 @@ public class StackTests
                     else if (shape == 5) { outer.Grid = new Edge[]?[] { null, new Edge[] { edge } }; }
                     else if (shape == 6) { outer.Rows = new List<Pair[]> { new Pair[1], new Pair[] { new Pair { First = edge } } }; }
                     else if (shape == 7) { outer.Block = new Block { Edges = new Edge[] { edge }, Count = 1 }; }
+                    else if (shape == 9) { outer.Sorted = new SortedDictionary<int, Edge> { { i, edge }, { -1, default } }; }
+                    else if (shape == 10) { outer.Set = new SortedSet<Key> { new Key { Of = inner, Number = i } }; }
+                    else if (shape == 11) { outer.Waiting = new PriorityQueue<Edge, Key>(); outer.Waiting.Enqueue(edge, new Key { Of = inner }); }
+                    else if (shape == 12) { outer.Keys = new Dictionary<Key, int> { { new Key { Of = inner }, i } }; }
                     else
                     {
                         // Through an interface, a share of it, and an array of such shares, see ADR-0051.
@@ -286,7 +304,7 @@ public class StackTests
 
             static int Main()
             {
-                for (int shape = 0; shape < 9; shape++)
+                for (int shape = 0; shape < 13; shape++)
                 {
                     Shared<Node>? node = Build(END, shape);
                     Console.WriteLine(node.Value.Value + shape);
@@ -367,7 +385,7 @@ public class StackTests
 
         var run = NativeProgram.Run(executable, [], NativeProgram.TimeLimit);
 
-        Assert.Equal((7, "1\r\n2\r\n0\r\n3\r\nTrue\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
+        Assert.Equal((7, "1\r\n2\r\n0\r\n3\r\nTrue\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n10\r\n11\r\n12\r\n13\r\n".Replace("\r\n", HostTarget.LineEnd, StringComparison.Ordinal), "", false), (run.ExitCode, run.StandardOutput, run.StandardError, run.TimedOut));
     }
 
     [Theory]

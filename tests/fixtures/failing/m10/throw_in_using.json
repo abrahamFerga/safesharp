@@ -1,0 +1,10 @@
+{
+  "id": "throw_in_using",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentException",
+  "nativeFailure": "System.ArgumentException: small",
+  "expectedOutput": "2\r\nclosed\r\n",
+  "expectedReason": "the end of the block does not run after a throw; .NET disposes the object, which has no output here"
+}

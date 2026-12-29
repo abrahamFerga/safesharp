@@ -21,6 +21,15 @@ internal static class SocketErrors
                 case 10057: // WSAENOTCONN
                 case 10058: // WSAESHUTDOWN
                     return IoError.Disconnected;
+                case 10061: // WSAECONNREFUSED
+                    return IoError.Refused;
+                case 10050: // WSAENETDOWN
+                case 10051: // WSAENETUNREACH
+                case 10064: // WSAEHOSTDOWN
+                case 10065: // WSAEHOSTUNREACH
+                    return IoError.Unreachable;
+                case 10049: // WSAEADDRNOTAVAIL
+                    return IoError.AddressNotAvailable;
                 default:
                     return IoError.Other;
             }
@@ -28,18 +37,30 @@ internal static class SocketErrors
 
         switch (code)
         {
+            case 1: // EPERM: a firewall on this computer
             case 13: // EACCES
                 return IoError.AccessDenied;
             case 98: // EADDRINUSE
                 return IoError.AlreadyInUse;
             case 11: // EWOULDBLOCK
             case 110: // ETIMEDOUT
+            case 114: // EALREADY, as the next
+            case 115: // EINPROGRESS: connect gives it when its time has passed
                 return IoError.TimedOut;
             case 32: // EPIPE
             case 103: // ECONNABORTED
             case 104: // ECONNRESET
             case 107: // ENOTCONN
                 return IoError.Disconnected;
+            case 111: // ECONNREFUSED
+                return IoError.Refused;
+            case 100: // ENETDOWN
+            case 101: // ENETUNREACH
+            case 112: // EHOSTDOWN
+            case 113: // EHOSTUNREACH
+                return IoError.Unreachable;
+            case 99: // EADDRNOTAVAIL
+                return IoError.AddressNotAvailable;
             default:
                 return IoError.Other;
         }

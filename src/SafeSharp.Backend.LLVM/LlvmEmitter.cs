@@ -1336,12 +1336,20 @@ public static class LlvmEmitter
             }
         }
 
-        /// <summary>The verifier ensures that the first field is the handle. The runtime does nothing for null.</summary>
+        /// <summary>
+        /// The verifier ensures that the first field is the handle, unless the program has already disposed the object. The runtime does
+        /// nothing for null.
+        /// </summary>
         private void EmitClose(LocalId local)
         {
             var type = TypeOf(local);
             string resource = Load(new Place(local));
-            CallRuntime(module.ClassOf(type.IsNullable ? type.Element! : type).IsThread ? LlvmRuntime.JoinThread : LlvmRuntime.CloseFile, $"ptr {resource}");
+            var closed = module.ClassOf(type.IsNullable ? type.Element! : type);
+            if (!closed.IsDisposable)
+            {
+                CallRuntime(closed.IsThread ? LlvmRuntime.JoinThread : LlvmRuntime.CloseFile, $"ptr {resource}");
+            }
+
             module.EmitDrop(type, resource, NewRegister());
         }
 
@@ -1568,6 +1576,8 @@ public static class LlvmEmitter
                             MirSystemFunction.Timestamp => LlvmRuntime.Timestamp,
                             MirSystemFunction.TimestampFrequency => LlvmRuntime.TimestampFrequency,
                             MirSystemFunction.ProcessorCount => LlvmRuntime.ProcessorCount,
+                            MirSystemFunction.Connect => LlvmRuntime.Connect,
+                            MirSystemFunction.FinishWriting => LlvmRuntime.FinishWriting,
                             _ => throw new InvalidOperationException($"Unknown system function {call.Function}."),
                         },
                         string.Join(", ", call.Arguments.Select(a => $"{module.TypeName(TypeOf(a))} {Load(a)}")));

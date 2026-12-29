@@ -704,7 +704,8 @@ public class LlvmEmitterTests
                 "declare void @WakeAllConditionVariable(ptr)", "declare i32 @GetCurrentThreadId()", "declare i64 @_beginthreadex(ptr, i32, ptr, ptr, i32, ptr)", "declare i32 @WaitForSingleObject(ptr, i32)",
                 "declare i32 @WSAStartup(i16, ptr)", "declare i32 @WSAGetLastError()", "declare i64 @WSASocketW(i32, i32, i32, ptr, i32, i32)",
                 "declare i32 @setsockopt(i64, i32, i32, ptr, i32)", "declare i32 @bind(i64, ptr, i32)", "declare i32 @listen(i64, i32)", "declare i32 @getsockname(i64, ptr, ptr)",
-                "declare i64 @accept(i64, ptr, ptr)", "declare i32 @ioctlsocket(i64, i32, ptr)", "declare i32 @WSAPoll(ptr, i32, i32)", "declare i32 @recv(i64, ptr, i32, i32)",
+                "declare i64 @accept(i64, ptr, ptr)", "declare i32 @ioctlsocket(i64, i32, ptr)", "declare i32 @WSAPoll(ptr, i32, i32)",
+                "declare i32 @connect(i64, ptr, i32)", "declare i32 @select(i32, ptr, ptr, ptr, ptr)", "declare i32 @getsockopt(i64, i32, i32, ptr, ptr)", "declare i32 @shutdown(i64, i32)", "declare i32 @recv(i64, ptr, i32, i32)",
                 "declare i32 @send(i64, ptr, i32, i32)", "declare i32 @closesocket(i64)",
                 "declare ptr @CreateFileW(ptr, i32, i32, ptr, i32, i32, ptr)", "declare i32 @ReadFile(ptr, ptr, i32, ptr, ptr)", "declare i32 @CloseHandle(ptr)", "declare i32 @GetLastError()", "declare i32 @GetFullPathNameW(ptr, i32, ptr, ptr)"],
             Declarations(module));
@@ -820,6 +821,7 @@ public class LlvmEmitterTests
         const string Reserve = "  call void @safesharp_reserve_standard()\n  %status = call i32 @safesharp_run_main_thread(";
         Assert.Contains(Reserve, Emit("static class Program { static int Main() { using var file = SafeSharp.FileReader.Open(\"a\", out _); return 0; } }", NativeTarget.LinuxX64));
         Assert.Contains(Reserve, Emit("static class Program { static int Main() { using var listener = SafeSharp.Listener.Open(0, 1, out _); return 0; } }", NativeTarget.LinuxX64));
+        Assert.Contains(Reserve, Emit("static class Program { static int Main() { using var c = SafeSharp.Connection.Open(\"127.0.0.1\", 1, 1, out _); return 0; } }", NativeTarget.LinuxX64));
         Assert.DoesNotContain("reserve_standard", Emit(Return42, NativeTarget.LinuxX64));
     }
 
@@ -864,7 +866,7 @@ public class LlvmEmitterTests
         "declare ptr @__errno_location()", "declare i32 @poll(ptr, i64, i32)", "declare i32 @mallopt(i32, i32)", "declare i64 @getrandom(ptr, i64, i32)",
         "declare i32 @open(ptr, i32, ...)", "declare i32 @close(i32)", "declare i32 @flock(i32, i32)", "declare i32 @ftruncate(i32, i64)",
         "declare i32 @socket(i32, i32, i32)", "declare i32 @setsockopt(i32, i32, i32, ptr, i32)", "declare i32 @bind(i32, ptr, i32)", "declare i32 @listen(i32, i32)",
-        "declare i32 @getsockname(i32, ptr, ptr)", "declare i32 @accept4(i32, ptr, ptr, i32)", "declare i64 @send(i32, ptr, i64, i32)", .. ThreadDeclarations,
+        "declare i32 @getsockname(i32, ptr, ptr)", "declare i32 @accept4(i32, ptr, ptr, i32)", "declare i32 @connect(i32, ptr, i32)", "declare i32 @shutdown(i32, i32)", "declare i64 @send(i32, ptr, i64, i32)", .. ThreadDeclarations,
         "declare i32 @pause()", "declare i64 @pthread_self()", "declare i32 @pthread_mutex_lock(ptr)", "declare i32 @pthread_mutex_unlock(ptr)",
         "declare i32 @pthread_cond_wait(ptr, ptr)", "declare i32 @pthread_cond_broadcast(ptr)",
         "declare i32 @clock_gettime(i32, ptr)", "declare i32 @sched_getaffinity(i32, i64, ptr)",

@@ -1,0 +1,9 @@
+{
+  "id": "closure_shared",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2: h h g f e d c b a\r\na\r\n1\r\nTrue\r\n35 h\r\nnew 5\r\nTrue\r\n",
+  "expectedReason": "ADR-0049 and ADR-0054: lambdas borrow shares, locks and channels, also in a started job and as arguments of the library."
+}

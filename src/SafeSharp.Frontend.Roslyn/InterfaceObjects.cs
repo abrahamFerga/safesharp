@@ -12,6 +12,7 @@ internal static class InterfaceObjects
         operation is IConversionOperation { IsTryCast: false, IsChecked: false, OperatorMethod: null, ConstantValue.HasValue: false } conversion
         && SubsetTypes.IsInterfaceOfObject(conversion.Type)
         && SubsetTypes.IsClassOfProgram(conversion.Operand.Type)
+        && !SubsetTypes.IsResource(conversion.Operand.Type) // Nothing would call its Dispose, see ADR-0058.
         && conversion.GetConversion() is { IsReference: true }
         && FindInterface(conversion.Operand.Type!, conversion.Type!) is not null
             ? conversion
@@ -30,11 +31,12 @@ internal static class InterfaceObjects
             or IObjectCreationOperation or IInvocationOperation { TargetMethod.RefKind: not RefKind.None } or IPropertyReferenceOperation { Property.RefKind: not RefKind.None };
 
     /// <summary>Whether a pattern can look for a class behind an interface.</summary>
-    public static bool CanBeBehind(ITypeSymbol? type, ITypeSymbol @interface) => SubsetTypes.IsClassOfProgram(type) && FindInterface(type!, @interface) is not null;
+    public static bool CanBeBehind(ITypeSymbol? type, ITypeSymbol @interface) => SubsetTypes.IsClassOfProgram(type) && !SubsetTypes.IsResource(type) && FindInterface(type!, @interface) is not null;
 
     /// <summary>What to do instead of a conversion that has to do with an interface and is not supported. Can be empty.</summary>
     public static string WayOut(ITypeSymbol? from, ITypeSymbol? to) => (from, to) switch
     {
+        (_, { TypeKind: TypeKind.Interface }) when SubsetTypes.IsOwnDisposable(from) => $", because 'using' only disposes an object in a variable of its class; use '{ProgramSymbols.NameOf(from!)}' as the type",
         ({ TypeKind: TypeKind.Interface }, _) when SubsetTypes.IsClassOfProgram(to) => $"; use a pattern, such as 'if (value is {ProgramSymbols.NameOf(to!)} found)'",
         ({ TypeKind: TypeKind.Interface }, { TypeKind: TypeKind.Interface }) => "; an object keeps the interface that it got first, so put it behind the other one where it is created",
         ({ IsValueType: true } and not ITypeParameterSymbol, { TypeKind: TypeKind.Interface }) => $", because C# would copy the struct into a new object; make '{ProgramSymbols.NameOf(from)}' a sealed class",

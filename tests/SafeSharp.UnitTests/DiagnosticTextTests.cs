@@ -119,8 +119,6 @@ public class DiagnosticTextTests
 
     private const string RawParts = "a raw interpolated string; write $\"...\"";
 
-    private const string Delegates = "; there are no delegates, so write a method or a loop";
-
     [Theory]
     [InlineData("string s = \"\"\"a \"b\" c\"\"\";", Raw)]
     [InlineData("string s = \"\"\"\n  a\n  \"\"\";", Raw)]
@@ -131,9 +129,8 @@ public class DiagnosticTextTests
     [InlineData("int v = new List<int>().Count(x => x > 1);", "the LINQ method 'Count'; write a loop")]
     [InlineData("var v = new List<int>().Where(x => x > 1).ToList();", "the LINQ method 'ToList'; write a loop")]
     [InlineData("var v = from x in new List<int>() where x > 1 select x;", "a LINQ query; write a loop")]
-    [InlineData("Func<int, int> f = x => x;", "a lambda expression" + Delegates)]
-    [InlineData("Func<int> f = () => 1;", "a lambda expression" + Delegates)]
-    [InlineData("Func<int> f = delegate { return 1; };", "an anonymous method" + Delegates)]
+    [InlineData("Func<int> f = delegate { return 1; };", "an anonymous method; write a lambda expression, as in 'x => x + 1'")]
+    [InlineData("Action f = async () => { };", "lambda modifier 'async'")]
     public void Names_what_is_not_supported(string body, params string[] expected) =>
         Assert.Equal(expected.Select(e => $"SS100 not supported: {e}"), Errors(InMain(body)));
 

@@ -1,0 +1,10 @@
+{
+  "id": "compare_fails_in_sort",
+  "stage": "M8",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "division by zero",
+  "expectedOutput": "before\r\n",
+  "expectedReason": ".NET puts the failure of a comparison into another one"
+}

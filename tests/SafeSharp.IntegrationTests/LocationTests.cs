@@ -51,7 +51,23 @@ public class LocationTests
         { "int seven = 7;\nthrow new InvalidOperationException($\"{seven,4:D2}|{\"a b\".Split(' ')[1]}\"); // here", "System.InvalidOperationException:   07|b" },
         { "INumbers numbers = new Numbers();\nint i = numbers.At(1);\ni = numbers.At(2);", "index out of range" },
         { "INumbers numbers = new Numbers();\nthrow new InvalidOperationException($\"{numbers.At(1)} {0.5:F2}\"); // here", "System.InvalidOperationException: 7 0.50" },
+        { "var ranks = new List<Rank?> { new Rank(), new Rank() };\nranks.Sort();", "null reference" },
+        { "var ranks = new Rank?[] { new Rank(), new Rank() };\nArray.Sort(ranks);", "null reference" },
+        { "var ranks = new List<Rank> { new Rank(), new Rank() };\nint at = ranks.BinarySearch(new Rank());", "null reference" },
+        { "var ranks = new List<Rank> { new Rank() };\nbool has = ranks.Contains(new Rank());", "index out of range" },
+        { "var queue = new PriorityQueue<int, int>();\nint x = queue.Dequeue(); // here", "empty collection" },
+        { "var queue = new PriorityQueue<int, int>();\nqueue.Enqueue(1, 2);\nqueue.Dequeue();\nint x = queue.Peek(); // here", "empty collection" },
+        { "var map = new SortedDictionary<string, int>();\nint x = map[\"a\"]; // here", "key not found" },
+        { "var map = new SortedDictionary<int, int>();\nmap.Add(1, 2);\nmap.Add(1, 3); // here", "invalid argument" },
+        { "List<int>? list = Zero() == 0 ? null : new List<int>();\nlist!.Sort(); // here", "null reference" },
+        { "using var guard = new Guard();\nint x = 1;", "System.InvalidOperationException: disposed" },
+        { "using (var guard = new Guard())\n{\n    throw new InvalidOperationException(\"first\"); // here\n}", "System.InvalidOperationException: first" },
         { "var work = new Work();\nstring s = \"a\";\nThreads.Run(-1, in work, in s); // here", "argument out of range" },
+        { "int port = Zero();\nusing var c = Connection.Open(\"127.0.0.1\", port, 1000, out _); // here", "argument out of range" },
+        { "int timeout = Zero();\nusing var c = Connection.Open(\"127.0.0.1\", 1, timeout, out _); // here", "argument out of range" },
+        { "int port = 65536;\nusing var l = Listener.Open(\"127.0.0.1\", port, 1000, out _); // here", "argument out of range" },
+        { "int timeout = Zero();\nusing var l = Listener.Open(0, timeout, out _); // here", "argument out of range" },
+        { "var b = new byte[2];\nusing var l = Listener.Open(0, 1000, out _);\nif (l == null) { return; }\nusing var c = Connection.Open(\"127.0.0.1\", l.Port, 1000, out _);\nif (c == null) { return; }\nc.Write(in b, 1, 2, out _); // here", "argument out of range" },
     };
 
     private static string Program(string body) => $$"""
@@ -62,6 +78,15 @@ public class LocationTests
         sealed class Box { public int Value; }
         interface INumbers { int At(int index); }
         sealed class Numbers : INumbers { public int At(int index) => new Numbers()._items[index]; private int[] _items = { 6, 7 }; } // inside
+        sealed class Rank : IComparable<Rank>, IEquatable<Rank> // The methods are in lines with a mark each.
+        {
+            private Rank? _next;
+            public int CompareTo(Rank? other) => _next!.Value(); // compared
+            public bool Equals(Rank? other) => _counts[1] == 1; // equal
+            private int Value() => _next == null ? 0 : 1;
+            private int[] _counts = { 1 };
+        }
+        sealed class Guard : IDisposable { public void Dispose() { throw new InvalidOperationException("disposed"); } } // disposed
         struct Work : IWork<string> { public void Run(int thread, in string shared) { } }
         static class Program
         {
@@ -84,7 +109,9 @@ public class LocationTests
         int line = Array.FindIndex(lines, l => l.Contains("// here", StringComparison.Ordinal)) + 1;
         if (line == 0 && !body.Contains("// before", StringComparison.Ordinal))
         {
-            line = Array.FindIndex(lines, l => l.Contains("// inside", StringComparison.Ordinal)) + 1; // In the method that the interface leads to.
+            // In the method that the interface, the comparison or the end of the block leads to.
+            string mark = body.Contains("Contains(new Rank", StringComparison.Ordinal) ? "// equal" : body.Contains("Rank", StringComparison.Ordinal) ? "// compared" : body.Contains("Guard", StringComparison.Ordinal) ? "// disposed" : "// inside";
+            line = Array.FindIndex(lines, l => l.Contains(mark, StringComparison.Ordinal)) + 1;
         }
 
         if (line == 0)
@@ -134,7 +161,7 @@ public class LocationTests
             Assert.DoesNotContain(directory.Root, module);
             return Regex.Replace(module, "^source_filename.*$", "", RegexOptions.Multiline);
         })];
-        Assert.Contains("p.cs:15", modules[0]);
+        Assert.Contains("p.cs:24", modules[0]);
         Assert.Equal(modules[0], modules[1]);
     }
 

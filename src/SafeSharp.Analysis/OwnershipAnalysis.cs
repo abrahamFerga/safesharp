@@ -321,10 +321,9 @@ public static class OwnershipAnalysis
                         break;
 
                     case MirStatement.Close close:
-                        if (_state.GetValueOrDefault(close.Owner.Index) is { Live: false, MovedAt: { } moved } && _output is not null && _reportedMoves.Add(moved))
+                        if (_state.GetValueOrDefault(close.Owner.Index) is { Live: false, MovedAt: { } moved } && _output is not null)
                         {
-                            string name = method.Locals[close.Owner.Index].Name ?? $"{close.Owner}";
-                            Report(DiagnosticCodes.UseAfterMove, $"'{name}' gives its object away, but 'using' closes it at the end of the block; declare the variable without 'using' to give it away", moved, moved);
+                            ReportGivenAway(close.Owner, moved);
                         }
                         else
                         {
@@ -692,13 +691,35 @@ public static class OwnershipAnalysis
             string name = method.Locals[owner.Index].Name ?? owner.ToString();
             if (state.MovedAt is not { } at)
             {
-                // The official compiler reports this for locals, but only warns about fields.
+                // The official compiler reports this for locals, but only warns about fields. It also allows a lambda to assign a local first.
                 string when = state.Partial ? "on every path" : "yet";
-                Report(DiagnosticCodes.UnassignedField, $"the field '{name}' has not been assigned {when}", IsVariable(owner) ? span : null);
+                Report(DiagnosticCodes.UnassignedField, $"'{name}' has not been assigned {when}", IsVariable(owner) ? span : null);
+                return;
+            }
+
+            if (IsClosedAt(owner, span))
+            {
+                ReportGivenAway(owner, at);
                 return;
             }
 
             ReportMoved($"'{name}'", method.Locals[owner.Index].Type, at, state.Partial, IsVariable(owner) ? span : null);
+        }
+
+        /// <summary>
+        /// Whether <c>using</c> closes a variable that it declares there. The call of a <c>Dispose</c> of the program comes before that and has
+        /// the same place, see ADR-0058.
+        /// </summary>
+        private bool IsClosedAt(LocalId owner, SourceSpan? span) =>
+            span is not null && method.Blocks.Any(b => b.Statements.Any(s => s is MirStatement.Close close && close.Owner == owner && close.Span == span));
+
+        private void ReportGivenAway(LocalId owner, SourceSpan moved)
+        {
+            if (_reportedMoves.Add(moved))
+            {
+                string name = method.Locals[owner.Index].Name ?? $"{owner}";
+                Report(DiagnosticCodes.UseAfterMove, $"'{name}' gives its object away, but 'using' closes it at the end of the block; declare the variable without 'using' to give it away", moved, moved);
+            }
         }
 
         private void ReportMoved(string name, MirType type, SourceSpan at, bool isPartial, SourceSpan? span)

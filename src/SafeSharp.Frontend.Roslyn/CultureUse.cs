@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 using SafeSharp.IR;
@@ -30,9 +31,13 @@ public sealed record CultureUse(string What, SourceSpan Span)
     private static string? Describe(IOperation operation) => operation switch
     {
         IInvocationOperation { TargetMethod: { ContainingAssembly: not ISourceAssemblySymbol } method } => DependsOnCulture(method) ? $"'{method.ToDisplayString()}'"
+            : HasTextToCompare(method.TypeParameters, method.TypeArguments) ? $"'{method.ToDisplayString()}'"
             : method.Name is "Write" or "WriteLine" or "Append" ? OfNumber(method.Parameters.FirstOrDefault()?.Type)
             : method.Name == "AppendFormatted" ? OfNumber(method.TypeArguments.FirstOrDefault())
             : null,
+        IInvocationOperation { TargetMethod: var method } => HasTextToCompare(method.TypeParameters, method.TypeArguments) ? $"'{method.ToDisplayString()}'" : null,
+        IObjectCreationOperation { Type: INamedTypeSymbol type, Constructor: { } constructor } =>
+            !HasComparer(constructor) && (IsSortedByText(type) || HasTextToCompare(type.TypeParameters, type.TypeArguments)) ? $"'{type.ToDisplayString()}'" : null,
         IFieldReferenceOperation { Field: { ContainingType: { Name: nameof(StringComparison), ContainingAssembly: not ISourceAssemblySymbol }, Name: var name } } =>
             name.Contains("Culture", StringComparison.Ordinal) ? $"'StringComparison.{name}'" : null,
         IInterpolationOperation { Expression.Type: var type } => OfNumber(type),
@@ -45,10 +50,27 @@ public sealed record CultureUse(string What, SourceSpan Span)
             SubsetTypes.IsString(method.Parameters[0].Type) && !method.Parameters.Any(p => p.Type.Name == nameof(StringComparison)),
         (SpecialType.System_String or SpecialType.System_Char, "ToUpper" or "ToLower") => true,
         (SpecialType.System_Single or SpecialType.System_Double, "ToString" or "Parse" or "TryParse") => true,
-        (SpecialType.System_Array, "Sort") => SubsetTypes.IsString(method.TypeArguments.FirstOrDefault()),
-        (_, "Sort") => method.ContainingType is { Name: "List", TypeArguments: [var element] } && SubsetTypes.IsString(element),
+        (SpecialType.System_Array, "Sort") => SubsetTypes.IsString(method.TypeArguments.FirstOrDefault()) && !HasComparer(method),
+        (_, "Sort" or "BinarySearch") =>
+            method.ContainingType is { Name: "List", TypeArguments: [var element] } && SubsetTypes.IsString(element) && !HasComparer(method),
         _ => false,
     };
+
+    /// <summary>The only comparer that a program can give is the ordinal one, see ADR-0052.</summary>
+    private static bool HasComparer(IMethodSymbol method) => method.Parameters.Any(p => p.Type.Name is "IComparer");
+
+    /// <summary>A collection of .NET that compares strings with each other.</summary>
+    private static bool IsSortedByText(INamedTypeSymbol type) => type.ContainingAssembly is not ISourceAssemblySymbol && (type.Name, type.TypeArguments) switch
+    {
+        ("SortedDictionary" or "SortedSet", [var key, ..]) => SubsetTypes.IsString(key),
+        ("PriorityQueue", [_, var priority]) => SubsetTypes.IsString(priority),
+        _ => false,
+    };
+
+    /// <summary>Whether generic code of the program gets a string where it may call <c>IComparable&lt;T&gt;.CompareTo</c>.</summary>
+    private static bool HasTextToCompare(ImmutableArray<ITypeParameterSymbol> parameters, ImmutableArray<ITypeSymbol> arguments) =>
+        parameters.Zip(arguments).Any(p => p.First.ContainingAssembly is ISourceAssemblySymbol && SubsetTypes.IsString(p.Second)
+            && p.First.ConstraintTypes.Any(c => c is { Name: "IComparable", ContainingNamespace.Name: "System" }));
 
     private static string? OfNumber(ITypeSymbol? type) => SubsetTypes.IsFloating(type) ? $"the text of a '{type!.ToDisplayString()}'" : null;
 }

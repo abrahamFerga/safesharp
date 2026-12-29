@@ -44,6 +44,12 @@ The port of ADR-0041 knows the same, and compares equal.
 - **`System.Threading.Channels`.** Its waiting calls are asynchronous.
 - **Atomic instructions now.** A new operation in the MIR, both verifiers, the emitter and the port, for a speed that nobody has measured.
 
+## Not in this package
+- **A thread for each connection.** A job cannot own a `Connection`, because no object can have a resource (ADR-0036). Handing it over in the call alone, as in `Threads.Start(job, connection)`, would be sound and small, but useless: the accepting loop has to keep every `Worker` until its thread ends, and a `Worker` is a resource too, so no collection can have it. A `using` in the loop would serve one connection after the other. It needs a group of workers that one `using` closes, or resources in collections.
+- Until then, a server has a fixed number of threads which all accept from one listener with `Threads.Run` (ADR-0038). A started thread can open and close connections of its own.
+- **A delegate as a job, or in one.** A delegate refers to variables of a method, and the thread can outlive it ([ADR-0049](ADR-0049-closures.md)). A lambda inside `Run` is fine. A job that a lambda captures cannot be started in the lambda, which could run twice (SS210).
+- Weak shares.
+
 ## Tests
 - `started_*`, `channel_*` and `atomic_*` in `tests/fixtures`, against .NET, and on the checked heap, which counts what is freed.
 - `StartedThreadTests` of the integration tests: producers and consumers on a small channel, 30 times at each level; an error on a started thread, for which .NET itself writes the message, so it is not a fixture.

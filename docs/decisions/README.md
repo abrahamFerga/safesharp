@@ -47,9 +47,13 @@ Use ADR-XXXX-name.md. Include Status, Context, Decision, Alternatives, Consequen
 | [ADR-0044](ADR-0044-floating-point-text.md) | Floating-point numbers as text: shortest, with a number of digits, and `Parse` |
 | [ADR-0045](ADR-0045-program-and-surroundings.md) | Arguments, exit, environment variables, clocks and standard error |
 | [ADR-0046](ADR-0046-failures.md) | `checked`, `throw` of new exceptions, and the file and line of a failure |
+| [ADR-0049](ADR-0049-closures.md) | Delegates and lambdas that do not escape: captured variables are borrowed, one copy for each lambda |
 | [ADR-0051](ADR-0051-objects-behind-interfaces.md) | Objects behind an interface: a number in the object, direct calls |
+| [ADR-0052](ADR-0052-own-comparisons.md) | Order, equality and hash of own types; sorted collections and a priority queue |
 | [ADR-0054](ADR-0054-shared-objects.md) | `Shared<T>`: objects with more than one owner |
 | [ADR-0056](ADR-0056-started-threads.md) | `Threads.Start`, `Channel<T>` and `AtomicLong` |
+| [ADR-0057](ADR-0057-connections.md) | Connections to other programs, and listening on any address |
+| [ADR-0058](ADR-0058-own-disposables.md) | `IDisposable` of the program |
 
 ## Reserved numbers
 Planned ADRs have their numbers, so that sessions that work at the same time do not take the same one ([ADR-0029](ADR-0029-decisions-and-direction.md), direction 9). An ADR that is not planned here takes the next free number after the reserved ones and adds its row to the table above in the same commit. If two branches took one number, the second to be merged takes a new one.

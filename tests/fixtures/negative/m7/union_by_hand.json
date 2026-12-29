@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 2,
-  "diagnosticConstruct": "base classes and interfaces other than those of the program",
+  "diagnosticConstruct": "base classes and interfaces other than those of the program, 'IDisposable', and 'IComparable<T>' and 'IEquatable<T>' for the type itself",
   "expectedReason": "unions without a declaration"
 }

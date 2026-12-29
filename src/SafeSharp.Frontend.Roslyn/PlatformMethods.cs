@@ -45,7 +45,16 @@ internal enum PlatformMethod
     Hash,
 
     /// <inheritdoc cref="AreEqual"/>
-    IsLess,
+    Compare,
+
+    /// <inheritdoc cref="AreEqual"/>
+    IsNull,
+
+    /// <inheritdoc cref="AreEqual"/>
+    HasOwnHash,
+
+    /// <inheritdoc cref="AreEqual"/>
+    IsNotANumber,
 
     /// <summary>Only for the library itself, see <c>SafeSharp.Library.Files</c>.</summary>
     OpenFile,
@@ -64,6 +73,12 @@ internal enum PlatformMethod
 
     /// <inheritdoc cref="Listen"/>
     Accept,
+
+    /// <inheritdoc cref="Listen"/>
+    Connect,
+
+    /// <inheritdoc cref="Listen"/>
+    FinishWriting,
 
     /// <inheritdoc cref="Peek"/>
     LockInput,

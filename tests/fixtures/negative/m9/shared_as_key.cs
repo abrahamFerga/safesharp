@@ -4,16 +4,10 @@ using SafeSharp;
 
 static class Program
 {
-    static void Main()
+    static int Main()
     {
-        var names = new Dictionary<Shared<Item>, string>();
-        Console.WriteLine(names.Count);
+        var counts = new Dictionary<Shared<string>, int>();
+        Console.WriteLine(counts.Count);
+        return 0;
     }
-}
-
-sealed class Item
-{
-    public int Number;
-    public Item? Next;
-    public List<int> Numbers = new List<int>();
 }

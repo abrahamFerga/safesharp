@@ -1,0 +1,10 @@
+{
+  "id": "closure_loans_end",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6\r\n4\r\n400\r\n403\r\n7\r\n7\r\n9\r\n2\r\n",
+  "expectedReason": "a loan of a delegate ends after its last use",
+  "rustExpected": "accept"
+}

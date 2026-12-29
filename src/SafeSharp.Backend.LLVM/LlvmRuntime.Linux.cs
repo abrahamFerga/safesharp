@@ -784,6 +784,8 @@ internal sealed partial class LlvmRuntime
         new(CListen, [], "declare i32 @listen(i32, i32)"),
         new(CSocketName, [], "declare i32 @getsockname(i32, ptr, ptr)"),
         new(CAccept, [], "declare i32 @accept4(i32, ptr, ptr, i32)"),
+        new(CConnect, [], "declare i32 @connect(i32, ptr, i32)"),
+        new(CShutDown, [], "declare i32 @shutdown(i32, i32)"),
 
         // Sets a number, or a time limit in milliseconds as a struct timeval.
         new(SetOption, [CSetOption], """
@@ -814,11 +816,11 @@ internal sealed partial class LlvmRuntime
 
         // ADR-0037. As .NET, the port can be one that connections used shortly before. The time limit for receiving is the one of
         // accept, too.
-        new(Listen, [LocalAddress, SetOption, SetTimeLimit, CSocket, ReserveStandard, CBind, CListen, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
-            define internal i64 @safesharp_listen(i32 %port, i32 %milliseconds) {
+        new(Listen, [InternetAddress, SetOption, SetTimeLimit, CSocket, ReserveStandard, CBind, CListen, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+            define internal i64 @safesharp_listen(i32 %number, i32 %port, i32 %milliseconds) {
             entry:
               %address = alloca {{SocketAddress}}
-              call void @safesharp_local_address(ptr %address, i32 %port)
+              call void @safesharp_internet_address(ptr %address, i32 %number, i32 %port)
               %socket = call i32 @socket(i32 {{InternetFamily}}, i32 {{ClosedSocketType}}, i32 {{TcpProtocol}})
               %created = icmp sge i32 %socket, 0
               br i1 %created, label %reuse, label %not_created
@@ -924,6 +926,72 @@ internal sealed partial class LlvmRuntime
               %wide = sext i32 %socket to i64
               %connection = add i64 %wide, 1
               ret i64 %connection
+            }
+            """),
+
+        // ADR-0057. The time limit for sending is the one of connect, too, which then gives EINPROGRESS. After a signal, the same call
+        // goes on waiting for the same connection; the limit starts again.
+        new(Connect, [InternetAddress, SetOption, SetTimeLimit, CSocket, CConnect, ReserveStandard, CClose, ErrorNumber, IgnoreBrokenPipe], $$"""
+            define internal i64 @safesharp_connect(i32 %number, i32 %port, i32 %milliseconds) {
+            entry:
+              %address = alloca {{SocketAddress}}
+              call void @safesharp_internet_address(ptr %address, i32 %number, i32 %port)
+              %socket = call i32 @socket(i32 {{InternetFamily}}, i32 {{ClosedSocketType}}, i32 {{TcpProtocol}})
+              %created = icmp sge i32 %socket, 0
+              br i1 %created, label %send_at_once, label %not_created
+            not_created:
+              %socket_error = call i32 @safesharp_error_number()
+              br label %failed
+            send_at_once:
+              %no_delay = call i32 @safesharp_set_option(i32 %socket, i32 {{TcpProtocol}}, i32 {{NoDelay}}, i32 1)
+              %no_delay_set = icmp eq i32 %no_delay, 0
+              br i1 %no_delay_set, label %receive_limit, label %refused
+            receive_limit:
+              %receiving = call i32 @safesharp_set_time_limit(i32 %socket, i32 {{ReceiveTimeLimit}}, i32 %milliseconds)
+              %receiving_set = icmp eq i32 %receiving, 0
+              br i1 %receiving_set, label %send_limit, label %refused
+            send_limit:
+              %sending = call i32 @safesharp_set_time_limit(i32 %socket, i32 {{SendTimeLimit}}, i32 %milliseconds)
+              %sending_set = icmp eq i32 %sending, 0
+              br i1 %sending_set, label %connect, label %refused
+            connect:
+              %connecting = call i32 @connect(i32 %socket, ptr %address, i32 16)
+              %is_connected = icmp eq i32 %connecting, 0
+              br i1 %is_connected, label %done, label %not_connected
+            not_connected:
+              %connect_error = call i32 @safesharp_error_number()
+              %interrupted = icmp eq i32 %connect_error, {{Interrupted}}
+              br i1 %interrupted, label %connect, label %refused
+            refused:
+              %refusal = call i32 @safesharp_error_number()
+              %closed = call i32 @close(i32 %socket)
+              br label %failed
+            failed:
+              %code = phi i32 [ %socket_error, %not_created ], [ %refusal, %refused ]
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              %wide = sext i32 %socket to i64
+              %connection = add i64 %wide, 1
+              ret i64 %connection
+            }
+            """),
+        new(FinishWriting, [CShutDown, ErrorNumber], $$"""
+            define internal i64 @safesharp_finish_writing(i64 %handle) {
+            entry:
+              %position = sub i64 %handle, 1
+              %socket = trunc i64 %position to i32
+              %stopped = call i32 @shutdown(i32 %socket, i32 {{StopWriting}})
+              %succeeded = icmp eq i32 %stopped, 0
+              br i1 %succeeded, label %done, label %failed
+            failed:
+              %code = call i32 @safesharp_error_number()
+              %wide_code = sext i32 %code to i64
+              %result = sub i64 0, %wide_code
+              ret i64 %result
+            done:
+              ret i64 0
             }
             """),
 

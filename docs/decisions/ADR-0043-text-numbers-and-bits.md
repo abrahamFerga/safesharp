@@ -36,7 +36,7 @@ This is a decision for the first version and can be reversed. The alternatives w
 ### 4. Arrays and lists are lent
 `Array.Sort(a)`, `string.Join(",", a)` and similar calls do not keep the array, so the compiler lends it, exclusively if the method changes it. An ordinary parameter by value would take it. This is a closed table of members, and extends the exception for `new string(array)` of ADR-0027. The loan starts at the call, after all arguments, so `Array.Fill(a, a[0])` works.
 
-- `Array`: `Sort`, `Reverse`, `Fill`, `IndexOf`, `LastIndexOf`, `Copy`, `Clear`, only for values and strings; an object would have to be copied. `Copy` within one array works if both arguments name the same variable or field. If it is the same array by another way, that is an error of borrowing.
+- `Array`: `Sort`, `Reverse`, `Fill`, `IndexOf`, `LastIndexOf`, `Copy`, `Clear`, only for values and strings; an object would have to be copied. (`Sort` moves its elements since [ADR-0052](ADR-0052-own-comparisons.md), so it also takes objects with an order.) `Copy` within one array works if both arguments name the same variable or field. If it is the same array by another way, that is an error of borrowing.
 - `string.Join` with a `string` or `char` between and `string.Concat`, for `string[]`, `string?[]`, `List<string>` and `List<string?>`. Other sequences are not supported.
 - Strings can be sorted now, also with `List<string>.Sort()`, and `ToArray()` gives a `string[]`: equal ones cannot be told apart. `float` and `double` cannot, because `-0.0` and `0.0` are equal and .NET does not say in which order they end up.
 
