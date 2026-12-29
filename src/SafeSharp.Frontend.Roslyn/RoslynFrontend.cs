@@ -389,11 +389,15 @@ public static class RoslynFrontend
 
                 var id = new MethodId(methods.Count);
                 symbols.StartMethod(id);
-                bool isComplete = symbols.IsWithinLimits(() => methods.Add(StandardLibrary.IsForThreads(method) && use == InstanceUse.Native ? MethodLowerer.LowerForThreads(method, symbols, own)
+                bool isComplete = symbols.IsWithinLimits(() =>
+                {
+                    methods.Add(StandardLibrary.IsForThreads(method) && use == InstanceUse.Native ? MethodLowerer.LowerForThreads(method, symbols, own)
                     : use == InstanceUse.Signature
                         || receiver is not null // Its code is made later.
                     ? MethodLowerer.Declare(instance, symbols, own)
-                    : MethodLowerer.Lower(instance, symbols, own)));
+                    : MethodLowerer.Lower(instance, symbols, own));
+                    symbols.CountSize(id, methods[^1]);
+                });
                 found.AddRange(own.ToSorted().Select(d => d with { Method = id }));
                 if (!isComplete)
                 {
@@ -465,7 +469,7 @@ public static class RoslynFrontend
             return iterators.Length > 0 ? $"; only with the sequence of {string.Join(" and ", iterators)}" : $"; only found in '{instance.Method.ToDisplayString()}'";
         }
 
-        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => InLambda(ExplainPattern(diagnostic with { Message = ProgramSymbols.OfElement(diagnostic.Message) + symbols.InsteadOfChange(diagnostic.Message) }));
+        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => InLambda(ExplainPattern(diagnostic with { Message = ProgramSymbols.OfElement(diagnostic.Message) + symbols.InsteadOfChange(diagnostic.Code, diagnostic.Message) }));
 
         // For the analyses of MIR, a lambda is a method, and what it captures are parameters.
         CompilerDiagnostic InLambda(CompilerDiagnostic diagnostic)

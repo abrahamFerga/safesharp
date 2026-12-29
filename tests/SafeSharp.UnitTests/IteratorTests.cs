@@ -99,6 +99,94 @@ public class IteratorTests
     public void An_error_in_a_loop_is_reported_once_for_all_its_copies() =>
         Assert.StartsWith("SS200 'b' no longer owns an object", Assert.Single(Errors("static void Eat(Box b) { }", "foreach (int x in Two(1)) { var b = new Box(); Eat(b); Console.WriteLine(b.V); }")));
 
+    /// <summary>The checked version of the method around the lambda comes after the native one, and makes the same lambda.</summary>
+    [Theory]
+    [InlineData("None", "static int M(IEnumerable<int> s) { LAMBDA return f(); }", "M(Two(1));")]
+    [InlineData("One", "static int M(IEnumerable<int> s) { LAMBDA return f(); }", "M(Two(1));")]
+    [InlineData("Many", "static int M(IEnumerable<int> s) { LAMBDA return f(); }", "M(Two(1));")]
+    [InlineData("None", "static IEnumerable<int> M() { LAMBDA yield return f(); }", "Sum(M());")]
+    [InlineData("One", "static IEnumerable<int> M() { LAMBDA yield return f(); }", "Sum(M());")]
+    [InlineData("Many", "static IEnumerable<int> M() { LAMBDA yield return f(); }", "Sum(M());")]
+    [InlineData("One", "static IEnumerable<int> M() { foreach (int x in Two(1)) { Func<int> g = () => { LAMBDA return f(); }; yield return g(); } }", "Sum(M());")]
+    [InlineData("One", "static int M<T>(T n) { foreach (int x in Two(1)) { LAMBDA f(); } return 0; }", "M(1);")]
+    [InlineData("One", "static int M(Func<int, int> h) { LAMBDA return f() + h(1); }", "M(x => x);")]
+    public void A_loop_in_a_lambda_does_not_depend_on_its_iterator_either(string iterator, string method, string body)
+    {
+        string members = "static int Eat(Box b) => 1; static IEnumerable<int> None() { yield break; } static IEnumerable<int> One() { yield return 1; } static IEnumerable<int> Many() { yield return 1; yield return 2; }"
+            + method.Replace("LAMBDA", $"Func<int> f = () => {{ var b = new Box(); int t = 0; foreach (int y in {iterator}()) {{ t += Eat(b); }} return t; }};", StringComparison.Ordinal);
+
+        Assert.StartsWith("SS204 'b' may not own an object here", Assert.Single(Errors(members, body)));
+    }
+
+    [Fact]
+    public void The_size_of_iterators_without_an_element_is_limited()
+    {
+        string members = $"static IEnumerable<int> None(int n) {{ {string.Concat(Enumerable.Repeat("Console.WriteLine($\"{n} {n + 1}\"); ", 200))} yield break; }}";
+        string loops = string.Concat(Enumerable.Repeat("foreach (int x in None(1)) { } ", 40));
+
+        Assert.StartsWith("SS103 'Program.Main()' gets too large", Assert.Single(Errors(members, loops)));
+    }
+
+    /// <summary>Every kind of sequence needs its own copy of a method, and each copy is within the limits for one method.</summary>
+    [Fact]
+    public void The_size_of_all_copies_of_methods_is_limited()
+    {
+        string members = "static IEnumerable<int> Cat(IEnumerable<int> a, IEnumerable<int> b) { foreach (int x in a) { yield return x; } foreach (int x in b) { yield return x; } }"
+            + string.Concat(Enumerable.Range(0, 8).Select(i => $"static int F{i}(IEnumerable<int> s) => F{i + 1}(Cat(s, Two(1))) + F{i + 1}(Cat(Two(1), s));"))
+            + $"static int F8(IEnumerable<int> s) {{ int t = 0; {string.Concat(Enumerable.Repeat("t += 1; Console.WriteLine($\"{t} {t + 1}\"); ", 400))} return t; }}";
+
+        Assert.StartsWith("SS103 the program uses more than", Assert.Single(Errors(members, "F0(Two(1));")));
+    }
+
+    /// <summary>The program decides whether the sequence can see a change, so the message does not promise that a later one is the same.</summary>
+    [Theory]
+    [InlineData("int max = 0; foreach (int x in Where(new int[2], y => y > max)) { max = x; }", "if the sequence does not need the change before")]
+    [InlineData("var l = new List<int>(); foreach (int x in Same(l)) { Take(l); break; } Sum(l);", null)]
+    [InlineData("var l = new List<int>(); foreach (int x in Same(l)) { Take(l); l = new List<int>(); }", null)]
+    public void The_advice_about_a_change_in_a_loop_fits(string body, string? expected)
+    {
+        var errors = Errors("""
+            static IEnumerable<int> Where(IEnumerable<int> s, Func<int, bool> f) { foreach (int x in s) { if (f(x)) { yield return x; } } }
+            static IEnumerable<int> Same(IEnumerable<int> s) { foreach (int x in s) { yield return x; } } static void Take(List<int> l) { }
+            """, body);
+
+        Assert.NotEmpty(errors);
+        Assert.All(errors, e => Assert.DoesNotContain("into a 'List<T>'", e, StringComparison.Ordinal));
+        Assert.All(errors, e => Assert.Equal(expected is not null, e.Contains(expected ?? "local variable", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("{ Print(x); }", false)]
+    [InlineData("Print(x);", false)]
+    [InlineData("{ int y = x; Print(y); }", true)]
+    public void A_body_that_is_one_call_already_is_not_to_be_put_into_a_method(string body, bool isAdvised)
+    {
+        string members = $"static void Print(int x) {{ }} static IEnumerable<int> Large() {{ {string.Concat(Enumerable.Repeat("Console.WriteLine(\"text\"); ", 9000))} yield return 1; }}";
+
+        Assert.Equal(isAdvised, Assert.Single(Errors(members, $"foreach (int x in Large()) {body}")).Contains("into a method", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("public bool MoveNext() => false;", "delete it")]
+    [InlineData("", "make it public")]
+    public void An_explicit_MoveNext_is_rejected_with_the_right_way_out(string member, string expected) =>
+        Assert.Contains(
+            Errors("", "", $"sealed class E : IEnumerator<int> {{ public int Current => 1; object IEnumerator.Current => 1; void IEnumerator.Reset() {{ }} public void Dispose() {{ }} bool IEnumerator.MoveNext() => false; {member} }}"),
+            e => e.StartsWith("SS100", StringComparison.Ordinal) && e.EndsWith(expected, StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData("Action<T> f", "f(x);", "'delegate void Use<T>(in T item);'")]
+    [InlineData("Func<T, bool> f", "if (f(x)) { }", "'delegate bool Test<T>(in T item);'")]
+    [InlineData("Func<T, int> f", "int n = f(x);", "'delegate R Map<T, R>(in T item);'")]
+    public void The_advice_for_a_delegate_of_the_library_has_its_result(string parameter, string call, string expected) =>
+        Assert.Contains(expected, Assert.Single(Errors($"static void Each<T>(IEnumerable<T> s, {parameter}) {{ foreach (var x in s) {{ {call} }} }}", "")), StringComparison.Ordinal);
+
+    [Fact]
+    public void Sequences_inside_each_other_without_end_are_rejected_in_their_own_words() =>
+        Assert.StartsWith(
+            "SS103 the program uses more than 1000 sequences inside each other",
+            Assert.Single(Errors("static IEnumerable<int> Same(IEnumerable<int> s) { foreach (int x in s) { yield return x; } } static int F(IEnumerable<int> s, int n) => n == 0 ? 0 : F(Same(s), n - 1);", "F(Two(1), 3);")));
+
     [Fact]
     public void An_error_in_a_used_iterator_is_reported_once() =>
         Assert.StartsWith("SS200 'b' no longer owns an object", Assert.Single(Errors("static void Eat(Box b) { } static IEnumerable<int> Bad() { var b = new Box(); Eat(b); yield return b.V; }", "foreach (int x in Bad()) { } Sum(Bad());")));

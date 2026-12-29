@@ -199,6 +199,7 @@ internal sealed partial class MethodLowerer
             Environment = [.. all.Select(l => l.Type)],
             StandsForItself = _standsForItself,
         });
+        _lambda?.Inner.Add(created);
         _symbols.GetCode(created); // Also if nothing calls it, so that its errors are found.
         return (created, all);
     }

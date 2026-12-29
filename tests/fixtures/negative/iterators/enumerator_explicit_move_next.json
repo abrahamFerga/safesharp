@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 11,
-  "diagnosticConstruct": "an explicit 'IEnumerator.MoveNext', because a loop over an 'IEnumerable<T>' would call it, and not the public 'MoveNext()'; delete it",
+  "diagnosticConstruct": "an explicit 'IEnumerator.MoveNext', because a loop over an 'IEnumerable<T>' would call it, and a loop over the type a public 'MoveNext()'; delete it",
   "expectedReason": "a loop over an IEnumerable<T> would call another method than one over the type"
 }

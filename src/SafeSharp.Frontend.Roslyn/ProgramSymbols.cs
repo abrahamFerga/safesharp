@@ -76,6 +76,12 @@ internal sealed class ProgramSymbols
     /// </summary>
     public const int MaxCopies = 20_000;
 
+    /// <summary>
+    /// How many instructions of MIR all these copies can have, without the first one of each method and lambda. The compiler keeps all
+    /// methods in memory, and few large ones need as much as many small ones.
+    /// </summary>
+    public const int MaxCopiedInstructions = 200_000;
+
     private readonly Compilation _compilation;
 
     public Compilation Compilation => _compilation;
@@ -118,8 +124,13 @@ internal sealed class ProgramSymbols
     private readonly Dictionary<object, List<DelegateShape>> _shapes = [];
     private int _instances;
     private int _copies;
+    private int _copiedInstructions;
 
-    /// <summary>The native methods that need a <see cref="MethodInstance.LoopCheck"/>.</summary>
+    /// <summary>The methods and lambdas that have been lowered with something that they got or captured.</summary>
+    private readonly HashSet<(ISymbol, SyntaxNode?)> _copied = [];
+
+    /// <summary>The native methods that go through an iterator, and those of them that have a <see cref="MethodInstance.LoopCheck"/>.</summary>
+    private readonly HashSet<MethodId> _withLoops = [];
     private readonly HashSet<MethodId> _loopChecks = [];
 
     /// <summary>Copies for lambdas around themselves, see <see cref="DelegateShape.IsAroundItself"/>.</summary>
@@ -341,7 +352,7 @@ internal sealed class ProgramSymbols
             return found;
         }
 
-        CountCopy(delegates.Any(d => d.IsAroundItself));
+        CountCopy(delegates.FirstOrDefault(d => d.IsAroundItself));
         var id = new MethodId(_methods.Count);
         known.Add((lendsExclusively, delegates), id);
         AddFirstCall(id);
@@ -365,7 +376,7 @@ internal sealed class ProgramSymbols
         {
             if (shape.Method is not null)
             {
-                CountCopy(shape.IsAroundItself);
+                CountCopy(shape.IsAroundItself ? shape : null);
             }
 
             shape.Id = id = new MethodId(_methods.Count);
@@ -395,12 +406,36 @@ internal sealed class ProgramSymbols
 
         if (known.Find(shape.IsSameAs) is { } found)
         {
-            found.StandsForItself |= shape.StandsForItself;
+            if (shape.StandsForItself)
+            {
+                SetStandsForItself(found);
+            }
+
             return found;
         }
 
         known.Add(shape);
         return shape;
+    }
+
+    /// <summary>The method around a native lambda can be one that is only checked on its own, which comes after the code of the lambda.</summary>
+    private void SetStandsForItself(DelegateShape shape)
+    {
+        if (shape.StandsForItself)
+        {
+            return;
+        }
+
+        shape.StandsForItself = true;
+        if (_native is not null && shape.Id is { } id && _withLoops.Contains(id))
+        {
+            AddLoopCheck(id);
+        }
+
+        foreach (var inner in shape.Inner)
+        {
+            SetStandsForItself(inner);
+        }
     }
 
     /// <summary>
@@ -474,13 +509,24 @@ internal sealed class ProgramSymbols
 
     public void AddLoopPlace(SourceSpan? collection) => _loopPlaces.Add($"line {collection?.StartLine}, column {collection?.StartColumn}");
 
-    /// <summary>What to add to a message about a loan that is still needed because a loop goes on with a sequence. Can be empty.</summary>
-    public string InsteadOfChange(string message) => _loopPlaces.Any(p => message.EndsWith($"is used at {p}", StringComparison.Ordinal))
-        ? ", for the next round of the loop; keep the change in a local variable until the loop is over, or put the elements into a 'List<T>' and go through that"
-        : "";
+    /// <summary>
+    /// What to add to a message about a loan that is still needed because a loop goes on with a sequence. Can be empty. The iterator can
+    /// depend on the change, so nothing else is promised to do the same.
+    /// </summary>
+    public string InsteadOfChange(string code, string message) => !_loopPlaces.Any(p => message.EndsWith($"is used at {p}", StringComparison.Ordinal)) ? ""
+        : code == DiagnosticCodes.MoveWhileBorrowed ? ", for the next round of the loop"
+        : ", for the next round of the loop; if the sequence does not need the change before, keep it in a variable and make it after the loop";
 
     /// <summary>The method that is being lowered goes through an iterator.</summary>
-    public void AddLoopCheck() => _loopChecks.Add(_user);
+    public void AddLoop() => _withLoops.Add(_user);
+
+    private void AddLoopCheck(MethodId id)
+    {
+        if (_loopChecks.Add(id))
+        {
+            _methods.Add(_methods[id.Index] with { Use = InstanceUse.Checked, LoopCheck = new MethodId(_methods.Count) });
+        }
+    }
 
     /// <summary>Whether another version of the method finds the errors that do not depend on the code of iterators.</summary>
     public bool HasLoopCheck(MethodId method) => _loopChecks.Contains(method);
@@ -553,9 +599,9 @@ internal sealed class ProgramSymbols
     {
         _native = (_methods.Count, _classes.Count);
         NativeClasses = [.. _classes];
-        foreach (var id in _loopChecks.OrderBy(i => i.Index))
+        foreach (var id in _withLoops.Where(i => StandsForItself(_methods[i.Index])).OrderBy(i => i.Index))
         {
-            _methods.Add(_methods[id.Index] with { Use = InstanceUse.Checked, LoopCheck = new MethodId(_methods.Count) });
+            AddLoopCheck(id);
         }
 
         foreach (var definition in _bodies.Values.Select(b => b.Symbol).Where(m => HasInstances(m) && !MethodEffects.IsDeclaration(m)).OrderBy(m => m.Locations[0].SourceSpan.Start))
@@ -860,23 +906,39 @@ internal sealed class ProgramSymbols
     }
 
     /// <summary>For the code of a lambda, or a method that gets one. The number of those that are only checked is finite.</summary>
-    private void CountCopy(bool isAroundItself)
+    /// <param name="aroundItself">A delegate or sequence that can make copies without end, or null.</param>
+    private void CountCopy(DelegateShape? aroundItself)
     {
         if (_native is not null)
         {
             return;
         }
 
-        if (isAroundItself && ++_nestedCopies > MaxInstances)
+        if (aroundItself is not null && ++_nestedCopies > MaxInstances)
         {
             throw new LimitException(
-                $"more than {MaxInstances} lambdas inside each other, because this passes a new lambda around the one from before each time, and every lambda needs its own copy of the method; pass the same delegate on", _call);
+                Sequences.IsSequence(aroundItself.Type)
+                    ? $"more than {MaxInstances} sequences inside each other, because this passes a new iterator around the one from before each time, and every sequence needs its own copy of the method; pass the same sequence on, or a 'List<T>'"
+                    : $"more than {MaxInstances} lambdas inside each other, because this passes a new lambda around the one from before each time, and every lambda needs its own copy of the method; pass the same delegate on", _call);
         }
 
         if (++_copies > MaxCopies)
         {
             throw new LimitException(
-                $"more than {MaxCopies} copies of methods for its lambdas, one for each lambda that a method gets; put calls with the same lambda into one method, or pass fewer delegates at once", _call);
+                $"more than {MaxCopies} copies of methods for its lambdas and sequences, one for each that a method gets; put calls with the same one into one method, or pass fewer at once", _call);
+        }
+    }
+
+    /// <summary>Counts what a method that was just lowered adds to the program, if it is there more than once.</summary>
+    public void CountSize(MethodId id, MirMethod lowered)
+    {
+        var instance = _methods[id.Index];
+        if (instance.Use == InstanceUse.Native && (instance.Lambda?.Method is not null || !instance.Delegates.IsEmpty)
+            && !_copied.Add((instance.Method.OriginalDefinition, instance.Lambda?.Lambda?.Syntax))
+            && (_copiedInstructions += lowered.Blocks.Sum(b => b.Statements.Length + 1)) > MaxCopiedInstructions)
+        {
+            throw new LimitException(
+                $"more than {MaxCopiedInstructions} instructions in copies of methods, one for each lambda or sequence that a method gets; put what does not use the lambda or sequence into methods without them, or pass the same one", _firstCalls.GetValueOrDefault(id));
         }
     }
 

@@ -41,9 +41,11 @@ The body of the loop is lowered once for each `yield return`. An iterator is als
 - a loop can move an object of its surroundings only if every way after the move leaves the loop, or gives the variable a new object. Without that it is SS204, also over an iterator that yields once;
 - a span of an element ([ADR-0050](ADR-0050-spans.md)) must end with the round (SS203), also if the elements live in a list. An iterator could make each of them new, so in the check an element belongs to the round;
 - a loop over an iterator without a reachable `yield return` has the same errors as any other, although no code is made for its body;
-- a change of the code of an iterator cannot make a loop elsewhere an error, as long as its [contract](../contracts.md) stays the same. There is one exception, which no contract shows yet: two loops inside each other over the same sequence are an error (SS202) if its iterator changes its object. A method that does this with its parameter is accepted on its own, and the error at its loop then names the iterator that it got.
+- a change of the code of an iterator cannot make a loop elsewhere an error, as long as its [contract](../contracts.md) stays the same. There is one exception, which no contract shows yet: two loops inside each other over the same sequence are an error (SS202) if its iterator changes its object and uses it again after a `yield return` that the inner loop can follow. So with one `yield return` at the end of the iterator they are accepted, and a second one makes them an error. A method that does this with its parameter is accepted on its own, and the error at its loop then names the iterator that it got.
 
 *This contract is a decision of the coordinator after an independent review, not of the owner, who can reverse it.* Before, the native version alone decided, and one round was enough for a move.
+
+The same holds for a loop in a lambda. The lambda has one code, also if the method around it is lowered twice, for its use and on its own. It gets its second version as soon as one of these is code on its own.
 
 **Limits.** All of them are SS103 at the method that has the copies, and stop the compiler at the first excess:
 | Limit for one method | Why |
@@ -51,6 +53,8 @@ The body of the loop is lowered once for each `yield return`. An iterator is als
 | 1,000 copies of the bodies of loops, and 1,000 of iterators | loops inside each other multiply, and `D(D(D(s)))` doubles each time if `D` has two loops |
 | 15,000 instructions of MIR in all copies | the analyses and LLVM need more than linear time for a method. A body with twelve `if` and strings in 36 copies takes 7 s. A random program with 37,000 in one method did not get through `opt` in 2 minutes |
 | 6,000 levels of statements inside each other, over all iterators. A loop that is one in MIR counts as 20, an iterator as 5 more | the lowerer calls itself for each level, and the compiler thread has a stack of 16 MB. About 280 iterators around each other fit |
+
+The program has one more: 200,000 instructions of MIR in all copies of methods, one for each lambda or sequence that a method gets, without the first copy of each. The compiler keeps all methods in memory. For the 256 copies of one large method, `check` needed up to 27 s, or more than 4 GB. The number of copies ([ProgramSymbols](../../src/SafeSharp.Frontend.Roslyn/ProgramSymbols.cs)) is limited too.
 
 These numbers are a decision of the coordinator, with some room to the measured problems. They can be raised later: that only accepts more programs. Lowering one would reject programs that compiled.
 

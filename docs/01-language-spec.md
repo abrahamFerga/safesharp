@@ -173,7 +173,7 @@ Freeing a structure of any size and shape needs no stack.
 - A lambda can use and change a captured object, but not move it out of its variable (SS210), because it can be called again. A null test outside of the lambda does not count inside (SS212).
 - A parameter by value takes its object, except those of `Comparison<T>` and `Predicate<T>`: they lend it, shared. They still take a struct that contains an object. The result belongs to the caller.
 - In the method that has the parameter, a delegate can change everything that it borrows. Passing the same one twice in one call is SS202.
-- A method is compiled once for each lambda that it gets. A lambda that uses a delegate made by the same lambda, in a method that calls itself, is SS103 after 1,000 copies. All lambdas together can need 20,000 copies.
+- A method is compiled once for each lambda that it gets. A lambda that uses a delegate made by the same lambda, in a method that calls itself, is SS103 after 1,000 copies. All lambdas and sequences together can need 20,000 copies, with 200,000 instructions of MIR.
 - A lambda cannot capture a variable that walks along objects (`n = n.Next`), a variable of a pattern that is an object in a union, or use `this` in a constructor for more than its fields.
 
 ### Iterators, and `foreach` over own types

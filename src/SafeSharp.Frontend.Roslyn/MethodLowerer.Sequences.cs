@@ -18,7 +18,7 @@ internal sealed partial class MethodLowerer
     /// <summary>The same for the statements of MIR in all of them. The analyses and LLVM take more than linear time for one method.</summary>
     private const int MaxCopiedStatements = 15_000;
 
-    private const string LessCopies = "; put the body of the loop into a method, use fewer 'yield return', or fill a 'List<T>' and go through that";
+    private const string LessCopies = "; use fewer 'yield return', or fewer loops inside each other";
 
     /// <summary>
     /// How deep the code of iterators can be inside each other, in statements. It keeps the lowerer within its stack, which has room for
@@ -419,11 +419,7 @@ internal sealed partial class MethodLowerer
         }
         else if (HasRoom())
         {
-            if (_standsForItself)
-            {
-                _symbols.AddLoopCheck();
-            }
-
+            _symbols.AddLoop();
             // Also if no loop gets a body, because the innermost iterator has no element.
             if (++_iterators > MaxLoopBodies)
             {
@@ -432,6 +428,7 @@ internal sealed partial class MethodLowerer
             else
             {
                 Enumerate(shape, references, collection, LowerBody);
+                CheckSize(loop);
             }
         }
 
@@ -479,10 +476,22 @@ internal sealed partial class MethodLowerer
             {
                 ReportTooLarge($"needs more than {MaxLoopBodies} copies of the bodies of its loops, one for each 'yield return' that they go through" + LessCopies);
             }
-            else if (CountStatements() - _statementsBefore > MaxCopiedStatements)
+            else
             {
-                ReportTooLarge($"gets too large, because it needs a copy of the body of a loop for each 'yield return' that the loop goes through: more than {MaxCopiedStatements} instructions" + LessCopies);
+                CheckSize(loop);
             }
+        }
+    }
+
+    private void CheckSize(IForEachLoopOperation loop)
+    {
+        if (CountStatements() - _statementsBefore > MaxCopiedStatements)
+        {
+            var body = loop.Body is IBlockOperation { Operations: [var only], Locals.IsEmpty: true } ? only : loop.Body;
+            bool isCall = body is IBlockOperation { Operations.IsEmpty: true } or IExpressionStatementOperation { Operation: IInvocationOperation } or IReturnOperation;
+            ReportTooLarge(
+                $"gets too large, because it needs a copy of an iterator for each loop, and one of the body of the loop for each 'yield return': more than {MaxCopiedStatements} instructions"
+                + (isCall ? "; put parts of the iterator into methods" : "; put the body of the loop into a method") + LessCopies.Replace("; use", ", or use", StringComparison.Ordinal));
         }
     }
 
@@ -491,7 +500,7 @@ internal sealed partial class MethodLowerer
     {
         if (_levels > MaxLevels)
         {
-            ReportTooLarge($"goes through iterators inside each other with more than {MaxLevels} levels of statements; fill a 'List<T>' in one of them and go through that");
+            ReportTooLarge($"goes through iterators inside each other with more than {MaxLevels} levels of statements; use fewer iterators or statements inside each other");
         }
 
         return !_isTooLarge;

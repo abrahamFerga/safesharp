@@ -621,9 +621,10 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
-        if (method.ExplicitInterfaceSpecifier is not null && Sequences.IsOtherMoveNext(model.GetDeclaredSymbol(method)))
+        if (method.ExplicitInterfaceSpecifier is not null && model.GetDeclaredSymbol(method) is { } other && Sequences.IsOtherMoveNext(other))
         {
-            Unsupported("an explicit 'IEnumerator.MoveNext', because a loop over an 'IEnumerable<T>' would call it, and not the public 'MoveNext()'; delete it", method.Identifier.GetLocation());
+            bool hasPublic = other.ContainingType.GetMembers("MoveNext").Any(m => m is IMethodSymbol { Parameters.IsEmpty: true, DeclaredAccessibility: Microsoft.CodeAnalysis.Accessibility.Public });
+            Unsupported($"an explicit 'IEnumerator.MoveNext', because a loop over an 'IEnumerable<T>' would call it, and a loop over the type a public 'MoveNext()'; {(hasPublic ? "delete it" : "make it public")}", method.Identifier.GetLocation());
             return false;
         }
 

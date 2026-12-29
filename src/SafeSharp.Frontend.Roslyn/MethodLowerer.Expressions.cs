@@ -364,8 +364,13 @@ internal sealed partial class MethodLowerer
 
     /// <summary>For a message about an argument of a delegate of the library, which takes its objects.</summary>
     private static string DelegateInstead(IOperation argument) =>
-        argument.Parent is IArgumentOperation { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation { TargetMethod: { MethodKind: MethodKind.DelegateInvoke, ContainingType: { } type } } } && !SubsetTypes.IsDeclaredHere(type)
-            ? $", which '{type.Name}' cannot; declare a delegate of your own, such as 'delegate bool Test<T>(in T item);'"
+        argument.Parent is IArgumentOperation { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation { TargetMethod: { MethodKind: MethodKind.DelegateInvoke, ContainingType: { } type, ReturnType: var result } } } && !SubsetTypes.IsDeclaredHere(type)
+            ? $", which '{type.Name}' cannot; declare a delegate of your own, such as '{result.SpecialType switch
+            {
+                SpecialType.System_Void => "delegate void Use<T>(in T item);",
+                SpecialType.System_Boolean => "delegate bool Test<T>(in T item);",
+                _ => "delegate R Map<T, R>(in T item);",
+            }}'"
             : "";
 
     /// <param name="place">Where the operation finds its value.</param>

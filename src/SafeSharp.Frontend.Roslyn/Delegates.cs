@@ -109,6 +109,9 @@ internal sealed class DelegateShape
     /// <summary>Whether an error in the lambda is one of the code that contains it, whatever that is used with.</summary>
     public bool StandsForItself { get; set; }
 
+    /// <summary>The lambdas in the code of this one, which are its code too.</summary>
+    public HashSet<DelegateShape> Inner { get; } = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The method of MIR for a lambda or unknown code, as soon as something calls it.</summary>
     public MethodId? Id { get; set; }
 
