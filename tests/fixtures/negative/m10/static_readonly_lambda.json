@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_lambda",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "field 'F' with 'static readonly' of type 'System.Func<int, int>'; write a static method, and use its name as the delegate",
+  "expectedReason": "A static readonly field cannot have a delegate"
+}

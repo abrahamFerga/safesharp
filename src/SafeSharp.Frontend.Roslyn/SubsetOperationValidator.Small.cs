@@ -16,9 +16,6 @@ internal sealed partial class SubsetOperationValidator
             case IExpressionStatementOperation { Operation: ICoalesceAssignmentOperation { Target.Type: var assigned } } when SmallTypes.IsNullable(assigned):
                 return (true, null);
 
-            case IExpressionStatementOperation { Operation: ICoalesceAssignmentOperation }:
-                return (true, "'??=' for anything but a nullable value; use 'if'");
-
             case IDeconstructionAssignmentOperation deconstruction:
                 return (true, deconstruction.Parent is not IExpressionStatementOperation ? "the value of a deconstruction; use a statement of its own" : RejectDeconstruction(deconstruction));
 
@@ -73,12 +70,6 @@ internal sealed partial class SubsetOperationValidator
                 && !SymbolEqualityComparer.Default.Equals(before, conversion.Type) && InstanceComparer.AreSame(before, conversion.Type):
                 return (true, null);
 
-            case ISwitchOperation { Value.Type: var chosen } when SmallTypes.IsNullable(chosen):
-                return (true, $"'switch' for a value of type '{chosen!.ToDisplayString()}'; use 'if' and 'is', or 'is {{ }} x' and a switch for 'x'");
-
-            case ISwitchExpressionOperation { Value.Type: var chosen } when SmallTypes.IsTupleOrNullable(chosen):
-                return (true, $"'switch' for a value of type '{chosen!.ToDisplayString()}'; use 'if' and 'is', or a switch for its value");
-
             case IBinaryOperation { IsLifted: true, OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } binary
                 when (RejectNegativeZero(binary.LeftOperand, binary.RightOperand.Type) ?? RejectNegativeZero(binary.RightOperand, binary.LeftOperand.Type)) is { } negative:
                 return (true, negative);
@@ -122,30 +113,10 @@ internal sealed partial class SubsetOperationValidator
             case IIsTypeOperation { ValueOperand.Type: var looked, TypeOperand: var wanted, IsNegated: false } when SmallTypes.IsNullable(looked):
                 return (true, SymbolEqualityComparer.Default.Equals(wanted, SmallTypes.Underlying(looked)) ? null : "'is' with another type than that of the nullable value");
 
-            case IIsPatternOperation { Value.Type: var tested } when SmallTypes.IsNullable(tested):
-                return (true, null);
-
-            case IPatternOperation pattern when SmallTypes.IsNullable(WholeOf(pattern).InputType) && WholeOf(pattern).Parent is IIsPatternOperation:
-                return (true, RejectOfNullable(pattern, SmallTypes.Underlying(WholeOf(pattern).InputType)!));
-
             default:
                 return (false, null);
         }
     }
-
-    private static string? RejectOfNullable(IPatternOperation pattern, ITypeSymbol value) => pattern switch
-    {
-        IDiscardPatternOperation or INegatedPatternOperation or IBinaryPatternOperation => null,
-        IConstantPatternOperation { Value: var constant } when NullTest.IsNull(constant) => null,
-        IConstantPatternOperation or IRelationalPatternOperation when SubsetTypes.IsFloating(value) => "a pattern for a floating-point number; use 'is { } x' and compare 'x'",
-        IConstantPatternOperation { Value: { ConstantValue.HasValue: true, Type: var type } } when SymbolEqualityComparer.Default.Equals(type, value) => null,
-        IRelationalPatternOperation { Value: { ConstantValue.HasValue: true, Type: var type } } when SymbolEqualityComparer.Default.Equals(type, value) => null,
-        ITypePatternOperation { MatchedType: var type } when SymbolEqualityComparer.Default.Equals(type, value) => null,
-        IDeclarationPatternOperation { MatchedType: { } type, MatchesNull: false, DeclaredSymbol: null or ILocalSymbol } when SymbolEqualityComparer.Default.Equals(type, value) => null,
-        IRecursivePatternOperation { MatchedType: var type, PropertySubpatterns.IsEmpty: true, DeconstructionSubpatterns.IsEmpty: true, DeconstructSymbol: null, DeclaredSymbol: null or ILocalSymbol }
-            when SymbolEqualityComparer.Default.Equals(type, value) => null,
-        _ => "this form of pattern for a nullable value",
-    };
 
     private static string? RejectConversion(IConversionOperation conversion)
     {
@@ -242,7 +213,7 @@ internal sealed partial class SubsetOperationValidator
         {
             string? reason = part.Target switch
             {
-                IDiscardOperation or ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation or IPropertyReferenceOperation => null,
+                IDiscardOperation or ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation or IPropertyReferenceOperation or IImplicitIndexerReferenceOperation => null,
                 IInvocationOperation { TargetMethod.RefKind: RefKind.Ref } => null,
                 _ => $"'{part.Target.Syntax}' as a target of a deconstruction",
             };

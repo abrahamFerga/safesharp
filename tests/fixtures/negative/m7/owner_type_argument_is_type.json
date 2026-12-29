@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 9,
-  "diagnosticConstruct": "'is' with a type for anything but a union or an interface of the program",
+  "diagnosticConstruct": "'is' with a type for anything but a union, an interface of the program, or a string or an object of exactly this type",
   "expectedReason": "generic code cannot ask for the type"
 }

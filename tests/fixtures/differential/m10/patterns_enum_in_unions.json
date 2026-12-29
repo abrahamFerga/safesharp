@@ -1,0 +1,9 @@
+{
+  "id": "patterns_enum_in_unions",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 2 1 2\r\n2 1 2 2\r\n2 2 2 2\r\n3 2 2 2\r\n2 2 2 2\r\n1 2 2 2\r\n2 2 2 1\r\n",
+  "expectedReason": "Constants and relations behind 'and' for an enum, bool or integer of a union"
+}

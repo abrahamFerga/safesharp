@@ -1,0 +1,9 @@
+{
+  "id": "captured",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "roota0\r\nroot''a08c\r\nroot''a0\r\nnextb5\r\nTrue\r\nnextb5\r\n7\r\npr\r\n10\r\nboth0\r\n",
+  "expectedReason": "A class keeps parameters of its primary constructor like fields, with the rules of fields."
+}

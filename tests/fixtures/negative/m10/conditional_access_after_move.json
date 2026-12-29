@@ -1,0 +1,10 @@
+{
+  "id": "conditional_access_after_move",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 19,
+  "diagnosticConstruct": "'node' no longer owns an object; it was moved at line 18, column 14; to keep it, let the method take it with 'in' or 'ref'",
+  "expectedReason": "The object before ?. must still be there."
+}

@@ -1,0 +1,10 @@
+{
+  "id": "pattern_var_behind_and_for_object",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 38,
+  "diagnosticConstruct": "the variable 'm' for an object in a part of a pattern; use the part itself, or a pattern of its own for it",
+  "expectedReason": "A variable for an object behind 'and'"
+}

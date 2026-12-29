@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_array",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "field 'Numbers' with 'static readonly' of type 'int[]', because anyone could change what is in it; use a method that returns a new one, or pass one to the methods that need it",
+  "expectedReason": "Anyone could change an element."
+}

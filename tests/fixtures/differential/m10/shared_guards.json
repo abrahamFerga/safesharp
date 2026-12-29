@@ -1,0 +1,9 @@
+{
+  "id": "shared_guards",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 4 0 3 5 0 6 3 2 1 1 4 8 8 \r\n",
+  "expectedReason": "Conditions behind patterns for shares"
+}

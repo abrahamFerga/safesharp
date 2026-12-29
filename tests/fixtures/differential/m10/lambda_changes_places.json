@@ -1,0 +1,9 @@
+{
+  "id": "lambda_changes_places",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5 13 9 2 4 1 2 2 14 [aaa] [a] 3 T 2 2 8 10 4 2 \r\n",
+  "expectedReason": "Every kind of place that a lambda changes in a captured variable"
+}

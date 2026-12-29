@@ -252,6 +252,15 @@ internal sealed class StandardLibrary
     };
 
     /// <summary>
+    /// The constructor with a capacity and the method that adds an element, for a type that a collection expression can create, or none.
+    /// </summary>
+    public static ImmutableArray<IMethodSymbol> CreatorsOf(INamedTypeSymbol type) => FindClass(type)?.Name != "List" ? [] :
+    [
+        type.InstanceConstructors.Single(c => c.Parameters is [{ Type.SpecialType: SpecialType.System_Int32 }]),
+        type.GetMembers("Add").OfType<IMethodSymbol>().Single(),
+    ];
+
+    /// <summary>
     /// Whether a method gives an element through each of its <c>out</c> parameters exactly when it returns true. The variable of the
     /// caller then has an object, if null is not an element. .NET says so with <c>[MaybeNullWhen(false)]</c>.
     /// </summary>

@@ -1,0 +1,9 @@
+{
+  "id": "iterators_local_forms",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 1 1 3 20 20 \r\n",
+  "expectedReason": "Generic local iterators, with objects and with a delegate"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "pattern_slice_variable",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "a pattern after '..'",
+  "expectedReason": "A slice of an array would be a copy."
+}

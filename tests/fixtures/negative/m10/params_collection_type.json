@@ -1,0 +1,10 @@
+{
+  "id": "params_collection_type",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "parameter 'numbers' of type 'System.Collections.Generic.List<int>' in this form",
+  "expectedReason": "Only params arrays are supported."
+}

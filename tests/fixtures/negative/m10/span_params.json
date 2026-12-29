@@ -1,0 +1,10 @@
+{
+  "id": "span_params",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "parameter 's' of type 'System.ReadOnlySpan<int>' with 'params'; use 'params' with an array",
+  "expectedReason": "'params' with a span is not supported"
+}

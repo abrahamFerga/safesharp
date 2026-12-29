@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 3,
-  "diagnosticConstruct": "field modifier 'static'",
+  "diagnosticConstruct": "field 'Table' with 'static readonly' of type 'int[]', because anyone could change what is in it; use a method that returns a new one, or pass one to the methods that need it",
   "expectedReason": "global state"
 }

@@ -248,7 +248,7 @@ public class ProgramAndFailureTests
     [InlineData("static int Main(string[] args)", true)]
     [InlineData("static void Main(string[] args)", true)]
     [InlineData("static int Main(string?[] args)", false)]
-    [InlineData("static int Main(params string[] args)", false)]
+    [InlineData("static int Main(params string[] args)", true)]
     [InlineData("static int Main(string args)", false)]
     [InlineData("static int Main(string[] args, int x)", false)]
     [InlineData("static long Main(string[] args)", false)]

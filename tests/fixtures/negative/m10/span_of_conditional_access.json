@@ -1,0 +1,10 @@
+{
+  "id": "span_of_conditional_access",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 32,
+  "diagnosticConstruct": "'?.' for an object that stays in its place; compare with null in an 'if'",
+  "expectedReason": "The array stays in the object, so only one way would lend it"
+}

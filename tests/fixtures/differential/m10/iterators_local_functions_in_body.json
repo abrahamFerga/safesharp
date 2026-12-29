@@ -1,0 +1,9 @@
+{
+  "id": "iterators_local_functions_in_body",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 [v0] 2 1 [nul] 0 4 [v2] 2 10000 [v100] 4 106 3 \r\n",
+  "expectedReason": "Local functions in the body of a loop, and one that gets a sequence"
+}

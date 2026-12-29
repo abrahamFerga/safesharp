@@ -1,0 +1,10 @@
+{
+  "id": "index_from_end_of_null",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.NullReferenceException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "1\r\n",
+  "expectedReason": "C# looks at the array before it evaluates the number behind ^"
+}

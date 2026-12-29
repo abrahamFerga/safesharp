@@ -68,6 +68,7 @@ internal sealed partial class MethodLowerer
         Dictionary<ISymbol, LocalId> Variables,
         Dictionary<ISymbol, (DelegateShape, ImmutableArray<LocalId>)> Delegates,
         Dictionary<ISymbol, LocalId> Matched,
+        Dictionary<ILabelSymbol, (BlockBuilder Block, int ScopeCount)> Labels,
         List<JumpTarget> JumpTargets,
         Dictionary<ISymbol, LocalId>? Fields,
         Place? This,
@@ -78,13 +79,13 @@ internal sealed partial class MethodLowerer
         Place Initialized,
         Iteration? Iteration);
 
-    private Frame CurrentFrame() => new(_method, _receiver, _arguments, _effects, _isOfLibrary, _variables, _delegates, _matched, _jumpTargets, _fields, _this,
+    private Frame CurrentFrame() => new(_method, _receiver, _arguments, _effects, _isOfLibrary, _variables, _delegates, _matched, _labels, _jumpTargets, _fields, _this,
         _lendsExclusively, _standsForItself, _lambda, _exclusiveLentLocals, _initialized, _iteration);
 
     private void Enter(Frame frame)
     {
         (_method, _receiver, _arguments, _effects, _isOfLibrary) = (frame.Method, frame.Receiver, frame.Arguments, frame.Effects, frame.IsOfLibrary);
-        (_variables, _delegates, _matched, _jumpTargets, _fields) = (frame.Variables, frame.Delegates, frame.Matched, frame.JumpTargets, frame.Fields);
+        (_variables, _delegates, _matched, _labels, _jumpTargets, _fields) = (frame.Variables, frame.Delegates, frame.Matched, frame.Labels, frame.JumpTargets, frame.Fields);
         (_this, _lendsExclusively, _standsForItself, _lambda) = (frame.This, frame.LendsExclusively, frame.StandsForItself, frame.Lambda);
         (_exclusiveLentLocals, _initialized, _iteration) = (frame.ExclusiveLentLocals, frame.Initialized, frame.Iteration);
     }
@@ -95,6 +96,7 @@ internal sealed partial class MethodLowerer
         Variables = new(frame.Variables, SymbolEqualityComparer.Default),
         Delegates = new(frame.Delegates, SymbolEqualityComparer.Default),
         Matched = new(frame.Matched, SymbolEqualityComparer.Default),
+        Labels = new(frame.Labels, SymbolEqualityComparer.Default),
         JumpTargets = [.. frame.JumpTargets],
     };
 
@@ -820,6 +822,7 @@ internal sealed partial class MethodLowerer
             new TypeArguments(_symbols.Effects.Compilation, iterator),
             effects,
             StandardLibrary.Contains(iterator),
+            new(SymbolEqualityComparer.Default),
             new(SymbolEqualityComparer.Default),
             new(SymbolEqualityComparer.Default),
             new(SymbolEqualityComparer.Default),

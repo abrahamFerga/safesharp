@@ -1,0 +1,10 @@
+{
+  "id": "primary_constructor_gives_object_away",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "'node' cannot be moved, because the place that owns the object would be left without one; use it in place without a variable, borrow it, or declare the place as nullable",
+  "expectedReason": "A parameter that a class keeps is a part of the object, like a field."
+}

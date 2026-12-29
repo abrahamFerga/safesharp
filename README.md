@@ -25,7 +25,7 @@ An experimental compiler that turns a strict subset of standard C# into native e
 
 Everything else is rejected with a diagnostic. The [specification](docs/01-language-spec.md) says what the language has, and [the library](docs/library.md) which members of .NET.
 
-Not supported yet: top-level statements, inheritance, interfaces of .NET, `catch` and `finally`, delegates in fields and results, local functions, LINQ, `async`, record classes, `?.`, extension methods, static fields and properties (`const` works), arrays with several dimensions, collection expressions, enums as text, and most of the .NET library, such as `Random` and `DateTime`. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
+Not supported yet: top-level statements, inheritance, interfaces of .NET, `catch` and `finally`, delegates in fields and results, LINQ, `async`, record classes, static fields that can change (`const` and `static readonly` numbers and strings work), static properties, arrays with several dimensions, enums as text, and most of the .NET library, such as `Random` and `DateTime`. [Known limits](docs/known-limits.md) lists what is different from .NET, and valid programs that are rejected. Objects always form trees. Parent pointers, doubly linked lists and graphs need indexes into arrays instead.
 
 ### Ownership
 Assigning, passing or returning an object moves it, and the old variable can no longer be used. The native program frees each object when its owner goes away or gets another object.

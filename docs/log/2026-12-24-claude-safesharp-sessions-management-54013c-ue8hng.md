@@ -517,6 +517,16 @@ The limits of ADR-0053 (copies, instructions, levels) are decisions of the coord
 
 **Stage 2 of L7**: the three blockers and the crash of the first review are corrected on its branch, and a second review of the corrections is running.
 
+**CI of 33865fd and of a7d164d (iterators)** passed on both hosts (runs 52564921549 and 52578369770).
+
+**L5 (ADR-0047, ADR-0039)** is merged: local functions, extension methods, `?.`, `??=`, `params`, collection expressions, list and property patterns, primary constructors, raw strings, nested `goto`, static readonly fields, default interface methods, and more. Three independent reviews. The third found that `n is var m` for an object that is null ended the program, which is corrected. The joins with spans and iterators, and these corrections, have had no independent review yet; one is running.
+Iterators can be local functions and extension methods now, so a program can write `xs.Where(f).Sum()` itself. While joining, one error of iterators was found: copies of the code of an iterator shared their `goto` labels. An iterator nested in itself could have jumped into the wrong copy. That is in a7d164d and is corrected here.
+Tests of the branch on Linux, with the same sources as the merge: 3,279 unit tests and 4,871 integration tests passed, 77 were skipped, and six failed because of `/dev/null`. 85 of the 110 probes are accepted.
+
+**L7, stage 2, second review**: two more ways to see that a stored lambda has a copy: a parameter that is changed in the first statement of a method, and `init` accessors. **A decision of mine that the owner can reverse:** the check of the flow is no longer the only argument. A stored lambda can copy a variable only if nothing changes it after its declaration, or if only this lambda uses it. This is stricter, and can be loosened later.
+
+**L13, second review**: the first blocker is fixed; a crash of the compiler for empty record structs in keys, and three smaller errors, are being corrected. One of them is older and is in the pushed state: `("b", 1).CompareTo(y)`, with a null string in `y`, ends the program with "unexpected null".
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

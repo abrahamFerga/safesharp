@@ -1,0 +1,10 @@
+{
+  "id": "span_by_extension_outlives",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 34,
+  "diagnosticConstruct": "the new array is freed at the end of the block, but the loan that starts here is still needed, because 'x' is used at line 37, column 11; put it into a variable outside of the block",
+  "expectedReason": "The array that the extension method was called on ends with the block"
+}

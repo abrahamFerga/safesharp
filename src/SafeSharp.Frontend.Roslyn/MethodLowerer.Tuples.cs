@@ -43,6 +43,12 @@ internal sealed partial class MethodLowerer
             return LowerTuple(tuple, type);
         }
 
+        if (operation is IConversionOperation { OperatorMethod: null, Operand: var content } && Deconstruction.TupleOf(content) is { } present && SmallTypes.IsTuple(SmallTypes.Underlying(SmallTypeOf(type))))
+        {
+            // The type that is asked for says which elements can be null. That of the conversion is what C# concludes about these ones.
+            return WithValue(LowerTuple(present, ElementType(type, 0)), type);
+        }
+
         var actual = TypeOf(operation);
         return actual != type && (SmallTypeOf(actual) ?? SmallTypeOf(type)) is not null ? Adapt(LowerValue(operation), actual, type, operation) : null;
     }
@@ -348,8 +354,8 @@ internal sealed partial class MethodLowerer
                 ReportLentVariable(local, "a deconstruction cannot assign to it", target);
                 return new PreparedTarget(target, NewTemporary(TypeOf(target)), null, []);
 
-            case IPropertyReferenceOperation { Property: var property } reference when IsComputed(property):
-                var access = PrepareAccess(reference, others[^1]);
+            case var _ when PropertyUse.Of(target) is { Property: var property } && IsComputed(property):
+                var access = PrepareAccess(target, others[^1]);
                 Guard(access.Object, access.Instance, isItself: true, IsNeeded);
                 return new PreparedTarget(target, null, access, GuardsSince(mark));
 
@@ -427,7 +433,7 @@ internal sealed partial class MethodLowerer
     {
         IDiscardOperation => null,
         ILocalReferenceOperation { IsDeclaration: true, Local: var local } => IsInferred(local) ? null : ToMirType(local.Type),
-        IPropertyReferenceOperation { Property: { SetMethod: { } setter } property } when IsComputed(property) => ToMirType(setter.Parameters[^1].Type),
+        _ when PropertyUse.Of(target) is { Property: { SetMethod: { } setter } property } && IsComputed(property) => ToMirType(setter.Parameters[^1].Type),
         _ => TypeOf(target),
     };
 
@@ -521,25 +527,14 @@ internal sealed partial class MethodLowerer
         var values = new List<(MirOperand Value, MirType Type)>();
         if (whole.Method is { } method && !SmallTypes.HasParts(method))
         {
-            var called = _arguments.Apply(method);
-            Place[] results = [.. called.Parameters.Select(p => NewTemporary(_symbols.ToMirType(p.Type)))];
-            var arguments = ImmutableArray.CreateBuilder<MirOperand>();
-            foreach (var result in results)
-            {
-                Assign(result, new MirRvalue.Use(InitialValue(TypeOf(result)!)));
-                arguments.Add(Evaluate(MirType.Reference(TypeOf(result)!, isExclusive: true), new MirRvalue.Borrow(result, IsExclusive: true), SpanOf(operation)));
-            }
-
-            Call(operation, called, [BorrowReceiver(value, called, operation), .. arguments]);
-            values.AddRange(results.Select(r => (Read(r, TypeOf(r)!), TypeOf(r)!)));
+            values.AddRange(LowerDeconstruct(_arguments.Apply(method), value, operation).Select(r => (Read(r, TypeOf(r)!), TypeOf(r)!)));
         }
         else
         {
             for (int i = 0; i < whole.Parts.Length; i++)
             {
                 var part = whole.Method is not { } generated ? ElementOf(value, i, ElementType(type, i))
-                    : generated.ContainingType.IsRecord ? value.Field(ProgramSymbols.GetField(SmallTypes.PositionalField(generated.ContainingType.OriginalDefinition, generated.Parameters[i].Name)!))
-                    : ElementOf(value, i, ToMirType(generated.Parameters[i].Type));
+                    : PartOf(value, generated, i);
                 values.Add((TakePart(part, TypeOf(part)!, operation), TypeOf(part)!));
             }
         }
@@ -557,6 +552,29 @@ internal sealed partial class MethodLowerer
             EndIfReleased(inner);
         }
     }
+
+    /// <summary>Calls a <c>Deconstruct</c> of the program.</summary>
+    /// <param name="method">With type arguments, not type parameters.</param>
+    /// <returns>Temporaries with the parts.</returns>
+    private Place[] LowerDeconstruct(IMethodSymbol method, Place value, IOperation operation)
+    {
+        Place[] results = [.. method.Parameters.Select(p => NewTemporary(_symbols.ToMirType(p.Type)))];
+        var arguments = ImmutableArray.CreateBuilder<MirOperand>();
+        foreach (var result in results)
+        {
+            Assign(result, new MirRvalue.Use(InitialValue(TypeOf(result)!)));
+            arguments.Add(Evaluate(MirType.Reference(TypeOf(result)!, isExclusive: true), new MirRvalue.Borrow(result, IsExclusive: true), SpanOf(operation)));
+        }
+
+        Call(operation, method, [BorrowReceiver(value, method, operation), .. arguments]);
+        return results;
+    }
+
+    /// <summary>A part of a record struct or pair.</summary>
+    /// <param name="deconstruct">See <see cref="SmallTypes.HasParts"/>.</param>
+    private Place PartOf(Place value, IMethodSymbol deconstruct, int index) => deconstruct.ContainingType.IsRecord
+        ? value.Field(ProgramSymbols.GetField(SmallTypes.PositionalField(deconstruct.ContainingType.OriginalDefinition, deconstruct.Parameters[index].Name)!))
+        : ElementOf(value, index, ToMirType(deconstruct.Parameters[index].Type));
 
     /// <summary>The variables of a loop over tuples or record structs get their parts of a copy of the element.</summary>
     private void LowerLoopParts(Deconstruction whole, MirOperand element, MirType type, IOperation collection)

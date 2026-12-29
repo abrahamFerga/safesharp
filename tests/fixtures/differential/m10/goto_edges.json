@@ -1,0 +1,9 @@
+{
+  "id": "goto_edges",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "10 3 14\r\n6\r\n-8\r\n1\r\n5 1 100\r\n",
+  "expectedReason": "goto leaves loops and blocks like break, and objects are freed on the way."
+}

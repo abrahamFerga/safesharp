@@ -1,0 +1,9 @@
+{
+  "id": "iterators_var_object_in_loop",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-1 5 6 5 \r\n",
+  "expectedReason": "Variables of var for elements that can be null"
+}

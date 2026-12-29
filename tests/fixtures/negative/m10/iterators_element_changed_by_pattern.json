@@ -1,0 +1,10 @@
+{
+  "id": "iterators_element_changed_by_pattern",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 44,
+  "diagnosticConstruct": "'e' cannot be changed in this loop, because a sequence only lends its elements for reading; go through the array or collection itself",
+  "expectedReason": "'??=' through a pattern on a lent element"
+}

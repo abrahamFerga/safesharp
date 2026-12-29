@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_operator",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "'One + One' in the value of 'Two'; it can only calculate with constants, fields declared before it and new structs",
+  "expectedReason": "An operator of the program is a call."
+}

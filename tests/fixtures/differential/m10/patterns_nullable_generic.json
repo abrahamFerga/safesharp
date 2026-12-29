@@ -1,0 +1,9 @@
+{
+  "id": "patterns_nullable_generic",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "F T T T 1 T F F T 0 \r\n",
+  "expectedReason": "Patterns on a nullable value of a type parameter"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "shared_of_values",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "P1 [te1] 3 T [te1] 5 T T 2 2 T 5 T \r\n",
+  "expectedReason": "Shares of strings, numbers, tuples and collections in patterns"
+}

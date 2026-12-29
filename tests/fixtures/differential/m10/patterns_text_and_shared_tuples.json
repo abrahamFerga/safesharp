@@ -1,0 +1,9 @@
+{
+  "id": "patterns_text_and_shared_tuples",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[a] 7 T 8 P2 [d2] [neg] 7 -1 -2 23 \r\n",
+  "expectedReason": "Variables of patterns for tuples with strings and shares that are not null"
+}

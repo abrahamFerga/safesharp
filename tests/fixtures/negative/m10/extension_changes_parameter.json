@@ -1,0 +1,10 @@
+{
+  "id": "extension_changes_parameter",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "a change of 'array' itself, which an extension method only borrows; use a variable of its own",
+  "expectedReason": "in C#, the caller would not see the change"
+}

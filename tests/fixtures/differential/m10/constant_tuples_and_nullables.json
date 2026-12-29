@@ -1,0 +1,9 @@
+{
+  "id": "constant_tuples_and_nullables",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 [b] 3 T 7 5 T 1 [b] [32] \r\n",
+  "expectedReason": "Tuples, nullable values and record structs in static readonly fields"
+}

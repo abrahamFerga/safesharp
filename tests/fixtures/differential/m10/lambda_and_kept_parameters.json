@@ -1,0 +1,9 @@
+{
+  "id": "lambda_and_kept_parameters",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "18 23 14 [nm0nm1] 92 [nmxx0nmxx1] \r\n",
+  "expectedReason": "Lambdas that use and change parameters that a class keeps from its primary constructor"
+}

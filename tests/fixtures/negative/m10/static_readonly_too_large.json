@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_too_large",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS103",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "the value of 'Value8' has more than 1000 operations, counting those of the fields that it uses; use a constant for some of them",
+  "expectedReason": "Each use calculates the value again, so the code would double at each step."
+}

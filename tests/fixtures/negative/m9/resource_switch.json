@@ -6,5 +6,5 @@
   "diagnostic": "SS100",
   "diagnosticLine": 9,
   "expectedReason": "a file has no value to compare",
-  "diagnosticConstruct": "'switch' on an object of type 'SafeSharp.FileReader'; use 'if' to compare it with null"
+  "diagnosticConstruct": "a pattern for a value of type 'SafeSharp.FileReader?'; use 'if' to compare it with null"
 }

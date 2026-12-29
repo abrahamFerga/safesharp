@@ -1,0 +1,9 @@
+{
+  "id": "deconstruction_and_forms",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 1 [a] [bc] 4 [s] T [none] 3 [p3] 7 12 [yes] 2 8 \r\n",
+  "expectedReason": "Deconstruction together with positions, ranges, '?.' and lambdas"
+}

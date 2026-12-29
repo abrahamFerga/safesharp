@@ -1,0 +1,10 @@
+{
+  "id": "coalesce_assignment_changes_container",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 20,
+  "diagnosticConstruct": "'node' cannot be borrowed exclusively; C# has already loaded 'node' at line 20, column 9, so it must stay in its place until the assignment, call or index that needs it",
+  "expectedReason": "The value cannot replace the object whose field gets it."
+}

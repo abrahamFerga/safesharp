@@ -22,6 +22,9 @@ internal sealed partial class MethodLowerer
 
     /// <summary>For a method of an interface: the type of its object or struct.</summary>
     private ITypeSymbol? _receiver;
+
+    /// <summary>Whether this lowers the code of an interface for itself, see <see cref="ProgramSymbols.GetInterfaceCode"/>.</summary>
+    private bool _isInterfaceCode;
     private TypeArguments _arguments;
 
     /// <summary>What the code does with owners, with these type arguments.</summary>
@@ -85,7 +88,7 @@ internal sealed partial class MethodLowerer
         _lambda = instance.Lambda;
         _given = instance.Delegates;
         _standsForItself = symbols.StandsForItself(instance);
-        _receiver = receiver;
+        _receiver = receiver ?? _lambda?.Receiver;
         _instance = instance;
         _symbols = symbols;
         _sink = sink;
@@ -113,12 +116,17 @@ internal sealed partial class MethodLowerer
         {
             _fields = new(SymbolEqualityComparer.Default);
         }
-        else if (!method.IsStatic)
+        else if (SubsetTypes.HasThis(method))
         {
             // C# does not let a struct return a reference to itself, so its methods only borrow it for the call. It can return an object in
             // itself, which a method then lends.
             var type = TypeOfThis(symbols, receiver ?? method.ContainingType, symbols.Effects.IsExclusive(method) || _lendsExclusively);
             _this = new Place(NewVariable(type, MirLocalKind.Parameter, "this", isScoped: (receiver ?? method.ContainingType).IsValueType && !symbols.Effects.Lends(method))).Referent();
+        }
+        else if (method.Parameters.FirstOrDefault() is { } self && SubsetTypes.IsReceiver(self))
+        {
+            var type = TypeOfThis(symbols, self.Type, symbols.Effects.IsExclusive(method) || _lendsExclusively);
+            _this = new Place(NewVariable(type, MirLocalKind.Parameter, self.Name, isScoped: false)).Referent();
         }
     }
 
@@ -161,6 +169,7 @@ internal sealed partial class MethodLowerer
         var method = instance.Method;
         bool hasArguments = instance.Lambda is null && method.Parameters.Length > 0 && SymbolEqualityComparer.Default.Equals(method, symbols.Effects.Compilation.GetEntryPoint(CancellationToken.None));
         var lowerer = Start(instance, symbols, sink, hasArguments ? MirLocalKind.User : MirLocalKind.Parameter);
+        lowerer._isInterfaceCode = instance is { Lambda: null, Receiver.TypeKind: TypeKind.Interface };
         var body = instance.Lambda is { Lambda: { } code } ? new MethodBody(instance.Method, code.Body, []) : symbols.BodyOf(instance.Method);
         lowerer._exclusiveLentLocals = lowerer._effects.ExclusiveLentLocals(lowerer._lendsExclusively);
         int parameterCount = hasArguments ? 0 : lowerer._locals.Count - 1;
@@ -242,7 +251,7 @@ internal sealed partial class MethodLowerer
         }
 
         int delegates = 0;
-        foreach (var parameter in instance.Method.OriginalDefinition.Parameters)
+        foreach (var parameter in instance.Method.OriginalDefinition.Parameters.Where(p => !SubsetTypes.IsReceiver(p)))
         {
             if (Delegates.IsShaped(parameter.Type))
             {
@@ -258,10 +267,14 @@ internal sealed partial class MethodLowerer
         return lowerer;
     }
 
+    /// <summary>Of the method that this lowers.</summary>
+    private MethodId Id => _lambda is not null ? _lambda.Id!.Value
+        : _receiver is null ? _symbols.GetMethod(_method, _lendsExclusively, _given)
+        : _isInterfaceCode ? _symbols.GetInterfaceCode(_method)
+        : _symbols.GetDeclaration(_method, _receiver);
+
     private MirMethod Finish(int parameterCount) => new(
-        _instance.LoopCheck is { } own ? own
-            : _lambda is not null ? _lambda.Id!.Value
-            : _receiver is null ? _symbols.GetMethod(_method, _lendsExclusively, _given) : _symbols.GetDeclaration(_method, _receiver),
+        _instance.LoopCheck ?? Id,
         MethodName(),
         ReturnType,
         parameterCount,
@@ -308,8 +321,13 @@ internal sealed partial class MethodLowerer
 
         string arguments = _method.IsGenericMethod ? $"<{string.Join(",", _method.TypeArguments.Select(a => a.ToDisplayString()))}>" : "";
         string lending = !_symbols.HasBothWaysOfLending(_method) ? "" : _lendsExclusively ? " lending exclusively" : " lending shared";
-        return $"{(_receiver is null ? "" : $"{ProgramSymbols.NameOf(_receiver)} as ")}{ProgramSymbols.NameOf(_method.ContainingType)}.{_method.Name}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}{(_lambda is null ? "" : " lambda")}";
+        string kind = _receiver is null ? "" : _isInterfaceCode ? "code of " : $"{ProgramSymbols.NameOf(_receiver)} as ";
+        return $"{kind}{ProgramSymbols.NameOf(_method.ContainingType)}.{NameOf(_method)}{arguments}({string.Join(",", _method.Parameters.Select(Name))}){lending}{(_lambda is null ? "" : " lambda")}";
     }
+
+    /// <summary>With the names of the methods around a local function.</summary>
+    private static string NameOf(ISymbol method) =>
+        method is IMethodSymbol { MethodKind: MethodKind.LocalFunction, ContainingSymbol: IMethodSymbol container } ? $"{NameOf(container)}.{method.Name}" : method.Name;
 
     private static InvalidOperationException Unexpected(string what) =>
         new($"Lowering reached {what}, which validation should have rejected.");
@@ -319,6 +337,11 @@ internal sealed partial class MethodLowerer
 
     private MirType TypeOf(IOperation operation)
     {
+        if (_receiver is not null && operation is IInstanceReferenceOperation { Type.TypeKind: TypeKind.Interface })
+        {
+            return _symbols.ToMirType(_receiver);
+        }
+
         if (TypeOfElement(operation) is { } element)
         {
             return element;
@@ -327,7 +350,7 @@ internal sealed partial class MethodLowerer
         switch (operation)
         {
             // The official compiler does not always know what is in a tuple.
-            case ILocalReferenceOperation { Local: var local, Type: var declared } when SmallTypes.IsTuple(declared) && _variables.TryGetValue(local, out var variable) && TypeOf(Variable(variable)) is { } actual:
+            case ILocalReferenceOperation { Local: var local, Type: var declared } when SmallTypes.IsTuple(declared) && (_variables.TryGetValue(local, out var variable) ? TypeOf(Variable(variable)) : FutureTypeOf(local, operation)) is { } actual:
                 return actual;
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver, Type: var changed } when SmallTypes.IsTuple(changed) && TypeOf(_initialized) is { } actual:
                 return actual;
@@ -354,7 +377,8 @@ internal sealed partial class MethodLowerer
         IParameterReferenceOperation { Parameter.Type: var type } => IsNullable(type),
         IFieldReferenceOperation { Field.Type: var type } => TypeOfElement(owner)?.IsNullable ?? IsNullable(type),
         IArrayElementReferenceOperation { ArrayReference.Type: IArrayTypeSymbol array } => IsNullable(array.ElementType),
-        IPropertyReferenceOperation { Property.Type: var type } => IsNullable(type),
+        _ when PropertyUse.Of(owner) is { Property.Type: var type } => IsNullable(type),
+        IConditionalAccessOperation => true,
         IInvocationOperation { TargetMethod: var method } => PlatformMethods.Find(method) is null or PlatformMethod.FindVariable && IsNullable(method.ReturnType),
         IBinaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),
         IUnaryOperation { OperatorMethod.ReturnType: var type } => IsNullable(type),
@@ -369,7 +393,7 @@ internal sealed partial class MethodLowerer
 
     /// <summary>
     /// The type of a variable that is not declared yet. The condition of a conditional expression can declare a variable that
-    /// a branch gives, and the type of the whole expression is needed before the condition is lowered.
+    /// a branch gives, and so can the pattern of an arm. The type of the whole expression is needed before they are lowered.
     /// </summary>
     private MirType? FutureTypeOf(ILocalSymbol local, IOperation use)
     {
@@ -377,6 +401,11 @@ internal sealed partial class MethodLowerer
         while (root.Parent is { } parent)
         {
             root = parent;
+        }
+
+        if (root.DescendantsAndSelf().FirstOrDefault(o => PatternForms.VariableOf(o) is { } declared && SymbolEqualityComparer.Default.Equals(declared, local)) is { } pattern)
+        {
+            return TypeOfVariable(pattern);
         }
 
         return root.DescendantsAndSelf()
@@ -530,7 +559,7 @@ internal sealed partial class MethodLowerer
             if (_blocks[index].Terminator is not { } terminator)
             {
                 // Reported instead of guessing what the official compiler knows about this method.
-                _sink.Unsupported($"the way in which the end of '{_method.Name}' is unreachable", _method.OriginalDefinition.Locations[0]);
+                _sink.Unsupported($"the way in which the end of '{_method.Name}' is unreachable; make the last case 'default' or '_', or write a 'throw' at the end", _method.OriginalDefinition.Locations[0]);
                 terminator = _blocks[index].Terminator = new MirTerminator.Return();
             }
 

@@ -1,0 +1,9 @@
+{
+  "id": "small_forms",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0\r\n1001\r\n3006\r\n2009\r\na, bc, d\r\n\r\n3\r\n-1\r\ntick:6tick:7ick\r\n15\r\n3\r\ny\r\n12k++1223\r\n42\r\n142\r\nwrapped\r\nalias5\r\n9\r\na \"raw\" \\n string\r\nfirst\r\n  \"second\" {0}\r\nthird\r\n5 \"of\" alias\r\n{ \"value\": 5 }\r\nfound 27\r\n-61\r\nend\r\nnot skipped end\r\n",
+  "expectedReason": "params, primary constructors, raw strings, aliases and goto do what .NET does."
+}

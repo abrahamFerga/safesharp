@@ -1,0 +1,9 @@
+{
+  "id": "patterns_when",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[negative][negative][negative]-5: negative negative both negative\r\n[small][small][small]0: other small seven over\r\n[small][small][small]1: one small seven over\r\n3: same other over\r\n4: over other over\r\n9: over over over\r\n12\r\n1000\r\n3\r\n1000\r\n3\r\n0\r\n16\r\n20\r\n4\r\n-1\r\n[empty]-1\r\nnull and condition, null\r\nab, a\r\nb, ab\r\nx to z, x to z\r\nx to z, x to z\r\nx, x\r\nempty, empty\r\n4 or 5, 4 or 5\r\nsixsix, sixsix\r\nx to z, x to z\r\n2\r\n",
+  "expectedReason": "The conditions of when run in the order of .NET, and what earlier patterns read is not read again."
+}

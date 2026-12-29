@@ -1,0 +1,10 @@
+{
+  "id": "extension_argument_is_receiver",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "'a' cannot be borrowed exclusively; the shared loan from line 3, column 76 lasts until the end of the call, assignment or loop that needs it",
+  "expectedReason": "The list would change while it is read."
+}

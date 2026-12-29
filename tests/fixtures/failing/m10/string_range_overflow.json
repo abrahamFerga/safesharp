@@ -1,0 +1,10 @@
+{
+  "id": "string_range_overflow",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "d\r\n",
+  "expectedReason": "The positions are far outside, so that the subtraction overflows."
+}

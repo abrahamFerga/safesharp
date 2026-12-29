@@ -15,6 +15,7 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
         foreach (var type in types.Where(t => t.TypeKind != TypeKind.Enum))
         {
             var initializers = ReadInitializers(type);
+            int before = bodies.Count;
             foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
             {
                 bool isConstructor = method.MethodKind == MethodKind.Constructor;
@@ -25,7 +26,7 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
 
                 if (!method.IsImplicitlyDeclared)
                 {
-                    if (type.TypeKind == TypeKind.Interface)
+                    if (method.IsAbstract)
                     {
                         bodies.Add(new MethodBody(method, Body: null, []));
                     }
@@ -33,9 +34,14 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
                     {
                         bodies.Add(new MethodBody(method, Body: null, initializers) { Positional = SmallTypes.PositionalOf(method) });
                     }
+                    else if (CapturedParameters.IsPrimary(method))
+                    {
+                        bodies.Add(new MethodBody(method, Body: null, initializers));
+                    }
                     else if (ReadBody(method) is { } body)
                     {
                         bodies.Add(new MethodBody(method, body, isConstructor ? initializers : []));
+                        AddLocalFunctions(body);
                     }
                 }
                 else if (isConstructor && type.TypeKind == TypeKind.Class && (!initializers.IsEmpty || NeedsValues(type)))
@@ -43,9 +49,20 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
                     bodies.Add(new MethodBody(method, Body: null, initializers));
                 }
             }
+
+            if (bodies.Skip(before).Any(b => !b.Initializers.IsEmpty))
+            {
+                foreach (var (_, value) in initializers)
+                {
+                    AddLocalFunctions(value); // Of lambdas.
+                }
+            }
         }
 
         return bodies.ToImmutable();
+
+        // Also those inside others and in lambdas.
+        void AddLocalFunctions(IOperation code) => bodies.AddRange(code.Descendants().OfType<ILocalFunctionOperation>().Select(f => new MethodBody(f.Symbol, f.Body, [])));
     }
 
     /// <summary>Whether a field would start as null or as an empty union and must not, which the analysis of the constructor reports.</summary>

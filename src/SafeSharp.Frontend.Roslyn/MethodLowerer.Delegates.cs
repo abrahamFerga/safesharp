@@ -192,6 +192,7 @@ internal sealed partial class MethodLowerer
             Type = delegateType,
             Method = _method,
             Lambda = lambda,
+            Receiver = _receiver,
             Captured = captured.ToImmutable(),
             Delegates = delegates.ToImmutable(),
             Parameters = [.. lambda.Symbol.Parameters.Select(p => _symbols.ToParameterType(_arguments.Apply(p.Type), p.RefKind, isLent))],
@@ -222,7 +223,7 @@ internal sealed partial class MethodLowerer
             return _this;
         }
 
-        if (variable is IFieldSymbol)
+        if (variable is IFieldSymbol || CapturedParameters.IsUse(uses[0]))
         {
             return LowerPlace(uses[0]);
         }

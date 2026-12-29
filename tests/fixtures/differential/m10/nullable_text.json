@@ -1,0 +1,9 @@
+{
+  "id": "nullable_text",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[<51.5qFalse-9223372036854775808>] [<51.5qFalse-9223372036854775808>5] [   5|    |5   |05||1.50|q|5||10] [5--1.5] [200c8] [7] 5 !\r\n\r\n",
+  "expectedReason": "Nullable values in texts, with alignment and format"
+}

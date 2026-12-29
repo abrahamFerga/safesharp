@@ -61,11 +61,11 @@ So in `var ((a, b), c) = (F(), G())`, `G` runs before `F` if `F` returns a tuple
 
 - `Value`, and a cast to `T`, of null ends the program with `option has no value`, the message of `Option<T>.Unwrap()`. On .NET it is an `InvalidOperationException`. There is no new failure, because it is the same mistake.
 - Lifted operators have the results of C#: arithmetic with null is null, and an integer division by zero only fails if both sides are there; `<`, `<=`, `>` and `>=` with null are false; `null == null` is true. `&` and `|` for `bool?` have three values. Compound assignment, `++` and `--` are lifted as well. A lifted operator of the program is rejected: take the values out first.
-- `??`, `??=`, comparison with null, and `is` with a type, `{ }`, constants, relations, `not`, `and` and `or` work, also with a variable. `switch` on a nullable value is rejected; use `if`.
+- `??`, `??=`, comparison with null, and all patterns work, in `is` and in `switch` ([ADR-0047](ADR-0047-everyday-forms.md)).
 - A comparison with the constant `-0.0` is SS100. The official compiler leaves out the test for null there, so for it null is equal to `-0.0`.
 - `T?` itself is not a key of a dictionary or set. `Dictionary<int?, V>` throws for null on .NET, but `HashSet<int?>.Add(null)` works there, so rejecting it is a limit of SafeSharp. It can be a part of a key.
 - In generic code, a type parameter can stand for `T?`. `== null`, `is null` and `??` then test the value. Every other pattern on a type parameter is rejected.
-- The text of a nullable value is rejected.
+- In an interpolated string and behind `+`, null is an empty text, and a value has its usual text, also with an alignment or a format.
 
 ### 6. Record structs and `with`
 

@@ -1,0 +1,9 @@
+{
+  "id": "pattern_small",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 6 -500\r\n1 20 7 9\r\nTrue\r\nFalse\r\nTrue\r\n17\r\n3\r\n-1 -2 4\r\none\r\nverbatim \\ 9 \"quoted\"\r\n",
+  "expectedReason": "patterns that match every value or only a type"
+}

@@ -115,7 +115,7 @@ public sealed class ProgramContracts
     /// </summary>
     private static IEnumerable<string> DescribeAll(IMethodSymbol method, ImmutableArray<(string Owners, MethodEffects Effects)> all)
     {
-        ITypeParameterSymbol[] parameters = [.. method.ContainingType.TypeParameters, .. method.TypeParameters];
+        ITypeParameterSymbol[] parameters = [.. method.MethodKind == MethodKind.LocalFunction ? [] : method.ContainingType.TypeParameters, .. method.TypeParameters];
         int count = parameters.Count(SubsetTypes.IsOwnerParameter);
         (string Owners, string[] Lines)[] contracts =
         [
@@ -161,7 +161,7 @@ public sealed class ProgramContracts
     internal static IEnumerable<string> Describe(IMethodSymbol method, MethodEffects effects)
     {
         bool isConstructor = method.MethodKind == MethodKind.Constructor;
-        if (!isConstructor && !method.IsStatic)
+        if (!isConstructor && SubsetTypes.HasThis(method))
         {
             yield return $"{(effects.IsExclusive ? "changes" : "does not change")} its {(method.ContainingType.IsValueType ? "struct" : "object")}";
         }
@@ -170,6 +170,7 @@ public sealed class ProgramContracts
         {
             yield return Comparisons.KindOf(parameter) switch
             {
+                RefKind.None when SubsetTypes.IsReceiver(parameter) => $"borrows '{parameter.Name}' {(effects.IsExclusive ? "exclusively" : "shared")}",
                 RefKind.None => $"takes '{parameter.Name}'",
                 RefKind.In => $"borrows '{parameter.Name}' shared",
                 RefKind.Ref => $"borrows '{parameter.Name}' exclusively",
@@ -227,8 +228,8 @@ public sealed class ProgramContracts
     {
         string[] sources =
         [
-            .. !method.IsStatic && (lends || !method.ContainingType.IsValueType) ? ["this"] : Array.Empty<string>(),
-            .. method.Parameters.Where(p => (p.RefKind is RefKind.Ref or RefKind.In || SpanTypes.HasForm(p.Type)) && p.ScopedKind == ScopedKind.None).Select(p => $"'{p.Name}'"),
+            .. SubsetTypes.HasThis(method) && (lends || !method.ContainingType.IsValueType) ? ["this"] : Array.Empty<string>(),
+            .. method.Parameters.Where(p => SubsetTypes.IsReceiver(p) || ((p.RefKind is RefKind.Ref or RefKind.In || SpanTypes.HasForm(p.Type)) && p.ScopedKind == ScopedKind.None)).Select(p => $"'{p.Name}'"),
         ];
         return sources.Length == 0 ? "" : $" from {string.Join(", ", sources[..^1])}{(sources.Length > 1 ? " or " : "")}{sources[^1]}";
     }

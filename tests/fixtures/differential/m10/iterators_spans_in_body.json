@@ -1,0 +1,9 @@
+{
+  "id": "iterators_spans_in_body",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "12 3 4 11 12 11 0 12 1 \r\n",
+  "expectedReason": "Spans in the body of a loop and between two yields"
+}

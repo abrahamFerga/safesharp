@@ -47,18 +47,27 @@ internal sealed partial class MethodLowerer
         ITypeSymbol? type = null;
         if (MethodEffects.IsDeclaration(method))
         {
-            type = _arguments.Apply(instance!.Type!).WithNullableAnnotation(NullableAnnotation.None);
-            if (Comparisons.IsInterface(method.ContainingType) && !StandardLibrary.IsAnyValue(type)
+            type = instance is IInstanceReferenceOperation && _receiver is not null ? _receiver
+                : _arguments.Apply(instance?.Type ?? ((IInvocationOperation)operation).ConstrainedToType!).WithNullableAnnotation(NullableAnnotation.None);
+            if (instance is not null && Comparisons.IsInterface(method.ContainingType) && !StandardLibrary.IsAnyValue(type)
                 && (SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type) || (type is not ITypeParameterSymbol && !Comparisons.HasOwn(type, method.ContainingType.Name))))
             {
-                return LowerValueMethod(operation, method, instance!, arguments, type);
+                return LowerValueMethod(operation, method, instance, arguments, type);
             }
 
             method = ProgramSymbols.FindImplementation(method, type);
         }
 
+        bool isExtension = instance is null && arguments is [{ Parameter: var first }, ..] && SubsetTypes.IsReceiver(first);
+        if (isExtension)
+        {
+            type = method.Parameters[0].Type;
+            instance = arguments[0].Value;
+            arguments = arguments.RemoveAt(0);
+        }
+
         Place? receiver = instance is null ? null : LowerReceiver(instance, method, arguments);
-        var values = LowerArguments(arguments, method, out var delegates);
+        var values = LowerArguments(arguments, method, out var delegates, skipped: isExtension ? 1 : 0);
         EndGuards(mark);
         if (receiver is { } place)
         {
@@ -165,7 +174,7 @@ internal sealed partial class MethodLowerer
         {
             IInvocationOperation invocation =>
                 LowerCall(invocation, invocation.TargetMethod, invocation.Instance, invocation.Arguments, keepsTemporaries: true, lendsExclusively),
-            IPropertyReferenceOperation reference => CallGetter(reference),
+            _ when PropertyUse.Of(operation) is not null => CallGetter(operation),
             _ => throw Unexpected($"a reference returned by {operation.Kind}"),
         };
         if (result is not MirOperand.Move { Source: var returned })
@@ -180,7 +189,7 @@ internal sealed partial class MethodLowerer
 
         return new Place(returned).Referent();
 
-        MirOperand? CallGetter(IPropertyReferenceOperation reference)
+        MirOperand? CallGetter(IOperation reference)
         {
             int mark = _open.Count;
             var access = PrepareAccess(reference, value: null);
@@ -199,7 +208,7 @@ internal sealed partial class MethodLowerer
         var lender = operation switch
         {
             IInvocationOperation invocation => invocation.TargetMethod,
-            IPropertyReferenceOperation { Property.GetMethod: { } getter } => getter,
+            _ when PropertyUse.Of(operation) is { Property.GetMethod: { } getter } => getter,
             _ => throw Unexpected($"an object lent by {operation.Kind}"),
         };
         bool isExclusive = _effects.IsChangedThrough(operation, _exclusiveLentLocals.Contains, _lendsExclusively);
@@ -229,7 +238,7 @@ internal sealed partial class MethodLowerer
         return place;
     }
 
-    private MirOperand LowerPropertyRead(IPropertyReferenceOperation reference)
+    private MirOperand LowerPropertyRead(IOperation reference)
     {
         int mark = _open.Count;
         var access = PrepareAccess(reference, value: null);
@@ -240,14 +249,26 @@ internal sealed partial class MethodLowerer
     }
 
     /// <param name="value">The assigned expression, which is evaluated after this.</param>
-    private PropertyAccess PrepareAccess(IPropertyReferenceOperation reference, IOperation? value)
+    private PropertyAccess PrepareAccess(IOperation reference, IOperation? value)
     {
-        var property = _arguments.Apply(reference.Property);
-        var instance = reference.Instance ?? throw Unexpected("a static property");
+        var (used, container) = PropertyUse.Of(reference)!.Value;
+        var property = _arguments.Apply(used);
+        var instance = container ?? throw Unexpected("a static property");
         var accessor = (value is null ? property.GetMethod : property.SetMethod) ?? property.SetMethod!;
-        IEnumerable<IOperation> following = value is null ? reference.Arguments : [.. reference.Arguments, value];
+        var arguments = (reference as IPropertyReferenceOperation)?.Arguments ?? [];
+        var fromEnd = Positions.FromEnd((reference as IImplicitIndexerReferenceOperation)?.Argument);
+        IEnumerable<IOperation> following = [.. arguments, .. fromEnd is null ? Array.Empty<IOperation>() : [fromEnd], .. value is null ? Array.Empty<IOperation>() : [value]];
         var place = LowerReceiver(instance, accessor, following);
-        return new PropertyAccess(property, instance, place, LowerArguments(reference.Arguments, accessor, out _));
+        if (fromEnd is not null)
+        {
+            // The collection says how long it is after C# has evaluated the number.
+            var number = LowerValue(fromEnd);
+            var length = _arguments.Apply((IPropertySymbol)((IImplicitIndexerReferenceOperation)reference).LengthSymbol).GetMethod!;
+            var count = Call(instance, length, [BorrowReceiver(place, length, instance)])!;
+            return new PropertyAccess(property, instance, place, [Evaluate(MirType.Int32, new MirRvalue.Binary(MirBinaryOperator.Subtract, count, number), SpanOf(reference))]);
+        }
+
+        return new PropertyAccess(property, instance, place, LowerArguments(arguments, accessor, out _));
     }
 
     /// <param name="assigned">For a set accessor, the new value.</param>
@@ -354,7 +375,7 @@ internal sealed partial class MethodLowerer
         || (place is IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } && IsOfProperty(container));
 
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller changes it.</param>
-    /// <param name="type">For a method of an interface: the type of the object or struct.</param>
+    /// <param name="type">For a method of an interface or an extension method: the type of the object or struct.</param>
     private MirOperand BorrowReceiver(Place receiver, IMethodSymbol method, IOperation instance, bool lendsExclusively = false, ITypeSymbol? type = null)
     {
         bool isExclusive = _symbols.Effects.IsExclusive(method) || _symbols.LendsExclusively(method, lendsExclusively);
@@ -363,7 +384,7 @@ internal sealed partial class MethodLowerer
             RequireWritable(receiver, instance, called: method);
         }
 
-        var reference = TypeOfThis(_symbols, MethodEffects.IsDeclaration(method) ? type! : method.ContainingType, isExclusive);
+        var reference = TypeOfThis(_symbols, type ?? method.ContainingType, isExclusive);
         return Evaluate(reference, new MirRvalue.Borrow(receiver, isExclusive, IsLent: reference.IsLent), SpanOf(instance));
     }
 
@@ -399,17 +420,18 @@ internal sealed partial class MethodLowerer
 
     /// <summary>Evaluates arguments in the order of the source, and returns them in the order of the parameters.</summary>
     /// <param name="method">With type arguments, not type parameters.</param>
-    /// <param name="first">The position of the first of them in the method, if it gets something else before.</param>
     /// <param name="delegates">What the method calls through its parameters. In MIR, each of them is any number of references.</param>
-    private ImmutableArray<MirOperand> LowerArguments(ImmutableArray<IArgumentOperation> arguments, IMethodSymbol method, out ImmutableArray<DelegateShape> delegates, int first = 0)
+    /// <param name="skipped">How many parameters before these have their arguments already.</param>
+    /// <param name="first">The position of the first of them in the method, if it gets something else before that the source does not count.</param>
+    private ImmutableArray<MirOperand> LowerArguments(ImmutableArray<IArgumentOperation> arguments, IMethodSymbol method, out ImmutableArray<DelegateShape> delegates, int skipped = 0, int first = 0)
     {
         var values = new MirOperand[arguments.Length][];
         var shapes = new DelegateShape?[arguments.Length];
         var later = new List<(int Position, ImmutableArray<Loan> Loans, IOperation Value)>();
         foreach (var argument in arguments)
         {
-            int position = (argument.Parameter ?? throw Unexpected("an argument without a parameter")).Ordinal;
-            var parameter = method.Parameters[first + position];
+            int position = (argument.Parameter ?? throw Unexpected("an argument without a parameter")).Ordinal - skipped;
+            var parameter = method.Parameters[first + skipped + position];
             if (Delegates.IsShaped(parameter.Type))
             {
                 (shapes[position], var loans) = LowerDelegate(argument.Value, parameter.Type);

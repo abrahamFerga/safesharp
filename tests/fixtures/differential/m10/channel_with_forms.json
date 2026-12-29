@@ -1,0 +1,9 @@
+{
+  "id": "channel_with_forms",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "7 -1 -1 [s] 14 \r\n",
+  "expectedReason": "Channels and workers with primary constructors, patterns, deconstruction and extension methods"
+}

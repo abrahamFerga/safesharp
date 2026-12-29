@@ -1,0 +1,10 @@
+{
+  "id": "coalesce_assignment_value",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "the value of '??='; use a statement of its own",
+  "expectedReason": "??= is a statement."
+}

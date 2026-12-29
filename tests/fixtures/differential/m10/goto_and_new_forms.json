@@ -1,0 +1,9 @@
+{
+  "id": "goto_and_new_forms",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 10 5 50 1 [z] [q1] [a] 1 2 [e] M0 M1 [s1] 1 \r\n",
+  "expectedReason": "'goto' across delegates, deconstruction and loops over tuples"
+}

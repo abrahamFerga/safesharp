@@ -115,7 +115,7 @@ public class FrontendTests
             static class Program
             {
                 static int B() { return sizeof(int) + 2; }
-                static int A() { return One() is var x ? 1 : 2; }
+                static int A() { return sizeof(int); }
                 static int One() { return 1; }
                 static int Main() { return System.Math.ILogB(One()); }
             }
@@ -127,7 +127,7 @@ public class FrontendTests
         Assert.Null(first.Program);
         Assert.Equal(first.Diagnostics, second.Diagnostics);
         Assert.Equal(
-            [("SS100", 3, 29), ("SS100", 4, 38), ("SS206", 6, 32)],
+            [("SS100", 3, 29), ("SS100", 4, 29), ("SS206", 6, 32)],
             first.Diagnostics.Select(d => (d.Code, d.Span!.StartLine, d.Span.StartColumn)));
     }
 
@@ -235,10 +235,7 @@ public class FrontendTests
         Assert.Empty(result.Diagnostics);
     }
 
-    /// <summary>
-    /// Verbatim and raw interpolated strings are rejected for their own tokens, but a backslash in them is no escape,
-    /// so they get no error about \e.
-    /// </summary>
+    /// <summary>A backslash in a verbatim or raw interpolated string is no escape, so there is no error about \e.</summary>
     [Theory]
     [InlineData("""int n = 1; string s = $@"{n}\e"; return s.Length;""")]
     [InlineData("""int n = 1; string s = @$"{n}\e"; return s.Length;""")]
@@ -248,9 +245,8 @@ public class FrontendTests
     {
         var result = RoslynFrontend.Compile("p.cs", $$"""static class Program { static int Main() { {{body}} } }""");
 
-        Assert.Null(result.Program);
-        Assert.NotEmpty(result.Diagnostics);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Message.Contains("escape sequence", StringComparison.Ordinal));
+        Assert.NotNull(result.Program);
+        Assert.Empty(result.Diagnostics);
     }
 
     [Fact]

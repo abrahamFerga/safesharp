@@ -1,0 +1,10 @@
+{
+  "id": "pattern_type_parameter",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "a pattern for a value of type 'T?'; compare it with null with '== null' or '!= null'",
+  "expectedReason": "a pattern for a value of an open type parameter would need its kind"
+}

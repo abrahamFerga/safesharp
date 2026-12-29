@@ -1,0 +1,10 @@
+{
+  "id": "pattern_property_struct_with_text",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "the property 'Label' of type 'Label' with a body in a pattern; use 'when' or 'if'",
+  "expectedReason": "The property gives a new struct with a string for each test."
+}

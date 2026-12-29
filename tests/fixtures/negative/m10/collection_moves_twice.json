@@ -1,0 +1,10 @@
+{
+  "id": "collection_moves_twice",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 2,
+  "diagnosticConstruct": "'n' no longer owns an object; it was moved at line 2, column 72",
+  "expectedReason": "Two elements would own the same object."
+}

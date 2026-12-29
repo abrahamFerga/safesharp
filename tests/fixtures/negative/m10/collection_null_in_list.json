@@ -1,0 +1,10 @@
+{
+  "id": "collection_null_in_list",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 14,
+  "diagnosticConstruct": "null is used where an object is needed; only a type with '?' includes null",
+  "expectedReason": "A list of objects without ? has no null."
+}

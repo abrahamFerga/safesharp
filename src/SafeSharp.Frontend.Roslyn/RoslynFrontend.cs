@@ -360,7 +360,7 @@ public static class RoslynFrontend
                 isChanged = false;
                 for (int i = 0; i < methods.Count && methods.Count == symbols.Methods.Count; i++)
                 {
-                    if (symbols.Methods[i] is { Use: InstanceUse.Native, Receiver: { } type } instance
+                    if (symbols.Methods[i] is { Use: InstanceUse.Native, Receiver: { TypeKind: TypeKind.Interface } type } instance
                         && symbols.ImplementersOf(methods[i].Locals[1].Type.Referent.Class).Length is var count && known.GetValueOrDefault(i) != count)
                     {
                         known[i] = count;
@@ -393,7 +393,7 @@ public static class RoslynFrontend
                 {
                     methods.Add(StandardLibrary.IsForThreads(method) && use == InstanceUse.Native ? MethodLowerer.LowerForThreads(method, symbols, own)
                     : use == InstanceUse.Signature
-                        || receiver is not null // Its code is made later.
+                        || (use == InstanceUse.Native && receiver is { TypeKind: TypeKind.Interface }) // Its code is made later.
                     ? MethodLowerer.Declare(instance, symbols, own)
                     : MethodLowerer.Lower(instance, symbols, own));
                     symbols.CountSize(id, methods[^1]);
@@ -442,7 +442,11 @@ public static class RoslynFrontend
             {
                 if (group.Key)
                 {
-                    known.Add((diagnostic.Code, diagnostic.Span));
+                    if (!known.Add((diagnostic.Code, diagnostic.Span)) && MethodEffects.IsDeclaration(MethodOf(diagnostic)))
+                    {
+                        continue; // Found for each type that uses the code of the interface.
+                    }
+
                     places.Add(diagnostic.Span);
                     invalid.Add(MethodOf(diagnostic).OriginalDefinition);
                     sink.Add(diagnostic with { Method = null });

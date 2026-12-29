@@ -1,0 +1,10 @@
+{
+  "id": "iterators_changes_extension_object",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "'n.V' cannot be changed here, because an iterator only borrows its objects, so its caller still has 'n'; change the object before or after the loop, or make the iterator a method of its class",
+  "expectedReason": "An iterator only borrows the object of an extension method"
+}

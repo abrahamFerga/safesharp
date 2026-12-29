@@ -1,0 +1,9 @@
+{
+  "id": "iterators_same_nested_with_patterns",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "302 <x>304 3 <m3><null><bc>302 <x>304 3 <m3><null>-98 <x>-100 -99 <k-1><ax>3 <m3><null><k1><abc>\r\n",
+  "expectedReason": "The same iterator in itself, with variables of patterns"
+}

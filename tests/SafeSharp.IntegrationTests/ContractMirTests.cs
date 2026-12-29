@@ -81,7 +81,7 @@ public class ContractMirTests
             p.Type.TypeKind == TypeKind.Delegate || p.Type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T;
         bool Moves(MirType type) => type.IsOwner || shares.IsMovedStruct(type);
         var parameters = mir.Locals.Skip(1).Take(mir.ParameterCount).ToArray();
-        bool hasThis = !instance.Method.IsStatic && instance.Method.MethodKind != MethodKind.Constructor;
+        bool hasThis = !instance.Method.IsStatic && instance.Method.MethodKind is not (MethodKind.Constructor or MethodKind.LocalFunction); // A local function uses nothing around it.
         if (hasThis)
         {
             bool isExclusive = parameters[0].Type.Kind == MirTypeKind.ExclusiveReference;
@@ -119,8 +119,15 @@ public class ContractMirTests
             }
             else if (parameter.Type.IsReference && Moves(parameter.Type.Referent))
             {
-                yield return symbol.RefKind == RefKind.Out ? $"hands out '{parameter.Name}'"
-                    : $"borrows '{parameter.Name}' {(parameter.Type.Kind == MirTypeKind.ExclusiveReference ? "exclusively" : "shared")}";
+                bool isExclusive = parameter.Type.Kind == MirTypeKind.ExclusiveReference;
+                if (isBoth && SubsetTypes.IsReceiver(symbol))
+                {
+                    // The receiver of an extension method is like 'this'.
+                    Assert.Equal(instance.LendsExclusively, isExclusive);
+                    isExclusive = false;
+                }
+
+                yield return symbol.RefKind == RefKind.Out ? $"hands out '{parameter.Name}'" : $"borrows '{parameter.Name}' {(isExclusive ? "exclusively" : "shared")}";
             }
         }
 

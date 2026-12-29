@@ -1,0 +1,10 @@
+{
+  "id": "local_function_captures_in_lambda",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 29,
+  "diagnosticConstruct": "the variable 'n' in the local function 'L', which belongs to the code around it; pass it as an argument",
+  "expectedReason": "A local function in a lambda cannot capture either"
+}

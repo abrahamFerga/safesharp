@@ -49,8 +49,8 @@ internal sealed partial class MethodEffects
     public bool IsLending(IOperation operation) => operation switch
     {
         IInvocationOperation { TargetMethod: var method } => method.RefKind == RefKind.None && Find(method) is { Lends: true },
-        IPropertyReferenceOperation { Property.GetMethod: { RefKind: RefKind.None } getter } reference =>
-            ContentField(reference.Property) is null && Find(getter) is { Lends: true } && !IsAssigned(reference),
+        _ when PropertyUse.Of(operation) is { Property: { GetMethod: { RefKind: RefKind.None } getter } property } =>
+            ContentField(property) is null && Find(getter) is { Lends: true } && !IsAssigned(operation),
         _ => false,
     };
 
@@ -76,8 +76,7 @@ internal sealed partial class MethodEffects
             ILocalReferenceOperation { Local: var local } when SourceOf(local) is { } value =>
                 StandardLibrary.FindClass(value.Type) is not null && !IsLentValue(value) ? value.Type : CollectionOf(value),
             IInvocationOperation { TargetMethod: var method } => method.ContainingType,
-            IPropertyReferenceOperation { Property: var property } => property.ContainingType,
-            _ => null,
+            var use => PropertyUse.Of(use)?.Property.ContainingType,
         };
         return StandardLibrary.FindClass(owner) is null ? null : owner;
     }
@@ -105,8 +104,8 @@ internal sealed partial class MethodEffects
 
         return value switch
         {
-            IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: { TypeKind: TypeKind.Class } type } =>
-                SubsetTypes.IsSharedObject(type) ? Handover.LendsShared : Handover.Lends, // Others can have the same object, see ADR-0054.
+            _ when SubsetTypes.IsThis(value) && (SubsetTypes.IsOwner(value.Type) || SubsetTypes.IsSharedObject(value.Type)) =>
+                SubsetTypes.IsSharedObject(value.Type) ? Handover.LendsShared : Handover.Lends, // Others can have the same object, see ADR-0054.
 
             // Only the struct as a whole cannot be lent, because no method lends a struct.
             IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: var type } when IsMovedStruct(type) => Handover.Lends,
@@ -118,12 +117,14 @@ internal sealed partial class MethodEffects
             IParameterReferenceOperation { Parameter.RefKind: RefKind.In or RefKind.RefReadOnlyParameter } => Handover.LendsShared,
             IParameterReferenceOperation { Parameter: var parameter } when Comparisons.IsLent(parameter) => Handover.LendsShared,
             IParameterReferenceOperation { Parameter.RefKind: not RefKind.None } => Handover.Lends,
+            _ when CapturedParameters.IsUse(value) => Handover.Lends,
             IFieldReferenceOperation { Instance: { } container } => Behind(container),
             IPropertyReferenceOperation { Instance: { } container, Property: var property }
                 when FieldOf(property) is not null => Behind(container),
             IArrayElementReferenceOperation { ArrayReference: var array } => Behind(array),
-            IInvocationOperation { TargetMethod: var method } invocation when IsLending(invocation) => LentBy(method, invocation.Instance),
-            IPropertyReferenceOperation { Property.GetMethod: { } getter } reference when IsLending(reference) => LentBy(getter, reference.Instance),
+            IInvocationOperation { TargetMethod: var method } invocation when IsLending(invocation) => LentBy(method, SubsetTypes.ReceiverOf(invocation)),
+            _ when PropertyUse.Of(value) is { Property.GetMethod: { } getter, Instance: var lender } && IsLending(value) => LentBy(getter, lender),
+            IConditionalAccessInstanceOperation instance => Classify(ConditionalAccess.ObjectOf(instance)),
             IConditionalOperation { WhenFalse: { } whenFalse } conditional => Combine(Classify(conditional.WhenTrue), Classify(whenFalse)),
             ICoalesceOperation coalesce => Combine(Classify(coalesce.Value), Classify(coalesce.WhenNull)),
             _ => Handover.Gives,
@@ -182,13 +183,13 @@ internal sealed partial class MethodEffects
                 return Changes(deconstruct);
             }
 
-            switch (current.Parent)
+            switch (current.Parent is IArgumentOperation { Parameter: var parameter, Parent: var call } && SubsetTypes.IsReceiver(parameter) ? call! : current.Parent!)
             {
                 case IFieldReferenceOperation field when field.Instance == current:
                 case IArrayElementReferenceOperation element when element.ArrayReference == current:
                 case IPropertyReferenceOperation { Property: var property } part
                     when part.Instance == current && FieldOf(property) is not null:
-                    var place = current.Parent;
+                    var place = current.Parent!;
                     if ((place.Parent is { } user && Changed(user) == place)
                         || Deconstruction.IsTarget(place)
                         || (IsReturn(place.Parent) && _method.RefKind == RefKind.Ref)
@@ -200,7 +201,7 @@ internal sealed partial class MethodEffects
                     current = place;
                     continue;
 
-                case IPropertyReferenceOperation { Property: var property } reference when reference.Instance == current:
+                case { } reference when PropertyUse.Of(reference) is { Property: var property, Instance: var used } && used == current:
                     // An increment or a compound assignment calls both accessors.
                     bool isSet = IsAssigned(reference);
                     bool isRead = !isSet || reference.Parent is ICompoundAssignmentOperation or IIncrementOrDecrementOperation;
@@ -219,7 +220,7 @@ internal sealed partial class MethodEffects
                     return false;
 
 
-                case IInvocationOperation invocation when invocation.Instance == current:
+                case IInvocationOperation invocation when SubsetTypes.ReceiverOf(invocation) == current:
                     if (Changes(invocation.TargetMethod))
                     {
                         return true;
@@ -236,6 +237,10 @@ internal sealed partial class MethodEffects
                 case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }:
                 case IArgumentOperation argument when LendingMember.KindOf(argument) == RefKind.Ref:
                     return true;
+
+                case IConditionalAccessOperation access when access.Operation == current:
+                    current = ConditionalAccess.InstanceOf(access);
+                    continue;
 
                 // The variables of the patterns refer to parts of the union.
                 case var pattern when IsPattern(pattern):
@@ -369,7 +374,7 @@ internal sealed partial class MethodEffects
 
     /// <summary>Whether the method lends or gives an object, which are the only methods that can lend.</summary>
     private bool CanLend =>
-        _method is { MethodKind: MethodKind.Ordinary or MethodKind.PropertyGet, RefKind: RefKind.None } && IsOwner(_method.ReturnType);
+        _method is { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction or MethodKind.PropertyGet, RefKind: RefKind.None } && IsOwner(_method.ReturnType);
 
     private IOperation[] ReturnedValues() => [.. _operations.Where(IsReturn).Select(r => ((IReturnOperation)r).ReturnedValue).OfType<IOperation>()];
 
@@ -498,7 +503,7 @@ internal sealed partial class MethodEffects
                     when NullTest.IsNull(WithoutConversions(comparison.LeftOperand == current ? comparison.RightOperand : comparison.LeftOperand)):
                     return true;
 
-                case IIsPatternOperation pattern when NullTest.Find(pattern) is { } test && test.Owner == current:
+                case IIsPatternOperation or ISwitchOperation or ISwitchExpressionOperation when !VariablesOf(current).Any():
                     return true;
 
                 // A read of a value through the variable.
@@ -527,7 +532,7 @@ internal sealed partial class MethodEffects
     /// <summary>The initial value of a variable that is declared with a lent object: <c>this</c>, or what a call lends.</summary>
     private bool IsLentValue(IOperation value) => WithoutConversions(value) switch
     {
-        IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.TypeKind: TypeKind.Class } => true,
+        var self when SubsetTypes.IsThis(self) && SubsetTypes.IsOwner(self.Type) => true,
         ILocalReferenceOperation { Local: var local } => IsLentLocal(local),
         var other => IsLending(other) || IsInObjectArray(other),
     };

@@ -1,0 +1,10 @@
+{
+  "id": "span_arms_of_switch_expression",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 34,
+  "diagnosticConstruct": "operation 'SwitchExpression' with a span as its value; use 'if' and assign to a variable",
+  "expectedReason": "A switch expression cannot give a span"
+}

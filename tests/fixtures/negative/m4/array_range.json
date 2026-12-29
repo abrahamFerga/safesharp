@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 18,
-  "diagnosticConstruct": "C# syntax 'RangeExpression'",
+  "diagnosticConstruct": "a range of an array, which C# copies; copy the elements in a loop",
   "expectedReason": "a range copies the array"
 }

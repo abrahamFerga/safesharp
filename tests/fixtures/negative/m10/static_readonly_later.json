@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_later",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "'Program.Second' in the value of 'Program.First', because .NET could still have 0 there; declare it before, in the same type",
+  "expectedReason": ".NET calculates the fields in the order of the source."
+}

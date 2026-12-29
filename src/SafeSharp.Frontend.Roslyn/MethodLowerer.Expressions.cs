@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -132,6 +133,21 @@ internal sealed partial class MethodLowerer
                 var isNull = LowerNullTest(test.Owner);
                 return test.IsEqual ? isNull : Evaluate(MirType.Bool, new MirRvalue.Unary(MirUnaryOperator.Not, isNull));
 
+            case ICoalesceOperation { Value: IConditionalAccessOperation accessed } coalesce when ConditionalAccess.GivesValue(coalesce):
+                return LowerAccess(accessed, TypeOf(coalesce), type => LowerValue(coalesce.WhenNull, type));
+
+            case IConditionalAccessOperation accessed:
+                return LowerAccess(accessed, TypeOf(accessed), type => IsNullable(type) ? MirOperand.DefaultOf(type) : new MirOperand.ConstNull(type));
+
+            case IConversionOperation { Operand: ICollectionExpressionOperation collection }:
+                return LowerCollection(collection);
+
+            case ICollectionExpressionOperation collection:
+                return LowerCollection(collection);
+
+            case IImplicitIndexerReferenceOperation { IndexerSymbol: IMethodSymbol, Argument: IRangeOperation range } slice:
+                return LowerTextRange(slice, range);
+
             case ICoalesceOperation coalesce when SmallTypes.IsNullable(coalesce.Value.Type):
                 return LowerNullableCoalesce(coalesce);
 
@@ -140,6 +156,10 @@ internal sealed partial class MethodLowerer
 
             case ICoalesceAssignmentOperation assignment when SmallTypes.IsNullable(assignment.Target.Type):
                 return LowerNullableAssignment(assignment);
+
+            case ICoalesceAssignmentOperation assignment:
+                LowerCoalesceAssignment(assignment);
+                return null;
 
             case IDeconstructionAssignmentOperation deconstruction:
                 LowerDeconstruction(deconstruction);
@@ -192,8 +212,14 @@ internal sealed partial class MethodLowerer
             case var _ when _effects.IsLending(operation):
                 return LowerRead(operation); // Reports that the object cannot be given away.
 
-            case IPropertyReferenceOperation { Property: var property } reference when IsComputed(property):
-                return LowerPropertyRead(reference);
+            case var _ when PropertyUse.Of(operation) is { Property: var property } && IsComputed(property):
+                return LowerPropertyRead(operation);
+
+            case IFieldReferenceOperation { Instance: null, Field: var calculated }:
+                return LowerConstantField(calculated);
+
+            case IImplicitIndexerReferenceOperation or IConditionalAccessInstanceOperation:
+                return LowerRead(operation);
 
             case var _ when ReturnsReference(operation):
                 return LowerRead(operation);
@@ -315,7 +341,24 @@ internal sealed partial class MethodLowerer
     /// </summary>
     private void LowerUnused(IOperation operation)
     {
-        if (operation is IConditionalOperation { IsRef: false, WhenFalse: { } whenFalse } conditional && IsMoved(TypeOf(conditional)))
+        if (operation is IConditionalAccessOperation access)
+        {
+            var end = NewBlock();
+            LowerAccess(access, end.Id, result =>
+            {
+                if (result.Type!.SpecialType == SpecialType.System_Void)
+                {
+                    LowerExpression(result);
+                }
+                else
+                {
+                    LowerUnused(result);
+                }
+            });
+            GoTo(end);
+            _current = end;
+        }
+        else if (operation is IConditionalOperation { IsRef: false, WhenFalse: { } whenFalse } conditional && IsMoved(TypeOf(conditional)))
         {
             // Only the chosen value is loaded, and it stays where it is.
             var whenTrueBlock = NewBlock();
@@ -385,7 +428,7 @@ internal sealed partial class MethodLowerer
             string borrowed = IsLentToLambda(place) ? $"it is a parameter of a '{_lambda!.Type.Name}', which only looks at its objects"
                 : operation is ILocalReferenceOperation { Local: var borrower } && _effects.BorrowsFromArray(borrower)
                 ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
-                : operation is IInstanceReferenceOperation ? "a method only borrows its object, which stays with its owner; use it here"
+                : SubsetTypes.IsThis(operation) ? "a method only borrows its object, which stays with its owner; use it here"
                 : operation is ILocalReferenceOperation { Local: var element } && Sequences.IsElementVariable(element) && _effects.CollectionOf(operation) is null
                 ? $"a sequence only lends its elements; use it here, or pass it on with 'in'{DelegateInstead(operation)}{(operation.Parent is IReturnOperation ? "; to return it, go through the array or collection itself" : "")}"
                 : _effects.CollectionOf(operation) is not { } collection ? $"its object is only lent to this method; use it here, or {(operation is IPropertyReferenceOperation or IInvocationOperation ? "put it into a variable and pass that" : "pass it")} on with 'in'"
@@ -609,9 +652,9 @@ internal sealed partial class MethodLowerer
         }
 
         int mark = _open.Count;
-        if (assignment.Target is IPropertyReferenceOperation { Property: var property } reference && IsComputed(property))
+        if (PropertyUse.Of(assignment.Target) is { Property: var property } && IsComputed(property))
         {
-            var access = PrepareAccess(reference, assignment.Value);
+            var access = PrepareAccess(assignment.Target, assignment.Value);
             var setter = access.Property.SetMethod!;
             var assigned = LowerValue(assignment.Value, ToMirType(setter.Parameters[^1].Type));
             EndGuards(mark);
@@ -750,9 +793,9 @@ internal sealed partial class MethodLowerer
         int mark = _open.Count;
         MirOperand before;
         MirOperand? result;
-        if (operation is IPropertyReferenceOperation { Property: var property } reference && IsComputed(property))
+        if (PropertyUse.Of(operation) is { Property: var property } && IsComputed(property))
         {
-            var access = PrepareAccess(reference, value);
+            var access = PrepareAccess(operation, value);
 
             // A getter that changes its object borrows it exclusively, which a guard of the object forbids. The getter
             // cannot replace the object, nor anything on the way to it: a method only reaches what its object and its
@@ -853,21 +896,24 @@ internal sealed partial class MethodLowerer
                 creation);
         }
 
-        var array = NewTemporary(type);
-        Assign(array, new MirRvalue.AllocateArray(type.Element!, LowerValue(creation.DimensionSizes[0])), SpanOf(creation));
-        if (creation.Initializer is { } initializer)
-        {
-            var index = NewTemporary(MirType.Int32);
-            for (int i = 0; i < initializer.ElementValues.Length; i++)
-            {
-                var value = LowerValue(initializer.ElementValues[i], type.Element!);
-                Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(i)));
+        return LowerArray(type, LowerValue(creation.DimensionSizes[0]), creation.Initializer?.ElementValues ?? [], creation);
+    }
 
-                // An object moves into an element, which is still null, see ADR-0026.
-                _current.Statements.Add(_symbols.IsReleased(type.Element!)
-                    ? new MirStatement.Replace(array.Element(index.Root), value, SpanOf(initializer.ElementValues[i]))
-                    : new MirStatement.Assign(array.Element(index.Root), new MirRvalue.Use(value), SpanOf(initializer.ElementValues[i])));
-            }
+    /// <param name="elements">The first ones. All others are zero or null.</param>
+    private MirOperand LowerArray(MirType type, MirOperand length, ImmutableArray<IOperation> elements, IOperation creation)
+    {
+        var array = NewTemporary(type);
+        Assign(array, new MirRvalue.AllocateArray(type.Element!, length), SpanOf(creation));
+        var index = elements.IsEmpty ? default : NewTemporary(MirType.Int32);
+        for (int i = 0; i < elements.Length; i++)
+        {
+            var value = LowerValue(elements[i], type.Element!);
+            Assign(index, new MirRvalue.Use(MirOperand.ConstInt32(i)));
+
+            // An object moves into an element, which is still null, see ADR-0026.
+            _current.Statements.Add(_symbols.IsReleased(type.Element!)
+                ? new MirStatement.Replace(array.Element(index.Root), value, SpanOf(elements[i]))
+                : new MirStatement.Assign(array.Element(index.Root), new MirRvalue.Use(value), SpanOf(elements[i])));
         }
 
         return Read(array, type);
@@ -886,9 +932,14 @@ internal sealed partial class MethodLowerer
             return Evaluate(type, new MirRvalue.NewArray(MirType.String, []), SpanOf(creation));
         }
 
+        return LowerTextArray(type, creation.Initializer?.ElementValues ?? [], creation);
+    }
+
+    private MirOperand LowerTextArray(MirType type, ImmutableArray<IOperation> values, IOperation creation)
+    {
         // In locals, because evaluating an element can end the block or change what an earlier one was read from.
         var elements = new List<LocalId>();
-        foreach (var value in creation.Initializer?.ElementValues ?? [])
+        foreach (var value in values)
         {
             elements.Add(ToLocal(LowerValue(value, MirType.String), MirType.String));
         }

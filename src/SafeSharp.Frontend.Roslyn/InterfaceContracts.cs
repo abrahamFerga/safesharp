@@ -12,12 +12,32 @@ internal static class InterfaceContracts
     public static void Check(IEnumerable<INamedTypeSymbol> types, ProgramEffects effects, DiagnosticSink sink)
     {
         var known = effects.ByDefinition();
+        types = [.. types];
+        foreach (var method in types.Where(t => t.TypeKind == TypeKind.Interface).SelectMany(t => t.GetMembers().OfType<IMethodSymbol>()).Where(m => !m.IsAbstract && !MethodEffects.LacksPure(m)))
+        {
+            if (known[method].Any(e => e.Effects.IsExclusive))
+            {
+                sink.Error(DiagnosticCodes.SharedMutation, $"'{method.Name}' is declared with '[Pure]', but it calls a method without '[Pure]' on its object", method.Locations[0]);
+            }
+        }
+
         foreach (var type in types.Where(t => t.TypeKind is TypeKind.Class or TypeKind.Struct && !t.IsUnion))
         {
             foreach (var declaration in type.AllInterfaces.Where(i => !Sequences.IsInterface(i)).SelectMany(i => i.GetMembers().OfType<IMethodSymbol>()))
             {
                 var method = type.FindImplementationForInterfaceMember(declaration) as IMethodSymbol
                     ?? throw new InvalidOperationException($"'{type}' does not implement '{declaration}'.");
+                if (MethodEffects.IsDeclaration(method))
+                {
+                    // For a struct, .NET calls the code of the interface on a copy.
+                    if (type.IsValueType && FindChange(type, method, known) is { } change)
+                    {
+                        sink.Unsupported($"struct '{type.Name}' without a method '{method.Name}' of its own, because the one of '{method.ContainingType.Name}' calls '{change.Name}', which changes the struct, and C# would change a copy", type.Locations[0]);
+                    }
+
+                    continue;
+                }
+
                 if (SmallTypes.IsGenerated(method))
                 {
                     continue; // The 'Equals' of a record. It only compares.
@@ -44,6 +64,36 @@ internal static class InterfaceContracts
                 sink.Error(DiagnosticCodes.SharedMutation, $"'{hash.Name}' changes its object, but a comparison must not change anything", hash.Locations[0]);
             }
         }
+    }
+
+    /// <summary>A method of a struct that changes it and that the code of an interface calls, directly or through other such code.</summary>
+    private static IMethodSymbol? FindChange(INamedTypeSymbol type, IMethodSymbol code, ILookup<ISymbol, (string Owners, MethodEffects Effects)> known)
+    {
+        var pending = new Stack<IMethodSymbol>([code]);
+        var visited = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        while (pending.TryPop(out var next))
+        {
+            if (!visited.Add(next.OriginalDefinition))
+            {
+                continue;
+            }
+
+            foreach (var called in known[next.OriginalDefinition].SelectMany(e => e.Effects.CalledOnThis()))
+            {
+                var declaration = type.AllInterfaces.SelectMany(i => i.GetMembers().OfType<IMethodSymbol>()).First(m => SymbolEqualityComparer.Default.Equals(m.OriginalDefinition, called.OriginalDefinition));
+                var method = (IMethodSymbol)type.FindImplementationForInterfaceMember(declaration)!;
+                if (MethodEffects.IsDeclaration(method))
+                {
+                    pending.Push(method);
+                }
+                else if (known[method.OriginalDefinition].Any(e => e.Effects.IsExclusive))
+                {
+                    return method;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static void Check(IMethodSymbol declaration, IMethodSymbol method, MethodEffects[] effects, bool canChange, DiagnosticSink sink)

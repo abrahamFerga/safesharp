@@ -1,0 +1,9 @@
+{
+  "id": "iterators_loop_in_default_body",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "26 58 \r\n",
+  "expectedReason": "A loop over an iterator in the default body of an interface"
+}

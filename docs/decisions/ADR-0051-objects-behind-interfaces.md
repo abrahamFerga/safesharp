@@ -30,7 +30,7 @@ A call has the effects that the interface declares (ADR-0034, section 3), never 
 An object behind an interface can be of any class and contain anything. So wherever the compiler asks whether a call can replace an object that is in use (ADR-0014), the answer for an interface is yes.
 
 ### 4. Which class it is
-`s is Square`, `s is Square q`, `is not`, `is null`, `or`, and `switch` as a statement or expression look at the class. The type must be a class of the program that implements the interface. `q` follows section 8 of ADR-0030: it lends the object, or takes it out of `s` if a use needs that. In C# both are the same object, so changes through `q` are visible in `s`, as they are here.
+`s is Square`, `s is Square q`, `is not`, `is null`, `or`, and `switch` as a statement or expression look at the class. The type must be a class of the program that implements the interface. `q` follows section 8 of ADR-0030: it lends the object, or takes it out of `s` if a use needs that. In C# both are the same object, so changes through `q` are visible in `s`, as they are here. [ADR-0047](ADR-0047-everyday-forms.md) adds patterns that look inside the object, and `when`.
 
 A `switch` expression needs an arm `_` (SS213), because the official compiler wants one too. A pattern whose class differs from one that the program puts behind the interface only in the `?` of a type argument is an error (SS212): .NET would match it.
 

@@ -1,0 +1,10 @@
+{
+  "id": "kept_delegate_parameter",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "the parameter 'f' in the code of a method, because the object would have to keep a delegate; pass it to the method",
+  "expectedReason": "An object cannot keep a delegate"
+}

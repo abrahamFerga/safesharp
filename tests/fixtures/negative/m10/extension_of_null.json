@@ -1,0 +1,10 @@
+{
+  "id": "extension_of_null",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "an extension method of 'Node?', which can be null; use an ordinary method with an 'in' parameter",
+  "expectedReason": "this of a method always has an object"
+}

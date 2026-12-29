@@ -1,0 +1,9 @@
+{
+  "id": "iterators_goto_and_labels",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 [n] 7 [n] 8 [n] [n] [y] [x] 80 [n] [x] 90 [n] 97 [n] 98 [n] [n] [y] [x] \r\n",
+  "expectedReason": "Labels of an iterator that is used twice at once"
+}

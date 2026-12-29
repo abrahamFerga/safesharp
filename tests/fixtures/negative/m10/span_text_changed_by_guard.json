@@ -1,0 +1,10 @@
+{
+  "id": "span_text_changed_by_guard",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 36,
+  "diagnosticConstruct": "'s' cannot be borrowed exclusively; the shared loan of 's[...]' from line 34, column 17 lasts until the end of the call, assignment or loop that needs it",
+  "expectedReason": "A condition cannot change the string that is tested"
+}

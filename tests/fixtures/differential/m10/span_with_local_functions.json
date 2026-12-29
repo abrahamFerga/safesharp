@@ -1,0 +1,9 @@
+{
+  "id": "span_with_local_functions",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "10 9 7 13 9 2 22 22 9 P1 P2 3 11 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

@@ -120,11 +120,6 @@ public class DiagnosticTextTests
     private const string RawParts = "a raw interpolated string; write $\"...\"";
 
     [Theory]
-    [InlineData("string s = \"\"\"a \"b\" c\"\"\";", Raw)]
-    [InlineData("string s = \"\"\"\n  a\n  \"\"\";", Raw)]
-    [InlineData("string s = $\"\"\"a{1}\"\"\";", RawParts, RawParts)]
-    [InlineData("string s = $$\"\"\"\n  a{{1}}\n  \"\"\";", RawParts, RawParts)]
-    [InlineData("string s = nameof(Main);", "'nameof'; write the name as a string")]
     [InlineData("int v = new Dictionary<int, int>().GetValueOrDefault(1);", "the extension method 'GetValueOrDefault'; use 'TryGetValue'")]
     [InlineData("int v = new List<int>().Count(x => x > 1);", "the LINQ method 'Count'; write a loop")]
     [InlineData("var v = new List<int>().Where(x => x > 1).ToList();", "the LINQ method 'ToList'; write a loop")]

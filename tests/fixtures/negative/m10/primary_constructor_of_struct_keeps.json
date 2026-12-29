@@ -1,0 +1,10 @@
+{
+  "id": "primary_constructor_of_struct_keeps",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 4,
+  "diagnosticConstruct": "the parameter 'width' of the primary constructor of a struct in a method; declare a field for it, such as 'private readonly int _width = width;', and use only that",
+  "expectedReason": "A struct keeps only its fields."
+}

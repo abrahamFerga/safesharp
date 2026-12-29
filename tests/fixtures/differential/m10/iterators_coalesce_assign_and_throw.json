@@ -1,0 +1,9 @@
+{
+  "id": "iterators_coalesce_assign_and_throw",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[first] 5 [first] [first] 5 [gone] [first] 5 [c4] [first] \r\n",
+  "expectedReason": "??= in an iterator and in the body of a loop"
+}

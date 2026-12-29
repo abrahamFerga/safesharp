@@ -1,0 +1,10 @@
+{
+  "id": "span_slice_pattern_of_array",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 27,
+  "diagnosticConstruct": "the variable 'r' for an object in a part of a pattern; use the part itself, or a pattern of its own for it",
+  "expectedReason": "A pattern after '..' would make a new array"
+}

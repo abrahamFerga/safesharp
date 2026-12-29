@@ -32,18 +32,19 @@ internal sealed partial class MethodEffects
     /// <summary>
     /// The uses of each variable around a lambda in its code and in the lambdas in it, in the order of the first use. The key is null for
     /// <c>this</c>, which is always the first, as in every method. A lambda that only names fields of <c>this</c> uses each of them on its
-    /// own, as in Rust, so that <c>_items.RemoveAll(i =&gt; i.Age &lt; _limit)</c> is possible. A constant is no variable.
+    /// own, as in Rust, so that <c>_items.RemoveAll(i =&gt; i.Age &lt; _limit)</c> is possible. A parameter of a primary constructor that the
+    /// class keeps is a field as well. A constant is no variable.
     /// </summary>
     public ImmutableArray<(ISymbol? Variable, ImmutableArray<IOperation> Uses)> CapturedBy(IAnonymousFunctionOperation lambda)
     {
         var uses = new List<(ISymbol? Variable, IOperation Use)>();
-        foreach (var operation in lambda.Body.Descendants())
+        foreach (var operation in MethodBody.OperationsIn(lambda.Body))
         {
             switch (operation)
             {
                 case { ConstantValue.HasValue: true }:
                     break;
-                case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }:
+                case var _ when SubsetTypes.IsThis(operation) || CapturedParameters.IsUse(operation):
                     uses.Add((null, operation));
                     break;
                 case ILocalReferenceOperation { Local: var local } when !IsInside(local):
@@ -57,13 +58,14 @@ internal sealed partial class MethodEffects
 
         if (uses.All(u => u.Variable is not null || NamedField(u.Use) is not null))
         {
-            uses = [.. uses.Select(u => u.Variable is null ? (NamedField(u.Use), u.Use.Parent!) : u)];
+            uses = [.. uses.Select(u => u.Variable is null ? (NamedField(u.Use), CapturedParameters.IsUse(u.Use) ? u.Use : u.Use.Parent!) : u)];
         }
 
         return [.. uses.GroupBy(u => u.Variable, u => u.Use, SymbolEqualityComparer.Default).OrderBy(g => g.Key is not null).Select(g => (g.Key, g.ToImmutableArray()))];
 
         ISymbol? NamedField(IOperation self) => self.Parent switch
         {
+            _ when CapturedParameters.IsUse(self) => ((IParameterReferenceOperation)self).Parameter,
             IFieldReferenceOperation { Field.IsConst: false } field => field.Field.OriginalDefinition,
             IPropertyReferenceOperation { Property: { IsIndexer: false } property } => FieldOf(property),
             _ => null,

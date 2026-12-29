@@ -1,0 +1,9 @@
+{
+  "id": "coalesce_assignment_places",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "P3 3 5 7 [seven] [s] P1 [g1] P2 [s1] P1 [g1] 1 [l] 9 -1 4 T 3 [b] [null] \r\n",
+  "expectedReason": "'??=' on nullable fields, properties, indexers, elements and parts of tuples"
+}

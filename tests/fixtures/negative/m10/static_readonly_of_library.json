@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_of_library",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "field 'System.BitConverter.IsLittleEndian'",
+  "expectedReason": "Only fields of the program have a value that the compiler can see."
+}

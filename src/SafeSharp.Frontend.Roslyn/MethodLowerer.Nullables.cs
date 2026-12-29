@@ -185,10 +185,10 @@ internal sealed partial class MethodLowerer
         Place before;
         Place? target = null;
         PropertyAccess? access = null;
-        if (assignment.Target is IPropertyReferenceOperation { Property: var property } reference && IsComputed(property))
+        if (PropertyUse.Of(assignment.Target) is { Property: var property } && IsComputed(property))
         {
             // As in Modify: the getter can borrow the object exclusively.
-            var prepared = PrepareAccess(reference, assignment.Value);
+            var prepared = PrepareAccess(assignment.Target, assignment.Value);
             access = prepared;
             EndGuards(mark);
             var arguments = prepared.Arguments.Select(a => a is MirOperand.Move { Source: var text } ? Duplicate(new Place(text), _locals[text.Index].Type) : a);
@@ -259,85 +259,5 @@ internal sealed partial class MethodLowerer
                 }
             }
         }
-    }
-
-    /// <summary>Tests a nullable value with <c>is</c>.</summary>
-    /// <param name="pattern">A pattern, or the whole test for one with a type.</param>
-    private void LowerNullableTest(IOperation value, IOperation pattern, BlockId whenTrue, BlockId whenFalse)
-    {
-        int mark = _open.Count;
-        var place = LowerPlace(value);
-        EndGuards(mark);
-        var temporaries = _open.Skip(mark).Select(o => o.Local).Reverse().ToArray(); // Every way out ends them.
-        _open.RemoveRange(mark, temporaries.Length);
-        var type = ElementType(TypeOf(value), 0);
-        var matched = NewBlock();
-        var other = NewBlock();
-        Test(pattern, matched.Id, other.Id);
-        foreach (var (block, target) in new[] { (matched, whenTrue), (other, whenFalse) })
-        {
-            _current = block;
-            Array.ForEach(temporaries, End);
-            Terminate(new MirTerminator.Goto(target));
-        }
-
-        void Test(IOperation tested, BlockId yes, BlockId no)
-        {
-            switch (tested)
-            {
-                case IDiscardPatternOperation:
-                    Terminate(new MirTerminator.Goto(yes));
-                    break;
-
-                case INegatedPatternOperation negated:
-                    Test(negated.Pattern, no, yes);
-                    break;
-
-                case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.And } and:
-                    var second = NewBlock();
-                    Test(and.LeftPattern, second.Id, no);
-                    _current = second;
-                    Test(and.RightPattern, yes, no);
-                    break;
-
-                case IBinaryPatternOperation or:
-                    var alternative = NewBlock();
-                    Test(or.LeftPattern, yes, alternative.Id);
-                    _current = alternative;
-                    Test(or.RightPattern, yes, no);
-                    break;
-
-                case IConstantPatternOperation { Value: var constant } when NullTest.IsNull(constant):
-                    Terminate(new MirTerminator.CondBranch(IsPresent(), no, yes));
-                    break;
-
-                case IConstantPatternOperation { Value: var constant }:
-                    CompareWith(MirBinaryOperator.Equal, constant, yes, no);
-                    break;
-
-                case IRelationalPatternOperation { OperatorKind: var kind, Value: var limit }:
-                    CompareWith(ToMirOperator(kind), limit, yes, no);
-                    break;
-
-                default:
-                    var present = NewBlock();
-                    Terminate(new MirTerminator.CondBranch(IsPresent(), present.Id, no));
-                    _current = present;
-                    if ((tested as IDeclarationPatternOperation)?.DeclaredSymbol is { } declared || (declared = (tested as IRecursivePatternOperation)?.DeclaredSymbol) is not null)
-                    {
-                        Assign(new Place(DeclarePatternVariable(declared, type)), new MirRvalue.Use(Duplicate(StoredValue(place), type, value)), SpanOf(value));
-                    }
-
-                    Terminate(new MirTerminator.Goto(yes));
-                    break;
-            }
-        }
-
-        MirOperand IsPresent() => Evaluate(MirType.Bool, new MirRvalue.Use(new MirOperand.Copy(HasValue(place))), SpanOf(value));
-
-        void CompareWith(MirBinaryOperator @operator, IOperation constant, BlockId yes, BlockId no) => Terminate(new MirTerminator.CondBranch(
-            And(IsPresent(), Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(StoredValue(place)), Constant(constant.ConstantValue.Value!, type)), SpanOf(value))),
-            yes,
-            no));
     }
 }

@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 3,
-  "diagnosticConstruct": "method 'Side' of an interface in this form; it cannot be static or generic, have a body or return a reference",
+  "diagnosticConstruct": "method 'Side' of an interface in this form; it cannot be generic, private or return a reference, and a 'static' one must be 'abstract'",
   "expectedReason": "a contract cannot say from what the reference is"
 }

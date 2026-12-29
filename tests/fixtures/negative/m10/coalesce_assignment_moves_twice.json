@@ -1,0 +1,10 @@
+{
+  "id": "coalesce_assignment_moves_twice",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 19,
+  "diagnosticConstruct": "'node' may not own an object here; it can be moved at line 18, column 19",
+  "expectedReason": "The value may have moved, depending on whether the place had null."
+}

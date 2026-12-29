@@ -1,0 +1,9 @@
+{
+  "id": "patterns_take",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True 3 True\r\n100 made 3 8\r\n1008\r\nfew\r\nmany\r\nleaf x\r\nleaf y\r\nother\r\npair\r\ntoo small, made 4, too small\r\n15 True empty\r\ntwo\r\n",
+  "expectedReason": "A pattern with a variable for the whole object takes or lends it, also next to patterns that look inside."
+}

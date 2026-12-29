@@ -1,0 +1,9 @@
+{
+  "id": "patterns_nullable",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[null] -1 [0] 100 [mid] 1 [neg] 97 [even10] 1 [v11] 1 1 2 3 1 2 3 4 T F T T F T T F 4 4 4 T T T T F T F F 1 [a] 1 [a] [onea] F T [n] T F F 3 \r\n",
+  "expectedReason": "The same patterns on nullable values in 'is', switch statements and switch expressions"
+}

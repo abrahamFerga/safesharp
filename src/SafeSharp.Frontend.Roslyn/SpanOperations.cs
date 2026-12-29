@@ -71,9 +71,7 @@ internal static class SpanOperations
 
         if (!SpanTypes.HasForm(operation.Type))
         {
-            // The syntax is allowed for spans only.
-            reason = operation is IConversionOperation { Operand: ICollectionExpressionOperation } ? "C# syntax 'CollectionExpression'" : null;
-            return reason is not null;
+            return false;
         }
 
         switch (operation)
@@ -97,6 +95,9 @@ internal static class SpanOperations
             case ICollectionExpressionOperation { Elements: var elements }:
                 reason = elements.Any(e => e is ISpreadOperation) ? "'..' in a collection expression for a span; fill an array in a loop" : null;
                 return true;
+
+            case IImplicitIndexerReferenceOperation:
+                return false;
 
             case IObjectCreationOperation { Constructor.Parameters: var parameters, Initializer: null }:
                 reason = parameters is [] or [{ Type: IArrayTypeSymbol }, ..] ? null : "this form of creating a span; make one of an array, with 'AsSpan'";

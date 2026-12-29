@@ -1,0 +1,10 @@
+{
+  "id": "switch_nullable_double",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 32,
+  "diagnosticConstruct": "a constant as a pattern for a floating-point number; use '==' in an 'if' or behind 'when'",
+  "expectedReason": "A pattern for a floating-point number is not '=='"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "conditional_access_lends_object",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "'?.' for an object that stays in its place; compare with null in an 'if'",
+  "expectedReason": "A variable would borrow an object on only one of two ways."
+}

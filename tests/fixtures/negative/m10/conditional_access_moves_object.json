@@ -1,0 +1,10 @@
+{
+  "id": "conditional_access_moves_object",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "a call with '?.' that takes the object itself for 'value'; compare with null in an 'if'",
+  "expectedReason": "The object before ?. stays where it is."
+}

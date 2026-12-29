@@ -1,0 +1,10 @@
+{
+  "id": "access_assignment",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "an assignment behind '?.'; use 'if'",
+  "expectedReason": "An assignment behind '?.' is a form of C# 14"
+}

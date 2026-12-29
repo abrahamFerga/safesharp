@@ -141,7 +141,8 @@ internal static class SubsetTypes
     }
 
     /// <summary>The types of everything that a struct, a union or an object directly contains.</summary>
-    public static IEnumerable<ITypeSymbol> PartsOf(INamedTypeSymbol type) => type.IsUnion ? CasesOf(type) : InstanceFields(type).Select(f => f.Type);
+    public static IEnumerable<ITypeSymbol> PartsOf(INamedTypeSymbol type) =>
+        type.IsUnion ? CasesOf(type) : InstanceFields(type).Select(f => f.Type).Concat(CapturedParameters.TypesOf(type));
 
     /// <summary>
     /// Whether an object of a type can be the value of a union. Of a case with <c>?</c>, Roslyn gives the type without it, so the
@@ -519,6 +520,11 @@ internal static class SubsetTypes
     /// <summary>Whether an assignment copies a value or shares its strings, and leaves the original as it is.</summary>
     public static bool IsCopy(ITypeSymbol? type) => HasDefault(type) || IsCounted(type) || (IsUnion(type) && !IsMovedStruct(type)) || IsLibraryStructWithText(type);
 
+    /// <summary>Whether a value that is copied is or has a string or a share.</summary>
+    public static bool HasCounted(ITypeSymbol? type) => IsCounted(type)
+        || (type is INamedTypeSymbol { IsValueType: true, TypeKind: TypeKind.Struct, SpecialType: SpecialType.None } parts
+            && (parts.TypeArguments.Any(HasCounted) || (parts.IsUnion ? CasesOf(parts).Any(HasCounted) : InstanceFields(parts).Any(f => HasCounted(f.Type)))));
+
     /// <summary>A type of by-value variables, return values and expressions.</summary>
     public static bool IsValue(ITypeSymbol? type) => IsCopy(type) || IsMoved(type);
 
@@ -540,10 +546,13 @@ internal static class SubsetTypes
 
     /// <summary>
     /// The fields of an object in declaration order, with those behind properties. For a union none, because the one that C# generates
-    /// has the type <c>object</c>. <see cref="CasesOf"/> says what it can contain.
+    /// has the type <c>object</c>. <see cref="CasesOf"/> says what it can contain. Without those for <see cref="CapturedParameters"/>.
     /// </summary>
     public static IEnumerable<IFieldSymbol> InstanceFields(INamedTypeSymbol type) =>
-        type.IsUnion ? [] : type.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic);
+        type.IsUnion ? [] : type.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !IsOfParameter(f));
+
+    /// <summary>Whether C# generated a field for a parameter of a primary constructor.</summary>
+    public static bool IsOfParameter(IFieldSymbol field) => field is { IsImplicitlyDeclared: true, ContainingType.IsTupleType: false, AssociatedSymbol: null, DeclaringSyntaxReferences.IsEmpty: true };
 
     /// <summary>The initializer in the declaration of a field or property, or null.</summary>
     public static EqualsValueClauseSyntax? InitializerOf(ISymbol member) => member.DeclaringSyntaxReferences[0].GetSyntax() switch
@@ -564,6 +573,35 @@ internal static class SubsetTypes
         && method.Parameters.All(p => p.RefKind == RefKind.None)
         && method.Name is not (WellKnownMemberNames.TrueOperatorName or WellKnownMemberNames.FalseOperatorName
             or WellKnownMemberNames.IncrementOperatorName or WellKnownMemberNames.DecrementOperatorName);
+
+    /// <summary>
+    /// Whether a method has an object or struct as <c>this</c>. The official compiler calls a local function without <c>static</c> an
+    /// instance method, but none of the subset uses anything of the method around it, see ADR-0047.
+    /// </summary>
+    public static bool HasThis(IMethodSymbol method) => method is { IsStatic: false, MethodKind: not MethodKind.LocalFunction };
+
+    /// <summary>
+    /// Whether a parameter is the object that an extension method is called on. The method borrows it like <c>this</c>, whichever way it
+    /// is called, see ADR-0047. A value, a struct or something of a type parameter is an ordinary argument instead.
+    /// </summary>
+    public static bool IsReceiver(IParameterSymbol? parameter) =>
+        parameter is { Ordinal: 0, RefKind: RefKind.None, OriginalDefinition.Type: not ITypeParameterSymbol, ContainingSymbol: IMethodSymbol { IsExtensionMethod: true } } && IsOwner(parameter.Type);
+
+    /// <summary>Whether an expression is the object or struct of the method, also of an extension method.</summary>
+    public static bool IsThis(IOperation operation) => operation is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }
+        || operation is IParameterReferenceOperation { Parameter: var parameter } && IsReceiver(parameter);
+
+    /// <summary>The object or struct that a method is called on, also an extension method of an object.</summary>
+    public static IOperation? ReceiverOf(IInvocationOperation invocation) => invocation.Instance ?? invocation.Arguments.FirstOrDefault(a => IsReceiver(a.Parameter))?.Value;
+
+    /// <summary>
+    /// The type arguments of the type of a method that its code can use. A local function uses none, see ADR-0047.
+    /// </summary>
+    public static ImmutableArray<ITypeSymbol> TypeArgumentsAround(IMethodSymbol method) =>
+        method.MethodKind == MethodKind.LocalFunction ? [] : method.ContainingType.TypeArguments;
+
+    /// <summary>Whether a method, or the type that it belongs to, has type arguments.</summary>
+    public static bool IsGeneric(IMethodSymbol method) => method.IsGenericMethod || !TypeArgumentsAround(method).IsEmpty;
 
     public static bool IsDeclaredHere(ISymbol symbol) => symbol.OriginalDefinition.DeclaringSyntaxReferences.Length == 1;
 }

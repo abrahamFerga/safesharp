@@ -11,7 +11,7 @@ namespace SafeSharp.Frontend.Roslyn;
 internal sealed partial class MethodEffects
 {
     /// <summary>These variables and the values that their patterns look at.</summary>
-    private readonly Dictionary<ILocalSymbol, (IDeclarationPatternOperation Pattern, IOperation Tested)> _matched = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<ILocalSymbol, (IOperation Pattern, IOperation Tested)> _matched = new(SymbolEqualityComparer.Default);
 
     /// <summary>Those that own what they get because of some use, whatever the methods of the program lend.</summary>
     private readonly Dictionary<ILocalSymbol, Taking> _taking = new(SymbolEqualityComparer.Default);
@@ -81,7 +81,7 @@ internal sealed partial class MethodEffects
     /// <summary>The method of the program that takes a value as an argument, or null. Only its author can let it borrow instead.</summary>
     /// <remarks>Not if the value is converted for it, such as to a union, because C# has no reference to a converted value.</remarks>
     private static IMethodSymbol? TakerOf(IOperation value) =>
-        value is not IConversionOperation && value.Parent is IArgumentOperation { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation { TargetMethod: { MethodKind: MethodKind.Ordinary } method } }
+        value is not IConversionOperation && value.Parent is IArgumentOperation { Parameter.RefKind: RefKind.None, Parent: IInvocationOperation { TargetMethod: { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction } method } }
             && SubsetTypes.IsDeclaredHere(method)
                 ? method
                 : null;
@@ -165,7 +165,7 @@ internal sealed partial class MethodEffects
             method._changesStruct = LacksPure(method._method);
         }
 
-        MethodEffects[] ofStructs = [.. methods.Where(m => m._method is { IsStatic: false, IsReadOnly: false, ContainingType.IsValueType: true })];
+        MethodEffects[] ofStructs = [.. methods.Where(m => SubsetTypes.HasThis(m._method) && m._method is { IsReadOnly: false, ContainingType.IsValueType: true })];
         bool isChanged;
         do
         {
@@ -211,9 +211,9 @@ internal sealed partial class MethodEffects
     /// <summary>Finds the variables, and what the uses of each say about it.</summary>
     private void FindMatched()
     {
-        foreach (var pattern in _operations.OfType<IDeclarationPatternOperation>())
+        foreach (var pattern in _operations)
         {
-            if (pattern.DeclaredSymbol is ILocalSymbol local && IsMoved(local.Type) && TestedBy(pattern) is { } tested && (SubsetTypes.IsUnion(tested.Type) || SubsetTypes.IsInterfaceOfObject(tested.Type)))
+            if (PatternForms.VariableOf(pattern) is { } local && IsMoved(local.Type) && PatternForms.IsForWhole(pattern) && PatternForms.TestedBy(pattern) is { } tested)
             {
                 _matched.Add(local, (pattern, tested));
             }
@@ -253,23 +253,6 @@ internal sealed partial class MethodEffects
             }
         }
         while (isChanged);
-
-        static IOperation? TestedBy(IOperation pattern)
-        {
-            var current = pattern;
-            while (current is not null && !IsPattern(current))
-            {
-                current = current.Parent;
-            }
-
-            return current switch
-            {
-                IIsPatternOperation @is => @is.Value,
-                ISwitchOperation @switch => @switch.Value,
-                ISwitchExpressionOperation @switch => @switch.Value,
-                _ => null,
-            };
-        }
     }
 
     private IOperation RootOf(IOperation place)
@@ -353,7 +336,7 @@ internal sealed partial class MethodEffects
     /// The assignment that gives the tested place another union between the pattern and a use of its variable, in the order of the source.
     /// C# still has its copy then.
     /// </summary>
-    private Taking? FindReplacement(ILocalReferenceOperation use, IDeclarationPatternOperation pattern, IOperation tested) => _operations.OfType<ISimpleAssignmentOperation>()
+    private Taking? FindReplacement(ILocalReferenceOperation use, IOperation pattern, IOperation tested) => _operations.OfType<ISimpleAssignmentOperation>()
         .Where(a => !a.IsRef && a.Syntax.SpanStart > pattern.Syntax.SpanStart && a.Syntax.Span.End <= use.Syntax.SpanStart && AreSamePlace(a.Target, tested))
         .Select(a => (Taking?)new Taking(a.Target, Assigned))
         .FirstOrDefault();

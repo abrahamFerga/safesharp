@@ -1,0 +1,10 @@
+{
+  "id": "nullable_in_failure_text",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "System.InvalidOperationException: |   4||1.503",
+  "expectedOutput": "<>\r\n",
+  "expectedReason": "Nullable values in the text of an exception"
+}

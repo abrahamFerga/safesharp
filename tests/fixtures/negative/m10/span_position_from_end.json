@@ -1,0 +1,10 @@
+{
+  "id": "span_position_from_end",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 27,
+  "diagnosticConstruct": "a position from the end or a range of a span; use 'Length' or 'Slice', as in 'span[span.Length - 1]'",
+  "expectedReason": "Positions from the end of a span are not supported"
+}

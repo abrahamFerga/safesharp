@@ -1,0 +1,9 @@
+{
+  "id": "lambda_changes_objects",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6 8 10 2 11 12 12 18 1 2 4 \r\n",
+  "expectedReason": "Lambdas that change captured objects through patterns and '?.'"
+}

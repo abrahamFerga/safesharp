@@ -1,0 +1,10 @@
+{
+  "id": "goto_leaves_variable_moved",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS204",
+  "diagnosticLine": 21,
+  "diagnosticConstruct": "'list' may not own an object here; it can be moved at line 15, column 22; to keep it, let the method take it with 'in' or 'ref'",
+  "expectedReason": "The analysis follows goto to its label."
+}

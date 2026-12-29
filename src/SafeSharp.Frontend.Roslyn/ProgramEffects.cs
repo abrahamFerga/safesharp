@@ -110,9 +110,9 @@ internal sealed class ProgramEffects
 
     /// <summary>One character for each type parameter of the type and then of the method: '1' if it stands for something that moves.</summary>
     private static string OwnersOf(IMethodSymbol method, MethodEffects? caller) =>
-        method.ContainingType.TypeArguments.IsEmpty && method.TypeArguments.IsEmpty
+        !SubsetTypes.IsGeneric(method)
             ? ""
-            : string.Concat(method.ContainingType.TypeArguments.Concat(method.TypeArguments)
+            : string.Concat(SubsetTypes.TypeArgumentsAround(method).Concat(method.TypeArguments)
                 .Select(a => (caller is null ? SubsetTypes.IsMoved(a) : caller.IsMoved(a)) ? '1' : '0'));
 
     /// <summary>

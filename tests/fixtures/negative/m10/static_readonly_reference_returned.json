@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_reference_returned",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 7,
+  "diagnosticConstruct": "this place cannot be returned by reference, because it is in a temporary value that belongs to the method and ends with it",
+  "expectedReason": "The field has no place in the native program."
+}

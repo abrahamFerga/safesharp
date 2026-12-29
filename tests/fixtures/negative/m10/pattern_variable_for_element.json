@@ -1,0 +1,10 @@
+{
+  "id": "pattern_variable_for_element",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "the variable 'first' for an object in a part of a pattern; use the part itself, or a pattern of its own for it",
+  "expectedReason": "The element stays in the array, and a variable for it would have to lend it on one way only."
+}

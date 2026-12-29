@@ -1,0 +1,9 @@
+{
+  "id": "span_of_text_or_default",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[nul] P1 [zz1] [x y] 3 T \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

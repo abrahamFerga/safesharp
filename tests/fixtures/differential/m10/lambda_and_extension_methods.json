@@ -1,0 +1,9 @@
+{
+  "id": "lambda_and_extension_methods",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6 6 4 1 12 18 6 18 6 6 \r\n",
+  "expectedReason": "Lambdas that capture the object of an extension method"
+}

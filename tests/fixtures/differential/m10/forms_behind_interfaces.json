@@ -1,0 +1,9 @@
+{
+  "id": "forms_behind_interfaces",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "18 square 54\r\n72\r\n100 none 300\r\ncannot grow by 2\r\ncannot grow by 1\r\n100\r\n80 none 240\r\ncannot grow by 2\r\ncannot grow by 1\r\n80\r\n80 none 240\r\ncannot grow by 2\r\ncannot grow by 1\r\n80\r\n12 none 36\r\ncannot grow by 2\r\ncannot grow by 1\r\n-92\r\n9\r\n8 8\r\ncannot grow by 1\r\n100 100\r\n0 1 2 3 -4 4 5 5 6 7 \r\n1456 262 0\r\n1 3 -1\r\n2 -1\r\n7 -1 -1\r\n3\r\n1 8\r\n5 5\r\n4 -1\r\nTrue\r\ndefault\r\nFalse\r\nTrue\r\n4\r\n",
+  "expectedReason": "C# calls the method of the class if it has one, and the one in the interface otherwise; patterns look inside the object behind the interface"
+}

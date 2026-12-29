@@ -1,0 +1,10 @@
+{
+  "id": "span_in_switch_expression",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 28,
+  "diagnosticConstruct": "a pattern for a span; test its 'Length' and elements, or use 'SequenceEqual'",
+  "expectedReason": "Patterns do not look at spans"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "interfaces",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "area 18,18/18\r\n32\r\narea 4,4/4\r\ncannot grow by 1\r\n4\r\narea 10,10/10\r\ncannot grow by 1\r\n10\r\narea 18,18/18\r\ncannot grow by 1\r\n18\r\n406\r\n9\r\nababab\r\n",
+  "expectedReason": "A type without a method of its own uses the code in the interface, and T.Method() calls the one of the type."
+}

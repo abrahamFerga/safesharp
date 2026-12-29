@@ -1,0 +1,9 @@
+{
+  "id": "positions",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "40\r\n10\r\n12 41\r\n41 12 20 10 \r\narray\r\nindex\r\n2\r\n7\r\n50\r\n2\r\n7\r\n2\r\n5 8\r\n99\r\n14\r\n6\r\nd\r\nél\r\nhéllo\r\nwörld\r\nhéllo wörld\r\nwörld\r\nllo wör\r\nörl\r\n0\r\n0\r\n0\r\n0\r\ntext\r\nfrom\r\nto\r\nbc\r\nhd\r\néllo wörldh\r\néle\r\n",
+  "expectedReason": "The object, the number and the length are evaluated in the order of .NET, and ranges of strings are copies."
+}

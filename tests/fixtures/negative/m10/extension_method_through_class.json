@@ -1,0 +1,10 @@
+{
+  "id": "extension_method_through_class",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "the extension method 'Twice' of 'IShape' on an object of type 'Square'; put the object into a variable of type 'IShape' first",
+  "expectedReason": "the parameter 'this' borrows the object as one of the class, which an interface cannot do in place"
+}

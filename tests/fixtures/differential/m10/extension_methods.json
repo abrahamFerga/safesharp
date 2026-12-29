@@ -1,0 +1,9 @@
+{
+  "id": "extension_methods",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 6 16 \"a\" |b|\r\n10 25 10\r\n5 4 2 5\r\n7 18 21 2\r\n5 5 s\r\n",
+  "expectedReason": "an extension method borrows its object like an instance method, and takes values and structs like any argument"
+}

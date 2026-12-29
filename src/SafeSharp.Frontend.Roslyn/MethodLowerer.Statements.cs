@@ -15,7 +15,7 @@ internal sealed partial class MethodLowerer
                 InScope(() => LowerStatements(block.Operations));
                 break;
 
-            case IEmptyOperation:
+            case IEmptyOperation or ILocalFunctionOperation:
                 break;
 
             case IUsingDeclarationOperation @using:
@@ -66,6 +66,24 @@ internal sealed partial class MethodLowerer
             case IReturnOperation @return:
                 LowerReturn(@return);
                 _current = NewBlock(); // Code after a return; pruned as unreachable.
+                break;
+
+            case IBranchOperation { BranchKind: BranchKind.GoTo, Target: var label }:
+                var (labeled, scopes) = _labels[label];
+                EndScopes(scopes);
+                GoTo(labeled);
+                _current = NewBlock();
+                break;
+
+            case ILabeledOperation labeledStatement:
+                var start = _labels[labeledStatement.Label].Block;
+                GoTo(start);
+                _current = start;
+                if (labeledStatement.Operation is { } following)
+                {
+                    LowerStatement(following);
+                }
+
                 break;
 
             case IBranchOperation branch:
@@ -142,6 +160,8 @@ internal sealed partial class MethodLowerer
         Terminate(new MirTerminator.Fail(MirFailure.Thrown) { Span = SpanOf(@throw) });
         _current = NewBlock(); // Unreachable.
     }
+    /// <summary>The labels in the blocks around the current statement, with the number of scopes that are open at them.</summary>
+    private Dictionary<ILabelSymbol, (BlockBuilder Block, int ScopeCount)> _labels = new(SymbolEqualityComparer.Default);
 
     /// <summary>Whether a string is null or empty, or null if only the running program knows.</summary>
     private bool? IsNullOrEmptyText(IOperation text)
@@ -156,6 +176,14 @@ internal sealed partial class MethodLowerer
 
     private void LowerStatements(IEnumerable<IOperation> statements)
     {
+        foreach (var statement in statements)
+        {
+            for (var labeled = statement as ILabeledOperation; labeled is not null; labeled = labeled.Operation as ILabeledOperation)
+            {
+                _labels[labeled.Label] = (NewBlock(), _scopes.Count);
+            }
+        }
+
         foreach (var statement in statements)
         {
             LowerStatement(statement);
@@ -278,7 +306,8 @@ internal sealed partial class MethodLowerer
 
             // The definition has its fields in the order of the class in MIR.
             var values = SubsetTypes.InstanceFields(_method.ContainingType.OriginalDefinition).Select(f => Read(new Place(fields[f]), _locals[fields[f].Index].Type));
-            var created = new MirRvalue.Construct(ReturnType.Class, [.. values]);
+            var kept = CapturedParameters.IsPrimary(_method) ? _symbols.KeptBy(_method.ContainingType.OriginalDefinition).Select(p => new Place(_variables[p])).ToArray() : [];
+            var created = new MirRvalue.Construct(ReturnType.Class, [.. values, .. kept.Select(p => Read(p, TypeOf(p)!))]);
             Assign(new Place(LocalId.Return), created, statement is null ? _sink.ToSpan(_method.OriginalDefinition.Locations[0]) : SpanOf(statement));
         }
         else if (statement?.ReturnedValue is { } span && ReturnType.IsSpan)
@@ -586,20 +615,12 @@ internal sealed partial class MethodLowerer
                 Terminate(new MirTerminator.CondBranch(isNull, test.IsEqual ? whenTrue : whenFalse, test.IsEqual ? whenFalse : whenTrue));
                 break;
 
-            case IIsPatternOperation { Value: var optional, Pattern: var test } when SmallTypes.IsNullable(optional.Type):
-                LowerNullableTest(optional, test, whenTrue, whenFalse);
-                break;
-
-            case IIsTypeOperation { ValueOperand: var optional } when SmallTypes.IsNullable(optional.Type):
-                LowerNullableTest(optional, condition, whenTrue, whenFalse);
-                break;
-
             case IIsPatternOperation { Value: var tested, Pattern: var pattern }:
-                LowerTests(tested, [(pattern, whenTrue)], whenFalse);
+                LowerTests(tested, [(pattern, whenTrue, null)], whenFalse);
                 break;
 
             case IIsTypeOperation { ValueOperand: var tested }:
-                LowerTests(tested, [(condition, whenTrue)], whenFalse);
+                LowerTests(tested, [(condition, whenTrue, null)], whenFalse);
                 break;
 
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd, OperatorMethod: null } and:
@@ -628,7 +649,7 @@ internal sealed partial class MethodLowerer
 
             // C# knows on which ways a pattern in it matched, so MIR has to know them as well.
             case IConditionalOperation { IsRef: false, WhenFalse: { } otherwise } choice
-                when choice.Descendants().Any(o => o is IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol local } && _effects.IsMatched(local)):
+                when choice.Descendants().Any(o => PatternForms.VariableOf(o) is { } local && _effects.IsMatched(local)):
                 var first = NewBlock();
                 var second = NewBlock();
                 LowerCondition(choice.Condition, first.Id, second.Id);

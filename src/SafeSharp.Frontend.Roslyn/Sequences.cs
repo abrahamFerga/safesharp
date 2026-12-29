@@ -41,15 +41,16 @@ internal static class Sequences
     /// <summary>Whether a method has <c>yield</c> in its code. A lambda cannot.</summary>
     public static bool IsIterator(IMethodSymbol method) => method.OriginalDefinition is { IsImplicitlyDeclared: false, DeclaringSyntaxReferences: [var declaration] } definition
         && (IsSequence(definition.ReturnType) || IsEnumerator(definition.ReturnType))
-        && declaration.GetSyntax().DescendantNodes(n => n is not (LambdaExpressionSyntax or AnonymousMethodExpressionSyntax or LocalFunctionStatementSyntax)).Any(n => n is YieldStatementSyntax);
+        && declaration.GetSyntax() is var code && code.DescendantNodes(n => n == code || n is not (LambdaExpressionSyntax or AnonymousMethodExpressionSyntax or LocalFunctionStatementSyntax)).Any(n => n is YieldStatementSyntax);
 
     /// <summary>Why a method that returns a sequence is not supported, or null.</summary>
     public static string? RejectResult(IMethodSymbol method)
     {
         string type = method.ReturnType.ToDisplayString();
-        return !IsIterator(method) ? $"return type '{type}' of a method without 'yield'{(IsEnumerator(method.ReturnType) ? "; write the loop with 'yield return' here, or return the class of the enumerator" : Places)}"
+        return IsIterator(method) && method is { MethodKind: MethodKind.Ordinary or MethodKind.PropertyGet, ContainingType.TypeKind: TypeKind.Interface } ? $"the iterator '{method.Name}' in an interface; write a static method with a parameter for the object"
+            : !IsIterator(method) ? $"return type '{type}' of a method without 'yield'{(IsEnumerator(method.ReturnType) ? "; write the loop with 'yield return' here, or return the class of the enumerator" : Places)}"
             : !IsElement(ElementOf(method.ReturnType)!) ? $"elements of type '{ElementOf(method.ReturnType)!.ToDisplayString()}'{SubsetTypes.ReasonOf(ElementOf(method.ReturnType))}"
-            : method.RefKind != RefKind.None || method.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet) || method.ContainingType.TypeKind == TypeKind.Interface ? $"this form of iterator '{method.Name}'"
+            : method.RefKind != RefKind.None || method.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet or MethodKind.LocalFunction) ? $"this form of iterator '{method.Name}'"
             : IsEnumerator(method.ReturnType) && !IsGetEnumerator(method) ? $"an iterator that returns '{type}'; only 'GetEnumerator()' can, so return 'IEnumerable<{ElementOf(method.ReturnType)!.ToDisplayString()}>'"
             : null;
     }

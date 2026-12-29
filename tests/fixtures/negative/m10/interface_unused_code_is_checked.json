@@ -1,0 +1,10 @@
+{
+  "id": "interface_unused_code_is_checked",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "'node' no longer owns an object; it was moved at line 14, column 21",
+  "expectedReason": "The code of an interface is checked if no type uses it."
+}

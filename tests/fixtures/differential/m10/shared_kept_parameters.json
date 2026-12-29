@@ -1,0 +1,9 @@
+{
+  "id": "shared_kept_parameters",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "105 T 12 10 T T T \r\n",
+  "expectedReason": "Shares that a class keeps from its primary constructor"
+}

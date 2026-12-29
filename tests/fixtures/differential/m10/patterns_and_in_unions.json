@@ -1,0 +1,9 @@
+{
+  "id": "patterns_and_in_unions",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 T T T 20 F F F 2 T T 53 P1 [q1] [no] 4 F 5 7 8 5 99 95 5 1 1 2 6 3 4 \r\n",
+  "expectedReason": "'and' behind a case of a union looks at the value in it"
+}

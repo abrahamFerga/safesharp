@@ -1,0 +1,9 @@
+{
+  "id": "iterators_switch_statement_with_yields",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 [|] 1 [|] 2 [|] 4 [|] 9 [|] \r\n",
+  "expectedReason": "yield in the sections of a switch"
+}

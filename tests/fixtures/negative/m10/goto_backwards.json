@@ -1,0 +1,10 @@
+{
+  "id": "goto_backwards",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "'goto' backwards; use a loop",
+  "expectedReason": "Backwards, goto would be a loop."
+}

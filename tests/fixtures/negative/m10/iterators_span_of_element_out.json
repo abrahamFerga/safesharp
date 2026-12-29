@@ -1,0 +1,10 @@
+{
+  "id": "iterators_span_of_element_out",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 37,
+  "diagnosticConstruct": "'a' is only lent for one round of the loop, but the loan that starts here is still needed, because 's' is used at line 43, column 11; copy what the program needs later",
+  "expectedReason": "A span of an element outlives its round, through ?:"
+}

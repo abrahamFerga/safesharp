@@ -1,0 +1,9 @@
+{
+  "id": "patterns_properties",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "nothing\r\nzero at the end\r\nbefore big\r\nhas next\r\ntwo before one\r\nlong 42\r\nsum\r\ny n\r\n3\r\n7 7\r\nmake 3 make 4 True False\r\n9 8\r\nFalse\r\nTrue False\r\nTrue True\r\nFalse True False True False\r\nTrue\r\nFalse\r\nx\r\ny\r\n",
+  "expectedReason": "Patterns look inside objects, structs, arrays and strings without moving anything."
+}

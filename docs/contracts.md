@@ -37,8 +37,8 @@ Types and members are in source order; types from several files follow the sorte
 | --- | --- |
 | `changes its object`, `does not change its object` | Whether a call borrows the object of the method exclusively or shared (ADR-0009). `its struct` for a method of a struct. Static methods and constructors have no such line. |
 | `takes 'x'` | The parameter is passed by value: the object moves into the method. What the method then does with it is not a part of the contract. |
-| `borrows 'x' shared` | An `in` parameter with an object. |
-| `borrows 'x' exclusively` | A `ref` parameter with an object. |
+| `borrows 'x' shared` | An `in` parameter with an object, or the object that an extension method is called on if the method does not change it (ADR-0047). |
+| `borrows 'x' exclusively` | A `ref` parameter with an object, or the object that an extension method is called on and changes. |
 | `hands out 'x'` | An `out` parameter with an object: the caller becomes the owner. |
 | `can replace or take out: A, B` | The types of the objects that the compiler assumes the method can replace in, or move out of, a place that its caller can see, directly or through calls. If the caller has already loaded such an object in the same statement, it has to stay borrowed until it is used, which can be SS202 (ADR-0009, ADR-0014). `can replace or take out any object`: there are too many types to know. |
 | `gives its result away` | The caller becomes the owner of the returned object. |

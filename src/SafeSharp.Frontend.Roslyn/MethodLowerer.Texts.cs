@@ -70,27 +70,62 @@ internal sealed partial class MethodLowerer
         return values is [] ? [new MirOperand.ConstString("")] : values;
     }
 
-    /// <summary>A new string for a part that has an alignment or a format, or null for any other, see ADR-0043.</summary>
+    /// <summary>A new string for a part that has an alignment or a format or is a nullable value, or null for any other, see ADR-0043.</summary>
     private MirOperand? LowerFormatted(TextPart part)
     {
-        if (part is { Alignment: 0, Format: null or "" })
+        var value = part.Value;
+        bool isOptional = SmallTypes.IsNullable(value.Type) && !NullTest.IsNull(value);
+        if (part is { Alignment: 0, Format: null or "" } && !isOptional)
         {
             return null;
         }
 
-        var value = part.Value;
-        var text = SubsetTypes.IsFloating(value.Type) ? LowerFloatText(LowerValue(value), value, part.Format is { } digits ? FloatFormats.DigitsOf(digits)!.Value : FloatFormats.Shortest)
-            : part.Format is { Length: > 0 } format
-            ? Call(value, StandardLibrary.FindFormatter(value.Type!), [LowerValue(value), Fit(new MirOperand.ConstString(format), MirType.String, MirType.Nullable(MirType.String), value)])!
-            : LowerJoin(value);
+        var text = isOptional ? LowerOptional() : SubsetTypes.IsFloating(value.Type) || part.Format is { Length: > 0 } ? TextOf(LowerValue(value)) : LowerJoin(value);
         return part.Alignment == 0 ? text
             : Call(value, StandardLibrary.FindInternal("Pieces", "Align"), [text, MirOperand.ConstInt32(part.Alignment)]);
+
+        // Null is an empty text.
+        MirOperand LowerOptional()
+        {
+            var optional = new Place(ToLocal(LowerValue(value), TypeOf(value)));
+            var result = NewTemporary(MirType.String);
+            var whenPresent = NewBlock();
+            var whenNull = NewBlock();
+            var join = NewBlock();
+            Terminate(new MirTerminator.CondBranch(new MirOperand.Copy(HasValue(optional)), whenPresent.Id, whenNull.Id));
+            _current = whenPresent;
+            Assign(result, new MirRvalue.Use(TextOf(new MirOperand.Copy(StoredValue(optional)))));
+            GoTo(join);
+            _current = whenNull;
+            Assign(result, new MirRvalue.Use(new MirOperand.ConstString("")));
+            GoTo(join);
+            _current = join;
+            return Read(result, MirType.String);
+        }
+
+        MirOperand TextOf(MirOperand number)
+        {
+            var type = SmallTypes.Underlying(value.Type)!;
+            if (SubsetTypes.IsFloating(type))
+            {
+                return LowerFloatText(number, value, part.Format is { } digits ? FloatFormats.DigitsOf(digits)!.Value : FloatFormats.Shortest);
+            }
+
+            if (part.Format is { Length: > 0 } format)
+            {
+                return Call(value, StandardLibrary.FindFormatter(type), [number, Fit(new MirOperand.ConstString(format), MirType.String, MirType.Nullable(MirType.String), value)])!;
+            }
+
+            var mirType = ToMirType(type);
+            return Join(_open.Count, [new MirPiece.Value(ConvertTo(number, mirType, mirType == MirType.Char ? mirType : Promote(mirType)))]);
+        }
     }
 
     /// <summary>The text of a floating-point number, which the library creates, see ADR-0044.</summary>
+    /// <param name="operation">Where the number comes from. It can be nullable.</param>
     private MirOperand LowerFloatText(MirOperand number, IOperation operation, int digits) => digits == FloatFormats.Shortest
-        ? Call(operation, StandardLibrary.FloatText(operation.Type!), [number])!
-        : Call(operation, StandardLibrary.FixedFloatText, [ConvertTo(number, TypeOf(operation), MirType.Double), MirOperand.ConstInt32(digits)])!;
+        ? Call(operation, StandardLibrary.FloatText(SmallTypes.Underlying(operation.Type)!), [number])!
+        : Call(operation, StandardLibrary.FixedFloatText, [ConvertTo(number, UnderlyingType(TypeOf(operation)), MirType.Double), MirOperand.ConstInt32(digits)])!;
 
     /// <summary>Keeps a new string in a temporary, which the caller ends.</summary>
     private MirOperand KeepText(MirOperand text)

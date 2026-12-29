@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 9,
-  "diagnosticConstruct": "C# syntax 'RangeExpression'",
+  "diagnosticConstruct": "a position from the end or a range of a span; use 'Length' or 'Slice', as in 'span[span.Length - 1]'",
   "expectedReason": "'Slice' does the same"
 }

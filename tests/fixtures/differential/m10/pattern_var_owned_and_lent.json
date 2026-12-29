@@ -1,0 +1,9 @@
+{
+  "id": "pattern_var_owned_and_lent",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "T 3 9 -1 1 2 [nn] 2 -2 8 \r\n",
+  "expectedReason": "'var' that takes a new object and 'var' that borrows one, both also with null"
+}

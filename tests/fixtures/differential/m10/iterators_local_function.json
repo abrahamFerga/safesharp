@@ -1,0 +1,9 @@
+{
+  "id": "iterators_local_function",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 1 2 0 10 11 \r\n",
+  "expectedReason": "A local function with yield"
+}

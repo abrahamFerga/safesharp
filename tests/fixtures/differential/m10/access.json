@@ -1,0 +1,9 @@
+{
+  "id": "access",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2\r\n-1\r\nsay5 5\r\n2\r\none\r\nnothing\r\none\r\n3\r\n0\r\nmake3 3\r\nmake0 null\r\nmake-1 null\r\nmake4 make-1 \r\nmake5 10\r\nmake-1 True\r\n7\r\n-2\r\n14\r\n7\r\nyes\r\nmake8 8\r\n10\r\ntext tenb\r\ntext w!\r\n12slot\r\nsay1 say1 13\r\n0\r\n-1\r\n-1\r\n5\r\n1\r\n2\r\n",
+  "expectedReason": "The object of ?. is evaluated once, what follows only if it is not null, and ??= evaluates its value only for null."
+}

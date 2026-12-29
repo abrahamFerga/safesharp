@@ -68,6 +68,14 @@ A loan is kept for every statement that binds a span, with its place, because th
 - `(s[i], s[j]) = (s[j], s[i])` checks both targets from left to right before it evaluates the values, because the indexer of a span is a method that gives an address. Both can be the same element.
 - `Sort()` and `Sort(comparison)` take the steps of .NET ([ADR-0052](ADR-0052-own-comparisons.md)), which shows in the order of equal elements. The library has these steps for lists, whose elements can also be objects. So a span is sorted in a list and copied back, which needs memory for the elements once more. No program can see it, because the comparison cannot reach the array while the span has it.
 
+### 9. With the everyday forms
+These rules follow from the ones above and those of [ADR-0047](ADR-0047-everyday-forms.md).
+- An element of a span can be tested by a pattern, and `span.Length` too. A span itself cannot (SS100): a pattern would read it several times, and its variable would be a second span. `span[^1]` and `span[1..]` are rejected as well; use `Length` and `Slice`.
+- A span of the variable of a pattern borrows what was tested: `if (c.A is { } o) { Span<int> s = o; c.A = null; s[0] = 2; }` is SS208. The variable for a string is an owner of its own that ends with the method, so a method cannot return a span of it (SS203).
+- `text ?? "none"` and `c?.Text` can become a span of characters. The string lives until the end of the block. `??` and `?.` for an array are rejected.
+- Local functions take and return spans like methods. An extension method for an array or object borrows it, so a span that it returns keeps that loan. One for a `ReadOnlySpan<T>` can be called on an array.
+- A parameter of a primary constructor can be a span if only initializers use it, as in C#. A span of a kept array borrows the object.
+
 ## Alternatives
 - **A struct with an array and two numbers:** the array would have a second owner, and a constant or a string has no array.
 - **Passing the place of the array and the bounds:** a span of a span and one of a string would be other types.

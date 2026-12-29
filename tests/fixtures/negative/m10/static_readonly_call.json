@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_call",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "'Make()' in the value of 'Value'; it can only calculate with constants, fields declared before it and new structs",
+  "expectedReason": "The value could have effects, and .NET decides when it runs."
+}

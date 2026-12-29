@@ -1,0 +1,10 @@
+{
+  "id": "pattern_var_not_compared",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 39,
+  "diagnosticConstruct": "'m' can be null here; compare it with null before, or let the program fail in that case with 'm!', which only works before a member or an index and in foreach",
+  "expectedReason": "'var' also matches null, so its variable can be null"
+}

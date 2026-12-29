@@ -1,0 +1,10 @@
+{
+  "id": "static_readonly_hidden_later",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "'Table.Last' in a constructor or a field that 'First' uses, because .NET could still have 0 there; pass it as an argument",
+  "expectedReason": "In .NET, the constructor still sees 0 in Last."
+}

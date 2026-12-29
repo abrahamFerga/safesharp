@@ -89,6 +89,7 @@ internal sealed class ProgramSymbols
     /// <summary>The files that messages of the running program name, see ADR-0046.</summary>
     public ImmutableArray<MirSourceFile> Files { get; init; } = [];
     private readonly Dictionary<ISymbol, MethodBody> _bodies;
+    private readonly CapturedParameters _captured;
     private readonly Dictionary<ITypeSymbol, ClassId> _classIds = new(InstanceComparer.Instance);
     private readonly List<MirClass> _classes = [];
 
@@ -113,7 +114,8 @@ internal sealed class ProgramSymbols
     private readonly List<MethodInstance> _methods = [];
 
     /// <summary>The methods of interfaces, by the type parameter or the type for values on which they are called.</summary>
-    private readonly Dictionary<ITypeSymbol, Dictionary<IMethodSymbol, MethodId>> _declarations = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<ITypeSymbol, Dictionary<IMethodSymbol, MethodId>> _declarations = new(InstanceComparer.Instance);
+    private readonly Dictionary<IMethodSymbol, MethodId> _interfaceCode = new(InstanceComparer.Instance);
 
     /// <summary>The generic methods of which something uses the version that lends exclusively.</summary>
     private readonly HashSet<IMethodSymbol> _lentExclusively = new(SymbolEqualityComparer.Default);
@@ -146,6 +148,7 @@ internal sealed class ProgramSymbols
     {
         _compilation = compilation;
         _bodies = bodies.ToDictionary(b => (ISymbol)b.Symbol, SymbolEqualityComparer.Default);
+        _captured = new CapturedParameters(bodies);
         Effects = new ProgramEffects(compilation, bodies);
         IsWithinLimits(() =>
         {
@@ -286,6 +289,15 @@ internal sealed class ProgramSymbols
     public static FieldId GetField(IFieldSymbol field) =>
         new(SubsetTypes.InstanceFields(field.ContainingType.OriginalDefinition).TakeWhile(f => !SymbolEqualityComparer.Default.Equals(f, field.OriginalDefinition)).Count());
 
+    /// <inheritdoc cref="CapturedParameters.Of"/>
+    /// <param name="type">With type arguments, which the parameters then have as well.</param>
+    public IEnumerable<IParameterSymbol> KeptBy(INamedTypeSymbol type) => _captured.Of(type) is not [{ ContainingSymbol: IMethodSymbol constructor }, ..] kept ? []
+        : MemberOf(type, constructor).Parameters is var parameters ? kept.Select(p => parameters[p.Ordinal]) : [];
+
+    /// <summary>The field in which a class keeps a parameter of its primary constructor.</summary>
+    public FieldId GetField(IParameterSymbol parameter) =>
+        new(SubsetTypes.InstanceFields(parameter.ContainingType.OriginalDefinition).Count() + _captured.Of(parameter.ContainingType).IndexOf(parameter.OriginalDefinition, 0, SymbolEqualityComparer.Default));
+
     /// <param name="method">With type arguments, not type parameters.</param>
     /// <param name="lendsExclusively">For a method that lends an object: whether the caller wants to change it.</param>
     /// <param name="delegates">See <see cref="MethodInstance.Delegates"/>.</param>
@@ -304,11 +316,11 @@ internal sealed class ProgramSymbols
             return id;
         }
 
-        bool isGeneric = method.IsGenericMethod || method.ContainingType.IsGenericType;
+        bool isGeneric = SubsetTypes.IsGeneric(method);
         if (isGeneric)
         {
             // The number of calls in generic code that is only checked is finite.
-            CheckLimits(method.ContainingType.TypeArguments.AddRange(method.TypeArguments), isCounted: _native is null);
+            CheckLimits(SubsetTypes.TypeArgumentsAround(method).AddRange(method.TypeArguments), isCounted: _native is null);
         }
 
         id = new MethodId(_methods.Count);
@@ -329,7 +341,7 @@ internal sealed class ProgramSymbols
 
     /// <summary>Whether the method is compiled more than once, and checked once on its own.</summary>
     private static bool HasInstances(IMethodSymbol definition) =>
-        definition.IsGenericMethod || definition.ContainingType.IsGenericType || Delegates.ParametersOf(definition).Any() || Sequences.IsIterator(definition);
+        SubsetTypes.IsGeneric(definition) || Delegates.ParametersOf(definition).Any() || Sequences.IsIterator(definition);
 
     private MethodId GetMethodWithDelegates(IMethodSymbol method, bool lendsExclusively, ImmutableArray<DelegateShape> delegates)
     {
@@ -560,14 +572,15 @@ internal sealed class ProgramSymbols
 
         var found = receiver.FindImplementationForInterfaceMember(method) as IMethodSymbol
             ?? throw new InvalidOperationException($"'{receiver}' does not implement '{method}'.");
-        return MemberOf((INamedTypeSymbol)receiver, found);
+        return MethodEffects.IsDeclaration(found) ? method : MemberOf((INamedTypeSymbol)receiver, found);
     }
 
     /// <summary>
-    /// The method of an interface for one type of <c>this</c>. It has no code, and no native program calls it, except for the interface
-    /// itself: then <see cref="MethodLowerer.LowerDispatch"/> makes its code.
+    /// The method of an interface for one type of <c>this</c>. For a type that has no method of its own, it is the code in the interface, see
+    /// ADR-0047. For the interface itself, <see cref="MethodLowerer.LowerDispatch"/> makes its code. Otherwise it has no code, and no native
+    /// program calls it.
     /// </summary>
-    /// <param name="receiver">A type parameter that stands for itself, the type that stands for the ones for values, or the interface.</param>
+    /// <param name="receiver">The type, a type parameter that stands for itself, the type that stands for the ones for values, or the interface.</param>
     public MethodId GetDeclaration(IMethodSymbol method, ITypeSymbol receiver)
     {
         if (!_declarations.TryGetValue(receiver, out var ids))
@@ -579,7 +592,23 @@ internal sealed class ProgramSymbols
         {
             id = new MethodId(_methods.Count);
             ids.Add(method, id);
-            _methods.Add(new MethodInstance(method, LendsExclusively: false, _native is null && receiver.TypeKind == TypeKind.Interface ? InstanceUse.Native : InstanceUse.Signature, receiver));
+            bool hasCode = receiver.TypeKind == TypeKind.Interface || (!method.IsAbstract && receiver is not ITypeParameterSymbol && !StandardLibrary.IsAnyValue(receiver));
+            _methods.Add(new MethodInstance(method, LendsExclusively: false, _native is null && hasCode ? InstanceUse.Native : InstanceUse.Signature, receiver));
+        }
+
+        return id;
+    }
+
+    /// <summary>
+    /// The code of a method in an interface with the interface itself as the type of <c>this</c>. It is only checked: a native program has
+    /// one for each type that uses it.
+    /// </summary>
+    public MethodId GetInterfaceCode(IMethodSymbol method)
+    {
+        if (!_interfaceCode.TryGetValue(method, out var id))
+        {
+            _interfaceCode.Add(method, id = new MethodId(_methods.Count));
+            _methods.Add(new MethodInstance(method, LendsExclusively: false, InstanceUse.Checked, method.ContainingType));
         }
 
         return id;
@@ -613,6 +642,11 @@ internal sealed class ProgramSymbols
                 GetMethod(method, lendsExclusively: true, UnknownDelegatesOf(method));
             }
         }
+
+        foreach (var definition in _bodies.Values.Where(b => b.Body is not null && MethodEffects.IsDeclaration(b.Symbol)).Select(b => b.Symbol).OrderBy(m => m.Locations[0].SourceSpan.Start))
+        {
+            GetInterfaceCode(WithItself(definition));
+        }
     }
 
     /// <summary>
@@ -630,7 +664,7 @@ internal sealed class ProgramSymbols
     {
         var type = definition.ContainingType;
         var container = type.IsGenericType ? Construct(type, Arguments(type.TypeParameters)) : type;
-        var method = MemberOf(container, definition);
+        var method = definition.MethodKind == MethodKind.LocalFunction ? definition : MemberOf(container, definition);
         return method.IsGenericMethod ? Construct(method, Arguments(method.TypeParameters)) : method;
 
         IEnumerable<ITypeSymbol> Arguments(ImmutableArray<ITypeParameterSymbol> parameters) =>
@@ -705,7 +739,7 @@ internal sealed class ProgramSymbols
         {
             MirTypeKind.Nullable => IsParameter(b.Element!),
             MirTypeKind.Array => false,
-            _ => b.IsOwner && _classTypes[b.Class.Index] is ITypeParameterSymbol,
+            _ => b.IsOwner && _classTypes[b.Class.Index] is ITypeParameterSymbol or { TypeKind: TypeKind.Interface },
         };
 
         bool AreSame(ITypeSymbol a, ITypeSymbol b) => (a, b) switch
@@ -820,7 +854,7 @@ internal sealed class ProgramSymbols
         _incomplete++;
         MirField[] fields = type.IsUnion
             ? [new MirField("tag", MirType.Int32), .. SubsetTypes.CasesOf(type).Select(c => new MirField(c.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), ToCaseType(c)))] // See ADR-0039. Two can have one name, which is only for messages.
-            : [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(NameOfField(f), ToMirType(f.Type)))];
+            : [.. SubsetTypes.InstanceFields(type).Select(f => new MirField(NameOfField(f), ToMirType(f.Type))), .. KeptBy(type).Select(p => new MirField(p.Name, ToMirType(p.Type)))];
         _classes[id.Index] = _classes[id.Index] with { Fields = [.. fields] };
 
         // The property of a case with an object stands for its field, so messages call it like the property.
@@ -997,7 +1031,15 @@ internal sealed class TypeArguments
     private readonly Dictionary<ITypeSymbol, ITypeSymbol> _arguments = new(SymbolEqualityComparer.Default);
 
     public TypeArguments(Compilation compilation, IMethodSymbol method)
-        : this(compilation, method.ContainingType) => Add(method.OriginalDefinition.TypeParameters, method.TypeArguments);
+    {
+        _compilation = compilation;
+        if (method.MethodKind != MethodKind.LocalFunction)
+        {
+            Add(method.ContainingType.OriginalDefinition.TypeParameters, method.ContainingType.TypeArguments);
+        }
+
+        Add(method.OriginalDefinition.TypeParameters, method.TypeArguments);
+    }
 
     public TypeArguments(Compilation compilation, INamedTypeSymbol type)
     {
@@ -1031,12 +1073,12 @@ internal sealed class TypeArguments
 
     public IMethodSymbol Apply(IMethodSymbol method)
     {
-        if (method is { IsGenericMethod: false, ContainingType.IsGenericType: false })
+        if (!SubsetTypes.IsGeneric(method))
         {
             return method;
         }
 
-        var member = ProgramSymbols.MemberOf((INamedTypeSymbol)Apply(method.ContainingType), method);
+        var member = method.MethodKind == MethodKind.LocalFunction ? method.OriginalDefinition : ProgramSymbols.MemberOf((INamedTypeSymbol)Apply(method.ContainingType), method);
         return method.IsGenericMethod ? ProgramSymbols.Construct(member, method.TypeArguments.Select(Apply)) : member;
     }
 

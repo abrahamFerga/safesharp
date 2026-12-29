@@ -1,0 +1,9 @@
+{
+  "id": "span_with_generic_extensions",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 1 -1 1 11 5 T 3 \r\n",
+  "expectedReason": "Spans together with the everyday forms"
+}

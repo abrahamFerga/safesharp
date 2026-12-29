@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 11,
-  "diagnosticConstruct": "C# syntax 'ConditionalAccessExpression'",
+  "diagnosticConstruct": "an assignment behind '?.'; use 'if'",
   "expectedReason": "null-conditional assignment (C# 14) is valid C# 15 but outside the subset, like every conditional access (ADR-0020)"
 }

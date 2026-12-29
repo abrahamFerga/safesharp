@@ -1,0 +1,10 @@
+{
+  "id": "interface_pure_code_changes_object",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "'Peek' is declared with '[Pure]', but it calls a method without '[Pure]' on its object",
+  "expectedReason": "Code with [Pure] can only call methods with [Pure]."
+}

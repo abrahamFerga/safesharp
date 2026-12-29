@@ -1,0 +1,10 @@
+{
+  "id": "span_of_pattern_text_kept_in_loop",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 44,
+  "diagnosticConstruct": "'o' cannot be assigned; the shared loan from line 47, column 21 is still needed, because 's' is used at line 46, column 19",
+  "expectedReason": "The next round would replace the string that the span refers to"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "access_text_and_list",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5 T F T T T 2 -2 T F 2 0 3 T F T T 9 T [a] [null] 1 5 T [both] 2 1 0 \r\n",
+  "expectedReason": "'?.' on strings, lists and arrays gives nullable values"
+}

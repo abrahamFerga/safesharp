@@ -80,6 +80,9 @@ internal sealed class DelegateShape
 
     public IAnonymousFunctionOperation? Lambda { get; init; }
 
+    /// <summary>For a lambda in a method of an interface that has code: the type of <c>this</c>, which <see cref="Captured"/> has as well if the lambda uses it.</summary>
+    public ITypeSymbol? Receiver { get; init; }
+
     public ImmutableArray<CapturedVariable> Captured { get; init; } = [];
 
     /// <summary>The delegates that a lambda uses. Its own code gets what they borrow after what it captures itself.</summary>

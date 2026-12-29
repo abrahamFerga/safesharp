@@ -34,7 +34,7 @@ internal sealed partial class MethodLowerer
     /// <summary>Whether the expression denotes a variable or a part of one, and not only a value.</summary>
     private bool IsPlace(IOperation operation) => operation switch
     {
-        ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IArrayElementReferenceOperation => true,
+        ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IArrayElementReferenceOperation or IConditionalAccessInstanceOperation => true,
         _ when ReturnsReference(operation) || _effects.IsLending(operation) => true,
         IFieldReferenceOperation { Instance: { } container } => container.Type?.TypeKind == TypeKind.Class || IsPlace(container),
 
@@ -79,7 +79,7 @@ internal sealed partial class MethodLowerer
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver }:
                 return _initialized;
 
-            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } when _this is { } self:
+            case var _ when SubsetTypes.IsThis(operation) && _this is { } self:
                 return self;
 
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }:
@@ -102,14 +102,23 @@ internal sealed partial class MethodLowerer
                 // Null never gets into a case of which the value has no '?', see ADR-0030, section 9. It is still checked.
                 return SubsetTypes.IsContentOfCase(property) && TypeOf(stored) is { IsNullable: true } && !TypeOf(operation).IsNullable ? stored.NonNull(isTrusted: true) : stored;
 
+            case IConditionalAccessInstanceOperation:
+                return _accessed;
+
             case IArrayElementReferenceOperation { ArrayReference: var array, Indices: [var index] }:
                 return LowerElement(LowerObject(array), array, index);
 
             case IPropertyReferenceOperation { Instance: { } text, Property: { IsIndexer: true, ContainingType.SpecialType: SpecialType.System_String }, Arguments: [var argument] }:
                 return LowerElement(LowerIndexedText(text, [argument.Value]), text, argument.Value);
 
+            case IImplicitIndexerReferenceOperation { Instance: var characters, IndexerSymbol: IPropertySymbol { ContainingType.SpecialType: SpecialType.System_String }, Argument: var position }:
+                return LowerElement(LowerIndexedText(characters, Positions.NumbersOf(position)), characters, position);
+
             case ILocalReferenceOperation { Local: var local }:
                 return LowerVariable(local, operation);
+
+            case IParameterReferenceOperation { Parameter: var kept } when CapturedParameters.IsUse(operation):
+                return _lambda is not null && _variables.TryGetValue(kept, out var alone) ? Variable(alone) : _this!.Value.Field(_symbols.GetField(kept));
 
             case IParameterReferenceOperation { Parameter: var parameter }:
                 return LowerVariable(parameter, operation);
@@ -153,7 +162,7 @@ internal sealed partial class MethodLowerer
     }
 
     private Place LowerField(IOperation container, IFieldSymbol field) =>
-        container is not IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } ? LowerObject(container).Field(ProgramSymbols.GetField(field)) // Also of an object that an initializer fills.
+        !SubsetTypes.IsThis(container) ? LowerObject(container).Field(ProgramSymbols.GetField(field)) // Also of an object that an initializer fills.
             : _fields is { } fields ? new Place(fields[field])
             : _lambda is not null && _variables.TryGetValue(field, out var captured) ? Variable(captured)
             : LowerObject(container).Field(ProgramSymbols.GetField(field));
@@ -161,8 +170,20 @@ internal sealed partial class MethodLowerer
     private Place LowerElement(Place elements, IOperation operation, IOperation index)
     {
         Check(elements.WithoutNonNull(), operation);
-        Guard(elements, operation, isItself: true, index);
-        return elements.Element(ToLocal(LowerValue(index), MirType.Int32));
+        if (Positions.FromEnd(index) is not { } fromEnd)
+        {
+            Guard(elements, operation, isItself: true, index);
+            return elements.Element(ToLocal(LowerValue(index), MirType.Int32));
+        }
+
+        // C# reads the length of an array first, which fails for null. For a string or a collection it is a call after the number.
+        Guard(elements, operation, isItself: true, fromEnd);
+        var early = TypeOf(elements)!.IsText ? null : LengthOf();
+        var number = LowerValue(fromEnd);
+        var length = early ?? LengthOf();
+        return elements.Element(ToLocal(Evaluate(MirType.Int32, new MirRvalue.Binary(MirBinaryOperator.Subtract, length, number)), MirType.Int32));
+
+        MirOperand LengthOf() => Evaluate(MirType.Int32, new MirRvalue.LengthOf(elements), SpanOf(operation));
     }
 
     /// <summary>

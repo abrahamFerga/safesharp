@@ -1,0 +1,10 @@
+{
+  "id": "span_twice_to_local_function",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "'a' cannot be borrowed again; the exclusive loan from line 13, column 13 lasts until the end of the call, assignment or loop that needs it",
+  "expectedReason": "Two spans of one array for a local function"
+}

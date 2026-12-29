@@ -1,0 +1,10 @@
+{
+  "id": "iterators_extension_of_object_while_changed",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 47,
+  "diagnosticConstruct": "'n.V' cannot be assigned; the shared loan of 'n' from line 45, column 27 is still needed, because 'n.Vals()' is used at line 45, column 27, for the next round of the loop; if the sequence does not need the change before, keep it in a variable and make it after the loop",
+  "expectedReason": "The element comes from an object that the body changes"
+}

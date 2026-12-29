@@ -62,7 +62,8 @@ internal sealed partial class MethodLowerer
                 lowerer._current = found;
             }
 
-            lowerer.CallImplementation(ProgramSymbols.FindImplementation(method, type), id, parameterCount);
+            var implementation = ProgramSymbols.FindImplementation(method, type);
+            lowerer.CallImplementation(MethodEffects.IsDeclaration(implementation) ? symbols.GetDeclaration(implementation, type) : symbols.GetMethod(implementation), symbols.Effects.IsExclusive(implementation), id, parameterCount);
             if (next is not null)
             {
                 lowerer._current = next;
@@ -73,9 +74,8 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>Passes everything on that this method got, and returns what the other one returns.</summary>
-    private void CallImplementation(IMethodSymbol method, ClassId type, int parameterCount)
+    private void CallImplementation(MethodId method, bool isExclusive, ClassId type, int parameterCount)
     {
-        bool isExclusive = _symbols.Effects.IsExclusive(method);
         var arguments = new List<MirOperand>
         {
             Evaluate(MirType.Reference(MirType.Owner(type), isExclusive, isLent: true), new MirRvalue.Borrow(_this!.Value.As(type), isExclusive, IsLent: true)),
@@ -90,7 +90,7 @@ internal sealed partial class MethodLowerer
 
         Place? result = ReturnType == MirType.Void ? null : NewTemporary(ReturnType);
         var next = NewBlock();
-        Terminate(new MirTerminator.Call(_symbols.GetMethod(method), [.. arguments], result, next.Id, Span: null));
+        Terminate(new MirTerminator.Call(method, [.. arguments], result, next.Id, Span: null));
         _current = next;
         if (result is { } value)
         {
@@ -119,14 +119,14 @@ internal sealed partial class MethodLowerer
     /// A pattern names a class. If objects of it never get behind the interface, the test is still valid. A class that differs only in
     /// the <c>?</c> of a type argument is the same one for .NET, see <see cref="ProgramSymbols.FindConfusedPatterns"/>.
     /// </summary>
-    private void AddTestedClass(IOperation value, IOperation pattern, ITypeSymbol type)
+    private void AddTestedClass(ITypeSymbol tested, IOperation pattern, ITypeSymbol type)
     {
-        var place = ToMirType(value.Type!.WithNullableAnnotation(NullableAnnotation.None));
+        var place = ToMirType(tested.WithNullableAnnotation(NullableAnnotation.None));
         var applied = _arguments.Apply(type);
-        if (KeepsTypeArguments(_symbols.ToMirType(InterfaceObjects.FindInterface(applied, _arguments.Apply(value.Type))!), place, pattern))
+        if (KeepsTypeArguments(_symbols.ToMirType(InterfaceObjects.FindInterface(applied, _arguments.Apply(tested))!), place, pattern))
         {
             _symbols.AddImplementer(place.Class, _symbols.ToMirType(applied).Class);
-            _symbols.AddTest(place.Class, applied, _symbols.GetMethod(_method, _lendsExclusively), SpanOf(pattern));
+            _symbols.AddTest(place.Class, applied, Id, SpanOf(pattern));
         }
     }
 

@@ -14,7 +14,7 @@ In .NET, `yield` makes an object on the heap that keeps the parameters, `this` a
 Nothing can keep a reference in a field, so such an enumerator owns its data: a range, a countdown, an array that it took. One that looks into the collection is written with `yield`.
 
 ### 2. An iterator is a method with `yield`
-It returns `IEnumerable<T>`, or `IEnumerator<T>` if it is the `GetEnumerator()` of its type. It is a method or a property with a body, static or not, generic or not. C# itself forbids `ref`, `in` and `out` parameters.
+It returns `IEnumerable<T>`, or `IEnumerator<T>` if it is the `GetEnumerator()` of its type. It is a method or a property with a body, static or not, generic or not. It can be an extension method or a local function ([ADR-0047](ADR-0047-everyday-forms.md)), but no member of an interface. C# itself forbids `ref`, `in` and `out` parameters.
 
 `IEnumerable<T>` is a *sequence*. As a delegate ([ADR-0049](ADR-0049-closures.md)), the compiler always knows what it stands for, because a sequence can only be what a `foreach` goes through, the argument for a parameter of type `IEnumerable<T>`, or the first and only value of a local variable. A sequence is the call of an iterator, or an array, string, collection or object of a type with a `GetEnumerator()` of section 1 or 2. Everything else is SS100: a sequence in a field, as the result of a method without `yield`, null, chosen by `?:`, or used by hand with `GetEnumerator()` and `MoveNext()`.
 
@@ -64,7 +64,7 @@ These numbers are a decision of the coordinator, with some room to the measured 
 - **Recursion through `yield`**, as in `foreach (int x in Left.Walk()) yield return x;`: the loop would contain itself. SS100. A recursive *method* works: it fills a `ref List<int>` with the values, and an iterator goes through that, or it calls a delegate for each. A `Stack<T>` of nodes does not help, because it would own them. Rust rejects the recursion for `impl Iterator` as well and asks for a `Box`.
 - An iterator over a linked list. The variable that walks would have to refer to a node, and C# does not let a reference live across a `yield return`. A method without `yield` can walk with `ref readonly` and fill a list of values.
 - Iterators that take turns with each other (`Zip`), because each needs a place of its own to continue at.
-- An iterator behind an interface of the program.
+- An iterator in an interface of the program, with or without a default body. A static or an extension method with a parameter for the object works.
 - `foreach` over an enumerator whose `Current` is a span (SS100). A `while` loop with `MoveNext()` can use it.
 - A `GetEnumerator()` that lends an enumerator which its object keeps. The next loop would go on with it, and a loop owns its enumerator. SS100.
 - An explicit `bool IEnumerator.MoveNext()`. C# calls it for a loop over an `IEnumerable<T>`, and the public one for a loop over the type. SS100. The explicit `Current` and `Reset` that C# demands are never called by a loop, so they are ignored.
@@ -75,7 +75,7 @@ The fixture `recursion_without_iterator` runs what the messages recommend for th
 
 ### 6. LINQ stays out
 `Where`, `Select` and `Take` over any `IEnumerable<T>` are three lines each with `yield`, and a program can write them, also for objects with a delegate that has an `in` parameter. The methods of `System.Linq` are something else:
-- Programs call them as extension methods, which are not in the subset.
+- Programs call them as extension methods. A program can write such methods itself (`xs.Where(f).Select(g)`), but each element type and each delegate of .NET needs its own check.
 - `Func<T, bool>` takes its argument, so none of them would work for objects.
 - .NET takes short cuts that a program can see. Measured on .NET 11 with a function `F` that prints, over a `List<int>` with three numbers: `list.Select(F).Any()` never calls `F`; `list.Select(F).Skip(2)` calls it only for the third number, and `Take(3).Skip(1).First()` only for the second. A loop with `yield` calls it for each. These short cuts depend on the kinds of all sequences in the chain and on the version of .NET.
 

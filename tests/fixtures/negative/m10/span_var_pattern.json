@@ -1,0 +1,10 @@
+{
+  "id": "span_var_pattern",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "a pattern for a span; test its 'Length' and elements, or use 'SequenceEqual'",
+  "expectedReason": "A variable of a pattern would be a second span"
+}

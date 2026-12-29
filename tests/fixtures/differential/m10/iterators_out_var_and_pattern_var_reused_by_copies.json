@@ -1,0 +1,9 @@
+{
+  "id": "iterators_out_var_and_pattern_var_reused_by_copies",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 [bad] [3] 1 4 \r\n",
+  "expectedReason": "out variables and variables of patterns in each copy of a body"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "shared_interface_by_variable",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 46,
+  "diagnosticConstruct": "'s.Value' cannot be changed or moved here, because others can have the same Shared; only read it, or share a 'Locked<T>' to change its content",
+  "expectedReason": "A class found behind a shared interface only reads"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "index_from_end_before_start",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "a\r\n",
+  "expectedReason": "The position is before the first character."
+}

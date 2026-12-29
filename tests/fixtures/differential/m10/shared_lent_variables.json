@@ -1,0 +1,9 @@
+{
+  "id": "shared_lent_variables",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 1 5 1 1 5 5 4 4 5 3 \r\n",
+  "expectedReason": "Variables of patterns and extension methods that read the content of a share"
+}

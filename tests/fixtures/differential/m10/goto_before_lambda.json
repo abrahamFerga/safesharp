@@ -1,0 +1,9 @@
+{
+  "id": "goto_before_lambda",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "P1 1 3 \r\n",
+  "expectedReason": "'goto' over the declaration of a delegate"
+}
