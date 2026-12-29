@@ -1,0 +1,11 @@
+{
+  "id": "span_exclusive_leaves_foreach",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "this place cannot be borrowed again; the exclusive loan from line 12, column 35 is still needed, because 'last' is used at line 17",
+  "rustExpected": "reject",
+  "expectedReason": "the next round borrows the list again while a span of an element is kept; the reference of the loop has no name, so the message calls it a place"
+}

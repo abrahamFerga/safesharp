@@ -150,7 +150,9 @@ jobs:
     # programs still failed early. With steps 2 to 9 of ADR-0015, the job took 28.5 minutes on 997c0d4 and 29 on
     # b0590d4 (runs 51094465546 and 51108532964). On
     # 2026-12-24 the tests of 7370dcd alone took 29 minutes, and the job was cancelled at 30 (51590033510).
-    timeout-minutes: 60
+    # On 2026-12-29 the tests took 37 minutes on cb0bdd7 (52444618379), and 53b11bd was cancelled at 60 (52505840931) on a
+    # runner that needed 1.7 times as long for the unit tests.
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash

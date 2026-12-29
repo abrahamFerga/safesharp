@@ -499,6 +499,12 @@ After those two corrections, 3,086 unit tests passed, and of the integration tes
 
 **A decision of mine that the owner can reverse, for L11:** what a loop over a sequence may move does not depend on the body of the iterator. Each loop is checked as if the sequence had any number of rounds. Without this, a second `yield return` in an iterator could make its callers invalid; to loosen the rule later is compatible, and to tighten it is not.
 
+**CI of 53b11bd (shared objects)**: Windows passed. The Linux job was cancelled at its limit of 60 minutes while tests ran; its runner needed 1.7 times as long for the unit tests as the one before, and no test had failed. The limit is 120 minutes now.
+
+**L8 (ADR-0050)** is merged: `Span<T>` and `ReadOnlySpan<T>`, with slices of arrays and strings, `Sort`, and interface methods that take or give a span. Three reviews: the first found faults, which are corrected; the second and the third found no accepted program with a memory error or a result different from .NET. The borrow rule accepts programs that rustc rejects; an oracle that does not use the analysis found no violation in 535 accepted random functions, and in 218 more later.
+The MIR verifier, the borrow analysis and the port forgot the loans behind a scoped parameter when it ended. That gap is older than spans, no known source reaches it, and it is closed. The third review found a crash of the compiler for an error at the hidden reference of a `foreach`; it is a diagnostic now.
+Tests before the merge on Linux: 3,192 unit tests and 4,447 integration tests passed, 77 were skipped, and six failed because of `/dev/null`. 65 of the 110 probes are accepted.
+
 ## Questions for the owner
 The goal that the owner set on 2026-12-24 is to finish all milestones without stopping to ask. So each question got the recommended answer; the owner can reverse any of them. 1 and 2: in WP-14. 3: the flagship uses fields. 4: not added, because the flagship does not need them. 5: still open.
 

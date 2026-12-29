@@ -678,7 +678,7 @@ internal sealed class BorrowAnalysis
             return;
         }
 
-        string name = Describe(accessed) ?? "";
+        string name = Describe(accessed) ?? "this place";
         string? borrowed = Describe(loan.Place);
         string origin = Code.Position(loan.Span);
         if (loan.IsHold)
@@ -692,7 +692,7 @@ internal sealed class BorrowAnalysis
         }
 
         string kind = loan.IsShared ? "shared" : "exclusive";
-        string of = borrowed == name ? "" : $" of {borrowed ?? "''"}";
+        string of = borrowed == null || borrowed == name ? "" : $" of {borrowed}";
         AddReport(code, $"{name} {problem}; the {kind} loan{of} from {origin} {Reason(loan.Holder)}", span);
     }
 
