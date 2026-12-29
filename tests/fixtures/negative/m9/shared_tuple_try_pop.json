@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 14,
-  "diagnosticConstruct": "and the shared object in it is null then; declare the shared object as 'Shared<T>?' in the tuple",
+  "diagnosticConstruct": "'System.Collections.Generic.Stack<(SafeSharp.Shared<Item>, int)>.TryPop(out (SafeSharp.Shared<Item>, int))', because it can give '(SafeSharp.Shared<Item>, int)' without a value, and the shared object in it is null then; declare the shared object as 'Shared<T>?' in the tuple",
   "expectedReason": "the share in the tuple would be null"
 }

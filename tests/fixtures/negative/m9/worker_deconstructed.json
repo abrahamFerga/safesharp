@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 19,
-  "diagnosticConstruct": "because of its element of type 'SafeSharp.Worker'",
+  "diagnosticConstruct": "type '(SafeSharp.Worker worker, int number)', because of its element of type 'SafeSharp.Worker'",
   "expectedReason": "the method must wait for the thread"
 }

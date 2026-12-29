@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 12,
-  "diagnosticConstruct": "because of its element of type 'SafeSharp.Locked<int>'",
+  "diagnosticConstruct": "local 'pair' of type '(SafeSharp.Locked<int>, int)', because of its element of type 'SafeSharp.Locked<int>'",
   "expectedReason": "a lock stays where it is"
 }

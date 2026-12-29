@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 3,
-  "diagnosticConstruct": "type 'Shared<Tree>'",
+  "diagnosticConstruct": "type 'Shared<Tree>'; a shared object must be a number, bool, char, enum, string, struct, class of the program, collection or array, and nothing that 'using' closes",
   "expectedReason": "a union has no default value, so it cannot be shared"
 }

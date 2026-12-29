@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 13,
-  "diagnosticConstruct": "the keys must be integers",
+  "diagnosticConstruct": "type 'HashSet<(Shared<Item>?, int)>'; the keys must be integers, bools, chars, enums, strings or structs of these",
   "expectedReason": "C# compares the shares by which object they are"
 }

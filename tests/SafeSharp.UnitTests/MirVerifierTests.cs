@@ -152,13 +152,21 @@ public class MirVerifierTests
     [InlineData("", "does not include its signature")]
     [InlineData("Program.Helper(bool)", "duplicate method name")]
     [InlineData("Program.Ma\0in()", "method name with a zero or half a character")]
-    [InlineData("Program.\uDE00\uD83D()", "method name with a zero or half a character")]
     [InlineData(null, "contains null nodes")]
     public void Rejects_invalid_method_names(string? name, string expectedError)
     {
         var program = Program(Block(Return, Set(Result, One)));
 
         AssertRejected(expectedError, program with { Methods = program.Methods.SetItem(0, program.Methods[0] with { Name = name! }) });
+    }
+
+    /// <summary>An attribute cannot have such a string, because its file has UTF-8.</summary>
+    [Fact]
+    public void Rejects_half_a_character_in_a_method_name()
+    {
+        var program = Program(Block(Return, Set(Result, One)));
+
+        AssertRejected("method name with a zero or half a character", program with { Methods = program.Methods.SetItem(0, program.Methods[0] with { Name = "Program.\uDE00\uD83D()" }) });
     }
 
     [Fact]
