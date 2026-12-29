@@ -166,7 +166,7 @@ public class SpanTests
         var result = Compile("return Sum(a.AsSpan(n)) + text.AsSpan(n, 1).Length;");
         Assert.NotNull(result.Program);
         string text = LlvmEmitter.Emit(result.Program, "p.cs", NativeTarget.LinuxX64);
-        string method = text[text.IndexOf(" @\"Program.F(", text.IndexOf("\ndefine", StringComparison.Ordinal), StringComparison.Ordinal)..];
+        string method = text[text.IndexOf("\ndefine internal i32 @\"Program.F(", StringComparison.Ordinal)..];
         Assert.Equal(2, method[..method.IndexOf("\n}\n", StringComparison.Ordinal)].Split("call void @safesharp_check_slice(").Length - 1);
     }
 }

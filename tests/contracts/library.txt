@@ -2132,24 +2132,6 @@ readonly struct SafeSharp.Some<T>
     if T is a value:
       does not change its struct
 
-class SafeSharp.Library.SpanMembers
-
-  static void CopyTo<T>(System.ReadOnlySpan<T> source, System.Span<T> destination) where T : unmanaged
-
-  static bool TryCopyTo<T>(System.ReadOnlySpan<T> source, System.Span<T> destination) where T : unmanaged
-
-  static void Fill<T>(System.Span<T> span, T value) where T : unmanaged
-
-  static void Clear<T>(System.Span<T> span) where T : unmanaged
-
-  static T[] ToArray<T>(System.ReadOnlySpan<T> span) where T : unmanaged
-    gives its result away
-
-  static bool SequenceEqual<T>(System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> other) where T : unmanaged
-
-  static int IndexOf<T>(System.ReadOnlySpan<T> span, T value) where T : unmanaged
-
-  static bool Contains<T>(System.ReadOnlySpan<T> span, T value) where T : unmanaged
 class System.Collections.Generic.SortedDictionary<TKey, TValue>
 
   SortedDictionary()
@@ -2380,6 +2362,25 @@ class System.Collections.Generic.SortedSet<T>
       lends its result from this: exclusively if the caller changes it, otherwise shared
     if T is a value:
       does not change its object
+
+class SafeSharp.Library.SpanMembers
+
+  static void CopyTo<T>(System.ReadOnlySpan<T> source, System.Span<T> destination) where T : unmanaged
+
+  static bool TryCopyTo<T>(System.ReadOnlySpan<T> source, System.Span<T> destination) where T : unmanaged
+
+  static void Fill<T>(System.Span<T> span, T value) where T : unmanaged
+
+  static void Clear<T>(System.Span<T> span) where T : unmanaged
+
+  static T[] ToArray<T>(System.ReadOnlySpan<T> span) where T : unmanaged
+    gives its result away
+
+  static bool SequenceEqual<T>(System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> other) where T : unmanaged
+
+  static int IndexOf<T>(System.ReadOnlySpan<T> span, T value) where T : unmanaged
+
+  static bool Contains<T>(System.ReadOnlySpan<T> span, T value) where T : unmanaged
 
 class System.Collections.Generic.Stack<T>
 
