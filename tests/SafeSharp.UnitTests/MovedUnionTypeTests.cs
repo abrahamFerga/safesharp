@@ -140,7 +140,7 @@ public class MovedUnionTypeTests
 
     [Theory]
     [InlineData("Node[]", "SS212")] // The error about the array itself.
-    [InlineData("int?", "SS100")]
+    [InlineData("System.DateTime?", "SS100")]
     [InlineData("Good?", "SS100")]
     [InlineData("object", "SS100")]
     public void Cannot_be_a_type_anywhere(string type, string code) => AssertError($"union W(Bad, {type}); " + InMain(""), code);

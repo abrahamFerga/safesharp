@@ -29,6 +29,7 @@ internal sealed class LendingMember
     private static readonly FrozenDictionary<string, LendingMember> All = new Dictionary<string, LendingMember>
     {
         ["M:System.Array.Sort``1(``0[])"] = new("Arrays", "Sort", Elements.Sorted, [RefKind.Ref]),
+        ["M:System.Array.Sort``1(``0[],System.Collections.Generic.IComparer{``0})"] = new("Arrays", "Sort", Elements.Sorted, [RefKind.Ref, RefKind.None]) { HasComparer = true },
         ["M:System.Array.Reverse``1(``0[])"] = new("Arrays", "Reverse", Elements.Copied, [RefKind.Ref]),
         ["M:System.Array.Fill``1(``0[],``0)"] = new("Arrays", "Fill", Elements.Copied, [RefKind.Ref, RefKind.None]),
         ["M:System.Array.IndexOf``1(``0[],``0)"] = new("Arrays", "IndexOf", Elements.Compared, [RefKind.In, RefKind.None]),
@@ -64,6 +65,9 @@ internal sealed class LendingMember
 
     /// <summary>Whether both arrays can be the same one.</summary>
     public bool IsCopy { get; private init; }
+
+    /// <summary>Whether the last argument says how to compare. Only <c>StringComparer.Ordinal</c> is possible, which the compiler leaves out.</summary>
+    public bool HasComparer { get; private init; }
 
     public static LendingMember? Find(IMethodSymbol method) =>
         method is { IsStatic: true, ContainingType.SpecialType: SpecialType.System_Array or SpecialType.System_String, ContainingAssembly: not ISourceAssemblySymbol }
@@ -114,6 +118,11 @@ internal sealed class LendingMember
             return $"'{name}' with the elements as arguments; pass an array";
         }
 
+        if (HasComparer && !Comparisons.IsOrdinal(arguments[^1]))
+        {
+            return $"'{name}' with another comparer than 'StringComparer.Ordinal', which is only for strings";
+        }
+
         ITypeSymbol? copied = null;
         for (int i = 0; i < arguments.Length; i++)
         {
@@ -162,7 +171,7 @@ internal sealed class LendingMember
         : _elements switch
         {
             Elements.Compared when !Comparisons.CanBeCompared(element) => "they must be numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'",
-            Elements.Sorted when !Comparisons.CanBeSorted(element) => "they must be numbers, bools, chars, enums, strings or of a type with 'IComparable<T>'",
+            Elements.Sorted when !Comparisons.CanBeSorted(element) => "they must be numbers, bools, chars, enums, strings, tuples of these or of a type with 'IComparable<T>'",
             Elements.Cleared when !SubsetTypes.HasDefault(element) && !SubsetTypes.CanBeNull(element) => "they would be null; use 'string?[]'",
             _ => null,
         };

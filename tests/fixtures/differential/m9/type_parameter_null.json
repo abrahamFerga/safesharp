@@ -1,0 +1,9 @@
+{
+  "id": "type_parameter_null",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True False True False True\r\nFalse True False True False\r\nTrue False True False True\r\nFalse True False True False\r\nTrue False True False True\r\nFalse True False True False\r\nFalse True True False True False True\r\nTrue 4 a1 5 True True\r\n0 2 True True 2\r\n",
+  "expectedReason": "a type parameter that stands for a nullable value is compared with null"
+}

@@ -31,15 +31,16 @@ public sealed record CultureUse(string What, SourceSpan Span)
     private static string? Describe(IOperation operation) => operation switch
     {
         IInvocationOperation { TargetMethod: { ContainingAssembly: not ISourceAssemblySymbol } method } => DependsOnCulture(method) ? $"'{method.ToDisplayString()}'"
-            : HasTextToCompare(method.TypeParameters, method.TypeArguments) ? $"'{method.ToDisplayString()}'"
+            : HasTextToCompare(method) ? $"'{method.ToDisplayString()}'"
             : method.Name is "Write" or "WriteLine" or "Append" ? OfNumber(method.Parameters.FirstOrDefault()?.Type)
             : method.Name == "AppendFormatted" ? OfNumber(method.TypeArguments.FirstOrDefault())
             : null,
-        IInvocationOperation { TargetMethod: var method } => HasTextToCompare(method.TypeParameters, method.TypeArguments) ? $"'{method.ToDisplayString()}'" : null,
+        IInvocationOperation { TargetMethod: var method } => HasTextToCompare(method) ? $"'{method.ToDisplayString()}'" : null,
         IObjectCreationOperation { Type: INamedTypeSymbol type, Constructor: { } constructor } =>
             !HasComparer(constructor) && (IsSortedByText(type) || HasTextToCompare(type.TypeParameters, type.TypeArguments)) ? $"'{type.ToDisplayString()}'" : null,
         IFieldReferenceOperation { Field: { ContainingType: { Name: nameof(StringComparison), ContainingAssembly: not ISourceAssemblySymbol }, Name: var name } } =>
             name.Contains("Culture", StringComparison.Ordinal) ? $"'StringComparison.{name}'" : null,
+        IMemberReferenceOperation { ConstantValue.HasValue: false, Member: { ContainingAssembly: ISourceAssemblySymbol } member } => HasTextToCompare(member) ? $"'{member.ToDisplayString()}'" : null,
         IInterpolationOperation { Expression.Type: var type } => OfNumber(type),
         _ => TextOperands.Find(operation)?.Select(o => OfNumber(o.Type)).FirstOrDefault(w => w is not null),
     };
@@ -67,10 +68,14 @@ public sealed record CultureUse(string What, SourceSpan Span)
         _ => false,
     };
 
+    /// <summary>The same for a member of the program, which can also use the type parameters of its type.</summary>
+    private static bool HasTextToCompare(ISymbol member) => HasTextToCompare(member.ContainingType.TypeParameters, member.ContainingType.TypeArguments)
+        || (member is IMethodSymbol method && HasTextToCompare(method.TypeParameters, method.TypeArguments));
+
     /// <summary>Whether generic code of the program gets a string where it may call <c>IComparable&lt;T&gt;.CompareTo</c>.</summary>
     private static bool HasTextToCompare(ImmutableArray<ITypeParameterSymbol> parameters, ImmutableArray<ITypeSymbol> arguments) =>
         parameters.Zip(arguments).Any(p => p.First.ContainingAssembly is ISourceAssemblySymbol && SubsetTypes.IsString(p.Second)
             && p.First.ConstraintTypes.Any(c => c is { Name: "IComparable", ContainingNamespace.Name: "System" }));
 
-    private static string? OfNumber(ITypeSymbol? type) => SubsetTypes.IsFloating(type) ? $"the text of a '{type!.ToDisplayString()}'" : null;
+    private static string? OfNumber(ITypeSymbol? type) => SubsetTypes.IsFloating(SmallTypes.Underlying(type)) ? $"the text of a '{type!.ToDisplayString()}'" : null;
 }

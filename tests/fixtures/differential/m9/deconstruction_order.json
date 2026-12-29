@@ -1,0 +1,9 @@
+{
+  "id": "deconstruction_order",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "late t1 123\r\nd1 late D1 123\r\ns1 late S1 123\r\np1 late 123\r\nk1 late 123\r\nl1 d4 l2 t1 D4 t6 12345567\r\ne1 l1 E1 S10 S11 n2 10 11 11 12 3 2 2 2\r\ni p3 l t1 122344\r\nn3 333\r\nn4 D4 445\r\n8 9 1\r\nS1 1 2 1 50\r\n1 2 1\r\nD50 50 51 50 50\r\n1 1 7\r\n",
+  "expectedReason": "when C# evaluates nested parts and calls Deconstruct"
+}

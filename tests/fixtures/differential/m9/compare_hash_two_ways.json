@@ -1,0 +1,9 @@
+{
+  "id": "compare_hash_two_ways",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 2 3 4 5 6 7\r\nFalse\r\nTrue\r\n100 100\r\n",
+  "expectedReason": "HashCode.Combine and HashCode.Add give the same hash for the same values"
+}

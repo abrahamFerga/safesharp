@@ -23,6 +23,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.ClassDeclaration,
         SyntaxKind.StructDeclaration,
         SyntaxKind.UnionDeclaration,
+        SyntaxKind.RecordStructDeclaration,
         SyntaxKind.InterfaceDeclaration,
         SyntaxKind.AttributeList,
         SyntaxKind.Attribute,
@@ -54,6 +55,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.PredefinedType,
         SyntaxKind.ArrayType,
         SyntaxKind.NullableType,
+        SyntaxKind.TupleType,
+        SyntaxKind.TupleElement,
+        SyntaxKind.TupleExpression,
+        SyntaxKind.WithExpression,
+        SyntaxKind.WithInitializerExpression,
         SyntaxKind.ArrayRankSpecifier,
         SyntaxKind.OmittedArraySizeExpression,
         SyntaxKind.IdentifierName,
@@ -141,6 +147,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.NullLiteralExpression,
         SyntaxKind.SuppressNullableWarningExpression,
         SyntaxKind.CoalesceExpression,
+        SyntaxKind.CoalesceAssignmentExpression,
         SyntaxKind.IsPatternExpression,
         SyntaxKind.ConstantPattern,
         SyntaxKind.NotPattern,
@@ -150,6 +157,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.RelationalPattern,
         SyntaxKind.TypePattern,
         SyntaxKind.DeclarationPattern,
+        SyntaxKind.RecursivePattern,
+        SyntaxKind.PropertyPatternClause,
         SyntaxKind.DiscardPattern,
         SyntaxKind.IsExpression,
         SyntaxKind.SwitchExpression,
@@ -206,6 +215,8 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.NamespaceKeyword,
         SyntaxKind.ClassKeyword,
         SyntaxKind.StructKeyword,
+        SyntaxKind.RecordKeyword,
+        SyntaxKind.WithKeyword,
         SyntaxKind.UnionKeyword,
         SyntaxKind.EnumKeyword,
         SyntaxKind.InterfaceKeyword,
@@ -300,6 +311,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.AmpersandAmpersandToken,
         SyntaxKind.BarBarToken,
         SyntaxKind.QuestionQuestionToken,
+        SyntaxKind.QuestionQuestionEqualsToken,
         SyntaxKind.EqualsEqualsToken,
         SyntaxKind.ExclamationEqualsToken,
         SyntaxKind.LessThanToken,
@@ -418,6 +430,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                     QueryExpressionSyntax => "a LINQ query; write a loop",
                     ClassOrStructConstraintSyntax { RawKind: (int)SyntaxKind.StructConstraint, Parent: TypeParameterConstraintClauseSyntax { Name: var parameter } } =>
                         $"C# syntax 'StructConstraint'; write 'where {parameter} : unmanaged'",
+                    RecordDeclarationSyntax => "a record class, because it compares objects by their values and 'with' would copy the objects in it; use 'record struct', or a sealed class with a method that compares",
                     _ => $"C# syntax '{node.Kind()}'",
                 },
                 node.GetLocation());
@@ -429,6 +442,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             UsingDirectiveSyntax directive => VisitUsing(directive),
             ClassDeclarationSyntax type => VisitClass(type),
             StructDeclarationSyntax type => VisitType("struct", type, type.ParameterList, StructModifiers),
+            RecordDeclarationSyntax type => VisitRecordStruct(type),
             UnionDeclarationSyntax type => VisitType("union", type, null, Accessibility),
             EnumDeclarationSyntax type => VisitType("enum", type, null, Accessibility),
             InterfaceDeclarationSyntax type => VisitType("interface", type, null, Accessibility),
@@ -444,6 +458,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             ParameterSyntax parameter => CheckModifiers("parameter", parameter.Modifiers, ParameterModifiers),
             PredefinedTypeSyntax type => VisitPredefinedType(type),
             NullableTypeSyntax type => VisitNullableType(type),
+            TupleTypeSyntax type => VisitTupleType(type),
             ArrayTypeSyntax type => VisitArrayType(type, model.GetTypeInfo(type).Type),
             ImplicitArrayCreationExpressionSyntax creation => VisitArrayType(creation, model.GetTypeInfo(creation).Type),
             GenericNameSyntax name => VisitGenericName(name),
@@ -516,7 +531,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         }
 
         if (type is TypeDeclarationSyntax { BaseList: { } bases }
-            && (type is not (ClassDeclarationSyntax or StructDeclarationSyntax) || !bases.Types.All(b => SubsetTypes.CanImplement(model.GetDeclaredSymbol(type)!, model.GetTypeInfo(b.Type).Type))))
+            && (type is not (ClassDeclarationSyntax or StructDeclarationSyntax or RecordDeclarationSyntax) || !bases.Types.All(b => SubsetTypes.CanImplement(model.GetDeclaredSymbol(type)!, model.GetTypeInfo(b.Type).Type))))
         {
             Unsupported(
                 type is InterfaceDeclarationSyntax ? "an interface that extends others"
@@ -524,6 +539,23 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
                     : type is StructDeclarationSyntax && bases.Types.Any(b => model.GetTypeInfo(b.Type).Type?.SpecialType == SpecialType.System_IDisposable) ? "'IDisposable' for a struct, because each copy of it could be disposed; use a class"
                     : "base classes and interfaces other than those of the program, 'IDisposable', and 'IComparable<T>' and 'IEquatable<T>' for the type itself",
                 bases.GetLocation());
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>The primary constructor of a record is a part of what it generates, see ADR-0048.</summary>
+    private bool VisitRecordStruct(RecordDeclarationSyntax type)
+    {
+        if (!VisitType("record struct", type, parameters: null, StructModifiers))
+        {
+            return false;
+        }
+
+        if (type.ParameterList?.Parameters.SelectMany(p => p.Modifiers).FirstOrDefault() is { RawKind: not 0 } modifier)
+        {
+            Unsupported($"modifier '{modifier.ValueText}' of a positional member", modifier.GetLocation());
             return false;
         }
 
@@ -576,8 +608,9 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     }
 
     private bool IsSupportedOverride(SyntaxToken token) =>
-        token.IsKind(SyntaxKind.OverrideKeyword) && token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol
-            && (StandardLibrary.IsTextOf(symbol) || Comparisons.IsHash(symbol));
+        token.Parent is MethodDeclarationSyntax method && model.GetDeclaredSymbol(method) is { } symbol
+            && ((token.IsKind(SyntaxKind.OverrideKeyword) && StandardLibrary.IsTextOf(symbol))
+                || ((token.IsKind(SyntaxKind.OverrideKeyword) || token.IsKind(SyntaxKind.SealedKeyword)) && Comparisons.IsHash(symbol)));
 
     /// <summary>Whether a part of the source does not belong to the program, see <see cref="Comparisons.IsUnusedEquals"/>.</summary>
     private bool IsUnused(SyntaxNode node) => node is MethodDeclarationSyntax { Identifier.ValueText: "Equals" } method && model.GetDeclaredSymbol(method) is { } symbol && Comparisons.IsUnusedEquals(symbol);
@@ -665,7 +698,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
     private bool VisitNullableType(NullableTypeSyntax type)
     {
         var symbol = model.GetTypeInfo(type).Type;
-        if (SubsetTypes.IsOwner(symbol) || SubsetTypes.IsString(symbol))
+        if (SubsetTypes.IsOwner(symbol) || SubsetTypes.IsString(symbol) || SubsetTypes.HasDefault(symbol))
         {
             return true;
         }
@@ -689,8 +722,19 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             IArrayTypeSymbol array => reason.Length > 0 ? reason : $", because '{array.ElementType.ToDisplayString()}' is not supported as the type of its elements",
             INamedTypeSymbol { TypeKind: TypeKind.Class } named when !named.DeclaringSyntaxReferences.IsEmpty => $", because the class '{named.Name}' is not supported in the form in which it is declared; see the error there",
             INamedTypeSymbol { TypeKind: TypeKind.Class } named when StandardLibrary.FindClass(named) is null => $", because the class '{named.Name}' is not one of the .NET library that SafeSharp supports",
-            _ => $"; only a class, a string, an array or a type parameter without a constraint can be nullable{reason}",
+            _ => $"; only a class, a string, an array, a type parameter, or a value that is copied can be nullable{reason}",
         };
+    }
+
+    private bool VisitTupleType(TupleTypeSyntax type)
+    {
+        var symbol = model.GetTypeInfo(type).Type;
+        if (!SubsetTypes.IsValue(symbol) && type.Elements.All(IsSupportedInside) && !SubsetTypes.HasUnsupportedParameter(symbol))
+        {
+            Unsupported($"type '{type}'{SubsetTypes.ReasonOf(symbol)}", type.GetLocation());
+        }
+
+        return SubsetTypes.IsValue(symbol);
     }
 
     /// <summary>A new array has null in every element, so an array of objects needs '?' on its element type, see ADR-0026.</summary>
@@ -875,6 +919,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         if (!SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, model.Compilation.Assembly)
             && !StandardLibrary.IsInterfaceForThreads(target.ContainingType)
             && !Comparisons.IsInterface(target.ContainingType)
+            && !Comparisons.IsOfTuple(target)
             && !PlatformMethods.IsVerified(target)
             && LendingMember.Find(target) is null
             && StandardLibrary.FindMethod(target) is null)

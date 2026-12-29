@@ -1,0 +1,10 @@
+{
+  "id": "deconstruction_uses_later_variable",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "'q' in a part of a deconstruction, because C# evaluates it before the part that gives it a value; assign it in a statement before",
+  "expectedReason": "C# reads the variable before it gets its value"
+}

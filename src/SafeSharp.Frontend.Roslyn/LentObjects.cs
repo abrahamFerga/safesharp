@@ -173,6 +173,7 @@ internal sealed partial class MethodEffects
                     when part.Instance == current && FieldOf(property) is not null:
                     var place = current.Parent;
                     if ((place.Parent is { } user && Changed(user) == place)
+                        || Deconstruction.IsTarget(place)
                         || (IsReturn(place.Parent) && _method.RefKind == RefKind.Ref)
                         || IsMoved(place))
                     {
@@ -468,6 +469,7 @@ internal sealed partial class MethodEffects
                     return current != reference
                         && IsCopy(current.Type)
                         && (parent is null || Changed(parent) != current)
+                        && !Deconstruction.IsTarget(current)
                         && parent is not ISimpleAssignmentOperation { IsRef: true };
             }
         }
@@ -530,7 +532,7 @@ internal sealed partial class MethodEffects
     }
 
     /// <summary>Whether a property or indexer is set, alone or after it is read.</summary>
-    private static bool IsAssigned(IOperation place) => place.Parent switch
+    private static bool IsAssigned(IOperation place) => Deconstruction.IsTarget(place) || place.Parent switch
     {
         IAssignmentOperation assignment => assignment.Target == place,
         IIncrementOrDecrementOperation increment => increment.Target == place,

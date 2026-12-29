@@ -86,7 +86,7 @@ public class DiagnosticTextTests
     [InlineData("Inner[]? x = null;", "type 'Inner[]?', because 'Program.Inner' is not supported as the type of its elements", "nested types")]
     [InlineData("int[,]? x = null;", "type 'int[,]?'; an array can only have one dimension", "nested types")]
     [InlineData("System.Random? x = null;", "type 'System.Random?', because the class 'Random' is not one of the .NET library that SafeSharp supports", "nested types")]
-    [InlineData("int? x = null;", "type 'int?'; only a class, a string, an array or a type parameter without a constraint can be nullable", "nested types")]
+    [InlineData("System.DateTime? x = null;", "type 'System.DateTime?'; only a class, a string, an array, a type parameter, or a value that is copied can be nullable", "nested types")]
     public void Says_why_a_type_cannot_be_nullable(string body, string expected, string declaration)
     {
         string[] errors = Errors($$"""
@@ -231,8 +231,8 @@ public class DiagnosticTextTests
     [Fact]
     public void Reports_an_unsupported_constraint_once() => Assert.Equal(
         [
-            "SS100 not supported: type parameter 'K' with a constraint other than 'unmanaged' and interfaces of the program",
-            "SS100 not supported: type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program",
+            "SS100 not supported: type parameter 'K' with a constraint other than 'unmanaged', interfaces of the program, 'IComparable<K>' and 'IEquatable<K>'",
+            "SS100 not supported: type parameter 'T' with a constraint other than 'unmanaged', interfaces of the program, 'IComparable<T>' and 'IEquatable<T>'",
             "SS100 not supported: an argument for an 'in' parameter without 'in'",
         ],
         Errors("""

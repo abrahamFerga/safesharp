@@ -1,0 +1,9 @@
+{
+  "id": "tuple_parse",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True True 42 2.5 x\r\nFalse 0\r\n-7 1000 0\r\n5 6\r\n12 3 True\r\n  a 1 01\r\n  b 22 16\r\na 1\r\nTrue 1\r\n",
+  "expectedReason": "TryParse writes into elements, and text becomes elements"
+}

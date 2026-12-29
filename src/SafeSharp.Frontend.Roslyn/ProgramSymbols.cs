@@ -72,6 +72,8 @@ internal sealed class ProgramSymbols
 
     private readonly Compilation _compilation;
 
+    public Compilation Compilation => _compilation;
+
     /// <summary>The files that messages of the running program name, see ADR-0046.</summary>
     public ImmutableArray<MirSourceFile> Files { get; init; } = [];
     private readonly Dictionary<ISymbol, MethodBody> _bodies;
@@ -192,6 +194,9 @@ internal sealed class ProgramSymbols
 
     /// <summary>Whether the program has more of something than supported. Not everything is lowered then.</summary>
     public bool IsTooComplex => ExceededLimit is not null || _largeTypes.Count > 0;
+
+    /// <summary>The type with this class in MIR, for example a tuple of the library.</summary>
+    public ITypeSymbol SymbolOf(ClassId id) => _classTypes[id.Index];
 
     /// <inheritdoc cref="SharedValues.IsShared"/>
     public bool IsShared(MirType type) => type.IsText || (type.Kind == MirTypeKind.Struct && _sharedStructs.Contains(type.Class));
@@ -692,7 +697,7 @@ internal sealed class ProgramSymbols
 
         // The property of a case with an object stands for its field, so messages call it like the property.
         string NameOfField(IFieldSymbol field) => field.AssociatedSymbol?.Name
-            ?? (SubsetTypes.IsCaseWithObject(type) ? type.GetMembers().OfType<IPropertySymbol>().Single().Name : field.Name);
+            ?? (SubsetTypes.IsCaseWithObject(type) && SubsetTypes.IsCase(type) ? type.GetMembers().OfType<IPropertySymbol>().Single().Name : field.Name);
 
         // Not from the fields: a struct in one of them may not be complete yet, if a class has this struct in a field.
         if (SubsetTypes.IsMovedStruct(type))

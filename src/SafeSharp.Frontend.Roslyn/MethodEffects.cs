@@ -57,6 +57,12 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                 case IInvocationOperation invocation:
                     yield return invocation.TargetMethod;
                     break;
+                case IDeconstructionAssignmentOperation deconstruction:
+                    foreach (var (method, _) in Deconstruction.Of(deconstruction).Calls())
+                    {
+                        yield return method;
+                    }
+                    break;
                 case IMethodReferenceOperation { Method: var named }:
                     yield return named;
                     break;
@@ -123,8 +129,11 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// method.
     /// </param>
     public bool MayReplaceOwner(IOperation expression, Func<ITypeSymbol, bool> canContain) =>
-        expression.DescendantsAndSelf().Any(Delegates.IsCall) || expression.DescendantsAndSelf().SelectMany(Called).Any(c => Find(c.Callee) is { Replaced: var replaced }
-            && (replaced.IsAny || replaced.In(_program.Compilation, ProgramSymbols.Implementation(c.Callee)).Any(canContain)));
+        expression.DescendantsAndSelf().Any(Delegates.IsCall) || expression.DescendantsAndSelf().SelectMany(Called).Any(c => MayReplaceOwner(c.Callee, canContain));
+
+    /// <param name="callee">What the code of this method calls.</param>
+    public bool MayReplaceOwner(IMethodSymbol callee, Func<ITypeSymbol, bool> canContain) => Find(callee) is { Replaced: var replaced }
+        && (replaced.IsAny || replaced.In(_program.Compilation, ProgramSymbols.Implementation(callee)).Any(canContain));
 
     private MethodEffects? Find(IMethodSymbol callee) => _program.Find(callee, this);
 
@@ -206,7 +215,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             bool isMoved = IsMoved(operation);
 
             // A returned reference that allows changes lends what it refers to exclusively, see ADR-0025.
-            var changed = operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref && IsReturn(operation) ? returned : Changed(operation);
+            var changed = operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref && IsReturn(operation) ? returned : Deconstruction.IsTarget(operation) ? operation : Changed(operation);
             if ((isMoved ? operation : changed) is { } place)
             {
                 if (!isConstructor && IsPartOfThis(place) && Setter(place) is null)
@@ -214,7 +223,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                     exclusive.Add(this);
                 }
 
-                if ((isMoved || operation is ISimpleAssignmentOperation) && IsMoved(place.Type) && IsVisibleToCaller(place, isConstructor))
+                if ((isMoved || operation is ISimpleAssignmentOperation || Deconstruction.IsTarget(operation)) && IsMoved(place.Type) && IsVisibleToCaller(place, isConstructor))
                 {
                     replacing.Add(this, place.Type!);
                 }
@@ -271,7 +280,8 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,
             IConditionalOperation conditional => !IsDiscarded(conditional),
             IForEachLoopOperation => false,
-            ITupleOperation => false, // The variables of a loop over a dictionary, which borrow.
+            ITupleOperation => !Deconstruction.IsPartOfTargets(operation), // The variables of a loop over a dictionary borrow.
+            IDeconstructionAssignmentOperation deconstruction => !Deconstruction.Of(deconstruction).Calls().Any(),
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: IArgumentOperation { Parameter.RefKind: not RefKind.None } } => false, // Lent, see ADR-0051.
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
@@ -318,6 +328,22 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>The methods that an operation can call, with their objects.</summary>
     private IEnumerable<(IMethodSymbol Callee, IOperation? Receiver)> Called(IOperation operation)
     {
+        if (Deconstruction.IsTarget(operation))
+        {
+            if (Setter(operation) is { } assigned)
+            {
+                yield return (assigned, ((IPropertyReferenceOperation)operation).Instance);
+                yield break;
+            }
+        }
+        else if (operation is IDeconstructionAssignmentOperation deconstruction)
+        {
+            foreach (var (method, value) in Deconstruction.Of(deconstruction).Calls())
+            {
+                yield return (method, IsCopy(value?.Type) ? null : value); // It gets a copy of a struct.
+            }
+        }
+
         switch (operation)
         {
             case IInvocationOperation invocation:

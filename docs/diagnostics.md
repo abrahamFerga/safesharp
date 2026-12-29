@@ -60,7 +60,7 @@ The path is relative to the folder that all files of the program have in common,
 | `empty collection` | `Pop`, `Dequeue` or `Peek` without an element. |
 | `key not found` | A dictionary has no value for this key. See [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). |
 | `unmatched value` | A `switch` expression finds a union without contents. No accepted program can have one; this is a second guard. See [ADR-0039](decisions/ADR-0039-patterns.md). |
-| `result has no value`, `result has no error`, `option has no value` | `Unwrap()` or `UnwrapErr()` of a `Result`, or `Unwrap()` of an `Option`, that has the other case. See [ADR-0028](decisions/ADR-0028-error-handling.md). |
+| `result has no value`, `result has no error`, `option has no value` | `Unwrap()` or `UnwrapErr()` of a `Result`, or `Unwrap()` of an `Option`, that has the other case. For `option has no value` also `Value` of an `int?` or another nullable value that is `null`, or a cast of it. See [ADR-0028](decisions/ADR-0028-error-handling.md). |
 | `not a number` | `Math.Sign` of NaN. |
 | `invalid format` | `Parse` of a text that is not a number or not a `bool`. `TryParse` returns `false` instead. |
 | `unexpected null; this is a bug of SafeSharp`, and the same with `unexpected class` | A proof of the compiler was wrong. |

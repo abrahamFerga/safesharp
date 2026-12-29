@@ -1,0 +1,10 @@
+{
+  "id": "null_cast_to_number",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "option has no value",
+  "expectedOutput": "start\r\n",
+  "expectedReason": "null of a nullable type has no value"
+}

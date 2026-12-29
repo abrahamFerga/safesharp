@@ -1,0 +1,10 @@
+{
+  "id": "with_moves_object",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 18,
+  "diagnosticConstruct": "'a' no longer has a value",
+  "expectedReason": "the object cannot be in both structs"
+}

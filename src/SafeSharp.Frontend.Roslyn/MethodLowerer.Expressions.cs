@@ -16,7 +16,7 @@ internal sealed partial class MethodLowerer
     /// </param>
     private MirOperand LowerValue(IOperation operation, MirType type)
     {
-        return Fit(LowerValue(operation), TypeOf(operation), type, operation);
+        return LowerSmallValue(operation, type) ?? Fit(LowerValue(operation), TypeOf(operation), type, operation);
     }
 
     /// <summary>A value with another type, which differs in whether an owner or a string can be null.</summary>
@@ -86,6 +86,8 @@ internal sealed partial class MethodLowerer
 
         string Name(MirType type) => type.Kind switch
         {
+            // The fields of the library's tuples can always be null, which its own name says.
+            MirTypeKind.Struct when SmallTypeOf(type) is { IsTupleType: true } tuple => $"({string.Join(", ", tuple.TypeArguments.Select(a => a.ToDisplayString()))})",
             MirTypeKind.Owner or MirTypeKind.Struct => _symbols.Classes[type.Class.Index].Name,
             MirTypeKind.Nullable => $"{Name(type.Element!)}?",
             MirTypeKind.Array => $"{Name(type.Element!)}[]",
@@ -119,14 +121,51 @@ internal sealed partial class MethodLowerer
                 return Evaluate(MirType.Int64, new MirRvalue.SystemCall(function, []));
 
             case var _ when NullTest.IsNull(operation):
-                return new MirOperand.ConstNull(TypeOf(operation));
+                return MirOperand.DefaultOf(TypeOf(operation));
 
             case var _ when NullTest.Find(operation) is { } test:
                 var isNull = LowerNullTest(test.Owner);
                 return test.IsEqual ? isNull : Evaluate(MirType.Bool, new MirRvalue.Unary(MirUnaryOperator.Not, isNull));
 
+            case ICoalesceOperation coalesce when SmallTypes.IsNullable(coalesce.Value.Type):
+                return LowerNullableCoalesce(coalesce);
+
             case ICoalesceOperation coalesce:
                 return LowerCoalesce(coalesce);
+
+            case ICoalesceAssignmentOperation assignment when SmallTypes.IsNullable(assignment.Target.Type):
+                return LowerNullableAssignment(assignment);
+
+            case IDeconstructionAssignmentOperation deconstruction:
+                LowerDeconstruction(deconstruction);
+                return null;
+
+            case ITupleOperation tuple:
+                return LowerTuple(tuple, TypeOf(tuple));
+
+            case IInvocationOperation { Instance: { } instance } call when Comparisons.IsOfTuple(call.TargetMethod):
+                return LowerValueMethod(call, call.TargetMethod, instance, call.Arguments, _arguments.Apply(instance.Type!));
+
+            case ITupleBinaryOperation comparison:
+                return LowerTupleComparison(comparison);
+
+            case IWithOperation with:
+                return LowerWith(with);
+
+            case var _ when SmallTypes.FindEquality(operation) is { } equality:
+                return LowerRecordEquality(equality.Left, equality.Right, equality.IsEqual, (operation as IInvocationOperation)?.TargetMethod);
+
+            case IBinaryOperation { IsLifted: true } binary:
+                return LowerLifted(binary);
+
+            case IUnaryOperation { IsLifted: true } unary:
+                return LowerLifted(unary);
+
+            case ICompoundAssignmentOperation { IsLifted: true } assignment:
+                return LowerLiftedAssignment(assignment);
+
+            case IIncrementOrDecrementOperation { IsLifted: true } increment:
+                return LowerLiftedIncrement(increment);
 
             case IIsPatternOperation or IIsTypeOperation:
             case IInvocationOperation { TargetMethod: var method } when PlatformMethods.Find(method) is PlatformMethod.IsNullOrEmpty or PlatformMethod.IsNullOrWhiteSpace:
@@ -193,6 +232,9 @@ internal sealed partial class MethodLowerer
 
             case IConversionOperation conversion when conversion.GetConversion().IsUnion:
                 return LowerUnion(conversion.OperatorMethod!, conversion.Operand);
+
+            case IConversionOperation conversion when SmallTypes.IsTupleOrNullable(conversion.Operand.Type) || SmallTypes.IsTupleOrNullable(conversion.Type):
+                return LowerSmallConversion(conversion);
 
             case IConversionOperation conversion when TypeOf(conversion) is { Kind: MirTypeKind.Struct } type:
                 return LowerValue(conversion.Operand, type);
@@ -378,7 +420,7 @@ internal sealed partial class MethodLowerer
             return Read(NewTemporary(type), type);
         }
 
-        bool isContent = type is { IsOwner: true, IsNullable: false } && operation is IPropertyReferenceOperation { Property: var property } && SubsetTypes.IsContentOfCase(property);
+        bool isContent = type is { IsOwner: true, IsNullable: false } && (SmallTypes.IsElement(operation) || operation is IPropertyReferenceOperation { Property: var property } && SubsetTypes.IsContentOfCase(property));
         if ((isStruct || isContent || type is { IsOwner: true, IsNullable: true }) && !place.IsLocal)
         {
             if (_method.IsReadOnly && IsPartOfThis(operation))
@@ -455,6 +497,13 @@ internal sealed partial class MethodLowerer
         int mark = _open.Count;
         var place = LowerPlace(owner);
         var span = SpanOf(owner);
+        if (TypeOf(place) is { } type && IsNullable(type)) // Also if the program says T.
+        {
+            var isMissing = Evaluate(MirType.Bool, new MirRvalue.Unary(MirUnaryOperator.Not, new MirOperand.Copy(HasValue(place))), span);
+            EndTemporaries(mark);
+            return isMissing;
+        }
+
         MirOperand isNull;
         if (TypeOf(place) is { IsNullable: true })
         {
@@ -549,14 +598,14 @@ internal sealed partial class MethodLowerer
         }
 
         var type = TypeOf(assignment.Target);
-        var target = LowerPlace(assignment.Target);
+        var target = StoredPlace(LowerPlace(assignment.Target), assignment.Target);
         RequireWritable(target, assignment.Target);
         Check(LoadedBeforeValue(target), assignment.Target);
         Guard(target, assignment.Target, isItself: false, assignment.Value);
         var value = LowerValue(assignment.Value, type);
         EndGuards(mark);
         var result = ResultOf(assignment, value);
-        Store(target, value, SpanOf(assignment.Target));
+        Store(target, Fit(value, type, TypeOf(target) ?? type, assignment.Target), SpanOf(assignment.Target));
         EndTemporaries(mark);
         return IsMoved(type) ? null : result;
     }
@@ -702,7 +751,8 @@ internal sealed partial class MethodLowerer
             var after = compute(before);
             EndGuards(mark);
             result = ResultOf(assignment, after);
-            Store(target, Stored(after, type), SpanOf(operation));
+            var stored = StoredPlace(target, operation);
+            Store(stored, Fit(Stored(after, type), type, TypeOf(stored) ?? type, operation), SpanOf(operation));
         }
 
         EndTemporaries(mark);
@@ -743,6 +793,12 @@ internal sealed partial class MethodLowerer
             return created;
         }
 
+        return LowerInitializer(created, type, initializer);
+    }
+
+    /// <param name="created">A new object or struct, or a copy of one.</param>
+    private MirOperand LowerInitializer(MirOperand created, MirType type, IObjectOrCollectionInitializerOperation initializer)
+    {
         var outer = _initialized;
         _initialized = new Place(ToLocal(created, type));
         foreach (var item in initializer.Initializers)
@@ -761,6 +817,14 @@ internal sealed partial class MethodLowerer
         if (type.Element == MirType.String && !(_isOfLibrary && creation.Initializer is null)) // The library gives every element a value, see ADR-0043.
         {
             return LowerTextArrayCreation(creation, type);
+        }
+
+        if (!_isOfLibrary && creation is { Initializer: null, DimensionSizes: [{ ConstantValue: not { HasValue: true, Value: 0 } }] } && SmallTypes.KindOf(SmallTypeOf(type.Element)) == TupleKind.Text)
+        {
+            Report(
+                DiagnosticCodes.MayBeNull,
+                "the strings in the elements of a new array are null; give the array all its elements, or declare the string as 'string?' in the tuple",
+                creation);
         }
 
         var array = NewTemporary(type);
@@ -833,11 +897,13 @@ internal sealed partial class MethodLowerer
         var whenNull = NewBlock();
         var whenPresent = NewBlock();
         var join = NewBlock();
-        var isNull = testedType.IsNullable ? Evaluate(MirType.Bool, new MirRvalue.IsNull(tested), SpanOf(coalesce.Value)) : new MirOperand.ConstBool(false);
+        var isNull = testedType.IsNullable ? Evaluate(MirType.Bool, new MirRvalue.IsNull(tested), SpanOf(coalesce.Value))
+            : IsNullable(testedType) ? Not(new MirOperand.Copy(HasValue(tested))) // For a type parameter that stands for it.
+            : new MirOperand.ConstBool(false);
         Terminate(new MirTerminator.CondBranch(isNull, whenNull.Id, whenPresent.Id));
 
         _current = whenNull;
-        End(tested.Root);
+        EndIfReleased(tested);
         Assign(result, new MirRvalue.Use(LowerValue(coalesce.WhenNull, type)), SpanOf(coalesce.WhenNull));
         GoTo(join);
 

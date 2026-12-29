@@ -1,0 +1,10 @@
+{
+  "id": "tuple_text_new_array",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "the strings in the elements of a new array are null",
+  "expectedReason": "the strings would be null"
+}

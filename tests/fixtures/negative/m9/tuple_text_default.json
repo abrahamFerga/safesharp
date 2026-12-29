@@ -1,0 +1,10 @@
+{
+  "id": "tuple_text_default",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "the default value of type '(string, int)'",
+  "expectedReason": "the string would be null"
+}

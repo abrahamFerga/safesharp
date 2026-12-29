@@ -1,0 +1,9 @@
+{
+  "id": "tuple_dyn",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 1.5 True\r\n2\r\n3 -0.5 False\r\n3 9\r\n25 3 3\r\n3 2.25\r\n36 1 False\r\n6.25 sq 0.1\r\n3 sq 2\r\n1 3.5 True\r\nside 2.00\r\nnone\r\nside 1.00\r\nTrue 1\r\n",
+  "expectedReason": "tuples, nullable values and records can have objects behind an interface and floating-point numbers"
+}

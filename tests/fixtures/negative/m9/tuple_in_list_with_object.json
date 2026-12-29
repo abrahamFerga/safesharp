@@ -1,0 +1,10 @@
+{
+  "id": "tuple_in_list_with_object",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "type 'List<(Node, int)>', because this tuple has an object, an array or a union with one that cannot be null; it can only be a variable, a parameter or a result, so use a class here",
+  "expectedReason": "a struct with an object is no element of a collection"
+}

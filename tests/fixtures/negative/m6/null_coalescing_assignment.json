@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 33,
-  "diagnosticConstruct": "C# syntax 'CoalesceAssignmentExpression'",
+  "diagnosticConstruct": "'??=' for anything but a nullable value; use 'if'",
   "expectedReason": "the operator ??="
 }

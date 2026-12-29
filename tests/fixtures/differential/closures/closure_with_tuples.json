@@ -1,0 +1,9 @@
+{
+  "id": "closure_with_tuples",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "8 x34 7\r\n3a\r\n3c\r\n2q\r\n1z\r\n1z\r\n2q\r\n3a\r\n3c\r\n6 5\r\nTrue\r\n5\r\n36\r\n2 1\r\n",
+  "expectedReason": "lambdas over tuples and nullable values, and lambdas that take and give them"
+}

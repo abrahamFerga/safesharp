@@ -48,7 +48,8 @@ internal sealed partial class MethodLowerer
         if (MethodEffects.IsDeclaration(method))
         {
             type = _arguments.Apply(instance!.Type!).WithNullableAnnotation(NullableAnnotation.None);
-            if (Comparisons.IsInterface(method.ContainingType) && (SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type)) && !StandardLibrary.IsAnyValue(type))
+            if (Comparisons.IsInterface(method.ContainingType) && !StandardLibrary.IsAnyValue(type)
+                && (SubsetTypes.IsScalar(type) || SubsetTypes.IsString(type) || (type is not ITypeParameterSymbol && !Comparisons.HasOwn(type, method.ContainingType.Name))))
             {
                 return LowerValueMethod(operation, method, instance!, arguments, type);
             }
@@ -108,15 +109,16 @@ internal sealed partial class MethodLowerer
     private MirOperand? LowerLendingCall(IInvocationOperation call, LendingMember lending)
     {
         int mark = _open.Count;
-        IOperation[] lent = [.. call.Arguments.Where(a => LendingMember.KindOf(a) != RefKind.None).OrderBy(a => a.Parameter!.Ordinal).Select(LendingMember.LentBy)];
+        var arguments = Comparisons.WithoutComparer(call.Arguments);
+        IOperation[] lent = [.. arguments.Where(a => LendingMember.KindOf(a) != RefKind.None).OrderBy(a => a.Parameter!.Ordinal).Select(LendingMember.LentBy)];
         bool isWithin = lending.IsCopy && LendingMember.IsSame(lent[0], lent[1]);
         var method = lending.ImplementationFor(_arguments.Apply(lent[^1].Type!), isWithin);
         int skipped = isWithin ? 1 : 0; // The source is the first parameter.
-        var values = new MirOperand[call.Arguments.Length - skipped];
+        var values = new MirOperand[arguments.Length - skipped];
         var places = new List<(int Position, Place Place, IOperation Operation)>();
-        for (int i = 0; i < call.Arguments.Length; i++)
+        for (int i = 0; i < arguments.Length; i++)
         {
-            var argument = call.Arguments[i];
+            var argument = arguments[i];
             int position = argument.Parameter!.Ordinal - skipped;
             if (LendingMember.KindOf(argument) == RefKind.None)
             {
@@ -127,7 +129,7 @@ internal sealed partial class MethodLowerer
             var array = LendingMember.LentBy(argument);
             var place = LowerObject(array);
             Check(place.WithoutNonNull(), array);
-            Guard(place, array, isItself: true, call.Arguments.Skip(i + 1).Select(a => a.Value));
+            Guard(place, array, isItself: true, arguments.Skip(i + 1).Select(a => a.Value));
             if (position >= 0)
             {
                 places.Add((position, place, array));
@@ -301,16 +303,19 @@ internal sealed partial class MethodLowerer
     /// Nothing can copy a struct with an object. Where C# calls the method on a copy of a place, this uses the place itself, and rejects
     /// what would show the difference, see ADR-0030. The result of a method is in a temporary, which is not a copy of anything.
     /// </summary>
-    private Place LowerMovedReceiver(IOperation instance, IMethodSymbol method, IEnumerable<IOperation> following)
+    /// <param name="isCopied">Whether C# also copies a place that is not read-only.</param>
+    /// <param name="isChanged">Whether something else than the following expressions can change the struct before the call.</param>
+    private Place LowerMovedReceiver(IOperation instance, IMethodSymbol method, IEnumerable<IOperation> following, bool isCopied = false, bool isChanged = false)
     {
-        bool isCopied = IsPlace(instance) && IsReadOnly(instance);
+        bool isDeconstructed = isCopied;
+        isCopied = IsPlace(instance) && (isCopied || IsReadOnly(instance));
         bool isOfProperty = isCopied && IsOfProperty(instance);
-        bool changesArguments = isCopied && !ChangeNothing(following);
+        bool changesArguments = isCopied && (isChanged || !ChangeNothing(following));
         var place = LowerObject(instance);
         string? reason = isCopied && _symbols.Effects.IsExclusive(method) && !method.IsReadOnly
-                ? $"it changes the struct or an object in it, and C# calls it on a hidden copy, because {(isOfProperty ? "a property gives a copy; use a field instead, or a property that returns with 'ref'" : "the struct is read-only here")}"
+                ? $"it changes the struct or an object in it, and C# calls it on a hidden copy, because {(isOfProperty ? "a property gives a copy; use a field instead, or a property that returns with 'ref'" : isDeconstructed ? "a deconstruction takes a copy; declare the method 'readonly', or call it" : "the struct is read-only here")}"
             : isOfProperty && changesArguments
-                ? "C# copies the value of the property before it evaluates the arguments; evaluate them before, into variables"
+                ? $"C# copies the value of the property before it evaluates {(isDeconstructed ? "the other parts" : "the arguments")}; evaluate them before, into variables"
             : null;
         if (reason is not null)
         {
@@ -682,35 +687,36 @@ internal sealed partial class MethodLowerer
     }
 
     /// <summary>As EqualityComparer&lt;T&gt;.Default of .NET. Structs of the subset have equal fields.</summary>
-    private MirOperand AreEqual(Place left, Place right, MirType type)
+    /// <param name="span">Names the line if reaching a place can fail.</param>
+    private MirOperand AreEqual(Place left, Place right, MirType type, SourceSpan? span = null)
     {
         if (type.Kind == MirTypeKind.Struct)
         {
             MirOperand result = new MirOperand.ConstBool(true);
             foreach (var (field, fieldType) in FieldsOf(type))
             {
-                result = Combine(MirBinaryOperator.And, result, AreEqual(left.Field(field), right.Field(field), fieldType));
+                result = Combine(MirBinaryOperator.And, result, AreEqual(left.Field(field), right.Field(field), fieldType, span));
             }
 
             return result;
         }
 
-        var areEqual = Compare(MirBinaryOperator.Equal, left, right);
+        var areEqual = Compare(MirBinaryOperator.Equal, left, right, span);
         return type.IsFloating
-            ? Combine(MirBinaryOperator.Or, areEqual, Combine(MirBinaryOperator.And, Compare(MirBinaryOperator.NotEqual, left, left), Compare(MirBinaryOperator.NotEqual, right, right)))
+            ? Combine(MirBinaryOperator.Or, areEqual, Combine(MirBinaryOperator.And, Compare(MirBinaryOperator.NotEqual, left, left, span), Compare(MirBinaryOperator.NotEqual, right, right, span)))
             : areEqual;
 
         MirOperand Combine(MirBinaryOperator @operator, MirOperand a, MirOperand b) => Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, a, b));
     }
 
-    private MirOperand Compare(MirBinaryOperator @operator, Place left, Place right) =>
-        Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(left), new MirOperand.Copy(right)));
+    private MirOperand Compare(MirBinaryOperator @operator, Place left, Place right, SourceSpan? span = null) =>
+        Evaluate(MirType.Bool, new MirRvalue.Binary(@operator, new MirOperand.Copy(left), new MirOperand.Copy(right)), span);
 
     /// <summary>As a text that can be null. The place of <c>x!</c> has the type of <c>x</c>.</summary>
-    private MirOperand ShareText(Place text)
+    private MirOperand ShareText(Place text, SourceSpan? span = null)
     {
         var type = TypeOf(text) ?? throw Unexpected("a text without a type");
-        var share = Evaluate(type, new MirRvalue.Share(text));
+        var share = Evaluate(type, new MirRvalue.Share(text), span);
         return type.IsNullable ? share : Evaluate(MirType.Nullable(type), new MirRvalue.Wrap(ToLocal(share, type)));
     }
 

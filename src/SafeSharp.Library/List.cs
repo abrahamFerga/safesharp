@@ -310,7 +310,7 @@ public sealed class List<T>
 
         // The chosen element waits in the last place but one.
         int chosen = start + last - 1;
-        Swap(start + middle, chosen);
+        SwapItems(start + middle, chosen);
         int left = 0;
         int right = last - 1;
         while (left < right)
@@ -340,12 +340,12 @@ public sealed class List<T>
                 break;
             }
 
-            Swap(start + left, start + right);
+            SwapItems(start + left, start + right);
         }
 
         if (left != last - 1)
         {
-            Swap(start + left, chosen);
+            SwapItems(start + left, chosen);
         }
 
         return left;
@@ -376,7 +376,7 @@ public sealed class List<T>
 
         for (int i = count; i > 1; i--)
         {
-            Swap(start, start + i - 1);
+            SwapItems(start, start + i - 1);
             SinkInHeap(start, 1, i - 1, comparison);
         }
     }
@@ -409,11 +409,11 @@ public sealed class List<T>
     {
         if (comparison(_items[i]!, _items[j]!) > 0)
         {
-            Swap(i, j);
+            SwapItems(i, j);
         }
     }
 
-    private void Swap(int i, int j)
+    private void SwapItems(int i, int j)
     {
         T? item = Slot.Take(ref _items[i]);
         _items[i] = Slot.Take(ref _items[j]);
@@ -543,6 +543,17 @@ public sealed class List<T>
         {
             Capacity = _size;
         }
+    }
+
+    /// <summary>What the compiler calls for <c>(list[a], list[b]) = (list[b], list[a])</c>, see ADR-0048.</summary>
+    internal void Swap(int first, int second)
+    {
+        if ((uint)first >= (uint)_size || (uint)second >= (uint)_size)
+        {
+            Failure.ArgumentOutOfRange();
+        }
+
+        Slot.Swap(ref _items, first, second);
     }
 
     /// <summary>The element that a foreach loop reads in this position.</summary>

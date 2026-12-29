@@ -1,0 +1,9 @@
+{
+  "id": "closure_with_nullable",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-6 27\r\n49 77\r\n5\r\nclose 4\r\n756\r\nc,a,b\r\n110\r\nnone8\r\nTrue False\r\n",
+  "expectedReason": "swaps of captured variables, elements and parts of resources in lambdas"
+}
