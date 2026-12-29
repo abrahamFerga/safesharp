@@ -110,6 +110,8 @@ internal sealed class Verifier
                 Error($"{MethodName()}: duplicate method name");
             }
 
+            VerifyName(MethodName());
+
             VerifySignature();
         }
 
