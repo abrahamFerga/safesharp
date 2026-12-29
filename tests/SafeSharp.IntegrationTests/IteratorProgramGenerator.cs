@@ -4,7 +4,7 @@ namespace SafeSharp.IntegrationTests;
 
 /// <summary>
 /// Random programs with iterators over numbers, strings and objects, see ADR-0053. They loop over each other and over collections, open
-/// resources, and leave their loops in every way. Everything writes what it does, so the output shows the order.
+/// resources, and leave their loops in every way. Spans go along arrays, some of them over all rounds of the loops (ADR-0050). Everything writes what it does, so the output shows the order.
 /// </summary>
 internal sealed class IteratorProgramGenerator(int seed)
 {
@@ -72,7 +72,13 @@ internal sealed class IteratorProgramGenerator(int seed)
         _variables.AddRange(["a", "k"]);
         _code.Append(isIterator ? $"    static IEnumerable<{_element}> M{index}(int a{(_hasSequence ? ", IEnumerable<int> s" : "")})\n    {{\n"
             : $"    static int M{index}(int a, IEnumerable<int> s)\n    {{\n");
-        _code.Append($"        int k = Log(\"start {index}\", a);\n        var held = new Box(k);\n");
+        _code.Append($"        int k = Log(\"start {index}\", a);\n        var held = new Box(k);\n        var data = new int[] {{ a, k, 5, 2 }};\n");
+        if (!isIterator)
+        {
+            // C# keeps no span across a 'yield return', so only a method can have these for all of its loops.
+            _code.Append("        var row = new int[] { k, 7, a, 4, 1 };\n        ReadOnlySpan<int> rest = row;\n        var other = new int[] { a, 3, k };\n        Span<int> open = other;\n");
+        }
+
         Statements(2, _random.Next(3, 6), 1);
         if (isIterator)
         {
@@ -80,7 +86,7 @@ internal sealed class IteratorProgramGenerator(int seed)
             _iterators.Add(($"M{index}", _element, _hasSequence, _bodies));
         }
 
-        _code.Append(isIterator ? "        Log(\"end\", k);\n    }\n\n" : "        return k + held.V;\n    }\n\n");
+        _code.Append(isIterator ? "        Log(\"end\", k);\n    }\n\n" : "        return k + held.V + data[1] + rest[0] + open[0];\n    }\n\n");
     }
 
     private void Statements(int depth, int count, int copies)
@@ -104,7 +110,7 @@ internal sealed class IteratorProgramGenerator(int seed)
     /// <param name="copies">How often the compiler lowers this statement into one method.</param>
     private void Statement(int depth, int copies)
     {
-        switch (_random.Next(depth > 5 ? 5 : 12))
+        switch (_random.Next(depth > 5 ? 5 : 14))
         {
             case 0:
                 Line(depth, $"k = k * 3 + {Number()};");
@@ -147,6 +153,12 @@ internal sealed class IteratorProgramGenerator(int seed)
             case 8:
                 Line(depth, $"using var {NewName()} = new Res({Number()});");
                 break;
+            case 10:
+                Span(depth);
+                break;
+            case 11 when !_isIterator:
+                Line(depth, Pick("rest = rest.Length > 1 ? rest.Slice(1) : row;", "Log(\"rest\", rest[0] + rest.Length);", $"open[0] += {Number()};", "if (open.Length > 1) { open = open.Slice(1); }", "Log(\"open\", open[open.Length - 1] + open.Length);"));
+                break;
             case 9:
                 string i = NewName();
                 Line(depth, $"for (int {i} = 0; {i} < {_random.Next(1, 4)}; {i}++)");
@@ -156,6 +168,20 @@ internal sealed class IteratorProgramGenerator(int seed)
                 ForEach(depth, copies);
                 break;
         }
+    }
+
+    /// <summary>A span that ends before any 'yield return'.</summary>
+    private void Span(int depth)
+    {
+        string span = NewName();
+        string item = NewName();
+        Line(depth, "{");
+        Line(depth + 1, Chance(30) ? $"Span<int> {span} = stackalloc int[3];" : $"Span<int> {span} = data.AsSpan({_random.Next(3)});");
+        Line(depth + 1, $"{span}[1] += {Number()};");
+        Line(depth + 1, Pick($"{span}.Sort();", $"{span}.Sort((x, y) => (y & 7) - (x & 7));", $"{span} = {span}.Slice(1);", $"foreach (ref int {item} in {span}) {{ {item} ^= {Number()}; }}"));
+        Line(depth + 1, $"foreach (int {item} in {span}) {{ k += {item}; }}");
+        Line(depth + 1, $"Log(\"span\", k + {span}[0]);");
+        Line(depth, "}");
     }
 
     private void Loop(int depth, int copies, string variable)
@@ -171,7 +197,7 @@ internal sealed class IteratorProgramGenerator(int seed)
     {
         string item = NewName();
         var (sequence, element, bodies) = Sequence(0);
-        if (copies * bodies > 30)
+        if (copies * bodies > 15)
         {
             (sequence, element, bodies) = ("new int[] { 1, 2 }", "int", 1);
         }

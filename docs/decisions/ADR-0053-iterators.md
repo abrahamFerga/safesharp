@@ -39,6 +39,7 @@ The body of the loop is lowered once for each `yield return`. An iterator is als
 
 **Contract: what the body of a loop over a sequence may do does not depend on the code of the iterator.** Every loop is checked as if the sequence had any number of rounds, also none. For that, each method of the native program with a loop over an iterator is lowered a second time, only for the analyses: there, two calls without code say whether there is another element and give it, and the end of the body leads back to them. So:
 - a loop can move an object of its surroundings only if every way after the move leaves the loop, or gives the variable a new object. Without that it is SS204, also over an iterator that yields once;
+- a span of an element ([ADR-0050](ADR-0050-spans.md)) must end with the round (SS203), also if the elements live in a list. An iterator could make each of them new, so in the check an element belongs to the round;
 - a loop over an iterator without a reachable `yield return` has the same errors as any other, although no code is made for its body;
 - a change of the code of an iterator cannot make a loop elsewhere an error, as long as its [contract](../contracts.md) stays the same. There is one exception, which no contract shows yet: two loops inside each other over the same sequence are an error (SS202) if its iterator changes its object. A method that does this with its parameter is accepted on its own, and the error at its loop then names the iterator that it got.
 
@@ -51,11 +52,16 @@ The body of the loop is lowered once for each `yield return`. An iterator is als
 | 15,000 instructions of MIR in all copies | the analyses and LLVM need more than linear time for a method. A body with twelve `if` and strings in 36 copies takes 7 s. A random program with 37,000 in one method did not get through `opt` in 2 minutes |
 | 6,000 levels of statements inside each other, over all iterators. A loop that is one in MIR counts as 20, an iterator as 5 more | the lowerer calls itself for each level, and the compiler thread has a stack of 16 MB. About 280 iterators around each other fit |
 
+These numbers are a decision of the coordinator, with some room to the measured problems. They can be raised later: that only accepts more programs. Lowering one would reject programs that compiled.
+
+**Spans.** C# allows a span in an iterator only between two `yield return`, and neither as a parameter nor as an element. In the body of a loop there is no such rule: a span from outside can be bound again in each round, and every copy of the body is one more statement that binds it. The loans after the loop are those of all ways, and because of the contract also those of a body that never runs.
+
 ### 5. What does not work
 - **Recursion through `yield`**, as in `foreach (int x in Left.Walk()) yield return x;`: the loop would contain itself. SS100. A recursive *method* works: it fills a `ref List<int>` with the values, and an iterator goes through that, or it calls a delegate for each. A `Stack<T>` of nodes does not help, because it would own them. Rust rejects the recursion for `impl Iterator` as well and asks for a `Box`.
 - An iterator over a linked list. The variable that walks would have to refer to a node, and C# does not let a reference live across a `yield return`. A method without `yield` can walk with `ref readonly` and fill a list of values.
 - Iterators that take turns with each other (`Zip`), because each needs a place of its own to continue at.
 - An iterator behind an interface of the program.
+- `foreach` over an enumerator whose `Current` is a span (SS100). A `while` loop with `MoveNext()` can use it.
 - A `GetEnumerator()` that lends an enumerator which its object keeps. The next loop would go on with it, and a loop owns its enumerator. SS100.
 - An explicit `bool IEnumerator.MoveNext()`. C# calls it for a loop over an `IEnumerable<T>`, and the public one for a loop over the type. SS100. The explicit `Current` and `Reset` that C# demands are never called by a loop, so they are ignored.
 - Returning an element of a sequence, as in `foreach (var b in All()) if (b.V == v) return b;`. The loop only has it for one round, and an iterator can make its elements new. A method that lends has to go through the collection itself.

@@ -1,0 +1,10 @@
+{
+  "id": "span_exclusive_in_loop_over_its_array",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 20,
+  "expectedReason": "the sequence borrows the array until the last round",
+  "rustExpected": "reject"
+}

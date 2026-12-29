@@ -117,6 +117,14 @@ public class IteratorTests
     [InlineData("foreach (int x in Two(1)) { var b = new Box(); Eat(b); }")]
     public void A_loop_can_move_an_object_if_no_other_round_needs_it(string body) => Assert.Empty(Errors("static void Eat(Box b) { }", body));
 
+    /// <summary>Every copy of the body is a statement more that binds the span.</summary>
+    [Theory]
+    [InlineData("Span<int> s = a; foreach (int x in Two(1)) { s[0] = x; s = s.Slice(1); } s[0] = 3; a[0] = 4;")]
+    [InlineData("ReadOnlySpan<int> s = default; foreach (int x in Two(1)) { s = a.AsSpan(x); if (s.Length == 1) { break; } } Console.WriteLine(s[0]); a[0] = 4;")]
+    [InlineData("ReadOnlySpan<int> s = a; foreach (int x in Two(1)) { s = a; Console.WriteLine(s[0]); a[0] = x; s = a; } Console.WriteLine(s[0]);")]
+    [InlineData("foreach (int x in Two(1)) { var b = new int[2]; Span<int> s = b; s[0] = x; }")]
+    public void A_loop_can_bind_a_span_in_each_round(string body) => Assert.Empty(Errors("", "var a = new int[4]; " + body));
+
     [Fact]
     public void An_iterator_through_itself_is_rejected_also_if_nothing_uses_it() =>
         Assert.Equal(2, Errors("static IEnumerable<int> A(int n) { foreach (int x in B(n)) { yield return x; } } static IEnumerable<int> B(int n) { foreach (int x in A(n)) { yield return x; } }", "")
@@ -140,6 +148,14 @@ public class IteratorTests
     [InlineData("SS201", "var list = new List<Box>(); foreach (var b in All(list)) { Take(list); Console.WriteLine(b.V); break; }")]
     [InlineData("SS210", "var list = new List<Box>(); foreach (var b in All(list)) { Eat(b); }")]
     [InlineData("SS209", "var list = new List<Box>(); foreach (var b in All(list)) { b.V = 1; }")]
+    [InlineData("SS203", "ReadOnlySpan<int> s = default; foreach (int[] a in Arrays()) { s = a; } Print(s);")]
+    [InlineData("SS203", "var list = new List<int[]>(); ReadOnlySpan<int> s = default; foreach (int[] a in Same(list)) { s = a; } Print(s);")]
+    [InlineData("SS203", "ReadOnlySpan<int> s = default; foreach (int[] a in Arrays()) { Print(s); s = a; }")]
+    [InlineData("SS203", "ReadOnlySpan<int> s = default; foreach (int x in One()) { Print(s); var a = new int[x]; s = a; }")]
+    [InlineData("SS208", "var a = new int[2]; ReadOnlySpan<int> s = default; foreach (int x in None()) { s = a; } a[0] = 1; Print(s);")]
+    [InlineData("SS208", "var a = new int[2]; ReadOnlySpan<int> s = default; foreach (int x in One()) { Print(s); s = a; a[0] = 1; }")]
+    [InlineData("SS202", "var a = new int[2]; Span<int> s = a; foreach (int x in Same(a)) { s[0] = x; }")]
+    [InlineData("SS209", "foreach (int[] a in Arrays()) { a.AsSpan().Sort(); }")]
     [InlineData("SS212", "foreach (Box b in Maybe()) { }")]
     [InlineData("SS212", "Sum(Perhaps()!);")]
     [InlineData("SS212", "List<int>? list = Perhaps(); IEnumerable<int> s = list!; Sum(s);")]
@@ -152,6 +168,8 @@ public class IteratorTests
             static int Both(IEnumerable<int> a, IEnumerable<int> b) => Sum(a) + Sum(b);
             static IEnumerable<int> One() { yield return 1; } static IEnumerable<int> None() { yield break; }
             static IEnumerable<Box?> Maybe() { yield return null; }
+            static IEnumerable<int[]> Arrays() { yield return new int[1]; } static void Print(ReadOnlySpan<int> s) { }
+            static IEnumerable<T> Same<T>(IEnumerable<T> s) { foreach (var x in s) { yield return x; } }
             static List<int>? Perhaps() => null;
             """;
 

@@ -1,0 +1,9 @@
+{
+  "id": "span_of_sequence_element_changed",
+  "stage": "L11",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 15,
+  "expectedReason": "a sequence lends its elements only for reading, also to a span"
+}
