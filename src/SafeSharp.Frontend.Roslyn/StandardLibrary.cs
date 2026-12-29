@@ -197,9 +197,9 @@ internal sealed class StandardLibrary
             return "foreach with a KeyValuePair for keys that are objects, because a struct cannot contain an object; use 'var (key, value)' as the variables";
         }
 
-        if (method is { ContainingType.Name: "HashCode", Name: "Combine" or "Add" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.CanBeKey(SubsetTypes.IsString(a) ? a.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : a) || SubsetTypes.IsOwner(a)) is { } hashed)
+        if (method is { ContainingType.Name: "HashCode", Name: "Combine" or "Add" } && method.TypeArguments.FirstOrDefault(a => !Comparisons.HasKnownCode(a)) is { } hashed)
         {
-            return $"'HashCode.{method.Name}' for a value of type '{hashed.ToDisplayString()}'; it must be an integer, bool, char, enum, string or a struct that can be a key";
+            return $"'HashCode.{method.Name}' for a value of type '{hashed.ToDisplayString()}'; it must be an integer, bool, char, enum, string, a tuple or record struct of these, or a struct with 'IEquatable<T>' and 'GetHashCode()'";
         }
 
         if (type.TypeArguments.LastOrDefault(a => SmallTypes.KindOf(a) == TupleKind.Text) is { } tuple && (type.Name == "PriorityQueue" || SymbolEqualityComparer.Default.Equals(tuple, type.TypeArguments[^1]))
@@ -321,6 +321,12 @@ internal sealed class StandardLibrary
     public static IMethodSymbol FindOrder(ITypeSymbol type) => SubsetTypes.IsString(type)
         ? MembersFor(type, "Compare").Single(m => m.Parameters.Length == 2)
         : MembersFor(type, "CompareTo").Single();
+
+    /// <summary>The <c>GetHashCode()</c> of a number, char or bool.</summary>
+    public static IMethodSymbol FindCode(ITypeSymbol type) => MembersFor(type, nameof(GetHashCode)).Single();
+
+    /// <summary>A method that puts the results of <c>GetHashCode()</c> together.</summary>
+    public static IMethodSymbol CodeMixer(string name) => Instance.Types.Single(t => t.Name == "CodeMixer").GetMembers(name).OfType<IMethodSymbol>().Single();
 
     private static IEnumerable<IMethodSymbol> MembersFor(ITypeSymbol type, string name) =>
         Instance.Types.Single(t => t.Name == type.Name && t.IsStatic && t.ContainingNamespace.Name == "System").GetMembers(name).OfType<IMethodSymbol>();

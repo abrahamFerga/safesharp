@@ -43,7 +43,7 @@ All have a constructor without arguments and one with a capacity, `Count`, `Clea
 - **`PriorityQueue<TElement, TPriority>`**: `Enqueue`, `Dequeue`, `Peek`, `TryDequeue`, `EnqueueDequeue`, `DequeueEnqueue`, `EnsureCapacity`; `TryPeek` for values and strings. No `foreach`. Elements with equal priorities come out in the order of .NET.
 
 - **With equality:** numbers, `bool`, `char`, enums, strings, structs of these, and types of the program with `IEquatable<T>`.
-- **Keys** of a `Dictionary` and elements of a `HashSet`: the same without `float` and `double`. A type with `IEquatable<T>` also needs `override int GetHashCode()`, and `HashCode.Combine` with up to six values helps to write it, or, for any number of them, a `HashCode` with `Add` and `ToHashCode()`.
+- **Keys** of a `Dictionary` and elements of a `HashSet`: the same without `float` and `double`. A type with `IEquatable<T>` also needs `override int GetHashCode()`, and `HashCode.Combine` with up to eight values helps to write it, or, for any number of them, a `HashCode` with `Add` and `ToHashCode()`.
 - **With an order**, for sorting and as sorted keys: numbers, `bool`, `char`, enums, strings, types of the program with `IComparable<T>`, and tuples of these. A list or array of nullable ones can be sorted, with `null` first. Sorted keys and priorities are never `null`.
 - Where .NET takes a comparer for strings as the last argument, `StringComparer.Ordinal` is possible, also in `Array.Sort(names, StringComparer.Ordinal)`. It is what SafeSharp does without it.
 

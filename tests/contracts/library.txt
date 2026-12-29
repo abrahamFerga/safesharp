@@ -274,6 +274,12 @@ class System.Char
 
   static int GetHashCode(char self)
 
+class SafeSharp.Library.CodeMixer
+
+  static ulong Add(ulong hash, int code)
+
+  static int End(ulong hash)
+
 class SafeSharp.Connection
 
   Connection(long handle)
@@ -692,9 +698,6 @@ class SafeSharp.Library.Growth
 struct System.HashCode
 
   void Add<T>(T value)
-    if T is an object:
-      changes its struct
-      takes 'value'
     if T is a value:
       changes its struct
 
@@ -702,470 +705,31 @@ struct System.HashCode
     does not change its struct
 
   static int Combine<T1>(T1 value1)
-    if T1 is an object:
-      takes 'value1'
     if T1 is a value: nothing
 
   static int Combine<T1, T2>(T1 value1, T2 value2)
-    if T1 is an object and T2 is an object:
-      takes 'value1'
-      takes 'value2'
-    if T1 is an object and T2 is a value:
-      takes 'value1'
-    if T1 is a value and T2 is an object:
-      takes 'value2'
     if T1 is a value and T2 is a value: nothing
 
   static int Combine<T1, T2, T3>(T1 value1, T2 value2, T3 value3)
-    if T1 is an object and T2 is an object and T3 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-    if T1 is an object and T2 is an object and T3 is a value:
-      takes 'value1'
-      takes 'value2'
-    if T1 is an object and T2 is a value and T3 is an object:
-      takes 'value1'
-      takes 'value3'
-    if T1 is an object and T2 is a value and T3 is a value:
-      takes 'value1'
-    if T1 is a value and T2 is an object and T3 is an object:
-      takes 'value2'
-      takes 'value3'
-    if T1 is a value and T2 is an object and T3 is a value:
-      takes 'value2'
-    if T1 is a value and T2 is a value and T3 is an object:
-      takes 'value3'
     if T1 is a value and T2 is a value and T3 is a value: nothing
 
   static int Combine<T1, T2, T3, T4>(T1 value1, T2 value2, T3 value3, T4 value4)
-    if T1 is an object and T2 is an object and T3 is an object and T4 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value4'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is a value:
-      takes 'value1'
-      takes 'value2'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is an object:
-      takes 'value1'
-      takes 'value3'
-      takes 'value4'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is a value:
-      takes 'value1'
-      takes 'value3'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is an object:
-      takes 'value1'
-      takes 'value4'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is a value:
-      takes 'value1'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is an object:
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is a value:
-      takes 'value2'
-      takes 'value3'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is an object:
-      takes 'value2'
-      takes 'value4'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is a value:
-      takes 'value2'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is an object:
-      takes 'value3'
-      takes 'value4'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is a value:
-      takes 'value3'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is an object:
-      takes 'value4'
     if T1 is a value and T2 is a value and T3 is a value and T4 is a value: nothing
 
   static int Combine<T1, T2, T3, T4, T5>(T1 value1, T2 value2, T3 value3, T4 value4, T5 value5)
-    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value5'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value4'
-      takes 'value5'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value4'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value5'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is a value:
-      takes 'value1'
-      takes 'value2'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is an object:
-      takes 'value1'
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is a value:
-      takes 'value1'
-      takes 'value3'
-      takes 'value4'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is an object:
-      takes 'value1'
-      takes 'value3'
-      takes 'value5'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is a value:
-      takes 'value1'
-      takes 'value3'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is an object:
-      takes 'value1'
-      takes 'value4'
-      takes 'value5'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is a value:
-      takes 'value1'
-      takes 'value4'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is an object:
-      takes 'value1'
-      takes 'value5'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is a value:
-      takes 'value1'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is an object:
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is a value:
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is an object:
-      takes 'value2'
-      takes 'value3'
-      takes 'value5'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is a value:
-      takes 'value2'
-      takes 'value3'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is an object:
-      takes 'value2'
-      takes 'value4'
-      takes 'value5'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is a value:
-      takes 'value2'
-      takes 'value4'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is an object:
-      takes 'value2'
-      takes 'value5'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is a value:
-      takes 'value2'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is an object:
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is a value:
-      takes 'value3'
-      takes 'value4'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is an object:
-      takes 'value3'
-      takes 'value5'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is a value:
-      takes 'value3'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is an object:
-      takes 'value4'
-      takes 'value5'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is a value:
-      takes 'value4'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is an object:
-      takes 'value5'
     if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is a value: nothing
 
   static int Combine<T1, T2, T3, T4, T5, T6>(T1 value1, T2 value2, T3 value3, T4 value4, T5 value5, T6 value6)
-    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is an object and T6 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-      takes 'value6'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is an object and T6 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is a value and T6 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-      takes 'value6'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is an object and T5 is a value and T6 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is an object and T6 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value5'
-      takes 'value6'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is an object and T6 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value5'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is a value and T6 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-      takes 'value6'
-    if T1 is an object and T2 is an object and T3 is an object and T4 is a value and T5 is a value and T6 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value3'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is an object and T6 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value4'
-      takes 'value5'
-      takes 'value6'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is an object and T6 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value4'
-      takes 'value5'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is a value and T6 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value4'
-      takes 'value6'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is an object and T5 is a value and T6 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value4'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is an object and T6 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value5'
-      takes 'value6'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is an object and T6 is a value:
-      takes 'value1'
-      takes 'value2'
-      takes 'value5'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is a value and T6 is an object:
-      takes 'value1'
-      takes 'value2'
-      takes 'value6'
-    if T1 is an object and T2 is an object and T3 is a value and T4 is a value and T5 is a value and T6 is a value:
-      takes 'value1'
-      takes 'value2'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is an object and T6 is an object:
-      takes 'value1'
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-      takes 'value6'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is an object and T6 is a value:
-      takes 'value1'
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is a value and T6 is an object:
-      takes 'value1'
-      takes 'value3'
-      takes 'value4'
-      takes 'value6'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is an object and T5 is a value and T6 is a value:
-      takes 'value1'
-      takes 'value3'
-      takes 'value4'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is an object and T6 is an object:
-      takes 'value1'
-      takes 'value3'
-      takes 'value5'
-      takes 'value6'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is an object and T6 is a value:
-      takes 'value1'
-      takes 'value3'
-      takes 'value5'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is a value and T6 is an object:
-      takes 'value1'
-      takes 'value3'
-      takes 'value6'
-    if T1 is an object and T2 is a value and T3 is an object and T4 is a value and T5 is a value and T6 is a value:
-      takes 'value1'
-      takes 'value3'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is an object and T6 is an object:
-      takes 'value1'
-      takes 'value4'
-      takes 'value5'
-      takes 'value6'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is an object and T6 is a value:
-      takes 'value1'
-      takes 'value4'
-      takes 'value5'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is a value and T6 is an object:
-      takes 'value1'
-      takes 'value4'
-      takes 'value6'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is an object and T5 is a value and T6 is a value:
-      takes 'value1'
-      takes 'value4'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is an object and T6 is an object:
-      takes 'value1'
-      takes 'value5'
-      takes 'value6'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is an object and T6 is a value:
-      takes 'value1'
-      takes 'value5'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is a value and T6 is an object:
-      takes 'value1'
-      takes 'value6'
-    if T1 is an object and T2 is a value and T3 is a value and T4 is a value and T5 is a value and T6 is a value:
-      takes 'value1'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is an object and T6 is an object:
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-      takes 'value6'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is an object and T6 is a value:
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is a value and T6 is an object:
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-      takes 'value6'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is an object and T5 is a value and T6 is a value:
-      takes 'value2'
-      takes 'value3'
-      takes 'value4'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is an object and T6 is an object:
-      takes 'value2'
-      takes 'value3'
-      takes 'value5'
-      takes 'value6'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is an object and T6 is a value:
-      takes 'value2'
-      takes 'value3'
-      takes 'value5'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is a value and T6 is an object:
-      takes 'value2'
-      takes 'value3'
-      takes 'value6'
-    if T1 is a value and T2 is an object and T3 is an object and T4 is a value and T5 is a value and T6 is a value:
-      takes 'value2'
-      takes 'value3'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is an object and T6 is an object:
-      takes 'value2'
-      takes 'value4'
-      takes 'value5'
-      takes 'value6'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is an object and T6 is a value:
-      takes 'value2'
-      takes 'value4'
-      takes 'value5'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is a value and T6 is an object:
-      takes 'value2'
-      takes 'value4'
-      takes 'value6'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is an object and T5 is a value and T6 is a value:
-      takes 'value2'
-      takes 'value4'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is an object and T6 is an object:
-      takes 'value2'
-      takes 'value5'
-      takes 'value6'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is an object and T6 is a value:
-      takes 'value2'
-      takes 'value5'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is a value and T6 is an object:
-      takes 'value2'
-      takes 'value6'
-    if T1 is a value and T2 is an object and T3 is a value and T4 is a value and T5 is a value and T6 is a value:
-      takes 'value2'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is an object and T6 is an object:
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-      takes 'value6'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is an object and T6 is a value:
-      takes 'value3'
-      takes 'value4'
-      takes 'value5'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is a value and T6 is an object:
-      takes 'value3'
-      takes 'value4'
-      takes 'value6'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is an object and T5 is a value and T6 is a value:
-      takes 'value3'
-      takes 'value4'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is an object and T6 is an object:
-      takes 'value3'
-      takes 'value5'
-      takes 'value6'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is an object and T6 is a value:
-      takes 'value3'
-      takes 'value5'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is a value and T6 is an object:
-      takes 'value3'
-      takes 'value6'
-    if T1 is a value and T2 is a value and T3 is an object and T4 is a value and T5 is a value and T6 is a value:
-      takes 'value3'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is an object and T6 is an object:
-      takes 'value4'
-      takes 'value5'
-      takes 'value6'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is an object and T6 is a value:
-      takes 'value4'
-      takes 'value5'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is a value and T6 is an object:
-      takes 'value4'
-      takes 'value6'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is an object and T5 is a value and T6 is a value:
-      takes 'value4'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is an object and T6 is an object:
-      takes 'value5'
-      takes 'value6'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is an object and T6 is a value:
-      takes 'value5'
-    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is a value and T6 is an object:
-      takes 'value6'
     if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is a value and T6 is a value: nothing
 
-  static ulong Add<T>(in T value, ulong hash)
-    if T is an object:
-      borrows 'value' shared
-    if T is a value: nothing
+  static int Combine<T1, T2, T3, T4, T5, T6, T7>(T1 value1, T2 value2, T3 value3, T4 value4, T5 value5, T6 value6, T7 value7)
+    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is a value and T6 is a value and T7 is a value: nothing
 
-  static int End(ulong hash)
+  static int Combine<T1, T2, T3, T4, T5, T6, T7, T8>(T1 value1, T2 value2, T3 value3, T4 value4, T5 value5, T6 value6, T7 value7, T8 value8)
+    if T1 is a value and T2 is a value and T3 is a value and T4 is a value and T5 is a value and T6 is a value and T7 is a value and T8 is a value: nothing
+
+  static ulong Add<T>(in T value, ulong hash)
+    if T is a value: nothing
 
 class System.Collections.Generic.HashSet<T>
 
@@ -1309,6 +873,11 @@ class SafeSharp.Library.Introsort
       can replace or take out: T
     if T is a value:
       borrows 'items' exclusively
+
+  static bool IsAbsent<T>(in T? item)
+    if T is an object:
+      borrows 'item' shared
+    if T is a value: nothing
 
   static void Swap<T>(ref T?[] items, int left, int right)
     if T is an object:
@@ -3173,6 +2742,8 @@ class SafeSharp.Library.Values
       borrows 'value' shared
     if T is a value: nothing
 
+  static bool IsNullableValue<T>()
+
   static bool IsNotANumber<T>(in T? value)
     if T is an object:
       borrows 'value' shared
@@ -3185,6 +2756,11 @@ class SafeSharp.Library.Values
     if T is a value: nothing
 
   static ulong Hash<T>(in T? value)
+    if T is an object:
+      borrows 'value' shared
+    if T is a value: nothing
+
+  static int CodeOf<T>(in T? value)
     if T is an object:
       borrows 'value' shared
     if T is a value: nothing

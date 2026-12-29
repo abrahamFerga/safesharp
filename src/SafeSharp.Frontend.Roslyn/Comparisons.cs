@@ -169,6 +169,14 @@ internal static class Comparisons
     public static bool CanBeKey(ITypeSymbol? type) => !SubsetTypes.CanBeNull(type) && !SmallTypes.IsNullable(type) && (HasOwn(type, Equality) ? OwnHash(type) is not null
         : SubsetTypes.ConsistsOf(type, SubsetTypes.IsPartOfKey, IsPlain) ?? true);
 
+    /// <summary>
+    /// Whether SafeSharp knows what the <c>GetHashCode()</c> of a value returns on .NET, except for the numbers that differ in each run. The one
+    /// of a struct without its own depends on how .NET stores its fields, and can leave some of them out.
+    /// </summary>
+    public static bool HasKnownCode(ITypeSymbol? type) => SubsetTypes.IsPartOfKey(type) || (SmallTypes.IsNullable(type) ? HasKnownCode(SmallTypes.Underlying(type))
+        : CanBeKey(type) && !SubsetTypes.IsOwner(type) && (HasOwn(type, Equality)
+            || (SmallTypes.IsTuple(type) ? ((INamedTypeSymbol)type!).TypeArguments.All(HasKnownCode) : type is INamedTypeSymbol { IsRecord: true } record && SubsetTypes.InstanceFields(record).Select(f => f.Type).ToArray() is { Length: > 0 } fields && fields.All(HasKnownCode))));
+
     private static bool IsPlain(ITypeSymbol type) => !ReplacesAny(type) && !HasOwn(type, Equality);
 
     /// <summary>Null comes first, and the elements of a tuple decide from left to right.</summary>

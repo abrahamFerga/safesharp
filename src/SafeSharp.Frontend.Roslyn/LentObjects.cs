@@ -165,6 +165,11 @@ internal sealed partial class MethodEffects
                 return loop.Variables.Any(v => v is not null && IsLentLocal(v) && isExclusive(v));
             }
 
+            if (DeconstructedBy(current) is { } deconstruct)
+            {
+                return Changes(deconstruct);
+            }
+
             switch (current.Parent)
             {
                 case IFieldReferenceOperation field when field.Instance == current:
@@ -254,6 +259,20 @@ internal sealed partial class MethodEffects
             is IForEachLoopOperation loop && LoopSource.Of(loop) is var source && source.Collection == collection
                 ? source
                 : null;
+
+    /// <summary>The method of the program that a deconstruction calls on a value, or null.</summary>
+    private static IMethodSymbol? DeconstructedBy(IOperation value)
+    {
+        var whole = value;
+        while (whole.Parent is ITupleOperation or IConversionOperation or IParenthesizedOperation)
+        {
+            whole = whole.Parent;
+        }
+
+        return whole.Parent is IDeconstructionAssignmentOperation deconstruction && deconstruction.Value == whole
+            ? Deconstruction.Of(deconstruction).Evaluated().Select(p => p.Of).FirstOrDefault(p => p.Method is { } method && !SmallTypes.HasParts(method) && WithoutConversions(p.Value!) == value)?.Method
+            : null;
+    }
 
     /// <summary>Whether a method changes the object that it is called on.</summary>
     private bool Changes(IMethodSymbol callee) => Find(callee) is { IsExclusive: true };

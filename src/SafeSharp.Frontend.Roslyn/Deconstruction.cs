@@ -102,7 +102,7 @@ internal sealed record Deconstruction(IOperation Target, IOperation? Value, ITyp
                     return operation;
                 }
 
-                if (isLate && (operation is not (ILocalReferenceOperation or IParameterReferenceOperation) || IsAssigned(operation)) && !HasValueBefore(symbol))
+                if (isLate && (operation is not (ILocalReferenceOperation or IParameterReferenceOperation) || IsAssigned(operation)) && !IsAssignedBefore(symbol))
                 {
                     unassigned.Add(symbol);
                 }
@@ -115,8 +115,8 @@ internal sealed record Deconstruction(IOperation Target, IOperation? Value, ITyp
             || variable.Parent is ISimpleAssignmentOperation { Target: var target } && target == variable
             || variable.Parent is IArgumentOperation { Parameter.RefKind: RefKind.Out };
 
-        static bool HasValueBefore(ISymbol symbol) => symbol is ILocalSymbol { DeclaringSyntaxReferences: [var declaration, ..] }
-            && declaration.GetSyntax() is VariableDeclaratorSyntax { Initializer: not null };
+        bool IsAssignedBefore(ISymbol symbol) => Value!.Syntax.FirstAncestorOrSelf<AssignmentExpressionSyntax>(a => a.Right.Span.Contains(Value.Syntax.Span)) is { } whole
+            && Value.SemanticModel!.AnalyzeDataFlow(whole)!.DefinitelyAssignedOnEntry.Contains(symbol, SymbolEqualityComparer.Default);
     }
 
     private static IOperation WithoutDeclaration(IOperation target) => target is IDeclarationExpressionOperation { Expression: var declared } ? declared : target;

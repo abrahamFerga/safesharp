@@ -1,0 +1,10 @@
+{
+  "id": "two_ref_properties_as_targets",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 11,
+  "diagnosticConstruct": "'c' cannot be borrowed exclusively",
+  "expectedReason": "both references would allow changes of the same object at the same time"
+}

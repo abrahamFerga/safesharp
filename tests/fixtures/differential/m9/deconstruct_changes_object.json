@@ -1,0 +1,9 @@
+{
+  "id": "deconstruct_changes_object",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6\r\n7\r\n2 2\r\n4\r\n3\r\n4\r\n2 2 3\r\n1 2\r\n5 6\r\n2\r\n6\r\n2 9 3\r\n4 4\r\n5 1\r\n3\r\n10\r\n8 5 6 4\r\n",
+  "expectedReason": "a Deconstruct that changes its object needs access for that, and one that only reads does not"
+}
