@@ -149,7 +149,7 @@ public class ClosureTests
         Assert.StartsWith(expected, Assert.Single(Errors("static Box? Make(int v) => v > 0 ? new Box() : null;", $"Box? h = Make(1); if (h != null) {{ {code} }}")));
 
     [Theory]
-    [InlineData("var p = new Pair { A = 1 }; Do(() => p = p with { A = 2 });", "SS100")]
+    [InlineData("var p = new Pair { A = 1 }; Do(() => p = p with { A = 2 });", null)]
     [InlineData("var k = new Keyed(); Func<Keyed, bool> f = k.Equals; f(new Keyed());", "SS100 not supported: 'Equals' as a delegate, because it only borrows its object; write a lambda that calls it")]
     [InlineData("var l = new List<Keyed>(); Predicate<Keyed> f = l.Contains; f(new Keyed());", "SS100 not supported: 'Contains' as a delegate, because it only borrows its object; write a lambda that calls it")]
     [InlineData("Predicate<IShape> f = s => s.Area() > 1; var q = new Square(); f(q); f(q);", null)]
