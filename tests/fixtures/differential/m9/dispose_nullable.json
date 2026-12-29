@@ -1,0 +1,9 @@
+{
+  "id": "dispose_nullable",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "False\r\nend of one\r\nTrue\r\nTrue\r\n0 True True\r\nend of the server\r\n",
+  "expectedReason": "ADR-0058: closing something that can be null depends on its class, which the type of the variable only has inside."
+}
