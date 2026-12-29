@@ -98,14 +98,23 @@ internal sealed partial class MethodLowerer
         }
         else
         {
-            // C# has loaded the array or string before it evaluates the bounds.
-            place = TypeOf(source).IsText && !(IsTextPlace(source) && bounds.All(ChangesNothing)) ? LowerCopy(source) : LowerPlace(source);
+            // C# has loaded the array or string before it evaluates the bounds. A string that they could change needs a share.
+            bool isText = TypeOf(source).IsText;
+            place = isText && !(IsTextPlace(source) && bounds.All(_effects.ChangesNoText)) ? LowerCopy(source) : LowerPlace(source);
             Check(place, source);
             Guard(place, source, isItself: true, bounds);
             if (TypeOf(place) is { IsNullable: true })
             {
                 // .NET gives an empty span, and the native program would end, so this needs a proof.
                 place = place.NonNull(isReferenced: true, isTrusted: IsTrusted(source));
+            }
+
+            if (isText && !bounds.All(ChangesNothing))
+            {
+                // This loan starts where C# loads the string, so that a wrong answer of ChangesNoText would be an error.
+                var loaded = NewTemporary(MirType.Reference(MirType.String, isExclusive: false));
+                Assign(loaded, new MirRvalue.Borrow(place, IsExclusive: false), SpanOf(source));
+                place = loaded.Referent();
             }
         }
 
@@ -217,6 +226,7 @@ internal sealed partial class MethodLowerer
         Place LowerSpanWay(IOperation value) => value switch
         {
             _ when SpanTypes.HasForm(value.Type) => LowerSpan(value),
+            _ when NullTest.IsNull(value) => ConstantSpan(type.Element!.Element!, [], type.Kind == MirTypeKind.ExclusiveReference, value), // Also 'default', which has the type of the other way.
             IConditionalOperation { WhenFalse: { } other } inner => LowerConditionalSpan(inner, other, type),
             _ => LowerRange(value, [], type.Kind == MirTypeKind.ExclusiveReference, value),
         };

@@ -52,7 +52,8 @@ internal static class SpanOperations
                 reason = RejectType(type!) ?? RejectLoop(loop, SpanTypes.ElementOf(type!));
                 return true;
 
-            case IBinaryOperation { LeftOperand.Type: var left, RightOperand.Type: var right } when SpanTypes.HasForm(left) || SpanTypes.HasForm(right):
+            case IBinaryOperation { LeftOperand.Type: var left, RightOperand.Type: var right, OperatorMethod: var used }
+                when (SpanTypes.HasForm(left) || SpanTypes.HasForm(right)) && (used is null || !SubsetTypes.IsDeclaredHere(used)):
                 reason = "an operator for spans; use 'SequenceEqual' to compare their elements";
                 return true;
 

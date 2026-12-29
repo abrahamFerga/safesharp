@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using SafeSharp.Analysis;
+using SafeSharp.Frontend.Roslyn;
 using SafeSharp.IR;
 
 namespace SafeSharp.UnitTests;
@@ -182,5 +183,115 @@ public class SpanMirTests
         Assert.Equal("assign 1\nassign 2\nassign 3\nsplit\nend 4\nend 3\nassign 3\nend 5\nassign 0\nend 3", text);
         ImmutableArray<CompilerDiagnostic> diagnostics = BorrowAnalysis.Run(ReferenceLiveness.Run(program));
         Assert.Empty(diagnostics);
+    }
+
+    /// <summary>
+    /// The end of a scoped parameter, or a call that takes it, does not hide where a returned reference leads. The compiler never ends a
+    /// parameter this early, but the verifier does not rely on that.
+    /// </summary>
+    [Theory]
+    [InlineData("return a;")]
+    [InlineData("ReadOnlySpan<int> t = a; ReadOnlySpan<int> u = t.Slice(1); return u;")]
+    [InlineData("ReadOnlySpan<int> t = Id(a); t = t.Slice(1); return Id(t);")]
+    [InlineData("ReadOnlySpan<int> t = b; if (c) { t = a; } return t;")]
+    [InlineData("ReadOnlySpan<int> t = a; while (t.Length > 1) { t = t.Slice(1); } return t;")]
+    [InlineData("return c ? b : a;")]
+    [InlineData("return ref Second(a);", "ref readonly int")]
+    [InlineData("ref readonly int t = ref a[0]; ref readonly int u = ref t; return ref u;", "ref readonly int")]
+    public void An_ended_parameter_still_does_not_outlive_the_method(string body, string type = "ReadOnlySpan<int>")
+    {
+        var program = RoslynFrontend.Compile("p.cs", $$"""
+            using System;
+            static class Program {
+            static ReadOnlySpan<int> Id(ReadOnlySpan<int> s) => s;
+            static ref readonly int Second(ReadOnlySpan<int> s) => ref s[1];
+            static {{type}} F(ReadOnlySpan<int> a, ReadOnlySpan<int> b, bool c) { {{body}} }
+            static int Main() => 0;
+            }
+            """).Program!.Program;
+        var method = program.Methods.Single(m => m.Name.StartsWith("Program.F(", StringComparison.Ordinal));
+        var parameter = new LocalId(1);
+        int changed = 0;
+        foreach (bool isScoped in new[] { false, true })
+        {
+            // Every place between the last use of the parameter and its end.
+            for (int early = 0; TryEndEarly(method, parameter, early) is { } blocks; early++)
+            {
+                changed++;
+                Check(blocks);
+            }
+
+            // The call gets the parameter itself, and not a reference that borrows from it.
+            Check(PassParameters(method, parameter));
+
+            void Check(ImmutableArray<MirBlock> blocks)
+            {
+                var other = method with
+                {
+                    Locals = method.Locals.SetItem(1, method.Locals[1] with { IsScoped = isScoped }),
+                    Blocks = blocks,
+                };
+                var damaged = program with { Methods = program.Methods.SetItem(method.Id.Index, other) };
+                MirVerifier.TryVerify(damaged, out _, out var errors);
+                var diagnostics = BorrowAnalysis.Run(damaged);
+                if (isScoped)
+                {
+                    Assert.NotEmpty(errors);
+                    Assert.All(errors, e => Assert.Contains("which does not outlive the method", e, StringComparison.Ordinal));
+                    Assert.All(diagnostics, d => Assert.Equal(DiagnosticCodes.EscapingReference, d.Code));
+                    Assert.NotEmpty(diagnostics);
+                }
+                else
+                {
+                    Assert.Empty(errors);
+                    Assert.Empty(diagnostics);
+                }
+            }
+        }
+
+        Assert.True(changed > 2, $"{changed} programs");
+    }
+
+    /// <summary>Moves the end of a parameter up by a number of statements in each block with one, as far as they do not use it.</summary>
+    private static ImmutableArray<MirBlock>? TryEndEarly(MirMethod method, LocalId parameter, int count)
+    {
+        bool isMoved = count == 0;
+        ImmutableArray<MirBlock> blocks =
+        [
+            .. method.Blocks.Select(b =>
+            {
+                int end = b.Statements.IndexOf(new MirStatement.StorageDead(parameter));
+                int first = b.Statements.Take(Math.Max(end, 0)).ToList().FindLastIndex(s => Uses(s, parameter)) + 1;
+                if (end < 0)
+                {
+                    return b;
+                }
+
+                isMoved |= end - count >= first;
+                return b with { Statements = b.Statements.RemoveAt(end).Insert(Math.Max(end - count, first), b.Statements[end]) };
+            }),
+        ];
+        return isMoved ? blocks : null;
+    }
+
+    private static bool Uses(MirStatement statement, LocalId local) => statement is MirStatement.Assign { Value: var value } && value switch
+    {
+        MirRvalue.Borrow borrow => borrow.Place.Root == local,
+        MirRvalue.BorrowRange range => range.Source.Root == local,
+        _ => false,
+    };
+
+    private static ImmutableArray<MirBlock> PassParameters(MirMethod method, LocalId parameter)
+    {
+        var passed = method.Blocks.SelectMany(b => b.Statements).OfType<MirStatement.Assign>().Where(s => Uses(s, parameter)).Select(s => s.Destination.Root).ToHashSet();
+        var calls = method.Blocks.Where(b => b.Terminator is MirTerminator.Call { Arguments: [MirOperand.Move { Source: var source }] } && passed.Contains(source)).ToArray();
+        return calls is not [{ Terminator: MirTerminator.Call { Arguments: [MirOperand.Move { Source: var argument }] } call } caller] ? method.Blocks :
+        [
+            .. method.Blocks.Select(b => b with
+            {
+                Statements = b.Statements.RemoveAll(s => s == new MirStatement.StorageDead(parameter) || (s is MirStatement.Assign { Destination.Root: var bound } && bound == argument)),
+                Terminator = b == caller ? call with { Arguments = [new MirOperand.Move(parameter)] } : b.Terminator,
+            }),
+        ];
     }
 }

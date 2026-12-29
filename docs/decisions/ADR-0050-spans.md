@@ -34,10 +34,12 @@ The size must be a constant of at most 16,384 elements. The memory comes from th
 `"text"u8`, a constant string, and `[1, 2, 3]` or `new int[] { 1, 2, 3 }` with only constants are data of the program if a `ReadOnlySpan` gets them. A method can return them. Static properties without a set accessor are supported if their type is a span, for `static ReadOnlySpan<int> Table => [1, 2, 3];`.
 
 ### 7. Differences from C#
-- An array or string that can be null needs a test before it becomes a span (SS212). .NET gives an empty span.
+- An array or string that can be null needs a test before it becomes a span (SS212). .NET gives an empty span. A constant null as one way of a conditional expression is known to be null, so it gives an empty span here as well.
+- C# loads a string before it evaluates the bounds of a span of it. If nothing in them can change a string (`MethodEffects.ChangesNoText`), the span borrows the string where it is, and a loan from the start of the bounds on makes a wrong answer an error instead of a wrong program. Otherwise, a share of the old string lives until the end of the statement. For an array, a change is an error, because an array has no shares.
 - Copying between overlapping parts of one array is an aliasing error. .NET copies as if through a buffer.
 - The target of `span[i] = value` is checked before the value is evaluated, as in .NET. For arrays C# does it after.
 - A method that gets a `string` or an array by value cannot return a span of it, because it owns its parameter. It needs `in`.
+- A method of a struct cannot return a span of an array of the struct, because `this` is `scoped` there, as in C# for references. Rust accepts it. A static method with an `in` or `ref` parameter can do it.
 
 `AsSpan` of an array and `Slice` of a `Span` have the type `Span`. If the result becomes a `ReadOnlySpan` at once, or only a member or a loop that reads gets it, the loan is shared, as with `&a[1..]` in Rust. So a property such as `ReadOnlySpan<int> Used => _items.AsSpan(0, _count);` only reads its object. A conditional expression lends the array of each way, also for a `Span`. `s = s` ends the old span before it binds the variable again.
 
@@ -51,6 +53,8 @@ In 6 of 14,000 functions, SafeSharp accepted what both borrow checkers of Rust r
 - Each statement works on every pair alone, so the result at a point is exactly the union over all paths that lead there. A method without an error therefore has no path with one.
 
 This was also checked without our analysis. A tool wrote every path of a function, with up to two rounds of each loop, as a Rust function without branches in which each assignment has a variable of its own, and rustc judged them. All paths of the 349 functions that SafeSharp accepted and rustc rejected were accepted (for the six, up to three rounds). For 100 functions that SafeSharp rejects, at least one path was rejected each time. `span_loans_of_other_paths` runs the six methods with numbers that lead into every block and to no, one and more rounds.
+
+A review ran random methods on a model that shares nothing with the analysis: a tree of borrows for each array, as in the aliasing models of Rust. Of 3,200 methods, none that SafeSharp accepted had a path with a violation. `RandomSpanTests` is a smaller one of the same kind.
 
 A loan is kept for every statement that binds a span, with its place, because the statements can lead to different fields of one object.
 

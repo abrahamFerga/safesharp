@@ -478,11 +478,19 @@ internal sealed class MirOwnershipVerifier
         }
     }
 
-    /// <summary>Also forgets loans of places behind the local, which nothing can name any more.</summary>
+    /// <summary>
+    /// Also forgets loans of places behind the local, which nothing can name any more. Whoever has one also has the loans that the local
+    /// had. A parameter had none, because its loans belong to the caller, so <see cref="RequireEscape"/> still needs those of a scoped one.
+    /// </summary>
     private void EndLoans(LocalId local)
     {
         _holds = _holds.Remove(local.Index);
         _loans = _loans.Remove(local.Index);
+        if (_method.Locals[local.Index] is { Kind: MirLocalKind.Parameter, IsScoped: true })
+        {
+            return;
+        }
+
         foreach (var (holder, loans) in _loans)
         {
             if (loans.Any(l => l.Place.Root == local))

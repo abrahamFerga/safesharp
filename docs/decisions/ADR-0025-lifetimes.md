@@ -109,7 +109,7 @@ For a local reference `r` that is bound at a point, `Loans(r)` is:
 - `live(r, p)` is the smallest solution of the usual backward equations, with the uses above.
 - A loan is active at `p` if a reference `r` with the loan is bound on a path to `p` and `live(r, p)`.
 - An access to a place Q at `p` is allowed if no active loan there forbids it: exclusive loans forbid every access to overlapping places, shared loans forbid writes, moves and exclusive borrows. Places overlap as in ADR-0009.
-- `return` of a reference is allowed if every place in its loans starts at a local reference, whose own loans are in the set too, or behind a parameter that is a reference and not `scoped`.
+- `return` of a reference is allowed if every place in its loans starts at a local reference, whose own loans are in the set too, or behind a parameter that is a reference and not `scoped`. A loan of a place behind a `scoped` parameter therefore stays when the parameter ends: the parameter has no loans itself, so nothing else would tell where the reference leads.
 
 Why this is enough: an access to the memory behind `r` without using `r` must start at a variable or parameter, or at a reference that `r` was derived from. `Loans(r)` has a place for each of these, and the places overlap, because `r` refers to a part of each. Moving a reference on only narrows what it refers to, so old loans still cover it.
 

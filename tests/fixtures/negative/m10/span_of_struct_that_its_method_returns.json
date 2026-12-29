@@ -1,0 +1,12 @@
+{
+  "id": "span_of_struct_that_its_method_returns",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "this place cannot be returned by reference, because C# lends 'this' to a method of a struct only for the call; a static method that takes the struct with 'in' or 'ref' can do it",
+  "rustExpected": "accept",
+  "conservative": true,
+  "expectedReason": "the caller could change or free the struct while it uses the span"
+}

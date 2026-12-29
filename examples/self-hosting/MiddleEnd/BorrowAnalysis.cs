@@ -531,13 +531,23 @@ internal sealed class BorrowAnalysis
                 continue;
             }
 
+            bool isShared = Code.KindOf(parameter.Type) == TypeKind.SharedReference;
+            var source = LocalOf(argument.Place.Root);
+            if (source.Kind == LocalKind.Parameter)
+            {
+                // It only lends what it refers to.
+                isShared |= Code.KindOf(source.Type) == TypeKind.SharedReference;
+                returned.Add(new ActiveLoan { Place = Mir.Behind(argument.Place.Root), IsShared = isShared, Holder = call.Destination.Root, Origin = argument.Place.Root, Span = call.Span });
+                continue;
+            }
+
             foreach (var loan in _active.Loans)
             {
                 if (loan.Holder == argument.Place.Root)
                 {
                     var kept = loan;
                     kept.Holder = call.Destination.Root;
-                    kept.IsShared |= Code.KindOf(parameter.Type) == TypeKind.SharedReference;
+                    kept.IsShared |= isShared;
                     returned.Add(kept);
                 }
             }
@@ -570,7 +580,8 @@ internal sealed class BorrowAnalysis
                 if (root.Name >= 0 || isScoped)
                 {
                     string name = root.Name >= 0 ? Code.Strings[root.Name] : "";
-                    reason = isScoped ? $"the caller lends '{name}' only for the call: the parameter is scoped" : $"'{name}' belongs to the method and ends with it";
+                    reason = isScoped && name == "this" ? "C# lends 'this' to a method of a struct only for the call; a static method that takes the struct with 'in' or 'ref' can do it"
+                        : isScoped ? $"the caller lends '{name}' only for the call: the parameter is scoped" : $"'{name}' belongs to the method and ends with it";
                 }
 
                 string subject = Describe(returned) ?? (isLent ? "this object" : "this place");
@@ -637,13 +648,15 @@ internal sealed class BorrowAnalysis
     }
 
     // Ends the loans that a local holds. Loans of places behind it are over as well, because nothing can use the local any more.
-    // What is derived from it has all of its loans.
+    // What is derived from it has all of its loans. Those of a scoped parameter stay, because it has no loans itself, and
+    // CheckEscape has to find where the reference leads.
     private void EndLoans(int local)
     {
+        bool isScoped = LocalOf(local).Kind == LocalKind.Parameter && LocalOf(local).IsScoped;
         for (int i = _active.Loans.Count - 1; i >= 0; i--)
         {
             var loan = _active.Loans[i];
-            if (loan.Holder == local || (loan.Place.Root == local && Code.IsReferent(loan.Place)))
+            if (loan.Holder == local || (!isScoped && loan.Place.Root == local && Code.IsReferent(loan.Place)))
             {
                 _active.Loans.RemoveAt(i);
             }

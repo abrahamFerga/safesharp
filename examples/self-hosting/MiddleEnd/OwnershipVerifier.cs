@@ -172,8 +172,9 @@ internal sealed class OwnershipState
         }
     }
 
-    // Also forgets loans of places behind the local, which nothing can name any more.
-    public void EndLoans(int local)
+    // Also forgets loans of places behind the local, which nothing can name any more. Whoever has one also has the loans that the
+    // local had. A parameter had none, because its loans belong to the caller, so RequireEscape still needs those of a scoped one.
+    public void EndLoans(int local, bool isScoped)
     {
         RemoveHold(local);
         int position = Find(in Holders, local);
@@ -182,7 +183,7 @@ internal sealed class OwnershipState
             Holders.RemoveAt(position);
         }
 
-        RemoveLoans(local, local);
+        RemoveLoans(local, isScoped ? -1 : local);
     }
 
     public bool HasSameLive(in OwnershipState other) => IsSame(in Live, in other.Live);
@@ -310,6 +311,8 @@ internal sealed class OwnershipVerifier
 
     private LocalInfo LocalOf(int local) => Code.Locals[_method.FirstLocal + local];
 
+    private bool IsScoped(int local) => LocalOf(local).Kind == LocalKind.Parameter && LocalOf(local).IsScoped;
+
     private bool IsTracked(int local) => Code.IsReleased(LocalOf(local).Type) || Code.IsLoan(LocalOf(local).Type);
 
     // Requires a method whose structure and types have been verified.
@@ -396,7 +399,7 @@ internal sealed class OwnershipVerifier
 
                 if (Code.IsReference(_method.ReturnType))
                 {
-                    _state.EndLoans(0);
+                    _state.EndLoans(0, false);
                 }
 
                 if (_state.Live.Count > 0)
@@ -467,7 +470,7 @@ internal sealed class OwnershipVerifier
                 RequireLive(statement.Local, "end of");
                 RequireNoHold(Mir.Whole(statement.Local), "end of");
                 _state.RemoveLive(statement.Local);
-                _state.EndLoans(statement.Local);
+                _state.EndLoans(statement.Local, IsScoped(statement.Local));
                 break;
             case StatementKind.Drop:
                 Consume(statement.Local, "drop of");
@@ -497,7 +500,7 @@ internal sealed class OwnershipVerifier
             var argument = Code.Operands[call.FirstOperand + i];
             if (argument.Kind == OperandKind.Move)
             {
-                _state.EndLoans(argument.Place.Root);
+                _state.EndLoans(argument.Place.Root, IsScoped(argument.Place.Root));
             }
         }
 
@@ -684,7 +687,7 @@ internal sealed class OwnershipVerifier
             var place = loans[i].Place;
             var root = LocalOf(place.Root);
             bool isBehindReference = Code.IsReferent(place) && Code.IsReference(root.Type) && place.Root != 0;
-            if (!isBehindReference || (root.Kind == LocalKind.Parameter && root.IsScoped))
+            if (!isBehindReference || IsScoped(place.Root))
             {
                 Error($"returns a reference to {PlaceText(place)}, which does not outlive the method");
             }

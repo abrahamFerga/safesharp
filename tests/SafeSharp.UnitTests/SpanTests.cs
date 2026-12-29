@@ -61,6 +61,12 @@ public class SpanTests
     [InlineData("ReadOnlySpan<int> s = a; int[] x = a.AsSpan(1).ToArray(); a.AsSpan(1).CopyTo(b); int l = a.AsSpan(1).Slice(1).Length; foreach (int y in a.AsSpan()) { l += a[0] + y; } return s[0] + x[0] + l;")]
     [InlineData("Span<int> s = c ? a : b; s[0] = 1; Span<int> t = (c ? a : b).AsSpan(1); t[0] = 2; Span<int> u = new Span<int>(c ? a : n > 1 ? b : new int[3], 0, 1); u[0] = 3; return a[0] + b[0];")]
 
+    // One way can be nothing.
+    [InlineData("Span<int> s; s = c ? new int[] { 3 } : default; Span<int> t = c ? null : a; ReadOnlySpan<char> u = c ? text : default; return s.Length + t.Length + u.Length + (c ? a : null).AsSpan(1).Length;")]
+
+    // The bounds can be any expression.
+    [InlineData("ReadOnlySpan<char> s = default; if (c) { s = text.AsSpan(Math.Min(n, text.Length)); s = text.AsSpan(c ? 1 : n, n++); s = text.AsSpan(n -= 1); s = text.AsSpan(text.IndexOf('b')); s = text.AsSpan(a[0]); } return s.Length;")]
+
     // A statement without braces has a scope as well.
     [InlineData("int t = 0; if (c) t = Sum(new int[n]); else t = Sum(new int[2]); while (t < 3) t += Sum(new int[] { n, n }); for (int i = 0; i < 2; i++, t += Sum(new int[n])) t++; return t;")]
 

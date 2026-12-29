@@ -141,4 +141,15 @@ internal static class SpanTypes
         IArgumentOperation { Parameter.Ordinal: 0, Parent: IObjectCreationOperation { Type: { } type } created } when HasForm(type) => NeedsExclusive(created),
         _ => null,
     };
+
+    /// <summary>What to write in place of a method for spans that is not supported.</summary>
+    public static string WayOut(IMethodSymbol method) => method is not { ContainingType: { Name: "MemoryExtensions", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } } ? ""
+        : method.Name switch
+        {
+            "StartsWith" => "; compare the first elements, as in 'span.Length >= other.Length && span.Slice(0, other.Length).SequenceEqual(other)'",
+            "EndsWith" => "; compare the last elements, as in 'span.Length >= other.Length && span.Slice(span.Length - other.Length).SequenceEqual(other)'",
+            "Reverse" => "; exchange the elements in a loop",
+            "Equals" or "CompareTo" or "IsWhiteSpace" or "Split" or "Trim" or "TrimStart" or "TrimEnd" => "; use the method of 'string' on 'ToString()' of the span",
+            _ => "; write a loop",
+        };
 }

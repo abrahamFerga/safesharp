@@ -446,11 +446,16 @@ public static class BorrowAnalysis
             return call.Arguments
                 .Select((argument, i) => (Argument: argument, Parameter: callee.Locals[i + 1]))
                 .Where(a => a.Parameter is { Type.IsReference: true, IsScoped: false } && a.Argument is MirOperand.Move)
-                .SelectMany(a => _active
-                    .Where(l => l.Holder == ((MirOperand.Move)a.Argument).Source)
+                .SelectMany(a => LoansOf(((MirOperand.Move)a.Argument).Source, call.Span)
                     .Select(l => l with { Holder = result, IsShared = l.IsShared || a.Parameter.Type.Kind == MirTypeKind.SharedReference }))
                 .ToArray();
         }
+
+        /// <summary>What a reference holds. A parameter only lends what it refers to.</summary>
+        private IEnumerable<Loan> LoansOf(LocalId reference, SourceSpan? span) =>
+            _method.Locals[reference.Index] is { Kind: MirLocalKind.Parameter, Type.Kind: var kind }
+                ? [new Loan(new Place(reference).Referent(), kind == MirTypeKind.SharedReference, reference, reference, span)]
+                : _active.Where(l => l.Holder == reference);
 
         /// <summary>
         /// The returned reference may only lead to places behind reference parameters that are not scoped, because only these
@@ -473,6 +478,7 @@ public static class BorrowAnalysis
                     string subject = MirFacts.Describe(_program, _method, returned) is { } name ? $"'{name}'" : isLent ? "this object" : "this place";
                     string reason = root switch
                     {
+                        { Kind: MirLocalKind.Parameter, IsScoped: true, Name: "this" } => "C# lends 'this' to a method of a struct only for the call; a static method that takes the struct with 'in' or 'ref' can do it",
                         { Kind: MirLocalKind.Parameter, IsScoped: true } => $"the caller lends '{root.Name}' only for the call: the parameter is scoped",
                         { Name: { } owner } => $"'{owner}' belongs to the method and ends with it",
                         _ => $"it is in a temporary {(root.Type.IsOwner ? "object" : "value")} that belongs to the method and ends with it",
@@ -521,9 +527,14 @@ public static class BorrowAnalysis
 
         /// <summary>
         /// Ends the loans that a local holds. Loans of places behind it are over as well, because nothing can use the local
-        /// any more. What is derived from it has all of its loans.
+        /// any more. What is derived from it has all of its loans. Those of a scoped parameter stay, because it has no loans itself,
+        /// and <see cref="CheckEscape"/> has to find where the reference leads.
         /// </summary>
-        private void EndLoans(LocalId local) => _active = _active.Except(_active.Where(l => l.Holder == local || (l.Place.Root == local && l.Place.IsReferent)));
+        private void EndLoans(LocalId local)
+        {
+            bool isScoped = _method.Locals[local.Index] is { Kind: MirLocalKind.Parameter, IsScoped: true };
+            _active = _active.Except(_active.Where(l => l.Holder == local || (!isScoped && l.Place.Root == local && l.Place.IsReferent)));
+        }
 
         private void Report(string code, Place accessed, string problem, Loan loan, SourceSpan? span)
         {
