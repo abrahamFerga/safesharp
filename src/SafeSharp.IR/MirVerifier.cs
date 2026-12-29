@@ -83,6 +83,11 @@ public static class MirVerifier
                     Errors.Add($"{method.Name}: method name does not include its signature");
                 }
 
+                if (!IsName(method.Name))
+                {
+                    Errors.Add($"{method.Name}: method name with a zero or half a character");
+                }
+
                 if (!names.Add(method.Name))
                 {
                     Errors.Add($"{method.Name}: duplicate method name");
@@ -158,6 +163,11 @@ public static class MirVerifier
                 if (type.Name.Length == 0 || !names.Add(type.Name))
                 {
                     Errors.Add($"{type.Name}: empty or duplicate class name");
+                }
+
+                if (!IsName(type.Name))
+                {
+                    Errors.Add($"{type.Name}: class name with a zero or half a character");
                 }
 
                 if (isElaborated && type.TypeParameter is not null)
@@ -1085,6 +1095,23 @@ public static class MirVerifier
             }
 
             static bool IsCharacters(MirType type) => type.Kind == MirTypeKind.Array && type.Element == MirType.Char;
+        }
+
+        /// <summary>
+        /// Whether LLVM can have a name of its own for this one: it accepts no zero byte, and two names with different halves of a surrogate
+        /// pair would be the same in UTF-8.
+        /// </summary>
+        private static bool IsName(string name)
+        {
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (name[i] == '\0' || (char.IsSurrogate(name[i]) && !(i + 1 < name.Length && char.IsSurrogatePair(name[i], name[++i]))))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private bool IsThread(MirType type) => type.Kind == MirTypeKind.Owner && IsClass(type.Class, isStruct: false) && program.Classes[type.Class.Index].IsThread;

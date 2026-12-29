@@ -151,6 +151,8 @@ public class MirVerifierTests
     [InlineData("main", "does not include its signature")]
     [InlineData("", "does not include its signature")]
     [InlineData("Program.Helper(bool)", "duplicate method name")]
+    [InlineData("Program.Ma\0in()", "method name with a zero or half a character")]
+    [InlineData("Program.\uDE00\uD83D()", "method name with a zero or half a character")]
     [InlineData(null, "contains null nodes")]
     public void Rejects_invalid_method_names(string? name, string expectedError)
     {
@@ -323,6 +325,9 @@ public class MirVerifierTests
         AssertRejected("class id 4 does not match its position 0", program with { Classes = [box with { Id = new ClassId(4) }] });
         AssertRejected("empty or duplicate class name", program with { Classes = [box, box with { Id = new ClassId(1) }] });
         AssertRejected("empty or duplicate class name", program with { Classes = [box with { Name = "" }] });
+        AssertRejected("class name with a zero or half a character", program with { Classes = [box with { Name = "Bo\0x" }] });
+        AssertRejected("class name with a zero or half a character", program with { Classes = [box with { Name = "Box\uD83D" }] });
+        AssertRejected("class name with a zero or half a character", program with { Classes = [box with { Name = "\uDE00Box" }] });
         AssertRejected("field F has invalid type Void", program with { Classes = [box with { Fields = [new MirField("F", MirType.Void)] }] });
         AssertRejected("field F has invalid type Owner(1)", program with { Classes = [box with { Fields = [new MirField("F", MirType.Owner(new ClassId(1)))] }] });
         AssertRejected("field F has invalid type Struct(0)", program with { Classes = [box with { Fields = [new MirField("F", MirType.Struct(box.Id))] }] });

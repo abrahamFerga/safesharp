@@ -105,6 +105,11 @@ internal sealed class Verifier
                 Error($"{MethodName()}: method name does not include its signature");
             }
 
+            if (!IsName(Code.Strings[_method.Name]))
+            {
+                Error($"{MethodName()}: method name with a zero or half a character");
+            }
+
             if (!names.Add(_method.Name))
             {
                 Error($"{MethodName()}: duplicate method name");
@@ -195,6 +200,11 @@ internal sealed class Verifier
             if (name.Length == 0 || !names.Add(type.Name))
             {
                 Error($"{name}: empty or duplicate class name");
+            }
+
+            if (!IsName(name))
+            {
+                Error($"{name}: class name with a zero or half a character");
             }
 
             if (_isElaborated && type.TypeParameter >= 0)
@@ -553,6 +563,23 @@ internal sealed class Verifier
         var shared = Code.Types[ReferentOf(_method, 2)];
         return !Code.IsResource(ReferentOf(_method, 1))
             && (!Code.IsResource(ReferentOf(_method, 2)) || (shared.Kind == TypeKind.Owner && Code.Classes[shared.Class].CanBeShared));
+    }
+
+    // LLVM accepts no zero byte in a name, and two names with different halves of a surrogate pair would be the same in UTF-8.
+    private static bool IsName(string name)
+    {
+        for (int i = 0; i < name.Length; i++)
+        {
+            bool isPair = name[i] >= '\uD800' && name[i] < '\uDC00' && i + 1 < name.Length && name[i + 1] >= '\uDC00' && name[i + 1] < '\uE000';
+            if (name[i] == '\0' || (name[i] >= '\uD800' && name[i] < '\uE000' && !isPair))
+            {
+                return false;
+            }
+
+            i += isPair ? 1 : 0;
+        }
+
+        return true;
     }
 
     private bool IsThread(int type) => Code.KindOf(type) == TypeKind.Owner && IsClass(Code.Types[type].Class, false) && Code.Classes[Code.Types[type].Class].IsThread;
