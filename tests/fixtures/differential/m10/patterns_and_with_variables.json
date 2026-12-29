@@ -1,0 +1,9 @@
+{
+  "id": "patterns_and_with_variables",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 0 5 0 0 0 -1 2 -2 -2 4 -3 -9 4 9 3 8 8 F F T 8 -7 100 5 7 7 [?] [k] [!] [abc] [!] 3 6 2 -1 \r\n",
+  "expectedReason": "'and' behind a pattern that finds the value of a nullable value"
+}

@@ -31,6 +31,7 @@ internal static class PatternForms
             INegatedPatternOperation { Pattern: var negated } => IsSet(negated, isWhole, withCases),
             IDeclarationPatternOperation { DeclaredSymbol: var symbol, MatchesNull: false } => IsCase() && (isWhole || symbol is null),
             ITypePatternOperation or IIsTypeOperation => IsCase(),
+            IConstantPatternOperation or IRelationalPatternOperation => !SubsetTypes.IsUnion(withCases) || IsNull(pattern), // It looks at the value in the union.
             IDeclarationPatternOperation or IRecursivePatternOperation or IListPatternOperation or ISlicePatternOperation => false,
             _ => true,
         };

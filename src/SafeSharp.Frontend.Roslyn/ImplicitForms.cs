@@ -37,6 +37,13 @@ internal static class Positions
 /// <summary>Expressions with <c>?.</c>. Behind each is another operation that stands for the object, see ADR-0047.</summary>
 internal static class ConditionalAccess
 {
+    /// <summary>
+    /// Whether <c>a?.B ?? c</c> gives the value of B as soon as there is an <c>a</c>, so that no nullable value is needed between. If B
+    /// itself can be null, <c>c</c> is also for that.
+    /// </summary>
+    public static bool GivesValue(ICoalesceOperation coalesce) =>
+        coalesce is { Value: IConditionalAccessOperation access, Type: { IsValueType: true } type } && !SmallTypes.IsNullable(type) && SymbolEqualityComparer.Default.Equals(ResultOf(access).Type, type);
+
     /// <summary>What a chain of <c>?.</c> gives if nothing in it is null.</summary>
     public static IOperation ResultOf(IConditionalAccessOperation access)
     {

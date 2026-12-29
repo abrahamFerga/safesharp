@@ -1,0 +1,9 @@
+{
+  "id": "coalesce_members_that_can_be_null",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5 [m] [F] 7 [m] [F] T 4 5 2 [F] 7 9 9 5 3 8 5 [x] [y] [z] [r] T [e] 6 5 3 9 T 3 12 T \r\n",
+  "expectedReason": "'??' behind '?.' is also for a member that is null itself"
+}

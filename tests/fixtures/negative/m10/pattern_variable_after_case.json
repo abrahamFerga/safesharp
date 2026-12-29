@@ -1,0 +1,10 @@
+{
+  "id": "pattern_variable_after_case",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "the variable 'c' for an object in a part of a pattern; use the part itself, or a pattern of its own for it",
+  "expectedReason": "A variable for an object behind another pattern"
+}

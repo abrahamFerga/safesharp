@@ -36,7 +36,7 @@ public class SubsetOperationValidatorTests
     [InlineData("System.Console.WriteLine(1.5m); return 0;", "this form of call to 'System.Console.WriteLine(decimal)'")]
     [InlineData("return System.Environment.TickCount;", "property 'System.Environment.TickCount'")]
     [InlineData("var x = new System.Collections.Generic.List<int>(); return x is [1] ? 1 : 0;", "a list pattern for anything but an array or a string")]
-    [InlineData("double? x = null; switch (x) { case 1.5: return 1; default: return 0; }", "a pattern for a floating-point number; use 'when' or 'if'")]
+    [InlineData("double? x = null; switch (x) { case 1.5: return 1; default: return 0; }", "a constant as a pattern for a floating-point number; use '==' in an 'if' or behind 'when'")]
     [InlineData("var x = new System.Collections.Generic.List<string?>(); x[^1] ??= \"a\"; return 0;", "'??=' for an indexer; use 'if'")]
     [InlineData("string? x = null; string y = x ??= \"a\"; return 0;", "the value of '??='")]
     [InlineData("int x = 4, y = 5; ref int z = ref (x > 1 ? ref x : ref y); return z;", "borrowing anything other than a local, parameter, field, element or a reference that a method returns")]

@@ -332,7 +332,7 @@ internal sealed partial class MethodLowerer
         switch (operation)
         {
             // The official compiler does not always know what is in a tuple.
-            case ILocalReferenceOperation { Local: var local, Type: var declared } when SmallTypes.IsTuple(declared) && _variables.TryGetValue(local, out var variable) && TypeOf(Variable(variable)) is { } actual:
+            case ILocalReferenceOperation { Local: var local, Type: var declared } when SmallTypes.IsTuple(declared) && (_variables.TryGetValue(local, out var variable) ? TypeOf(Variable(variable)) : FutureTypeOf(local, operation)) is { } actual:
                 return actual;
             case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver, Type: var changed } when SmallTypes.IsTuple(changed) && TypeOf(_initialized) is { } actual:
                 return actual;
@@ -375,7 +375,7 @@ internal sealed partial class MethodLowerer
 
     /// <summary>
     /// The type of a variable that is not declared yet. The condition of a conditional expression can declare a variable that
-    /// a branch gives, and the type of the whole expression is needed before the condition is lowered.
+    /// a branch gives, and so can the pattern of an arm. The type of the whole expression is needed before they are lowered.
     /// </summary>
     private MirType? FutureTypeOf(ILocalSymbol local, IOperation use)
     {
@@ -383,6 +383,11 @@ internal sealed partial class MethodLowerer
         while (root.Parent is { } parent)
         {
             root = parent;
+        }
+
+        if (root.DescendantsAndSelf().FirstOrDefault(o => PatternForms.VariableOf(o) is { } declared && SymbolEqualityComparer.Default.Equals(declared, local)) is { } pattern)
+        {
+            return TypeOfVariable(pattern);
         }
 
         return root.DescendantsAndSelf()

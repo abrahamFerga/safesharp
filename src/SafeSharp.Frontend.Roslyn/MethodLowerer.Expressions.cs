@@ -128,7 +128,7 @@ internal sealed partial class MethodLowerer
                 var isNull = LowerNullTest(test.Owner);
                 return test.IsEqual ? isNull : Evaluate(MirType.Bool, new MirRvalue.Unary(MirUnaryOperator.Not, isNull));
 
-            case ICoalesceOperation { Value: IConditionalAccessOperation accessed, Type.IsValueType: true } coalesce when SymbolEqualityComparer.Default.Equals(ConditionalAccess.ResultOf(accessed).Type, coalesce.Type):
+            case ICoalesceOperation { Value: IConditionalAccessOperation accessed } coalesce when ConditionalAccess.GivesValue(coalesce):
                 return LowerAccess(accessed, TypeOf(coalesce), type => LowerValue(coalesce.WhenNull, type));
 
             case IConditionalAccessOperation accessed:

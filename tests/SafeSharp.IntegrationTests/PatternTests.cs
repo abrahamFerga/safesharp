@@ -8,7 +8,13 @@ public class PatternTests
 {
     /// <summary>The methods get the ends of every range of their patterns, and one value more on each side.</summary>
     [Fact]
-    public void Random_patterns_match_what_they_match_on_dotnet()
+    public void Random_patterns_match_what_they_match_on_dotnet() => CompareWithDotnet(seed => new PatternProgramGenerator(seed).Generate());
+
+    /// <summary><c>?.</c>, <c>??</c>, <c>??=</c> and patterns, with members that can be null themselves.</summary>
+    [Fact]
+    public void Random_forms_for_null_give_what_they_give_on_dotnet() => CompareWithDotnet(seed => new NullableFormsGenerator(seed).Generate());
+
+    private static void CompareWithDotnet(Func<int, string> generate)
     {
         int firstSeed = RandomProgramTests.Setting("SAFESHARP_FUZZ_SEED", 1);
         int count = RandomProgramTests.Setting("SAFESHARP_FUZZ_COUNT", 40);
@@ -17,7 +23,7 @@ public class PatternTests
             Enumerable.Range(firstSeed, count),
             seed =>
             {
-                string source = new PatternProgramGenerator(seed).Generate();
+                string source = generate(seed);
                 using var directory = new TempDirectory();
                 string path = directory.Write("Program.cs", source);
                 string assembly = directory.PathOf("managed.dll");

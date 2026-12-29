@@ -79,7 +79,7 @@ internal sealed class TestedValue
     /// <summary>The values that the expression can have. Only one, if it is a constant.</summary>
     public ValueRanges Possible { get; }
 
-    /// <summary>Which values of a type patterns can look at. Not floating-point numbers, for which a pattern is not an <c>==</c>.</summary>
+    /// <summary>Which values of a type patterns can look at. Not floating-point numbers, which are no set of integers.</summary>
     public static bool IsSupported(ITypeSymbol? type) =>
         (SubsetTypes.IsScalar(type) && !SubsetTypes.IsFloating(type)) || SubsetTypes.IsString(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsInterfaceOfObject(type);
 

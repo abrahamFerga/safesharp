@@ -15,6 +15,7 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
         foreach (var type in types.Where(t => t.TypeKind != TypeKind.Enum))
         {
             var initializers = ReadInitializers(type);
+            int before = bodies.Count;
             foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
             {
                 bool isConstructor = method.MethodKind == MethodKind.Constructor;
@@ -48,11 +49,19 @@ internal sealed class MemberReader(IReadOnlyDictionary<SyntaxTree, SemanticModel
                     bodies.Add(new MethodBody(method, Body: null, initializers));
                 }
             }
+
+            if (bodies.Skip(before).Any(b => !b.Initializers.IsEmpty))
+            {
+                foreach (var (_, value) in initializers)
+                {
+                    AddLocalFunctions(value); // Of lambdas.
+                }
+            }
         }
 
         return bodies.ToImmutable();
 
-        // Also those inside others.
+        // Also those inside others and in lambdas.
         void AddLocalFunctions(IOperation code) => bodies.AddRange(code.Descendants().OfType<ILocalFunctionOperation>().Select(f => new MethodBody(f.Symbol, f.Body, [])));
     }
 

@@ -168,7 +168,12 @@ internal sealed partial class MethodLowerer
 
             case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.And } both:
                 LowerPattern(both.LeftPattern, place, input, value, whole, failed);
-                LowerPattern(both.RightPattern, place, input, value, whole, failed);
+                var (narrowed, narrowedType) = Narrow(both.RightPattern);
+                LowerPattern(both.RightPattern, narrowed, narrowedType, value, whole, failed);
+                return;
+
+            case IRelationalPatternOperation { OperatorKind: var kind, Value.ConstantValue.Value: { } bound } when SubsetTypes.IsFloating(input):
+                Branch(new MirRvalue.Binary(ToRelation(kind), new MirOperand.Copy(place), Constant(bound, TypeOf(place)!))); // False for NaN.
                 return;
 
             case IBinaryPatternOperation:
@@ -291,6 +296,33 @@ internal sealed partial class MethodLowerer
             _current = next;
         }
 
+        // What 'and' found on its left says what its right side looks at: the value of a nullable value or of a union.
+        (Place Place, ITypeSymbol Type) Narrow(IPatternOperation right)
+        {
+            var found = _arguments.Apply(right.InputType);
+            if (SmallTypes.IsNullable(input) && !SmallTypes.IsNullable(found))
+            {
+                return (StoredValue(place), found);
+            }
+
+            if (SubsetTypes.IsUnion(input) && !SymbolEqualityComparer.Default.Equals(found, input) && (SubsetTypes.IsCopy(found) || SubsetTypes.IsString(found)))
+            {
+                var stored = place.Field(new FieldId(TestedValue.TagOf(SubsetTypes.CasesOf((INamedTypeSymbol)input), found)));
+                return (TypeOf(stored) is { IsNullable: true } ? stored.NonNull(isTrusted: true) : stored, found);
+            }
+
+            return (place, input);
+        }
+
+        static MirBinaryOperator ToRelation(BinaryOperatorKind kind) => kind switch
+        {
+            BinaryOperatorKind.LessThan => MirBinaryOperator.LessThan,
+            BinaryOperatorKind.LessThanOrEqual => MirBinaryOperator.LessThanOrEqual,
+            BinaryOperatorKind.GreaterThan => MirBinaryOperator.GreaterThan,
+            BinaryOperatorKind.GreaterThanOrEqual => MirBinaryOperator.GreaterThanOrEqual,
+            _ => throw Unexpected($"the relation {kind} as a pattern"),
+        };
+
         static IOperation WithoutNegations(IOperation pattern)
         {
             while (pattern is INegatedPatternOperation { Pattern: var negated })
@@ -301,6 +333,64 @@ internal sealed partial class MethodLowerer
             return pattern;
         }
     }
+
+    /// <summary>The type of a variable that a pattern declares, before the pattern is lowered.</summary>
+    private MirType TypeOfVariable(IOperation pattern) =>
+        pattern is IDeclarationPatternOperation { MatchesNull: true } ? InputOf(pattern) : ContentOf(pattern);
+
+    /// <summary>The type of the place that a pattern looks at.</summary>
+    private MirType InputOf(IOperation pattern)
+    {
+        switch (pattern.Parent)
+        {
+            case IIsPatternOperation { Value: var value }:
+                return TypeOf(value);
+
+            case ISwitchExpressionArmOperation { Parent: ISwitchExpressionOperation { Value: var value } }:
+                return TypeOf(value);
+
+            case IPatternCaseClauseOperation { Parent.Parent: ISwitchOperation { Value: var value } }:
+                return TypeOf(value);
+
+            case INegatedPatternOperation outer:
+                return InputOf(outer);
+
+            case IBinaryPatternOperation outer:
+                var type = InputOf(outer);
+                var found = _arguments.Apply(((IPatternOperation)pattern).InputType);
+                return IsNullable(type) && !SmallTypes.IsNullable(found) ? ElementType(type, 0)
+                    : outer.OperatorKind == BinaryOperatorKind.And && SubsetTypes.IsUnion(outer.InputType) && !SubsetTypes.IsUnion(found) ? WithoutNull(ToMirType(found))
+                    : type;
+
+            case IPropertySubpatternOperation { Member: IFieldReferenceOperation { Field: var element } member, Parent: { } container } when SmallTypes.IsElement(member):
+                return ElementType(ContentOf(container), SmallTypes.IndexOf(element));
+
+            case IPropertySubpatternOperation { Member: var member }:
+                return TypeOf(member);
+
+            case IListPatternOperation list:
+                return ContentOf(list) is { IsText: false } array ? array.Element! : MirType.Char;
+
+            case IRecursivePatternOperation recursive:
+                int index = recursive.DeconstructionSubpatterns.IndexOf((IPatternOperation)pattern);
+                return recursive.DeconstructSymbol is IMethodSymbol method ? ToMirType(_arguments.Apply(method).Parameters[index].Type) : ElementType(ContentOf(recursive), index);
+
+            default:
+                throw Unexpected($"a pattern in {pattern.Parent?.Kind}");
+        }
+    }
+
+    /// <summary>The type of what a pattern that asks for a type or for parts finds. It is never null.</summary>
+    private MirType ContentOf(IOperation pattern)
+    {
+        var type = InputOf(pattern);
+        var asked = PatternForms.TypeOf(pattern);
+        return IsNullable(type) ? ElementType(type, 0)
+            : asked is not null && !SymbolEqualityComparer.Default.Equals(_arguments.Apply(asked), _arguments.Apply(((IPatternOperation)pattern).InputType)) ? WithoutNull(ToMirType(asked))
+            : WithoutNull(type);
+    }
+
+    private static MirType WithoutNull(MirType type) => type.IsNullable ? type.Element! : type;
 
     private void LowerSetPattern(IOperation pattern, Place place, ITypeSymbol input, BlockBuilder failed)
     {

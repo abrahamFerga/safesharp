@@ -514,19 +514,15 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 return null;
 
             case ISwitchOperation @switch:
-                return SubsetTypes.IsFloating(@switch.Value.Type) ? null : RejectTested(@switch.Value.Type);
+                return RejectTested(@switch.Value.Type);
 
             case IBranchOperation { BranchKind: BranchKind.GoTo } jump:
                 return RejectGoto(jump);
 
             case ISingleValueCaseClauseOperation clause:
                 return !clause.Value.ConstantValue.HasValue ? "this form of switch case"
-                    : clause.Parent is ISwitchCaseOperation { Parent: ISwitchOperation { Value.Type: var chosen } } && SubsetTypes.IsFloating(SmallTypes.Underlying(chosen)) && !NullTest.IsNull(clause.Value) ? FloatingSwitch
+                    : clause.Parent is ISwitchCaseOperation { Parent: ISwitchOperation { Value.Type: var chosen } } && SubsetTypes.IsFloating(SmallTypes.Underlying(chosen)) && !NullTest.IsNull(clause.Value) ? FloatingConstant
                     : null;
-
-            // The official compiler compares a floating-point number with a constant as a pattern.
-            case ICaseClauseOperation { CaseKind: CaseKind.Pattern, Parent.Parent: ISwitchOperation { Value.Type: var tested } } when SubsetTypes.IsFloating(tested):
-                return FloatingSwitch;
 
             case IPatternCaseClauseOperation { Pattern: var pattern, Parent.Parent: ISwitchOperation { Value.Type: var tested } }:
                 return RejectTested(tested) ?? RejectVariable(pattern);
@@ -657,7 +653,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
             case IConditionalOperation conditional:
                 return conditional.IsRef ? "conditional references" : null;
 
-            case ICoalesceOperation { Value: IConditionalAccessOperation accessed, Type: { IsValueType: true } given } when SymbolEqualityComparer.Default.Equals(ConditionalAccess.ResultOf(accessed).Type, given):
+            case ICoalesceOperation coalesce when ConditionalAccess.GivesValue(coalesce):
                 return null;
 
             case ICoalesceAssignmentOperation assignment:
@@ -814,19 +810,20 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
     private static string? RejectTested(ITypeSymbol? type) => SmallTypes.IsTupleOrNullable(type) ? null
         : SubsetTypes.IsResource(type) ? $"a pattern for a value of type '{type!.ToDisplayString()}'; use 'if' to compare it with null"
-        : TestedValue.IsSupported(type) || (SubsetTypes.IsOwner(type) && type is not ITypeParameterSymbol) || SubsetTypes.IsStruct(type) || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsMovedStruct(type) ? null
+        : TestedValue.IsSupported(type) || SubsetTypes.IsFloating(type) || (SubsetTypes.IsOwner(type) && type is not ITypeParameterSymbol) || SubsetTypes.IsStruct(type) || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsMovedStruct(type) ? null
         : $"a pattern for a value of type '{type?.ToDisplayString()}'; {(type is ITypeParameterSymbol ? "compare it with null with '== null' or '!= null'" : "it must be an integer, char, bool, enum, string, struct, object, array, union or interface of the program")}";
 
-    private const string FloatingSwitch = "'switch' on a floating-point number; use 'if'";
+    /// <summary>For the official compiler, it finds NaN, so it is no <c>==</c>.</summary>
+    private const string FloatingConstant = "a constant as a pattern for a floating-point number; use '==' in an 'if' or behind 'when'";
 
     /// <summary>The type of the tested value is already checked.</summary>
     private string? RejectPattern(IPatternOperation pattern) => pattern switch
     {
         IDiscardPatternOperation or INegatedPatternOperation or IBinaryPatternOperation => null,
         IConstantPatternOperation { Value: var constant } when NullTest.IsNull(constant) && SmallTypes.IsNullable(pattern.InputType) => null,
-        IConstantPatternOperation or IRelationalPatternOperation when SubsetTypes.IsFloating(SmallTypes.Underlying(pattern.InputType)) => "a pattern for a floating-point number; use 'when' or 'if'",
+        IConstantPatternOperation when SubsetTypes.IsFloating(SmallTypes.Underlying(pattern.InputType)) => FloatingConstant,
         IConstantPatternOperation { Value.ConstantValue.HasValue: true } or IRelationalPatternOperation { Value.ConstantValue.HasValue: true } =>
-            SubsetTypes.IsUnion(WholeOf(pattern).InputType) ? "a constant as a pattern for a union; use a case type"
+            SubsetTypes.IsUnion(pattern.InputType) ? "a constant as a pattern for a union; use a case type"
             : SymbolEqualityComparer.Default.Equals(SmallTypes.Underlying(pattern.InputType), SmallTypes.Underlying(pattern.NarrowedType)) ? null
             : "this form of pattern",
         ITypePatternOperation { MatchedType: var type } => RejectCase(pattern, type),
@@ -887,9 +884,9 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         _ => "this form of pattern",
     };
 
-    /// <summary>A part can also be a floating-point number, for a variable. Nothing tests a part that has no pattern or only gets a name.</summary>
+    /// <summary>Nothing tests a part that has no pattern or only gets a name.</summary>
     private static string? RejectTestedPart(IPatternOperation part) =>
-        part is IDiscardPatternOperation or IDeclarationPatternOperation { MatchesNull: true } || SubsetTypes.IsFloating(part.InputType) ? null : RejectTested(part.InputType);
+        part is IDiscardPatternOperation or IDeclarationPatternOperation { MatchesNull: true } ? null : RejectTested(part.InputType);
 
     private static string? RejectClass(ITypeSymbol type, ITypeSymbol @interface) => InterfaceObjects.CanBeBehind(type, @interface) ? null
         : $"'{type.ToDisplayString()}' as a pattern for '{@interface.ToDisplayString()}'; it must be a sealed class of the program that implements the interface{(SubsetTypes.IsOwnDisposable(type) ? " and not 'IDisposable'" : "")}";

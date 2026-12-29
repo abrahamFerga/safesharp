@@ -1,0 +1,9 @@
+{
+  "id": "patterns_floating_point",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 F T F 4 2 F F F T 2 F T F 4 2 F F F T 2 F T F 4 2 F F F T 2 F T F 2 2 F T T T 3 T F F 2 2 T T T T 3 T F F 1 2 T T T T 4 F T T 3 3 F T F F 3 T F F 1 1 T T T T 1 F T F 4 2 F F F T 0 T 1 2 3 4 T F \r\n",
+  "expectedReason": "Relations and variables as patterns for floating-point numbers, with NaN and infinity"
+}

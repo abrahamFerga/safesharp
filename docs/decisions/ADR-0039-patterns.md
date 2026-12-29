@@ -18,7 +18,7 @@ They can be used with `is`, in `case` and in the arms of a `switch` expression, 
 
 A variable can only be declared by a whole pattern, or by a whole pattern after `not`, because only then is it clear on which way out it has a value. C# rejects most of the others itself.
 
-Rejected: floating-point numbers (a constant pattern compares with `Equals`, for which NaN is NaN, and not with `==`), `var`, property, positional and list patterns, `when`, `null` for a union, and constants for the contents of a union.
+Rejected: floating-point numbers (a constant pattern compares with `Equals`, for which NaN is NaN, and not with `==`), `var`, property, positional and list patterns, `when`, `null` for a union, and constants for the contents of a union. [ADR-0047](ADR-0047-everyday-forms.md) adds most of these, but not constants for floating-point numbers.
 
 ### 2. `switch` expressions
 - The arms give values that are copied: numbers, `bool`, `char`, enums, strings, structs and unions. Objects and arrays stay outside, because a `switch` statement or `if` can give them and nothing needs more yet.

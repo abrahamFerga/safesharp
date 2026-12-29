@@ -1,0 +1,9 @@
+{
+  "id": "local_functions_in_field_values",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "8 6 17 12 \r\n",
+  "expectedReason": "Local functions in lambdas in the values of fields and properties"
+}
