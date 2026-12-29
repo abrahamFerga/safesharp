@@ -147,7 +147,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         if (CheckTypeParameters(type.TypeParameters) && !Delegates.IsSupported(type))
         {
             Unsupported(type.DelegateInvokeMethod!.Parameters.Where(p => !Delegates.IsDelegate(p.Type)).Select(RejectParameter).FirstOrDefault(r => r is not null)
-                ?? $"this form of delegate '{type.Name}'; its parameters and its result must be possible for a method, and none can be a delegate", syntax.Identifier.GetLocation());
+                ?? $"this form of delegate '{type.Name}'; its parameters and its result must be possible for a method, and none can be a delegate{Delegates.ReasonOf(type)}", syntax.Identifier.GetLocation());
         }
     }
 
@@ -522,7 +522,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
                 return RejectPattern(pattern);
 
             case IVariableDeclaratorOperation { Symbol: { } held } holder when Delegates.IsDelegate(held.Type):
-                return !Delegates.IsSupported(held.Type) || held is not { RefKind: RefKind.None, IsUsing: false } ? $"local '{held.Name}' of type '{held.Type.ToDisplayString()}'"
+                return !Delegates.IsSupported(held.Type) || held is not { RefKind: RefKind.None, IsUsing: false } ? $"local '{held.Name}' of type '{held.Type.ToDisplayString()}'{Delegates.ReasonOf(held.Type)}"
                     : holder.Initializer is null ? $"the delegate '{held.Name}' without a value in its declaration{Delegates.Places}"
                     : null;
 
@@ -718,7 +718,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
     /// <summary>A parameter whose type is a delegate.</summary>
     private static string? RejectDelegate(IParameterSymbol parameter) =>
         !Delegates.IsSupported(parameter.Type) || parameter is not { RefKind: RefKind.None, IsParams: false, HasExplicitDefaultValue: false }
-            ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}' in this form"
+            ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}'{(Delegates.ReasonOf(parameter.Type) is { Length: > 0 } reason ? reason : " in this form")}"
         : parameter.ContainingSymbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.Constructor, ContainingType.TypeKind: not TypeKind.Interface }
             ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}'; only a method or constructor with code can have a delegate as a parameter"
         : null;
@@ -730,7 +730,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         bool isPlace = value.Parent is IVariableInitializerOperation { Parent: IVariableDeclaratorOperation }
             || value.Parent is IArgumentOperation { Parameter.Type: var expected } && Delegates.IsDelegate(expected)
             || value.Parent is IInvocationOperation call && Delegates.IsCall(call) && call.Instance == value;
-        return !Delegates.IsSupported(value.Type) ? $"type '{type}'"
+        return !Delegates.IsSupported(value.Type) ? $"type '{type}'{Delegates.ReasonOf(value.Type)}"
             : value is not (IDelegateCreationOperation { Target: IAnonymousFunctionOperation or IMethodReferenceOperation } or ILocalReferenceOperation or IParameterReferenceOperation) || !isPlace
                 ? $"{(value is IAssignmentOperation ? "assignment of a delegate" : $"a '{type}' here")}{Delegates.Places}"
             : null;
@@ -939,8 +939,7 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
 
         if (source.Parts is { } parts)
         {
-            return parts.Calls().Select(c => c.Method).FirstOrDefault() is { } method ? $"a loop that calls '{method.Name}' for each element; use one variable, and deconstruct it in the loop"
-                : RejectValue(parts) ?? parts.Leaves().Select(p => p.Target).OfType<ILocalReferenceOperation>().Select(l => RejectLocal(l.Local)).FirstOrDefault(r => r is not null);
+            return RejectLoopParts(parts);
         }
 
         return variables.Zip(elements).FirstOrDefault(p => p.First is not null && !HasType(p.First, p.Second)) is ({ } variable, { } element)
@@ -951,6 +950,10 @@ internal sealed partial class SubsetOperationValidator(Compilation compilation, 
         static bool HasType(ILocalSymbol variable, ITypeSymbol type) =>
             SymbolEqualityComparer.Default.Equals(StandardLibrary.FindStruct(variable.Type) ?? variable.Type, StandardLibrary.FindStruct(type) ?? type);
     }
+
+    internal static string? RejectLoopParts(Deconstruction parts) =>
+        parts.Calls().Select(c => c.Method).FirstOrDefault() is { } method ? $"a loop that calls '{method.Name}' for each element; use one variable, and deconstruct it in the loop"
+        : RejectValue(parts) ?? parts.Leaves().Select(p => p.Target).OfType<ILocalReferenceOperation>().Select(l => RejectLocal(l.Local)).FirstOrDefault(r => r is not null);
 
     private static string? RejectUnary(IUnaryOperation unary)
     {

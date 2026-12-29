@@ -1,0 +1,9 @@
+{
+  "id": "span_of_tuples",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 4 9 9 8 101 92\r\n410\r\n808\r\n9 2 11\r\n4 10 14\r\n8 8 16\r\n0\r\n14\r\n58\r\n4\r\n-1\r\n-1\r\n12a\r\n34-\r\n1 9 2 2 1\r\n7 5\r\n0\r\n1 0\r\n0 2 0 1 1\r\n1 2 1 0\r\n1 0\r\n1 1 -1\r\n- 2\r\nthree\r\n",
+  "expectedReason": "tuples, record structs and nullable values as elements"
+}

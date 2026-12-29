@@ -51,7 +51,11 @@ internal static class SpanTypes
     public static string ReasonOf(ITypeSymbol span) =>
         IsSpan(span) ? "; a span is only a local, a parameter without 'ref', 'in' and 'out', or a result, so return the new span instead of changing one by reference"
         : ElementOf(span) is ITypeParameterSymbol parameter ? $"; the elements of a span must be values or strings, so write 'where {parameter.Name} : unmanaged'"
-        : "; the elements of a span must be values or strings, so use the array or collection itself with 'in' or 'ref'";
+        : $"{ReasonOfElement(ElementOf(span))}, {(SmallTypes.KindOf(ElementOf(span)) == TupleKind.Text ? "or" : "so")} use the array or collection itself with 'in' or 'ref'";
+
+    /// <summary>What a type of elements that is not supported lacks.</summary>
+    public static string ReasonOfElement(ITypeSymbol element) =>
+        SmallTypes.KindOf(element) == TupleKind.Text ? "; the elements of a span need a default, so write 'string?' in the tuple" : "; the elements of a span must be values or strings";
 
     private static bool IsElement(ITypeSymbol type) => SubsetTypes.HasDefault(type) || SubsetTypes.IsString(type);
 
@@ -75,6 +79,7 @@ internal static class SpanTypes
             (_, { SpecialType: SpecialType.System_String }) => "string",
             (_, { SpecialType: SpecialType.System_Int32 }) => "int",
             (_, INamedTypeSymbol { Name: "IEqualityComparer", Arity: 1 }) => "comparer",
+            (_, INamedTypeSymbol { Name: "Comparison", Arity: 1 }) => "comparison",
             _ => "?",
         }));
         return HasForm(method.ContainingType)
@@ -88,7 +93,7 @@ internal static class SpanTypes
             : method.ContainingType.Name == "MemoryExtensions" && IsInSystem(method.ContainingType) ? (method.Name, parameters) switch
             {
                 ("AsSpan", "array" or "array,int" or "array,int,int" or "string" or "string,int" or "string,int,int") => SpanMethod.AsSpan,
-                ("CopyTo", "array,span") or ("SequenceEqual", "span,span" or "span,span,comparer") or ("IndexOf" or "Contains", "span,value" or "span,value,comparer") => SpanMethod.Library,
+                ("CopyTo", "array,span") or ("SequenceEqual", "span,span" or "span,span,comparer") or ("IndexOf" or "Contains", "span,value" or "span,value,comparer") or ("Sort", "span" or "span,comparison" or "span,value") => SpanMethod.Library,
                 _ => null,
             }
             : method.ContainingAssembly.Name == "SafeSharp.Core" && method.ContainingType.Name == "Spans" && (method.Name, parameters) is ("Split", "span,int,out span,out span") ? SpanMethod.Split
@@ -117,7 +122,7 @@ internal static class SpanTypes
         IArgumentOperation { Parameter.Ordinal: 0, Parent: IInvocationOperation { TargetMethod: var method } } => Find(method) == SpanMethod.Library && method.Name is "SequenceEqual" or "IndexOf" or "Contains",
         IPropertyReferenceOperation { Property.IsIndexer: false } => true,
         IConditionalOperation conditional when conditional.Condition != span => IsOnlyRead(conditional),
-        IForEachLoopOperation { LoopControlVariable: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.Ref } } loop => loop.Collection == span,
+        IForEachLoopOperation { LoopControlVariable: not IVariableDeclaratorOperation { Symbol.RefKind: RefKind.Ref } } loop => loop.Collection == span,
         _ => false,
     };
 

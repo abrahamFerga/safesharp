@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 15,
-  "diagnosticConstruct": "this form of foreach over a span",
+  "diagnosticConstruct": "a loop that calls 'Deconstruct' for each element; use one variable, and deconstruct it in the loop",
   "expectedReason": "the loop would call Deconstruct"
 }

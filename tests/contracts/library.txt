@@ -2509,6 +2509,19 @@ class SafeSharp.Library.SpanMembers
 
   static int IndexOf<T>(System.ReadOnlySpan<T> span, T value) where T : unmanaged
 
+  static void Sort<T>(System.Span<T> span) where T : unmanaged
+    can replace or take out: T[]
+
+  static void SortBy<T>(System.Span<T> span, System.Comparison<T> comparison) where T : unmanaged
+    can replace or take out any object
+
+  static System.Collections.Generic.List<T> ToList<T>(System.ReadOnlySpan<T> span) where T : unmanaged
+    can replace or take out: T[]
+    gives its result away
+
+  static void CopyBack<T>(in System.Collections.Generic.List<T> items, System.Span<T> span) where T : unmanaged
+    borrows 'items' shared
+
   static bool Contains<T>(System.ReadOnlySpan<T> span, T value) where T : unmanaged
 
 class System.Collections.Generic.Stack<T>

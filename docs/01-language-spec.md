@@ -272,8 +272,8 @@ Collections of objects, arrays and collections:
 - `"text"u8`, a constant string, and a list of constants such as `[1, 2, 3]` are data of the program when they become a `ReadOnlySpan`. So a method, or a static property such as `static ReadOnlySpan<int> Table => [1, 2, 3];`, can return them. Static properties of other types are still rejected (SS100).
 - Slices and indexes are checked, as in .NET. A start or length outside of the span ends the program with `argument out of range`, an index with `index out of range`.
 - An array or string that can be `null` needs a comparison before it becomes a span (SS212). .NET gives an empty span.
-- `foreach` over a span borrows it until the loop ends, so the elements cannot be changed in another way. `foreach (ref T x in span)` changes them.
-- Not supported (SS100): spans of objects or arrays, `ref`, `in`, `out` and `params` spans, spans in `ref struct` types, ranges such as `s[1..]`, `==` for spans, a spread `..`, and `Memory<T>`.
+- `foreach` over a span borrows it until the loop ends, so the elements cannot be changed in another way. `foreach (ref T x in span)` changes them, and `foreach (var (a, b) in span)` copies the parts of tuples and record structs.
+- Not supported (SS100): spans of objects or arrays, delegates that take or give a span, `ref`, `in`, `out` and `params` spans, spans in `ref struct` types, ranges such as `s[1..]`, `==` for spans, a spread `..`, and `Memory<T>`.
 
 ### M7 programs of several files
 [ADR-0032](decisions/ADR-0032-several-files.md) has the rules and the reasons.

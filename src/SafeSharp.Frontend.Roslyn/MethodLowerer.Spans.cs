@@ -352,13 +352,15 @@ internal sealed partial class MethodLowerer
             }) is IParameterReferenceOperation { Parameter: var assigned } && SymbolEqualityComparer.Default.Equals(assigned, parameter);
     }
 
+    private static bool IsElementOfSpan(IOperation operation) => operation is IPropertyReferenceOperation { Property.ContainingType: var container } && SpanTypes.HasForm(container);
+
     /// <summary>
     /// C# finds the element, and with it an index that is out of range, before it evaluates the value: the indexer of a span is a
     /// method. MIR only uses the place after the value.
     /// </summary>
     private void CheckBeforeValue(IOperation target, Place place, IOperation value)
     {
-        if (target is IPropertyReferenceOperation { Property.ContainingType: var container } && SpanTypes.HasForm(container) && !value.ConstantValue.HasValue && VariableOf(value) is null)
+        if (IsElementOfSpan(target) && !value.ConstantValue.HasValue && VariableOf(value) is null)
         {
             _current.Statements.Add(new MirStatement.Check(place, SpanOf(target)));
         }
@@ -417,6 +419,14 @@ internal sealed partial class MethodLowerer
         var method = _arguments.Apply(call.TargetMethod);
         var element = SpanTypes.HasForm(method.ContainingType) ? SpanTypes.ElementOf(method.ContainingType) : method.TypeArguments[0];
         int mark = _open.Count;
+        if (method.Name == "Sort")
+        {
+            var sort = StandardLibrary.FindSpanMember(call.Arguments.Length == 1 ? "Sort" : "SortBy", element);
+            var given = LowerArguments(call.Arguments, sort, out var delegates);
+            EndGuards(mark);
+            return Call(call, sort, given, delegates: delegates);
+        }
+
         IOperation[] values = [.. call.Instance is { } instance ? [instance] : Array.Empty<IOperation>(), .. call.Arguments.Select(a => a.Value)];
         var called = StandardLibrary.FindSpanMember(method.Name, element);
         ImmutableArray<MirOperand> arguments = [.. values.Take(called.Parameters.Length).Select((v, i) => _symbols.ToMirType(called.Parameters[i].Type) is { IsSpan: true } span
@@ -460,9 +470,9 @@ internal sealed partial class MethodLowerer
     private void LowerForEachOfSpan(IForEachLoopOperation loop)
     {
         var collection = loop.Collection;
-        var variable = ((IVariableDeclaratorOperation)loop.LoopControlVariable).Symbol;
+        var variable = (loop.LoopControlVariable as IVariableDeclaratorOperation)?.Symbol;
         var span = SpanOf(collection);
-        bool isExclusive = variable.RefKind == RefKind.Ref;
+        bool isExclusive = variable?.RefKind == RefKind.Ref;
         int mark = _open.Count;
         var slice = LowerSpan(collection);
         EndGuards(mark);
@@ -485,15 +495,19 @@ internal sealed partial class MethodLowerer
 
         _current = start;
         var element = all.Referent().Element(index.Root);
-        var type = loop.Syntax is ForEachStatementSyntax { Type: var written } && (written is RefTypeSyntax reference ? reference.Type : written).IsVar ? elementType : ToMirType(variable.Type);
-        if (variable.RefKind != RefKind.None)
+        if (variable is null)
         {
-            KeepsNull(type == elementType);
+            LowerLoopParts(LoopSource.Of(loop, _arguments.Apply).Parts!, Duplicate(element, elementType, collection), elementType, collection);
+        }
+        else if (variable.RefKind != RefKind.None)
+        {
+            KeepsNull(TypeOfVariable() == elementType);
             Assign(new Place(DeclareVariable(variable, MirType.Reference(elementType, isExclusive), MirLocalKind.User)), new MirRvalue.Borrow(element, isExclusive), span);
         }
         else
         {
             var value = _symbols.IsShared(elementType) ? Evaluate(elementType, new MirRvalue.Share(element), span) : new MirOperand.Copy(element);
+            var type = TypeOfVariable();
             var local = new Place(DeclareVariable(variable, type, MirLocalKind.User));
             Assign(local, new MirRvalue.Use(Fit(value, elementType, type, collection)), span);
         }
@@ -506,11 +520,14 @@ internal sealed partial class MethodLowerer
 
         _current = exit;
 
+        MirType TypeOfVariable() =>
+            loop.Syntax is ForEachStatementSyntax { Type: var written } && (written is RefTypeSyntax reference ? reference.Type : written).IsVar ? elementType : ToMirType(variable!.Type);
+
         void KeepsNull(bool isSame)
         {
             if (!isSame)
             {
-                Report(DiagnosticCodes.MayBeNull, $"the reference '{variable.Name}' needs the type of the elements, with the same '?'", collection);
+                Report(DiagnosticCodes.MayBeNull, $"the reference '{variable!.Name}' needs the type of the elements, with the same '?'", collection);
             }
         }
     }

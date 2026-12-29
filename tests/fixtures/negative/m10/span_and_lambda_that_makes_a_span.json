@@ -1,0 +1,10 @@
+{
+  "id": "span_and_lambda_that_makes_a_span",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 9,
+  "rustExpected": "reject",
+  "expectedReason": "a span in the lambda changes the array, so the lambda borrows it exclusively"
+}

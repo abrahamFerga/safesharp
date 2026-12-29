@@ -1,0 +1,9 @@
+{
+  "id": "span_as_element_of_a_tuple",
+  "stage": "M10",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS9244",
+  "diagnosticLine": 9,
+  "expectedReason": "C# has no tuples of spans"
+}

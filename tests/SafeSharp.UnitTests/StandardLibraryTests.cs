@@ -161,6 +161,7 @@ public class StandardLibraryTests
                 .Select(m => StandardLibrary.FindTaking(m) ?? m)
                 .Distinct<IMethodSymbol>(SymbolEqualityComparer.Default)
                 .Where(m => m.ContainingType.Name != "Arrays" || (SubsetTypes.IsCopy(argument) && (!m.Name.StartsWith("Sort", StringComparison.Ordinal) || Comparisons.CanBeSorted(argument)))) // See LendingMember.
+                .Where(m => m is not { ContainingType.Name: "SpanMembers", Name: "Sort" } || Comparisons.CanBeSorted(argument)) // See SpanOperations.
                 .Where(m => StandardLibrary.RejectElements(m.ContainingType, m) is null && (m.ContainingType is not { IsValueType: true, IsGenericType: true } type || SubsetTypes.IsStruct(type)
                         || SubsetTypes.IsLibraryStructWithText(type) || SubsetTypes.IsUnion(type) || SubsetTypes.IsCase(type))),
         ];

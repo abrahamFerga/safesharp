@@ -1,0 +1,9 @@
+{
+  "id": "span_captured_by_lambda",
+  "stage": "M10",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS8175",
+  "diagnosticLine": 9,
+  "expectedReason": "for C#, a delegate would keep the span on the heap; capture the array"
+}

@@ -130,10 +130,10 @@ internal static class SpanOperations
 
     private static string? RejectCall(IInvocationOperation call, IMethodSymbol method, SpanMethod known)
     {
-        var element = SpanTypes.HasForm(method.ContainingType) ? SpanTypes.ElementOf(method.ContainingType) : method.TypeArguments.SingleOrDefault();
+        var element = SpanTypes.HasForm(method.ContainingType) ? SpanTypes.ElementOf(method.ContainingType) : method.TypeArguments.FirstOrDefault();
         if (element is not null && !SubsetTypes.HasDefault(element) && !SubsetTypes.IsString(element))
         {
-            return $"'{method.Name}' for elements of type '{element.ToDisplayString()}'; the elements of a span must be values or strings";
+            return $"'{method.Name}' for elements of type '{element.ToDisplayString()}'{SpanTypes.ReasonOfElement(element)}";
         }
 
         if (call.Arguments.Where((a, i) => a.Parameter?.Ordinal != i).Any())
@@ -148,6 +148,11 @@ internal static class SpanOperations
             return $"a comparer for '{method.Name}'; leave it out, or compare the elements in a loop";
         }
 
+        if (method is { Name: "Sort", TypeArguments.Length: > 1 })
+        {
+            return "a comparer for 'Sort'; leave it out, or give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'";
+        }
+
         bool isText = SubsetTypes.IsString(element) && !SubsetTypes.CanBeNull(element);
         return (known, method.Name) switch
         {
@@ -156,12 +161,15 @@ internal static class SpanOperations
             (SpanMethod.Library, "Clear") when isText => "'Clear' for strings, because every element would be null; use 'Fill(\"\")' or 'string?'",
             (SpanMethod.Library, "SequenceEqual" or "IndexOf" or "Contains") when !Comparisons.CanBeCompared(element) =>
                 $"'{method.Name}', because the elements are not numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'; compare them in a loop",
+            (SpanMethod.Library, "Sort") when method.Parameters.Length == 1 && !Comparisons.CanBeSorted(element) =>
+                "'Sort', because the elements are not numbers, bools, chars, enums, strings, tuples of these or of a type with 'IComparable<T>'; give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'",
             _ => null,
         };
     }
 
     private static string? RejectLoop(IForEachLoopOperation loop, ITypeSymbol element) =>
-        loop.IsAsynchronous || loop.LoopControlVariable is not IVariableDeclaratorOperation { Symbol: var variable } ? "this form of foreach over a span"
+        !loop.IsAsynchronous && LoopSource.Of(loop).Parts is { } parts ? SubsetOperationValidator.RejectLoopParts(parts)
+        : loop.IsAsynchronous || loop.LoopControlVariable is not IVariableDeclaratorOperation { Symbol: var variable } ? "this form of foreach over a span"
         : SymbolEqualityComparer.Default.Equals(variable.Type, element) ? null
         : $"a foreach variable of type '{variable.Type.ToDisplayString()}' for elements of type '{element.ToDisplayString()}'; C# would convert each element";
 }

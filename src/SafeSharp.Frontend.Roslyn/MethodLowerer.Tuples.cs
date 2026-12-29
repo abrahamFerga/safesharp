@@ -339,8 +339,9 @@ internal sealed partial class MethodLowerer
             default:
                 var place = StoredPlace(LowerPlace(target), target);
                 RequireWritable(place, target);
-                // C# takes the address of an element now if no other type can be in the array, and otherwise looks for the element later.
-                Check(target is IArrayElementReferenceOperation { Type.IsSealed: true } ? place : LoadedBeforeValue(place), target);
+                // C# takes the address of an element now if no other type can be in the array, and otherwise looks for the element later. The
+                // indexer of a span is a method that gives the address.
+                Check(target is IArrayElementReferenceOperation { Type.IsSealed: true } || IsElementOfSpan(target) ? place : LoadedBeforeValue(place), target);
                 Guard(place, target, isItself: false, IsNeeded);
                 return new PreparedTarget(target, place, null, GuardsSince(mark));
         }

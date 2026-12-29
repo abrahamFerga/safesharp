@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace SafeSharp.Library;
 
@@ -95,6 +96,54 @@ internal static class SpanMembers
         }
 
         return -1;
+    }
+
+    /// <summary>In the order of .NET. Its sort is not stable, so the steps have to be the same, see ADR-0052.</summary>
+    /// <remarks>
+    /// The steps exist only for a list, whose elements can also be objects, so this sorts a copy. Nobody can see that: while the span is
+    /// borrowed, a comparison cannot reach the elements in another way.
+    /// </remarks>
+    public static void Sort<T>(Span<T> span)
+        where T : unmanaged
+    {
+        if (span.Length > 1)
+        {
+            var items = ToList(span);
+            items.Sort();
+            CopyBack(in items, span);
+        }
+    }
+
+    public static void SortBy<T>(Span<T> span, Comparison<T> comparison)
+        where T : unmanaged
+    {
+        if (span.Length > 1)
+        {
+            var items = ToList(span);
+            items.Sort(comparison);
+            CopyBack(in items, span);
+        }
+    }
+
+    private static List<T> ToList<T>(ReadOnlySpan<T> span)
+        where T : unmanaged
+    {
+        var items = new List<T>(span.Length);
+        for (int i = 0; i < span.Length; i++)
+        {
+            items.Add(span[i]);
+        }
+
+        return items;
+    }
+
+    private static void CopyBack<T>(in List<T> items, Span<T> span)
+        where T : unmanaged
+    {
+        for (int i = 0; i < span.Length; i++)
+        {
+            span[i] = items[i];
+        }
     }
 
     public static bool Contains<T>(ReadOnlySpan<T> span, T value)

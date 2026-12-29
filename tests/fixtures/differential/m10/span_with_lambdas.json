@@ -1,0 +1,9 @@
+{
+  "id": "span_with_lambdas",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2 -1 1\r\n88254\r\n16\r\n87276\r\n21\r\n87762 5\r\n10\r\n",
+  "expectedReason": "a lambda borrows the array and makes its own spans"
+}
