@@ -77,6 +77,8 @@ public class ContractMirTests
     /// <param name="isBoth">Whether MIR has one method for each way to lend. The exclusive one then also borrows its object exclusively.</param>
     private static IEnumerable<string> FromMir(MethodInstance instance, MirMethod mir, SharedValues shares, bool isBoth)
     {
+        static bool IsShaped(IParameterSymbol p) =>
+            p.Type.TypeKind == TypeKind.Delegate || p.Type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T;
         bool Moves(MirType type) => type.IsOwner || shares.IsMovedStruct(type);
         var parameters = mir.Locals.Skip(1).Take(mir.ParameterCount).ToArray();
         bool hasThis = !instance.Method.IsStatic && instance.Method.MethodKind != MethodKind.Constructor;
@@ -92,13 +94,14 @@ public class ContractMirTests
             yield return $"{(isExclusive ? "changes" : "does not change")} its {(instance.Method.ContainingType.IsValueType ? "struct" : "object")}";
         }
 
-        // A delegate is any number of references to what its lambda captured, and the contract has no line for it.
+        // A delegate is any number of references to what its lambda captured, and a sequence to what it goes through. The contract has no
+        // line for them.
         var values = parameters.Skip(hasThis ? 1 : 0).ToList();
         int position = 0;
         int next = 0;
         foreach (var symbol in instance.Method.Parameters)
         {
-            if (symbol.Type.TypeKind == TypeKind.Delegate)
+            if (IsShaped(symbol))
             {
                 values.RemoveRange(position, instance.Delegates[next++].Environment.Length);
             }
@@ -108,7 +111,7 @@ public class ContractMirTests
             }
         }
 
-        foreach (var (parameter, symbol) in values.Zip(instance.Method.Parameters.Where(p => p.Type.TypeKind != TypeKind.Delegate)))
+        foreach (var (parameter, symbol) in values.Zip(instance.Method.Parameters.Where(p => !IsShaped(p))))
         {
             if (Moves(parameter.Type))
             {
