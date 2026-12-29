@@ -148,7 +148,7 @@ public class MovedStructVerifierTests
             [],
             [new MirBlock([Result], new MirTerminator.Return())],
             Method(1, MirType.Void, target, [], Block([.. target.Select((type, i) => (type, i)).Where(p => p.type.IsReference).Select(p => End(p.i + 1))])),
-            Method(2, MirType.Void, own, [], new MirBlock([], new MirTerminator.Fail(MirFailure.InvalidArgument))) with { Trusted = body }));
+            Method(2, MirType.Void, own, [], new MirBlock([], new MirTerminator.Fail(MirFailure.InvalidArgument))) with { Trusted = body, IsOfLibrary = true }));
     }
 
     [Fact]

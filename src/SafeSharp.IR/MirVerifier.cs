@@ -107,6 +107,11 @@ public static class MirVerifier
             {
                 Errors.Add($"{program.Methods[program.EntryPoint.Index].Name}: entry point must return i32 or void and take no parameters");
             }
+            else if (program.Methods[program.EntryPoint.Index].IsOfLibrary)
+            {
+                // The system starts it, and gives it no place.
+                Errors.Add($"{program.Methods[program.EntryPoint.Index].Name}: entry point must not be a method of the library");
+            }
 
             if (Errors.Count > 0)
             {
@@ -356,6 +361,12 @@ public static class MirVerifier
         {
             if (method.Trusted is not { } trusted)
             {
+                return;
+            }
+
+            if (!method.IsOfLibrary)
+            {
+                Errors.Add($"{method.Name}: only a method of the library can have no code");
                 return;
             }
 

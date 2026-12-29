@@ -12,7 +12,7 @@ What v0.1 does not do, does differently from .NET, or rejects although it would 
 - **Input typed into a terminal** and ended with Ctrl-D in the middle of a line can give other lines than on .NET ([ADR-0033](decisions/ADR-0033-collections-of-strings.md)).
 - **`throw`** ends the program with a message and status 134; nothing can catch an exception, and no object of one exists. .NET writes a stack trace, SafeSharp only the line of the `throw` ([ADR-0046](decisions/ADR-0046-failures.md)).
 - **Environment variables** whose name starts with `=`, which Windows has for the current folder of a drive, are never found ([ADR-0045](decisions/ADR-0045-program-and-surroundings.md)).
-- **`Environment.ProcessorCount`** counts the processors that the process may use. .NET also looks at the limits of a container.
+- **`Environment.ProcessorCount`** counts the processors that the process may use. .NET also looks at the limits of a container. On Windows it is at most 64, because only one processor group is counted ([ADR-0045](decisions/ADR-0045-program-and-surroundings.md)).
 - **Exit statuses** have 8 bits on Linux, for every program.
 
 ## Valid programs that are rejected

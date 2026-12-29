@@ -44,7 +44,7 @@ A native program that fails at run time writes one line to standard error and en
 safesharp: Program.cs:12: index out of range
 ~~~
 
-The path is relative to the folder that all files of the program have in common, so it is the same on every computer. For a failure inside of the library, it is the line of the program that called the library. Some failures have no place: an output that cannot be written, and no memory for an object or for joined strings. `build --no-locations` leaves out all places, which makes the program smaller. See [ADR-0046](decisions/ADR-0046-failures.md) and [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
+The path is relative to the folder that all files of the program have in common, so it is the same on every computer. For a failure inside of the library, it is the line of the program that called the library. Some failures have no place: an output that cannot be written, and no memory for an object or for joined strings. `build --no-locations` leaves out all places, which makes the program smaller. It does not hide the names of the program: on Linux, the symbol table of the executable still has its methods, types and the name of the main file; `strip` removes them. See [ADR-0046](decisions/ADR-0046-failures.md) and [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
 
 | Message | Cause |
 | --- | --- |
@@ -52,7 +52,7 @@ The path is relative to the folder that all files of the program have in common,
 | `negative array length` | `new T[n]` with a negative `n`. |
 | `out of memory` | An allocation failed or is too large, also a string of more than 1,073,741,791 characters. |
 | `division by zero` | `/` or `%` of integers with a zero divisor. |
-| `System.X: message` | `throw new X("message")`. See [ADR-0046](decisions/ADR-0046-failures.md). |
+| `System.X: message` | `throw new X("message")`. Without a message it is the one of .NET, and an empty one leaves only `System.X`. See [ADR-0046](decisions/ADR-0046-failures.md). |
 | `arithmetic overflow` | A result or a converted number that does not fit, inside `checked`. Everywhere, the smallest `int` or `long` divided by -1, `Math.Abs` of the smallest number of a type, or `Parse` of a number that its type cannot have. |
 | `null reference` | `x!` followed by a member, an index or a `foreach` loop, and `x` is `null`. See [ADR-0014](decisions/ADR-0014-nullable-owners.md). |
 | `argument out of range` | A collection, string or `StringBuilder` has no such element, position, length or capacity. See [ADR-0023](decisions/ADR-0023-library.md) for this and the next two. |
