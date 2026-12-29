@@ -1,0 +1,10 @@
+{
+  "id": "compare_looks_for_null",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 17,
+  "diagnosticConstruct": "'name' can be null here, and the method that borrows it does not check that, also not with '!'; compare it with null before the call",
+  "expectedReason": "nothing in the source says that the argument is a reference"
+}

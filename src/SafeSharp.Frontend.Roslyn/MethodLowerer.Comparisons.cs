@@ -86,7 +86,7 @@ internal sealed partial class MethodLowerer
         return result;
     }
 
-    /// <param name="left">Not null.</param>
+    /// <param name="left">Null only where <c>Introsort.Sink</c> does what .NET does: it calls the method of an object that is not there.</param>
     private MirOperand CompareOrder(IOperation operation, Place left, Place right, ITypeSymbol type)
     {
         if (!Comparisons.HasOwn(type, Comparisons.Order))
@@ -94,7 +94,7 @@ internal sealed partial class MethodLowerer
             return CompareValues(operation, type, left, right);
         }
 
-        return CallOwn(operation, Comparisons.DeclarationFor(type, Comparisons.Order), left, right, type);
+        return CallOwn(operation, Comparisons.DeclarationFor(type, Comparisons.Order), TypeOf(left) is { IsNullable: true } ? left.NonNull(isAsserted: true) : left, right, type);
     }
 
     /// <summary>As EqualityComparer&lt;T&gt;.Default of .NET, which does not call <c>Equals</c> if one of the objects is null.</summary>

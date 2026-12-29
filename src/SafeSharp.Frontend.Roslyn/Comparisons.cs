@@ -75,14 +75,14 @@ internal static class Comparisons
 
     /// <summary>Whether a method is the <c>override int GetHashCode()</c> of a class or struct of the program.</summary>
     public static bool IsHash(IMethodSymbol method) =>
-        method is { Name: nameof(GetHashCode), IsOverride: true, IsSealed: false, Parameters.IsEmpty: true, IsGenericMethod: false } && SubsetTypes.IsDeclaredHere(method);
+        method is { Name: nameof(GetHashCode), IsOverride: true, Parameters.IsEmpty: true, IsGenericMethod: false } && SubsetTypes.IsDeclaredHere(method);
 
     /// <summary>
     /// Whether a method is <c>override bool Equals(object)</c>. Nothing calls it, because no value has the type <c>object</c>, so nothing
     /// looks at its code.
     /// </summary>
     public static bool IsUnusedEquals(IMethodSymbol method) =>
-        method is { Name: nameof(Equals), IsOverride: true, IsSealed: false, IsGenericMethod: false, Parameters: [{ RefKind: RefKind.None, Type.SpecialType: SpecialType.System_Object }] } && SubsetTypes.IsDeclaredHere(method);
+        method is { Name: nameof(Equals), IsOverride: true, IsGenericMethod: false, Parameters: [{ RefKind: RefKind.None, Type.SpecialType: SpecialType.System_Object }] } && SubsetTypes.IsDeclaredHere(method);
 
     /// <summary>Whether a type can have one of these overrides.</summary>
     public static bool CanReplace(IMethodSymbol method) => (IsHash(method) || IsUnusedEquals(method)) && HasOwn(method.ContainingType, Equality);
@@ -155,7 +155,8 @@ internal static class Comparisons
         value is IPropertyReferenceOperation { Property: { Name: nameof(StringComparer.Ordinal), IsStatic: true, ContainingType: { Name: nameof(StringComparer), ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } } };
 
     private static bool IsComparer(IParameterSymbol parameter) =>
-        parameter.Type is INamedTypeSymbol { Name: "IComparer" or "IEqualityComparer", TypeArguments: [{ SpecialType: SpecialType.System_String }] } && StandardLibrary.FindClass(parameter.ContainingType) is not null;
+        parameter.Type is INamedTypeSymbol { Name: "IComparer" or "IEqualityComparer", TypeArguments: [{ SpecialType: SpecialType.System_String }] }
+            && (parameter.ContainingType.SpecialType == SpecialType.System_Array || StandardLibrary.FindClass(parameter.ContainingType) is not null);
 
     /// <summary>
     /// Whether SafeSharp knows how .NET compares two values: with their own <c>Equals</c>, or field by field. .NET calls

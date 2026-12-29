@@ -174,9 +174,10 @@ Freeing a structure of any size and shape needs no stack.
 
 ### Order and equality of own types
 [ADR-0052](decisions/ADR-0052-own-comparisons.md) has the rules and the reasons.
-- A class or struct implements `IComparable<T>` and `IEquatable<T>` for itself. `CompareTo` and `Equals` borrow both objects and can change neither of them (SS209) nor keep the other one (SS210). An object that is only compared or looked for is lent, so `list.Contains(person)` does not move `person`.
+- A class or struct implements `IComparable<T>` and `IEquatable<T>` for itself. `CompareTo` and `Equals` borrow both objects and can change neither of them (SS209) nor keep the other one (SS210). An object that is only compared or looked for is lent, so `list.Contains(person)` does not move `person`. It must not be `null` if the elements cannot be (SS212).
 - `Equals(object)` can be overridden next to `IEquatable<T>`, because C# programmers write it there. Nothing can call it, so it is not checked further. `GetHashCode()` can be overridden there too, and makes the type a key.
-- Both interfaces are constraints. Numbers, `bool`, `char`, enums and strings satisfy them as in .NET. All but enums also have `CompareTo`, `Equals` and, except floating-point numbers, `GetHashCode` themselves.
+- Both interfaces are constraints. Numbers, `bool`, `char` and strings satisfy them as in .NET; enums do not (CS0315). Those types also have `CompareTo`, `Equals` and, except floating-point numbers, `GetHashCode` themselves.
+- If an interface of the program declares `CompareTo` or `Equals` with an object as the argument, its method takes the object. A class cannot use one method for it and for the interface of .NET (SS100).
 - Collections compare with the methods of the program, with the same calls in the same order as .NET. `Sort` puts equal elements where .NET puts them. Strings are ordered by their UTF-16 code units, as .NET does with `InvariantGlobalization`; `StringComparer.Ordinal` says this explicitly and is the only comparer.
 - A comparison or hash that lies gives wrong results, but never an invalid access.
 

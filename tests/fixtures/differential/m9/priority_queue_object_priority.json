@@ -1,0 +1,9 @@
+{
+  "id": "priority_queue_object_priority",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "soon 1\r\nlate 3\r\n7 2\r\nnull 5\r\n1 1 a1\r\n1 1 b2\r\n9\r\n",
+  "expectedReason": "TryDequeue gives an element and a priority if it returns true"
+}

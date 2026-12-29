@@ -29,6 +29,7 @@ A variable or a second method helps in most cases.
 ## Library
 - Keys, and elements of a `HashSet`, are integers, `bool`, `char`, strings, enums, structs of these, and types of the program with `IEquatable<T>` and `GetHashCode()`. `Sort` has no overload with a comparison. `ToArray`, `TryPeek` and `TryGetValue` need values or strings. [library.md](library.md) lists every member.
 - **A failure inside `CompareTo` during `Sort` or `BinarySearch`** ends the program with its own reason. .NET puts it into an `InvalidOperationException`.
+- **Sorting strings with `null` among them** can end with an `InvalidOperationException` on .NET, although nothing is wrong with them: it calls `CompareTo` of `null` if it has to sort a part as a heap, which is rare. A native program finishes. With `StringComparer.Ordinal`, both do ([ADR-0052](decisions/ADR-0052-own-comparisons.md), section 4).
 - If different keys have the same hash, `Dictionary` and `HashSet` can call `Equals` for them in another order than .NET after keys were removed. Only an `Equals` with an output of its own, or one that lies, shows this ([ADR-0052](decisions/ADR-0052-own-comparisons.md)).
 - **After a failure, also a `throw`, `Dispose` of the program does not run.** .NET writes the message of an unhandled exception and then still disposed what was open when we measured it ([ADR-0058](decisions/ADR-0058-own-disposables.md)).
 - A class with `IDisposable` cannot be in a field or collection or behind an interface, and cannot own a file.

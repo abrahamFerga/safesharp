@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 1,
-  "diagnosticConstruct": "type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program",
+  "diagnosticConstruct": "type parameter 'T' with a constraint other than 'unmanaged', interfaces of the program, 'IComparable<T>' and 'IEquatable<T>'",
   "expectedReason": "without conversions between interfaces, variance does nothing"
 }

@@ -234,8 +234,8 @@ public class DiagnosticTextTests
     [Fact]
     public void Reports_an_unsupported_constraint_once() => Assert.Equal(
         [
-            "SS100 not supported: type parameter 'K' with a constraint other than 'unmanaged' and interfaces of the program",
-            "SS100 not supported: type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program",
+            "SS100 not supported: type parameter 'K' with a constraint other than 'unmanaged', interfaces of the program, 'IComparable<K>' and 'IEquatable<K>'",
+            "SS100 not supported: type parameter 'T' with a constraint other than 'unmanaged', interfaces of the program, 'IComparable<T>' and 'IEquatable<T>'",
             "SS100 not supported: an argument for an 'in' parameter without 'in'",
         ],
         Errors("""

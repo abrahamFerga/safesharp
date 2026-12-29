@@ -41,9 +41,9 @@ All have a constructor without arguments and one with a capacity, `Count`, `Clea
 - **`PriorityQueue<TElement, TPriority>`**: `Enqueue`, `Dequeue`, `Peek`, `TryDequeue`, `EnqueueDequeue`, `DequeueEnqueue`, `EnsureCapacity`; `TryPeek` for values and strings. No `foreach`. Elements with equal priorities come out in the order of .NET.
 
 - **With equality:** numbers, `bool`, `char`, enums, strings, structs of these, and types of the program with `IEquatable<T>`.
-- **Keys** of a `Dictionary` and elements of a `HashSet`: the same without `float` and `double`. A type with `IEquatable<T>` also needs `override int GetHashCode()`, and `HashCode.Combine` with up to six values helps to write it, or a `HashCode` with `Add` and `ToHashCode()`.
-- **With an order:** numbers, `bool`, `char`, enums, strings and types of the program with `IComparable<T>`. Sorted keys and priorities are never `null`.
-- Where .NET takes a comparer for strings as the last argument, `StringComparer.Ordinal` is possible. It is what SafeSharp does without it.
+- **Keys** of a `Dictionary` and elements of a `HashSet`: the same without `float` and `double`. A type with `IEquatable<T>` also needs `override int GetHashCode()`, and `HashCode.Combine` with up to six values helps to write it, or, for any number of them, a `HashCode` with `Add` and `ToHashCode()`.
+- **With an order**, for sorting and as sorted keys: numbers, `bool`, `char`, enums, strings and types of the program with `IComparable<T>`. Sorted keys and priorities are never `null`.
+- Where .NET takes a comparer for strings as the last argument, `StringComparer.Ordinal` is possible, also in `Array.Sort(names, StringComparer.Ordinal)`. It is what SafeSharp does without it.
 
 ## `System.Text`
 - **`StringBuilder`**: constructors without arguments, with a capacity and with a string; `Length` and `builder[i]`, both also to change them, `Append` for strings, `char`, `bool` and numbers, `Append(c, count)`, `AppendLine()`, `AppendLine(string)`, `Insert` with a string or `char`, `Remove`, `Clear`, `ToString()`, `ToString(start, length)`.

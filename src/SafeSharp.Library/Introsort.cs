@@ -173,7 +173,9 @@ internal static class Introsort
                 index++;
             }
 
-            if (Values.IsNull(in items[index]) || (!Values.IsNull(in item) && Values.Compare(in item, in items[index]) >= 0))
+            // Everywhere else, only the second one can be null. Here .NET calls the method of the first one and fails if there is
+            // none, so an object of the program does the same. A string that is null comes first.
+            if (Values.IsNull(in items[index]) || Values.Compare(in item, in items[index]) >= 0)
             {
                 break;
             }
