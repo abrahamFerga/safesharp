@@ -1,0 +1,9 @@
+{
+  "id": "own_type_named_hash_code",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3\r\n0\r\n42\r\n",
+  "expectedReason": "the rule for the sets of the HashCode of the library does not apply to a type of the program with its name"
+}
