@@ -1,0 +1,10 @@
+{
+  "id": "tuple_dyn_conversion",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "conversion from '(Square, int)' to '(IShape, long)'; take the tuple apart, and make a new one of its elements",
+  "expectedReason": "only a tuple expression puts its objects behind an interface"
+}

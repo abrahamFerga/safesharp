@@ -1,0 +1,10 @@
+{
+  "id": "closure_changes_during_shared_loan",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 17,
+  "rustExpected": "reject",
+  "expectedReason": "an object of the list is lent while the delegate frees it"
+}

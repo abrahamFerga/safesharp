@@ -40,7 +40,7 @@ internal sealed partial class MethodLowerer
     /// <param name="receiver">The interface.</param>
     public static MirMethod LowerDispatch(IMethodSymbol method, ProgramSymbols symbols, DiagnosticSink sink, ITypeSymbol receiver)
     {
-        var lowerer = Start(method, symbols, sink, lendsExclusively: false, receiver);
+        var lowerer = Start(new MethodInstance(method, LendsExclusively: false, InstanceUse.Native, receiver), symbols, sink);
         int parameterCount = lowerer._locals.Count - 1;
         var classes = symbols.ImplementersOf(symbols.ToMirType(receiver).Class);
         if (classes.IsEmpty)

@@ -1,0 +1,9 @@
+{
+  "id": "patterns_tuples",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[zero] [0big] [0] [neg] [x11] [y2] 1 2 3 4 5 [AA] [A?2] [?A1] [??] T F F T F T T T 3 [k] 3 [k] [k] T F T T F T 3 [q] P1 Qs 1 P1 P2 F [l] [t] [d2] \r\n",
+  "expectedReason": "Patterns with positions on tuples in 'is', switch statements and switch expressions"
+}

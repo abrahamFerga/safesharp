@@ -4,7 +4,7 @@
   "csharpExpected": "accept",
   "safeSharpExpected": "accept",
   "managedException": "System.NotImplementedException",
-  "nativeFailure": "System.NotImplementedException",
+  "nativeFailure": "System.NotImplementedException: The method or operation is not implemented.",
   "expectedOutput": "",
-  "expectedReason": "only the type"
+  "expectedReason": "the text of .NET"
 }

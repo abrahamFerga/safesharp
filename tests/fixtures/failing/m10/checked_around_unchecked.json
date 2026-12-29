@@ -1,0 +1,10 @@
+{
+  "id": "checked_around_unchecked",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.OverflowException",
+  "nativeFailure": "arithmetic overflow",
+  "expectedOutput": "149\r\n",
+  "expectedReason": "the operand is unchecked, the assignment is not"
+}

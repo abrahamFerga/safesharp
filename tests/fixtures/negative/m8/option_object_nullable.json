@@ -5,6 +5,6 @@
   "safeSharpExpected": "reject",
   "diagnostic": "SS100",
   "diagnosticLine": 14,
-  "diagnosticConstruct": "type 'Option<Node>?'; only a class, a string, an array or a type parameter without a constraint can be nullable, because 'Option' is a union with an object or array; it can only be a variable, a parameter, a result or a field of a class, so use a class with a field of type 'Option' here",
+  "diagnosticConstruct": "type 'Option<Node>?'; only a class, a string, an array, a type parameter, or a value that is copied can be nullable, because 'Option' is a union with an object or array; it can only be a variable, a parameter, a result or a field of a class, so use a class with a field of type 'Option' here",
   "expectedReason": "an option says itself that there is nothing"
 }

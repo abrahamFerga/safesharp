@@ -1,0 +1,9 @@
+{
+  "id": "deconstruct_removes_object",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 22,
+  "expectedReason": "C# assigns to the object that Deconstruct removes, which would be gone"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "local_functions_as_delegates",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "3 3 4 10 13 25 4 3 T \r\n",
+  "expectedReason": "Generic, recursive and forwarded local functions as delegates"
+}

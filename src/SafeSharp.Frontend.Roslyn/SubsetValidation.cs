@@ -53,6 +53,12 @@ internal sealed record SubsetValidation(ImmutableArray<INamedTypeSymbol> Types, 
             }
         }
 
+        foreach (var syntax in trees.SelectMany(t => t.GetRoot().DescendantNodes(n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax)).OfType<DelegateDeclarationSyntax>())
+        {
+            operations.Validate(syntax, models[syntax.SyntaxTree].GetDeclaredSymbol(syntax) as INamedTypeSymbol
+                ?? throw new InvalidOperationException($"No symbol for delegate '{syntax.Identifier.ValueText}'."));
+        }
+
         var bodies = new MemberReader(models).Read(types);
         foreach (var (method, body, initializers) in bodies)
         {

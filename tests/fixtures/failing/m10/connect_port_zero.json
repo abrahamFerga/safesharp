@@ -1,0 +1,10 @@
+{
+  "id": "connect_port_zero",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "port 0 is only for a listener"
+}

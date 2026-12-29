@@ -1,0 +1,9 @@
+{
+  "id": "tuple_order_with_own_types",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1--1\r\n1-0\r\n1z5\r\n2x1\r\n1z5\r\n2x1\r\n1-0\r\n1--1\r\n--123\r\n123--\r\n-1 -1 -1 -1 -1 -1 -1 -1 -1 0 1 1 2 3 4 5 5 6 7 8 9 10 10 12 13 14 14 15 16 17 17 18 18 19 20 21 21 22 23 25 25 26 27 28 29 29 30 30 31 32 33 33 34 34 35 36 37 38 38 40 \r\nTrue\r\nB,a,b\r\n",
+  "expectedReason": "tuples of own types and nullable values, sorted by their order and by a lambda"
+}

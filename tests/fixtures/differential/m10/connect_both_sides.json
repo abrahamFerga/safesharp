@@ -1,0 +1,9 @@
+{
+  "id": "connect_both_sides",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "written: True 0\r\nwritten: True 0\r\nnothing: True 0, 0 0\r\nfinished: True 0\r\nwritten after that: False 5\r\necho: abcdefghijklmnopqrstuvwxyz, then 0, and again 0 0\r\nlarge: True 0\r\ncounted: 3000000, sum 2144365928, error 0\r\nreceived: 3000000, sum 2144365928\r\nsilent: 0 4\r\nclosed: 0 0\r\nwrite to closed: True 5\r\nmany: 200\r\n",
+  "expectedReason": "a server and its client on two threads: parts of every size, the end of one direction, a silent and a closed peer, and many connections"
+}

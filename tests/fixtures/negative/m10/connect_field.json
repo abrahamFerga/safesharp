@@ -1,0 +1,10 @@
+{
+  "id": "connect_field",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "'Connection' as a part of an object, because a resource can only be in a variable of the method that closes it",
+  "expectedReason": "a resource is never a field, so that it is always clear when it is closed"
+}

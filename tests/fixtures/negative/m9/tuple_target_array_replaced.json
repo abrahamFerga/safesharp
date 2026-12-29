@@ -1,0 +1,10 @@
+{
+  "id": "tuple_target_array_replaced",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 20,
+  "diagnosticConstruct": "'holder' cannot be borrowed exclusively",
+  "expectedReason": "C# assigns to the old array"
+}

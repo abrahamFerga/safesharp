@@ -1,0 +1,9 @@
+{
+  "id": "lambda_in_interface_methods",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "9 5 -3 3 5 -2 \r\n",
+  "expectedReason": "Lambdas in methods of an interface that have code"
+}

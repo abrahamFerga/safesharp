@@ -1,0 +1,9 @@
+{
+  "id": "patterns_evaluation",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[F] P1 P2 [b] [G] P3 4 [G] T [G] [G] 2 [F] F [set] T [old] 5 \r\n",
+  "expectedReason": "What patterns on tuples and nullable values evaluate, and in which order"
+}

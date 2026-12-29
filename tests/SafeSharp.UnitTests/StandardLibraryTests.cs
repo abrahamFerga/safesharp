@@ -165,7 +165,7 @@ public class StandardLibraryTests
         ];
         foreach (var method in methods)
         {
-            symbols.GetMethod(method);
+            symbols.GetMethod(method, lendsExclusively: false, symbols.UnknownDelegatesOf(method));
         }
 
         var result = RoslynFrontend.Lower(compilation.GetEntryPoint(TestContext.Current.CancellationToken)!, symbols, sink);
@@ -236,7 +236,7 @@ public class StandardLibraryTests
         Assert.Equal(["Program.Main()"], Compile("return 1;").Program!.Program.Methods.Select(m => m.Name));
 
     [Theory]
-    [InlineData("l.Exists(null!); return 0;", "SS206 'System.Collections.Generic.List<int>.Exists(System.Predicate<int>)' is not one of the members of the .NET library that SafeSharp supports")]
+    [InlineData("l.CopyTo(new int[1]); return 0;", "SS206 'System.Collections.Generic.List<int>.CopyTo(int[])' is not one of the members of the .NET library that SafeSharp supports")]
     [InlineData("l.AddRange(new int[1]); return 0;", "SS206 'System.Collections.Generic.List<int>.AddRange(System.Collections.Generic.IEnumerable<int>)' is")]
     [InlineData("l.Reverse(0, 1); return 0;", "SS206 'System.Collections.Generic.List<int>.Reverse(int, int)' is")]
     [InlineData("var m = new List<int>(l); return 0;", "SS206 'System.Collections.Generic.List<int>.List(System.Collections.Generic.IEnumerable<int>)' is")]
@@ -267,12 +267,9 @@ public class StandardLibraryTests
     [InlineData("var m = new Queue<object[]>(); return 0;", "SS100 not supported: type 'object'")]
     [InlineData("var m = new Queue<int[,]>(); return 0;", "SS100 not supported: type 'Queue<int[,]>'; the elements")]
     [InlineData("var m = new HashSet<int[]>(); return 0;", "SS100 not supported: type 'HashSet<int[]>'; the keys")]
-    [InlineData("var m = new Stack<int?>(); return 0;", "SS100 not supported: type 'int?'; only a class, a string, an array or a type parameter without a constraint can be nullable")]
+    [InlineData("var m = new Stack<System.DateTime?>(); return 0;", "SS100 not supported: type 'System.DateTime?'; only a class, a string, an array, a type parameter, or a value that is copied can be nullable")]
     [InlineData("foreach (long i in l) { } return 0;", "SS100 not supported: a foreach variable of type 'long' for elements of type 'int'; C# would convert each element")]
     [InlineData("foreach (byte i in l) { } return 0;", "SS100 not supported: a foreach variable of type 'byte' for elements of type 'int'")]
-    [InlineData("var d = new Dictionary<int, KeyValuePair<int, int>>(); foreach (var (k, (a, b)) in d) { } return 0;", "SS100 not supported: this form of foreach; it needs one variable, or 'var (key, value)' for a dictionary")]
-    [InlineData("var d = new Dictionary<int, KeyValuePair<int, int>>(); foreach (var (_, (a, _)) in d) { } return 0;", "SS100 not supported: this form of foreach")]
-    [InlineData("var (a, b) = new KeyValuePair<int, int>(1, 2); return a;", "SS100 not supported: deconstruction into several variables")]
     [InlineData("ref readonly var r = ref l; r.Add(1); return 0;", "SS209 'r' cannot be changed here, because 'r' is a shared reference; use 'ref' instead of 'in' or 'ref readonly'")]
     [InlineData("foreach (int i in l) { l.Add(i); } return 0;", "SS202 'l' ")]
     [InlineData("foreach (int i in l) { l[0] = i; } return 0;", "SS202 'l' ")]

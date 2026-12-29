@@ -1,0 +1,9 @@
+{
+  "id": "goto_in_lambda",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "6 9 \r\n",
+  "expectedReason": "'goto' inside a lambda"
+}

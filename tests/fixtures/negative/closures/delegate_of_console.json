@@ -1,0 +1,10 @@
+{
+  "id": "delegate_of_console",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "'System.Console.WriteLine(int)' as a delegate; write a lambda that calls it",
+  "expectedReason": "the runtime implements it without a method"
+}

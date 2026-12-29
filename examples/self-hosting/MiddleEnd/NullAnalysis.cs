@@ -15,6 +15,9 @@ internal sealed class NullAnalysis
     private List<Place> _places = new();
     private bool _isReporting;
 
+    // The local that gets a reference to the places of the current statement, or -1.
+    private int _reference = -1;
+
     private Mir Code => _program.Peek();
 
     public void Take(Mir program) => _program.Push(program);
@@ -290,7 +293,9 @@ internal sealed class NullAnalysis
     {
         var program = _program.Peek();
         Places.Of(in program, statement, ref _places);
+        _reference = statement.Kind == StatementKind.Assign && statement.Value.Kind == RvalueKind.Borrow ? statement.Place.Root : -1;
         UsePlaces(statement.Span);
+        _reference = -1;
         switch (statement.Kind)
         {
             case StatementKind.Assign:
@@ -425,6 +430,27 @@ internal sealed class NullAnalysis
         return false;
     }
 
+    // Whether the reference is only for a call that keeps nothing of it. The source does not always say so, see ADR-0052.
+    private bool IsScopedArgument()
+    {
+        for (int i = 0; i < _method.BlockCount && _reference >= 0; i++)
+        {
+            var block = Code.Blocks[_method.FirstBlock + i];
+            for (int n = 0; block.Kind == TerminatorKind.Call && n < block.OperandCount; n++)
+            {
+                var argument = Code.Operands[block.FirstOperand + n];
+                if (argument.Kind == OperandKind.Move
+                    && argument.Place.Root == _reference
+                    && Code.Locals[Code.Methods[block.Callee].FirstLocal + n + 1].IsScoped)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // Requires an object in every owner on the way to a place. After that there is one, because otherwise the program has ended.
     private void UsePlaces(int span)
     {
@@ -464,6 +490,12 @@ internal sealed class NullAnalysis
         }
 
         string what = name != null ? $"'{name}'" : isElement ? "this element" : "this value";
+        if (isReferenced && IsScopedArgument())
+        {
+            string way = isElement ? "first let 'ref readonly var x = ref ...' refer to it, and compare 'x'" : name == null ? "put it into a variable and compare that" : "compare it";
+            return $"{what} can be null here, and the method that borrows it does not check that, also not with '!'; {way} with null before the call";
+        }
+
         if (isReferenced)
         {
             return $"{what} can be null here, and C# does not check for null when it takes a reference, also not with '!'; {(isElement || name == null ? "" : "compare it with null before, or ")}give the reference a type with '?'";

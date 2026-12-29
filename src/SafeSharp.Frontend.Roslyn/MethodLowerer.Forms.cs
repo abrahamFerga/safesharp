@@ -35,6 +35,28 @@ internal sealed partial class MethodLowerer
                 _current = present;
                 place = place.NonNull();
             }
+            else if (SmallTypes.IsNullable(access.Operation.Type))
+            {
+                var missing = NewBlock();
+                var present = NewBlock();
+                Terminate(new MirTerminator.CondBranch(Evaluate(MirType.Bool, new MirRvalue.Use(new MirOperand.Copy(HasValue(place))), SpanOf(access.Operation)), present.Id, missing.Id));
+                _current = missing;
+                foreach (var (temporary, _) in _open.Skip(mark).Reverse())
+                {
+                    End(temporary);
+                }
+
+                Terminate(new MirTerminator.Goto(whenNull));
+                _current = present;
+
+                // C# goes on with a copy of the value.
+                var type = ElementType(TypeOf(place)!, 0);
+                place = new Place(ToLocal(Duplicate(StoredValue(place), type), type));
+                if (_symbols.IsReleased(type))
+                {
+                    _open.Add((place.Root, IsGuard: false));
+                }
+            }
             else
             {
                 Check(place, access.Operation);
@@ -59,7 +81,10 @@ internal sealed partial class MethodLowerer
         var result = NewTemporary(type);
         var missing = NewBlock();
         var join = NewBlock();
-        LowerAccess(access, missing.Id, value => Assign(result, new MirRvalue.Use(LowerValue(value, type)), SpanOf(value)));
+        LowerAccess(access, missing.Id, value => Assign(
+            result,
+            new MirRvalue.Use(IsNullable(type) ? Adapt(LowerValue(value), TypeOf(value), type, value) : LowerValue(value, type)),
+            SpanOf(value)));
         GoTo(join);
         _current = missing;
         Assign(result, new MirRvalue.Use(lowerWhenNull(type)), SpanOf(access));

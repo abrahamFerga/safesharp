@@ -9,7 +9,7 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS002 | A source file is not valid UTF-8, or UTF-16 with a byte order mark. | 1 |
 | SS100 | Valid C# that is outside the supported subset. | 1 |
 | SS101 | The entry point is not `static int Main()` or `static void Main()`, both also with the parameter `string[] args`, in a class named `Program`. | 1 |
-| SS103 | The program exceeds a size limit: 250 nested syntax levels, 5 arrays inside each other in one type that the source writes, 1,024 fields in a type including those of structs inside it, 1,024 parameters per method, 1,000 combinations of type arguments in the native program, in one generic method that is checked on its own or in the keys of a collection, 1,000 operations in the value of a `static readonly` field, or 1,000 types inside the type arguments of one type or method. | 1 |
+| SS103 | The program exceeds a size limit: 250 nested syntax levels, 5 arrays inside each other in one type that the source writes, 1,024 fields in a type including those of structs inside it, 1,024 parameters per method, 1,000 combinations of type arguments in the native program, in one generic method that is checked on its own or in the keys of a collection, 1,000 operations in the value of a `static readonly` field, 1,000 types inside the type arguments of one type or method, 1,000 variables that one delegate captures, 1,000 copies for lambdas around themselves, or 20,000 copies of methods for all lambdas. | 1 |
 | SS104 | A warning, at most one for each compilation: the program uses something that depends on the culture on .NET, such as `CompareTo`, `ToUpper()`, sorting strings or the text of a `double`, and its project file does not set `InvariantGlobalization` to `true`. A native program always has the invariant culture. The compiler looks for the nearest `.csproj` at or above the file with `Main` and for a `Directory.Build.props` above it. It only reads their XML, without conditions and other imports; if it finds no project or cannot read it, there is no warning. See [ADR-0043](decisions/ADR-0043-text-numbers-and-bits.md). | 0 |
 | SS200 | An owner is used after it was moved, or an object from which a part was moved. In generic code, a value of a type parameter without a constraint is an owner. | 1 |
 | SS201 | An owner is moved while it is borrowed. | 1 |
@@ -20,7 +20,7 @@ Codes are stable. Messages may improve. Errors and warnings of the official C# c
 | SS208 | A variable is read or assigned while a reference to it forbids that: a reference that is used later, or the result of a method that can refer to it. A loan ends with the last use of its reference, see [ADR-0025](decisions/ADR-0025-lifetimes.md). | 1 |
 | SS209 | Something is changed through a shared reference (`in` or `ref readonly`), or through an object that a method lends only for reading. | 1 |
 | SS210 | An owner is moved out of a field or a reference that cannot be `null`, or it is not assigned again before the last use of the reference. An element of an array of objects, or a part of the object in one, is moved out. A lent object is given away, a variable with one is assigned something other than a part of it or passed by `ref`, or a method gives an object on one path and lends one on another. | 1 |
-| SS211 | A constructor does not give a value to a field that has no default value, or uses it before. | 1 |
+| SS211 | A constructor does not give a value to a field that has no default value, or uses it before. Or a lambda would be the first to assign a variable with an object. | 1 |
 | SS212 | `null`, or a value that can be `null`, is used where an object or a string is needed. A field of a struct is a `string`, object, array or collection without `?`, or an array of `string` is created without its elements. The element type of an array of objects or arrays lacks `?`. A type argument has a `?` where another type is needed that lacks it, or the reverse. | 1 |
 | SS213 | A `switch` expression has no arm for some value. The official compiler only warns, and .NET throws an exception. An enum always needs `_`, because it can have values without a name. See [ADR-0039](decisions/ADR-0039-patterns.md). | 1 |
 | SS214 | A resource, such as an open file or an object of a class with `IDisposable`, is not closed on every path. Only `using` closes one, and .NET would leave it open until the garbage collector finds it. Declare a variable for it with `using var`, or return it. See [ADR-0036](decisions/ADR-0036-resources-and-files.md) and [ADR-0058](decisions/ADR-0058-own-disposables.md). | 1 |
@@ -44,7 +44,7 @@ A native program that fails at run time writes one line to standard error and en
 safesharp: Program.cs:12: index out of range
 ~~~
 
-The path is relative to the folder that all files of the program have in common, so it is the same on every computer. For a failure inside of the library, it is the line of the program that called the library. Some failures have no place: an output that cannot be written, and no memory for an object or for joined strings. `build --no-locations` leaves out all places, which makes the program smaller. See [ADR-0046](decisions/ADR-0046-failures.md) and [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
+The path is relative to the folder that all files of the program have in common, so it is the same on every computer. For a failure inside of the library, it is the line of the program that called the library. Some failures have no place: an output that cannot be written, and no memory for an object or for joined strings. `build --no-locations` leaves out all places, which makes the program smaller. It does not hide the names of the program: on Linux, the symbol table of the executable still has its methods, types and the name of the main file; `strip` removes them. See [ADR-0046](decisions/ADR-0046-failures.md) and [ADR-0007](decisions/ADR-0007-arrays.md). The reasons are:
 
 | Message | Cause |
 | --- | --- |
@@ -52,7 +52,7 @@ The path is relative to the folder that all files of the program have in common,
 | `negative array length` | `new T[n]` with a negative `n`. |
 | `out of memory` | An allocation failed or is too large, also a string of more than 1,073,741,791 characters. |
 | `division by zero` | `/` or `%` of integers with a zero divisor. |
-| `System.X: message` | `throw new X("message")`. See [ADR-0046](decisions/ADR-0046-failures.md). |
+| `System.X: message` | `throw new X("message")`. Without a message it is the one of .NET, and an empty one leaves only `System.X`. See [ADR-0046](decisions/ADR-0046-failures.md). |
 | `arithmetic overflow` | A result or a converted number that does not fit, inside `checked`. Everywhere, the smallest `int` or `long` divided by -1, `Math.Abs` of the smallest number of a type, or `Parse` of a number that its type cannot have. |
 | `null reference` | `x!` followed by a member, an index or a `foreach` loop, and `x` is `null`. See [ADR-0014](decisions/ADR-0014-nullable-owners.md). |
 | `argument out of range` | A collection, string or `StringBuilder` has no such element, position, length or capacity. See [ADR-0023](decisions/ADR-0023-library.md) for this and the next two. |
@@ -60,7 +60,7 @@ The path is relative to the folder that all files of the program have in common,
 | `empty collection` | `Pop`, `Dequeue` or `Peek` without an element. |
 | `key not found` | A dictionary has no value for this key. See [ADR-0024](decisions/ADR-0024-dictionaries-and-sets.md). |
 | `unmatched value` | A `switch` expression finds a union without contents. No accepted program can have one; this is a second guard. See [ADR-0039](decisions/ADR-0039-patterns.md). |
-| `result has no value`, `result has no error`, `option has no value` | `Unwrap()` or `UnwrapErr()` of a `Result`, or `Unwrap()` of an `Option`, that has the other case. See [ADR-0028](decisions/ADR-0028-error-handling.md). |
+| `result has no value`, `result has no error`, `option has no value` | `Unwrap()` or `UnwrapErr()` of a `Result`, or `Unwrap()` of an `Option`, that has the other case. For `option has no value` also `Value` of an `int?` or another nullable value that is `null`, or a cast of it. See [ADR-0028](decisions/ADR-0028-error-handling.md). |
 | `not a number` | `Math.Sign` of NaN. |
 | `invalid format` | `Parse` of a text that is not a number or not a `bool`. `TryParse` returns `false` instead. |
 | `unexpected null; this is a bug of SafeSharp`, and the same with `unexpected class` | A proof of the compiler was wrong. |

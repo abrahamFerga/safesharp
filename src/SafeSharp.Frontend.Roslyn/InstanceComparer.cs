@@ -16,14 +16,29 @@ internal sealed class InstanceComparer : IEqualityComparer<ITypeSymbol>, IEquali
     {
     }
 
-    public bool Equals(ITypeSymbol? x, ITypeSymbol? y) => SymbolEqualityComparer.Default.Equals(x, y) && HaveSameNulls(x, y);
+    public bool Equals(ITypeSymbol? x, ITypeSymbol? y) => AreSame(x, y) && HaveSameNulls(x, y);
 
-    public bool Equals(IMethodSymbol? x, IMethodSymbol? y) => SymbolEqualityComparer.Default.Equals(x, y)
+    public bool Equals(IMethodSymbol? x, IMethodSymbol? y) => AreSame(x, y)
         && (x is null || y is null || (HaveSameNulls(x.ContainingType, y.ContainingType) && HaveSameNulls(x.TypeArguments, y.TypeArguments)));
 
     public int GetHashCode(ITypeSymbol type) => SymbolEqualityComparer.Default.GetHashCode(type);
 
     public int GetHashCode(IMethodSymbol method) => SymbolEqualityComparer.Default.GetHashCode(method);
+
+    /// <summary>The names of the elements of a tuple make no other type, see ADR-0048. For the comparer of symbols they do.</summary>
+    public static bool AreSame(ITypeSymbol? x, ITypeSymbol? y) => SymbolEqualityComparer.Default.Equals(x, y) || (x, y) switch
+    {
+        (INamedTypeSymbol { IsGenericType: true, ContainingType: null } a, INamedTypeSymbol { IsGenericType: true } b) =>
+            SymbolEqualityComparer.Default.Equals(a.OriginalDefinition, b.OriginalDefinition) && AreSame(a.TypeArguments, b.TypeArguments),
+        (IArrayTypeSymbol { IsSZArray: true } a, IArrayTypeSymbol { IsSZArray: true } b) => AreSame(a.ElementType, b.ElementType),
+        _ => false,
+    };
+
+    private static bool AreSame(IMethodSymbol? x, IMethodSymbol? y) => SymbolEqualityComparer.Default.Equals(x, y)
+        || (x is not null && y is not null && SymbolEqualityComparer.Default.Equals(x.OriginalDefinition, y.OriginalDefinition)
+            && AreSame(x.ContainingType, y.ContainingType) && AreSame(x.TypeArguments, y.TypeArguments));
+
+    private static bool AreSame(IReadOnlyList<ITypeSymbol> x, IReadOnlyList<ITypeSymbol> y) => x.Zip(y).All(p => AreSame(p.First, p.Second));
 
     /// <summary>
     /// Whether the same types inside two types can be null. The two are equal otherwise, and so is everything inside them.

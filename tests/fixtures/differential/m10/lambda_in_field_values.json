@@ -1,0 +1,9 @@
+{
+  "id": "lambda_in_field_values",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "18 12 18 12 \r\n",
+  "expectedReason": "Lambdas in the values of fields that use parameters of a primary constructor"
+}

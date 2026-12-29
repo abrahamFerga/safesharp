@@ -146,9 +146,38 @@ public class ProgramAndFailureTests
         Assert.Equal(Here, Assert.IsType<MirTerminator.Fail>(read.Methods[0].Blocks[0].Terminator).Span);
 
         var library = program with { Methods = [program.Methods[0] with { IsOfLibrary = true }] };
+        Check("Program.Main(): entry point must not be a method of the library", library);
         Assert.NotEqual(file, MirFile.Write(library));
         Assert.True(MirFile.Read(MirFile.Write(library))!.Methods[0].IsOfLibrary);
         Assert.False(read.Methods[0].IsOfLibrary);
+    }
+
+    /// <summary>The table has what .NET says, and every exception that it names exists.</summary>
+    [Fact]
+    public void The_messages_of_exceptions_are_those_of_dotnet()
+    {
+        Assert.Equal(21, ThrownException.StandardMessages.Count);
+        foreach (var (name, message) in ThrownException.StandardMessages)
+        {
+            var type = new[] { typeof(object), typeof(InvalidDataException) }.Select(t => t.Assembly.GetType(name)).First(t => t is not null)!;
+            Assert.Equal((name, message), (name, ((Exception)Activator.CreateInstance(type)!).Message));
+            Assert.Equal((name, message), (name, ThrownException.StandardMessage(name, hasMessage: false)));
+            var given = type.GetConstructors().Where(c => c.GetParameters().Length > 0 && c.GetParameters().Any(p => p.Name == "message") && c.GetParameters().All(p => p.ParameterType == typeof(string))).ToArray();
+            Assert.NotEmpty(given);
+            Assert.All(given, c => Assert.Equal((name, ThrownException.StandardMessage(name, hasMessage: true)), (name, ((Exception)c.Invoke(new object?[c.GetParameters().Length])).Message)));
+        }
+    }
+
+    [Fact]
+    public void A_name_of_a_file_is_one_line()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Its names cannot have such characters.
+        }
+
+        var program = Compile(("static class Program { static int Main() => Other.At(new int[1]); }", "a/p.cs"), ("static class Other { public static int At(int[] a) => a[1]; }", "a/x\ny/q\r\t\u001b\u0085ä.cs"));
+        Assert.Equal(["p.cs", "x?y/q????ä.cs"], program.Files.Select(f => f.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]

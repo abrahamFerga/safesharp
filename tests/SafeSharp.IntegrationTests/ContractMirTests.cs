@@ -39,7 +39,7 @@ public class ContractMirTests
             var symbols = new ProgramSymbols(compilation, valid.Types, valid.Bodies);
             var lowered = RoslynFrontend.LowerMethods(symbols, sink);
             var shares = new SharedValues(symbols.Classes); // Also those of generic code.
-            foreach (var (instance, mir) in symbols.Methods.Zip(lowered))
+            foreach (var (instance, mir) in symbols.Methods.Zip(lowered).Where(m => m.First.Lambda is null)) // A lambda has no contract.
             {
                 if (Comparisons.IsInterface(instance.Method.ContainingType))
                 {
@@ -79,7 +79,7 @@ public class ContractMirTests
     {
         bool Moves(MirType type) => type.IsOwner || shares.IsMovedStruct(type);
         var parameters = mir.Locals.Skip(1).Take(mir.ParameterCount).ToArray();
-        bool hasThis = parameters.Length > instance.Method.Parameters.Length;
+        bool hasThis = !instance.Method.IsStatic && instance.Method.MethodKind is not (MethodKind.Constructor or MethodKind.LocalFunction); // A local function uses nothing around it.
         if (hasThis)
         {
             bool isExclusive = parameters[0].Type.Kind == MirTypeKind.ExclusiveReference;
@@ -92,7 +92,23 @@ public class ContractMirTests
             yield return $"{(isExclusive ? "changes" : "does not change")} its {(instance.Method.ContainingType.IsValueType ? "struct" : "object")}";
         }
 
-        foreach (var (parameter, symbol) in parameters.Skip(hasThis ? 1 : 0).Zip(instance.Method.Parameters))
+        // A delegate is any number of references to what its lambda captured, and the contract has no line for it.
+        var values = parameters.Skip(hasThis ? 1 : 0).ToList();
+        int position = 0;
+        int next = 0;
+        foreach (var symbol in instance.Method.Parameters)
+        {
+            if (symbol.Type.TypeKind == TypeKind.Delegate)
+            {
+                values.RemoveRange(position, instance.Delegates[next++].Environment.Length);
+            }
+            else
+            {
+                position++;
+            }
+        }
+
+        foreach (var (parameter, symbol) in values.Zip(instance.Method.Parameters.Where(p => p.Type.TypeKind != TypeKind.Delegate)))
         {
             if (Moves(parameter.Type))
             {

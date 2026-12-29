@@ -1,0 +1,9 @@
+{
+  "id": "patterns_positions_of_objects",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[one] [big5] [nullq] [q] [a] [c] [?] 0 7 108 -1 303 \r\n",
+  "expectedReason": "Patterns with positions on objects and on classes behind an interface"
+}

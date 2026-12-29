@@ -1,0 +1,9 @@
+{
+  "id": "parts_in_loops",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "14 0 [a1b-1] 3 7 1 [x] 2 [null] -1 -1 8 2 14 T 5 T T F T T \r\n",
+  "expectedReason": "Loops that take tuples apart over params, collection expressions and lists of nullable values"
+}

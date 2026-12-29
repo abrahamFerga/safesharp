@@ -1,0 +1,9 @@
+{
+  "id": "lambda_changes_with_forms",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "P3 3 Qx [x] 3 5 5 5 2 P4 4 [s] 5 1 1 0 1 4 8 14 2 38 12 12 1 8 M6 12 T 3 31 8 10 \r\n",
+  "expectedReason": "Every short form that changes a captured variable"
+}

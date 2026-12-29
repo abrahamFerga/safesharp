@@ -1,0 +1,10 @@
+{
+  "id": "delegate_of_struct_method",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 16,
+  "diagnosticConstruct": "'Point.Get()' as a delegate, because C# would copy the struct; write a lambda that calls it",
+  "expectedReason": "C# boxes a copy of the struct"
+}

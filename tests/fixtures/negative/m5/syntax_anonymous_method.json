@@ -1,0 +1,10 @@
+{
+  "id": "syntax_anonymous_method",
+  "stage": "M5",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 5,
+  "diagnosticConstruct": "an anonymous method; write a lambda expression, as in 'x => x + 1'",
+  "expectedReason": "a second syntax for lambdas"
+}

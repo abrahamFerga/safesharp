@@ -1,0 +1,10 @@
+{
+  "id": "delegate_in_list",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "type 'List<Func<int>>'; the elements of a collection must be numbers, bools, chars, enums, strings, KeyValuePairs without strings, structs or classes of the program, or collections or arrays of these",
+  "expectedReason": "the delegate would outlive what it captures"
+}

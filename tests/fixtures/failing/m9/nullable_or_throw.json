@@ -1,0 +1,10 @@
+{
+  "id": "nullable_or_throw",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "System.InvalidOperationException: last",
+  "expectedOutput": "3 4 a 4\r\n1 2 8\r\n",
+  "expectedReason": "'throw' behind '??' and in '?:' ends the program"
+}

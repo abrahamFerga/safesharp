@@ -1,0 +1,10 @@
+{
+  "id": "patterns_exhaustive_unknown",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 6,
+  "diagnosticConstruct": "the way in which the end of 'B' is unreachable; make the last case 'default' or '_', or write a 'throw' at the end",
+  "expectedReason": "The compiler does not prove that patterns with positions cover everything"
+}

@@ -85,6 +85,13 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
     public const string Listen = "listen";
     public const string LocalPort = "local_port";
     public const string Accept = "accept";
+    public const string Connect = "connect";
+    public const string FinishWriting = "finish_writing";
+    private const string CConnect = "c_connect";
+    private const string CShutDown = "c_shut_down";
+
+    /// <summary><c>SHUT_WR</c> of Linux and <c>SD_SEND</c> of Windows.</summary>
+    internal const int StopWriting = 1;
 
     /// <summary><c>struct sockaddr_in</c>: family, port and address in the byte order of the network, and eight bytes of zero.</summary>
     internal const string SocketAddress = "{ i16, i16, i32, i64 }";
@@ -94,11 +101,8 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
     internal const int StreamSocket = 1;
     internal const int TcpProtocol = 6;
     internal const int NoDelay = 1;
-
-    /// <summary>The bytes 127, 0, 0, 1 in memory.</summary>
-    internal const int ThisComputer = 0x0100007F;
     private const string SwapPort = "swap_port";
-    private const string LocalAddress = "local_address";
+    private const string InternetAddress = "internet_address";
     private const string CheckPath = "check_path";
     private const string InvalidPath = "invalid_path";
     private const string CRandom = "c_random";
@@ -360,14 +364,17 @@ internal sealed partial class LlvmRuntime(NativeTarget target, bool hasThreads =
               ret i16 %swapped
             }
             """),
-        new(LocalAddress, [SwapPort], $$"""
-            define internal void @safesharp_local_address(ptr %address, i32 %port) {
+        // ADR-0057: %address already has its first number in the lowest byte, which is the first in memory.
+        new(InternetAddress, [SwapPort], $$"""
+            define internal void @safesharp_internet_address(ptr %target, i32 %address, i32 %port) {
             entry:
-              store {{SocketAddress}} { i16 {{InternetFamily}}, i16 0, i32 {{ThisComputer}}, i64 0 }, ptr %address
+              store {{SocketAddress}} { i16 {{InternetFamily}}, i16 0, i32 0, i64 0 }, ptr %target
               %short = trunc i32 %port to i16
               %swapped = call i16 @safesharp_swap_port(i16 %short)
-              %port_address = getelementptr {{SocketAddress}}, ptr %address, i32 0, i32 1
+              %port_address = getelementptr {{SocketAddress}}, ptr %target, i32 0, i32 1
               store i16 %swapped, ptr %port_address
+              %number_address = getelementptr {{SocketAddress}}, ptr %target, i32 0, i32 2
+              store i32 %address, ptr %number_address
               ret void
             }
             """),

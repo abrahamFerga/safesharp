@@ -86,7 +86,7 @@ public class DiagnosticTextTests
     [InlineData("Inner[]? x = null;", "type 'Inner[]?', because 'Program.Inner' is not supported as the type of its elements", "nested types")]
     [InlineData("int[,]? x = null;", "type 'int[,]?'; an array can only have one dimension", "nested types")]
     [InlineData("System.Random? x = null;", "type 'System.Random?', because the class 'Random' is not one of the .NET library that SafeSharp supports", "nested types")]
-    [InlineData("int? x = null;", "type 'int?'; only a class, a string, an array or a type parameter without a constraint can be nullable", "nested types")]
+    [InlineData("System.DateTime? x = null;", "type 'System.DateTime?'; only a class, a string, an array, a type parameter, or a value that is copied can be nullable", "nested types")]
     public void Says_why_a_type_cannot_be_nullable(string body, string expected, string declaration)
     {
         string[] errors = Errors($$"""
@@ -115,17 +115,17 @@ public class DiagnosticTextTests
     [InlineData("e |= E.B; e = e & E.B; bool b = e < E.B; e = (E)((byte)e + 1);")]
     public void The_operations_named_for_enums_are_accepted(string body) => Assert.Empty(Errors(InMain(body)));
 
-    private const string Delegates = "; there are no delegates, so write a method or a loop";
+    private const string Raw = "a raw string literal; write \"...\" or @\"...\"";
+
+    private const string RawParts = "a raw interpolated string; write $\"...\"";
 
     [Theory]
-    [InlineData("string s = nameof(Main);", "'nameof'; write the name as a string")]
     [InlineData("int v = new Dictionary<int, int>().GetValueOrDefault(1);", "the extension method 'GetValueOrDefault'; use 'TryGetValue'")]
     [InlineData("int v = new List<int>().Count(x => x > 1);", "the LINQ method 'Count'; write a loop")]
     [InlineData("var v = new List<int>().Where(x => x > 1).ToList();", "the LINQ method 'ToList'; write a loop")]
     [InlineData("var v = from x in new List<int>() where x > 1 select x;", "a LINQ query; write a loop")]
-    [InlineData("Func<int, int> f = x => x;", "a lambda expression" + Delegates)]
-    [InlineData("Func<int> f = () => 1;", "a lambda expression" + Delegates)]
-    [InlineData("Func<int> f = delegate { return 1; };", "an anonymous method" + Delegates)]
+    [InlineData("Func<int> f = delegate { return 1; };", "an anonymous method; write a lambda expression, as in 'x => x + 1'")]
+    [InlineData("Action f = async () => { };", "lambda modifier 'async'")]
     public void Names_what_is_not_supported(string body, params string[] expected) =>
         Assert.Equal(expected.Select(e => $"SS100 not supported: {e}"), Errors(InMain(body)));
 
@@ -226,8 +226,8 @@ public class DiagnosticTextTests
     [Fact]
     public void Reports_an_unsupported_constraint_once() => Assert.Equal(
         [
-            "SS100 not supported: type parameter 'K' with a constraint other than 'unmanaged' and interfaces of the program",
-            "SS100 not supported: type parameter 'T' with a constraint other than 'unmanaged' and interfaces of the program",
+            "SS100 not supported: type parameter 'K' with a constraint other than 'unmanaged', interfaces of the program, 'IComparable<K>' and 'IEquatable<K>'",
+            "SS100 not supported: type parameter 'T' with a constraint other than 'unmanaged', interfaces of the program, 'IComparable<T>' and 'IEquatable<T>'",
             "SS100 not supported: an argument for an 'in' parameter without 'in'",
         ],
         Errors("""

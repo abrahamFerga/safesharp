@@ -72,12 +72,12 @@ internal sealed partial class MethodLowerer
                 _current = accepted;
             }
 
-            if (guard is null && pattern is IConstantPatternOperation { Value: var constant } && NullTest.IsNull(constant))
+            if (guard is null && PatternForms.IsNull(pattern))
             {
                 _known = (place, IsNull: false);
             }
-            else if (guard is null && pattern is ITypePatternOperation or IIsTypeOperation or IDeclarationPatternOperation { MatchesNull: false } or IRecursivePatternOperation { PropertySubpatterns.IsEmpty: true }
-                && SymbolEqualityComparer.Default.Equals(PatternForms.TypeOf(pattern), value.Type))
+            else if (guard is null && pattern is ITypePatternOperation or IIsTypeOperation or IDeclarationPatternOperation { MatchesNull: false } or IRecursivePatternOperation { PropertySubpatterns.IsEmpty: true, DeconstructionSubpatterns.IsEmpty: true }
+                && SymbolEqualityComparer.Default.Equals(PatternForms.TypeOf(pattern), SmallTypes.Underlying(value.Type)))
             {
                 _known = (place, IsNull: true);
             }
@@ -137,7 +137,7 @@ internal sealed partial class MethodLowerer
     private void LowerPattern(IOperation pattern, Place place, ITypeSymbol input, IOperation value, Place whole, BlockBuilder failed)
     {
         bool? isKnownNull = _known is { } known && known.Tested == place ? known.IsNull : null;
-        if (isKnownNull is not null && pattern is IConstantPatternOperation { Value: var compared } && NullTest.IsNull(compared))
+        if (isKnownNull is not null && PatternForms.IsNull(pattern))
         {
             if (!isKnownNull.Value)
             {
@@ -194,13 +194,31 @@ internal sealed partial class MethodLowerer
                 _current = matched;
                 return;
 
-            case IConstantPatternOperation { Value: var constant } when NullTest.IsNull(constant):
+            case var _ when PatternForms.IsNull(pattern) && SmallTypes.IsNullable(input):
+                var isMissing = NewBlock();
+                Terminate(new MirTerminator.CondBranch(Evaluate(MirType.Bool, new MirRvalue.Use(new MirOperand.Copy(HasValue(place))), SpanOf(pattern)), failed.Id, isMissing.Id));
+                _current = isMissing;
+                return;
+
+            case var _ when PatternForms.IsNull(pattern):
                 var isNull = NewBlock();
                 Terminate(TypeOf(place) is { IsNullable: true }
                     ? new MirTerminator.CondBranch(Evaluate(MirType.Bool, new MirRvalue.IsNull(place), SpanOf(pattern)), isNull.Id, failed.Id)
                     : new MirTerminator.Goto(failed.Id));
                 _current = isNull;
                 return;
+        }
+
+        if (SmallTypes.IsNullable(input) && pattern is not IDeclarationPatternOperation { MatchesNull: true })
+        {
+            // Everything else looks at the value, which must be there.
+            if (isKnownNull != false)
+            {
+                Branch(new MirRvalue.Use(new MirOperand.Copy(HasValue(place))));
+            }
+
+            LowerPattern(pattern, StoredValue(place), SmallTypes.Underlying(input)!, value, whole, failed);
+            return;
         }
 
         // A type, parts, a variable, or several of them.
@@ -228,10 +246,19 @@ internal sealed partial class MethodLowerer
             content = AsClass(place, type);
         }
 
-        if (pattern is IRecursivePatternOperation { PropertySubpatterns: { IsEmpty: false } parts })
+        if (pattern is IRecursivePatternOperation recursive)
         {
             var container = TypeOf(content) is { IsNullable: true } ? content.NonNull(isTrusted: SubsetTypes.IsUnion(input)) : content;
-            foreach (var part in parts)
+            if (!recursive.DeconstructionSubpatterns.IsEmpty)
+            {
+                var positions = LowerPositions(recursive, container);
+                foreach (var (part, position) in recursive.DeconstructionSubpatterns.Zip(positions))
+                {
+                    LowerPattern(part, position, _arguments.Apply(part.InputType), value, whole, failed);
+                }
+            }
+
+            foreach (var part in recursive.PropertySubpatterns)
             {
                 LowerPattern(part.Pattern, LowerMember(container, part.Member), _arguments.Apply(part.Pattern.InputType), value, whole, failed);
             }
@@ -310,11 +337,31 @@ internal sealed partial class MethodLowerer
         bool IsConstant(Place tested) => tested.IsLocal && _locals[tested.Root.Index].Kind == MirLocalKind.Temporary && !SubsetTypes.IsUnion(input);
     }
 
+    /// <summary>The parts of a value that a pattern with positions looks at.</summary>
+    private Place[] LowerPositions(IRecursivePatternOperation pattern, Place container)
+    {
+        if (pattern.DeconstructSymbol is not IMethodSymbol method)
+        {
+            return [.. pattern.DeconstructionSubpatterns.Select((_, i) => ElementOf(container, i, ElementType(TypeOf(container)!, i)))];
+        }
+
+        if (!SmallTypes.HasParts(method))
+        {
+            Place[] results = LowerDeconstruct(_arguments.Apply(method), container, pattern);
+            return [.. results.Select(r => new Place(ToLocal(Read(r, TypeOf(r)!), TypeOf(r)!)))];
+        }
+
+        return [.. method.Parameters.Select((_, i) => PartOf(container, method, i))];
+    }
+
     /// <summary>A part of a value that a pattern looks at.</summary>
     private Place LowerMember(Place container, IOperation member)
     {
         switch (member)
         {
+            case IFieldReferenceOperation { Field: var element } when SmallTypes.IsElement(member):
+                return ElementOf(container, SmallTypes.IndexOf(element), ElementType(TypeOf(container)!, SmallTypes.IndexOf(element)));
+
             case IFieldReferenceOperation { Field: var field }:
                 return container.Field(ProgramSymbols.GetField(field.OriginalDefinition));
 

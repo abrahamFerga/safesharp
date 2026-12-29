@@ -1,0 +1,9 @@
+{
+  "id": "lambda_and_local_functions",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "35 9 12 15 413 36 11 4 \r\n",
+  "expectedReason": "Local functions in lambdas, lambdas in local functions, and local functions as delegates"
+}

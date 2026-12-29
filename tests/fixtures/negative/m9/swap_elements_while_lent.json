@@ -1,0 +1,10 @@
+{
+  "id": "swap_elements_while_lent",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "'list'",
+  "expectedReason": "the borrowed element would be another one"
+}

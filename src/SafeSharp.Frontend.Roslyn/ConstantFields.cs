@@ -24,6 +24,7 @@ internal static class ConstantFields
         !SubsetTypes.IsDeclaredHere(field) ? $"field '{field.ToDisplayString()}'"
         : !field.IsReadOnly ? $"field '{field.Name}' that is 'static' and can change; pass the value to the methods that need it, or put it into a 'Locked<T>' for several threads"
         : SubsetTypes.IsArray(field.Type) || SubsetTypes.IsOwner(field.Type) ? $"field '{field.Name}' with 'static readonly' of type '{field.Type.ToDisplayString()}', because anyone could change what is in it; use a method that returns a new one, or pass one to the methods that need it"
+        : Delegates.IsDelegate(field.Type) ? $"field '{field.Name}' with 'static readonly' of type '{field.Type.ToDisplayString()}'; write a static method, and use its name as the delegate"
         : field.ContainingType.IsGenericType ? $"field '{field.Name}' with 'static readonly' in a generic type"
         : !SubsetTypes.IsCopy(field.Type) || SubsetTypes.IsUnion(field.Type) || SubsetTypes.CanBeNull(field.Type) ? $"field '{field.Name}' with 'static readonly' of type '{field.Type.ToDisplayString()}'"
         : SubsetTypes.InitializerOf(field) is null ? $"field '{field.Name}' with 'static readonly' without a value in its declaration"
@@ -52,7 +53,7 @@ internal static class ConstantFields
 
         known.Add(member, 0); // For a circle, which is an error.
         long sum = 0;
-        foreach (var operation in codes.SelectMany(c => c.DescendantsAndSelf()))
+        foreach (var operation in codes.SelectMany(MethodBody.OperationsIn))
         {
             sum += 1 + operation switch
             {
@@ -130,10 +131,13 @@ internal static class ConstantFields
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.Divide or BinaryOperatorKind.Remainder, Type: var type } when !SubsetTypes.IsFloating(type):
                 return (code, $"a division in the value of '{user.Name}', because it can fail; calculate it in a constant");
 
+            case IConversionOperation { Operand.Type: var from, Type: var to } when SmallTypes.IsNullable(from) && !SmallTypes.IsNullable(to):
+                return (code, $"'{code.Syntax}' in the value of '{user.Name}', because it can fail");
+
             case IBinaryOperation { IsChecked: false, OperatorMethod: null or { ContainingType.SpecialType: SpecialType.System_String } } binary when !SubsetTypes.IsString(binary.Type):
             case IUnaryOperation { IsChecked: false, OperatorMethod: null }:
             case IConversionOperation { IsChecked: false, OperatorMethod: null }:
-            case IConditionalOperation or IDefaultValueOperation or IParenthesizedOperation or ILiteralOperation:
+            case IConditionalOperation or IDefaultValueOperation or IParenthesizedOperation or ILiteralOperation or ITupleOperation:
             case IFieldReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IArgumentOperation:
             case IObjectOrCollectionInitializerOperation or ISimpleAssignmentOperation or ISymbolInitializerOperation:
             case IPropertyReferenceOperation { Instance: not null, Property: var property } when SubsetTypes.IsDeclaredHere(property) && SubsetTypes.BackingField(property.OriginalDefinition) is not null:
@@ -213,7 +217,7 @@ internal static class ConstantFields
         while (pending.TryPop(out var current))
         {
             foreach (var used in current.GetMembers().OfType<IFieldSymbol>().Where(f => f is { IsStatic: true, IsConst: false, IsImplicitlyDeclared: false } && Reject(f) is null)
-                .SelectMany(f => ValueOf(f, compilation).DescendantsAndSelf())
+                .SelectMany(f => MethodBody.OperationsIn(ValueOf(f, compilation)))
                 .OfType<IFieldReferenceOperation>()
                 .Where(r => r is { Instance: null, Field.IsConst: false } && SubsetTypes.IsDeclaredHere(r.Field))
                 .Select(r => r.Field.ContainingType))

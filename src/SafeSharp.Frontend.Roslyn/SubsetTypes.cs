@@ -34,11 +34,10 @@ internal static class SubsetTypes
     /// A struct of the program or the library, whether it is copied or moved. <see cref="HasDefault"/> and <see cref="IsCopy"/> are only
     /// true for those that are copied, see <see cref="IsMovedStruct"/>.
     /// </summary>
-    public static bool IsStruct(ITypeSymbol? type) =>
+    public static bool IsStruct(ITypeSymbol? type) => SmallTypes.IsTupleOrNullable(type) ? SmallTypes.IsStruct(type!) :
         type is INamedTypeSymbol
         {
             TypeKind: TypeKind.Struct,
-            IsRecord: false,
             IsRefLikeType: false,
             IsFileLocal: false,
             ContainingType: null,
@@ -55,7 +54,7 @@ internal static class SubsetTypes
     /// A case of a result or an option with something that moves, see ADR-0030, section 9. It moves as well, but like one with a string it
     /// has no value to start with. So it can only be a variable, a parameter or a result.
     /// </summary>
-    public static bool IsCaseWithObject(ITypeSymbol? type) =>
+    public static bool IsCaseWithObject(ITypeSymbol? type) => SmallTypes.KindOf(type) == TupleKind.Moved ||
         IsCase(type) && type is INamedTypeSymbol { TypeArguments: [var content] } && IsContent(content) && ContainsObject(content);
 
     /// <summary><c>Ok</c>, <c>Err</c> or <c>Some</c> of the library, with any type argument.</summary>
@@ -67,16 +66,16 @@ internal static class SubsetTypes
     /// What a result or an option can have besides values with a default and strings: an object, an array, a collection, a struct with an
     /// object, or a union. Results can be nested deeply, so this asks only once about each type inside.
     /// </summary>
-    private static bool IsContent(ITypeSymbol? type) => type switch
+    public static bool IsContent(ITypeSymbol? type) => type switch
     {
         ITypeParameterSymbol => IsLibraryParameter(type),
-        INamedTypeSymbol { TypeKind: TypeKind.Struct, IsUnion: var isUnion } => isUnion ? IsUnion(type) : !IsCase(type) && IsStruct(type),
+        INamedTypeSymbol { TypeKind: TypeKind.Struct, IsUnion: var isUnion } => isUnion ? IsUnion(type) : !IsCase(type) && (IsStruct(type) || SmallTypes.KindOf(type) == TupleKind.Moved),
         _ => IsOwner(type) && !IsResource(type)
             && !(StandardLibrary.FindClass(type) is { } found && StandardLibrary.IsLock(found)),
     };
 
     /// <summary>What a result or an option can have. Not what a case of one can have, which would be a type argument of a struct.</summary>
-    public static bool CanBeContent(ITypeSymbol? type) => HasDefault(type) || IsString(type) || IsContent(type);
+    public static bool CanBeContent(ITypeSymbol? type) => HasDefault(type) || IsString(type) || SmallTypes.KindOf(type) == TupleKind.Text || IsContent(type);
 
     /// <summary>Whether a value of a type is or has an object. Everything that is not known to be a value counts as one.</summary>
     private static bool ContainsObject(ITypeSymbol type) =>
@@ -95,7 +94,7 @@ internal static class SubsetTypes
 
         static INamedTypeSymbol DefinitionOf(INamedTypeSymbol type) => (StandardLibrary.FindStruct(type) ?? type).OriginalDefinition;
 
-        static bool IsCaseOrUnionOfLibrary(INamedTypeSymbol type) => type.IsUnion ? IsOfLibrary(type) : IsCase(type);
+        static bool IsCaseOrUnionOfLibrary(INamedTypeSymbol type) => type.IsUnion ? IsOfLibrary(type) : IsCase(type) || SmallTypes.IsTupleOrNullable(type);
 
         // Not recursive: for C#, a union can contain a result with the same union.
         static bool Search(INamedTypeSymbol type)
@@ -140,9 +139,19 @@ internal static class SubsetTypes
     /// <summary>What to add to a message about a type that is not supported because of a moved struct or union in it, or nothing.</summary>
     public static string ReasonOf(ITypeSymbol? type)
     {
+        if (Delegates.IsDelegate(type))
+        {
+            return Delegates.Places;
+        }
+
         var pending = new Stack<ITypeSymbol?>([type]);
         for (int i = 0; i < ProgramSymbols.MaxTypeSize && pending.TryPop(out var next); i++)
         {
+            if (SmallTypes.ReasonOf(next) is { } reason)
+            {
+                return reason;
+            }
+
             if (IsCaseWithObject(next))
             {
                 return $", because '{next!.Name}' has an object or array here; it can only be a variable, a parameter or a result, so use the type of its value, or a class with a field for the whole result or option";
@@ -167,9 +176,9 @@ internal static class SubsetTypes
     /// copied like a struct. It has no value to start with, because a string would be null, so it can be neither a type argument nor a
     /// field nor a part of an array.
     /// </summary>
-    public static bool IsLibraryStructWithText(ITypeSymbol? type) =>
+    public static bool IsLibraryStructWithText(ITypeSymbol? type) => SmallTypes.IsCopiedWithoutDefault(type) ||
         type is INamedTypeSymbol { Name: "KeyValuePair" or "Ok" or "Err" or "Some" } pair && StandardLibrary.FindStruct(type) is not null && !IsStruct(type)
-            && pair.TypeArguments.All(a => IsString(a) || HasDefault(a) || (IsCase(type) && IsUnion(a) && !HasObjects((INamedTypeSymbol)a)));
+            && pair.TypeArguments.All(a => IsString(a) || HasDefault(a) || SmallTypes.KindOf(a) == TupleKind.Text || (IsCase(type) && IsUnion(a) && !HasObjects((INamedTypeSymbol)a)));
 
     /// <summary>
     /// A union of the program or the library, see ADR-0020. It is copied or moved like a struct, see <see cref="IsMovedStruct"/>, but it has
@@ -185,7 +194,7 @@ internal static class SubsetTypes
         [.. type.UnionCaseTypes.Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)];
 
     /// <summary>A class of the program, one of .NET that the library implements, or an interface of the program, see ADR-0051.</summary>
-    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || IsInterfaceOfObject(type) || (StandardLibrary.FindClass(type) is { } found && found.TypeArguments.All(IsTypeArgument) && HasSupportedKeys(found));
+    public static bool IsOwnerClass(ITypeSymbol? type) => IsClassOfProgram(type) || IsInterfaceOfObject(type) || (StandardLibrary.FindClass(type) is { } found && found.TypeArguments.All(a => IsTypeArgument(a) || SmallTypes.KindOf(a) == TupleKind.Text) && HasSupportedKeys(found));
 
     /// <summary>
     /// An object that stands for something open of the system, see ADR-0036. <c>using</c> closes it. It is never a part of
@@ -209,8 +218,8 @@ internal static class SubsetTypes
     public static bool HasSupportedKeys(INamedTypeSymbol type) => type.Name switch
     {
         "Dictionary" or "HashSet" => Comparisons.CanBeKey(type.TypeArguments[0]),
-        "SortedDictionary" or "SortedSet" => !CanBeNull(type.TypeArguments[0]) && Comparisons.CanBeSorted(type.TypeArguments[0]),
-        "PriorityQueue" => !CanBeNull(type.TypeArguments[1]) && Comparisons.CanBeSorted(type.TypeArguments[1]),
+        "SortedDictionary" or "SortedSet" => !CanBeNull(type.TypeArguments[0]) && !SmallTypes.IsNullable(type.TypeArguments[0]) && Comparisons.CanBeSorted(type.TypeArguments[0]),
+        "PriorityQueue" => !CanBeNull(type.TypeArguments[1]) && !SmallTypes.IsNullable(type.TypeArguments[1]) && Comparisons.CanBeSorted(type.TypeArguments[1]),
         _ => true,
     };
 
@@ -245,7 +254,7 @@ internal static class SubsetTypes
                 return null;
             }
 
-            if (!IsStruct(next) || isWhole?.Invoke(next!) == false)
+            if ((!IsStruct(next) && SmallTypes.KindOf(next) != TupleKind.Text) || isWhole?.Invoke(next!) == false)
             {
                 return false;
             }
@@ -350,10 +359,11 @@ internal static class SubsetTypes
 
     /// <summary>
     /// The first type argument that can be null although its type parameter has an interface as a constraint, or null. Generic code
-    /// calls the methods of the interface on it without a test. The official compiler only warns.
+    /// calls the methods of the interface on it without a test. The official compiler only warns. Also one that has the interface in .NET
+    /// only, such as the order of a tuple.
     /// </summary>
     public static ITypeSymbol? FindNullableArgument(ImmutableArray<ITypeParameterSymbol> parameters, ImmutableArray<ITypeSymbol> arguments) =>
-        parameters.Zip(arguments).FirstOrDefault(p => !p.First.ConstraintTypes.IsEmpty && CanBeNull(p.Second)).Second;
+        parameters.Zip(arguments).FirstOrDefault(p => !p.First.ConstraintTypes.IsEmpty && (CanBeNull(p.Second) || !p.First.ConstraintTypes.All(c => Comparisons.CanUse(c, p.Second)))).Second;
 
     /// <summary>
     /// What a type parameter can stand for: a value, an object, an array, or another type parameter, see ADR-0021. Where C#
@@ -374,7 +384,7 @@ internal static class SubsetTypes
     /// <summary>An array of values that can be copied, or of objects or arrays, see ADR-0026, or of strings, see ADR-0027.</summary>
     public static bool IsArray(ITypeSymbol? type) =>
         type is IArrayTypeSymbol { IsSZArray: true } array
-            && (HasDefault(array.ElementType) || IsString(array.ElementType) || IsObjectElement(array.ElementType) || IsLibraryParameter(array.ElementType));
+            && (HasDefault(array.ElementType) || SmallTypes.KindOf(array.ElementType) == TupleKind.Text || IsString(array.ElementType) || IsObjectElement(array.ElementType) || IsLibraryParameter(array.ElementType));
 
     /// <summary>
     /// The element type of an array of objects or arrays. A new array has null in every element, so it says that it can be
@@ -518,13 +528,14 @@ internal static class SubsetTypes
         type.IsUnion ? [] : type.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !IsOfParameter(f));
 
     /// <summary>Whether C# generated a field for a parameter of a primary constructor.</summary>
-    public static bool IsOfParameter(IFieldSymbol field) => field is { IsImplicitlyDeclared: true, AssociatedSymbol: null, DeclaringSyntaxReferences.IsEmpty: true };
+    public static bool IsOfParameter(IFieldSymbol field) => field is { IsImplicitlyDeclared: true, ContainingType.IsTupleType: false, AssociatedSymbol: null, DeclaringSyntaxReferences.IsEmpty: true };
 
     /// <summary>The initializer in the declaration of a field or property, or null.</summary>
     public static EqualsValueClauseSyntax? InitializerOf(ISymbol member) => member.DeclaringSyntaxReferences[0].GetSyntax() switch
     {
         VariableDeclaratorSyntax declarator => declarator.Initializer,
         PropertyDeclarationSyntax property => property.Initializer,
+        ParameterSyntax => null, // The constructor of a record has its value.
         var other => throw new InvalidOperationException($"'{member.Name}' is declared by {other.GetType().Name}."),
     };
 
@@ -534,6 +545,7 @@ internal static class SubsetTypes
     /// </summary>
     public static bool IsOperator(IMethodSymbol? method) => method is { MethodKind: MethodKind.UserDefinedOperator }
         && IsDeclaredHere(method)
+        && !SmallTypes.IsGenerated(method)
         && method.Parameters.All(p => p.RefKind == RefKind.None)
         && method.Name is not (WellKnownMemberNames.TrueOperatorName or WellKnownMemberNames.FalseOperatorName
             or WellKnownMemberNames.IncrementOperatorName or WellKnownMemberNames.DecrementOperatorName);

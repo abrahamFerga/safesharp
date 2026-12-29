@@ -18,7 +18,9 @@ A local function, `static` or not, is a method that only the code around it can 
 - The `extension` block of C# 14 is not supported. It says nothing that the parameter does not.
 
 ### 3. Patterns that look inside, and `when`
-- Property patterns work on classes, structs, arrays, strings, collections and the cases of a union, also nested (`{ Next: { Value: 1 } }`, `{ Next.Value: 1 }`), with `var` and constants. List patterns work on arrays and strings, with `..` but no pattern after it. A floating-point part can only go into a variable. Not supported: positions, constants of floating-point numbers, and `[…]` on collections.
+- Property patterns work on classes, structs, arrays, strings, collections and the cases of a union, also nested (`{ Next: { Value: 1 } }`, `{ Next.Value: 1 }`), with `var` and constants. List patterns work on arrays and strings, with `..` but no pattern after it. A floating-point part can only go into a variable. Not supported: constants of floating-point numbers, and `[…]` on collections.
+- **Positions:** `(0, > 1)` looks at the elements of a tuple, the positional members of a record struct, the key and value of a `KeyValuePair`, or what the `Deconstruct` of a type of the program gives. C# leaves open how often it calls that method, so it may only calculate, and it gives no strings or objects (SS100). `switch ((a, b))` builds the tuple, so an object in it moves.
+- **Nullable values:** every pattern except `null` and `var x` asks whether there is a value and then looks at it. All patterns mean the same in `is`, `switch` statements, `switch` expressions and `case … when`: one method of the compiler lowers them.
 - **They only look.** No part moves. A variable for a number, a string or a struct of values gets a copy. A variable for an object must stand for the whole value or the case of a union (`node is { Value: 1 } found`); then the rules of ADR-0030 say whether it lends or takes. This also gives `next is { } found` and `next is Node found`.
 - An object behind an interface can be tested for its class and its parts together: `shape is Square { Side: 2 }`, `case Square s when s.Side > 9`.
 - **How often a property is read is not specified by C#**; .NET reads each at most once. A property in a pattern must therefore be a field, an automatic property, one of the library, or have a body that only calculates (SS100). If it has a body, its type can neither be nor have a string, because each test would create a new one.
@@ -41,7 +43,8 @@ A local function, `static` or not, is a method that only the code around it can 
 - `static int X` stays rejected. It is `static mut`, which is unsafe in Rust. `Locked<T>` or a parameter is the way out.
 
 ### 7. Small forms
-- `a?.B`: the receiver is evaluated once. The result is nothing (a statement), a string or an object, or a value followed by `??`, because `int?` belongs to another package. `a ??= b` is a statement for strings and objects; `b` is only evaluated if `a` is null. A call behind `?.` cannot take the receiver itself, for example as an extension method of `T` (SS100). An assignment, `a?.B = 1`, is a form of C# 14 and stays rejected ([ADR-0020](ADR-0020-csharp-15-unions.md)).
+- `a?.B`: the receiver is evaluated once. The result is nothing (a statement), a string, a new object, or a nullable value: `node?.Value` is an `int?` ([ADR-0048](ADR-0048-tuples-and-small-data-types.md)). For `node?.Value ?? 0`, no nullable value is made. The receiver can be a nullable value itself; what follows then works on a copy, as in C#. `a ??= b` is a statement for strings and objects, and an expression for nullable values; `b` is only evaluated if `a` is null. A call behind `?.` cannot take the receiver itself, for example as an extension method of `T` (SS100). An assignment, `a?.B = 1`, is a form of C# 14 and stays rejected ([ADR-0020](ADR-0020-csharp-15-unions.md)).
+- `nameof(x)` is a constant of the official compiler. Nothing evaluates what it names, so it is no use of a variable: a lambda does not capture it, and a class does not keep a parameter of its primary constructor for it.
 - `params T[]`: the caller creates the array, and the method owns it. Other `params` collections are not supported.
 - Raw and verbatim string literals, also interpolated (`$@"…"`), `using` aliases and `using static` mean what they are written for.
 - Primary constructors of classes and structs. A parameter can give values to fields and properties. If methods of a class use it, C# keeps it in a hidden field; so does SafeSharp, as the last fields of the object, with all rules of a field: an object there is lent, not given away. A parameter that does both would be kept twice, and C# warns (CS9124); here it is SS100. A struct cannot keep one (SS100), because which structs move or have a default value is decided from their fields alone. The message shows the field to write.
@@ -54,6 +57,12 @@ A local function, `static` or not, is a method that only the code around it can 
 - **Through a value of the interface** ([ADR-0051](ADR-0051-objects-behind-interfaces.md)), C# calls the method of the class if it has one, and the body otherwise. The generated method that chooses by the class calls the one or the other.
 - An extension method for the interface needs a variable of the interface (SS100): on a variable of the class, `this` would borrow the object as one of the class.
 - `static abstract` methods are called through a type parameter: `T.Zero()`. Other static members, `static virtual` and operators stay rejected.
+
+### 9. Together with lambdas
+- A local function can take a delegate, and its name can be one, because it is like a static method. It cannot use a variable around it, also not inside a lambda.
+- A lambda in a method of a class sees a parameter that the class keeps from its primary constructor as a field, and borrows it alone if it names nothing else of `this`. In an extension method, the object is `this`. In a method of an interface, the lambda is compiled for each type, like the method.
+- An object cannot keep a delegate, so a method cannot use a delegate from the primary constructor (SS100). The values of the fields can.
+- The name of an extension method that borrows an object is no delegate (SS100), because a delegate would take the object. A `static readonly` field cannot have a lambda; write a static method.
 
 ## Consequences
 See [the limits](../known-limits.md) for what is rejected. The fixtures are in the folders `m10`.

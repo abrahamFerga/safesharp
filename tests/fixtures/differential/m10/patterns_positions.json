@@ -1,0 +1,9 @@
+{
+  "id": "patterns_positions",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[zero] [big a] [zz6] [else] T F T 1 [k] T T F T 3 12 T T F T F F T T T 3 \r\n",
+  "expectedReason": "Patterns with positions on record structs, pairs and types with a Deconstruct of their own"
+}

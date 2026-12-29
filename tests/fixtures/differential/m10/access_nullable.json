@@ -1,0 +1,9 @@
+{
+  "id": "access_nullable",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "4 0 4 -1 T F T T F F F T T T 7 F T [<4||True||004>] 77 7 7 79 3 T T F 3 15 0 P1 1 12 [yes] [no] [p] 4 [none] T 4 [abc] [null] T [four] [N] \r\n",
+  "expectedReason": "'?.' in front of a value gives a nullable value, with comparison, arithmetic, text and patterns"
+}

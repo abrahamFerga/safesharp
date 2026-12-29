@@ -39,6 +39,9 @@ internal static class PatternForms
         bool IsCase() => withCases is not null && !SymbolEqualityComparer.Default.Equals(TypeOf(pattern), withCases);
     }
 
+    /// <summary>Whether a pattern, or the constant of a <c>case</c>, is null.</summary>
+    public static bool IsNull(IOperation pattern) => NullTest.IsNull(pattern is IConstantPatternOperation { Value: var constant } ? constant : pattern);
+
     /// <summary>The variable that a pattern declares itself, not one of its parts.</summary>
     public static ILocalSymbol? VariableOf(IOperation pattern) => pattern switch
     {
@@ -98,20 +101,28 @@ internal static class PatternForms
     /// Whether the get accessor of a property only calculates a value from what it reads. Then nobody can tell how often a pattern calls it,
     /// which C# leaves open.
     /// </summary>
-    public static bool OnlyCalculates(IPropertySymbol property, Compilation compilation, int depth = 0)
-    {
-        if (SubsetTypes.BackingField(property.OriginalDefinition) is not null || !SubsetTypes.IsDeclaredHere(property))
-        {
-            return true;
-        }
+    public static bool OnlyCalculates(IPropertySymbol property, Compilation compilation) =>
+        SubsetTypes.BackingField(property.OriginalDefinition) is not null || !SubsetTypes.IsDeclaredHere(property)
+            || OnlyCalculates(property.OriginalDefinition.GetMethod, compilation, depth: 0);
 
-        var syntax = property.OriginalDefinition.GetMethod?.DeclaringSyntaxReferences[0].GetSyntax();
+    /// <summary>The same for a <c>Deconstruct</c>, which assigns its parameters.</summary>
+    public static bool OnlyCalculates(IMethodSymbol deconstruct, Compilation compilation) => OnlyCalculates(deconstruct.OriginalDefinition, compilation, depth: 0);
+
+    private static bool OnlyCalculates(IMethodSymbol? method, Compilation compilation, int depth)
+    {
+        var syntax = method?.DeclaringSyntaxReferences[0].GetSyntax();
         return syntax is not null && depth < 10 && compilation.GetSemanticModel(syntax.SyntaxTree).GetOperation(syntax) is { } code
             && code.DescendantsAndSelf().All(o => o is IMethodBodyBaseOperation or IBlockOperation or IReturnOperation or ILiteralOperation
                 or IFieldReferenceOperation or IInstanceReferenceOperation or IConditionalOperation or IPatternOperation or IIsPatternOperation
                 or IPropertySubpatternOperation or IParenthesizedOperation or IArrayElementReferenceOperation
                 or IConversionOperation { OperatorMethod: null } or IUnaryOperation { OperatorMethod: null }
                 or IBinaryOperation { OperatorMethod: null or { ContainingType.SpecialType: SpecialType.System_String } }
-                || o is IPropertyReferenceOperation { Property: var used } && OnlyCalculates(used, compilation, depth + 1));
+                or IParameterReferenceOperation or ITupleOperation or IExpressionStatementOperation
+                || o is ISimpleAssignmentOperation { Target: var target } && IsOut(target)
+                || o is IDeconstructionAssignmentOperation { Target: ITupleOperation { Elements: var targets } } && targets.All(IsOut)
+                || o is IPropertyReferenceOperation { Property: var used }
+                    && (SubsetTypes.BackingField(used.OriginalDefinition) is not null || !SubsetTypes.IsDeclaredHere(used) || OnlyCalculates(used.OriginalDefinition.GetMethod, compilation, depth + 1)));
+
+        static bool IsOut(IOperation target) => target is IParameterReferenceOperation { Parameter.RefKind: RefKind.Out };
     }
 }

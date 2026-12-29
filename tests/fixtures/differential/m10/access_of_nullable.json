@@ -1,0 +1,9 @@
+{
+  "id": "access_of_nullable",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[5] [null] 1 [x] 3 [null] 7 [True] [x] [1.5] \r\n",
+  "expectedReason": "'?.' on a nullable value goes on with its value"
+}

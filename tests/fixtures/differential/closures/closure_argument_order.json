@@ -1,0 +1,9 @@
+{
+  "id": "closure_argument_order",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "505\r\n706\r\n908\r\n803\r\n801\r\n",
+  "expectedReason": "a lambda sees what an argument after it assigns"
+}

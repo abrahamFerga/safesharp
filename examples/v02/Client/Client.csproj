@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Api/Utf8.cs" />
+    <ProjectReference Include="../../../src/SafeSharp.Core/SafeSharp.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,9 @@
+{
+  "id": "from_end_targets",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5 P1 P4 4 3 1 14 3 2 10 [c] P2 [c] P5 P6 [s2=5] [s1=6] 5 6 [c] [c] [g0] [g0] [s0=2] [s0=1] 1 [b] [a] [q] \r\n",
+  "expectedReason": "Positions from the end as targets of '??=' and deconstruction"
+}

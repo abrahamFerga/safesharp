@@ -1,0 +1,10 @@
+{
+  "id": "position_pattern_with_effect",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 38,
+  "diagnosticConstruct": "a pattern with positions that calls 'A.Deconstruct(out int, out int)', because its code does more than calculate values; use the names of the fields or properties, as in '{ X: 0 }'",
+  "expectedReason": "C# leaves open how often a pattern calls Deconstruct"
+}

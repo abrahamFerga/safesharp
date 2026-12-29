@@ -1,0 +1,10 @@
+{
+  "id": "tuple_deconstruction_list_cleared",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "",
+  "expectedReason": "an index of a list is checked when its element is assigned"
+}

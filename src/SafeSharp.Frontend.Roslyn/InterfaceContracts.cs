@@ -38,6 +38,11 @@ internal static class InterfaceContracts
                     continue;
                 }
 
+                if (SmallTypes.IsGenerated(method))
+                {
+                    continue; // The 'Equals' of a record. It only compares.
+                }
+
                 if (method.DeclaringSyntaxReferences.IsEmpty)
                 {
                     // It is one of the methods that every type has, such as GetHashCode, which programs cannot call either.
@@ -115,6 +120,15 @@ internal static class InterfaceContracts
         if (!declaration.Parameters.Zip(method.Parameters).All(p => p.First.RefKind == p.Second.RefKind && p.First.ScopedKind == p.Second.ScopedKind))
         {
             sink.Unsupported($"method '{method.Name}' with other kinds of parameters than '{name}'", method.Locations[0]);
+        }
+
+        // One method cannot do both, and a caller would not know which one it calls.
+        if (!declaration.Parameters.Zip(method.Parameters).All(p => Comparisons.IsLent(p.First) == Comparisons.IsLent(p.Second)))
+        {
+            string comparison = method.Name == nameof(Equals) ? Comparisons.Equality : Comparisons.Order;
+            sink.Unsupported(
+                $"method '{method.Name}' for both '{comparison}<{method.ContainingType.Name}>' and '{name}', because the first one borrows its argument and the second one takes it; give the method of '{declaration.ContainingType.Name}' another name",
+                method.Locations[0]);
         }
 
         void Error(string code, string message) => sink.Error(code, message, method.Locations[0]);

@@ -1,0 +1,10 @@
+{
+  "id": "position_pattern_with_text",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 37,
+  "diagnosticConstruct": "a pattern with positions that calls 'A.Deconstruct(out int, out string)', because 'b' gets a string or an object; use the names of the fields or properties, as in '{ X: 0 }'",
+  "expectedReason": "Each test would create a new string"
+}

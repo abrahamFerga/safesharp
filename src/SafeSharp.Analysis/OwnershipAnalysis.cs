@@ -691,9 +691,9 @@ public static class OwnershipAnalysis
             string name = method.Locals[owner.Index].Name ?? owner.ToString();
             if (state.MovedAt is not { } at)
             {
-                // The official compiler reports this for locals, but only warns about fields.
+                // The official compiler reports this for locals, but only warns about fields. It also allows a lambda to assign a local first.
                 string when = state.Partial ? "on every path" : "yet";
-                Report(DiagnosticCodes.UnassignedField, $"the field '{name}' has not been assigned {when}", IsVariable(owner) ? span : null);
+                Report(DiagnosticCodes.UnassignedField, $"'{name}' has not been assigned {when}", IsVariable(owner) ? span : null);
                 return;
             }
 

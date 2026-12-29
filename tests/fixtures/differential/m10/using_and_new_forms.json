@@ -1,0 +1,9 @@
+{
+  "id": "using_and_new_forms",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "5 6 [da] [o] 1 [dl0] [dl1] 1 [dl2] [dz1] [dz2] 2 \r\n",
+  "expectedReason": "'using' with lambdas, deconstruction and 'goto'"
+}

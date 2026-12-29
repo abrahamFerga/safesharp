@@ -1,0 +1,9 @@
+{
+  "id": "access_and_patterns",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "-1 4 4 F 3 T 2 2 0 5 8 0 0 6 6 [t] T 1 6 3 T 13 6 T 1 T T T T T 1 T \r\n",
+  "expectedReason": "'?.' to enums, tuples, structs and arrays together with patterns and comparison"
+}

@@ -175,7 +175,7 @@ internal sealed partial class MethodEffects
 
     private bool ChangesStruct(IOperation operation) =>
         (IsBorrowedForChanges(operation) is { } changed && IsInStruct(changed))
-        || (IsMoved(operation) && operation.Parent is not IReturnOperation && IsInStruct(operation))
+        || (IsMoved(operation) && !IsReturn(operation.Parent) && IsInStruct(operation))
         || Called(operation).Any(c => c.Receiver is { } receiver && IsInStruct(receiver) && ChangesStruct(c.Callee));
 
     private bool ChangesStruct(IMethodSymbol callee) => Find(callee) is { _changesStruct: true };
@@ -183,7 +183,7 @@ internal sealed partial class MethodEffects
     /// <summary>Also the place that a reference which allows changes moves on to.</summary>
     private IOperation? IsBorrowedForChanges(IOperation operation) =>
         operation is ISimpleAssignmentOperation { IsRef: true, Target: ILocalReferenceOperation { Local.RefKind: RefKind.Ref } } rebind ? rebind.Value
-        : operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref ? returned
+        : operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref && IsReturn(operation) ? returned
         : Changed(operation);
 
     /// <summary>
@@ -283,7 +283,7 @@ internal sealed partial class MethodEffects
 
             if (IsMoved(current))
             {
-                return user is IReturnOperation || (IsOwner(current.Type) && IsReturnedBy(user)) ? (null, current) : (new Taking(current, "is given away"), null);
+                return IsReturn(user) || (IsOwner(current.Type) && IsReturnedBy(user)) ? (null, current) : (new Taking(current, "is given away"), null);
             }
 
             if (isStored && IsBorrowedForChanges(user) == value)
@@ -323,7 +323,7 @@ internal sealed partial class MethodEffects
             user = parent;
         }
 
-        return user is IReturnOperation;
+        return IsReturn(user);
     }
 
     /// <summary>

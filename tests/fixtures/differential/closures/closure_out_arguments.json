@@ -1,0 +1,9 @@
+{
+  "id": "closure_out_arguments",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "2\r\n5\r\n-1\r\n6 t5 n6\r\nTrue\r\npopped\r\npopped\r\n-1\r\n20\r\nTrue\r\n3\r\n60\r\n14\r\n",
+  "expectedReason": "an out argument assigns a captured variable and frees its old object"
+}

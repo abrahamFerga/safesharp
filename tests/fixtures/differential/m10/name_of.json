@@ -1,0 +1,9 @@
+{
+  "id": "name_of",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "[text_fPropCount] [K] [RProgram] [KbaKb] [valueTSAbsFn] M1 [o] [olocal] 1 [hit] [zzL] [C=1] ListDictionary\r\n",
+  "expectedReason": "'nameof' is a constant and uses nothing"
+}

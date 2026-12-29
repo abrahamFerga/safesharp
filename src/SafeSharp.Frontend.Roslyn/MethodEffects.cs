@@ -57,6 +57,15 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                 case IInvocationOperation invocation:
                     yield return invocation.TargetMethod;
                     break;
+                case IDeconstructionAssignmentOperation deconstruction:
+                    foreach (var (method, _) in Deconstruction.Of(deconstruction).Calls())
+                    {
+                        yield return method;
+                    }
+                    break;
+                case IMethodReferenceOperation { Method: var named }:
+                    yield return named;
+                    break;
                 case IObjectCreationOperation { Constructor: { } constructor }:
                     yield return constructor;
                     break;
@@ -131,8 +140,11 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// method.
     /// </param>
     public bool MayReplaceOwner(IOperation expression, Func<ITypeSymbol, bool> canContain) =>
-        expression.DescendantsAndSelf().SelectMany(Called).Any(c => Find(c.Callee) is { Replaced: var replaced }
-            && (replaced.IsAny || replaced.In(_program.Compilation, ProgramSymbols.Implementation(c.Callee)).Any(canContain)));
+        expression.DescendantsAndSelf().Any(Delegates.IsCall) || expression.DescendantsAndSelf().SelectMany(Called).Any(c => MayReplaceOwner(c.Callee, canContain));
+
+    /// <param name="callee">What the code of this method calls.</param>
+    public bool MayReplaceOwner(IMethodSymbol callee, Func<ITypeSymbol, bool> canContain) => Find(callee) is { Replaced: var replaced }
+        && (replaced.IsAny || replaced.In(_program.Compilation, ProgramSymbols.Implementation(callee)).Any(canContain));
 
     private MethodEffects? Find(IMethodSymbol callee) => _program.Find(callee, this);
 
@@ -206,10 +218,15 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         bool isConstructor = _method.MethodKind == MethodKind.Constructor;
         foreach (var operation in _operations)
         {
+            if (Delegates.IsCall(operation))
+            {
+                replacing.AddAny(this); // Whatever its lambda captured, see ADR-0049.
+            }
+
             bool isMoved = IsMoved(operation);
 
             // A returned reference that allows changes lends what it refers to exclusively, see ADR-0025.
-            var changed = operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref ? returned : Changed(operation);
+            var changed = operation is IReturnOperation { ReturnedValue: { } returned } && _method.RefKind == RefKind.Ref && IsReturn(operation) ? returned : Deconstruction.IsTarget(operation) ? operation : Changed(operation);
             if ((isMoved ? operation : changed) is { } place)
             {
                 if (!isConstructor && IsPartOfThis(place) && Setter(place) is null)
@@ -217,7 +234,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
                     exclusive.Add(this);
                 }
 
-                if ((isMoved || operation is ISimpleAssignmentOperation or ICoalesceAssignmentOperation) && IsMoved(place.Type) && IsVisibleToCaller(place, isConstructor))
+                if ((isMoved || operation is ISimpleAssignmentOperation or ICoalesceAssignmentOperation || Deconstruction.IsTarget(operation)) && IsMoved(place.Type) && IsVisibleToCaller(place, isConstructor))
                 {
                     replacing.Add(this, place.Type!);
                 }
@@ -267,20 +284,23 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             IConditionalAccessOperation access => access.Operation != operation,
             IInvocationOperation invocation => invocation.Instance != operation || IsTaken(invocation, operation),
             IArgumentOperation { Parameter: var parameter } when SubsetTypes.IsReceiver(parameter) => false,
-            IArgumentOperation argument when PlatformMethods.ReadsElements(argument) || LendingMember.KindOf(argument) != RefKind.None => false,
+            IArgumentOperation argument when PlatformMethods.ReadsElements(argument) || Delegates.IsLentTo(argument) || LendingMember.KindOf(argument) != RefKind.None => false,
             IArgumentOperation argument when Comparisons.IsLent(argument) => false,
             IConversionOperation { Parent: IArgumentOperation argument } when LendingMember.KindOf(argument) != RefKind.None => false,
+            IConversionOperation { Parent: IArgumentOperation argument } when Delegates.IsLentTo(argument) => false, // Behind an interface.
+            IMethodReferenceOperation => false, // A delegate for a method of the object borrows it.
             IArgumentOperation { Parameter.RefKind: not RefKind.None } or IDeclarationExpressionOperation => false,
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } } => false,
             ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,
             IConditionalOperation conditional => !IsDiscarded(conditional),
             IForEachLoopOperation => false,
-            ITupleOperation => false, // The variables of a loop over a dictionary, which borrow.
+            ITupleOperation => !Deconstruction.IsPartOfTargets(operation), // The variables of a loop over a dictionary borrow.
+            IDeconstructionAssignmentOperation deconstruction => !Deconstruction.Of(deconstruction).Calls().Any(),
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: IArgumentOperation { Parameter.RefKind: not RefKind.None } } => false, // Lent, see ADR-0051.
             IConversionOperation { Parent: { } parent } => NullTest.Find(parent) is null,
             IIsPatternOperation or IIsTypeOperation or ISwitchOperation or ISwitchExpressionOperation => VariablesOf(operation).Any(v => !IsLentLocal(v)),
-            IReturnOperation => _method.RefKind == RefKind.None, // A reference to the place, which stays as it is.
+            IReturnOperation => _method.RefKind == RefKind.None || !IsReturn(operation.Parent), // A reference to the place, which stays as it is.
             _ => true,
         };
 
@@ -322,10 +342,32 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>The methods that an operation can call, with their objects.</summary>
     private IEnumerable<(IMethodSymbol Callee, IOperation? Receiver)> Called(IOperation operation)
     {
+        if (Deconstruction.IsTarget(operation))
+        {
+            if (Setter(operation) is { } assigned)
+            {
+                yield return (assigned, PropertyUse.Of(operation)!.Value.Instance);
+                yield break;
+            }
+        }
+        else if (operation is IDeconstructionAssignmentOperation deconstruction)
+        {
+            foreach (var (method, value) in Deconstruction.Of(deconstruction).Calls())
+            {
+                yield return (method, IsCopy(value?.Type) ? null : value); // It gets a copy of a struct.
+            }
+        }
+
         switch (operation)
         {
             case IInvocationOperation invocation:
                 yield return (invocation.TargetMethod, SubsetTypes.ReceiverOf(invocation));
+                break;
+            case IMethodReferenceOperation named: // Only creates a delegate, but what it calls can then change the object.
+                yield return (named.Method, named.Instance);
+                break;
+            case IRecursivePatternOperation { DeconstructSymbol: IMethodSymbol deconstruct } when !SmallTypes.HasParts(deconstruct):
+                yield return (deconstruct, null); // It only calculates, see PatternForms.
                 break;
             case IObjectCreationOperation { Constructor: { } constructor }:
                 yield return (constructor, null);
@@ -354,20 +396,26 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         }
     }
 
-    /// <summary>A new object is not visible to the caller, so its constructor can store owners in it.</summary>
-    private bool IsVisibleToCaller(IOperation place, bool isConstructor) => place switch
+    /// <summary>A new object is not visible to the caller, so its constructor or initializer can store owners in it.</summary>
+    private bool IsVisibleToCaller(IOperation place, bool isConstructor)
     {
-        _ when CapturedParameters.IsUse(place) => !isConstructor,
-        ILocalReferenceOperation { Local.RefKind: RefKind.None } => false,
-        IParameterReferenceOperation { Parameter: { RefKind: RefKind.None } parameter } => Comparisons.IsLent(parameter),
-        IFieldReferenceOperation { Instance: IInstanceReferenceOperation } or IPropertyReferenceOperation { Instance: IInstanceReferenceOperation } => !isConstructor,
+        return place switch
+        {
+            _ when CapturedParameters.IsUse(place) => !isConstructor,
+            ILocalReferenceOperation { Local.RefKind: RefKind.None } => false,
+            IParameterReferenceOperation { Parameter: { RefKind: RefKind.None } parameter } => Comparisons.IsLent(parameter),
+            IFieldReferenceOperation { Instance: IInstanceReferenceOperation self } => IsOldObject(self),
+            IPropertyReferenceOperation { Instance: IInstanceReferenceOperation self } => IsOldObject(self),
 
-        // A part of a struct is where the struct is.
-        IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsVisibleToCaller(container, isConstructor),
-        IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container, Property: var property } when FieldOf(property) is not null =>
-            IsVisibleToCaller(container, isConstructor),
-        _ => true,
-    };
+            // A part of a struct is where the struct is.
+            IFieldReferenceOperation { Instance: { Type.IsValueType: true } container } => IsVisibleToCaller(container, isConstructor),
+            IPropertyReferenceOperation { Instance: { Type.IsValueType: true } container, Property: var property } when FieldOf(property) is not null =>
+                IsVisibleToCaller(container, isConstructor),
+            _ => true,
+        };
+
+        bool IsOldObject(IInstanceReferenceOperation self) => self.ReferenceKind == InstanceReferenceKind.ContainingTypeInstance && !isConstructor;
+    }
 
     /// <summary>Also a part of an object that something on the way lends, see ADR-0025.</summary>
     private bool IsPartOfThis(IOperation place) => place switch

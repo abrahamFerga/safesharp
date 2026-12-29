@@ -1,0 +1,9 @@
+{
+  "id": "patterns_tuples_with_objects",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "1 2 3 4 16 T 9 [z] T \r\n",
+  "expectedReason": "Patterns that look into the objects of a tuple"
+}

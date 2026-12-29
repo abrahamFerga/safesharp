@@ -1,0 +1,10 @@
+{
+  "id": "sort_null_in_a_heap",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.InvalidOperationException",
+  "nativeFailure": "null reference",
+  "expectedOutput": "before\r\n",
+  "expectedReason": "in a heap, .NET calls CompareTo of an element that is null, also if the order is right"
+}

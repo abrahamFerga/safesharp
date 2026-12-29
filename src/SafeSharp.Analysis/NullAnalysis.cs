@@ -51,6 +51,11 @@ public static class NullAnalysis
             s is MirStatement.Assign { Value: MirRvalue.Share { Place: var place }, Destination: { IsLocal: true, Root: var root } }
                 && root == text && place.Path is [.., MirProjection.Index]);
 
+        /// <summary>Whether a reference is only for a call that keeps nothing of it. The source does not always say so, see ADR-0052.</summary>
+        private bool IsScopedArgument(LocalId reference) => method.Blocks.Any(b => b.Terminator is MirTerminator.Call call
+            && call.Arguments.Select((a, i) => (Argument: a, Index: i)).Any(a => a.Argument is MirOperand.Move { Source: var source } && source == reference
+                && program.Methods[call.Callee.Index].Locals[a.Index + 1].IsScoped));
+
         /// <summary>The set only gets smaller, so the iteration ends.</summary>
         private static ImmutableHashSet<Place> Join(ImmutableHashSet<Place> target, ImmutableHashSet<Place> incoming) =>
             ReferenceEquals(target, incoming) || target.IsSubsetOf(incoming) ? target : target.Intersect(incoming);
@@ -100,7 +105,7 @@ public static class NullAnalysis
             switch (statement)
             {
                 case MirStatement.Assign assign:
-                    Use(MirFacts.PlacesOf(assign), assign.Span);
+                    Use(MirFacts.PlacesOf(assign), assign.Span, assign.Value is MirRvalue.Borrow ? assign.Destination.Root : null);
                     Visit(assign);
                     break;
 
@@ -260,7 +265,8 @@ public static class NullAnalysis
         /// Requires an object in every owner on the way to a place. After that there is one, because otherwise the program
         /// has ended.
         /// </summary>
-        private void Use(IEnumerable<Place> places, SourceSpan? span)
+        /// <param name="reference">The local that gets a reference to the place, if any.</param>
+        private void Use(IEnumerable<Place> places, SourceSpan? span, LocalId? reference = null)
         {
             foreach (var place in places)
             {
@@ -274,7 +280,7 @@ public static class NullAnalysis
 
                     if (!isAsserted && !isTrusted)
                     {
-                        Report(Explain(owner, isReferenced), span);
+                        Report(Explain(owner, isReferenced, reference is { } borrowed && IsScopedArgument(borrowed)), span);
                     }
 
                     Remember(owner);
@@ -287,7 +293,8 @@ public static class NullAnalysis
         /// because every access evaluates its index again, see ADR-0026.
         /// </summary>
         /// <param name="isReferenced">Whether a reference of a type without '?' refers to the object.</param>
-        private string Explain(Place owner, bool isReferenced)
+        /// <param name="isLent">Whether that reference is only for a call.</param>
+        private string Explain(Place owner, bool isReferenced, bool isLent)
         {
             string? name = MirFacts.Describe(program, method, owner);
             bool isElement = owner.Path.Any(p => p is MirProjection.Index);
@@ -295,6 +302,10 @@ public static class NullAnalysis
             string fail = $"let the program fail in that case with '{name}!', which only works before a member or an index and in foreach";
             return (isReferenced, isElement, name) switch
             {
+                (true, true, _) when isLent => $"{what} can be null here, and the method that borrows it does not check that, also not with '!'; "
+                    + "first let 'ref readonly var x = ref ...' refer to it, and compare 'x' with null before the call",
+                (true, false, _) when isLent => $"{what} can be null here, and the method that borrows it does not check that, also not with '!'; "
+                    + $"{(name is null ? "put it into a variable and compare that" : "compare it")} with null before the call",
                 (true, _, _) => $"{what} can be null here, and C# does not check for null when it takes a reference, also not with '!'; "
                     + $"{(isElement || name is null ? "" : "compare it with null before, or ")}give the reference a type with '?'",
                 (_, true, { }) => $"{what} can be null here, and a comparison with null proves nothing about an element; {fail}",
