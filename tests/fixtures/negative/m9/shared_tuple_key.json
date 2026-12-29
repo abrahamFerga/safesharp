@@ -1,0 +1,10 @@
+{
+  "id": "shared_tuple_key",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 13,
+  "diagnosticConstruct": "type 'HashSet<(Shared<Item>?, int)>'; the keys must be integers, bools, chars, enums, strings or structs of these",
+  "expectedReason": "C# compares the shares by which object they are"
+}

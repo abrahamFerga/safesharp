@@ -1,0 +1,9 @@
+{
+  "id": "shared_content_kept_by_lock",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS210",
+  "diagnosticLine": 10,
+  "expectedReason": "the object cannot be kept by another object"
+}

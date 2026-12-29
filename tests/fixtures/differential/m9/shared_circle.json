@@ -1,0 +1,9 @@
+{
+  "id": "shared_circle",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "child parent \r\nnobody parent \r\nTrue\r\n",
+  "expectedReason": "a circle through locks that the program opens again"
+}

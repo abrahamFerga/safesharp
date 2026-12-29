@@ -1,0 +1,10 @@
+{
+  "id": "shared_resource",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 10,
+  "diagnosticConstruct": "type 'Shared<System.IO.StreamReader>'; a shared object must be a number, bool, char, enum, string, struct, class of the program, collection or array, and nothing that 'using' closes",
+  "expectedReason": "using closes a resource once, at the end of one block"
+}

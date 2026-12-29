@@ -1,0 +1,9 @@
+{
+  "id": "channel_one_thread",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True\r\nTrue\r\nTrue\r\n1\r\nFalse\r\n2\r\n3\r\n4\r\nFalse\r\n0\r\na!\r\nFalse\r\ntext1\r\nnothing\r\nTrue\r\nTrue\r\nTrue\r\n",
+  "expectedReason": "values, objects, strings, null and shares move through a channel, and it ends"
+}

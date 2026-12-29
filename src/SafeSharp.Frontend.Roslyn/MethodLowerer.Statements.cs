@@ -201,7 +201,7 @@ internal sealed partial class MethodLowerer
         }
 
         var local = new Place(DeclareVariable(symbol, type, MirLocalKind.User));
-        if (!type.IsOwner && (value is null || Uses(value, symbol)))
+        if (!StartsWithoutValue(type) && (value is null || Uses(value, symbol)))
         {
             // C# does not allow a read before the first assignment, but an out argument or a field needs a valid place,
             // also in the initializer of the variable itself.
@@ -222,6 +222,9 @@ internal sealed partial class MethodLowerer
 
     private static bool Uses(IOperation operation, ILocalSymbol local) => operation.DescendantsAndSelf()
         .Any(o => o is ILocalReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Local, local));
+
+    /// <summary>Whether a variable has no value before the first assignment, because there is none to give it.</summary>
+    private static bool StartsWithoutValue(MirType type) => type.IsOwner || type.IsSharedObject;
 
     private static MirOperand InitialValue(MirType type) =>
         type == MirType.String ? new MirOperand.ConstString("") : MirOperand.DefaultOf(type);
@@ -486,7 +489,7 @@ internal sealed partial class MethodLowerer
                 var element = members is not null
                     ? Call(collection, members.ItemsAt[i], [Share(), new MirOperand.Copy(index)])!
                     : new MirOperand.Copy(elements.Element(index.Root));
-                if (declared.IsText && element is MirOperand.Move { Source: var text })
+                if (declared.IsCounted && element is MirOperand.Move { Source: var text })
                 {
                     var actual = _locals[text.Index].Type;
                     declared = IsVar(loop) ? actual : declared; // The type of a local with var always includes null.
@@ -660,7 +663,7 @@ internal sealed partial class MethodLowerer
         var elements = method.ContainingType.TypeArguments;
         int first = method.Parameters[0].RefKind == RefKind.Out ? 0 : elements.Length - 1;
         return [.. invocation.Arguments.Where(a => a.Parameter!.RefKind == RefKind.Out).OrderBy(a => a.Parameter!.Ordinal)
-            .Where((_, i) => (SubsetTypes.IsOwner(elements[first + i]) || SubsetTypes.IsString(elements[first + i])) && !SubsetTypes.CanBeNull(elements[first + i]))
+            .Where((_, i) => (SubsetTypes.IsOwner(elements[first + i]) || SubsetTypes.IsCounted(elements[first + i])) && !SubsetTypes.CanBeNull(elements[first + i]))
             .Select(ISymbol? (a) => a.Value switch
             {
                 IDeclarationExpressionOperation { Expression: ILocalReferenceOperation { Local: var declared } } => declared,

@@ -1,0 +1,10 @@
+{
+  "id": "shared_tuple_equality",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 15,
+  "diagnosticConstruct": "comparison of tuples with an object; compare the elements",
+  "expectedReason": "C# compares the shares by which object they are"
+}

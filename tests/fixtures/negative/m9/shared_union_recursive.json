@@ -1,0 +1,10 @@
+{
+  "id": "shared_union_recursive",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "type 'Shared<Tree>'; a shared object must be a number, bool, char, enum, string, struct, class of the program, collection or array, and nothing that 'using' closes",
+  "expectedReason": "a union has no default value, so it cannot be shared"
+}

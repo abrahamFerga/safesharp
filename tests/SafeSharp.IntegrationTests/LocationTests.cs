@@ -198,7 +198,8 @@ public class LocationTests
     /// <summary>
     /// No method of a program calls something that can fail without saying where. "ptr null" is only right in the runtime, for
     /// failures of the system, and where only a bug of SafeSharp can fail: an object of a class that is not behind its interface. The methods that
-    /// choose the class for a call through an interface ("I as I.M") have no line of their own.
+    /// choose the class for a call through an interface ("I as I.M") have no line of their own, and nor does the first function of a started
+    /// thread ("thread …"), which nobody in the program calls; the job that it runs has its lines.
     /// </summary>
     [Fact]
     public void Every_operation_of_a_program_that_can_fail_has_its_place()
@@ -215,7 +216,7 @@ public class LocationTests
             }
 
             string module = LlvmEmitter.Emit(compiled.Program, "p.cs", NativeTarget.LinuxX64);
-            foreach (Match method in Regex.Matches(module, @"^define internal [^\n]*@""(?!drop |pass on |(?<face>[^\n]+) as \k<face>\.)[^\n]*\{\n.*?^\}$", RegexOptions.Multiline | RegexOptions.Singleline))
+            foreach (Match method in Regex.Matches(module, @"^define internal [^\n]*@""(?!drop |pass on |thread |(?<face>[^\n]+) as \k<face>\.)[^\n]*\{\n.*?^\}$", RegexOptions.Multiline | RegexOptions.Singleline))
             {
                 var missing = Regex.Match(method.Value, @"^.*call (?![^\n]*@(""drop |safesharp_check_class\())[^\n]*, ptr null\)$|^.*call void @safesharp_fail_\w+\(ptr null\)$", RegexOptions.Multiline);
                 Assert.True(!missing.Success, $"{source}: {missing.Value} in {method.Value.Split('\n')[0]}");

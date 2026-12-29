@@ -1,0 +1,9 @@
+{
+  "id": "shared_struct_field_without_question_mark",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 23,
+  "expectedReason": "the fields of a new struct are null"
+}

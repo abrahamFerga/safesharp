@@ -1,0 +1,9 @@
+{
+  "id": "channel_threads",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "600 3600\r\n",
+  "expectedReason": "several producers and consumers wait for each other and lose nothing"
+}

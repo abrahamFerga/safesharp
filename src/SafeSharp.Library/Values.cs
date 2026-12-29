@@ -13,6 +13,9 @@ internal static class Values
     /// <summary>Whether a value is null, which only an object or a string can be.</summary>
     public static bool IsNull<T>(in T? value) => false;
 
+    /// <summary>Whether T is <c>U?</c> for a type of values. It has no <c>IComparable&lt;T&gt;</c>.</summary>
+    public static bool IsNullableValue<T>() => false;
+
     /// <summary>Whether a value is NaN, which only a floating-point number can be.</summary>
     public static bool IsNotANumber<T>(in T? value) => false;
 
@@ -22,6 +25,9 @@ internal static class Values
 
     /// <summary>A number that is the same for equal values, and different for most others.</summary>
     public static ulong Hash<T>(in T? value) => 0;
+
+    /// <summary>What <c>value.GetHashCode()</c> returns, or zero for null.</summary>
+    public static int CodeOf<T>(in T? value) => 0;
 
     /// <summary>Whether <see cref="Hash"/> comes from the program, so that equal values can have different ones.</summary>
     public static bool HasOwnHash<T>() => false;

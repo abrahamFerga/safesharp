@@ -1,0 +1,10 @@
+{
+  "id": "shared_as_key",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "type 'Dictionary<Shared<string>, int>'; a 'Shared<T>' has no equality but its identity; put it into a struct or class of the program with 'IEquatable<T>' and 'GetHashCode()'",
+  "expectedReason": ".NET compares two Shared<T> by identity, and with a hash that no program can know"
+}

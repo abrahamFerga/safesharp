@@ -1,0 +1,9 @@
+{
+  "id": "shared_basics",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "main\r\n3\r\nTrue\r\nTrue\r\nTrue\r\nmain 3 True\r\nother 9 False\r\nmain 3 True\r\nmain 3 True\r\nmain 3 True\r\nTrue\r\nTrue\r\nother\r\nmain\r\nother\r\n12\r\nmain\r\nmain\r\n-\r\nother\r\n-\r\nother\r\n",
+  "expectedReason": "shares in variables, fields, arrays and collections, compared by reference"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "shared_content_taken",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 16,
+  "expectedReason": "the object stays with all its owners"
+}

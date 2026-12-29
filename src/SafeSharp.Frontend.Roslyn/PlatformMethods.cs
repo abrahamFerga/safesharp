@@ -54,6 +54,12 @@ internal enum PlatformMethod
     HasOwnHash,
 
     /// <inheritdoc cref="AreEqual"/>
+    CodeOf,
+
+    /// <inheritdoc cref="AreEqual"/>
+    IsNullableValue,
+
+    /// <inheritdoc cref="AreEqual"/>
     IsNotANumber,
 
     /// <summary>Only for the library itself, see <c>SafeSharp.Library.Files</c>.</summary>

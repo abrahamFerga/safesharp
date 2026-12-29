@@ -38,7 +38,7 @@ Not planned: `unsafe`, macros, inheritance of classes, reflection. Exceptions st
 A package is done when its probes are accepted, its programs give the same output on .NET and natively without and with optimization, wrong programs are rejected for the intended reason, a reviewer who did not write it found nothing that is open, and CI is green on both hosts.
 
 ## State
-- Merged on the branch: L1, L2, L3, L4, L9, L10 with L16, L15, and L7 without closures that own what they use. 54 of the 110 probes are accepted.
-- Finished on branches of their own, each to be merged when the findings of its review are corrected: L5, L6, L8, and L12 with L14. L11, L13, the owning closures and the order of tuples have not started.
-- Reviews: L1, L2, L3 with L4, L7 and L9 done and corrected. L5, L6, L8, L10 with L16, and L12 with L14 done, corrections in progress. L15 done and corrected.
+- Merged on the branch: L1, L2, L3, L4, L6 with the order of tuples, L7 without closures that own what they use, L9, L10 with L16, and L15. 61 of the 110 probes are accepted.
+- On branches of their own: L5 and L8, corrected and being joined with L6 and L7; L12 with L14, corrected and in its second review. L11, L13 and the closures that own have started.
+- Reviews: L6 and L10 with L16 had two; the smaller findings of the second are open.
 - After the features: a profile of the JSON tool and of `POST /format`, which take about twice as long as in Rust ([benchmarks.md](benchmarks.md#results-on-windows-2026-12-28)).

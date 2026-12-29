@@ -285,8 +285,8 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
             ISimpleAssignmentOperation assignment => !assignment.IsRef && assignment.Target != operation && assignment.Target is not IDiscardOperation,
             IConditionalOperation conditional => !IsDiscarded(conditional),
             IForEachLoopOperation => false,
-            ITupleOperation => !Deconstruction.IsPartOfTargets(operation), // The variables of a loop over a dictionary borrow.
-            IDeconstructionAssignmentOperation deconstruction => !Deconstruction.Of(deconstruction).Calls().Any(),
+            ITupleOperation => !Deconstruction.IsPartOfTargets(operation) && DeconstructedBy(operation) is null, // The variables of a loop over a dictionary borrow.
+            IDeconstructionAssignmentOperation => DeconstructedBy(operation) is null,
             IConversionOperation { Parent: IForEachLoopOperation } => false,
             IConversionOperation { Parent: IArgumentOperation { Parameter.RefKind: not RefKind.None } } => false, // Lent, see ADR-0051.
             IConversionOperation conversion when Sequences.CollectionOf(conversion) is not null => false, // Lent to a loop, see ADR-0053.

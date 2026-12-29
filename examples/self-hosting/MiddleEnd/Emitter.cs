@@ -70,7 +70,7 @@ internal sealed class Emitter
         bool hasThreads = false;
         foreach (var method in program.Methods)
         {
-            hasThreads |= method.Trusted == TrustedKind.Parallel;
+            hasThreads |= method.Trusted is TrustedKind.Parallel or TrustedKind.Started;
         }
 
         _sourceName = sourceName;
@@ -303,7 +303,7 @@ internal sealed class Emitter
 
     private int FieldType(int type, int field) => Code.Fields[Code.Classes[type].FirstField + field].Type;
 
-    // The position of what the lock of an object needs, after its fields.
+    // The position of what the lock of an object needs, or of the number of its shares, after its fields.
     private int LockIndex(int type) => LinkIndex(type) + (_groups.IsRecursive(type) ? 1 : 0);
 
     // The number of a class in its objects. Never zero, as memory is where nothing was stored.
@@ -338,6 +338,7 @@ internal sealed class Emitter
             case TypeKind.SharedReference:
                 return IsLentText(type) ? StringType : "ptr";
             case TypeKind.Owner:
+            case TypeKind.Shared:
             case TypeKind.ExclusiveReference:
             case TypeKind.Hold:
                 return "ptr";
@@ -371,16 +372,17 @@ internal sealed class Emitter
         names.Append(_groups.IsRecursive(type) ? ", ptr" : "");
         if (info.IsLock)
         {
-            names.Append(_runtime.IsWindows ? ", { ptr, ptr }" : ", { [5 x i64], [6 x i64] }");
+            names.Append(_runtime.IsWindows ? ", { ptr, ptr, i32 }" : ", { [5 x i64], [6 x i64], i64 }");
         }
 
+        names.Append(info.IsShared ? ", i64" : "");
         return names.ToString();
     }
 
     // The address of element 1 of an array at null is the size, including padding.
     private string SizeOf(int type)
     {
-        string name = Code.KindOf(type) == TypeKind.Owner ? ClassName(ClassOf(type)) : StorageTypeName(type);
+        string name = Code.KindOf(type) is TypeKind.Owner or TypeKind.Shared ? ClassName(ClassOf(type)) : StorageTypeName(type);
         return $"ptrtoint (ptr getelementptr ({name}, ptr null, i32 1) to i64)";
     }
 
@@ -399,6 +401,11 @@ internal sealed class Emitter
     // Whether freeing an object also frees something that it owns.
     private bool OwnsMore(int type)
     {
+        if (Code.Classes[type].IsShared)
+        {
+            return true;
+        }
+
         for (int i = 0; i < Code.Classes[type].FieldCount; i++)
         {
             if (Code.IsReleased(FieldType(type, i)))
@@ -424,6 +431,7 @@ internal sealed class Emitter
         switch (Code.KindOf(type))
         {
             case TypeKind.Owner:
+            case TypeKind.Shared:
             case TypeKind.Struct:
                 return Code.Strings[Code.Classes[ClassOf(type)].Name];
             case TypeKind.Nullable:
@@ -506,12 +514,42 @@ internal sealed class Emitter
         _text.Append("  ret void\n}\n");
     }
 
-    // Counts another share of a string, or of every string in a struct.
+    // Counts another share of a string or shared object, or of each of them in a struct.
     private void EmitShare(int type, string value)
     {
+        if (Code.IsSharedObject(type))
+        {
+            string share = _runtime.Use("share_object");
+            EmitCountAddress(ClassOf(Code.IsNullable(type) ? Code.ElementOf(type) : type), value, $"{value}.count");
+            _text.Append($"  call void {share}(ptr {value}, ptr {value}.count)\n");
+            return;
+        }
+
         string name = Code.KindOf(type) == TypeKind.Struct ? ShareFunction(ClassOf(type)) : _runtime.Use("share_text");
         string typeName = Code.KindOf(type) == TypeKind.Struct ? TypeName(type) : StringType;
         _text.Append($"  call void {name}({typeName} {value})\n");
+    }
+
+    // The address of the number of shares of an object.
+    private void EmitCountAddress(int type, string value, string register)
+    {
+        string typeName = ClassName(type);
+        _text.Append($"  {register} = getelementptr {typeName}, ptr {value}, i32 0, i32 {LockIndex(type)}\n");
+    }
+
+    // Gives up a share of an object of a shared class. The result is the object if this was the last share, and otherwise null. For an
+    // object of another class, it is the object.
+    private string EmitRelease(int type, string value, string register)
+    {
+        if (!Code.Classes[type].IsShared)
+        {
+            return value;
+        }
+
+        string release = _runtime.Use("release_object");
+        EmitCountAddress(type, value, $"{register}.count");
+        _text.Append($"  {register} = call ptr {release}(ptr {value}, ptr {register}.count)\n");
+        return register;
     }
 
     private void EmitDropFunction(int type)
@@ -522,7 +560,8 @@ internal sealed class Emitter
         }
 
         string name = DropFunction(type);
-        _text.Append($"\ndefine internal void {name}(ptr %object) {{\nentry:\n");
+        _text.Append($"\ndefine internal void {name}(ptr {(Code.Classes[type].IsShared ? "%share" : "%object")}) {{\nentry:\n");
+        EmitRelease(type, "%share", "%object");
         _text.Append("  %missing = icmp eq ptr %object, null\n  br i1 %missing, label %done, label %free\nfree:\n");
         for (int i = 0; i < Code.Classes[type].FieldCount; i++)
         {
@@ -569,7 +608,9 @@ internal sealed class Emitter
         for (int i = 0; i < members.Count; i++)
         {
             string list = hasStructs ? $"getelementptr ptr, ptr %pending, i32 {i}" : "alloca ptr";
-            _text.Append($"  %pending{i} = {list}\n  store ptr %object{i}, ptr %pending{i}\n");
+            _text.Append($"  %pending{i} = {list}\n");
+            string last = EmitRelease(members[i], $"%object{i}", $"%last{i}");
+            _text.Append($"  store ptr {last}, ptr %pending{i}\n");
         }
 
         _text.Append("  br label %next0\n");
@@ -675,11 +716,15 @@ internal sealed class Emitter
             bool leadsBack = _groups.LeadsBack(in program, field, members[0]);
             if (leadsBack && Code.KindOf(field) != TypeKind.Struct)
             {
-                // Objects behind an interface. Each goes to the list of its class.
+                // Objects behind an interface, each of which goes to the list of its class, or an array of these or of structs.
                 int part = ClassGroups.OwnedClass(in program, field);
                 string hidden = EmitLoadOwner(type, container, f, id);
                 int known = Code.IsNullable(field) ? Code.ElementOf(field) : field;
-                if (Code.KindOf(known) == TypeKind.Array)
+                if (Code.KindOf(known) == TypeKind.Array && part < 0)
+                {
+                    EmitPassOnElements(Code.ElementOf(known), hidden, id);
+                }
+                else if (Code.KindOf(known) == TypeKind.Array)
                 {
                     EmitAddElements(Code.ElementOf(Code.ElementOf(known)), part, "%pending", hidden, id);
                 }
@@ -732,6 +777,7 @@ internal sealed class Emitter
         }
 
         string typeName = ClassName(part);
+        owner = EmitRelease(part, owner, $"%last{id}");
         _text.Append($"  %missing{id} = icmp eq ptr {owner}, null\n  br i1 %missing{id}, label %added{id}, label %add{id}\nadd{id}:\n");
         _text.Append($"  %first{id} = load ptr, ptr {list}\n");
         _text.Append($"  %link{id} = getelementptr {typeName}, ptr {owner}, i32 0, i32 {LinkIndex(part)}\n");
@@ -754,6 +800,10 @@ internal sealed class Emitter
         {
             _text.Append($"  {address} = extractvalue {ArrayType} %item{id}, 0\n");
         }
+        else
+        {
+            address = EmitRelease(type, address, $"%last{id}");
+        }
 
         _text.Append($"  %missing{id} = icmp eq ptr {address}, null\n  br i1 %missing{id}, label %step{id}, label %add{id}\nadd{id}:\n");
         if (isArray)
@@ -769,8 +819,35 @@ internal sealed class Emitter
         {
             string typeName = ClassName(type);
             _text.Append($"  %first{id} = load ptr, ptr {list}\n");
-            _text.Append($"  %link{id} = getelementptr {typeName}, ptr %item{id}, i32 0, i32 {LinkIndex(type)}\n");
-            _text.Append($"  store ptr %first{id}, ptr %link{id}\n  store ptr %item{id}, ptr {list}\n");
+            _text.Append($"  %link{id} = getelementptr {typeName}, ptr {address}, i32 0, i32 {LinkIndex(type)}\n");
+            _text.Append($"  store ptr %first{id}, ptr %link{id}\n  store ptr {address}, ptr {list}\n");
+        }
+
+        string free = _runtime.Use("free");
+        _text.Append($"  br label %step{id}\nstep{id}:\n  %following{id} = add i32 %index{id}, 1\n  br label %test{id}\nfreed{id}:\n");
+        _text.Append($"  call void {free}(ptr %elements{id})\n");
+    }
+
+    // Passes on what is in the elements of an array of structs that lead back to the group, and frees the array. If the elements are
+    // arrays themselves, it does the same with each of them. A missing array has no elements.
+    private void EmitPassOnElements(int element, string array, string id)
+    {
+        int type = Code.IsNullable(element) ? Code.ElementOf(element) : element;
+        string slot = TypeName(type);
+        _text.Append($"  %elements{id} = extractvalue {ArrayType} {array}, 0\n  %length{id} = extractvalue {ArrayType} {array}, 1\n");
+        _text.Append($"  br label %start{id}\nstart{id}:\n  br label %test{id}\ntest{id}:\n");
+        _text.Append($"  %index{id} = phi i32 [ 0, %start{id} ], [ %following{id}, %step{id} ]\n");
+        _text.Append($"  %more{id} = icmp slt i32 %index{id}, %length{id}\n  br i1 %more{id}, label %element{id}, label %freed{id}\nelement{id}:\n");
+        _text.Append($"  %slot{id} = getelementptr {slot}, ptr %elements{id}, i32 %index{id}\n");
+        if (Code.KindOf(type) == TypeKind.Array)
+        {
+            _text.Append($"  %item{id} = load {slot}, ptr %slot{id}\n");
+            EmitPassOnElements(Code.ElementOf(type), $"%item{id}", $"{id}.e");
+        }
+        else
+        {
+            string function = PassOnFunction(ClassOf(type));
+            _text.Append($"  call void {function}(ptr %slot{id}, ptr %pending)\n");
         }
 
         string free = _runtime.Use("free");
@@ -1022,6 +1099,12 @@ internal sealed class Emitter
     // The verifier has compared the signatures of the method and of what it calls.
     private void EmitTrusted()
     {
+        if (_method.Trusted == TrustedKind.Started)
+        {
+            EmitStarted();
+            return;
+        }
+
         if (_method.Trusted == TrustedKind.Parallel)
         {
             string name = Code.Strings[_method.Name];
@@ -1062,7 +1145,7 @@ internal sealed class Emitter
         int position = LockIndex(type);
         _text.Append($"  %object = load ptr, ptr %arg1\n  call void {check}(ptr %object, ptr %at)\n");
         _text.Append($"  %content = getelementptr {typeName}, ptr %object, i32 0, i32 0\n  %lock = getelementptr {typeName}, ptr %object, i32 0, i32 {position}\n");
-        _text.Append($"  call void {enter}(ptr %lock)\n");
+        _text.Append($"  call void {enter}(ptr %lock, ptr %at)\n");
         if (_method.Trusted == TrustedKind.LockedWithTest)
         {
             string wait = _runtime.Use("wait_for_change");
@@ -1078,6 +1161,32 @@ internal sealed class Emitter
         string leave = _runtime.Use("leave_lock");
         string change = CallOf(_method.Target, "ptr %arg2, ptr %content");
         _text.Append($"  {change}\n  call void {leave}(ptr %lock)\n  ret void\n}}\n");
+    }
+
+    private void EmitStarted()
+    {
+        string target = Symbol(_method.Target);
+        string name = Code.Strings[_method.Name];
+        string start = "@" + Quote($"thread {name}");
+        string result = _runtime.IsWindows ? "i32" : "ptr";
+        string worker = ClassName(ClassOf(_method.ReturnType));
+        string allocate = _runtime.Use("allocate");
+        string begin = _runtime.Use("start_thread");
+        _text.Append($"  %worker = call ptr {allocate}(i64 ptrtoint (ptr getelementptr ({worker}, ptr null, i32 1) to i64))\n");
+        _text.Append($"  %handle = call i64 {begin}(ptr {start}, ptr %arg1)\n");
+        _text.Append($"  %address = getelementptr {worker}, ptr %worker, i32 0, i32 0\n  store i64 %handle, ptr %address\n  ret ptr %worker\n}}\n");
+        _text.Append($"\ndefine internal {result} {start}(ptr %start) {{\nentry:\n");
+        if (_runtime.IsWindows)
+        {
+            string keep = _runtime.Use("keep_stack_for_overflow");
+            _text.Append($"  call void {keep}()\n");
+        }
+
+        string ending = _runtime.IsWindows ? "0" : "null";
+
+        // Whoever started the thread is no longer there, so a failure outside the program's own code has no place.
+        string place = Code.Methods[_method.Target].IsOfLibrary ? ", ptr null" : "";
+        _text.Append($"  %object = load ptr, ptr %start\n  call void {target}(ptr %object{place})\n  ret {result} {ending}\n}}\n");
     }
 
     private void EmitStatements(Block block)
@@ -1217,7 +1326,7 @@ internal sealed class Emitter
                     break;
 
                 case ProjectionKind.Field:
-                    string container = Code.KindOf(type) == TypeKind.Owner ? Compute($"load ptr, ptr {address}") : address;
+                    string container = Code.KindOf(type) is TypeKind.Owner or TypeKind.Shared ? Compute($"load ptr, ptr {address}") : address;
                     string className = ClassName(ClassOf(type));
                     address = Compute($"getelementptr {className}, ptr {container}, i32 0, i32 {FieldIndex(ClassOf(type), projection.Id)}");
                     break;
@@ -1423,9 +1532,10 @@ internal sealed class Emitter
     {
         string owner = Load(Mir.Whole(local));
         int type = TypeOf(local);
-        if (isClosed && !Code.Classes[ClassOf(Code.IsNullable(type) ? Code.ElementOf(type) : type)].IsDisposable)
+        int closed = isClosed ? ClassOf(Code.IsNullable(type) ? Code.ElementOf(type) : type) : 0;
+        if (isClosed && !Code.Classes[closed].IsDisposable)
         {
-            CallRuntime("close_file", $"ptr {owner}");
+            CallRuntime(Code.Classes[closed].IsThread ? "join_thread" : "close_file", $"ptr {owner}");
         }
 
         string free = NewRegister();
@@ -1780,6 +1890,12 @@ internal sealed class Emitter
             }
         }
 
+        if (Code.Classes[type].IsShared)
+        {
+            string count = Compute($"getelementptr {typeName}, ptr {result}, i32 0, i32 {LockIndex(type)}");
+            _text.Append($"  store i64 1, ptr {count}\n");
+        }
+
         return result;
     }
 
@@ -1919,6 +2035,11 @@ internal sealed class Emitter
         {
             string equal = ComputeRuntime("i1", "are_equal", $"{name} {left}, {name} {right}");
             return kind == BinaryOperator.Equal ? equal : Compute($"xor i1 {equal}, true");
+        }
+
+        if (Code.IsSharedObject(type))
+        {
+            return Compute($"icmp {(kind == BinaryOperator.Equal ? "eq" : "ne")} ptr {left}, {right}");
         }
 
         bool isSigned = Code.IsSigned(type);

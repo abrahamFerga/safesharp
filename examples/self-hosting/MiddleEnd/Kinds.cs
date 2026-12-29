@@ -21,6 +21,7 @@ internal enum TypeKind
     Owner,
     Array,
     Nullable,
+    Shared,
     SharedReference,
     ExclusiveReference,
     Hold,
@@ -40,6 +41,7 @@ internal enum TrustedKind
     Parallel,
     Locked,
     LockedWithTest,
+    Started,
 }
 
 internal enum ProjectionKind
@@ -194,9 +196,9 @@ internal enum Failure
 
 internal static class Kinds
 {
-    public const int Types = 21;
+    public const int Types = 22;
     public const int Locals = 4;
-    public const int Trusted = 4;
+    public const int Trusted = 5;
     public const int Projections = 5;
     public const int Operands = 9;
     public const int Pieces = 3;

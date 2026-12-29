@@ -1,0 +1,10 @@
+{
+  "id": "shared_tuple_null_element",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS212",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "null is used where an object is needed",
+  "expectedReason": "null is no share"
+}

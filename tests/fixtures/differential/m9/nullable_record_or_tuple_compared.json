@@ -1,0 +1,9 @@
+{
+  "id": "nullable_record_or_tuple_compared",
+  "stage": "M9",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "True\r\nFalse\r\nFalse\r\nTrue\r\n1\r\nTrue\r\nFalse\r\nTrue\r\nTrue\r\nFalse\r\nFalse\r\nTrue\r\nTrue\r\nTrue\r\nFalse\r\nTrue\r\nFalse\r\nFalse\r\nTrue\r\nFalse 1\r\n",
+  "expectedReason": "a nullable record can be compared with null, and a nullable tuple with another tuple"
+}

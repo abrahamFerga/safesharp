@@ -1,0 +1,36 @@
+# For DRD and Helgrind on native programs with threads, built with --opt 0 (at --opt 3, the functions below are part of others):
+#   valgrind --tool=drd --suppressions=tools/linux/valgrind.supp ./program
+#   valgrind --tool=helgrind --suppressions=tools/linux/valgrind.supp ./program
+#
+# A lock of Locked<T> knows which thread has it (ADR-0054). Every access to that word is atomic in the LLVM IR, so it is no race. On x64
+# it is an ordinary instruction, and these tools take it for one. Only these three functions touch the word. Nothing else may be here.
+{
+   owner-of-a-lock-enter_lock-drd
+   drd:ConflictingAccess
+   fun:safesharp_enter_lock
+}
+{
+   owner-of-a-lock-enter_lock-helgrind
+   Helgrind:Race
+   fun:safesharp_enter_lock
+}
+{
+   owner-of-a-lock-leave_lock-drd
+   drd:ConflictingAccess
+   fun:safesharp_leave_lock
+}
+{
+   owner-of-a-lock-leave_lock-helgrind
+   Helgrind:Race
+   fun:safesharp_leave_lock
+}
+{
+   owner-of-a-lock-wait_for_change-drd
+   drd:ConflictingAccess
+   fun:safesharp_wait_for_change
+}
+{
+   owner-of-a-lock-wait_for_change-helgrind
+   Helgrind:Race
+   fun:safesharp_wait_for_change
+}

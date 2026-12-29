@@ -71,7 +71,7 @@ internal sealed partial class MethodLowerer
     /// <param name="what">What the message is about, if it is not the operation.</param>
     private bool KeepsTypeArguments(MirType? from, MirType? to, IOperation operation, string? what = null)
     {
-        if (from is null || to is null || !((from.IsOwner && to.IsOwner) || (from.Kind == MirTypeKind.Struct && to.Kind == MirTypeKind.Struct)) || Itself(from) == Itself(to))
+        if (from is null || to is null || !((from.IsOwner && to.IsOwner) || (from.IsSharedObject && to.IsSharedObject) || (from.Kind == MirTypeKind.Struct && to.Kind == MirTypeKind.Struct)) || Itself(from) == Itself(to))
         {
             return true;
         }
@@ -88,7 +88,7 @@ internal sealed partial class MethodLowerer
         {
             // The fields of the library's tuples can always be null, which its own name says.
             MirTypeKind.Struct when SmallTypeOf(type) is { IsTupleType: true } tuple => $"({string.Join(", ", tuple.TypeArguments.Select(a => a.ToDisplayString()))})",
-            MirTypeKind.Owner or MirTypeKind.Struct => _symbols.Classes[type.Class.Index].Name,
+            MirTypeKind.Owner or MirTypeKind.Shared or MirTypeKind.Struct => _symbols.Classes[type.Class.Index].Name,
             MirTypeKind.Nullable => $"{Name(type.Element!)}?",
             MirTypeKind.Array => $"{Name(type.Element!)}[]",
             MirTypeKind.String => "string",
@@ -251,6 +251,11 @@ internal sealed partial class MethodLowerer
             case IBinaryOperation { OperatorMethod: { } method } binary when SubsetTypes.IsOperator(method):
                 return CallOperator(binary, method, binary.LeftOperand, binary.RightOperand);
 
+            case IBinaryOperation binary when SharedComparison.Find(binary) is { } comparison:
+                return KeepsTypeArguments(TypeOf(comparison.Left), TypeOf(comparison.Right), binary, $"'{comparison.Left.Syntax}'")
+                    ? LowerTextComparison(ToMirOperator(binary.OperatorKind), comparison.Left, comparison.Right)
+                    : new MirOperand.ConstBool(false);
+
             case IBinaryOperation binary when TypeOf(binary.LeftOperand).IsText:
                 return LowerTextComparison(ToMirOperator(binary.OperatorKind), binary.LeftOperand, binary.RightOperand);
 
@@ -366,6 +371,7 @@ internal sealed partial class MethodLowerer
                 ? "it borrows an object that stays in its array; use it here, or take the object out with a method that has a 'ref' parameter and puts null in its place"
                 : operation is IInstanceReferenceOperation ? "a method only borrows its object, which stays with its owner; use it here"
                 : _effects.CollectionOf(operation) is not { } collection ? $"its object is only lent to this method; use it here, or {(operation is IPropertyReferenceOperation or IInvocationOperation ? "put it into a variable and pass that" : "pass it")} on with 'in'"
+                : SubsetTypes.IsSharedObject(collection) ? "others can have the same Shared; use its object here, or pass the Shared itself on"
                 : $"its object stays in the {StandardLibrary.FindClass(collection)!.Name}; use it here"
                     + (StandardLibrary.FindTaker(collection) is { } taker ? $", or take it out with '{taker}'" : $", or keep the objects in {ArrayInstead(collection)}a Stack or Queue to take them out")
                     + (MethodEffects.LendingInstead(operation) is { } lending ? $"; {lending}" : "");
@@ -529,7 +535,7 @@ internal sealed partial class MethodLowerer
     /// </param>
     private MirOperand LowerForReading(IOperation operation, bool isReadNext = false)
     {
-        if (!TypeOf(operation).IsText)
+        if (!TypeOf(operation).IsCounted)
         {
             return LowerValue(operation);
         }
@@ -539,7 +545,7 @@ internal sealed partial class MethodLowerer
             : new MirOperand.Copy(isReadNext && IsTextPlace(operation) ? LowerPlace(operation) : LowerCopy(operation));
     }
 
-    /// <summary>The left string is shared if the right operand could change its variable.</summary>
+    /// <summary>For strings and shared objects. The left one is shared if the right operand could change its variable.</summary>
     private MirOperand LowerTextComparison(MirBinaryOperator @operator, IOperation first, IOperation second)
     {
         int mark = _open.Count;
@@ -765,7 +771,7 @@ internal sealed partial class MethodLowerer
 
         // A new string goes into a place that can also have null.
         MirOperand Stored(MirOperand text, MirType type) =>
-            text is MirOperand.Move { Source: var source } && _locals[source.Index].Type is { IsText: true } actual ? Fit(text, actual, type, operation) : text;
+            text is MirOperand.Move { Source: var source } && _locals[source.Index].Type is { IsCounted: true } actual ? Fit(text, actual, type, operation) : text;
     }
 
     private MirOperand LowerObjectCreation(IObjectCreationOperation creation)
@@ -821,9 +827,10 @@ internal sealed partial class MethodLowerer
 
         if (!_isOfLibrary && creation is { Initializer: null, DimensionSizes: [{ ConstantValue: not { HasValue: true, Value: 0 } }] } && SmallTypes.KindOf(SmallTypeOf(type.Element)) == TupleKind.Text)
         {
+            var (what, name) = SmallTypes.WithoutValue(SmallTypeOf(type.Element));
             Report(
                 DiagnosticCodes.MayBeNull,
-                "the strings in the elements of a new array are null; give the array all its elements, or declare the string as 'string?' in the tuple",
+                $"the {what}s in the elements of a new array are null; give the array all its elements, or declare the {what} as '{name}?' in the tuple",
                 creation);
         }
 
