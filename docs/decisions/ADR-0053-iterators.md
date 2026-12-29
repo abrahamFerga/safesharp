@@ -48,8 +48,8 @@ The body of the loop is lowered once for each `yield return`. An iterator is als
 | Limit for one method | Why |
 |---|---|
 | 1,000 copies of the bodies of loops, and 1,000 of iterators | loops inside each other multiply, and `D(D(D(s)))` doubles each time if `D` has two loops |
-| 15,000 instructions of MIR in all copies | the analyses and LLVM need more than linear time for a method. A body with twelve `if` and strings in 36 copies takes 7 s; 100 copies would need much more. A random program with 37,000 in one method did not get through `opt` in 2 minutes |
-| 6,000 levels of statements inside each other, over all iterators. A loop that is one in MIR counts as 20, an iterator as 5 more | the lowerer calls itself for each level, and the compiler thread has a stack of 16 MB. About 200 iterators around each other fit |
+| 15,000 instructions of MIR in all copies | the analyses and LLVM need more than linear time for a method. A body with twelve `if` and strings in 36 copies takes 7 s. A random program with 37,000 in one method did not get through `opt` in 2 minutes |
+| 6,000 levels of statements inside each other, over all iterators. A loop that is one in MIR counts as 20, an iterator as 5 more | the lowerer calls itself for each level, and the compiler thread has a stack of 16 MB. About 280 iterators around each other fit |
 
 ### 5. What does not work
 - **Recursion through `yield`**, as in `foreach (int x in Left.Walk()) yield return x;`: the loop would contain itself. SS100. A recursive *method* works: it fills a `ref List<int>` with the values, and an iterator goes through that, or it calls a delegate for each. A `Stack<T>` of nodes does not help, because it would own them. Rust rejects the recursion for `impl Iterator` as well and asks for a `Box`.
