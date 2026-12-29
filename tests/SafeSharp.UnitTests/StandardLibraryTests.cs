@@ -165,7 +165,7 @@ public class StandardLibraryTests
         ];
         foreach (var method in methods)
         {
-            symbols.GetMethod(method);
+            symbols.GetMethod(method, lendsExclusively: false, symbols.UnknownDelegatesOf(method));
         }
 
         var result = RoslynFrontend.Lower(compilation.GetEntryPoint(TestContext.Current.CancellationToken)!, symbols, sink);
@@ -236,7 +236,7 @@ public class StandardLibraryTests
         Assert.Equal(["Program.Main()"], Compile("return 1;").Program!.Program.Methods.Select(m => m.Name));
 
     [Theory]
-    [InlineData("l.Exists(null!); return 0;", "SS206 'System.Collections.Generic.List<int>.Exists(System.Predicate<int>)' is not one of the members of the .NET library that SafeSharp supports")]
+    [InlineData("l.CopyTo(new int[1]); return 0;", "SS206 'System.Collections.Generic.List<int>.CopyTo(int[])' is not one of the members of the .NET library that SafeSharp supports")]
     [InlineData("l.AddRange(new int[1]); return 0;", "SS206 'System.Collections.Generic.List<int>.AddRange(System.Collections.Generic.IEnumerable<int>)' is")]
     [InlineData("l.Reverse(0, 1); return 0;", "SS206 'System.Collections.Generic.List<int>.Reverse(int, int)' is")]
     [InlineData("var m = new List<int>(l); return 0;", "SS206 'System.Collections.Generic.List<int>.List(System.Collections.Generic.IEnumerable<int>)' is")]

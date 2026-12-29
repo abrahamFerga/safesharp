@@ -267,12 +267,12 @@ public class MovedUnionTypeTests
     [InlineData("public U F; public K() { Read(in F); F = new Bad(1); } static void Read(in U u) { }", "yet")]
     [InlineData("public U F; public K() { F = new Bad(1); } public K(int i) { }", "yet")]
     public void A_field_needs_a_value(string members, string message) =>
-        AssertError($"sealed class K {{ {members} }} " + InMain(""), "SS211", "the field '", "has not been assigned " + message);
+        AssertError($"sealed class K {{ {members} }} " + InMain(""), "SS211", "'", "has not been assigned " + message);
 
     /// <summary>An object initializer comes after the constructor, as for a field with an object.</summary>
     [Fact]
     public void An_object_initializer_gives_a_field_no_first_value() =>
-        AssertError("sealed class K { public U F; } " + InMain("var k = new K { F = new Bad(1) };"), "SS211", "the field 'F' has not been assigned yet");
+        AssertError("sealed class K { public U F; } " + InMain("var k = new K { F = new Bad(1) };"), "SS211", "'F' has not been assigned yet");
 
     [Fact]
     public void A_generic_class_needs_a_value_as_well()

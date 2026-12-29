@@ -1,0 +1,10 @@
+{
+  "id": "lambda_captures_walking_variable",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 12,
+  "diagnosticConstruct": "use of 'at' in a lambda, because it moves on to other objects; declare another variable with the object",
+  "expectedReason": "in C# the delegate sees where the variable is now"
+}

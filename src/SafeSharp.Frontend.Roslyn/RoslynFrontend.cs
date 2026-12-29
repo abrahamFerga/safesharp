@@ -272,7 +272,7 @@ public static class RoslynFrontend
         if (symbols.ExceededLimit is { } what)
         {
             string user = symbols.CheckedMethod is { } generic ? $"the generic code of '{generic.ToDisplayString()}'" : "the program";
-            sink.Error(DiagnosticCodes.ProgramTooComplex, $"{user} uses {what}", (symbols.CheckedMethod ?? entryPoint).Locations[0]);
+            sink.Error(DiagnosticCodes.ProgramTooComplex, $"{user} uses {what}", symbols.ExceededBy ?? (symbols.CheckedMethod ?? entryPoint).Locations[0]);
         }
         else
         {
@@ -305,7 +305,7 @@ public static class RoslynFrontend
 
         var program = ReferenceLiveness.Run(lowered);
         var ownership = OwnershipAnalysis.Run(program);
-        var diagnostics = ownership.Diagnostics.AddRange(WithoutRepetition(BorrowAnalysis.Run(program)));
+        var diagnostics = OncePerVariable(ownership.Diagnostics).AddRange(WithoutRepetition(BorrowAnalysis.Run(program)));
         Report(diagnostics.IsEmpty ? NullAnalysis.Run(program) : diagnostics, symbols, sink);
         if (sink.HasErrors || ownership.Program is null)
         {
@@ -379,7 +379,8 @@ public static class RoslynFrontend
         {
             while (methods.Count < symbols.Methods.Count)
             {
-                var (method, lendsExclusively, use, receiver) = symbols.Methods[methods.Count];
+                var instance = symbols.Methods[methods.Count];
+                var (method, lendsExclusively, use, receiver) = instance;
                 var own = sink.Empty();
                 if (use != InstanceUse.Native)
                 {
@@ -387,11 +388,12 @@ public static class RoslynFrontend
                 }
 
                 var id = new MethodId(methods.Count);
+                symbols.StartMethod(id);
                 bool isComplete = symbols.IsWithinLimits(() => methods.Add(StandardLibrary.IsForThreads(method) && use == InstanceUse.Native ? MethodLowerer.LowerForThreads(method, symbols, own)
                     : use == InstanceUse.Signature
                         || receiver is not null // Its code is made later.
-                    ? MethodLowerer.Declare(method, symbols, own, lendsExclusively, receiver)
-                    : MethodLowerer.Lower(method, symbols, own, lendsExclusively)));
+                    ? MethodLowerer.Declare(instance, symbols, own)
+                    : MethodLowerer.Lower(instance, symbols, own)));
                 found.AddRange(own.ToSorted().Select(d => d with { Method = id }));
                 if (!isComplete)
                 {
@@ -411,6 +413,14 @@ public static class RoslynFrontend
         return diagnostics.Where(d => d.Code != DiagnosticCodes.AccessWhileBorrowed || !borrows.Contains((d.Method, d.Span)));
     }
 
+    /// <summary>A variable or field that has no value yet is one mistake, however often the method uses it.</summary>
+    private static ImmutableArray<CompilerDiagnostic> OncePerVariable(ImmutableArray<CompilerDiagnostic> diagnostics)
+    {
+        var first = diagnostics.Where(d => d.Code == DiagnosticCodes.UnassignedField).GroupBy(d => (d.Method, d.Message))
+            .Select(g => g.MinBy(d => (d.Span!.StartLine, d.Span.StartColumn))).ToHashSet(ReferenceEqualityComparer.Instance);
+        return diagnostics.RemoveAll(d => d.Code == DiagnosticCodes.UnassignedField && !first.Contains(d));
+    }
+
     /// <summary>
     /// Reports an error in generic code once, whatever it is used with. The instance in which each type parameter stands for
     /// itself has every error that another one can have, perhaps with another code, see ADR-0021. If only another one has an
@@ -420,7 +430,7 @@ public static class RoslynFrontend
     {
         var known = new HashSet<(string, SourceSpan?)>();
         var invalid = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        foreach (var group in diagnostics.Select(Explain).GroupBy(d => symbols.StandsForItself(MethodOf(d))).OrderByDescending(g => g.Key))
+        foreach (var group in diagnostics.Select(Explain).GroupBy(d => symbols.StandsForItself(InstanceOf(d))).OrderByDescending(g => g.Key))
         {
             foreach (var diagnostic in group)
             {
@@ -439,13 +449,34 @@ public static class RoslynFrontend
             }
         }
 
+        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => InLambda(ExplainPattern(diagnostic));
+
+        // For the analyses of MIR, a lambda is a method, and what it captures are parameters.
+        CompilerDiagnostic InLambda(CompilerDiagnostic diagnostic)
+        {
+            if (InstanceOf(diagnostic).Lambda is not { Lambda: not null } shape)
+            {
+                return diagnostic;
+            }
+
+            string message = diagnostic.Message.Replace("before the method returns", "before the lambda returns", StringComparison.Ordinal);
+            if (diagnostic.Code == DiagnosticCodes.MayBeNull && shape.NameOfCaptured(message) is { } name)
+            {
+                message = message.Replace("compare it with null before", $"compare it with null in the lambda before, because a test outside says nothing about '{name}' when the lambda runs", StringComparison.Ordinal);
+            }
+
+            return diagnostic with { Message = message };
+        }
+
         // An analysis of MIR does not know which use made a pattern take its union apart.
-        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => diagnostic.MovedAt is { } movedAt && symbols.Effects.Find(MethodOf(diagnostic)) is { } effects
+        CompilerDiagnostic ExplainPattern(CompilerDiagnostic diagnostic) => diagnostic.MovedAt is { } movedAt && symbols.Effects.Find(MethodOf(diagnostic)) is { } effects
             ? diagnostic with { Message = effects.Explain(diagnostic.Code, diagnostic.Message, movedAt, o => sink.ToSpan(o.Syntax.GetLocation())), MovedAt = null }
             : diagnostic;
 
-        IMethodSymbol MethodOf(CompilerDiagnostic diagnostic) =>
-            symbols.Methods[(diagnostic.Method ?? throw new InvalidOperationException($"No method for {diagnostic}.")).Index].Method;
+        IMethodSymbol MethodOf(CompilerDiagnostic diagnostic) => InstanceOf(diagnostic).Method;
+
+        MethodInstance InstanceOf(CompilerDiagnostic diagnostic) =>
+            symbols.Methods[(diagnostic.Method ?? throw new InvalidOperationException($"No method for {diagnostic}.")).Index];
     }
 
     /// <summary>

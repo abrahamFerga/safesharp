@@ -1,0 +1,10 @@
+{
+  "id": "closure_object_moved_while_captured",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 17,
+  "rustExpected": "reject",
+  "expectedReason": "the object is given away while a delegate can look at it"
+}

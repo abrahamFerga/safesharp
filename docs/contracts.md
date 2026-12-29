@@ -47,6 +47,8 @@ Types and members are in source order; types from several files follow the sorte
 | `is a field` | A property without accessor bodies. The compiler treats its uses like those of a field, so its accessors have no contract. |
 | `is not in the source: gives the fields their values` | A constructor that the official compiler adds because fields have initial values. It is after the other members. If it has nothing to do, it is not listed. |
 
+A parameter that is a delegate has no line. A call borrows what its lambda captured, and a method that calls it `can replace or take out any object` ([ADR-0049](decisions/ADR-0049-closures.md)). Lambdas have no contract of their own.
+
 **From where.** `from` names everything that stays borrowed while the caller uses the result: `this` of a class and every `ref` and `in` parameter that is not `scoped`. This follows from the declaration. The borrow checker uses it for callers even if the body only returns a part of one of them.
 
 **How it lends.** `exclusively if the caller changes it, otherwise shared`: the use of the result decides. `exclusively`: the method changes its object anyway. `shared`: the method can only read what it lends, because it comes from an `in` parameter or a `ref readonly` variable.
@@ -75,7 +77,7 @@ class Box<T>
 - If every possible combination was inferred and all have the same contract, it is printed once, without `if`.
 - A type parameter with `where T : unmanaged` only stands for values and is not in the condition.
 - `if T is a value: nothing`: no line applies.
-- `if T is an object: no program can use it`: only in the library, for members such as `List<T>.Sort` that are rejected for objects, and for `Unwrap` of a result or an option: for an object, the compiler calls a method of `Contents` instead, which takes the whole result.
+- `if T is an object: no program can use it`: only in the library, for members such as `List<T>.Sort()` that are rejected for objects, and for `Unwrap` of a result or an option: for an object, the compiler calls a method of `Contents` instead, which takes the whole result.
 
 The command prints the methods of the program. The library is the same for every program; its contracts are in [tests/contracts/library.txt](../tests/contracts/library.txt).
 

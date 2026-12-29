@@ -1,0 +1,9 @@
+{
+  "id": "closure_with_other_types",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "10\r\n3\r\n9\r\nTrue\r\nTrue\r\naTrue\r\nTrue\r\nTrue\r\nback closed after 7\r\n0026 1, 22,3\r\n123 52\r\n1\r\nfront closed after 8\r\n",
+  "expectedReason": "lambdas with interfaces, own order and equality, disposable objects, arguments of the program and members of values"
+}

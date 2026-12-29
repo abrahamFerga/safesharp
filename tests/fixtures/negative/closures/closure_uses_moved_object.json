@@ -1,0 +1,10 @@
+{
+  "id": "closure_uses_moved_object",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS200",
+  "diagnosticLine": 17,
+  "rustExpected": "reject",
+  "expectedReason": "the lambda captures a variable without an object"
+}

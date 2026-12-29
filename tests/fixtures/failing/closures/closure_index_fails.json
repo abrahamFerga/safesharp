@@ -1,0 +1,10 @@
+{
+  "id": "closure_index_fails",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "2\r\n4\r\n6\r\n",
+  "expectedReason": "a lambda checks its indexes"
+}

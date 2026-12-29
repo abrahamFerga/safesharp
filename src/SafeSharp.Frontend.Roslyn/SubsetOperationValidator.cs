@@ -141,6 +141,15 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         static bool IsCollection(ITypeSymbol type) => SubsetTypes.IsOwnerClass(type) && !SubsetTypes.IsClassOfProgram(type) && !IsForbiddenInStruct(type);
     }
 
+    public void Validate(DelegateDeclarationSyntax syntax, INamedTypeSymbol type)
+    {
+        if (CheckTypeParameters(type.TypeParameters) && !Delegates.IsSupported(type))
+        {
+            Unsupported(type.DelegateInvokeMethod!.Parameters.Where(p => !Delegates.IsDelegate(p.Type)).Select(RejectParameter).FirstOrDefault(r => r is not null)
+                ?? $"this form of delegate '{type.Name}'; its parameters and its result must be possible for a method, and none can be a delegate", syntax.Identifier.GetLocation());
+        }
+    }
+
     /// <summary>Checks a method, constructor or accessor, except for its body.</summary>
     /// <returns>Whether to check its body as well. If not, an error is reported.</returns>
     public bool Validate(IMethodSymbol method)
@@ -186,13 +195,13 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
         if (!SubsetTypes.IsValue(method.ReturnType) && !method.ReturnsVoid)
         {
-            Unsupported($"return type '{method.ReturnType.ToDisplayString()}'", location);
+            Unsupported($"return type '{method.ReturnType.ToDisplayString()}'{(Delegates.IsDelegate(method.ReturnType) ? Delegates.Places : "")}", location);
         }
 
         CheckLimit($"method '{method.Name}'", method.Parameters.Length, MaxParameters, "parameters", location);
         foreach (var parameter in method.Parameters)
         {
-            if (RejectParameter(parameter) is { } reason)
+            if ((Delegates.IsDelegate(parameter.Type) ? RejectDelegate(parameter) : RejectParameter(parameter)) is { } reason)
             {
                 Unsupported(reason, parameter.Locations[0]);
             }
@@ -311,7 +320,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             IsImplicitlyDeclared: false,
             RefKind: RefKind.None,
         } && (field.IsConst ? SubsetTypes.IsCopy(field.Type) : !field.IsStatic && IsFieldType(field.ContainingType, field.Type));
-        return supported ? RejectUnion(field, field.Type) : $"field '{field.Name}' of type '{field.Type.ToDisplayString()}' in this form";
+        return supported ? RejectUnion(field, field.Type) : $"field '{field.Name}' of type '{field.Type.ToDisplayString()}'{(Delegates.IsDelegate(field.Type) ? Delegates.Places : " in this form")}";
     }
 
     private static string? RejectProperty(IPropertySymbol property)
@@ -354,7 +363,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
         bool hasSupportedType = SubsetTypes.BackingField(property) is null
             ? property.RefKind == RefKind.None && property.SetMethod is not null ? SubsetTypes.IsCopy(property.Type) || SubsetTypes.IsLibraryParameter(property.Type) : SubsetTypes.IsValue(property.Type)
             : IsFieldType(property.ContainingType, property.Type) && HasNoBodies(property);
-        return isSupported && hasSupportedType ? (SubsetTypes.BackingField(property) is null ? null : RejectUnion(property, property.Type)) : $"property '{property.Name}' of type '{property.Type.ToDisplayString()}' in this form";
+        return isSupported && hasSupportedType ? (SubsetTypes.BackingField(property) is null ? null : RejectUnion(property, property.Type)) : $"property '{property.Name}' of type '{property.Type.ToDisplayString()}'{(Delegates.IsDelegate(property.Type) ? Delegates.Places : " in this form")}";
     }
 
     /// <summary>What a class can contain but no struct, see ADR-0030.</summary>
@@ -416,6 +425,26 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             return null;
         }
 
+        if (operation is IAnonymousFunctionOperation lambda)
+        {
+            return RejectLambda(lambda);
+        }
+
+        if (operation is IMethodReferenceOperation reference)
+        {
+            return RejectMethodName(reference);
+        }
+
+        if (operation is IBinaryOperation { LeftOperand: var left, RightOperand: var right } && (Delegates.IsDelegate(left.Type) || Delegates.IsDelegate(right.Type)))
+        {
+            return "comparison of delegates; one is never null, and two are only equal if they are the same method";
+        }
+
+        if (Delegates.IsDelegate(operation.Type))
+        {
+            return RejectDelegate(operation);
+        }
+
         // For the declaration of a variable, C# sometimes does not say whether objects inside its type can be null.
         var variable = (operation is IDeclarationExpressionOperation { Expression: var expression } ? expression : operation) as ILocalReferenceOperation;
         if ((variable?.Local.Type ?? operation.Type) is { } type && !SubsetTypes.IsValue(type) && type.SpecialType != SpecialType.System_Void)
@@ -470,6 +499,11 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
 
             case IPatternOperation pattern:
                 return RejectPattern(pattern);
+
+            case IVariableDeclaratorOperation { Symbol: { } held } holder when Delegates.IsDelegate(held.Type):
+                return !Delegates.IsSupported(held.Type) || held is not { RefKind: RefKind.None, IsUsing: false } ? $"local '{held.Name}' of type '{held.Type.ToDisplayString()}'"
+                    : holder.Initializer is null ? $"the delegate '{held.Name}' without a value in its declaration{Delegates.Places}"
+                    : null;
 
             case IVariableDeclaratorOperation { IgnoredArguments.IsEmpty: true } declarator:
                 return RejectLocal(declarator.Symbol)
@@ -626,6 +660,9 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                         ? "a cast to the type that the value already has; remove it"
                         : $"conversion from '{conversion.Operand.Type?.ToDisplayString() ?? "null"}' to '{conversion.Type?.ToDisplayString()}'{InterfaceObjects.WayOut(conversion.Operand.Type, conversion.Type)}";
 
+            case IInvocationOperation call when Delegates.IsCall(call):
+                return Delegates.VariableOf(call.Instance!) is null ? "a call of a delegate that is in no variable" : null;
+
             case IInvocationOperation invocation:
                 return RejectInvocation(invocation);
 
@@ -640,7 +677,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
                 return argument is { ArgumentKind: ArgumentKind.Explicit or ArgumentKind.DefaultValue, Parameter: { } parameterSymbol }
                     && argument.InConversion.IsIdentity
                     && argument.OutConversion.IsIdentity
-                        ? RejectParameter(ImplementationOf(parameterSymbol)) ?? RejectPassing(parameterSymbol, argument)
+                        ? (Delegates.IsDelegate(parameterSymbol.Type) ? RejectDelegate(parameterSymbol) : RejectParameter(ImplementationOf(parameterSymbol))) ?? RejectPassing(parameterSymbol, argument)
                         : "implicit, converted or expanded arguments";
 
             case IInterpolatedStringOperation when SubsetTypes.IsString(operation.Type):
@@ -658,6 +695,54 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             default:
                 return $"operation '{operation.Kind}'";
         }
+    }
+
+    /// <summary>A parameter whose type is a delegate.</summary>
+    private static string? RejectDelegate(IParameterSymbol parameter) =>
+        !Delegates.IsSupported(parameter.Type) || parameter is not { RefKind: RefKind.None, IsParams: false, HasExplicitDefaultValue: false }
+            ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}' in this form"
+        : parameter.ContainingSymbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.Constructor, ContainingType.TypeKind: not TypeKind.Interface }
+            ? $"parameter '{parameter.Name}' of type '{parameter.Type.ToDisplayString()}'; only a method or constructor with code can have a delegate as a parameter"
+        : null;
+
+    /// <summary>An expression whose value is a delegate.</summary>
+    private static string? RejectDelegate(IOperation value)
+    {
+        string type = value.Type!.ToDisplayString();
+        bool isPlace = value.Parent is IVariableInitializerOperation { Parent: IVariableDeclaratorOperation }
+            || value.Parent is IArgumentOperation { Parameter.Type: var expected } && Delegates.IsDelegate(expected)
+            || value.Parent is IInvocationOperation call && Delegates.IsCall(call) && call.Instance == value;
+        return !Delegates.IsSupported(value.Type) ? $"type '{type}'"
+            : value is not (IDelegateCreationOperation { Target: IAnonymousFunctionOperation or IMethodReferenceOperation } or ILocalReferenceOperation or IParameterReferenceOperation) || !isPlace
+                ? $"{(value is IAssignmentOperation ? "assignment of a delegate" : $"a '{type}' here")}{Delegates.Places}"
+            : null;
+    }
+
+    private static string? RejectLambda(IAnonymousFunctionOperation lambda) => lambda.Symbol switch
+    {
+        { IsAsync: true } => "an 'async' lambda",
+        { RefKind: not RefKind.None } => "a lambda that returns a reference",
+        { Parameters: var parameters } => parameters.Select(p => p.HasExplicitDefaultValue || Delegates.IsDelegate(p.Type) ? $"parameter '{p.Name}' of a lambda in this form" : RejectParameter(p)).FirstOrDefault(r => r is not null),
+    };
+
+    private string? RejectMethodName(IMethodReferenceOperation reference)
+    {
+        var method = reference.Method;
+        if (SubsetTypes.FindOtherConstraint(compilation, method) is { } different)
+        {
+            sink.OtherConstraint(different, reference.Syntax.GetLocation());
+            return null;
+        }
+
+        string name = $"'{method.ToDisplayString()}' as a delegate";
+        return method.MethodKind != MethodKind.Ordinary || method.RefKind != RefKind.None || method.ContainingType.TypeKind == TypeKind.Interface
+                || reference.Instance?.Type is ITypeParameterSymbol || !(SubsetTypes.IsDeclaredHere(method) || StandardLibrary.FindMethod(method) is not null)
+                ? $"{name}; write a lambda that calls it"
+            : method is { IsStatic: false, ContainingType.IsValueType: true } ? $"{name}, because C# would copy the struct; write a lambda that calls it"
+            : Delegates.ParametersOf(method).Any() ? $"{name}, because it has a delegate as a parameter"
+            : method.TypeArguments.FirstOrDefault(a => !SubsetTypes.IsTypeArgument(a)) is { } argument ? $"type argument '{argument.ToDisplayString()}'"
+            : SubsetTypes.FindNullableArgument(method.TypeParameters, method.TypeArguments) is { } nullable ? $"type argument '{nullable.ToDisplayString()}'"
+            : StandardLibrary.RejectElements(method);
     }
 
     private static string? RejectTested(ITypeSymbol? type) => TestedValue.IsSupported(type) ? null
@@ -1040,7 +1125,7 @@ internal sealed class SubsetOperationValidator(Compilation compilation, Diagnost
             ? implementation.Parameters[parameter.Ordinal]
             : parameter;
 
-    private static string? RejectParameter(IParameterSymbol parameter) =>
+    internal static string? RejectParameter(IParameterSymbol parameter) =>
         parameter.RefKind is RefKind.None or RefKind.Out && SubsetTypes.IsResource(parameter.Type)
             ? $"parameter '{parameter.Name}' without 'in' or 'ref', because {ResourceReason}" :
         parameter is { RefKind: RefKind.Out, Type: var type } && SubsetTypes.IsOwner(type) && !SubsetTypes.IsNullableOwner(type)

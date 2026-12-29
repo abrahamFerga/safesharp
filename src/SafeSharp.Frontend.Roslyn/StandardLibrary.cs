@@ -206,7 +206,8 @@ internal sealed class StandardLibrary
         {
             ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") =>
                 (Comparisons.CanBeCompared(type.TypeArguments[0]), "numbers, bools, chars, enums, strings, structs of these, or of a type with 'IEquatable<T>'"),
-            ("List", "Sort" or "BinarySearch") => (Comparisons.CanBeSorted(type.TypeArguments[0]), "numbers, bools, chars, enums, strings or of a type with 'IComparable<T>'"),
+            ("List", "Sort") when !method.Parameters.IsEmpty => (true, ""),
+            ("List", "Sort" or "BinarySearch") => (Comparisons.CanBeSorted(type.TypeArguments[0]), "numbers, bools, chars, enums, strings or of a type with 'IComparable<T>'" + (method.Name == "Sort" ? "; or give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'" : "")),
             _ => (true, ""),
         };
         return isSupported ? null : $"'{method.ToDisplayString()}', because the elements are not {needed}";
@@ -220,7 +221,9 @@ internal sealed class StandardLibrary
     {
         ("List", "Contains" or "IndexOf" or "LastIndexOf" or "Remove") or ("Stack" or "Queue", "Contains") when !Comparisons.HasOwn(element, Comparisons.Equality) =>
             "it compares objects by identity, and no object that can be passed is in the collection; compare their values in a loop, or implement 'IEquatable<T>'",
-        ("List", "Sort" or "BinarySearch") when !Comparisons.HasOwn(element, Comparisons.Order) => "they have no order; implement 'IComparable<T>'",
+        ("List", "Sort") when method.Parameters.IsEmpty && !Comparisons.HasOwn(element, Comparisons.Order) => "they have no order; implement 'IComparable<T>', or give 'Sort' a comparison, as in 'Sort((a, b) => a.Age - b.Age)'",
+        ("List", "BinarySearch") when !Comparisons.HasOwn(element, Comparisons.Order) => "they have no order; implement 'IComparable<T>'",
+        ("List", "ForEach") => "each call would take its object out of the list; write a 'foreach' loop",
         ("List" or "Stack" or "Queue", "ToArray") => "it would copy every object",
         ("Stack" or "Queue", "TryPeek") => "it would have to lend an object through 'out'; use 'Count' and 'Peek'",
         ("Dictionary" or "SortedDictionary", "TryGetValue") => "it would have to lend an object through 'out'; use 'ContainsKey' and the indexer",

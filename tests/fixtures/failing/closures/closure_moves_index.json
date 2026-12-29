@@ -1,0 +1,10 @@
+{
+  "id": "closure_moves_index",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.IndexOutOfRangeException",
+  "nativeFailure": "index out of range",
+  "expectedOutput": "0\r\n",
+  "expectedReason": "the index changes between the condition and the access"
+}

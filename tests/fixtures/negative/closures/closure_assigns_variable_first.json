@@ -1,0 +1,9 @@
+{
+  "id": "closure_assigns_variable_first",
+  "stage": "L7",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS211",
+  "diagnosticLine": 14,
+  "expectedReason": "a loan needs an object, and C# only knows here that the second one is assigned"
+}
