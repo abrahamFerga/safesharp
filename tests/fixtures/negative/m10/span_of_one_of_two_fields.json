@@ -1,0 +1,10 @@
+{
+  "id": "span_of_one_of_two_fields",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "the span can show the array in either field"
+}

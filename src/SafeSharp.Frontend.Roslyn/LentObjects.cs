@@ -161,6 +161,11 @@ internal sealed partial class MethodEffects
                 return Changes(start);
             }
 
+            if (SpanTypes.FindLoan(current) is { } isExclusiveLoan)
+            {
+                return isExclusiveLoan;
+            }
+
             while (LoopOver(current) is null && current.Parent is IConversionOperation { IsImplicit: true } or IParenthesizedOperation)
             {
                 current = current.Parent;

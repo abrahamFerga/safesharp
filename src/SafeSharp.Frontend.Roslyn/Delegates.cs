@@ -23,7 +23,13 @@ internal static class Delegates
     public static bool IsSupported(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Delegate, ContainingType: null, IsFileLocal: false, DelegateInvokeMethod: { RefKind: RefKind.None } invoke } named
         && (SubsetTypes.IsDeclaredHere(type) || IsOfSystem(named, "Func", "Action", "Comparison", "Predicate"))
         && (invoke.ReturnsVoid || SubsetTypes.IsValue(invoke.ReturnType))
-        && invoke.Parameters.All(p => !p.HasExplicitDefaultValue && !IsDelegate(p.Type) && SubsetOperationValidator.RejectParameter(p) is null);
+        && invoke.Parameters.All(p => !p.HasExplicitDefaultValue && !IsDelegate(p.Type) && !SpanTypes.HasForm(p.Type) && SubsetOperationValidator.RejectParameter(p) is null);
+
+    /// <summary>What to add to a message about a delegate that is not supported because of a span, or nothing.</summary>
+    public static string ReasonOf(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { DelegateInvokeMethod: { } invoke } && invoke.Parameters.Select(p => p.Type).Append(invoke.ReturnType).Any(SpanTypes.HasForm)
+            ? "; a delegate cannot take or give a span, so let it take the array with 'in' or 'ref', and the start and length"
+            : "";
 
     private static bool IsOfSystem(INamedTypeSymbol type, params ReadOnlySpan<string> names) =>
         names.Contains(type.Name) && type is { ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }, DeclaringSyntaxReferences.IsEmpty: true };

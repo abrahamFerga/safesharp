@@ -1,0 +1,10 @@
+{
+  "id": "span_compared",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "an operator for spans; use 'SequenceEqual' to compare their elements",
+  "expectedReason": "C# compares where the spans are, and not their elements"
+}

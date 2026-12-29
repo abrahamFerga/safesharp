@@ -44,7 +44,6 @@ public class SubsetOperationValidatorTests
     [InlineData("int x = 4, y = 5; ref int z = ref (x > 1 ? ref x : ref y); return z;", "borrowing anything other than a local, parameter, field, element or a reference that a method returns")]
     [InlineData("foreach (int x in System.Linq.Enumerable.Range(1, 2)) { } return 0;", "as an 'System.Collections.Generic.IEnumerable<int>'; LINQ is not supported")]
     [InlineData("foreach (long x in new int[1]) { } return 0;", "a foreach variable of type 'long' for elements of type 'int'")]
-    [InlineData("foreach (ref int x in new int[1].AsSpan()) { } return 0;", "foreach over|type 'System.Span<int>'")]
     [InlineData("return Managed<int>(1) + Expanded(1, 2);", "implicit, converted or expanded arguments")]
     [InlineData("Show(1); return 0;", "conversion from 'int' to 'object'|parameter 'x' of type 'object'|type 'object'")]
     [InlineData("goto end; end: return 0;", "operation 'Branch'|operation 'Labeled'")]
@@ -165,7 +164,7 @@ public class SubsetOperationValidatorTests
     }
 
     [Theory]
-    [InlineData("int[] a = [1]; return 0;", "operation 'CollectionExpression'|conversion")]
+    [InlineData("int[] a = [1]; return 0;", "operation 'CollectionExpression'|syntax 'CollectionExpression'")]
     [InlineData("var a = new Box[1]; return 0;", "local 'a' of type 'Box[]?' in this form")]
     [InlineData("var a = new int[1][]; return 0;", "local 'a' of type 'int[][]?' in this form")]
     [InlineData("var a = new int[1, 1]; return 0;", "local 'a' of type 'int[*,*]?' in this form")]

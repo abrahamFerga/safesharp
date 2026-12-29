@@ -127,6 +127,13 @@ public static class NullAnalysis
                     MoveKnowledge(rebind.Place, new Place(rebind.Reference).Referent(), new Place(rebind.Reference));
                     break;
 
+                case MirStatement.Split split:
+                    Use(MirFacts.PlacesOf(split), split.Span);
+                    Forget(split.Source);
+                    Forget(new Place(split.First));
+                    Forget(new Place(split.Second));
+                    break;
+
                 case MirStatement.StorageDead dead:
                     Forget(new Place(dead.Local));
                     break;
@@ -195,6 +202,11 @@ public static class NullAnalysis
                         Remember(referent);
                     }
 
+                    break;
+
+                case MirRvalue.BorrowRange { IsExclusive: true } range:
+                    Forget(range.Source); // Of its elements. That there is an array is known about the place of its owner.
+                    Forget(assign.Destination);
                     break;
 
                 default:

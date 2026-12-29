@@ -1,0 +1,10 @@
+{
+  "id": "span_slices_overlap",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "no analysis compares the bounds; Spans.Split does this"
+}

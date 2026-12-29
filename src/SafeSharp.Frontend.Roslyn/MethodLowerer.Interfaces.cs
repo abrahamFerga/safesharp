@@ -84,7 +84,7 @@ internal sealed partial class MethodLowerer
         {
             var place = new Place(parameter.Id);
             arguments.Add(Evaluate(parameter.Type, parameter.Type.IsReference
-                ? new MirRvalue.Borrow(place.Referent(), parameter.Type.Kind == MirTypeKind.ExclusiveReference, IsLent: parameter.Type.IsLent)
+                ? BorrowAgain(place, parameter.Type)
                 : new MirRvalue.Use(_symbols.IsCopied(parameter.Type) ? new MirOperand.Copy(place) : new MirOperand.Move(parameter.Id))));
         }
 
@@ -94,10 +94,18 @@ internal sealed partial class MethodLowerer
         _current = next;
         if (result is { } value)
         {
-            Assign(new Place(LocalId.Return), new MirRvalue.Use(Read(value, ReturnType)));
+            Assign(new Place(LocalId.Return), ReturnType.IsReference ? BorrowAgain(value, ReturnType) : new MirRvalue.Use(Read(value, ReturnType)));
         }
 
         LowerReturn(null);
+
+        static MirRvalue BorrowAgain(Place reference, MirType type)
+        {
+            bool isExclusive = type.Kind == MirTypeKind.ExclusiveReference;
+            return type.IsSpan
+                ? new MirRvalue.BorrowRange(reference.Referent(), null, null, isExclusive)
+                : new MirRvalue.Borrow(reference.Referent(), isExclusive, IsLent: type.IsLent);
+        }
     }
 
     /// <summary>The object of a class in a place whose type is an interface.</summary>

@@ -451,6 +451,24 @@ internal sealed class ProgramSymbols
         StandsForItself = true,
     });
 
+    /// <summary>
+    /// The start of the name of what lends an element of a sequence for one round. No variable of a program can have such a name, so
+    /// <see cref="OfElement"/> finds it in messages.
+    /// </summary>
+    public const string ElementMark = "element ";
+
+    /// <summary>A message about something that is freed too early, in the words for an element of a sequence.</summary>
+    public static string OfElement(string message)
+    {
+        const string start = "'" + ElementMark;
+        const string advice = "; declare '" + ElementMark;
+        const string end = "' is freed at the end of its block";
+        int cut = message.LastIndexOf(advice, StringComparison.Ordinal);
+        return message.StartsWith(start, StringComparison.Ordinal) && cut > 0
+            ? $"'{message[start.Length..cut].Replace(end, "' is only lent for one round of the loop", StringComparison.Ordinal)}; copy what the program needs later"
+            : message;
+    }
+
     /// <summary>Where the program goes through sequences.</summary>
     private readonly HashSet<string> _loopPlaces = [];
 
@@ -671,6 +689,8 @@ internal sealed class ProgramSymbols
                 return MirType.Array(ToMirType(array.ElementType));
             case INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying }:
                 return ToMirType(underlying);
+            case var _ when SpanTypes.HasForm(type):
+                return MirType.Span(ToMirType(SpanTypes.ElementOf(type)), SpanTypes.IsExclusive(type));
             case ITypeParameterSymbol parameter when SubsetTypes.IsOwnerParameter(parameter):
                 return MirType.Owner(GetClassOf(parameter));
         }

@@ -1,0 +1,10 @@
+{
+  "id": "span_split_position",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentOutOfRangeException",
+  "nativeFailure": "argument out of range",
+  "expectedOutput": "3\r\n",
+  "expectedReason": "a position after the end"
+}

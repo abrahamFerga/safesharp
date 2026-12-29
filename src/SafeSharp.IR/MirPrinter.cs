@@ -56,6 +56,7 @@ public static class MirPrinter
         MirTypeKind.SharedReference => $"{(type.IsLent ? "lent " : "")}in {TypeName(classes, type.Referent)}",
         MirTypeKind.ExclusiveReference => $"{(type.IsLent ? "lent " : "")}ref {TypeName(classes, type.Referent)}",
         MirTypeKind.Hold => "hold",
+        MirTypeKind.Slice => $"[{TypeName(classes, type.Element!)}]",
         _ => throw new InvalidOperationException($"Unknown type {type}."),
     };
 
@@ -101,6 +102,7 @@ public static class MirPrinter
         MirStatement.Replace r => $"replace {r.Destination} = {Format(program, r.Value)}",
         MirStatement.Check c => $"check {c.Place}",
         MirStatement.Rebind r => $"rebind {r.Reference} = {r.Place}",
+        MirStatement.Split s => $"{s.First}, {s.Second} = split {s.Source} at {Format(program, s.Position)}",
         MirStatement.Write w => $"write{(w.IsError ? "_error" : "")} {string.Join(", ", w.Values.Select(v => Format(program, v)))}",
         MirStatement.WriteLineEnd e => e.IsError ? "write_error_line_end" : "write_line_end",
         MirStatement.StorageDead s => $"storage_dead {s.Local}",
@@ -122,6 +124,8 @@ public static class MirPrinter
         MirRvalue.Transfer t => $"{(t.IsWrite ? "write" : "read")} {t.Buffer} at {Format(program, t.Start)} length {Format(program, t.Count)} with {Format(program, t.Handle)}",
         MirRvalue.ReadInput read => read.IsPeek ? "peek input" : "read input",
         MirRvalue.Borrow b => $"{(b.IsLent ? "lend" : "borrow")} {(b.IsExclusive ? "exclusive" : "shared")} {b.Place}{(b.Interface is { } id ? $" as {program.Classes[id.Index].Name}" : "")}{(b.IsWidened ? " as nullable" : "")}",
+        MirRvalue.BorrowRange b => $"borrow {(b.IsExclusive ? "exclusive" : "shared")} {b.Source}[{(b.Start is { } start ? Format(program, start) : "")}..{(b.Length is { } length ? $" length {Format(program, length)}" : "")}]",
+        MirRvalue.ConstSlice c => $"constant {(c.IsExclusive ? "exclusive " : "")}{TypeName(program.Classes, c.Element)}[{string.Join(", ", c.Elements.Select(e => Format(program, e)))}]",
         MirRvalue.LendNull n => $"lend {(n.IsExclusive ? "exclusive" : "shared")} null",
         MirRvalue.Hold h => $"hold {h.Place}",
         MirRvalue.Take t => $"take {t.Place}",

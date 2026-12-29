@@ -1,0 +1,9 @@
+{
+  "id": "span_written_to_console",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS206",
+  "diagnosticLine": 8,
+  "expectedReason": "the console takes strings; use ToString"
+}

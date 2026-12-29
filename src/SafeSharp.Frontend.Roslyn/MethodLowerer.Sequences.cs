@@ -640,11 +640,33 @@ internal sealed partial class MethodLowerer
         var given = type.IsOwner ? MirType.Reference(type, isExclusive: false, isLent: true) : type;
         InScope(() =>
         {
-            var element = Call(collection, _symbols.GetCode(_symbols.AnyRound(shape.Type, given, environment)), given, [.. Evaluate(references.Select(Reborrow), collection)])!;
+            var loans = references.Select(Reborrow);
+            if (type.IsOwner)
+            {
+                // The iterator can free the element after the round, so it is lent from something that ends then.
+                var array = MirType.Array(MirType.Int32);
+                var round = new Place(NewVariable(array, MirLocalKind.User, ProgramSymbols.ElementMark + ElementNameOf(collection)));
+                Assign(round, new MirRvalue.AllocateArray(MirType.Int32, MirOperand.ConstInt32(0)), span);
+                loans = loans.Append(new Loan(MirType.Reference(array, isExclusive: false), new MirRvalue.Borrow(round, IsExclusive: false)));
+            }
+
+            loans = [.. loans];
+            var element = Call(collection, _symbols.GetCode(_symbols.AnyRound(shape.Type, given, [.. loans.Select(l => l.Type)])), given, [.. Evaluate(loans, collection)])!;
             consume(type.IsOwner ? new SequenceElement(null, new Place(((MirOperand.Move)element).Source).Referent(), type) : new SequenceElement(element, default, type));
         });
         GoTo(test);
         _current = exit;
+    }
+
+    private static string ElementNameOf(IOperation collection)
+    {
+        var loop = collection;
+        while (loop is not (null or IForEachLoopOperation))
+        {
+            loop = loop.Parent;
+        }
+
+        return loop is IForEachLoopOperation { LoopControlVariable: IVariableDeclaratorOperation { Symbol.Name: var name } } ? name : "element";
     }
 
     /// <summary>The same steps as for a loop over the array, string or collection itself, but only shared.</summary>

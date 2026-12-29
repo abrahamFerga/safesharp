@@ -1,0 +1,9 @@
+{
+  "id": "span_of_received_bytes",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "0 -1\r\non\r\n1 2 46 46\r\n32 47 97 98 99 \r\n",
+  "expectedReason": "parts of arguments, variables and what a connection reads and writes"
+}

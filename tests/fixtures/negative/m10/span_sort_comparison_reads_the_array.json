@@ -1,0 +1,10 @@
+{
+  "id": "span_sort_comparison_reads_the_array",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS202",
+  "diagnosticLine": 8,
+  "rustExpected": "reject",
+  "expectedReason": "the comparison would see the elements while they are sorted"
+}

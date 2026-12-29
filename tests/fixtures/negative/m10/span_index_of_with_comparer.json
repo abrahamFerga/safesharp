@@ -1,0 +1,10 @@
+{
+  "id": "span_index_of_with_comparer",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 8,
+  "diagnosticConstruct": "a comparer for 'IndexOf'; leave it out, or compare the elements in a loop",
+  "expectedReason": "a comparer could be any code"
+}

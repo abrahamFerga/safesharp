@@ -67,6 +67,12 @@ internal sealed partial class MethodLowerer
             case { ConstantValue: { HasValue: true, Value: not null } }:
                 return LowerCopy(operation); // A constant has a name, but no variable.
 
+            case var _ when SpanTypes.HasForm(operation.Type):
+                return LowerSpan(operation);
+
+            case IPropertyReferenceOperation { Instance: { } span, Property: { IsIndexer: true, ContainingType: var container }, Arguments: [var position] } when SpanTypes.HasForm(container):
+                return LowerElement(LowerSpan(span), span, position.Value);
+
             case var _ when _effects.IsLending(operation):
                 return LowerLentPlace(operation);
 

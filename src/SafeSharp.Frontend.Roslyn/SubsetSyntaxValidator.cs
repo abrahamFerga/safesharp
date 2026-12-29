@@ -103,6 +103,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.ArrayCreationExpression,
         SyntaxKind.ImplicitArrayCreationExpression,
         SyntaxKind.ArrayInitializerExpression,
+        SyntaxKind.StackAllocArrayCreationExpression, // Only for a span, as the three after it, see ADR-0050.
+        SyntaxKind.ImplicitStackAllocArrayCreationExpression,
+        SyntaxKind.CollectionExpression,
+        SyntaxKind.ExpressionElement,
+        SyntaxKind.Utf8StringLiteralExpression,
         SyntaxKind.ElementAccessExpression,
         SyntaxKind.BracketedArgumentList,
         SyntaxKind.SimpleMemberAccessExpression,
@@ -201,6 +206,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.NumericLiteralToken,
         SyntaxKind.CharacterLiteralToken,
         SyntaxKind.StringLiteralToken,
+        SyntaxKind.Utf8StringLiteralToken,
         SyntaxKind.EndOfFileToken,
         SyntaxKind.OmittedArraySizeExpressionToken,
         SyntaxKind.InterpolatedStringStartToken,
@@ -228,6 +234,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
         SyntaxKind.SetKeyword,
         SyntaxKind.InitKeyword,
         SyntaxKind.NewKeyword,
+        SyntaxKind.StackAllocKeyword,
         SyntaxKind.OperatorKeyword,
         SyntaxKind.ThisKeyword,
         SyntaxKind.DefaultKeyword,
@@ -650,7 +657,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             return false;
         }
 
-        if (!CheckModifiers("property", property.Modifiers, PropertyModifiers))
+        if (!CheckModifiers("property", property.Modifiers, property is PropertyDeclarationSyntax && SpanTypes.HasForm(model.GetTypeInfo(property.Type).Type) ? MethodModifiers : PropertyModifiers))
         {
             return false;
         }
@@ -908,7 +915,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitForEach(CommonForEachStatementSyntax loop)
     {
-        if ((loop is not ForEachStatementSyntax { Type: RefTypeSyntax } || Sequences.FindOwn(model.GetTypeInfo(loop.Expression).Type) is not null) && loop.AwaitKeyword.IsKind(SyntaxKind.None))
+        if ((loop is not ForEachStatementSyntax { Type: RefTypeSyntax } || SpanTypes.HasForm(model.GetTypeInfo(loop.Expression).Type) || Sequences.FindOwn(model.GetTypeInfo(loop.Expression).Type) is not null) && loop.AwaitKeyword.IsKind(SyntaxKind.None))
         {
             return true;
         }
@@ -919,6 +926,11 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
 
     private bool VisitInvocation(InvocationExpressionSyntax invocation)
     {
+        if (SpanTypes.Find(model.GetSymbolInfo(invocation).Symbol as IMethodSymbol) is not null)
+        {
+            return true;
+        }
+
         if (model.GetSymbolInfo(invocation).Symbol is IMethodSymbol { MethodKind: MethodKind.DelegateInvoke })
         {
             return true; // The operation shows what is called.
@@ -930,7 +942,7 @@ internal sealed class SubsetSyntaxValidator(SemanticModel model, DiagnosticSink 
             {
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method when DiagnosticSink.IsOfLinq(method) => $"the LINQ method '{method.Name}'; write a loop",
                 IMethodSymbol { MethodKind: MethodKind.ReducedExtension, Name: "GetValueOrDefault", ContainingType.DeclaringSyntaxReferences.IsEmpty: true } => "the extension method 'GetValueOrDefault'; use 'TryGetValue'",
-                IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method => $"the extension method '{method.Name}'",
+                IMethodSymbol { MethodKind: MethodKind.ReducedExtension } method => $"the extension method '{method.Name}'{SpanTypes.WayOut(method)}",
                 IMethodSymbol { MethodKind: MethodKind.LocalFunction } method => $"the local function '{method.Name}'; write a method",
                 null when invocation.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" } => "'nameof'; write the name as a string",
                 _ => "invocation of anything other than an ordinary method",

@@ -1,0 +1,9 @@
+{
+  "id": "span_stackalloc_of_strings",
+  "stage": "M10",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0208",
+  "diagnosticLine": 7,
+  "expectedReason": "C# puts no strings on the stack; use new"
+}

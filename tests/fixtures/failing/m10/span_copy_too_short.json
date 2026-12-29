@@ -1,0 +1,10 @@
+{
+  "id": "span_copy_too_short",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "managedException": "System.ArgumentException",
+  "nativeFailure": "invalid argument",
+  "expectedOutput": "False\r\n",
+  "expectedReason": "the destination has too few elements"
+}

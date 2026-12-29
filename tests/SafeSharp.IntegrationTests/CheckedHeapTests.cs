@@ -57,6 +57,15 @@ public class CheckedHeapTests
                     args[1] = args[1] + "!";
                     string? variable = Environment.GetEnvironmentVariable("SAFESHARP_TEST");
                     Console.WriteLine(first + args[1] + args[2] + (variable ?? "none") + (Environment.GetEnvironmentVariable("SAFESHARP_NONE") == null));
+                    ReadOnlySpan<string> rest = args.AsSpan(1);
+                    foreach (string arg in rest)
+                    {
+                        Console.Write(arg.AsSpan(arg.Length / 2).ToString() + ";");
+                    }
+
+                    args.AsSpan().Sort();
+                    ReadOnlySpan<char> part = variable ?? "none";
+                    Console.Write(args[1] + part.Slice(3).ToString());
                     return args.Length;
                 }
             }
@@ -67,7 +76,7 @@ public class CheckedHeapTests
         var run = CheckedHeap.Judge(NativeProgram.RequireFinished(executable, NativeProgram.Run(
             executable, ["one", "zwei\u00e4", ""], NativeProgram.TimeLimit, configureEnvironment: e => e["SAFESHARP_TEST"] = "value")));
 
-        Assert.Equal((3, "onezwei\u00e4!valueTrue"), (run.Process.ExitCode, run.Process.StandardOutput.Trim()));
+        Assert.Equal((3, "onezwei\u00e4!valueTrue|i\u00e4!;;oneue"), (run.Process.ExitCode, run.Process.StandardOutput.ReplaceLineEndings("|")));
         Assert.True(run.Allocated >= 4, $"{run.Allocated} objects");
         Assert.Equal(run.Allocated, run.Freed);
     }

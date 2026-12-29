@@ -312,7 +312,16 @@ public static class MirVerifier
 
         /// <summary>A lent reference stands for an object, so it refers to an owner, see ADR-0025.</summary>
         private bool IsReturnedReference(MirType type) =>
-            type.IsReference && type.Class == default && IsValue(type.Element) && (!type.IsLent || type.Element!.IsOwner);
+            type.IsReference && type.Class == default && (IsSpan(type) || (IsValue(type.Element) && (!type.IsLent || type.Element!.IsOwner)));
+
+        private bool IsSpan(MirType type) => type is { IsSpan: true, IsLent: false, Element: { IsLent: false } slice } && slice.Class == default && IsElement(slice.Element);
+
+        /// <summary>
+        /// Whether any number of statements can bind a local, as those that hold a span: each has to find it ended, see ADR-0050.
+        /// Only the caller binds a parameter.
+        /// </summary>
+        private static bool CanBeBoundAgain(MirMethod method, LocalId local) =>
+            IsLocal(method, local) && method.Locals[local.Index] is { Type.IsSpan: true, Kind: MirLocalKind.User or MirLocalKind.Temporary };
 
         /// <summary>
         /// The object of a lent reference, which nothing can replace, move or take. Its parts are ordinary places. The same is true of an
@@ -469,10 +478,10 @@ public static class MirVerifier
                     {
                         case MirStatement.Assign assign:
                             Expect(where, "assignment", TypeOfTarget(method, where, assign.Destination), TypeOf(method, where, assign.Value));
-                            if (assign.Value is MirRvalue.Borrow or MirRvalue.Hold or MirRvalue.LendNull)
+                            if (assign.Value is MirRvalue.Borrow or MirRvalue.Hold or MirRvalue.LendNull or MirRvalue.BorrowRange or MirRvalue.ConstSlice)
                             {
                                 // Each return statement binds the returned reference.
-                                if (assign.Destination.Root != LocalId.Return && !bound.Add(assign.Destination.Root))
+                                if (assign.Destination.Root != LocalId.Return && !bound.Add(assign.Destination.Root) && !CanBeBoundAgain(method, assign.Destination.Root))
                                 {
                                     Errors.Add($"{where}: {assign.Destination} is bound by more than one statement");
                                 }
@@ -497,7 +506,7 @@ public static class MirVerifier
                             break;
                         case MirStatement.Rebind rebind:
                             if (TypeOf(method, where, rebind.Place) is { } part
-                                && (rebind.Place.Root != rebind.Reference || !rebind.Place.IsReferent || method.Locals[rebind.Reference.Index].Type.Element != part))
+                                && (rebind.Place.Root != rebind.Reference || !rebind.Place.IsReferent || part.Kind == MirTypeKind.Slice || method.Locals[rebind.Reference.Index].Type.Element != part))
                             {
                                 Errors.Add($"{where}: {rebind.Reference} cannot refer to {rebind.Place}");
                             }
@@ -521,6 +530,9 @@ public static class MirVerifier
                             break;
                         case MirStatement.WriteLineEnd:
                             break;
+                        case MirStatement.Split split:
+                            VerifySplit(method, where, split);
+                            break;
                         case MirStatement.Drop drop when isElaborated:
                             Require(method, where, drop.Owner, t => _shares.IsReleased(t) && !_shares.IsResource(t), "an owner that is not a resource, or a string");
                             break;
@@ -540,6 +552,25 @@ public static class MirVerifier
                 }
 
                 VerifyTerminator(method, where, block.Terminator, bound);
+            }
+        }
+
+        private void VerifySplit(MirMethod method, string where, MirStatement.Split split)
+        {
+            Expect(where, "position of a split", MirType.Int32, TypeOf(method, where, split.Position, Use.Read));
+            var span = TypeOf(method, where, new MirRvalue.BorrowRange(split.Source, null, null, IsExclusive: true));
+            foreach (var half in new[] { split.First, split.Second })
+            {
+                Expect(where, "half", TypeOf(method, where, new Place(half)), span);
+                if (!CanBeBoundAgain(method, half))
+                {
+                    Errors.Add($"{where}: a split binds {half}");
+                }
+            }
+
+            if (split.First == split.Second)
+            {
+                Errors.Add($"{where}: both halves are {split.First}");
             }
         }
 
@@ -610,7 +641,7 @@ public static class MirVerifier
                 else
                 {
                     Expect(where, "call result", TypeOfTarget(method, where, destination), callee.ReturnType);
-                    if (callee.ReturnType.IsReference && (!destination.IsLocal || destination.Root == LocalId.Return || !bound.Add(destination.Root)))
+                    if (callee.ReturnType.IsReference && (!destination.IsLocal || destination.Root == LocalId.Return || (!bound.Add(destination.Root) && !CanBeBoundAgain(method, destination.Root))))
                     {
                         Errors.Add($"{where}: the reference that {callee.Name} returns needs a local of its own");
                     }
@@ -716,7 +747,7 @@ public static class MirVerifier
                 {
                     (MirProjection.Referent, MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference) => type.Element,
                     (MirProjection.Field field, MirTypeKind.Owner or MirTypeKind.Struct or MirTypeKind.Shared) => FieldType(type.Class, field.Id),
-                    (MirProjection.Index, MirTypeKind.Array) => type.Element,
+                    (MirProjection.Index, MirTypeKind.Array or MirTypeKind.Slice) => type.Element,
                     (MirProjection.Index, MirTypeKind.String) => MirType.Char,
                     (MirProjection.NonNull, MirTypeKind.Nullable) => type.Element,
                     (MirProjection.As { Class: var known }, MirTypeKind.Owner) when CanBe(type, known) => MirType.Owner(known),
@@ -859,7 +890,7 @@ public static class MirVerifier
                     return MirType.Array(array.Element);
 
                 case MirRvalue.LengthOf length:
-                    if (TypeOf(method, where, length.Place) is { Kind: not (MirTypeKind.Array or MirTypeKind.String) } measured)
+                    if (TypeOf(method, where, length.Place) is { Kind: not (MirTypeKind.Array or MirTypeKind.String or MirTypeKind.Slice) } measured)
                     {
                         Errors.Add($"{where}: length of {length.Place} of type {measured}");
                     }
@@ -945,6 +976,12 @@ public static class MirVerifier
                     }
 
                     return MirType.Reference(borrow.IsWidened ? MirType.Nullable(referent) : referent, borrow.IsExclusive, borrow.IsLent);
+
+                case MirRvalue.BorrowRange range:
+                    return TypeOf(method, where, range);
+
+                case MirRvalue.ConstSlice constant:
+                    return TypeOf(method, where, constant);
 
                 case MirRvalue.LendNull lent:
                     if (!lent.Referent.IsNullable || !IsValue(lent.Referent))
@@ -1058,6 +1095,51 @@ public static class MirVerifier
             }
         }
 
+        private MirType? TypeOf(MirMethod method, string where, MirRvalue.BorrowRange range)
+        {
+            foreach (var bound in range.Bounds)
+            {
+                Expect(where, "position or length of a range", MirType.Int32, TypeOf(method, where, bound, Use.Read));
+            }
+
+            if (TypeOf(method, where, range.Source) is not { } source)
+            {
+                return null;
+            }
+
+            // Nothing can change the characters of a string.
+            bool isText = source == MirType.String;
+            if (!(isText || source.Kind is MirTypeKind.Array or MirTypeKind.Slice) || (range.IsExclusive && (isText || !IsMutable(method, range.Source))))
+            {
+                Errors.Add($"{where}: a range of {range.Source} of type {source} cannot be borrowed");
+                return null;
+            }
+
+            return MirType.Span(isText ? MirType.Char : source.Element!, range.IsExclusive);
+        }
+
+        private MirType? TypeOf(MirMethod method, string where, MirRvalue.ConstSlice constant)
+        {
+            if (constant.Elements.IsDefault || !IsElement(constant.Element) || (constant.IsExclusive && !constant.Elements.IsEmpty))
+            {
+                Errors.Add($"{where}: a constant slice of {constant.Element} that nothing can have");
+                return null;
+            }
+
+            foreach (var element in constant.Elements)
+            {
+                if (element is not (MirOperand.ConstInteger or MirOperand.ConstFloating or MirOperand.ConstBool or MirOperand.ConstString))
+                {
+                    Errors.Add($"{where}: a constant slice with an element that is not constant");
+                    return null;
+                }
+
+                Expect(where, "element", constant.Element, TypeOf(method, where, element));
+            }
+
+            return MirType.Span(constant.Element, constant.IsExclusive);
+        }
+
         private void Verify(MirMethod method, string where, MirPiece? piece)
         {
             var type = piece?.Characters is { } place ? TypeOf(method, where, place) : null;
@@ -1094,7 +1176,7 @@ public static class MirVerifier
                     break;
             }
 
-            static bool IsCharacters(MirType type) => type.Kind == MirTypeKind.Array && type.Element == MirType.Char;
+            static bool IsCharacters(MirType type) => type.Kind is MirTypeKind.Array or MirTypeKind.Slice && type.Element == MirType.Char;
         }
 
         /// <summary>
@@ -1351,6 +1433,7 @@ public static class MirVerifier
                 MirRvalue.Repeat repeat => ReadAll([repeat.Character, repeat.Count]),
                 MirRvalue.LengthOf length => Read(length.Place),
                 MirRvalue.Borrow borrow => Read(borrow.Place),
+                MirRvalue.BorrowRange range => ReadAll(range.Bounds).Concat(Read(range.Source)),
                 MirRvalue.Hold hold => Read(hold.Place),
                 MirRvalue.Take take => Read(take.Place),
                 MirRvalue.IsNull test => Read(test.Place),
@@ -1358,7 +1441,7 @@ public static class MirVerifier
                 MirRvalue.OpenFile open => Read(open.Path),
                 MirRvalue.SystemCall call => ReadAll(call.Arguments),
                 MirRvalue.Transfer transfer => ReadAll([transfer.Handle, transfer.Start, transfer.Count]).Concat(Read(transfer.Buffer)),
-                MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.Upcast or MirRvalue.Downcast or MirRvalue.LendNull => [],
+                MirRvalue.ReadInput or MirRvalue.RandomSeed or MirRvalue.Wrap or MirRvalue.Unwrap or MirRvalue.Upcast or MirRvalue.Downcast or MirRvalue.LendNull or MirRvalue.ConstSlice => [],
                 _ => throw new InvalidOperationException($"Unknown rvalue {value.GetType().Name}."),
             };
 
@@ -1368,6 +1451,7 @@ public static class MirVerifier
                 MirStatement.Replace replace => ReadAll([replace.Value]).Concat(Write(replace.Destination)),
                 MirStatement.Check check => Read(check.Place),
                 MirStatement.Rebind rebind => Read(rebind.Place),
+                MirStatement.Split split => ReadAll([split.Position]).Concat(Read(split.Source)),
                 MirStatement.Write write => ReadAll(write.Values),
                 MirStatement.StorageDead or MirStatement.Drop or MirStatement.Close or MirStatement.WriteLineEnd => [],
                 _ => throw new InvalidOperationException($"Unknown statement {statement.GetType().Name}."),

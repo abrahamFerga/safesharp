@@ -202,6 +202,10 @@ public sealed class ProgramContracts
         {
             yield return $"returns {(method.RefKind == RefKind.Ref ? "an exclusive" : "a shared")} reference{SourcesOf(method, lends: false)}";
         }
+        else if (SpanTypes.HasForm(method.ReturnType))
+        {
+            yield return $"returns {(SpanTypes.IsExclusive(method.ReturnType) ? "an exclusive" : "a shared")} reference{SourcesOf(method, lends: false)}";
+        }
         else if (effects.Lends)
         {
             string access = effects.LendsExclusively(isAsked: false) ? "exclusively"
@@ -224,7 +228,7 @@ public sealed class ProgramContracts
         string[] sources =
         [
             .. !method.IsStatic && (lends || !method.ContainingType.IsValueType) ? ["this"] : Array.Empty<string>(),
-            .. method.Parameters.Where(p => p.RefKind is RefKind.Ref or RefKind.In && p.ScopedKind == ScopedKind.None).Select(p => $"'{p.Name}'"),
+            .. method.Parameters.Where(p => (p.RefKind is RefKind.Ref or RefKind.In || SpanTypes.HasForm(p.Type)) && p.ScopedKind == ScopedKind.None).Select(p => $"'{p.Name}'"),
         ];
         return sources.Length == 0 ? "" : $" from {string.Join(", ", sources[..^1])}{(sources.Length > 1 ? " or " : "")}{sources[^1]}";
     }

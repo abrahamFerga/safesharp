@@ -140,6 +140,39 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     public bool MayReplaceOwner(IMethodSymbol callee, Func<ITypeSymbol, bool> canContain) => Find(callee) is { Replaced: var replaced }
         && (replaced.IsAny || replaced.In(_program.Compilation, ProgramSymbols.Implementation(callee)).Any(canContain));
 
+    /// <summary>
+    /// Whether evaluating an expression changes no string that exists, so that one which C# has loaded before is still in its place. False
+    /// for everything that is not known.
+    /// </summary>
+    public bool ChangesNoText(IOperation expression) => expression.DescendantsAndSelf().All(o => o switch
+    {
+        ILiteralOperation or ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation or IFieldReferenceOperation
+            or IArrayElementReferenceOperation or IArgumentOperation or IConditionalOperation or ICoalesceOperation or IDefaultValueOperation => true,
+        IConversionOperation { OperatorMethod: var used } => used is null,
+        IUnaryOperation { OperatorMethod: var used } => used is null,
+        IBinaryOperation { OperatorMethod: var used } => used is null or { ContainingType.SpecialType: SpecialType.System_String },
+        IIncrementOrDecrementOperation { OperatorMethod: null, Target: var target } => IsStoredNumber(target),
+        ICompoundAssignmentOperation { OperatorMethod: null, Target: var target } => IsStoredNumber(target),
+        ISimpleAssignmentOperation { IsRef: false, Target: var target } => IsStoredNumber(target),
+        IPropertyReferenceOperation { Property: var property, Instance: var instance } =>
+            FieldOf(property) is not null || (property.GetMethod is { } getter && ChangesNothing(getter, instance)),
+        IInvocationOperation { TargetMethod: var method, Instance: var instance, Arguments: var arguments } =>
+            !Delegates.IsCall(o) && ChangesNothing(method, instance)
+            && arguments.All(a => a.Parameter?.RefKind is RefKind.None or RefKind.In && (IsCopy(a.Value.Type) || IsNumberOrText(a.Parameter.Type))),
+        _ => false,
+    });
+
+    private static bool IsNumberOrText(ITypeSymbol? type) => type is { IsValueType: true, SpecialType: not SpecialType.None } || SubsetTypes.IsString(type);
+
+    /// <summary>Whether a place is a variable for a number, so that no accessor runs.</summary>
+    private bool IsStoredNumber(IOperation place) => place.Type is { IsValueType: true, SpecialType: not SpecialType.None }
+        && (place is not IPropertyReferenceOperation { Property: var property } || FieldOf(property) is not null);
+
+    /// <summary>Whether a method that gets only values leaves everything as it is that its caller can see.</summary>
+    private bool ChangesNothing(IMethodSymbol callee, IOperation? receiver) => Find(callee) is { } effects
+        ? effects is { IsExclusive: false, Replaced.IsAny: false }
+        : receiver is null || IsNumberOrText(receiver.Type);
+
     private MethodEffects? Find(IMethodSymbol callee) => _program.Find(callee, this);
 
     private bool StandsForOwner(ITypeParameterSymbol parameter) =>
@@ -271,6 +304,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
         (operation is IFieldReferenceOperation or IPropertyReferenceOperation or ILocalReferenceOperation or IParameterReferenceOperation && IsOwner(operation.Type)
             || IsPlaceOfMovedStruct(operation))
         && !IsLentContext(operation)
+        && SpanTypes.FindLoan(operation) is null // It stays where it is, see ADR-0050.
         && operation.Parent switch
         {
             IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation => false,
@@ -316,6 +350,7 @@ internal sealed partial class MethodEffects(ProgramEffects program, MethodBody b
     /// <summary>The place that an operation writes or borrows exclusively.</summary>
     private IOperation? Changed(IOperation operation) => operation switch
     {
+        var _ when SpanTypes.FindLoan(operation) == true => operation, // The array of which a span is made.
         ISimpleAssignmentOperation { IsRef: true } => null, // Only lets a reference refer to a part of what it refers to now.
         ISimpleAssignmentOperation { Target: ILocalReferenceOperation { Local: var local } } when IsLentLocal(local) => null, // The same.
         IAssignmentOperation assignment => assignment.Target, // Simple and compound.

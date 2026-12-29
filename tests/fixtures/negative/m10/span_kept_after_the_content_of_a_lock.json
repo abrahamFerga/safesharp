@@ -1,0 +1,10 @@
+{
+  "id": "span_kept_after_the_content_of_a_lock",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 11,
+  "rustExpected": "reject",
+  "expectedReason": "the span shows the old content of the lock"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "span_as_result_of_a_delegate",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS100",
+  "diagnosticLine": 3,
+  "diagnosticConstruct": "this form of delegate 'Part'; its parameters and its result must be possible for a method, and none can be a delegate; a delegate cannot take or give a span, so let it take the array with 'in' or 'ref', and the start and length",
+  "expectedReason": "nothing says what the result borrows"
+}

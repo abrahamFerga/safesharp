@@ -9,7 +9,7 @@ In Rust, `#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]` or an own `impl` make
 .NET 11.0.1 on Linux x64 with `InvariantGlobalization`, by programs whose methods write every call:
 
 - `List<T>.Sort()` is the introsort of `GenericArraySortHelper<T>`: up to 16 elements by insertion, larger parts around the median of three, heap sort when it gets too deep. It is not stable, but the same input always gives the same order. An element that is null is only compared as the argument.
-- `Contains`, `IndexOf`, `LastIndexOf` and `Remove` of all collections call `element.Equals(argument)`, never the other way round, and nothing for an element that is null. `BinarySearch` calls `element.CompareTo(argument)`.
+- `Contains`, `IndexOf`, `LastIndexOf` and `Remove` of all collections call `element.Equals(argument)`, never the other way round, and nothing for an element that is null. `IndexOf` and `Contains` of a span call `argument.Equals(element)`, and `SequenceEqual` calls `left.Equals(right)`. `BinarySearch` calls `element.CompareTo(argument)`.
 - `Dictionary` and `HashSet` call `GetHashCode` once for each operation, keep the 32 bits, and call `key.Equals(argument)` only for keys with the same 32 bits, the newest first. An empty table is not asked for a hash.
 - A struct without `IEquatable<T>` that contains one with it is compared by `ValueType.Equals`. That calls `Equals(object)` of the inner struct, not `Equals(T)`.
 - `string.CompareTo` is ordinal: no difference for 300,000 random pairs with surrogates and `'\0'`.

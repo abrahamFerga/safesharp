@@ -1,0 +1,9 @@
+{
+  "id": "span_stackalloc_as_pointer",
+  "stage": "M10",
+  "csharpExpected": "reject",
+  "safeSharpExpected": "reject",
+  "diagnostic": "CS0214",
+  "diagnosticLine": 7,
+  "expectedReason": "without the type Span, stackalloc gives a pointer"
+}

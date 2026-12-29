@@ -1,0 +1,11 @@
+{
+  "id": "span_of_shared_array_filled",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS209",
+  "diagnosticLine": 9,
+  "diagnosticConstruct": "'numbers.Value' cannot be changed or moved here, because others can have the same Shared; only read it, or share a 'Locked<T>' to change its content",
+  "rustExpected": "reject",
+  "expectedReason": "other owners could read the elements at the same time"
+}

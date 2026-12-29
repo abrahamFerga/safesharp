@@ -1,0 +1,10 @@
+{
+  "id": "span_of_array_that_a_thread_gets",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS201",
+  "diagnosticLine": 19,
+  "rustExpected": "reject",
+  "expectedReason": "the thread changes the array that the span shows"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "span_assigned_in_loop",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 13,
+  "rustExpected": "reject",
+  "expectedReason": "the second round changes the array that the span of the first round shows"
+}

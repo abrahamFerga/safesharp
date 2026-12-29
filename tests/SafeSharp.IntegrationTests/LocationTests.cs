@@ -92,6 +92,16 @@ public class LocationTests
         { "List<int>? list = Zero() == 0 ? null : new List<int>();\nlist!.Sort(); // here", "null reference" },
         { "using var guard = new Guard();\nint x = 1;", "System.InvalidOperationException: disposed" },
         { "using (var guard = new Guard())\n{\n    throw new InvalidOperationException(\"first\"); // here\n}", "System.InvalidOperationException: first" },
+        { "int[] a = { 1, 2 };\nSpan<int> s = a;\nint x = s.Slice(1)[1]; // here", "index out of range" },
+        { "int[] a = { 1, 2 };\nSpan<int> s = a;\ns[2 + Zero()] = 1; // here", "index out of range" },
+        { "int[] a = { 1, 2 };\nSpan<int> s = a;\ns = s\n    .Slice(1)\n    .Slice(2); // before all", "argument out of range" },
+        { "int[] a = { 1, 2 };\nint n = a.AsSpan(1, 2).Length; // here", "argument out of range" },
+        { "string s = \"abc\";\nstring t = s.AsSpan(2 + Zero(), 2).ToString(); // here", "argument out of range" },
+        { "int[] a = { 1, 2 };\nvar s = new ReadOnlySpan<int>(a, 3, 0); // here", "argument out of range" },
+        { "int[] a = { 1, 2 };\nSpans.Split(a, 3, out var x, out var y); // here", "argument out of range" },
+        { "int[] a = { 1, 2 };\nSpan<int> s = a;\ns.CopyTo(s.Slice(1).ToArray()); // here", "invalid argument" },
+        { "int[] a = { 1, 2 };\nforeach (ref int x in a.AsSpan(3)) // here\n{\n    x = 1;\n}", "argument out of range" },
+        { "ReadOnlySpan<Rank2> ranks = new Rank2[1];\nint at = ranks.IndexOf(new Rank2());", "division by zero" },
         { "var work = new Work();\nstring s = \"a\";\nThreads.Run(-1, in work, in s); // here", "argument out of range" },
         { "int port = Zero();\nusing var c = Connection.Open(\"127.0.0.1\", port, 1000, out _); // here", "argument out of range" },
         { "int timeout = Zero();\nusing var c = Connection.Open(\"127.0.0.1\", 1, timeout, out _); // here", "argument out of range" },
@@ -116,6 +126,7 @@ public class LocationTests
             private int Value() => _next == null ? 0 : 1;
             private int[] _counts = { 1 };
         }
+        struct Rank2 : IEquatable<Rank2> { private int _zero; public bool Equals(Rank2 other) => 1 / _zero == 1; } // same
         sealed class Guard : IDisposable { public void Dispose() { throw new InvalidOperationException("disposed"); } } // disposed
         struct Work : IWork<string> { public void Run(int thread, in string shared) { } }
         static class Program
@@ -140,13 +151,15 @@ public class LocationTests
         if (line == 0 && !body.Contains("// before", StringComparison.Ordinal))
         {
             // In the method that the interface, the comparison or the end of the block leads to.
-            string mark = body.Contains("Contains(new Rank", StringComparison.Ordinal) ? "// equal" : body.Contains("Rank", StringComparison.Ordinal) ? "// compared" : body.Contains("Guard", StringComparison.Ordinal) ? "// disposed" : "// inside";
+            string mark = body.Contains("Rank2", StringComparison.Ordinal) ? "// same" : body.Contains("Contains(new Rank", StringComparison.Ordinal) ? "// equal" : body.Contains("Rank", StringComparison.Ordinal) ? "// compared" : body.Contains("Guard", StringComparison.Ordinal) ? "// disposed" : "// inside";
             line = Array.FindIndex(lines, l => l.Contains(mark, StringComparison.Ordinal)) + 1;
         }
 
         if (line == 0)
         {
-            line = Array.FindIndex(lines, l => l.Contains("// before", StringComparison.Ordinal)); // An operation starts where its first operand does.
+            // An operation starts where its first operand does, here one or more lines before.
+            string mark = body.Contains("// before all", StringComparison.Ordinal) ? "s = s" : "// before";
+            line = Array.FindIndex(lines, l => l.EndsWith(mark, StringComparison.Ordinal)) + (mark == "s = s" ? 1 : 0);
         }
 
         foreach (int level in new[] { 0, 3 })

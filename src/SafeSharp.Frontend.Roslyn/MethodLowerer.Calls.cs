@@ -450,6 +450,11 @@ internal sealed partial class MethodLowerer
             return LowerValue(value, type);
         }
 
+        if (type.IsSpan)
+        {
+            return LowerSpanArgument(value, type);
+        }
+
         if (type.Kind == MirTypeKind.ExclusiveReference && value is ILocalReferenceOperation { Local: var lent } && _effects.IsLentLocal(lent))
         {
             // C# would replace the variable, and not the object at its owner.

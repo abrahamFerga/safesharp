@@ -269,6 +269,13 @@ internal sealed class MirWriter
                 Number(statement.Local);
                 Span(in mir, statement.Span);
                 break;
+            case StatementKind.Split:
+                Number(statement.Local);
+                Number(statement.Value.Code);
+                Place(in mir, statement.Place);
+                Operands(in mir, statement.Value.FirstOperand, 1);
+                Span(in mir, statement.Span);
+                break;
         }
     }
 
@@ -366,6 +373,21 @@ internal sealed class MirWriter
                 Operands(in mir, value.FirstOperand, 1);
                 Place(in mir, value.Place);
                 Operands(in mir, value.FirstOperand + 1, 2);
+                Flag(value.Flag);
+                break;
+            case RvalueKind.BorrowRange:
+                Place(in mir, value.Place);
+                bool hasStart = value.Code % 2 == 1;
+                Flag(hasStart);
+                Operands(in mir, value.FirstOperand, hasStart ? 1 : 0);
+                Flag(value.Code >= 2);
+                Operands(in mir, value.FirstOperand + (hasStart ? 1 : 0), value.Code >= 2 ? 1 : 0);
+                Flag(value.Flag);
+                break;
+            case RvalueKind.ConstSlice:
+                Type(in mir, value.Type);
+                Number(value.OperandCount);
+                Operands(in mir, value.FirstOperand, value.OperandCount);
                 Flag(value.Flag);
                 break;
         }

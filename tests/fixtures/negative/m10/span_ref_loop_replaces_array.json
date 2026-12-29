@@ -1,0 +1,10 @@
+{
+  "id": "span_ref_loop_replaces_array",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 10,
+  "rustExpected": "reject",
+  "expectedReason": "the loop has an exclusive span of the array"
+}

@@ -28,6 +28,7 @@ internal static class Names
         TypeKind.Shared => "Shared",
         TypeKind.SharedReference => "SharedReference",
         TypeKind.ExclusiveReference => "ExclusiveReference",
+        TypeKind.Slice => "Slice",
         _ => "Hold",
     };
 

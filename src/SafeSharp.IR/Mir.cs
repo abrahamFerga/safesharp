@@ -76,12 +76,18 @@ public enum MirTypeKind
 
     /// <summary>Keeps an owner in its place, without giving access to it.</summary>
     Hold,
+
+    /// <summary>
+    /// Elements that lie one after the other in an array, string or constant, see ADR-0050. It has no size of its own, so it only
+    /// exists as what a reference refers to. Such a reference is a span: it has the address of the first element and their number.
+    /// </summary>
+    Slice,
 }
 
 /// <param name="Class">Meaningful only for <see cref="MirTypeKind.Struct"/>, <see cref="MirTypeKind.Owner"/> and <see cref="MirTypeKind.Shared"/>.</param>
 /// <param name="Element">
-/// The type of the elements of an array, of the owner that can be null, or of the borrowed place of a reference. Null for
-/// other kinds.
+/// The type of the elements of an array or slice, of the owner that can be null, or of the borrowed place of a reference. Null
+/// for other kinds.
 /// </param>
 /// <param name="IsLent">
 /// For a reference to an owner: whether it stands for the object itself, and not for the place of its owner, see ADR-0025.
@@ -140,6 +146,9 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
 
     public bool IsReference => Kind is MirTypeKind.SharedReference or MirTypeKind.ExclusiveReference;
 
+    /// <summary>Whether a value is a reference to a slice, which C# calls a span.</summary>
+    public bool IsSpan => IsReference && Element is { Kind: MirTypeKind.Slice };
+
     /// <summary>Whether a local of the type has a loan, which lasts until the local ends.</summary>
     public bool IsLoan => IsReference || Kind == MirTypeKind.Hold;
 
@@ -167,6 +176,9 @@ public sealed record MirType(MirTypeKind Kind, ClassId Class = default, MirType?
     public static MirType Shared(ClassId id) => new(MirTypeKind.Shared, id);
 
     public static MirType Array(MirType element) => new(MirTypeKind.Array, Element: element);
+
+    /// <summary>A <c>Span</c> if it is exclusive, otherwise a <c>ReadOnlySpan</c>.</summary>
+    public static MirType Span(MirType element, bool isExclusive) => Reference(new(MirTypeKind.Slice, Element: element), isExclusive);
 
     /// <param name="owner">An object, array or string.</param>
     public static MirType Nullable(MirType owner) => new(MirTypeKind.Nullable, Element: owner);
@@ -247,7 +259,7 @@ public abstract record MirProjection
     public sealed record Field(FieldId Id) : MirProjection;
 
     /// <summary>
-    /// From an array or string to one of its elements. Every use of the place checks the index against the length, so no
+    /// From an array, string or slice to one of its elements. Every use of the place checks the index against the length, so no
     /// MIR can express an unchecked access.
     /// </summary>
     /// <param name="Local">The local that holds the index.</param>
@@ -494,13 +506,13 @@ public abstract record MirPiece
         public override ImmutableArray<MirOperand> Operands => [Operand];
     }
 
-    /// <summary>All characters of an array, or none if there is no array.</summary>
+    /// <summary>All characters of an array or slice, or none if there is no array.</summary>
     public sealed record Elements(Place Array) : MirPiece
     {
         public override Place? Characters => Array;
     }
 
-    /// <summary>Some characters of a string or array. The program ends if they are not all there.</summary>
+    /// <summary>Some characters of a string, array or slice. The program ends if they are not all there.</summary>
     public sealed record Slice(Place Source, MirOperand Start, MirOperand Length) : MirPiece
     {
         public override Place? Characters => Source;
@@ -615,7 +627,10 @@ public abstract record MirRvalue
     /// </summary>
     public sealed record NewArray(MirType Element, ImmutableArray<MirOperand> Elements) : MirRvalue;
 
-    /// <summary>The number of elements of an array or characters of a string.</summary>
+    /// <summary>
+    /// The number of elements of an array or slice, or of characters of a string. That of a slice is in the reference to it, so
+    /// a loan of the elements does not matter.
+    /// </summary>
     public sealed record LengthOf(Place Place) : MirRvalue;
 
     /// <summary>
@@ -639,6 +654,22 @@ public abstract record MirRvalue
     /// </summary>
     /// <param name="Referent">An owner that can be null.</param>
     public sealed record LendNull(MirType Referent, bool IsExclusive) : MirRvalue;
+
+    /// <summary>
+    /// A reference to elements that lie one after the other in an array, string or slice, see ADR-0050. It starts a loan of the
+    /// whole place, as <see cref="Borrow"/> does. The program ends if they are not all there.
+    /// </summary>
+    /// <param name="Start">The position of the first element, or null for 0.</param>
+    /// <param name="Length">The number of elements, or null for all from the start.</param>
+    public sealed record BorrowRange(Place Source, MirOperand? Start, MirOperand? Length, bool IsExclusive) : MirRvalue
+    {
+        public IEnumerable<MirOperand> Bounds => new[] { Start, Length }.OfType<MirOperand>();
+    }
+
+    /// <summary>
+    /// A reference to constant elements, which are a part of the program. It starts no loan. An exclusive one has no elements.
+    /// </summary>
+    public sealed record ConstSlice(MirType Element, ImmutableArray<MirOperand> Elements, bool IsExclusive) : MirRvalue;
 
     /// <summary>
     /// A loan that keeps an owner in its place, while C# has already loaded it. It forbids everything that could move or
@@ -727,6 +758,13 @@ public abstract record MirStatement
     /// </summary>
     /// <param name="Place">A place behind the same reference.</param>
     public sealed record Rebind(LocalId Reference, Place Place, SourceSpan? Span = null) : MirStatement;
+
+    /// <summary>
+    /// Binds two exclusive references to the elements of an array or slice before and from a position. Each starts a loan of the
+    /// whole place. This is the only way to two exclusive references into one array, and correct because they have no element in
+    /// common, see ADR-0050. The program ends if the position is not inside or at the end.
+    /// </summary>
+    public sealed record Split(LocalId First, LocalId Second, Place Source, MirOperand Position, SourceSpan? Span = null) : MirStatement;
 
     /// <summary>
     /// Writes values to the standard output as text. Nothing is written if a character of one of them has no representation there.

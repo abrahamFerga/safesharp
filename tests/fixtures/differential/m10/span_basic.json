@@ -1,0 +1,9 @@
+{
+  "id": "span_basic",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "accept",
+  "expectedExitCode": 0,
+  "expectedOutput": "15\r\n5\r\n2 4 6 16 20 \r\n4 6 16 \r\n4 6 16 20 \r\n142\r\n6 101 17 21 \r\n7\r\n1 2 3 \r\n2 6 9 \r\n\r\n\r\n0 3 0 0 \r\n4 4 4 4 4 \r\n0 0 0 0 0 \r\n1 2 3 0 0 \r\nFalse\r\n50 2 3 0 0 \r\n2\r\nFalse\r\nTrue\r\n2 0 3 2 0 \r\n",
+  "expectedReason": "slices, loops that shrink a span, references to elements, constants, stackalloc, copies and a split"
+}

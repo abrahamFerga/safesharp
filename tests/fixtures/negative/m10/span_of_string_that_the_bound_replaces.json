@@ -1,0 +1,10 @@
+{
+  "id": "span_of_string_that_the_bound_replaces",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS203",
+  "diagnosticLine": 14,
+  "rustExpected": "reject",
+  "expectedReason": "C# makes the span of the old string, which nothing keeps"
+}

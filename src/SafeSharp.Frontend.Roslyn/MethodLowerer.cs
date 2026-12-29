@@ -185,6 +185,7 @@ internal sealed partial class MethodLowerer
 
         if (body.Body is { } block)
         {
+            lowerer.CopyAssignedSpans(block);
             lowerer.LowerStatement(block);
         }
 

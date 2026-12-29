@@ -465,7 +465,7 @@ public static class RoslynFrontend
             return iterators.Length > 0 ? $"; only with the sequence of {string.Join(" and ", iterators)}" : $"; only found in '{instance.Method.ToDisplayString()}'";
         }
 
-        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => InLambda(ExplainPattern(diagnostic with { Message = diagnostic.Message + symbols.InsteadOfChange(diagnostic.Message) }));
+        CompilerDiagnostic Explain(CompilerDiagnostic diagnostic) => InLambda(ExplainPattern(diagnostic with { Message = ProgramSymbols.OfElement(diagnostic.Message) + symbols.InsteadOfChange(diagnostic.Message) }));
 
         // For the analyses of MIR, a lambda is a method, and what it captures are parameters.
         CompilerDiagnostic InLambda(CompilerDiagnostic diagnostic)

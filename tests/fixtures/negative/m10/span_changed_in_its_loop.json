@@ -1,0 +1,10 @@
+{
+  "id": "span_changed_in_its_loop",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 11,
+  "rustExpected": "reject",
+  "expectedReason": "the loop has a shared span of the elements"
+}

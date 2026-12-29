@@ -7,7 +7,7 @@ namespace SafeSharp.Frontend.Roslyn;
 /// <summary>What a <c>foreach</c> loop goes through.</summary>
 /// <param name="Collection">The array, string or collection. For <c>dictionary.Keys</c>, the dictionary.</param>
 /// <param name="Variables">Null for a discard. Empty if the loop has a form that is not supported.</param>
-/// <param name="Members">What the library has for such a loop, or null for an array or string.</param>
+/// <param name="Members">What the library has for such a loop, or null for an array, string or span.</param>
 internal sealed record LoopSource(IOperation Collection, ImmutableArray<ILocalSymbol?> Variables, StandardLibrary.LoopMembers? Members)
 {
     /// <summary>The variables for the parts of each element, if it is a tuple or a record struct. <see cref="Variables"/> has one null then.</summary>
@@ -52,7 +52,9 @@ internal sealed record LoopSource(IOperation Collection, ImmutableArray<ILocalSy
         var members = StandardLibrary.FindClass(type is null ? collection.Type : type(collection.Type!)) is { } implementation
             ? StandardLibrary.FindLoopMembers(implementation, items)
             : null;
-        var element = collection.Type is IArrayTypeSymbol { ElementType: var inArray } ? inArray : members?.ItemsAt[0].ReturnType ?? Sequences.ElementOf(collection.Type);
+        var element = collection.Type is IArrayTypeSymbol { ElementType: var inArray } ? inArray
+            : SpanTypes.HasForm(collection.Type) ? SpanTypes.ElementOf(collection.Type!)
+            : members?.ItemsAt[0].ReturnType ?? Sequences.ElementOf(collection.Type);
         return new LoopSource(collection, variables, members) { Parts = variables is [null] ? Deconstruction.Of(loop, element) : null };
     }
 

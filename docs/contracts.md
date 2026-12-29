@@ -43,7 +43,7 @@ Types and members are in source order; types from several files follow the sorte
 | `can replace or take out: A, B` | The types of the objects that the compiler assumes the method can replace in, or move out of, a place that its caller can see, directly or through calls. If the caller has already loaded such an object in the same statement, it has to stay borrowed until it is used, which can be SS202 (ADR-0009, ADR-0014). `can replace or take out any object`: there are too many types to know. |
 | `gives its result away` | The caller becomes the owner of the returned object. |
 | `lends its result from this or 'x': ...` | The returned object keeps its owner (ADR-0025). |
-| `returns an exclusive reference from ...`, `returns a shared reference from ...` | A `ref` or `ref readonly` result. |
+| `returns an exclusive reference from ...`, `returns a shared reference from ...` | A `ref` or `ref readonly` result, or a `Span` or `ReadOnlySpan`. |
 | `is a field` | A property without accessor bodies. The compiler treats its uses like those of a field, so its accessors have no contract. |
 | `is not in the source: gives the fields their values` | A constructor that the official compiler adds because fields have initial values. It is after the other members. If it has nothing to do, it is not listed. |
 
@@ -51,7 +51,7 @@ An iterator has the line `is an iterator`. A loop over its result does what the 
 
 A parameter that is a delegate has no line. A call borrows what its lambda captured, and a method that calls it `can replace or take out any object` ([ADR-0049](decisions/ADR-0049-closures.md)). Lambdas have no contract of their own.
 
-**From where.** `from` names everything that stays borrowed while the caller uses the result: `this` of a class and every `ref` and `in` parameter that is not `scoped`. This follows from the declaration. The borrow checker uses it for callers even if the body only returns a part of one of them.
+**From where.** `from` names everything that stays borrowed while the caller uses the result: `this` of a class and every `ref`, `in` and span parameter that is not `scoped`. This follows from the declaration. The borrow checker uses it for callers even if the body only returns a part of one of them.
 
 **How it lends.** `exclusively if the caller changes it, otherwise shared`: the use of the result decides. `exclusively`: the method changes its object anyway. `shared`: the method can only read what it lends, because it comes from an `in` parameter or a `ref readonly` variable.
 

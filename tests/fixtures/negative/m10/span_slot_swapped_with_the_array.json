@@ -1,0 +1,10 @@
+{
+  "id": "span_slot_swapped_with_the_array",
+  "stage": "M10",
+  "csharpExpected": "accept",
+  "safeSharpExpected": "reject",
+  "diagnostic": "SS208",
+  "diagnosticLine": 9,
+  "rustExpected": "reject",
+  "expectedReason": "the array would end before the element gets its value"
+}
