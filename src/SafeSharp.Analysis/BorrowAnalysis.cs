@@ -543,23 +543,28 @@ public static class BorrowAnalysis
                 return;
             }
 
-            if (MirFacts.Describe(_program, _method, accessed) is not { } name || span is null || loan.Span is not { } origin)
+            if (span is null || loan.Span is not { } origin)
             {
                 throw new InvalidOperationException($"{_method.Name}: {code} on {loan.Place} without a source location.");
             }
 
-            string? borrowed = MirFacts.Describe(_program, _method, loan.Place);
+            // What a loop over a collection refers to has no name in the source.
+            string subject = Quote(accessed) ?? "this place";
+            string? borrowed = Quote(loan.Place);
             string kind = loan.IsShared ? "shared" : "exclusive";
             _diagnostics.Add(new CompilerDiagnostic(
                 code,
                 DiagnosticSeverity.Error,
                 loan.Hold is null
-                    ? $"'{name}' {problem}; the {kind} loan{(borrowed == name ? "" : $" of '{borrowed}'")} from line {origin.StartLine}, column {origin.StartColumn} {Reason(loan.Holder)}"
-                    : $"'{name}' {problem}; C# has already loaded {(borrowed is null ? "the object" : $"'{borrowed}'")} at line {origin.StartLine}, column {origin.StartColumn}, "
+                    ? $"{subject} {problem}; the {kind} loan{(borrowed is null || borrowed == subject ? "" : $" of {borrowed}")} from line {origin.StartLine}, column {origin.StartColumn} {Reason(loan.Holder)}"
+                    : $"{subject} {problem}; C# has already loaded {borrowed ?? "the object"} at line {origin.StartLine}, column {origin.StartColumn}, "
                         + "so it must stay in its place until the assignment, call or index that needs it"
                         + (MayBeOtherElement(loan.Place, accessed) ? "; the compiler does not tell elements apart by their indexes" : ""),
                 span) { Method = _method.Id });
         }
+
+        /// <summary>The place as C# writes it, in quotes, or null.</summary>
+        private string? Quote(Place place) => MirFacts.Describe(_program, _method, place) is { } name ? $"'{name}'" : null;
 
         /// <summary>
         /// Whether a hold conflicts with an access only because two indexes are not known to be equal, as in
